@@ -1,0 +1,240 @@
+{
+  "fixes": [
+    {
+      "name": "Stop retains interrupted tool state",
+      "commit": "7781245192200a9160ec0201421b6d6dc580a217",
+      "targeted_local_tests_passed": 4,
+      "live_evidence": "109-stop-and-heartbeat-20261215.json"
+    },
+    {
+      "name": "Single-node automatic code tool title fallback",
+      "commit": "7781245192200a9160ec0201421b6d6dc580a217",
+      "live_evidence": "109-node-title-and-default-model-20261215.json"
+    },
+    {
+      "name": "New-node default model display and validation refresh",
+      "commit": "a36a6dd4146ff18ebaa802b27dbc94279e7e6535",
+      "targeted_local_tests_passed": 6,
+      "live_evidence": "109-node-title-and-default-model-20261215.json"
+    },
+    {
+      "name": "Published assistant nonce cookie through workspace proxy",
+      "commit": "fa005c33220542cea3d418a1184ceb9999b6da9c",
+      "targeted_local_tests_passed": 16,
+      "live_evidence": "109-public-browser-20261215.json"
+    },
+    {
+      "name": "Client upload restored after assistant turn",
+      "commit": "3b02efc1c44d39aae4f19ee35612b957432d7122",
+      "targeted_local_tests_passed": 22,
+      "live_evidence": "109-client-multiturn-stub-20261215.json"
+    }
+  ],
+  "deployments": {
+    "stop_and_title": {
+      "frontend_source_commit": "7781245192200a9160ec0201421b6d6dc580a217",
+      "image_tag": "local/bisheng-assistant-frontend:7781245192",
+      "image_id": "sha256:b39ed686ee81eaf46de1e5851484aaf32096fe8ad0c96659a6471baf2d7fe380",
+      "previous_tag": "local/bisheng-assistant-frontend:8391664fa3",
+      "only_services_recreated": [
+        "frontend",
+        "frontend_native_acceptance"
+      ],
+      "only_platform_rebuilt": true,
+      "client_tree_unchanged": true,
+      "client_tree_sha256": "c4ec693a95a98f0af15a3d6025aae71ca3365f2a55743e19a70d0a904b9b07f7",
+      "nginx_checks_passed": true,
+      "api_health": {
+        "7861": 200,
+        "7862": 200,
+        "7863": 200
+      },
+      "backend_roles": {
+        "bisheng-zgq-f025-backend": {
+          "image": "sha256:6a002840494e08bc752bf4b21d6965fec273ac3fa053dd32f8ee6f2b74af9609",
+          "running": true
+        },
+        "bisheng-zgq-f025-backend-worker": {
+          "image": "sha256:6a002840494e08bc752bf4b21d6965fec273ac3fa053dd32f8ee6f2b74af9609",
+          "running": true
+        },
+        "bisheng-zgq-assistant-peer-a": {
+          "image": "sha256:6a002840494e08bc752bf4b21d6965fec273ac3fa053dd32f8ee6f2b74af9609",
+          "running": true
+        },
+        "bisheng-zgq-assistant-peer-b": {
+          "image": "sha256:6a002840494e08bc752bf4b21d6965fec273ac3fa053dd32f8ee6f2b74af9609",
+          "running": true
+        }
+      },
+      "backend_source_commit": "727bae96afbd381c750fb3f6a8b2508580152819"
+    },
+    "node_default_model": {
+      "frontend_source_commit": "a36a6dd4146ff18ebaa802b27dbc94279e7e6535",
+      "image_tag": "local/bisheng-assistant-frontend:a36a6dd414",
+      "image_id": "sha256:1c0529e4772956d9db0d6cb722ef465746030259c75de8b4288a1b4ce0b8fd8a",
+      "previous_tag": "local/bisheng-assistant-frontend:7781245192",
+      "only_services_recreated": [
+        "frontend",
+        "frontend_native_acceptance"
+      ],
+      "only_platform_rebuilt": true,
+      "client_tree_unchanged": true,
+      "client_tree_sha256": "c4ec693a95a98f0af15a3d6025aae71ca3365f2a55743e19a70d0a904b9b07f7",
+      "nginx_checks_passed": true,
+      "api_health": {
+        "7861": 200,
+        "7862": 200,
+        "7863": 200
+      },
+      "backend_roles": {
+        "bisheng-zgq-f025-backend": {
+          "image": "sha256:6a002840494e08bc752bf4b21d6965fec273ac3fa053dd32f8ee6f2b74af9609",
+          "running": true
+        },
+        "bisheng-zgq-f025-backend-worker": {
+          "image": "sha256:6a002840494e08bc752bf4b21d6965fec273ac3fa053dd32f8ee6f2b74af9609",
+          "running": true
+        },
+        "bisheng-zgq-assistant-peer-a": {
+          "image": "sha256:6a002840494e08bc752bf4b21d6965fec273ac3fa053dd32f8ee6f2b74af9609",
+          "running": true
+        },
+        "bisheng-zgq-assistant-peer-b": {
+          "image": "sha256:6a002840494e08bc752bf4b21d6965fec273ac3fa053dd32f8ee6f2b74af9609",
+          "running": true
+        }
+      },
+      "backend_source_commit": "727bae96afbd381c750fb3f6a8b2508580152819"
+    },
+    "guest_cookie": {
+      "backend_source_commit": "fa005c33220542cea3d418a1184ceb9999b6da9c",
+      "base_backend_source_commit": "727bae96afbd381c750fb3f6a8b2508580152819",
+      "image_tag": "local/bisheng-assistant-backend:fa005c3322",
+      "image_id": "sha256:9f91c7929ec1c46d8547c374589c21b2c31e99c573668ccb15db25ac0e84b829",
+      "previous_tag": "local/bisheng-assistant-backend:727bae96af",
+      "overlaid_source": "bisheng/public_endpoints/api/endpoints/assistant.py",
+      "overlaid_source_sha256": "ea68068322258806c49c70b578c06675824d7688929da1f2417b4dbd32705da7",
+      "only_backend_roles_recreated": [
+        "backend",
+        "backend_worker",
+        "backend_acceptance_a",
+        "backend_acceptance_b"
+      ],
+      "frontend_unchanged_at": "a36a6dd4146ff18ebaa802b27dbc94279e7e6535",
+      "api_health": {
+        "7861": 200,
+        "7862": 200,
+        "7863": 200
+      },
+      "backend_roles": {
+        "bisheng-zgq-f025-backend": {
+          "image": "sha256:9f91c7929ec1c46d8547c374589c21b2c31e99c573668ccb15db25ac0e84b829",
+          "running": true,
+          "service_config_unchanged": true,
+          "network_attachments_unchanged": true,
+          "config_hash": "73dc5d9ee0ce58f251c8db524ad8ef2aa9e3166dcc01a2e294194ee6a1b41a5d"
+        },
+        "bisheng-zgq-f025-backend-worker": {
+          "image": "sha256:9f91c7929ec1c46d8547c374589c21b2c31e99c573668ccb15db25ac0e84b829",
+          "running": true,
+          "service_config_unchanged": true,
+          "network_attachments_unchanged": true,
+          "config_hash": "a0f1cfa8763510c537fe2d06da9866774152d10c6fc0360442a7bbb689b3f6e3"
+        },
+        "bisheng-zgq-assistant-peer-a": {
+          "image": "sha256:9f91c7929ec1c46d8547c374589c21b2c31e99c573668ccb15db25ac0e84b829",
+          "running": true,
+          "service_config_unchanged": true,
+          "network_attachments_unchanged": true,
+          "config_hash": "416b0f2e975350f6d1a1b804c17a63ceaeb5ac509bb2197e06139a4a4d23744e"
+        },
+        "bisheng-zgq-assistant-peer-b": {
+          "image": "sha256:9f91c7929ec1c46d8547c374589c21b2c31e99c573668ccb15db25ac0e84b829",
+          "running": true,
+          "service_config_unchanged": true,
+          "network_attachments_unchanged": true,
+          "config_hash": "1a2af0d129e578d1643f60deace4c5910aa0e032098250ddcbf8b10ffd93fa00"
+        }
+      },
+      "celery_worker_process_verified": true,
+      "frontend_nginx_reloaded_for_upstream_dns": true
+    },
+    "next_turn_upload": {
+      "frontend_source_commit": "3b02efc1c44d39aae4f19ee35612b957432d7122",
+      "image_tag": "local/bisheng-assistant-frontend:3b02efc1c4",
+      "image_id": "sha256:403f9dbde875936c5344b6f122c60c72e607cc30448b620955d86c0e829eb245",
+      "previous_tag": "local/bisheng-assistant-frontend:a36a6dd414",
+      "only_services_recreated": [
+        "frontend",
+        "frontend_native_acceptance"
+      ],
+      "only_client_rebuilt": true,
+      "platform_tree_unchanged": true,
+      "platform_tree_sha256": "a6a3129ddc8711559d34d5ef617379ce92462952303192cde1234959f8e8459b",
+      "nginx_checks_passed": true,
+      "api_health": {
+        "7861": 200,
+        "7862": 200,
+        "7863": 200
+      },
+      "backend_roles": {
+        "bisheng-zgq-f025-backend": {
+          "image": "sha256:9f91c7929ec1c46d8547c374589c21b2c31e99c573668ccb15db25ac0e84b829",
+          "running": true
+        },
+        "bisheng-zgq-f025-backend-worker": {
+          "image": "sha256:9f91c7929ec1c46d8547c374589c21b2c31e99c573668ccb15db25ac0e84b829",
+          "running": true
+        },
+        "bisheng-zgq-assistant-peer-a": {
+          "image": "sha256:9f91c7929ec1c46d8547c374589c21b2c31e99c573668ccb15db25ac0e84b829",
+          "running": true
+        },
+        "bisheng-zgq-assistant-peer-b": {
+          "image": "sha256:9f91c7929ec1c46d8547c374589c21b2c31e99c573668ccb15db25ac0e84b829",
+          "running": true
+        }
+      },
+      "backend_source_commit": "fa005c33220542cea3d418a1184ceb9999b6da9c"
+    }
+  },
+  "checks": {
+    "platform_strict_files": 1571,
+    "client_strict_files": 2101,
+    "affected_file_eslint_passed": true,
+    "arch_guard_passed": true,
+    "platform_production_build_passed": true,
+    "client_production_build_passed": true
+  },
+  "deployment_attempt_history": {
+    "guest_cookie": [
+      {
+        "attempt": 1,
+        "result": "rolled_back",
+        "reason": "readiness wait shorter than observed startup"
+      },
+      {
+        "attempt": 2,
+        "result": "rolled_back",
+        "reason": "config fingerprint included unordered values and primary network selection"
+      },
+      {
+        "attempt": 3,
+        "result": "rolled_back",
+        "reason": "config fingerprint included generated container-ID aliases"
+      },
+      {
+        "attempt": 4,
+        "result": "rolled_back",
+        "reason": "Docker process check omitted required PID field"
+      },
+      {
+        "attempt": 5,
+        "result": "passed",
+        "reason": "actual source, semantic config, attached networks, API health and Celery worker verified"
+      }
+    ]
+  },
+  "no_push_or_merge": true
+}

@@ -26,6 +26,7 @@ from bisheng.app_publish.api.router import v1_router as app_publish_v1_router
 from bisheng.app_publish.api.router import v2_router as app_publish_v2_router
 from bisheng.app_runtime.api.router import router as app_runtime_router
 from bisheng.approval.api.router import router as approval_router
+from bisheng.assistant.api.runtime import router as assistant_runtime_router
 from bisheng.brand.api.router import router as brand_router
 from bisheng.channel.api.router import router as channel_router
 from bisheng.chat_session.api.router import router as session_router
@@ -44,6 +45,7 @@ from bisheng.common.request_scope import (
 from bisheng.common.services.config_service import settings
 from bisheng.department.api.endpoints.department_flow import router as department_flow_router
 from bisheng.department.api.router import router as department_router
+from bisheng.dev_toolkit.api.router import cloud_workbench_guide_router
 from bisheng.dev_toolkit.api.router import router as dev_toolkit_router
 from bisheng.dsh.api.router import router as dsh_router
 from bisheng.dsh_market.api.router import router as dsh_market_router
@@ -68,6 +70,7 @@ from bisheng.oauth2_provider.api.router import (
     oauth2_exchange_admin_router,
     oauth2_public_router,
 )
+from bisheng.onboarding.api.router import router as onboarding_router
 from bisheng.open_api.api.dependencies import verify_open_api_access
 from bisheng.open_api.api.router import management_router as open_api_management_router
 from bisheng.open_api.api.router import model_gateway_router
@@ -88,6 +91,7 @@ from bisheng.org_sync.api.router import router as org_sync_router
 from bisheng.permission.api.router import router as permission_router
 from bisheng.public_endpoints.api.endpoints.guest_link import router as guest_link_router
 from bisheng.role.api.router import router as role_router
+from bisheng.selfcheck.api.router import router as selfcheck_router
 from bisheng.sensitive_word.api.router import router as sensitive_word_policy_router
 from bisheng.share_link.api.router import router as share_link_router
 from bisheng.sso_sync.api.router import router as sso_sync_router
@@ -180,6 +184,7 @@ router.include_router(qa_router, request_scope=S.TENANT)
 router.include_router(variable_router, request_scope=S.TENANT)
 router.include_router(report_router, request_scope=S.TENANT)
 router.include_router(finetune_router, request_scope=S.TENANT)
+router.include_router(assistant_runtime_router, request_scope=S.TENANT)
 router.include_router(assistant_router, request_scope=S.TENANT)
 router.include_router(group_router, request_scope=S.TENANT)
 router.include_router(audit_router, request_scope=S.TENANT)
@@ -226,11 +231,12 @@ router.include_router(commercial_license_router, request_scope=S.PLATFORM)
 router.include_router(admin_router, request_scope=S.IDENTITY)
 router.include_router(approval_router, request_scope=S.PERSONAL)
 router.include_router(brand_router, request_scope=S.PLATFORM)
+# Global super admin only, checked in the endpoints so other users get 28202 (F001).
+router.include_router(onboarding_router, request_scope=S.IDENTITY)
+router.include_router(selfcheck_router, request_scope=S.IDENTITY)
 router.include_router(sensitive_word_policy_router, request_scope=S.TENANT)
 router.include_router(storage_router, request_scope=S.PUBLIC)
-# Open API management face (features/v3.0.0-beta1/053): service accounts,
-# personal tokens, scope catalogue and skill-pack distribution — session auth,
-# tenant-admin gated inside the endpoints.
+# Open API management requires a session except for public skill-pack downloads.
 router.include_router(open_api_management_router, request_scope=S.TENANT)
 # F054: hosted application state actions, read side and the app-proxy hook.
 router.include_router(app_runtime_router, request_scope=S.TENANT)
@@ -248,6 +254,9 @@ router.include_router(app_publish_v1_router, request_scope=S.TENANT)
 # key, so flipping it needs a restart — the existing semantics of that config.
 if settings.open_platform.enabled:
     router.include_router(dev_toolkit_router, request_scope=S.PUBLIC)
+# F009: the「云端工作台」guide follows the app runtime, not the open platform; one mount, never both.
+if settings.app_runtime.enabled or settings.open_platform.enabled:
+    router.include_router(cloud_workbench_guide_router, request_scope=S.PUBLIC)
 
 # /api/v2 carries ONE router-level dependency. ``verify_open_api_access``
 # authenticates the bearer, then reads the ``@open_api_scope`` marker off the

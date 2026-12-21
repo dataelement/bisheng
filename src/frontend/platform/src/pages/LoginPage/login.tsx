@@ -16,7 +16,7 @@ import json from "../../../package.json";
 import { locationContext } from "@/contexts/locationContext";
 import { getSSOurlApi, ldapLoginApi } from "@/controllers/API/pro";
 import { getBrandAssetUrl } from "@/utils/brand";
-import { consumeLoginReturnTo } from "@/utils/loginReturnTo";
+import { getLoginReturnTo } from "@/utils/loginReturnTo";
 import { getWorkspaceClientUrl } from "@/utils/workspaceUrl";
 import { useLocation, useNavigate } from "react-router-dom";
 import { getCaptchaApi, loginApi } from "../../controllers/API/user";
@@ -266,10 +266,8 @@ export const LoginPage = ({ forceLocal = false }: LoginPageProps) => {
 
                 localStorage.removeItem("ws_token");
                 localStorage.setItem("isLogin", "1");
-                // A 401 anywhere in the two SPAs stores where the user was; come
-                // back to it. Validated + consumed in one place so this path and
-                // the SSO landing in App.tsx cannot drift apart.
-                const returnTo = consumeLoginReturnTo();
+                // The form and authenticated landing read the same tab-owned return URL.
+                const returnTo = getLoginReturnTo();
                 if (returnTo) {
                     location.href = returnTo;
                 } else {
@@ -349,14 +347,14 @@ export const LoginPage = ({ forceLocal = false }: LoginPageProps) => {
                             {(showLogin || returningToLogin) && (
                                 <div ref={loginFieldsRef} className={`grid content-start gap-3 ${returningToLogin ? "absolute inset-x-5 top-0 z-10 bg-background-login" : ""}`}>
                                     <div className="grid">
-                                        <Input size="large" id="email" ref={personIdRef} placeholder={t("login.account")} type="text" autoCapitalize="none" autoComplete="username" autoCorrect="off" />
+                                        <Input size="large" id="email" data-testid="login-username" ref={personIdRef} placeholder={t("login.account")} type="text" autoCapitalize="none" autoComplete="username" autoCorrect="off" />
                                     </div>
                                     <div className="grid">
-                                        <Input size="large" id="pwd" ref={pwdRef} placeholder={t("login.password")} type="password" onKeyDown={(e) => e.key === "Enter" && showLogin && handleLogin()} />
+                                        <Input size="large" id="pwd" data-testid="login-password" ref={pwdRef} placeholder={t("login.password")} type="password" onKeyDown={(e) => e.key === "Enter" && showLogin && handleLogin()} />
                                     </div>
                                     {showCaptcha && (
                                         <div className="flex items-center gap-4">
-                                            <Input size="large" type="text" ref={captchaRef} className="min-w-0 flex-1" placeholder={t("login.pleaseEnterCaptcha")} />
+                                            <Input size="large" type="text" ref={captchaRef} data-testid="login-captcha" className="min-w-0 flex-1" placeholder={t("login.pleaseEnterCaptcha")} />
                                             <img
                                                 src={"data:image/jpg;base64," + captchaData.captcha}
                                                 alt="captcha"
@@ -385,7 +383,7 @@ export const LoginPage = ({ forceLocal = false }: LoginPageProps) => {
                                             </a>
                                         )}
                                     </div>
-                                    <Button size="large" className="mt-4 md:[@media(min-height:752px)]:mt-8" disabled={isLoading} onClick={handleLogin}>
+                                    <Button size="large" className="mt-4 md:[@media(min-height:752px)]:mt-8" disabled={isLoading} onClick={handleLogin} data-testid="login-submit">
                                         {t("login.loginButton")}
                                     </Button>
                                     {appConfig.isPro && <LoginBridge oauthData={oauthData} onHasLdap={setHasLdap} />}

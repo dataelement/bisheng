@@ -36,7 +36,7 @@ async def test_account_switches_keep_disabled_entries_manageable_and_filter_runt
     )
     rows = [record(1), record(2, "personal", 7), record(3, "personal", 8)]
     monkeypatch.setattr(LinsightSkillDao, "list_enabled", AsyncMock(return_value=rows))
-    repo = SimpleNamespace(disabled_ids=AsyncMock(return_value={1}), save=AsyncMock())
+    repo = SimpleNamespace(explicit_states=AsyncMock(return_value={1: False}), save=AsyncMock())
     service = UserSkillsService(7, repo)
     assert [(r.id, on) for r, on in await service.records(False)] == [(1, False), (2, True)]
     assert [r.id for r, _ in await service.records()] == [2]
@@ -70,7 +70,7 @@ async def test_revoked_skill_cannot_be_listed_downloaded_or_reenabled(monkeypatc
     monkeypatch.setattr("bisheng.utils.http_middleware._check_is_global_super", AsyncMock(return_value=False))
     decisions = AsyncMock(return_value={"1": {"visible"}})
     monkeypatch.setattr("bisheng.permission.application.business_authorization.batch_check_business_actions", decisions)
-    repo = SimpleNamespace(disabled_ids=AsyncMock(return_value=set()), save=AsyncMock())
+    repo = SimpleNamespace(explicit_states=AsyncMock(return_value={}), save=AsyncMock())
     service = UserSkillsService(7, repo)
     assert [row.id for row, _ in await service.records()] == [1]
     decisions.return_value = {}

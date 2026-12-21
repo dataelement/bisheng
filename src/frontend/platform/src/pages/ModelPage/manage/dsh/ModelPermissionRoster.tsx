@@ -35,9 +35,9 @@ export function ModelPermissionRoster({ model, value, options, disabled, onChang
     const tabs = [
         { value: 'user' as const, label: permission('subject.user') },
         { value: 'department' as const, label: permission('subject.department') },
-        { value: 'user_group' as const, label: t('dsh.unified.role') },
+        { value: 'user_group' as const, label: permission('subject.userGroup') },
     ]
-    const searchLabel = (type: SubjectType) => t({ user: 'dsh.unified.searchUser', department: 'dsh.unified.searchDepartment', user_group: 'dsh.unified.searchRole' }[type])
+    const searchLabel = (type: SubjectType) => t({ user: 'dsh.unified.searchUser', department: 'dsh.unified.searchDepartment', user_group: 'dsh.unified.searchGroup' }[type])
     const subjectName = (kind: string, id: number) => kind === 'USER'
         ? usersById.get(id)?.label ?? `#${id}`
         : options.find(option => option.kind === kind && option.id === id)?.name ?? `#${id}`
@@ -106,9 +106,9 @@ export function ModelPermissionRoster({ model, value, options, disabled, onChang
                     {grantTab === 'department' && <SubjectSearchDepartment value={selection} onChange={setSelection}
                         searchPlaceholder={searchLabel('department')} dataSource={source} includeChildren showIncludeChildrenToggle={false} disabledIds={alreadySelected('department')} />}
                     {grantTab === 'user_group' && <SubjectSearchUserGroup value={selection} onChange={setSelection}
-                        showBusinessId={false} scopeKey={`model-roles:${model.id}`} searchPlaceholder={searchLabel('user_group')} disabledIds={alreadySelected('user_group')}
+                        showBusinessId={false} scopeKey={`model-groups:${model.id}`} searchPlaceholder={searchLabel('user_group')} disabledIds={alreadySelected('user_group')}
                         fetchPage={async (keyword, page) => {
-                            const matches = options.filter(option => option.kind === 'ROLE' && option.name.toLocaleLowerCase().includes(keyword.toLocaleLowerCase()))
+                            const matches = options.filter(option => option.kind === 'GROUP' && option.name.toLocaleLowerCase().includes(keyword.toLocaleLowerCase()))
                             return { data: matches.slice((page - 1) * 50, page * 50), total: matches.length }
                         }} />}
                 </div>

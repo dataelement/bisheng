@@ -4,9 +4,9 @@ from unittest.mock import AsyncMock
 
 import pytest
 
+from bisheng.chat_session.application.chat.clients import workflow_client as workflow_client_module
+from bisheng.chat_session.application.chat.clients.workflow_client import WorkflowClient
 from bisheng.chat_session.domain.session_subject import SessionSubject
-from bisheng.common.chat.clients import workflow_client as workflow_client_module
-from bisheng.common.chat.clients.workflow_client import WorkflowClient
 from bisheng.database.models.flow import FlowStatus
 from bisheng.workflow.common.workflow import WorkflowStatus
 

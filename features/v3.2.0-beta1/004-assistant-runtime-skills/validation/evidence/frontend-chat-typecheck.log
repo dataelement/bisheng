@@ -1,0 +1,4 @@
+
+> @bisheng/chat@0.1.0 typecheck /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/packages/chat
+> tsc --noEmit
+

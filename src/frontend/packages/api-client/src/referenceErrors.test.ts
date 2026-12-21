@@ -14,6 +14,35 @@ const failure = (state = 'invalid_missing', extra: Record<string, unknown> = {})
     }] },
 });
 
+describe.each([en, zh, ja])('assistant error diagnostics', locale => {
+    it('shows the explicit safe cause and support reference rather than a generic error', () => {
+        const data = { reason: 'TimeoutError: Model request timed out', reference_id: 'trace-123', exception: 'PRIVATE stack' };
+        const message = referenceErrorMessage({ status_code: 10499, data }, translate(locale));
+        expect(message).toBe(translate(locale)('10499_detail', data));
+        expect(message).toContain(data.reason);
+        expect(message).toContain('trace-123');
+        expect(message).not.toContain('PRIVATE');
+        expect(message).not.toContain('{{');
+    });
+    it('keeps legacy and malformed errors on the caller fallback', () => {
+        for (const data of [{ exception: 'PRIVATE' }, { reason: 'x', reference_id: 'https://private.invalid' },
+            { reason: 'x'.repeat(501), reference_id: 'trace' }, { reason: { private: true }, reference_id: 'trace' }]) {
+            expect(referenceErrorMessage({ status_code: 10499, data }, translate(locale))).toBe('');
+        }
+        expect(referenceErrorMessage({ status_code: 10499, data: { reason: 'x', reference_id: 'trace' } }, key => key)).toBe('');
+    });
+});
+
+describe.each([en, zh, ja])('configured skill errors', locale => {
+    it.each(['tenant', 'personal'])('reports the configured name and %s owner action', kind => {
+        for (const status of ['disabled', 'deleted']) {
+            const message = referenceErrorMessage({ status_code: 10426, data: { skill_name: 'report', kind, status, exception: 'PRIVATE' } }, translate(locale));
+            expect(message).toBe(translate(locale)(`10426_${kind}_${status}`, { skill_name: 'report' }));
+            expect(message).not.toContain('PRIVATE');
+        }
+    });
+});
+
 describe.each([en, zh, ja])('localized reference diagnostics', locale => {
     const t = translate(locale);
     it('reports the node, selected model ID and exact missing cause', () => {

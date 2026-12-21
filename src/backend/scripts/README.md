@@ -363,6 +363,21 @@ Exit `0` = required checks passed. `1` = login/network. `2` = `/mcp/test`
 (or `/mcp/schema`) did not return 15025. `3` = refresh still reconnected a
 saved STDIO tool.
 
+## Self-check (3.2.0, F001)
+
+`run_selfcheck.py` starts the required self-check items, waits for the result and prints
+what did not pass. The release pipeline runs it on the test environment after a deployment.
+It needs a running Celery worker, creates and removes temporary `selfcheck_` data, and the
+report is also in the admin console.
+
+```bash
+docker exec <backend-container> python scripts/run_selfcheck.py                # exit 1 when a required item did not pass
+docker exec <backend-container> python scripts/run_selfcheck.py --report-only  # exit 0 in that case
+```
+
+Exit code 2 means no result: no enabled super administrator, another run did not end within
+7 minutes, the run was interrupted, or it took longer than `--timeout` (30 minutes).
+
 ## Export Scripts
 
 ### `export_daily_chat_messages.py`
@@ -596,6 +611,21 @@ PYTHONPATH=./ .venv/bin/python scripts/publish_authorization_model_change.py \
   --operator-id <operator-user-id>
 ```
 
+Action scopes follow the code: a resource type the CURRENT Catalog has never
+scoped receives the scopes `ACTION_RESOURCE_SCOPES` gives it, while types the
+Catalog already knows keep their current scopes. Custom permission models are
+republished unchanged, including their F118 visibility provenance
+(`visibility_only_resource_types`, `visibility_level`, `retired_use_level_floor`).
+
+After apply and before starting the services, `--verify` checks read-only that
+the CURRENT Catalog passes the same consistency check every process runs at
+startup and carries the code's model checksum and action scopes. It prints
+`"verified": true` or the list of problems and exits 3:
+
+```bash
+PYTHONPATH=./ .venv/bin/python scripts/publish_authorization_model_change.py --verify
+```
+
 Apply refuses active F048 runtime heartbeats, in-flight permission projection
 operations, a write-fenced CURRENT Catalog, or a confirmation mismatch. It
 idempotently ensures `service_account:*` `permission_enabled` and the existing
@@ -625,6 +655,35 @@ runtime heartbeats to expire, and restart them only after success. Run the
 command from an independent maintenance process/container using the same live
 configuration. If canonical Grant visible projections also need rebuilding,
 use `reconcile_f048_visible_projection.py` instead.
+
+Verification and repeat deployments:
+
+```bash
+PYTHONPATH=./ .venv/bin/python scripts/publish_authorization_model_change.py --verify
+```
+
+The publisher adds code-defined scopes only for resource types the Catalog
+has never scoped, preserving existing narrowed scopes, action policy, standard
+model selections and custom visibility provenance. It publishes through
+CatalogService so SQL actions/models, the full publication checksum, staged
+OpenFGA model tuples and CURRENT markers agree. A matching model with missing
+scopes or an invalid Catalog still requires publication. `--verify` is read-only
+and runs the actual SQL startup checker plus physical OpenFGA discovery; it
+must pass before services restart. Every successful apply also runs this check.
+
+Interrupted PROJECTING/COMMITTED publication resumes with the same code,
+operator and base Catalog; another operator's fence and FAILED_CLOSED remain
+blocked. Expired drafts and changed impact bindings require a new reviewed
+publication, not an overwritten checksum. Publication keys include the base
+Catalog, so repairing a later Catalog under the same model does not reuse an
+older completed draft.
+
+Cost: build and the two pre-commit checks each scan candidate Grants in pages
+of at most 200; their model-impact bindings also read current Grant references.
+No user-by-resource product is enumerated. A no-op checks the small Catalog and
+existing service-account marker sets without scanning Grant impact again.
+The 200/400-Grant regression records scan rows, SQL calls, tuple writes, memory
+and time; local SQLite/in-memory transport timings are not a production window.
 
 ### `cleanup_f048_public_reader_tuples.py`
 
@@ -777,8 +836,14 @@ empty.
 ### `reconcile_f048_system_owned_resources.py`
 
 Audit and repair missing F048 projections for business-verified platform
-resources. The current inventory covers preset tool categories
-(`is_preset=1 AND is_delete=0`), regardless of historical `user_id`. Preset dashboards are intentionally
+resources. `--resource-type` selects the inventory (repeatable; default `tool`):
+`tool` covers preset tool categories (`is_preset=1 AND is_delete=0`), regardless
+of historical `user_id`; `dsh_market_plugin` / `dsh_market_workbench` cover
+approved historical system imports (`publisher_user_id IS NULL`), deleted ones included, so a
+restoring re-import keeps its grants (F022 upgrade backfill, see
+`features/v3.1.0/003-dsh-market-permission/upgrade-guide.md`). Employee imports,
+pending/rejected imports and cloud workbenches are excluded; their owners and
+approval flows control authorization. Preset dashboards are intentionally
 excluded: they are ordinary resources owned by the first super administrator.
 The reconciler does not infer system ownership from the resource-type
 allowlist alone.
@@ -809,7 +874,34 @@ PYTHONPATH=./ .venv/bin/python \
 Apply calls `authorize_system_owned` only for absent modes, creating a revocable
 all-member grant for the owning tenant through the durable projection protocol.
 CURRENT resources are not changed. Non-CURRENT resources remain blocked and
-must be recovered through the ordinary operation/FAILED_CLOSED recovery scripts.
+must use the original bootstrap ledger to resume; other operations require
+the ordinary operation/FAILED_CLOSED recovery scripts.
+
+For the enterprise market upgrade, publish and verify the matching Authorization
+Model/Catalog first, then run the following from `src/backend/` with the live
+`config`. Back up both the business and OpenFGA databases and keep services
+stopped during the maintenance window:
+
+```bash
+# Preview: inspect store_id and every selected resource (no writes).
+PYTHONPATH=./ .venv/bin/python scripts/reconcile_f048_system_owned_resources.py \
+  --resource-type dsh_market_plugin --resource-type dsh_market_workbench
+# Apply: only missing registrations are created; existing grants stay unchanged.
+PYTHONPATH=./ .venv/bin/python scripts/reconcile_f048_system_owned_resources.py \
+  --resource-type dsh_market_plugin --resource-type dsh_market_workbench \
+  --apply --confirm-store-id '<preview store_id>' --operator-id 1
+# Verify: a separate read-only pass; exit 3 if any registration is incomplete.
+PYTHONPATH=./ .venv/bin/python scripts/reconcile_f048_system_owned_resources.py \
+  --resource-type dsh_market_plugin --resource-type dsh_market_workbench --verify
+```
+
+Require `verified: true`, `remaining_missing_count: 0` and
+`remaining_blocked_count: 0` before restarting. Unlike a successful preview,
+`--verify` fails for missing/non-CURRENT rows. It checks SQL registration states
+and the live permission runtime pin; it does not audit every OpenFGA tuple.
+After restarting, verify a permission dialog and resource visibility with an
+ordinary employee as well as an administrator. Re-running apply preserves
+existing grants, including revoked all-member access.
 
 For an existing installation upgrading from public markers, use the explicit
 `migrate_capability_authorization.py` procedure after publishing the matching
@@ -1036,51 +1128,32 @@ Exit codes:
 
 ### `upgrade_f048_authorization_model.py` / `.sh`
 
-Makes the F054 **`app`** resource type effective on an environment that has
-**already** run the F048 migration. A fresh install needs nothing — the model is
-built from the constants at first boot — but an existing one needs this, for two
-independent reasons:
-
-- adding `app` changes the authorization-model checksum, so every process boots
-  into `migration_required` and answers 503 for **all** permission checks until
-  the SQL pin is moved deliberately;
-- `permission_action_resource_scope` is written only by the first migration and
-  by a Catalog draft publish, and no `CatalogChangeType` can change an action's
-  `resource_types` — so without a backfill `is_action_effective("app", …)` is
-  false forever and every check raises `InvalidCatalogActionError`.
-
-Four steps: publish (or adopt) the model in the store, insert the new ACTIVE
-`authorization_model_release` and retire the old one, re-point the CURRENT
-`permission_catalog_release`, backfill the `app` scope rows. Steps 2-4 share one
-transaction; step 1 is an HTTP write and cannot join it.
+Compatibility entry point for `publish_authorization_model_change.py` above.
+`plan`, `apply`, and `verify` delegate to the same complete Catalog publisher.
+The old direct SQL update was unsafe: it stored the action checksum as the full
+Catalog checksum, omitted model tuple publication, and verified only the `app`
+action joins. A matching authorization model did not imply a usable Catalog.
 
 ```bash
 cd src/backend/
-export config=config.yaml            # same value the live service runs with
-
-bash scripts/upgrade_f048_authorization_model.sh              # plan — writes nothing
-bash scripts/upgrade_f048_authorization_model.sh apply
+export config=config.yaml
+bash scripts/upgrade_f048_authorization_model.sh plan
+bash scripts/upgrade_f048_authorization_model.sh apply \
+  --confirm-store-id STORE_ID \
+  --confirm-target-model-checksum TARGET_CHECKSUM \
+  --operator-id OPERATOR_USER_ID
 bash scripts/upgrade_f048_authorization_model.sh verify
-bash scripts/upgrade_f048_authorization_model.sh rollback     # re-point SQL back
 ```
 
-Operational notes:
+Copy the Store ID and target checksum from the preceding plan. Stop ingress
+and all API/Worker/Linsight processes and wait for their runtime heartbeats to
+expire before applying. `rollback` and `--allow-live` now fail before any write:
+changing a SQL pin alone cannot roll back the immutable model selected by
+runtime discovery. Use a reviewed forward publication for recovery; do not
+manually edit CURRENT checksums or pointers.
 
-- **Restart every process after `apply` or `rollback`** — API, celery x3, beat,
-  linsight worker. Heartbeats are re-checked every 15 s (TTL 45 s): a process
-  left running fails closed rather than continuing to serve.
-- **Ship the code before adding a new `config.yaml` key.** `load_settings_from_yaml`
-  raises `KeyError` on an unknown top-level key, so adding `app_runtime:` ahead
-  of the code stops the backend from starting.
-- `apply` is idempotent — it locates an existing model by canonical checksum, so
-  a re-run reports `noop` instead of publishing a duplicate. It refuses to run
-  while permission runtime heartbeats are live unless `--allow-live` is given.
-- `rollback` re-points SQL and removes the `app` scope rows. The published model
-  **stays in the store** (OpenFGA models are immutable); it becomes an orphan
-  nobody pins, which is harmless exactly because `apply` matches by checksum.
-
-Exit codes: `0` success, `3` a safety gate blocked progress, `4` unexpected
-runtime failure.
+Exit codes: `0` success, `2` invalid arguments, `3` a safety gate blocked
+progress, `4` unexpected runtime failure.
 
 ### `benchmark_f048_permission_paths.py`
 
@@ -1321,6 +1394,27 @@ config=config.yaml PYTHONPATH=./ .venv/bin/python scripts/backfill_workbench_upg
 config=config.yaml PYTHONPATH=./ .venv/bin/python scripts/backfill_workbench_upgrade.py --apply --tenant-id 2 --include-configured-tenants
 ```
 
+### `backfill_capability_usage_modes.py`
+
+> **v3.2.0-beta1 upgrade (F006) — AUTO at startup.** The API runs the same backfill
+> in the background (log prefix `capability usage modes backfill`). Use the CLI for an
+> offline upgrade with the service stopped (large tenants), a preview, a resume, or the
+> final check. Upgrade guide: `features/v3.2.0-beta1/006-capability-usage-modes/upgrade.md`.
+
+Per tenant (every status, root first): writes each tool group's usage mode from the
+pre-upgrade workbench "available tools" list, clears skills' unused `default_checked`,
+and writes the personal switches that keep each existing user's composer as before.
+Progress lives in `config` key `capability-usage-modes:{tenant_id}`; a `done` tenant is
+never touched again. Exit codes: `0` done, `2` a tenant is not done, `3` the permission
+runtime is not ready.
+
+```bash
+config=config.yaml PYTHONPATH=./ .venv/bin/python scripts/backfill_capability_usage_modes.py                    # preview
+config=config.yaml PYTHONPATH=./ .venv/bin/python scripts/backfill_capability_usage_modes.py --apply            # write
+config=config.yaml PYTHONPATH=./ .venv/bin/python scripts/backfill_capability_usage_modes.py --apply --tenant-id 2
+config=config.yaml PYTHONPATH=./ .venv/bin/python scripts/backfill_capability_usage_modes.py --verify           # all done?
+```
+
 ### `seed_overflow_skill.py`
 
 > **Dev/QA fixture — NOT part of any upgrade checklist.** Seeds ONE throwaway
@@ -1551,13 +1645,12 @@ bash scripts/seed_load_test_org.sh --departments 200 --users 50000 --apply
 
 ### `dsh_migrate_role_policies.py`
 
-将当前角色授权的有效额度迁为个人额度，用于切换到部门树授权；执行前后核对每个成员的最终额度，席位和累计用量沿用原记录。
+只读盘点旧角色授权及对应的个人额度迁移计划。旧的按用户、按模型策略写入已下线。统一积分规则的历史迁移使用 `scripts/dsh/migrate_unified_credits.py`。
 
-从 `src/backend/` 运行，`config` 与线上服务配置一致。默认输出迁移计划，确认计划后加 `--apply` 保存。
+从 `src/backend/` 运行，`config` 与线上服务配置一致。
 
 ```bash
 python scripts/dsh_migrate_role_policies.py --tenant 2 --actor 1 --model 7
-python scripts/dsh_migrate_role_policies.py --tenant 2 --actor 1 --model 7 --apply
 ```
 
 ## Vibe runtime v2 deployment bindings
@@ -1667,6 +1760,10 @@ type-only errors; importing it does not change the host logging configuration.
 Errors omit SQL, credentials and payloads. MySQL/DM8 concurrency, interruption and
 recovery require the separate real-database acceptance; SQLite CLI tests do not
 establish those guarantees.
+
+## 企业插件与企业工作台授权升级（F022 / F003，f048-v6-app-f118-f022-f003）
+
+已部署环境在维护窗口内依次执行：`publish_authorization_model_change.py`（预览 → `--apply`）、`reconcile_f048_system_owned_resources.py --resource-type dsh_market_plugin --resource-type dsh_market_workbench`（预览 → `--apply`）、`publish_authorization_model_change.py --verify`，然后启动全部进程。完整顺序、回退与 docker compose 写法见 [升级说明](../../../features/v3.1.0/003-dsh-market-permission/upgrade-guide.md)。全新安装无需操作。
 
 ## 工具与技能全员授权升级（f048-v6）
 
@@ -1828,12 +1925,24 @@ from `src/backend/` with the service's config **before** `alembic upgrade head`.
 Both packaged entrypoints run this automatically. Source/systemd installations
 must use the same order. Without `--apply` the command is read-only.
 Only an empty database can acquire the durable pending installation marker.
-Interrupted schema creation is resumable; default Root, real empty Coverage and
-marker completion commit together before historical migrations can seed Root.
-Existing databases are left unchanged and missing Coverage requires the formal
-stopped-service migration below. Historical Alembic revisions are unchanged.
+Interrupted schema creation is resumable; default Root and marker completion
+commit together before historical migrations can seed Root. Existing databases
+are left unchanged. The current reference-hint contract does not issue or require
+Coverage for installation, tenant creation or normal business operations; a
+missing Coverage row alone is not a reason to run a historical data migration.
+Historical Alembic revisions are unchanged. See the confirmed
+[reference-hint contract](../../../features/v3.1.0-beta2/006-reference-hints/spec.md),
+especially AC-07, AC-10 and AC-11.
 
 ### Formal stopped-service migration
+
+This is the historical F118 business-data conversion/recovery procedure, not a
+mandatory reference-index readiness check for every deployment. Determine whether
+the actual old knowledge/file/version/permission data needs that conversion first.
+An environment already using the native resource format does not need to create
+Coverage or rebuild all reference hints just to start the current services. Keep
+the procedure's failed diagnostics when it is evaluated; do not call a failed
+dry-run successful or fabricate migration records to satisfy it.
 
 From `src/backend/`, with the service's exact `config`, completed schema upgrade,
 DBA-confirmed consistent backups, a persistent private data directory, and all
@@ -1998,3 +2107,41 @@ uv run python scripts/register_f025_dataset_catalog.py --tenant-id <目标租户
 ```
 
 先执行本次 Alembic 加列迁移，使用目标部署现有配置、密钥文件和对象存储连接。核对 dry-run 的 registered/skipped/errors 后再 apply。支持按同一租户重复执行；有错误时退出码为 1，输出对应目录或版本 ID 及异常类型，不输出连接密码。不能读取或无法识别的旧数据保留原状，应按错误清单核对，不把未知格式强行标为新版文本。回退应用时保留新增列和原文件，不用删除数据的方式回退。
+
+### 清理已退役 Catalog 的模型发布关联
+
+从 `src/backend/` 使用服务正在使用的配置。默认预览已退役 Catalog 中仍连到权限模型的 `release` 关联，核对当前 Catalog 和计划数量后执行。
+
+```bash
+python scripts/prune_retired_catalog_links.py --plan-file /secure/path/catalog-retirement-dry-run.json
+python scripts/prune_retired_catalog_links.py --apply \
+  --confirm-current CURRENT_RELEASE_KEY \
+  --confirm-plan /secure/path/catalog-retirement-dry-run.json \
+  --plan-file /secure/path/catalog-retirement-applied.json
+```
+
+执行时会重新核对 Store、当前 Catalog 和完整关联清单。核对通过后保存本次清单，再登记删除计划并提交。已退役发布的 SQL 历史和发布对象仍可供审计。部分失败后重新预览并用新清单重试，待执行计划会继续处理。恢复历史配置走正常的 Catalog 发布流程。
+
+### 助手 3.2 模型引用兼容刷新
+
+`refresh_assistant_model_references.py` 只重建一个租户的 `model_default/assistant_llm` 辅助引用，保留原始 llm_list 和 auto_llm，不触碰其他四类默认配置。请从 `src/backend/` 使用运行服务相同的 `config` 和 Python 环境执行。
+
+```bash
+python scripts/refresh_assistant_model_references.py --tenant-id 2
+python scripts/refresh_assistant_model_references.py --tenant-id 2 --apply
+```
+
+默认只读；按租户分别执行。重复 apply 保持相同的业务引用集合，内部投影修订号可递增。中断/失败后重跑；不会回写业务配置。完整升级和回退步骤见 `features/v3.2.0-beta1/004-assistant-runtime-skills/model-reference-upgrade.md`。
+
+对于旧版依赖默认模型、模型 ID 留空的历史助手，可使用同一命令的恢复模式。必须先确认助手 ID 和真实升级时间（数据库本地时间），不能把新版未配置模型的草稿一并恢复：
+
+```bash
+python scripts/refresh_assistant_model_references.py --tenant-id 2 \
+  --restore-assistant-id ASSISTANT_UUID --created-before 2026-12-14T10:00:00
+# 核对助手列表、原默认模型 ID 后，使用预览返回的 default_sha256：
+python scripts/refresh_assistant_model_references.py --tenant-id 2 \
+  --restore-assistant-id ASSISTANT_UUID --created-before 2026-12-14T10:00:00 \
+  --apply --expected-default-sha PREVIEW_SHA256
+```
+
+每次最多 100 个 ID；多个 ID 可重复传参。仅将原始 `assistant_llm.llm_list` 中的原默认模型绑定给指定的历史空配置，保留其他业务字段和技能/知识库引用。预览不写入；apply 使用一个事务，任何一个对象不符合截止时间、归属或模型条件则全部回滚。已恢复到同一模型的对象保持不变。原默认模型缺失、下线或未获租户共享时拒绝恢复，不另选模型。无全表扫描，按指定 ID 做有界读写；保存预览和 apply 输出作为证据，回退时保留绑定，不删除模型或助手。此模式涉及业务数据恢复，与上面的辅助引用刷新不同；不能根据报错为所有空模型助手自动兜底。

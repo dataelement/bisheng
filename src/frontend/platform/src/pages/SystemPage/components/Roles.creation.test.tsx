@@ -1,5 +1,6 @@
 import { act, render, renderHook, screen, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
+import { toast } from '@bisheng/ui';
 import Roles, { useRolesController } from './Roles';
 
 const api = vi.hoisted(() => ({ create: vi.fn(), list: vi.fn(), update: vi.fn() }));
@@ -48,4 +49,13 @@ it.each(['tenant', 'global'] as const)('submits an explicit %s type while keepin
   await act(async () => { await result.current.submitRole(); });
   expect(api.create).toHaveBeenCalledWith(expect.objectContaining({ role_name: 'New role', role_type: kind }));
   expect(api.update).not.toHaveBeenCalled();
+});
+
+it('tells the user when the role name is blank instead of failing silently', async () => {
+  const { result } = renderHook(() => useRolesController());
+  await act(async () => { result.current.openCreate(); });
+  await act(async () => { result.current.setRoleName('   '); });
+  await act(async () => { await result.current.submitRole(); });
+  expect(toast.show).toHaveBeenCalledWith({ type: 'error', message: 'system.roleNameRequired' });
+  expect(api.create).not.toHaveBeenCalled();
 });

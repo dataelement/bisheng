@@ -48,6 +48,8 @@ export interface TabItem {
   disabled?: boolean;
   /** Panel content. Omit on every item to use Tabs as a bare bar (routing). */
   children?: React.ReactNode;
+  /** Stable hook for UI smoke scripts, rendered as `data-testid` on the tab. */
+  testId?: string;
 }
 
 /** §3 — row height 24/32/40; font follows the type scale per rung (14/14/16).
@@ -242,6 +244,7 @@ function Tabs({
                 key={item.key}
                 value={item.key}
                 disabled={item.disabled}
+                data-testid={item.testId}
                 data-pointer-focus={pointerFocusKey === item.key}
                 onPointerDownCapture={(event) => {
                   if (!item.disabled && event.button === 0) setPointerFocusKey(item.key);

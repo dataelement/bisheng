@@ -18,6 +18,14 @@ export interface MarketWorkbench {
     current_version: WorkbenchVersionSummary;
     verification_level: "static";
     updated_at: string;
+    /** F005: `import` (uploaded package) or `cloud` (published cloud workbench). */
+    source?: "import" | "cloud";
+    publisher_user_id?: number | null;
+    /** F007: display name of the publisher / importer; null for administrator records. */
+    publisher_name?: string | null;
+    disabled?: boolean;
+    review_state?: "approved" | "pending" | "rejected";
+    cloud?: { app_id: string; slug: string | null; state: string | null } | null;
 }
 
 export type MarketWorkbenchRow = MarketWorkbench | (
@@ -63,6 +71,9 @@ export interface WorkbenchPreview {
 export interface WorkbenchImport {
     id: string;
     status: "validating" | "completed" | "failed";
+    /** F008: an employee's completed import is pending review; administrators' land at once. */
+    review_state?: "pending" | "approved";
+    resource_id?: string;
     error_code: string;
     error: string;
     version_id: string | null;
@@ -72,9 +83,16 @@ export interface WorkbenchImport {
 const base = "/api/v1/dsh/market/admin/workbenches";
 const tenantHeaders = (tenant: number) => ({ "x-dsh-market-tenant": String(tenant) });
 
-export const listMarketWorkbenches = (tenant: number, page: number, signal?: AbortSignal) =>
+export const listMarketWorkbenches = (tenant: number, page: number, signal?: AbortSignal, source?: "import" | "cloud") =>
     request.get<unknown, MarketPage<MarketWorkbenchRow>>(base, {
-        params: { page, size: 20 }, signal, headers: tenantHeaders(tenant),
+        params: source ? { page, size: 20, source } : { page, size: 20 }, signal, headers: tenantHeaders(tenant),
+    });
+
+export const transitionMarketWorkbench = (
+    id: string, revision: number, action: "disable" | "enable", tenant: number, signal?: AbortSignal,
+) =>
+    request.post<unknown, MarketWorkbench>(`${base}/${id}/transition`, { revision, action }, {
+        signal, headers: tenantHeaders(tenant),
     });
 
 export const deleteMarketWorkbench = (id: string, revision: number, tenant: number, signal?: AbortSignal) =>

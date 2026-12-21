@@ -86,6 +86,12 @@ class App(SQLModelSerializable, table=True):
             comment="draft | online | pending_capacity | stopped | deleted (see AppState)",
         ),
     )
+    # v3.1.0 F005: ``workbench`` rows are the cloud service of a cloud workbench;
+    # they are bound to an enterprise workbench record and stay out of app lists.
+    kind: str = Field(
+        default="app",
+        sa_column=Column(String(16), nullable=False, server_default=text("'app'"), comment="app | workbench"),
+    )
     current_version_id: str | None = Field(
         default=None,
         sa_column=Column(String(36), nullable=True, comment="Version currently running / last started"),

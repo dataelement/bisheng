@@ -1,6 +1,7 @@
 // @ts-strict-ignore
-import { useEffect, useMemo, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
+import { isApiError } from "@bisheng/api-client";
 import { useRecoilState, useRecoilValue, useSetRecoilState } from "recoil";
 import { ChatMessageType, FlowData } from "~/@types/chat";
 import { getAssistantDetailApi, getChatHistoryApi, getFlowApi, postBuildInit } from "~/api/apps";
@@ -10,6 +11,7 @@ import { useToastContext } from "~/Providers";
 import { useLocalize } from "~/hooks";
 import store from "~/store";
 import ChatView from "./ChatView";
+import { closeAppChatWebSocket } from "./useWebsocket";
 import { appConversationsState } from "./store/appSidebarAtoms";
 import {
   chatApiVersionState,
@@ -21,6 +23,7 @@ import {
 } from "./store/atoms";
 import { managementStreamUrl, showApiError } from "~/api/request";
 import { Button } from "@bisheng/ui";
+import { createAssistantRuntimeContext } from '~/api/assistantRuntime';
 
 const API_VERSION = "v1";
 export const enum FLOW_TYPES {
@@ -56,13 +59,16 @@ export default function AppChat({
   const [, setRunningState] = useRecoilState(runningState);
   const [, setChatId] = useRecoilState(chatIdState);
   const chatState = useRecoilValue(currentChatState);
-  const conversations = useRecoilValue(appConversationsState);
+  const [conversations, setConversations] = useRecoilState(appConversationsState);
   const setChatMobileHeader = useSetRecoilState(store.chatMobileHeaderState);
   const localize = useLocalize();
   const build = useBuild();
   const navigate = useNavigate();
+  const location = useLocation();
   const { showToast } = useToastContext();
   const [loadError, setLoadError] = useState<unknown>(null);
+  const [readyChatId, setReadyChatId] = useState("");
+  const initRequestRef = useRef(0);
 
   const flow = chatState?.flow;
   const headerTitleForMobile = useMemo(() => {
@@ -106,9 +112,11 @@ export default function AppChat({
   // console.log('[chatState] :>> ', chatState);
   // console.log('[runningState] :>> ', __);
   // Switch the active conversation.
-  const init = async () => {
+  const init = async (requestId: number) => {
     if (!cid) return;
+    const isCurrentRequest = () => initRequestRef.current === requestId;
     setLoadError(null);
+    setReadyChatId("");
 
     let flowData: FlowData | null = null;
     let messages: ChatMessageType[] = [];
@@ -125,6 +133,7 @@ export default function AppChat({
         resource_id: fid!,
         action: "visible",
       });
+      if (!isCurrentRequest()) return false;
       if (permission?.allowed) return true;
       showToast?.({
         message: localize("com_plugin_feature_no_access_toast"),
@@ -137,8 +146,14 @@ export default function AppChat({
     if (numericType === FLOW_TYPES.WORK_FLOW && !(await ensureAppVisibility("workflow"))) return;
     if (numericType === FLOW_TYPES.ASSISTANT && !(await ensureAppVisibility("assistant"))) return;
 
+    const history = [FLOW_TYPES.ASSISTANT, FLOW_TYPES.WORK_FLOW].includes(numericType)
+      ? getChatHistoryApi({ flowId: fid, chatId: cid, flowType: type, shareToken, apiVersion: effectiveApiVersion })
+      : Promise.resolve([]);
+
     if (currentData) {
-      // Do not reload a cached conversation.
+      // Validate cached conversations before reconnecting a potentially deleted session.
+      await history;
+      if (!isCurrentRequest()) return;
       numericType === FLOW_TYPES.SKILL &&
         setRunningState((prev) => {
           // Reset the input state for a skill conversation.
@@ -150,6 +165,7 @@ export default function AppChat({
             },
           };
         });
+      setReadyChatId(cid);
       return;
     }
 
@@ -162,13 +178,7 @@ export default function AppChat({
         // Fetch detail and chat history, skip global 403 redirect
         const [flowRes, msgRes] = await Promise.all([
           getFlowApi(fid!, effectiveApiVersion, shareToken, true),
-          getChatHistoryApi({
-            flowId: fid,
-            chatId: cid,
-            flowType: type,
-            shareToken,
-            apiVersion: effectiveApiVersion,
-          }),
+          history,
         ]);
 
         messages = msgRes.reverse();
@@ -184,21 +194,20 @@ export default function AppChat({
         // Fetch assistant detail, skip global 403 redirect
         const [assistantRes, historyRes] = await Promise.all([
           getAssistantDetailApi(fid, shareToken, true, effectiveApiVersion),
-          getChatHistoryApi({
-            flowId: fid,
-            chatId: cid,
-            flowType: type,
-            shareToken,
-            apiVersion: effectiveApiVersion,
-          }),
+          history,
         ]);
 
         messages = historyRes.reverse();
         flowData = { ...assistantRes.data, flow_type: FLOW_TYPES.ASSISTANT, isNew: !messages.length };
+        if (effectiveApiVersion === 'v3' && !shareToken) {
+          // Establish the HttpOnly guest nonce before the first WebSocket handshake.
+          flowData.runtime_context = await createAssistantRuntimeContext(fid, effectiveApiVersion, messages.length ? cid : undefined);
+        }
         break;
       default:
     }
 
+    if (!isCurrentRequest()) return;
     setChats((prevChats) => ({
       ...prevChats,
       [cid]: {
@@ -221,24 +230,51 @@ export default function AppChat({
           inputDisabled: error.code || numericType === FLOW_TYPES.WORK_FLOW,
           error,
           inputForm: numericType !== FLOW_TYPES.WORK_FLOW || null,
-          showUpload: numericType === FLOW_TYPES.WORK_FLOW,
+          showUpload: numericType === FLOW_TYPES.WORK_FLOW || numericType === FLOW_TYPES.ASSISTANT,
           showStop: false,
           guideWord: flowData?.guide_question,
           showReRun: false,
         },
       };
     });
+    setReadyChatId(cid);
   };
 
   const handleInit = () => {
-    void init().catch((cause) => {
+    const requestId = ++initRequestRef.current;
+    void init(requestId).catch((cause) => {
+      if (initRequestRef.current !== requestId) return;
+      if (isApiError(cause) && cause.status_code === 13013) {
+        closeAppChatWebSocket(cid);
+        setChats((prev) => {
+          const next = { ...prev };
+          delete next[cid];
+          return next;
+        });
+        setRunningState((prev) => {
+          const next = { ...prev };
+          delete next[cid];
+          return next;
+        });
+        setConversations((prev) => prev.filter((conversation) => conversation.id !== cid));
+        setChatId("");
+        if (!shareToken && !isGuestMode && effectiveApiVersion === "v1") {
+          showToast?.({ message: cause.message, severity: NotificationSeverity.WARNING });
+          navigate(`/app/${fid}/${type}${location.search}`, {
+            replace: true, state: { ...location.state, fromDelete: true },
+          });
+          return;
+        }
+      }
       setLoadError(cause);
       showApiError(cause);
     });
+    return () => { initRequestRef.current++; };
   };
   useEffect(() => {
-    handleInit();
-  }, [cid]);
+    return handleInit();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- Reload only when the request scope changes, not when cache or localization callbacks render.
+  }, [cid, fid, type, effectiveApiVersion, shareToken, isGuestMode]);
 
   if (loadError)
     return (
@@ -250,7 +286,7 @@ export default function AppChat({
       </div>
     );
 
-  if (!cid || !chatState?.flow) return null;
+  if (!cid || readyChatId !== cid || !chatState?.flow) return null;
 
   return (
     <ChatView

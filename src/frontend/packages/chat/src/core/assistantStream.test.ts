@@ -19,6 +19,13 @@ it('updates the matching nested run without overwriting another run or question'
   expect(done[1]).toMatchObject({ end: true, message: { output: 'A' } });
   expect(done[2]).toMatchObject({ end: false, message: { tool_key: 'b' } });
 });
+it('keeps JSON answers verbatim in streaming and final snapshots', () => {
+  const started = startAssistantForHost([], { type: 'start', category: 'answer' }, 's');
+  const streamed = assistantStreamForHost(started, { type: 'stream', category: 'answer', message: '{"ok":true}' }, 's');
+  expect(streamed[0].message).toBe('{"ok":true}');
+  const done = assistantStreamForHost(streamed, { type: 'end_cover', category: 'answer', message: '{"ok":true}', extra: '{"answer_format":"text","runtime_warnings":["warning"]}' }, 's');
+  expect(done[0].message).toBe('{"ok":true}');
+});
 it('accepts a final answer without a preceding start and does not assign a fake persisted ID', () => {
   const done = assistantStreamForHost([], { type: 'end', category: 'answer', message: 'A' }, 's');
   expect(done[0]).toMatchObject({ end: true, message: 'A', chat_source_message_id: undefined });

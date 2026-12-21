@@ -77,7 +77,7 @@ async def test_workbench_defaults_are_unchanged(io):
     await LinsightWorkbenchImpl.submit_user_question(submit_obj, _user())
 
     assert io["session"].api_subject_type is None
-    assert io["session"].name == "New Chat"
+    assert io["session"].name == ""
     assert io["promote_kwargs"] == {}
     assert io["telemetry"].source == "platform"
     assert io["versions"][-1].api_meta is None

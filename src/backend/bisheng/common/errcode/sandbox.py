@@ -52,3 +52,13 @@ class SandboxEndpointInvalidError(BaseErrorCode):
 class SandboxConfigurationError(BaseErrorCode):
     Code: int = 28010
     Msg: str = "请为深度研究配置有效的代码执行器 (local、container 或 e2b) 后重试"
+
+
+class SandboxRuntimeLimitError(BaseErrorCode):
+    Code: int = 28011
+    Msg: str = "Script time limit must be a whole number from 10 to 3600 seconds"
+
+
+class SandboxTerminationUnknownError(BaseErrorCode):
+    Code: int = 28012
+    Msg: str = "The execution environment did not confirm termination. No files were delivered. Do not retry."

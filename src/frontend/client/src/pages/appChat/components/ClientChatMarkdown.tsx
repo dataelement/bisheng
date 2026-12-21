@@ -1,6 +1,7 @@
 import { getCitationAccessScope } from '~/api/citationScope';
 import { splitMessageContent } from '@bisheng/chat/core';
-import { ChatMarkdown, type ChatMarkdownProps, type MarkdownCodeProps } from '@bisheng/chat';
+import { ChatMarkdown, type ChatMarkdownProps, type MarkdownCodeProps, type MarkdownServices } from '@bisheng/chat';
+import { useLaTeXParsing } from '~/store/settings';
 import { useRef, type ComponentProps } from 'react';
 import { getCitationDetail, getCitationUnresolvedReason, resolveCitationDetails } from '~/api/chatApi';
 import { getFileDownload } from '~/api/chat/data-service';
@@ -20,16 +21,17 @@ function ClientCodeActions({ language, codeRef }: MarkdownCodeProps) {
     const index = useRef(getNextIndex(false)).current;
     return codeRef ? <RunCode lang={language} codeRef={codeRef} blockIndex={index} /> : null;
 }
-interface ClientChatMarkdownProps extends Omit<ChatMarkdownProps, 'services'> { readOnly: boolean; latexParsing?: boolean }
+interface ClientChatMarkdownProps extends Omit<ChatMarkdownProps, 'services'>, Pick<MarkdownServices, 'renderLink' | 'renderImage'> { readOnly: boolean }
 /** Only client permissions, previews and writes live here; Markdown belongs to chat. */
-export function ClientChatMarkdown({ readOnly, latexParsing, ...props }: ClientChatMarkdownProps) {
+export function ClientChatMarkdown({ readOnly, renderLink, renderImage, ...props }: ClientChatMarkdownProps) {
     const localize = useLocalize();
+    const latexParsing = useLaTeXParsing();
     const parsed = splitMessageContent(props.content);
     const { user } = useAuthContext();
     const { showToast } = useToastContext();
     const canRunCode = useHasAccess({ permissionType: PermissionTypes.RUN_CODE, permission: Permissions.USE });
     return <ArtifactProvider><CodeBlockProvider><ChatMarkdown {...props} content={parsed.referenceText} webContent={props.webContent ?? parsed.webContent} services={{
-        localize, latexParsing, scopeKey:getCitationAccessScope(),
+        localize, latexParsing, renderLink, renderImage, scopeKey:getCitationAccessScope(),
         getCitationDetail, resolveCitationDetails, getCitationUnresolvedReason, SourceIcon: CitationSourceIcon,
         copyText,
         renderDocumentPreview: (preview, onClose) => <CitationDocumentPreviewDrawer preview={preview} onClose={onClose} />,

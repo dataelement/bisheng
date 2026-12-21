@@ -1,0 +1,31 @@
+{
+  "source_commit": "727bae96afbd381c750fb3f6a8b2508580152819",
+  "base_image_id": "sha256:8e3bfdfd5431517274554d9eb8344bd30dd94e4d5857851c2f2d6bcdff8447f7",
+  "image_tag": "local/bisheng-assistant-backend:727bae96af",
+  "image_id": "sha256:6a002840494e08bc752bf4b21d6965fec273ac3fa053dd32f8ee6f2b74af9609",
+  "workflow_service_sha256": "4b26cf607e73df0fa6748d1d6fbdcd74ca8b2ec449965558f795a74b7dfd67ba",
+  "roles": {
+    "backend": {
+      "image_id": "sha256:6a002840494e08bc752bf4b21d6965fec273ac3fa053dd32f8ee6f2b74af9609",
+      "running": true,
+      "health": "healthy"
+    },
+    "backend_worker": {
+      "image_id": "sha256:6a002840494e08bc752bf4b21d6965fec273ac3fa053dd32f8ee6f2b74af9609",
+      "running": true,
+      "health": "running"
+    },
+    "backend_acceptance_a": {
+      "image_id": "sha256:6a002840494e08bc752bf4b21d6965fec273ac3fa053dd32f8ee6f2b74af9609",
+      "running": true,
+      "health": "healthy"
+    },
+    "backend_acceptance_b": {
+      "image_id": "sha256:6a002840494e08bc752bf4b21d6965fec273ac3fa053dd32f8ee6f2b74af9609",
+      "running": true,
+      "health": "healthy"
+    }
+  },
+  "scope": "single source-file image layer; existing config/mounts/commands/queues/tenant modes and sandbox preserved",
+  "temporary_credentials_written": false
+}

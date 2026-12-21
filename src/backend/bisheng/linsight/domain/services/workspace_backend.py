@@ -407,7 +407,7 @@ def _decode_workspace_text(data: bytes, rel_path: str = "") -> str | None:
         text = data.decode(encoding)
     except (UnicodeDecodeError, LookupError):
         return None
-    logger.info("workspace read: {} decoded as {} (confidence {})", rel_path, encoding, confidence)
+    logger.debug("Workspace file decoded encoding={} confidence={}", encoding, confidence)
     return text
 
 
@@ -450,7 +450,9 @@ def _slice_workspace_text(text: str, offset: int, limit: int | None) -> str:
     return _CHAR_PAGE_NOTICE.format(total=len(pages), size=_CHAR_PAGE_SIZE) + "\n".join(selected)
 
 
-def _text_read_result(text: str, offset: int, limit: int | None) -> ReadResult:
+def _text_read_result(
+    text: str, offset: int, limit: int | None, max_chars: int = 60000, fragment_chars: int | None = None
+) -> ReadResult:
     """Build the ``ReadResult`` for a decoded text file, with its read window.
 
     deepagents' ``read_file`` prints a ``@@ lines A-B of T | next offset N @@``
@@ -471,18 +473,33 @@ def _text_read_result(text: str, offset: int, limit: int | None) -> ReadResult:
     if not text.strip():
         return ReadResult(file_data=FileData(content=text, encoding="utf-8"))
 
-    lines = text.splitlines()
-    if len(lines) <= 2 and len(text) > _CHAR_PAGE_MIN_CHARS:
-        return ReadResult(file_data=FileData(content=_slice_workspace_text(text, offset, limit), encoding="utf-8"))
-
     offset = max(int(offset), 0)
     if limit is not None and int(limit) <= 0:
         return ReadResult(file_data=FileData(content="", encoding="utf-8"), no_lines_requested=True)
+
+    lines = text.splitlines()
+    width = fragment_chars or max(1, max_chars - 16)
+    if any(len(line) > width for line in lines) or (len(lines) <= 2 and len(text) > width):
+        # A read view only: stored bytes stay intact and every long-line
+        # fragment is addressable before middleware applies its result budget.
+        lines = [
+            "[Long source lines are split into virtual lines. offset/limit and the next offset refer to this read view; the stored file is unchanged.]",
+            *(line[start : start + width] for line in lines for start in range(0, max(1, len(line)), width)),
+        ]
+    elif len(lines) <= 2 and len(text) > _CHAR_PAGE_MIN_CHARS:
+        return ReadResult(file_data=FileData(content=_slice_workspace_text(text, offset, limit), encoding="utf-8"))
 
     total = len(lines)
     if offset >= total:
         return ReadResult(error=f"Line offset {offset} exceeds file length ({total} lines)")
     end = total if limit is None else min(offset + int(limit), total)
+    size, bounded_end = 0, offset
+    for line in lines[offset:end]:
+        size += len(line) + 16  # Include the framework's per-line number prefix.
+        if size > max_chars and bounded_end > offset:
+            break
+        bounded_end += 1
+    end = bounded_end
     return ReadResult(
         file_data=FileData(content="\n".join(lines[offset:end]), encoding="utf-8"),
         total_lines=total,
@@ -671,6 +688,13 @@ class WorkspaceBackend(FilesystemBackend):
             workspace). Wins over ``svid`` when both are given.
         file_dir: local cache directory (per-task; safe to clear).
     """
+
+    read_max_chars = 60000
+    tool_result_line_chars = 128
+
+    def set_read_budget(self, result_tokens: int):
+        # Reserve room for read_file's range header and continuation notice.
+        self.read_max_chars = max(256, result_tokens - 256)
 
     def __init__(
         self,
@@ -1224,7 +1248,15 @@ class WorkspaceBackend(FilesystemBackend):
             # Binary: offset/limit are meaningless here (slicing bytes by "lines"
             # would corrupt the payload), so the whole object is decided on at once.
             return _binary_read_result(rel, data)
-        return _text_read_result(text, offset, limit)
+        return _text_read_result(
+            text,
+            offset,
+            limit,
+            self.read_max_chars,
+            self.tool_result_line_chars
+            if rel.split("/")[0] in {"large_tool_results", "large_tool_result", "tool_result"}
+            else None,
+        )
 
     # -- ls (authoritative from MinIO) --------------------------------------
     def ls(self, path: str = "") -> LsResult:
@@ -1465,7 +1497,7 @@ class WorkspaceBackend(FilesystemBackend):
             except ValueError:
                 responses.append(FileUploadResponse(path=raw_path, error="invalid_path"))
             except Exception:
-                logger.exception("workspace upload failed for %s", raw_path)
+                logger.exception("Workspace upload failed")
                 responses.append(FileUploadResponse(path=raw_path, error="permission_denied"))
         return responses
 
@@ -1537,7 +1569,15 @@ class WorkspaceBackend(FilesystemBackend):
             # Same contract as the sync path: binary is decided whole, never sliced.
             return _binary_read_result(rel, data)
         # Same slicing contract as the sync path — they must not diverge.
-        return _text_read_result(text, offset, limit)
+        return _text_read_result(
+            text,
+            offset,
+            limit,
+            self.read_max_chars,
+            self.tool_result_line_chars
+            if rel.split("/")[0] in {"large_tool_results", "large_tool_result", "tool_result"}
+            else None,
+        )
 
     async def als(self, path: str = "") -> LsResult:
         return await asyncio.to_thread(self.ls, path)

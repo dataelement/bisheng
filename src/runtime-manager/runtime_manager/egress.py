@@ -663,7 +663,8 @@ def egress_env(config: Config, *, principal: str, token: str, no_proxy: object =
     both, ``curl`` reads only the lower-case pair, and Java reads neither — an
     application whose HTTP client ignores these still cannot get out, because
     the network has no route and the firewall drops the packet. The variables
-    are a convenience for the well-behaved, not the enforcement.
+    are a convenience for proxy-aware clients. Trusted-code deployments do not
+    promise to block direct connections to host services or same-network peers.
     """
     if not config.egress_enabled:
         return {}

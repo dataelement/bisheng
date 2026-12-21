@@ -1,0 +1,37 @@
+{
+  "source_commit": "fd48cb95049033355738aa362a8e85598171a3db",
+  "image_id": "sha256:8e3bfdfd5431517274554d9eb8344bd30dd94e4d5857851c2f2d6bcdff8447f7",
+  "source_sha256": "c473db415587941e3dfaec0089f17411518cc6a2824765b5cb61b606ee73fd1f",
+  "roles": {
+    "backend": {
+      "container": "bisheng-zgq-f025-backend",
+      "id": "fb7444f6c985ba2b16d80e58f3a2867016286a1ed450291fb124c090ce9bc302",
+      "health": "healthy",
+      "sha256": "c473db415587941e3dfaec0089f17411518cc6a2824765b5cb61b606ee73fd1f",
+      "text_adapter_absent": true
+    },
+    "backend_worker": {
+      "container": "bisheng-zgq-f025-backend-worker",
+      "id": "d0237a0df1d0e1ad9a73a183f3153fbe33cb3df2cc233dcba3cad27455d32010",
+      "health": "running",
+      "sha256": "c473db415587941e3dfaec0089f17411518cc6a2824765b5cb61b606ee73fd1f",
+      "text_adapter_absent": true
+    },
+    "backend_acceptance_a": {
+      "container": "bisheng-zgq-assistant-peer-a",
+      "id": "6fea14244d39532758da3b3c988eae7ec29dda3a8e3d256d57c222ac94e95cd7",
+      "health": "healthy",
+      "sha256": "c473db415587941e3dfaec0089f17411518cc6a2824765b5cb61b606ee73fd1f",
+      "text_adapter_absent": true
+    },
+    "backend_acceptance_b": {
+      "container": "bisheng-zgq-assistant-peer-b",
+      "id": "02ebfcd48a0a0e06b7def1e788bbef8ccd3a84787b94df5abb532f6845e12a4f",
+      "health": "healthy",
+      "sha256": "c473db415587941e3dfaec0089f17411518cc6a2824765b5cb61b606ee73fd1f",
+      "text_adapter_absent": true
+    }
+  },
+  "frontend_reloaded": true,
+  "time_utc": "2026-12-14T09:35:57Z"
+}

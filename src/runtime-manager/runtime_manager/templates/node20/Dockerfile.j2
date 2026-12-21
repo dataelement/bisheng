@@ -18,6 +18,9 @@
 # dependencies never runs npm at all, so an air-gapped host can build it with no
 # registry in reach, and the rendered Dockerfile states exactly what it does.
 FROM {{ base_image }}
+{% if prebuilt_runtime %}
+USER root
+{% endif %}
 
 ENV NODE_ENV=production \
     NPM_CONFIG_UPDATE_NOTIFIER=false \
@@ -31,10 +34,12 @@ ENV NODE_ENV=production \
 ARG BISHENG_NPM_REGISTRY=""
 
 RUN set -eux; \
+{% if not prebuilt_runtime %}
     groupadd --system --gid {{ app_gid }} {{ app_user }}; \
     useradd --system --uid {{ app_uid }} --gid {{ app_gid }} --home-dir /app --no-create-home {{ app_user }}; \
+{% endif %}
     mkdir -p /app /data; \
-    chown {{ app_user }}:{{ app_user }} /data
+    chown {{ app_uid ~ ':' ~ app_gid if prebuilt_runtime else app_user ~ ':' ~ app_user }} /data
 
 WORKDIR /app
 
@@ -51,7 +56,7 @@ RUN set -eux; \
     rm -rf /tmp/.npm
 {% endif %}
 
-COPY --chown={{ app_user }}:{{ app_user }} . /app
+COPY --chown={{ app_uid ~ ':' ~ app_gid if prebuilt_runtime else app_user ~ ':' ~ app_user }} . /app
 {% if node.build %}
 
 # package.json declares a build script (Vite / Next / TypeScript …): run it with
@@ -73,7 +78,7 @@ ENV BISHENG_APP_PORT={{ port }} \
     BISHENG_APP_DB_URL=sqlite:////data/app.db
 
 EXPOSE {{ port }}
-USER {{ app_user }}
+USER {{ app_uid ~ ':' ~ app_gid if prebuilt_runtime else app_user }}
 
 # Durations are overridden at create time from the tier (D4); the command lives
 # in the image so every runtime template owns the probe that suits it.

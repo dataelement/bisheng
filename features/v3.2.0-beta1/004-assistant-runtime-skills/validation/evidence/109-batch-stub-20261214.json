@@ -1,0 +1,80 @@
+{
+  "model_kind": "deterministic_test_stub",
+  "backend_source_commit": "727bae96afbd381c750fb3f6a8b2508580152819",
+  "server_id": 5,
+  "model_id": 7,
+  "original_real_model_id": 6,
+  "real_profile_unchanged": true,
+  "pytest_exit_code": 0,
+  "stub_counts": {
+    "rejected": 1,
+    "tool_calls": 2,
+    "BATCH_FIRST_109": 1,
+    "stop": 2,
+    "BATCH_SECOND_109": 1
+  },
+  "status": "passed",
+  "cleanup": {
+    "test_provider_deleted": true,
+    "five_test_tenant_model_configs_restored": true
+  },
+  "deployment": {
+    "model_kind": "deterministic_test_stub",
+    "name": "bisheng-zgq-assistant-batch-stub",
+    "script_sha256": "1366468e33ca0964548d1f627dda708503d26c6db60a1b10ac37a7c7d9e03827",
+    "image_id": "sha256:6a002840494e08bc752bf4b21d6965fec273ac3fa053dd32f8ee6f2b74af9609",
+    "health": "healthy",
+    "published_host_ports": false,
+    "read_only_rootfs": true,
+    "user": "65534:65534",
+    "network": "bisheng-zgq-assistant-sandbox-net",
+    "endpoint": "http://bisheng-zgq-assistant-batch-stub:8000/v1",
+    "replaces": "model decisions only; real API/Worker/sandbox/storage retained"
+  },
+  "container_cleanup": {
+    "temporary_stub_container_removed": true,
+    "published_host_ports": false
+  },
+  "test_case": "test_workflow_worker_executes_sandbox_and_passes_deliverables[True-batch_worker]",
+  "duration_seconds": 68.387,
+  "properties": {
+    "model_environment": {
+      "kind": "deterministic_test_stub",
+      "model_id": 7
+    },
+    "workflow_sandbox": {
+      "flow_id": "e59743d024fc47558959356ca28a3ccb",
+      "context_id": "d178003977c5423fa253d83283e316c8",
+      "output_user": true,
+      "execution": "batch_worker",
+      "node_execution_id": "1e0b5f59273b4f9b93b59ba982562ab0",
+      "outputs": {
+        "first": {
+          "file_name": "e2e-assistant-worker-92b1159f.txt",
+          "file_url": "/api/v1/assistant/runtime/files/952a5512650d4124ade83203ada8ae90",
+          "file_id": "952a5512650d4124ade83203ada8ae90",
+          "content_hash": "0948dda71dd4acf6835c7aed750f753f29179d3281db874a13d813e21469a177",
+          "size": 15,
+          "warning": null
+        },
+        "second": {
+          "file_name": "e2e-assistant-worker-92b1159f.txt",
+          "file_url": "/api/v1/assistant/runtime/files/07dc111aa8d648f897681535ff25c0b3",
+          "file_id": "07dc111aa8d648f897681535ff25c0b3",
+          "content_hash": "a894c03cf860434099513473cfdfd7d4099ab2f581c4c33bb070fbea69cb6b63",
+          "size": 16,
+          "warning": null
+        }
+      },
+      "frame_count": 21
+    }
+  },
+  "worker_log_confirmation": {
+    "container": "bisheng-zgq-f025-backend-worker",
+    "flow_id": "e59743d024fc47558959356ca28a3ccb",
+    "matching_lines": 2,
+    "source_workflow_debug": true
+  },
+  "real_model_quality_proven": false,
+  "scope": "Only model decisions are deterministic; API, Celery Worker, native tool, sandbox, MinIO and authorization are real."
+}

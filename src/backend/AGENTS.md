@@ -81,9 +81,9 @@ uv run pytest test/ -m "not e2e"                  # exclude e2e
 # New tests go under test/<module>/ (e.g. test/approval/), not test/ root
 # asyncio_mode=auto — no @pytest.mark.asyncio needed on async functions
 
-# Format / Lint (matches PostToolUse hook)
-uv run ruff format <file_or_dir>
-uv run ruff check --fix <file_or_dir>
+# Lint / format a single file with the shared rules
+uv run ruff check --fix <file>
+uv run ruff format <file>
 
 # Start API (port 7860; config = filename relative to the bisheng package dir)
 export config=config.yaml
@@ -102,7 +102,7 @@ uv run alembic upgrade head
 uv run alembic revision --autogenerate -m "msg"   # autogen reflects MySQL only; review DM8 compat manually
 ```
 
-**Ruff is the sole authority on formatting.** The PostToolUse hook runs `ruff format` + `ruff check --fix` on every file you write — let it. You don't need to format by hand; the hook does it. Do **not** work around the hook to keep the diff small — e.g. reaching for a different edit approach, partial writes, or reverting the hook's reflow because it "touched too many lines." If ruff reflows lines you didn't change, that reflow is correct and stays in. A smaller diff is never a reason to bypass formatting.
+**Ruff is the sole authority on formatting.** On Write/Edit, the Claude Code PostToolUse hook runs `ruff check --fix` then `ruff format` on the edited `.py` under `src/backend` in this checkout or a linked worktree. It reports syntax errors instead of formatting invalid code. Only the hook allows `，；：？（）！` as unambiguous punctuation; the shared rules still apply to manual checks. Verified by [the hook regression test](../../.claude/hooks/test_ruff_hook.py). You don't need to format by hand; the hook does it. Do **not** work around the hook to keep the diff small — e.g. reaching for a different edit approach, partial writes, or reverting the hook's reflow because it "touched too many lines." If ruff reflows lines you didn't change, that reflow is correct and stays in. A smaller diff is never a reason to bypass formatting.
 
 **Schema ownership and migration scripts:**
 
@@ -167,7 +167,7 @@ uv run alembic revision --autogenerate -m "msg"   # autogen reflects MySQL only;
 ## Known Pitfalls
 
 - **Tenant auto-filter only intercepts SELECT.** The `do_orm_execute` listener (`core/database/tenant_filter.py`) returns early for non-SELECT. The separate `before_flush` hook fills an unset `tenant_id` on new ORM objects. Follow [C3](../../docs/constitution.md#c3-multi-tenant-data-isolation) for reads, bulk writes, and raw SQL. See `test/admin/test_migrated_resource_boundaries.py` for regression cases covering bulk writes with wider read visibility.
-- **The ruff PostToolUse hook deletes not-yet-used imports.** Every written `.py` gets `ruff check --fix`; an import added in one edit whose usage lands only in a later edit is removed as unused (F401) in between. Land import + usage in the same edit, or write the usage first. A green test run does **not** prove you escaped this — the deleted import only explodes on the code path that uses it. After adding imports, run `uv run ruff check --select F821` to catch "import removed, usage still there", and check `git diff --stat` for files outside the ones you meant to touch.
+- **The Ruff PostToolUse hook deletes not-yet-used imports.** If you add an import in one edit and use it only in a later edit, `ruff check --fix` removes it as unused (F401) in between. Land import + usage in the same edit, or write the usage first. A green test run does **not** prove you escaped this — the deleted import only explodes on the code path that uses it. After adding imports, run `uv run ruff check --select F821` to catch "import removed, usage still there", and check `git diff --stat` for files outside the ones you meant to touch.
 - **Celery Beat × multi-tenant.** A Beat schedule fires once; the task body iterates all active tenants — call `set_current_tenant_id()` per iteration, and wrap the cross-tenant enumeration query itself in `bypass_tenant_filter()` (`core/context/tenant.py`), otherwise queries fail on missing tenant context.
 - **DB config changes take up to 100s.** DB-layer config is cached in Redis with a 100s TTL — don't chase "config not applied" inside that window. The cache lives on the db index named in `redis_url` (`/1` in the shipped `config.yaml`), **not** db0: after editing the `config` table directly, deleting the key from db0 is a no-op that returns 0 and looks like it worked, and the TTL then makes it read as "the change did not take". Delete it on the right index and the new config applies immediately — no backend restart needed.
 - **A single-host compose hides multi-node bugs (constitution C8).** `backend` and `backend_worker` bind-mount the *same* `/app/data`, and the Linsight worker runs *inside* the worker container — so cross-process file sharing appears to work locally and breaks the moment the two land on different hosts. Before persisting anything, ask: which process writes, which reads, and would they still agree on separate machines? Same trap for startup work: `main.py`'s lifespan runs in the API process only; a Celery or Linsight worker that needs it must register it too (precedent: `02cbb921a`).

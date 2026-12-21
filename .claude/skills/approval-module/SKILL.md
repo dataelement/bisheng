@@ -59,7 +59,8 @@ ApprovalGate.request_or_pass()        ← 统一网关，所有场景从这里�
         │
    ┌────┴───────────────────────────┐
    │ pass 分支 (route_type=pass)      │ → instance(APPROVED) + outbox → Celery → on_approved() → EXECUTED
-   │   └ 场景 mandatory_approval=True │ → 当作「无分支命中」，落 EXCEPTION（见下）
+   │   └ 场景 pass_requires_condition │ 且分支无条件 → 当作「无分支命中」，落 EXCEPTION（见下）
+   │   └ req.defer_dispatch=True      │ → 只建 instance+outbox，不投递，由调用方投递（应用发布）
    │ flow 分支 (route_type=flow)      │ → instance(PENDING) + 首节点 task(PENDING) → 等待审批人
    │ 无分支命中                       │ → instance(EXCEPTION, route_missing) + 通知管理员
    │ 审批人解析为空                   │ → instance(EXCEPTION, approver_empty) + 通知管理员
@@ -77,12 +78,19 @@ ApprovalCenterService.decide_task()
    业务对象被删 → cancel_instance_by_business() → instance(CANCELLED) + 通知有 task 的审批人（排除操作人）
 ```
 
-**必审场景不接受免审分支（2026-09-18 加，PRD-1 INV-34）**：`ApprovalScenarioPreset` 新增 `mandatory_approval` 字段，`app_publish_request` 置 `True`，其余三个预置场景保持 `False`。**声明写在 preset 上而不是在引擎里硬编码场景码**——审批中心是通用模块，不该认识某个业务场景的名字。两道闸：
+**免审分支必须指定申请人（2026-12-11 v3.2 F004，修订 2026-09-18 的「必审场景」/ PRD-1 INV-34）**：`ApprovalScenarioPreset.pass_requires_condition`（替换原 `mandatory_approval`），仅 `app_publish_request` 置 `True`。声明写在 preset 上，引擎不认识场景码。判据是 `approval_gate.py::pass_route_is_unconditional(match_config)`：只接受 `publish_app` 非空应用名单（F009）、`applicant_user` 非空名单或 `applicant_role` 的三种管理员身份、非默认系统角色（`role_` + 正整数 ID）。`regular_user`（人人都有）、`role_2`（`DefaultRole`，内置普通用户角色）、空身份和业务字段均不符合要求。三处共用这一判据：
 
-1. **配置面拒绝**：`ApprovalScenarioAdminService._assert_route_type_allowed()` 在 `create_route` **与** `update_route` 两处校验，必审场景配 `route_type=pass` 答 **18119**。两处都要，否则「建不了 pass 但能把 flow 改成 pass」。注册表不认识的 scenario_code（管理员手工新建的场景）不受限——它们没做过这个承诺。
-2. **网关兜底**：`ApprovalGate._forbids_pass()`，匹配到的 pass 路由若属必审场景，**当作没匹配到**（落 `route_missing` 异常 + 通知管理员），不是抛错也不是放行。这一道不是冗余：路由行还能从手工 UPDATE、从改动前的备份恢复进来，而对必审场景来说「静默自动通过并上线」是最坏的结果，落异常队列让管理员去修才是对的。
+1. **配置面拒绝**：`ApprovalScenarioAdminService._assert_route_type_allowed()` 在 `create_route` 与 `update_route` 两处校验，答 **18119**「该审批场景的免审分支必须指定应用、申请人账号或身份」。update 按**合并后的值**判断（payload 没传的字段取库里原值），否则「只把条件改成空」就能绕过。注册表不认识的 scenario_code 不受限。
+2. **网关兜底**：`ApprovalGate._forbids_pass(scenario_code, route)`，命中不符合申请人条件的 pass 时当作没匹配到（落 `route_missing` 异常 + 通知管理员）。路由行还能从手工 UPDATE、旧备份恢复进来。
+3. **异常重试**：`ApprovalExceptionService` 管理员重试路由匹配时同样跳过这类分支（答 18113）。
 
-⚠️ 这条**只收紧 `app_publish_request` 一个场景**。菜单权限 / 频道订阅 / 知识空间加入三个场景的 pass 分支照常可配可用——它们一直允许免审，跟着收紧等于给存量租户一个无声的行为变更。回归护栏在 `test/approval/test_mandatory_approval_scenario.py`（6 例，含「其它场景仍可配 pass」与「其它场景的 pass 仍正常放行」两条反向断言）。
+菜单权限 / 频道订阅 / 知识空间加入三个场景的无条件 pass 照常可配可用。回归护栏在 `test/approval/test_pass_route_condition.py`。
+
+**多条件 `all_of` 与指定应用 `publish_app`（2026-12-18 F009）**：`all_of` 的所有子条件都满足才命中，所有场景可用；空、损坏或嵌套的组合谁都不命中。组合里只要有一个合规的免审条件，整体就合规（其它条件只缩小范围）。`publish_app` 按 `business_resource_id` 比对，仅应用发布场景提供。组合必须保留 `field: "all_of"`：旧版网关把没有 `field` 的配置当作无条件命中。保存校验在 `_normalize_match_config`，不完整、字段重复、应用不属于当前租户均报 **18122**；已删除的应用可留在名单里。应用名由后端按数据库重写。测试 `test/approval/test_publish_app_route.py`。
+
+**申请人账号条件 `applicant_user`（2026-12-11 F004，所有场景）**：`match_config={"field":"applicant_user","user_ids":[..],"user_names":[..]}`，申请人 id 在名单里即命中；空名单谁都不命中（不是 catch-all）。管理端保存前 `_normalize_match_config` 用 `AppCandidateRepository.eligible_ids` 校验名单都是当前租户有效用户（唯一有效主属租户 = 当前租户），否则 **18121**。应用发布的申请人是 app owner，不是服务账号。测试 `test/approval/test_applicant_user_route.py`。
+
+**PASS 延后投递（F004）**：`ApprovalGateRequest.defer_dispatch=True` 时 PASS 分支不调 `_dispatch_outbox_task`，`ApprovalGateResult` 带回 `outbox_id` / `route_name`。应用发布用它：`record_version` 第二阶段（写版本 + 回填 `deployment.approval_instance_id`）提交后，写审计 `app.release.auto_approved`（不写 `approval_created`），再经 `approval/application/app_publish.py::dispatch_approved_outbox` 投递；投递失败只记日志、保留 pending outbox 待运维重投。原因：`qualify_approved_release` 读这两项，worker 抢跑会 execute_failed。第二阶段失败走既有 `cancel_instance_by_business`（APPROVED 也可取消，`claim_outbox` 只认领 approved 实例）。测试 `test/app_publish/test_auto_approved_release.py`。
 
 **`withdraw_instance` 的终态守卫（2026-08-19 加，F055 T051 / AC-22）**：`withdraw_instance` 过去**只校验 `applicant_user_id`、不校验实例状态**，于是已 APPROVED / REJECTED / CANCELLED 的单子被直接打 API 也能「撤回」，`on_withdrawn` 照样触发——落到应用发布场景就是**已上线版本的 `app_version.terminal_state` 被反复改写成 `withdrawn`**。现在守卫是 `if instance.status != PENDING: raise ApprovalInstanceNotPendingError()`（**18118**，approval 段），位置在 `applicant_user_id` 校验**之后**、任何写入**之前**：
 - 排在 applicant 之后是刻意的——反过来的话，陌生人打一个终态单子会拿到「已结束」而不是「无权限」，等于把「哪些单子还开着」探测出去。
@@ -118,7 +126,7 @@ ApprovalCenterService.decide_task()
 | `approval/domain/services/approval_outbox_service.py` | outbox 执行与重试；成功后置 instance=EXECUTED | `execute_outbox()`、`retry_outbox()` |
 | `approval/domain/services/approval_scenario_admin_service.py` | 管理端：场景/分支/流程/节点配置、异常列表 | — |
 | `approval/domain/services/approver_resolver.py` | 解析审批人来源 `direct_user` / `department_admin` / `tenant_admin` | `resolve_approvers_from_sources()`、**`resolve_tenant_admin_user_ids()`** |
-| `approval/domain/services/approval_seed_service.py` | **预置场景 seed（每租户）**：`DEFAULT_APPROVAL_SCENARIO_SEEDS` 三条 × 五行（scenario / route / flow / flow_version / node） | `seed_approval_scenarios_for_tenant()`、`seed_approval_scenarios_in_session()` |
+| `approval/domain/services/approval_seed_service.py` | **预置场景 seed（每租户）**：`DEFAULT_APPROVAL_SCENARIO_SEEDS` 四条 × 五行（scenario / route / flow / flow_version / node） | `seed_approval_scenarios_for_tenant()`、`seed_approval_scenarios_in_session()` |
 | `approval/domain/services/approval_registry.py` | 场景预置目录 + handler 注册表 | `with_default_presets()`、`register_handler()`、`get_handler()` |
 | `approval/domain/services/approval_runtime_handler_factory.py` | 为 outbox 执行 / 多节点 advance 重新构造运行时 handler；审批详情通过原阅读资格后追加场景当前事实 | `build_runtime_handler(scenario_code)`、`read_current_scenario_detail()` |
 | `approval/application/execution_source.py` | 业务侧只读审批投影 | `get_business_approval()` / `get_business_approvals()`（按 100 条分批，版本记录复用） |
@@ -139,7 +147,7 @@ ApprovalCenterService.decide_task()
 
 任务详情、个人实例详情、管理实例详情在原租户与审批阅读门禁通过后，调用 `read_current_scenario_detail()`。仅 `app_publish_request` 使用 Handler 的只读 `read_current_detail()`，其它场景不触发动态查询。新增同级 `current_visibility`；`detail_snapshot`、`payload_snapshot` 仍是冻结值，不回写。应用发布域核对实例绑定的 app/tenant，再经 F048 当前有效 `visible` 来源和实时主体资格生成摘要；读取不完整时返回 `unavailable`，不误报“仅负责人可见”。此窄例外不授予长期 manage_permission、审批处理资格或其它资源能力。
 
-### 四个场景 Handler
+### 五个场景 Handler
 
 | 文件 | 类 |
 |------|----|
@@ -147,6 +155,7 @@ ApprovalCenterService.decide_task()
 | `approval/domain/services/channel_subscribe_scenario_handler.py` | `ChannelSubscribeScenarioHandler` |
 | `approval/domain/services/knowledge_space_subscribe_scenario_handler.py` | `KnowledgeSpaceSubscribeScenarioHandler` |
 | **`app_publish/domain/services/app_publish_scenario_handler.py`**（⚠️ 不在 `approval/` 下，归 F055 应用发布域） | `AppPublishScenarioHandler` |
+| `dsh_market/domain/import_approval.py`（F008，企业插件 / 工作台导入） | `MarketImportScenarioHandler` |
 
 > ⚠️ Handler 是**鸭子类型**、没有基类可继承。完整协议九个方法：`validate` / `build_title` / `build_detail` / `build_business_link` / `resolve_approvers` / `on_approved` / `on_rejected` / `on_withdrawn` / `on_cancelled`。少一个的表现是审批时引擎深处抛 `AttributeError`——新场景务必照抄这九个。
 > ⚠️ **`resolve_approvers` 必须显式转调 `resolve_approvers_from_sources`**：网关调它之后不再做别的，`department_admin` / `tenant_admin` / `direct_user` 这些通用来源**只因为 handler 主动调了那个函数才被解析到**。返回 `[]` 的症状与「管理员没配审批人」完全一样。
@@ -172,9 +181,9 @@ ApprovalCenterService.decide_task()
 
 ## 4. 预置场景
 
-四个场景由 `ApprovalRegistry.with_default_presets()` 注册（仅是"目录/下拉来源"，**不等于已启用**）。每个场景的业务入口在创建 `ApprovalGateRequest` 时**都需要传 `applicant_department_id`**（供 `department_admin` 审批人来源使用，查 `UserDepartmentDao.aget_user_primary_department()`）。
+五个场景由 `ApprovalRegistry.with_default_presets()` 注册（仅是"目录/下拉来源"，**不等于已启用**）。每个场景的业务入口在创建 `ApprovalGateRequest` 时**都需要传 `applicant_department_id`**（供 `department_admin` 审批人来源使用，查 `UserDepartmentDao.aget_user_primary_department()`）。
 
-**首次部署自动落库**（2026-08-19 重写，随 F055）：真身已从 `common/init_data.py::_init_default_approval_scenarios()` 迁到 **`approval/domain/services/approval_seed_service.py`**，`init_data` 那个函数现在只是转调的薄壳。三条 seed（`DEFAULT_APPROVAL_SCENARIO_SEEDS`）= 4.2 频道订阅审批 · 4.3 知识空间加入审批 · **4.4 应用发布**，各建五行「场景 → 默认分支(catch-all `match_config={}`, route_type=flow) → 默认流程 → 流程版本 → 单节点(node_mode=or 或签)」，场景 `enabled=True`。审批人来源：频道 `channel_owner`/`channel_manager`，知识空间 `knowledge_space_owner`/`knowledge_space_manager`，**应用发布 `department_admin` + `tenant_admin`**。菜单权限申请(4.1)**仍不**自动 seed（它是「管理员主动打开」的能力，在 seed 里偷偷启用等于把产品决策夹带进一次 seed 改动）。
+**首次部署自动落库**（2026-08-19 重写，F008 增补导入场景）：真身在 **`approval/domain/services/approval_seed_service.py`**，`init_data` 只是转调的薄壳。四条 seed（`DEFAULT_APPROVAL_SCENARIO_SEEDS`）为频道订阅、知识空间加入、应用发布、企业插件 / 工作台导入，各建五行「场景 → 默认分支(catch-all `match_config={}`, route_type=flow) → 默认流程 → 流程版本 → 单节点(node_mode=or 或签)」，场景 `enabled=True`。频道使用 `channel_owner`/`channel_manager`，知识空间使用 `knowledge_space_owner`/`knowledge_space_manager`，应用发布与导入均使用 `department_admin` + `tenant_admin`。菜单权限申请仍不自动 seed。
 
 ⚠️ **两条已变的事实，别再照旧文办事**：
 1. **租户是参数不是常量**。旧实现在六处硬编码默认租户，结果**开机之后新建的租户一个场景都没有**；现在两条建租户路径（`tenant_service.py:163`、`tenant_mount_service.py:245`）都调 `seed_approval_scenarios_for_tenant(tenant_id)`。"新租户需管理后台手工配置"这句话已经不成立。
@@ -202,8 +211,8 @@ ApprovalCenterService.decide_task()
 - PENDING 时调 `_send_space_approval_notification()` 通知审批人
 - **不变量：先过网关、再落 membership。** `subscribe_space` 对 APPROVAL 空间必须先 `await gate.request_or_pass()`，按 gate 结果（pass→ACTIVE / pending·exception→PENDING）才通过 `_persist_space_member()` 写 `space_channel_member`。**严禁在调网关前预写 PENDING membership**——否则场景未配置/未启用时网关 `raise ApprovalScenarioDisabledError`，但 PENDING 行已落库，下次点"关注"会被 `subscribe_space` 顶部"已 PENDING 直接返回 pending"的早退分支短路，掩盖错误（首次报错、二次假成功）。无场景时每次点击都应一致报错。
 
-### 4.4 应用发布审批 (`app_publish_request`) — F055，2026-08-19 新增
-- **入口**：`app_publish/domain/services/publish_approval_service.py`（`bisheng deploy` 管线的审批节点；**每次发布必审，无免审分支**，故 preset 的 `condition_fields=[]`）
+### 4.4 应用发布审批 (`app_publish_request`) — F055
+- **入口**：`app_publish/domain/services/publish_approval_service.py`（`bisheng deploy` 管线的审批节点；preset `condition_fields=["publish_app"]`、`pass_requires_condition=True`：**免审分支必须指定应用、申请人账号或身份**，见 §2；提交时传 `defer_dispatch=True`）
 - **Handler**：`AppPublishScenarioHandler`（`app_publish/domain/services/app_publish_scenario_handler.py`，**不在 `approval/` 下**）
 - **审批人来源**：`department_admin`（owner 的**主部门**管理员）**∪** `tenant_admin`，同一 OR 节点或签；preset 另放行 `direct_user`，否则管理员改配后再也放不回一个具名审批人（管理页的来源下拉就是从 `approver_source_types` 建的）
 - **`business_key` = `deployment_id`**：一次发布尝试 = 一个审批单
@@ -214,7 +223,7 @@ ApprovalCenterService.decide_task()
 
 **2026-10-24 F055 环境变量摘要**：`publish_approval_service._capabilities_payload(..., app_id=...)` 使用 F055 `secret_reference_status` 追加 `{kind:"secret",name,revoked:false,reason:"ok"|"missing_value"}`。值、掩码与加密内容不进入审批快照。既有 `AppPublishScenarioHandler.build_detail` 传递该能力数组；客户端审批卡按“提交时已配置/未配置”呈现，读侧不会取得写权限。后端生产者的定向测试为 `test_app_secret_declaration::test_approval_summary_contains_only_names_and_missing_status`；客户端组件执行受本地 canvas 原生依赖缺失限制，未宣称运行通过。
 
-### 4.5 业务侧取消：`cancel_instance_by_business()` — 公共 API，2026-08-19 新增
+### 4.5 业务侧取消：`cancel_instance_by_business()` — 公共 API
 `ApprovalCenterService.cancel_instance_by_business(*, instance_id=None, scenario_code=None, business_resource_type=None, business_resource_id=None, tenant_id=None, reason=None, operator_user_id=0, operator_user_name=None)`
 
 **用途**：审批单指向的业务对象**已经不存在了**（首例：owner 删除了托管应用，F055 AC-35）→ 把在途单置 `CANCELLED`、PENDING task 置 `CANCELLED`、写 `action_log('cancelled')` + 审计 `approval.request.cancel`、通知**有 task 的审批人**（排除操作人本人）、最后调 `handler.on_cancelled()`。
@@ -227,12 +236,20 @@ ApprovalCenterService.decide_task()
 
 ---
 
+### 4.6 企业插件 / 工作台导入 (`dsh_market_import_request`) — F008
+
+- 入口：`dsh_market/api/endpoints.py::registered_import`；处理器和提交逻辑在 `dsh_market/domain/import_approval.py`，运行时工厂按场景码重新构造。
+- 管理员导入直接可用；员工先校验既有资源的 `manage_permission`，在导入事务内写 `review_state=pending` 并清除旧审批绑定，再创建审批单。尚未登记的本人 pending/rejected 记录允许重试，已有登记且失去管理权限的记录不走此例外。
+- payload 冻结租户、资源、版本、包 digest、资源 revision 和导入人。回调必须同时匹配该快照和实例 id；重新导入会改变快照，旧通过 / 驳回 / 撤回 / 取消回调不再修改当前记录。缺少冻结字段的历史快照不生效，需重新提交。
+- 通过时先登记所有者，再条件更新为 approved；重复执行幂等，已驳回等终态不会被通过回调翻转。pending 期间直接访问旧 artifact / screenshot URL 也会被业务状态挡住。
+- 本地 SQLite / ASGI 验证：`test/dsh_market/test_import_approval.py`、`test_import_review_guards.py`；真实数据库行锁与部署端验收另行执行。
+
 ## 5. 数据库表
 
 | 表名 | 说明 | 关键状态字段 |
 |------|------|------------|
 | `approval_scenario` | 租户下启用的审批场景 | `enabled` |
-| `approval_route_rule` | 场景下条件分支（按 `sort_order` 匹配） | `route_type: pass/flow`（必审场景只接受 `flow`，见 §2）、`enabled` |
+| `approval_route_rule` | 场景下条件分支（按 `sort_order` 匹配） | `route_type: pass/flow`（`pass_requires_condition` 场景的 pass 必须带应用/账号/身份条件，见 §2）、`enabled` |
 | `approval_flow_definition` | 审批流程定义头 | — |
 | `approval_flow_version` | 流程版本快照 | `is_active` |
 | `approval_node_definition` | 流程版本内顺序节点 | `node_order`、`node_mode: or/and`、`approver_config` |
@@ -261,7 +278,7 @@ ApprovalCenterService.decide_task()
 
 **dispatch 入口（两处，功能相同名字不同）：**
 - `approval_center_service.py::_dispatch_outbox(outbox_id)` — `decide_task` 最后节点通过 / skip_node
-- `approval_gate.py` PASS 分支 — 调 `execute_approval_outbox.delay(outbox_id)`
+- `approval_gate.py` PASS 分支 — 调 `execute_approval_outbox.delay(outbox_id)`；`defer_dispatch=True` 时跳过，由调用方经 `approval/application/app_publish.py::dispatch_approved_outbox` 投递（§2）
 
 **Celery 队列：走默认 `celery` 队列。** `worker/config.py` **不**为 `bisheng.worker.approval.*` 配路由，任务自然 fall through 到默认队列。`workflow_celery` 专供工作流 DAG 执行，审批任务不占用。
 
@@ -294,6 +311,7 @@ POST /approval/menu-access/{instance_id}/revoke-grant # 撤销菜单授权（审
 
 ### 管理端（`/approval/admin`）
 ```
+GET    /approval/admin/app-options                            # 「指定应用」条件的可选应用；keyword/page/limit(<=50)，返回 data/total，排除已删除
 GET    /approval/admin/scenario-presets                       # 预置场景目录（下拉来源）
 GET    /approval/admin/scenarios                              # 场景列表
 POST   /approval/admin/scenarios                              # 新增场景
@@ -319,7 +337,7 @@ POST   /approval/admin/exceptions/{exception_id}/cancel      # 取消审批（�
 
 > **2026-08-19：路由本身零增删**（应用发布场景没有自己的审批端点，它复用上面这一套）。唯一的对外行为变化是 `withdraw` 多了 **18118**「该审批申请已结束，无法撤回」——错误码归 **approval 段 181xx**（`common/errcode/approval.py`），三语文案在 `src/frontend/packages/locales/src/api_errors/`。⚠️ **181 是审批引擎的段位，不是某个场景 owner 的段位**：在这里加码会同时收紧菜单权限 / 频道订阅 / 知识空间加入 / 应用发布四个场景，必须有全场景回归（`docs/constitution.md` C5 已登记该口径）。
 
-> **2026-09-18**：管理端分支配置多了 **18119**「该审批场景不允许配置免审分支」——只对 `mandatory_approval=True` 的场景（当前仅应用发布）生效，其余三场景的 pass 分支不受影响（§2）。前端 `ApprovalPage` 对这类场景直接不渲染「无需审批」选项，`list_presets` 响应里的 `mandatory_approval` 是它的判据。
+> **2026-12-11（F004）**：**18119** 改义为「该审批场景的免审分支必须指定应用、申请人账号或身份」（应用为 F009 增补），只对 `pass_requires_condition=True` 的场景（当前仅应用发布）生效；新增 **18121**「申请人账号条件需要选择当前租户的有效用户」（所有场景）。前端 `ApprovalPage` 对所有场景都显示「无需审批」，`list_presets` 响应里的 `pass_requires_condition` 为真时，无条件或「普通用户」的免审分支禁用保存。
 
 ### 旧系统 legacy（`/approval/requests`、`/approval/department-knowledge-space`）— ⚠️ 已废弃
 部门知识空间文件上传审批，独立于审批中心，见 `approval.py`。**已废弃**，仅兼容存量数据，不要在此新增/扩展接口。
@@ -343,7 +361,7 @@ POST   /approval/admin/exceptions/{exception_id}/cancel      # 取消审批（�
 | 异常产生（route_missing/approver_empty） | 管理员（AdminRole） | `ApprovalGate._notify_admins_of_exception()` / `ApprovalNotificationService.notify_admins()` |
 | 异常取消 | 申请人 | `ApprovalExceptionService.cancel_exception_api()` |
 | **应用发布审批创建（PENDING）** | 审批人 | `app_publish/domain/services/publish_notification_service.py::notify_approvers_of_new_task()`（`approval_task_pending`） |
-| **业务对象消失致取消**（首例：应用被 owner 删除） | 有 task 的审批人，**排除操作人本人** | `ApprovalCenterService.cancel_instance_by_business()`（`approval_instance_cancelled`，2026-08-19 新增 action_code） |
+| **业务对象消失致取消**（首例：应用被 owner 删除） | 有 task 的审批人，**排除操作人本人** | `ApprovalCenterService.cancel_instance_by_business()`（action_code `approval_instance_cancelled`） |
 | **应用上线终检遇容量不足 → 待上线** | owner + 超管 + 租户管理员（**无条件 union**） | `publish_notification_service.notify_pending_online()`（`app_publish_pending_capacity`，**非审批类**） |
 | **应用拉起 / 探活失败 → 待上线** | 同上 | `publish_notification_service.notify_pending_online()`（`app_publish_deploy_failed`，**非审批类**） |
 
@@ -381,10 +399,13 @@ action_logs[action!=submitted]     ← 撤回/取消等其他日志
 ```json
 {}                                                  // 无条件，始终命中（catch-all）
 {"field": "applicant_role", "value": "dept_admin"}  // 申请人是部门管理员
+{"field": "applicant_user", "user_ids": [701], "user_names": ["张三"]}  // 申请人是名单中的账号（空名单不命中）
+{"field": "publish_app", "app_ids": ["…"], "app_names": ["…"]}     // 发布的是名单中的应用（仅应用发布）
+{"field": "all_of", "conditions": [{…}, {…}]}                       // 全部满足才命中（至少两个，字段不重复，不嵌套）
 {"field": "menu_key", "value": "knowledge_space"}   // 申请特定菜单
 {"field": "space_type", "value": "department"}      // 知识空间类型
 ```
-`applicant_role` 枚举：`admin`(系统管理员) / `tenant_admin`(租户管理员) / `dept_admin`(部门管理员) / `regular_user`(普通用户, catch-all) / `role_{id}`(特定角色)。
+`applicant_role` 枚举：`admin`(系统管理员) / `tenant_admin`(租户管理员) / `dept_admin`(部门管理员) / `regular_user`(普通用户, catch-all) / `role_{id}`(特定角色)。下拉中的内置普通用户为 `role_2`，不是 `regular_user`。两者只在免审限制中同样处理，普通流程仍按各自标签匹配。
 
 节点 `approver_config.sources` 格式：
 ```json
@@ -396,20 +417,20 @@ action_logs[action!=submitted]     ← 撤回/取消等其他日志
 ```
 `user_names` 由前端保存时写入，用于节点卡片直接显示用户名，避免二次查库。
 
-### ⚠️ `tenant_admin` 来源的语义已变（2026-08-19，F055 T025 / AC-21）——**对三个既有场景与所有人工配置立即生效**
+### `tenant_admin` 来源的解析规则（F055 T025 / AC-21）
 
-| | 旧（"务实近似"） | 新 |
-|---|---|---|
-| 解析什么 | `UserRoleDao.aget_roles_user([AdminRole])` = **全站平台超管**，**完全忽略 `tenant_id`** | `TenantAdminService.list_tenant_admins(tenant_id)` = **该租户真正的租户管理员** |
-| 多租户下的后果 | 每个租户的审批全压到超管一人；真正被配成租户管理员的人**一条待办都收不到** | 各租户各自的管理员各管各的 |
-| Root / 单租户 | 同上（恰好"能用"，掩盖了缺陷） | `list_tenant_admins` 对 Root **按构造返回 `[]`**（INV-T3：Root 的权威是全局超管权限，不是租户管理员授予），故**仅 Root 回退平台超管** |
+| 情形 | 规则 |
+|---|---|
+| 解析什么 | `TenantAdminService.list_tenant_admins(tenant_id)` = **该租户的租户管理员**。不用 `UserRoleDao.aget_roles_user([AdminRole])`：它返回全站平台超管、忽略 `tenant_id`，会让每个租户的审批全压到超管一人 |
+| 非 Root 租户 | 各租户由各自的租户管理员审批 |
+| Root / 单租户 | `list_tenant_admins` 对 Root **按构造返回 `[]`**（INV-T3：Root 的权威是全局超管权限，不是租户管理员授予），故**仅 Root 回退平台超管** |
 
 三条不能改的性质：
-1. **回退是条件式的，不是 union**。非 Root 租户没有管理员就是解析为空 → `approver_empty` 异常（管理员看得见、能处理），**往那里补超管正是这次要消灭的缺陷**。
+1. **回退是条件式的，不是 union**。非 Root 租户没有管理员就是解析为空 → `approver_empty` 异常（管理员看得见、能处理）。不要往那里补超管：那会让该租户的审批重新压到超管一人。
 2. **它不是 `ApprovalNotificationService._get_admin_recipient_ids`**。那个是超管 ∪ 租户管理员的**无条件 union**，且必须保持无条件——它挑的是**通知收件人**（多一个读者无害）；审批人解析是反面（多一个解析出的人 = 多一个能拍板的人）。两边任一方向的合并都会破坏另一边的契约。
 3. **`list_tenant_admins` fail-closed**（权限后端不可达时返回 `[]`）：结果是一个管理员看得见的 `approver_empty` 异常，严格优于静默放宽「谁可以审批」。
 
-> 🔁 **回归口径**：这条改的是**共享 resolver**，所以频道订阅 / 知识空间加入 / 菜单权限申请三个既有场景里凡是配了 `tenant_admin` 来源的节点，**审批人集合当场就变了**。改动这里必须跑全场景回归，并在 release note 里显著声明。
+> 🔁 **回归口径**：这是**共享 resolver**。频道订阅 / 知识空间加入 / 菜单权限申请 / 应用发布里凡是配了 `tenant_admin` 来源的节点，审批人集合都由它决定。改动这里必须跑全场景回归，并在 release note 里显著声明。
 
 ---
 
@@ -466,14 +487,14 @@ cd src/backend && uv run pytest test/approval test/app_publish
 > ⚠️ 2026-08-19 实测：`test/approval` 有 13 例失败，**全部是本批之前就红的既有漂移**（本地 MySQL 未起 4–5 例、fake 与被测 API 漂移 6 例、断言漂移 2 例），不是新引入的。改审批模块前先跑一次拿基线，别把既有红当成自己弄坏的。
 
 
-## 2026-10-29 管理视角与异常进度修复
+## 管理视角与异常进度
 
 平台右上角复用 F019 管理视角：非超管管理查询严格限定所属租户，超管只能选择一个有效的具体租户，未选择或失效时回到经验证的所属租户；不改变 JWT 的人员归属和 SDK/RPC 身份。`approval/admin` 加入共享管理查询范围。管理列表按当前视角读取，创建/更新仍携带具体租户；个人审批接口不使用管理视角。F114 管理 middleware 不再向管理列表提供全平台语义；个人任务不受管理视角影响。
 
 异常列表进度改用 `GET /api/v1/approval/admin/instances/{instance_id}`：先 `_ensure_admin`，再 `ApprovalCenterService.get_instance_detail(management=True)` 复核选中租户和超管/该租户管理员资格；不要求管理员必须是申请人或审批任务持有人。原个人实例详情仍检查申请/任务归属；新增只读入口不授予同意/拒绝权限。API 锚点：`approval_admin.get_admin_instance_detail`。配对测试：`test/approval/test_admin_instance_progress.py` 与 `test/admin/test_management_view_filtering.py`；未改审批人来源解析和节点流转。
 
 
-### F114 应用发布候选与业务撤回（2026-10-30，本地实现）
+### 应用发布候选与业务撤回（F114）
 
 - `approval/application/app_candidates.py` 与所属仓储核对当前有效自然人及真实管理员全集；应用 handler 消费冻结的归属人和 self_review_user_id，双重排除，仅真实单管理员例外允许自审。
 - `approval_runtime_handler_factory.py::eligible_scenario_candidates` / `validate_scenario_candidates` 仅对应用发布调用候选校验；引擎通过任务、异常指定流程/人和后续节点复用，其他场景沿原候选来源，不改 approver_resolver 通用语义。
@@ -481,7 +502,7 @@ cd src/backend && uv run pytest test/approval test/app_publish
 - 平台 Vibe 管理页使用 `POST /api/v1/apps/{app_id}/withdraw`，body 含 expected_instance_id 和可选 reason；不拿申请人身份代发通用撤回。完整确认和终态保护不变。
 - 双用途预览由 F055 public `preview_access` 当前资格端口消费 pending task；临时资格不会写入长期 F048 Grant。真实部署 E2E 尚未执行，以 F114 verification 为准。
 
-### 历史发布审批与异常候选一致性（2026-11-19）
+### 历史发布审批与异常候选一致性
 
 - 异常指派弹窗按 exception_id 请求 `approver-candidates`，不使用普通人员搜索结果。服务先验证具体管理租户与异常/实例归属，仅开放 approver_empty + open + instance=exception；保存时再次按当前资格验证，已处理异常不得重开。重试和取消 API 也显式传入具体管理租户围栏。
 - `AppCandidatePolicy` 与 `qualify_app_candidates` 共用双排除/有效人员/真实管理员判据。列表 SQL 在分页及 COUNT 前过滤停用、未知/多重有效 Home、外租户与被排除人员。2026-12-04 用户确认：全局管理员同样须唯一当前主属租户等于审批租户，不保留跨租户角色例外；Root 审批仅接纳主属 Root 的人员。单管理员自审例外用 exclusive 标记，前端双向互斥选择；保存仍重查管理员与候选人员的同一份 SQL 当前性，不能拿列表结果作权限证明。正常节点、异常指定和同意任务共用此应用发布资格；超管管理异常的既有权限、其它场景和 approver_resolver 来源语义不变。

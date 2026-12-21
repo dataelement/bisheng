@@ -61,6 +61,11 @@ GUIDES_DIR = Path(__file__).resolve().parents[2] / "guides"
 # name must not become a filesystem lookup.
 INSTALL_GUIDE_NAME = "install-guide.md"
 
+# F009: how a workbench package and its cloud service fit together (cloud
+# workbench plan v1.4 §4.9.6). Fetched by the Desktop's publish tool (``guide``)
+# and by external AI tools from the copied prompt; fixed name for the same reason.
+CLOUD_WORKBENCH_GUIDE_NAME = "cloud-workbench-guide.md"
+
 # The pack whose SKILL.md doubles as the SDK developer guide (F057 决议-7). A
 # fixed name for the same reason the install guide's is: there is exactly one,
 # and no caller-supplied segment may reach the disk.
@@ -317,6 +322,18 @@ def read_install_guide() -> str | None:
         return None
 
 
+def read_cloud_workbench_guide() -> str | None:
+    """The「云端工作台」guide (F009), or ``None`` if this deployment shipped none."""
+    path = GUIDES_DIR / CLOUD_WORKBENCH_GUIDE_NAME
+    if not path.is_file():
+        return None
+    try:
+        return path.read_text(encoding="utf-8")
+    except OSError:
+        logger.exception("dev_toolkit cloud workbench guide at {} is unreadable; serving the degraded 404", path)
+        return None
+
+
 def read_sdk_guide() -> str | None:
     """The SDK developer guide, or ``None`` if absent.
 
@@ -332,16 +349,4 @@ def read_sdk_guide() -> str | None:
         return path.read_text(encoding="utf-8")
     except OSError:
         logger.exception("dev_toolkit sdk guide at {} is unreadable; serving the degraded 404", path)
-        return None
-
-
-def read_workbench_guide(language: str = "zh") -> str | None:
-    """Serve the enterprise-hosted protocol; never resolve a caller-supplied path."""
-    if language not in {"zh", "en"}:
-        raise ValueError("Unsupported workbench guide language")
-    path = GUIDES_DIR / f"workbench-guide.{language}.md"
-    try:
-        return path.read_text(encoding="utf-8")
-    except OSError:
-        logger.exception("dev_toolkit workbench guide at {} is unreadable; serving the degraded 404", path)
         return None

@@ -71,7 +71,8 @@ def _redis(settings):
         _redis_value(settings.celery_redis_url)
 
 
-def _minio(settings):
+def minio_client(settings):
+    """A fresh MinIO client with short timeouts; the caller clears ``client._http``."""
     import urllib3
     from minio import Minio
 
@@ -81,31 +82,40 @@ def _minio(settings):
         cert_reqs="CERT_REQUIRED" if conf.cert_check else "CERT_NONE",
         retries=False,
     )
+    return Minio(
+        conf.endpoint,
+        access_key=conf.access_key,
+        secret_key=conf.secret_key,
+        secure=conf.secure,
+        cert_check=conf.cert_check,
+        http_client=pool,
+    )
+
+
+def _minio(settings):
+    client = minio_client(settings)
     try:
-        client = Minio(
-            conf.endpoint,
-            access_key=conf.access_key,
-            secret_key=conf.secret_key,
-            secure=conf.secure,
-            cert_check=conf.cert_check,
-            http_client=pool,
-        )
         client.list_buckets()
     finally:
-        pool.clear()
+        client._http.clear()
 
 
-def _es(conf):
+def es_client(conf):
+    """A fresh Elasticsearch client with short timeouts; the caller closes it."""
     from elasticsearch import Elasticsearch
 
     options = dict(conf.ssl_verify)
     options.setdefault("request_timeout", 5)
     options.setdefault("max_retries", 0)
-    client = Elasticsearch(hosts=conf.elasticsearch_url, **options)
+    return Elasticsearch(hosts=conf.elasticsearch_url, **options)
+
+
+def _es(conf):
+    client = es_client(conf)
     try:
         # Unauthenticated clusters have no Security API. Anonymous info() is the
         # matching probe before an enable-auth migration turns security on.
-        if options.get("basic_auth"):
+        if conf.ssl_verify.get("basic_auth"):
             client.security.authenticate()
         else:
             client.info()
@@ -113,7 +123,8 @@ def _es(conf):
         client.close()
 
 
-def _milvus(settings):
+def milvus_client(settings):
+    """A fresh Milvus client from the configured connection args; the caller closes it."""
     from pymilvus import MilvusClient
 
     args = dict(settings.vector_stores.milvus.connection_args or {})
@@ -121,7 +132,11 @@ def _milvus(settings):
     port = args.pop("port", "19530")
     args.setdefault("uri", f"{'https' if args.get('secure') else 'http'}://{host}:{port}")
     args.setdefault("timeout", 5)
-    client = MilvusClient(**args)
+    return MilvusClient(**args)
+
+
+def _milvus(settings):
+    client = milvus_client(settings)
     try:
         client.list_collections(timeout=5)
     finally:

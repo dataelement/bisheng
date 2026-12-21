@@ -1,0 +1,10 @@
+{
+  "source_commit": "6e68083294",
+  "image": "local/bisheng-assistant-backend:6e68083294",
+  "image_id": "sha256:8dddca2ad85bc62eed75878f4aa7073851b259fcdcc1b77fcb8d07c8b5860533",
+  "base_image_id": "sha256:c97018722a8a621265189b0b27256b199cce1b128494ab50f6b9379e84c8bc66",
+  "all_base_layers_preserved": true,
+  "factory_sha256": "b86f9860f8e44d84f637fe5a799c2230c1cf4dd26b59d5da8fe71301c114a75a",
+  "text_protocol_module_absent": true,
+  "built_at_utc": "2026-12-14T09:22:01Z"
+}

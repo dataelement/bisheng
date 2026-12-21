@@ -7,7 +7,7 @@ endpoint, so every tool node's debug run failed with that error.
 
 import asyncio
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 from bisheng.api.services import workflow as workflow_service
 from bisheng.api.services.workflow import WorkFlowService
@@ -43,7 +43,11 @@ async def test_a_tool_node_runs_in_a_worker_thread_with_the_request_context():
     admitted = AsyncMock(return_value=SimpleNamespace(node_data=node_data, node_input=node_input))
     try:
         with (
-            patch.object(workflow_service.FlowDao, "get_flow_by_id", return_value=SimpleNamespace(id="w1", name="wf")),
+            patch.object(
+                workflow_service.FlowDao,
+                "get_flow_by_id",
+                return_value=SimpleNamespace(id="w1", name="wf", tenant_id=7, user_id=1),
+            ),
             patch.object(workflow_service, "require_business_action", AsyncMock()),
             patch.object(workflow_service.NodeFactory, "instance_node", return_value=node),
             patch.object(workflow_service, "prepare_node_preview", admitted),
@@ -57,6 +61,40 @@ async def test_a_tool_node_runs_in_a_worker_thread_with_the_request_context():
     finally:
         current_tenant_id.reset(token)
 
-    admitted.assert_awaited_once_with(identity, "w1", node_data, node_input)
+    admitted.assert_awaited_once_with(identity, "w1", node_data, node_input, version_hint=None)
     assert node.seen == {"input": {"url": "https://example.com"}, "on_loop": False, "tenant": 7}
     assert result == [[{"key": "output", "value": "page", "type": "variable"}]]
+
+
+async def test_agent_preview_keeps_file_descriptors_and_filters_internal_prompt_logs():
+    file = {"file_id": "f1", "file_name": "report.txt", "file_url": "/api/v1/assistant/runtime/files/f1"}
+    exposed = [
+        {"key": "bisheng_code_interpreter", "type": "tool", "value": "executed"},
+        {"key": "agent_1.output", "type": "variable", "value": "report"},
+        {"key": "deliverables", "type": "assistant_files", "value": [file]},
+        {
+            "key": "agent_1.output_deliverables",
+            "type": "variable",
+            "value": f"{file['file_name']} {file['file_url']}",
+        },
+    ]
+    node = Mock()
+    node.parse_log.return_value = [[{"key": "system_prompt", "type": "params", "value": "private"}, *exposed]]
+    data = {"id": "agent_1", "data": {"id": "agent_1", "type": "agent", "name": "Assistant"}}
+    with (
+        patch.object(
+            workflow_service.FlowDao,
+            "get_flow_by_id",
+            return_value=SimpleNamespace(id="w1", name="wf", tenant_id=7, user_id=1),
+        ),
+        patch.object(workflow_service, "require_business_action", AsyncMock()),
+        patch.object(workflow_service.NodeFactory, "instance_node", return_value=node),
+        patch.object(
+            workflow_service,
+            "prepare_node_preview",
+            AsyncMock(return_value=SimpleNamespace(node_data=data, node_input={})),
+        ),
+    ):
+        result = await WorkFlowService.run_once(SimpleNamespace(user_id=1), {}, data, "w1", context_id="ctx1")
+
+    assert result == [exposed]

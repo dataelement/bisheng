@@ -15,6 +15,7 @@ Backend runtime pitfalls (tenant-filter SELECT-only gap, ruff hook import trap, 
 | First registered user | Becomes `super_admin` automatically. In multi-tenant mode, create the tenant first. |
 | `docker compose restart bisheng-backend` | `bisheng-backend` is a `container_name`; the compose *service* names are `backend` / `backend_worker`. The wrong one fails with `no such service` and restarts nothing — and if the container happened to restart on its own, `Up N seconds` makes it look like the command worked. |
 | "I clicked it and nothing happened" | Read `process_time` for that request in the backend access log first. "Slow" (a synchronous blocking action) and "broken" (a callback that never refreshed) have completely different fixes, and a second click usually returns a state-conflict error — if the frontend only toasts it without rolling back or re-syncing, the UI stays stuck on the old state forever. |
+| Deleting a mounted Child Tenant | Its mount department can still be stored in Root. Match `mounted_tenant_id`, preserve the department tree, and clear both mount fields in the same transaction as membership and tenant deletion; clearing by `root_dept_id` can damage a later remount. A dangling mount makes other users' workbench model visibility fail with 24006. Verified by [`test_tenant_delete_transaction.py`](../src/backend/test/tenant/test_tenant_delete_transaction.py). |
 
 ## Method pitfalls
 

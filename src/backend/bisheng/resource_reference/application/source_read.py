@@ -89,6 +89,10 @@ class ReferenceSourceReadRuntime:
         self.verifier.select_default_slots(session, scope, identity, slots)
         return self._source_sync(session, scope, identity, purpose="execute", slots=slots)
 
+    async def ainspect_default_slots(self, session, scope, identity, slots):
+        await self.verifier.aselect_default_slots(session, scope, identity, slots)
+        return await self._source(session, scope, identity, purpose="inspect", slots=slots)
+
     async def arequire_default_slots_valid(self, session, scope, identity, slots):
         await self.verifier.aselect_default_slots(session, scope, identity, slots)
         return await self._source(session, scope, identity, purpose="execute", slots=slots)

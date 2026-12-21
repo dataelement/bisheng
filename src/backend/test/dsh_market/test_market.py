@@ -73,11 +73,20 @@ class MemoryStorage:
         return self.objects[tenant, digest]
 
 
+def _user_table():
+    """F007: the market views look up publisher names in ``user``."""
+    from bisheng.user.domain.models.user import User
+
+    return User.__table__
+
+
 @pytest.fixture
 def service():
     engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
     SQLModel.metadata.create_all(
-        engine, tables=[table for name, table in SQLModel.metadata.tables.items() if name.startswith("dsh_market_")]
+        engine,
+        tables=[table for name, table in SQLModel.metadata.tables.items() if name.startswith("dsh_market_")]
+        + [_user_table()],
     )
 
     @contextmanager
@@ -246,7 +255,7 @@ def test_api_contract_and_admin_boundary(service):
     app.dependency_overrides[market_actor] = lambda: MarketActor(2, 20)
     client = TestClient(app)
     assert client.get("/api/v1/dsh/market/admin/plugins").json()["status_code"] == 26204
-    app.dependency_overrides[market_admin] = lambda: MarketActor(2, 20)
+    app.dependency_overrides[market_admin] = lambda: MarketActor(2, 20, admin=True)
     result = client.post(
         "/api/v1/dsh/market/admin/imports", files={"file": ("plugin.zip", bundle(), "application/zip")}
     )
@@ -277,7 +286,7 @@ def test_install_policy_is_tenant_scoped_and_exposed_to_desktop(service):
     assert response.headers["Cache-Control"] == "no-store"
     assert response.json()["data"]["allow_third_party_plugins"] is False
 
-    app.dependency_overrides[market_admin] = lambda: MarketActor(2, 20)
+    app.dependency_overrides[market_admin] = lambda: MarketActor(2, 20, admin=True)
     assert client.get(url).json()["data"]["allow_third_party_workbenches"] is False
     changed = client.patch(url, json={"field": "allow_third_party_plugins", "allowed": True}).json()["data"]
     assert changed == {
@@ -292,7 +301,7 @@ def test_install_policy_is_tenant_scoped_and_exposed_to_desktop(service):
     assert client.patch(url, json={"field": "unknown", "allowed": False}).status_code == 422
 
     app.dependency_overrides[market_actor] = lambda: MarketActor(3, 30)
-    app.dependency_overrides[market_admin] = lambda: MarketActor(3, 30)
+    app.dependency_overrides[market_admin] = lambda: MarketActor(3, 30, admin=True)
     assert client.get(url).json()["data"]["allow_third_party_plugins"] is False
     assert client.get("/api/v1/dsh/market/capabilities").json()["data"]["allow_third_party_workbenches"] is False
 
@@ -410,6 +419,72 @@ def test_admin_scope_requires_role_and_active_tenant(monkeypatch):
         asyncio.run(own_tenant())
 
 
+def test_admin_scope_opens_to_plugin_workbench_menu_holders_without_policy_rights(monkeypatch):
+    """F002: the "plugin_workbench" menu manages the market; install policy stays with administrators."""
+    import asyncio
+    from unittest.mock import AsyncMock
+
+    from starlette.requests import Request
+
+    from bisheng.common import permission_identity
+    from bisheng.common.errcode.dsh_market import MarketPermissionError
+    from bisheng.dsh_market import infrastructure
+    from bisheng.dsh_market.api import auth as market_auth
+    from bisheng.dsh_market.api.auth import market_tenant_admin
+
+    monkeypatch.setattr(infrastructure, "tenant_is_active", AsyncMock(return_value=True))
+    monkeypatch.setattr(permission_identity, "check_tenant_admin", AsyncMock(return_value=False))
+    holds_menu = AsyncMock(return_value=True)
+    monkeypatch.setattr(market_auth, "_holds_plugin_workbench_menu", holds_menu)
+    request = Request({"type": "http", "headers": []})
+
+    manager = asyncio.run(market_admin(request, MarketActor(2, 20)))
+    assert manager.admin is False and manager.tenant_id == 2
+    holds_menu.assert_awaited_once_with(20)
+    with pytest.raises(MarketPermissionError):
+        asyncio.run(market_tenant_admin(manager))
+
+    holds_menu.return_value = False
+    with pytest.raises(MarketPermissionError):
+        asyncio.run(market_admin(request, MarketActor(2, 21)))
+
+    monkeypatch.setattr(permission_identity, "check_tenant_admin", AsyncMock(return_value=True))
+    admin = asyncio.run(market_admin(request, MarketActor(2, 22)))
+    assert admin.admin is True
+    assert asyncio.run(market_tenant_admin(admin)) is admin
+
+
+def test_install_policy_and_context_expose_admin_only_editing(service):
+    from bisheng.dsh_market.api.auth import market_tenant_admin
+
+    app = FastAPI()
+    app.include_router(router, prefix="/api/v1")
+
+    @app.exception_handler(BaseErrorCode)
+    async def error_handler(request, error):
+        return JSONResponse(error.to_dict())
+
+    app.dependency_overrides[get_market_service] = lambda: service
+    app.dependency_overrides[market_admin] = lambda: MarketActor(2, 20, admin=False)
+    client = TestClient(app)
+    assert client.get("/api/v1/dsh/market/admin/context").json()["data"] == {
+        "tenant_id": 2,
+        "install_policy_editable": False,
+        "is_admin": False,
+    }
+    url = "/api/v1/dsh/market/admin/install-policy"
+    assert client.get(url).json()["status_code"] == 26204
+    assert (
+        client.patch(url, json={"field": "allow_third_party_plugins", "allowed": True}).json()["status_code"] == 26204
+    )
+    assert client.get("/api/v1/dsh/market/capabilities", headers={}).status_code in (200, 401, 403)
+
+    app.dependency_overrides[market_admin] = lambda: MarketActor(2, 20, admin=True)
+    assert client.get("/api/v1/dsh/market/admin/context").json()["data"]["install_policy_editable"] is True
+    assert client.get(url).json()["data"]["allow_third_party_plugins"] is False
+    assert market_tenant_admin  # dependency resolves through the overridden market_admin
+
+
 def test_market_transition_audit_records_old_and_new_distribution(service):
     plugin = published(service)
     service.change(2, 20, plugin["id"], plugin["revision"], "disable")
@@ -469,7 +544,7 @@ def test_delete_api_and_download_race(service):
     app = FastAPI()
     app.include_router(router, prefix="/api/v1")
     app.dependency_overrides[get_market_service] = lambda: service
-    app.dependency_overrides[market_admin] = lambda: MarketActor(2, 20)
+    app.dependency_overrides[market_admin] = lambda: MarketActor(2, 20, admin=True)
     client = TestClient(app)
     result = client.delete(f"/api/v1/dsh/market/admin/plugins/{plugin['id']}", params={"revision": plugin["revision"]})
     assert result.json()["data"] == {"id": plugin["id"], "deleted": True}
@@ -544,7 +619,7 @@ def test_community_import_preview_and_artifact_round_trip(service, kind):
     app = FastAPI()
     app.include_router(router, prefix="/api/v1")
     app.dependency_overrides[market_actor] = lambda: MarketActor(2, 20, desktop=True)
-    app.dependency_overrides[market_admin] = lambda: MarketActor(2, 20)
+    app.dependency_overrides[market_admin] = lambda: MarketActor(2, 20, admin=True)
     app.dependency_overrides[get_market_service] = lambda: service
     data = package_archive(kind)
     upload = {"file": ("plugin." + kind, data)}
@@ -574,7 +649,7 @@ def test_same_version_overwrite_api_story_updates_bytes_metadata_and_sync(servic
     app = FastAPI()
     app.include_router(router, prefix="/api/v1")
     app.dependency_overrides[market_actor] = lambda: MarketActor(2, 20, desktop=True)
-    app.dependency_overrides[market_admin] = lambda: MarketActor(2, 20)
+    app.dependency_overrides[market_admin] = lambda: MarketActor(2, 20, admin=True)
     app.dependency_overrides[get_market_service] = lambda: service
 
     @app.exception_handler(BaseErrorCode)
@@ -647,7 +722,7 @@ def test_same_version_overwrite_api_story_updates_bytes_metadata_and_sync(servic
 
             tenant_original = service.detail(2, plugin["id"])
             app.dependency_overrides[market_actor] = lambda: MarketActor(3, 30, desktop=True)
-            app.dependency_overrides[market_admin] = lambda: MarketActor(3, 30)
+            app.dependency_overrides[market_admin] = lambda: MarketActor(3, 30, admin=True)
             assert client.get(artifact_url).json()["status_code"] != 200
             assert not upload("/admin/imports/preview", replacement)["overwrite"]
             assert upload("/admin/imports", replacement)["status"] == "completed"
@@ -655,7 +730,7 @@ def test_same_version_overwrite_api_story_updates_bytes_metadata_and_sync(servic
         finally:
             # Delete via real routes even if a story assertion fails; the DB/storage are test-local.
             for tenant in (2, 3):
-                app.dependency_overrides[market_admin] = lambda tenant=tenant: MarketActor(tenant, 20)
+                app.dependency_overrides[market_admin] = lambda tenant=tenant: MarketActor(tenant, 20, admin=True)
                 for row in service.list_plugins(tenant)["data"]:
                     response = client.delete(base + "/admin/plugins/" + row["id"], params={"revision": row["revision"]})
                     assert response.json()["data"]["deleted"]

@@ -6,13 +6,9 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "~/components/ui";
 
-import { useGetOrgToolPages } from "~/hooks/queries/data-provider";
 import { BsConfig } from "~/types/chat";
 import { useLocalize, useMediaQuery } from "~/hooks";
 import { useToastContext } from "~/Providers";
@@ -58,7 +54,6 @@ const MOBILE_MENU_COLLISION = {
 // --- main ---
 export const ChatKnowledge = ({
   variant = "plus",
-  config,
   disabled,
   value = [],
   onChange,
@@ -76,7 +71,7 @@ export const ChatKnowledge = ({
 }: {
   /** Controls the trigger button and which menu sections render:
    *  - 'plus'      → "+" trigger; file-upload + task-mode (+ optional add-skill) sections.
-   *  - 'knowledge' → pill trigger; knowledge-space + org-knowledge submenus only. */
+   *  - 'knowledge' → pill trigger; knowledge-space list only. */
   variant?: "plus" | "knowledge";
   config?: BsConfig;
   disabled: boolean;
@@ -106,19 +101,13 @@ export const ChatKnowledge = ({
   compact?: boolean;
 }) => {
   const localize = useLocalize();
-  const PAGE_SIZE = 20;
   const MAX_KB_PER_TYPE = 50;
   const { showToast } = useToastContext();
 
   // checked data
   const selectedKnowledgeSpaces = useMemo(() => value.filter((item) => item.type === "space"), [value]);
 
-  const selectedOrgKbs = useMemo(() => value.filter((item) => item.type === "org"), [value]);
-
   // search page
-  const [orgKeyword, setOrgKeyword] = useState("");
-  const debouncedOrgKeyword = useDebounce(orgKeyword, 500);
-
   const [spaceKeyword, setSpaceKeyword] = useState("");
   const debouncedSpaceKeyword = useDebounce(spaceKeyword, 300);
   const [rootOpen, setRootOpen] = useState(false);
@@ -127,21 +116,6 @@ export const ChatKnowledge = ({
     enabled: rootOpen && variant === "knowledge",
     keyword: debouncedSpaceKeyword,
   });
-
-  // Org KB data fetching (paginated via react-query)
-  const {
-    data: orgData,
-    isFetching: orgFetching,
-    hasNextPage: hasMoreOrg,
-    fetchNextPage,
-  } = useGetOrgToolPages({
-    page_size: PAGE_SIZE,
-    name: debouncedOrgKeyword,
-    sort_by: "name",
-    action: "visible",
-  });
-
-  const allOrgKbs = useMemo(() => orgData?.pages.flatMap((page) => page.data) ?? [], [orgData?.pages]);
 
   // checked data — compare with String() on both sides (API returns numeric
   // ids, but the atom type + default-seeding use strings).
@@ -156,13 +130,7 @@ export const ChatKnowledge = ({
       const currentTypeCount = value.filter((i) => i.type === type).length;
 
       if (currentTypeCount >= MAX_KB_PER_TYPE) {
-        showToast({
-          message:
-            type === "space"
-              ? localize("com_chat_knowledge_toast_space_limit")
-              : localize("com_chat_knowledge_toast_org_limit"),
-          status: "warning",
-        });
+        showToast({ message: localize("com_chat_knowledge_toast_space_limit"), status: "warning" });
         return;
       }
 
@@ -172,22 +140,19 @@ export const ChatKnowledge = ({
     }
   };
 
-  const [openSub, setOpenSub] = useState<"org" | null>(null);
   // 仅 <=576 走移动端下钻面板；577~768 保持桌面级联交互（右侧展开）
   const isMobile = useMediaQuery("(max-width: 576px)");
-  const [mobilePanel, setMobilePanel] = useState<"root" | "org" | "skill">("root");
+  const [mobilePanel, setMobilePanel] = useState<"root" | "skill">("root");
   const menuContentRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!showKnowledgeSelection) {
-      setOpenSub(null);
       setMobilePanel("root");
     }
   }, [showKnowledgeSelection]);
 
   const handleRootOpenChange = useCallback((open: boolean) => {
     setRootOpen(open);
-    setOpenSub(null);
     setMobilePanel("root");
   }, []);
 
@@ -197,8 +162,8 @@ export const ChatKnowledge = ({
   const [mobileMenuSide, setMobileMenuSide] = useState<"top" | "bottom">("bottom");
 
   // A "tall list panel" needs the adaptive height cap on mobile: the knowledge
-  // pill always shows the spaces list directly, and the "+" menu shows the org
-  // list once drilled into ('org'). The "+" root (short action items) does not.
+  // pill always shows the spaces list directly, and the "+" menu shows the skill
+  // list once drilled into. The "+" root (short action items) does not.
   const mobileTallPanel = variant === "knowledge" || mobilePanel !== "root";
 
   useLayoutEffect(() => {
@@ -425,71 +390,6 @@ export const ChatKnowledge = ({
               </div>
             )}
 
-            {/* Org knowledge selector — moved into the "+" menu, below upload.
-            Desktop: cascading submenu. Gated by KB feature flag. */}
-            {variant === "plus" && !isMobile && config?.knowledgeBase?.enabled !== false && (
-              <DropdownMenuSub
-                open={openSub === "org"}
-                onOpenChange={(o) => {
-                  if (o) setOpenSub("org");
-                  else setOpenSub((cur) => (cur === "org" ? null : cur));
-                }}
-              >
-                <DropdownMenuSubTrigger
-                  data-sub-key="org"
-                  className={cn(
-                    "flex h-8 cursor-pointer items-center justify-between rounded-lg px-2 outline-none",
-                  )}
-                >
-                  <div className="flex items-center gap-2">
-                    <div className="relative">
-                      {/* Icon turns brand-blue once an org KB is selected (no dot). */}
-                      <Outlined.Books
-                        size={16}
-                        className={selectedOrgKbs.length > 0 ? "text-blue-500" : "text-text-2"}
-                      />
-                    </div>
-                    <span className="text-[14px] font-normal text-slate-700">
-                      {localize("com_tools_org_knowledge")}
-                    </span>
-                  </div>
-                </DropdownMenuSubTrigger>
-
-                {/* `align="center"` centers the panel vertically on the trigger row
-                (same placement rule as the skill panel below). */}
-                <DropdownMenuSubContent
-                  align="center"
-                  collisionPadding={BOTTOM_GAP}
-                  className="ml-2 flex max-h-[440px] w-[240px] flex-col overflow-hidden rounded-2xl border-slate-100 bg-white pt-3 px-3 pb-0 shadow-[0_2px_16px_-2px_rgba(0,23,66,0.10)]"
-                  style={
-                    {
-                      "--tw-enter-duration": "0.35s",
-                      "--tw-enter-easing": "ease-in-out",
-                    } as React.CSSProperties
-                  }
-                >
-                  {/* No heading here: this panel hangs off the "组织知识库" row, which
-                  stays visible next to it. The mobile drill panel keeps its own
-                  heading — there it is the back row's label. */}
-                  <KnowledgeListPanel
-                    freezeHeightOnFilter
-                    placeholder={localize("com_tools_knowledge_base_search")}
-                    keyword={orgKeyword}
-                    setKeyword={setOrgKeyword}
-                    items={allOrgKbs}
-                    selectedItems={selectedOrgKbs}
-                    onToggle={(item) => handleToggle(item, "org")}
-                    isFetching={orgFetching}
-                    hasMore={!!hasMoreOrg}
-                    onLoadMore={() => {
-                      void fetchNextPage();
-                    }}
-                    emptyText={localize("com_chat_knowledge_empty_no_org_kbs")}
-                  />
-                </DropdownMenuSubContent>
-              </DropdownMenuSub>
-            )}
-
             {/* 技能 — preview-gated unified entry (list + upload + manage); replaces 添加 Skill below.
             Desktop: side panel. Mobile: drill row on the root, panel in place of it. */}
             {variant === "plus" && (!isMobile || mobilePanel === "root") && (
@@ -508,75 +408,6 @@ export const ChatKnowledge = ({
                 onBack={() => setMobilePanel("root")}
               />
             )}
-
-            {/* Org knowledge selector (mobile): drill option on the "+" root. */}
-            {variant === "plus" &&
-              isMobile &&
-              mobilePanel === "root" &&
-              config?.knowledgeBase?.enabled !== false && (
-                <DropdownMenuItem
-                  onSelect={(e) => {
-                    e.preventDefault();
-                    setMobilePanel("org");
-                  }}
-                  className="flex h-8 cursor-pointer items-center justify-between gap-2 rounded-lg px-2 outline-none"
-                >
-                  <div className="flex min-w-0 items-center gap-2">
-                    <div className="relative shrink-0">
-                      {/* Icon turns brand-blue once an org KB is selected (no dot). */}
-                      <Outlined.Books
-                        size={16}
-                        className={selectedOrgKbs.length > 0 ? "text-blue-500" : "text-text-2"}
-                      />
-                    </div>
-                    <span className="truncate text-[14px] font-normal text-slate-700">
-                      {localize("com_tools_org_knowledge")}
-                    </span>
-                  </div>
-                  <Outlined.Right className="size-4 shrink-0 text-slate-400" />
-                </DropdownMenuItem>
-              )}
-
-            {/* Org knowledge selector (mobile): drill panel. */}
-            {variant === "plus" &&
-              isMobile &&
-              mobilePanel === "org" &&
-              config?.knowledgeBase?.enabled !== false && (
-                <div className="flex min-h-0 w-full flex-1 flex-col gap-2">
-                  <div className="flex shrink-0 items-center gap-0.5">
-                    <button
-                      type="button"
-                      className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-text-3 hover:bg-fill-2"
-                      aria-label={localize("com_ui_go_back")}
-                      onClick={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        setMobilePanel("root");
-                      }}
-                    >
-                      <Outlined.ArrowLeft size={18} />
-                    </button>
-                    <span aria-hidden className="mx-1 h-4 w-px shrink-0 bg-slate-200" />
-                    <span className="min-w-0 flex-1 truncate text-sm font-medium text-slate-800">
-                      {localize("com_tools_org_knowledge")}
-                    </span>
-                  </div>
-                  <KnowledgeListPanel
-                    placeholder={localize("com_tools_knowledge_base_search")}
-                    keyword={orgKeyword}
-                    setKeyword={setOrgKeyword}
-                    items={allOrgKbs}
-                    selectedItems={selectedOrgKbs}
-                    onToggle={(item) => handleToggle(item, "org")}
-                    isFetching={orgFetching}
-                    hasMore={!!hasMoreOrg}
-                    onLoadMore={() => {
-                      void fetchNextPage();
-                    }}
-                    emptyText={localize("com_chat_knowledge_empty_no_org_kbs")}
-                  />
-                </div>
-              )}
 
             {/* F035 (PRD §4.1.3) — 任务模式组：以分隔线与上方通用上下文组隔开。
             桌面端与移动端 root 面板都展示；进入任务模式跳转 /linsight。 */}

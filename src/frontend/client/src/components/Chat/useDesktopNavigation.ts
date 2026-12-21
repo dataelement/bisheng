@@ -11,7 +11,7 @@ export function isDesktopNavigationPath(path: string): boolean {
     /^\/settings\/(?:account|desktop-usage|ai-access|my-tasks|my-requests|notifications)\?dshSettings=1$/.test(
       path,
     ) ||
-    /^\/(?:c\/[a-zA-Z0-9_-]+|linsight\/[a-zA-Z0-9_-]+|chat\/[a-zA-Z0-9_-]+\/[a-zA-Z0-9_-]+\/(?:1|5|10)|knowledge|channel|apps(?:\/[a-zA-Z0-9_-]+)*|skills|square)$/.test(
+    /^\/(?:c\/[a-zA-Z0-9_-]+|linsight\/[a-zA-Z0-9_-]+|chat\/[a-zA-Z0-9_-]+\/[a-zA-Z0-9_-]+\/(?:1|5|10)|knowledge|channel|apps(?:\/[a-zA-Z0-9_-]+)*|capabilities|skills|square)$/.test(
       path,
     ) ||
     /^\/menu-unavailable\?plugin=(?:home|knowledge_space|subscription|apps)$/.test(

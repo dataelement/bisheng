@@ -42,6 +42,7 @@ from app_proxy.authz import (
     DECISION_FORBIDDEN,
     DECISION_LOGIN,
     DECISION_NOT_FOUND,
+    DECISION_UNAVAILABLE,
     Verdict,
     authorize,
     extract_access_token,
@@ -55,7 +56,7 @@ from app_proxy.login_handoff import (
     ws_close_code,
 )
 from app_proxy.observability import log_request
-from app_proxy.pages import PAGE_HTTP_STATUS, error_payload, json_status, render_page
+from app_proxy.pages import PAGE_HTTP_STATUS, PAGE_RECOVERING, error_payload, json_status, render_page
 from app_proxy.routing import entry_prefix_for
 
 logger = logging.getLogger(__name__)
@@ -89,6 +90,12 @@ def render_verdict_response(
     request_id: str = "",
 ) -> Response:
     """One refusal, two renderings — HTML for people, JSON for code (D7)."""
+    if kind == DECISION_UNAVAILABLE and verdict and verdict.reason == "runtime_maintenance":
+        # The entry service emits this only after confirming the visitor's permission.
+        from app_proxy.proxy import transition_response
+
+        return transition_response(request, PAGE_RECOVERING, request_id, verdict.app_name)
+
     config = get_config()
     accept_language = request.headers.get("Accept-Language")
     if not is_navigation(request):
@@ -362,8 +369,6 @@ def create_app() -> FastAPI:
     application.add_route(
         f"{prefix}/{PREVIEW_SEGMENT}/{{session}}/{{tail:path}}", handle_preview_entry, methods=ENTRY_METHODS
     )
-    from app_proxy.desktop import handle_desktop_launch
-    application.add_route(f"{prefix}/{{slug}}/_desktop", handle_desktop_launch, methods=["POST"])
     # Two routes, because ``{tail:path}`` does not match the empty string:
     # ``/apps/foo`` and ``/apps/foo/x`` are both entry points (AC-25).
     application.add_route(f"{prefix}/{{slug}}", handle_entry, methods=ENTRY_METHODS)

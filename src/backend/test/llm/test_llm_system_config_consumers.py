@@ -11,7 +11,8 @@ from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
-from sqlalchemy import delete, update
+from sqlalchemy import delete, event, update
+from sqlalchemy.dialects import mysql
 from sqlmodel import Session
 
 from bisheng.common.errcode.knowledge import ResourceReferenceInvalidError
@@ -80,13 +81,17 @@ def test_base_node_picks_up_tenant_id_from_kwargs():
     assert contains("workflow/nodes/base.py", "self.tenant_id")
 
 
-def test_agent_node_threads_self_tenant_id():
-    for method in ("sync_get_assistant_llm", "get_knowledge_default_embedding"):
-        assert forwards("workflow/nodes/agent/agent.py", "self.tenant_id", method)
-    calls = [node for node in ast.walk(tree("workflow/nodes/agent/agent.py")) if isinstance(node, ast.Call)]
-    assert {"sync_get_assistant_llm", "get_knowledge_default_embedding"} <= {
-        getattr(node.func, "attr", None) for node in calls
-    }
+def test_agent_node_uses_configured_model_and_tenant_embedding_default():
+    path = "workflow/nodes/agent/agent.py"
+    assert forwards(path, "self.tenant_id", "get_knowledge_default_embedding")
+    # Workflow agents use their configured model, not the assistant default.
+    calls = [node for node in ast.walk(tree(path)) if isinstance(node, ast.Call)]
+    assert not any(getattr(node.func, "attr", None) == "sync_get_assistant_llm" for node in calls)
+    (call,) = (node for node in calls if getattr(node.func, "attr", None) == "get_bisheng_llm_sync")
+    args = {kw.arg: ast.unparse(kw.value) for kw in call.keywords}
+    assert args["model_id"] == "self.node_params['model_id']"
+    assert args["user_id"] == "self.user_id"
+    assert args["admin_selected"] == "True"
 
 
 def test_input_node_threads_self_tenant_id():
@@ -280,3 +285,68 @@ async def test_offline_chat_model_still_fails_admission(admitted_defaults, synch
             LLMService.get_workbench_llm_candidates_sync()
         else:
             await LLMService.get_workbench_llm_candidates()
+
+
+@pytest.mark.parametrize("synchronous", [False, True])
+async def test_candidate_snapshot_batches_shared_models_without_locking_execution_reads(admitted_defaults, synchronous):
+    ctx = admitted_defaults
+    with Session(ctx.engine) as session, session.begin():
+        native.seed_default(
+            session,
+            key="linsight_llm",
+            payload={
+                "models": [{"id": "22"}, {"id": "11"}, {"id": "33"}],
+                "chat_default_model_id": "22",
+                "linsight_default_model_id": "22",
+                "chat_title_llm": {"id": "22"},
+            },
+        )
+    sql = []
+    engine = ctx.engine if synchronous else ctx.async_engine.sync_engine
+
+    @event.listens_for(engine, "before_execute")
+    def record(conn, clauseelement, multiparams, params, execution_options):
+        sql.append(str(clauseelement.compile(dialect=mysql.dialect())))
+
+    config = (
+        LLMService.get_workbench_llm_candidates_sync()
+        if synchronous
+        else await LLMService.get_workbench_llm_candidates()
+    )
+    assert [row.id for row in config.models] == ["22", "11"]
+    assert config.chat_default_model_id == config.linsight_default_model_id == config.chat_title_llm.id == "22"
+    assert sum("FROM llm_server " in query for query in sql) == 1
+    assert sum("FROM llm_model " in query for query in sql) == 2
+    assert not any("FOR UPDATE" in query for query in sql)
+    sql.clear()
+    if not synchronous:
+        checked = await LLMService.project_workbench_runtime_capabilities(config)
+        assert checked == config
+        assert sum("FROM llm_server " in query for query in sql) == 1
+        assert not any("FOR UPDATE" in query for query in sql)
+        sql.clear()
+
+    if synchronous:
+        assert str(ctx.facade.require_default_slot("linsight_llm", "chat_default_model_id")) == "22"
+    else:
+        assert str(await ctx.facade.arequire_default_slot("linsight_llm", "chat_default_model_id")) == "22"
+    locked = " ".join(query for query in sql if "FOR UPDATE" in query)
+    assert "llm_model.online" in locked
+    for table in ("llm_server", "llm_model", "tenant_system_model_config", "resource_reference_tombstone"):
+        assert table in locked
+
+
+async def test_empty_candidates_and_personal_fallback_are_preserved(admitted_defaults):
+    assert not LLMService.get_workbench_llm_candidates_sync().models
+    assert not (await LLMService.get_workbench_llm_candidates()).models
+    with Session(admitted_defaults.engine) as session, session.begin():
+        native.seed_default(
+            session,
+            key="linsight_llm",
+            payload={"chat_default_model_id": "11", "models": [{"id": "11"}], "chat_title_llm": {"id": "22"}},
+        )
+        session.execute(update(LLMModel).where(LLMModel.id == 11).values(online=False))
+    metadata, _, _ = await LLMService.aget_workbench_llm_with_meta()
+    metadata.chat_default_model_id = "22"
+    checked = await LLMService.project_workbench_runtime_capabilities(metadata)
+    assert checked.chat_default_model_id == checked.chat_title_llm.id == "22"

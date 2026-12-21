@@ -226,6 +226,7 @@ async def test_settings_filters_and_preserves_unknown_data(store):
         db.add(category)
         await db.commit()
     view = await search_service.get_settings(16)
+    assert view["type"] == "deepseek"  # no stored type: the default engine
     assert view["providers"] == {"bing": {"api_key": "********", "base_url": "https://example.com"}}
     req = search_service.SettingsWrite(
         revision=view["revision"],

@@ -37,7 +37,45 @@ class AppQueryService:
     async def get_detail(cls, app_id: str, *, actor) -> dict[str, Any]:
         app = await cls._load_visible(app_id, actor)
         actions = await AppAuthorizationService.management_actions(actor, [app])
-        return cls._detail_payload(app, allowed_actions=actions.get(app.id, frozenset()))
+        payload = cls._detail_payload(app, allowed_actions=actions.get(app.id, frozenset()))
+        if getattr(app, "kind", None) == "workbench":
+            payload["workbench"] = await cls._bound_workbench(app)
+        return payload
+
+    @staticmethod
+    async def _bound_workbench(app: App) -> dict[str, Any] | None:
+        """The enterprise workbench a cloud workbench's service is bound to (F007 AC-07)."""
+        from starlette.concurrency import run_in_threadpool
+
+        from bisheng.core.database import get_sync_db_session
+        from bisheng.dsh_market.domain.workbench_repository import WorkbenchRepository
+
+        repository = WorkbenchRepository(get_sync_db_session)
+        binding = await run_in_threadpool(repository.cloud_binding, int(app.tenant_id or 0), app.id)
+        if not binding:
+            return None
+        view = await run_in_threadpool(repository.get, int(app.tenant_id or 0), binding["id"])
+        if view is None:
+            return {"id": binding["id"], "revision": binding.get("revision"), "disabled": binding.get("disabled")}
+        return {
+            key: view.get(key)
+            for key in (
+                "id",
+                "revision",
+                "package_name",
+                "workbench_key",
+                "legacy_id",
+                "identity_kind",
+                "display_name",
+                "current_version",
+                "source",
+                "publisher_user_id",
+                "publisher_name",
+                "disabled",
+                "review_state",
+                "updated_at",
+            )
+        }
 
     @classmethod
     async def get_instance(cls, app_id: str, *, actor, entry: str = LOG_ENTRY_DETAIL) -> dict[str, Any]:
@@ -122,9 +160,26 @@ class AppQueryService:
                 "submitted_at": row.submitted_at,
                 "is_current": row.id == app.current_version_id,
                 "is_pending": row.id == app.pending_version_id,
+                **cls._workbench_package_fields(row.manifest),
             }
             for row in rows
         ]
+
+    @staticmethod
+    def _workbench_package_fields(manifest: Any) -> dict[str, Any]:
+        """``package_name`` / ``package_version`` of a cloud workbench release (F009).
+
+        They are the values the pipeline recorded from the submitted workbench
+        package; an ordinary application (or a release recorded before the
+        fields existed) reports both as ``None`` so the platform can keep one
+        row shape and simply hide the column.
+        """
+        section = manifest.get("workbench") if isinstance(manifest, dict) else None
+        section = section if isinstance(section, dict) else {}
+        return {
+            "package_name": section.get("package_name") or None,
+            "package_version": section.get("package_version") or None,
+        }
 
     @classmethod
     async def list_versions_page(
@@ -189,6 +244,7 @@ class AppQueryService:
         return {
             "app_id": app.id,
             "allowed_actions": sorted(allowed_actions),
+            "kind": getattr(app, "kind", None) or "app",
             "slug": app.slug,
             "name": app.name,
             "description": app.description,

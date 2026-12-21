@@ -1,6 +1,4 @@
 import {
-  LOGIN_PATHNAME_AT_KEY,
-  LOGIN_PATHNAME_KEY,
   __resetRedirectGuardForTests,
   buildReturnTo,
   getLoginUrl,
@@ -31,6 +29,7 @@ function stubLocation(partial: { pathname?: string; search?: string; hash?: stri
 
 beforeEach(() => {
   localStorage.clear();
+  sessionStorage.clear();
   __resetRedirectGuardForTests();
 });
 
@@ -50,7 +49,7 @@ describe('getLoginUrl', () => {
 
   it('falls back to the platform login when no SSO url is stored', () => {
     stubLocation({ pathname: '/workspace/share/tok' });
-    expect(getLoginUrl()).toBe(`${ORIGIN}/admin`);
+    expect(getLoginUrl()).toBe(`${ORIGIN}/`);
   });
 });
 
@@ -60,11 +59,10 @@ describe('redirectToLogin', () => {
 
     redirectToLogin();
 
-    expect(localStorage.getItem(LOGIN_PATHNAME_KEY)).toBe(
-      `${ORIGIN}/workspace/share/tok?v=2`,
-    );
-    expect(Number(localStorage.getItem(LOGIN_PATHNAME_AT_KEY))).toBeGreaterThan(0);
-    expect(loc.href).toBe(`${ORIGIN}/admin`);
+    const url = new URL(loc.href);
+    expect(url.pathname).toBe('/');
+    expect(url.searchParams.get('return_to')).toBe(`${ORIGIN}/workspace/share/tok?v=2`);
+    expect(localStorage.getItem('LOGIN_PATHNAME')).toBeNull();
   });
 
   it('drops the auth-state sentinel so the next login counts as a fresh session', () => {
@@ -84,7 +82,7 @@ describe('redirectToLogin', () => {
     redirectToLogin('/workspace/c/new');
 
     expect(loc.href).toBe('sentinel');
-    expect(localStorage.getItem(LOGIN_PATHNAME_KEY)).toBe(`${ORIGIN}/workspace/share/tok`);
+    expect(JSON.parse(sessionStorage.getItem('bisheng:login-return')!).target).toBe(`${ORIGIN}/workspace/share/tok`);
   });
 
   it('still navigates for a forced (user-initiated) retry', () => {
@@ -94,7 +92,8 @@ describe('redirectToLogin', () => {
     loc.href = 'sentinel';
     redirectToLogin('/workspace/share/tok', { force: true });
 
-    expect(loc.href).toBe(`${ORIGIN}/admin`);
+    expect(new URL(loc.href).pathname).toBe('/');
+    expect(new URL(loc.href).searchParams.get('return_to')).toBe(`${ORIGIN}/workspace/share/tok`);
   });
 
   it('refuses to persist a foreign origin as the return target', () => {
@@ -102,6 +101,6 @@ describe('redirectToLogin', () => {
 
     redirectToLogin('https://evil.example.com/steal');
 
-    expect(localStorage.getItem(LOGIN_PATHNAME_KEY)).toBeNull();
+    expect(sessionStorage.getItem('bisheng:login-return')).toBeNull();
   });
 });

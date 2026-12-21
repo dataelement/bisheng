@@ -103,6 +103,8 @@ describe("resolveRoutePermissions", () => {
       "board",
       "build",
       "create_app",
+      "plugin_workbench",
+      "plugin_workbench_cloud",
       "knowledge",
       "dataset",
       "model",
@@ -126,6 +128,7 @@ describe("resolveRoutePermissions", () => {
     expect(perms).toContain("sys")
     expect(perms).toContain("workstation")
     expect(perms).toContain("create_app")
+    expect(perms).toContain("plugin_workbench")
   })
 })
 
@@ -136,6 +139,11 @@ describe("resolveAdminLandingPath", () => {
 
   it("prefers an assigned business menu over the system page", () => {
     expect(resolveAdminLandingPath(["admin", "dataset", "sys"], false)).toBe("/dataset")
+  })
+
+  it("lands a plugin-and-workbench-only role on the moved market page", () => {
+    expect(resolveAdminLandingPath(["admin", "plugin_workbench"], false)).toBe("/build/plugins")
+    expect(resolveAdminLandingPath(["admin", "build", "plugin_workbench"], false)).toBe("/build/apps")
   })
 
   it("keeps the approval placeholder fallback when no content menu is assigned", () => {

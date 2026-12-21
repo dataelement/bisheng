@@ -1,0 +1,1 @@
+Acceptance test resource: Atlas quality gate. The approved verification batch is ALLOWED_109_D7E4. This is a dedicated synthetic fixture, not business data.

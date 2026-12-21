@@ -1,4 +1,4 @@
-"""Name-only management search, bounded by the department tree's visible scope."""
+"""Management search by name or account, bounded by the department tree's visible scope."""
 
 from sqlalchemy import case, func, or_
 from sqlmodel import select
@@ -93,11 +93,13 @@ class OrganizationSearchRepository:
 
     @classmethod
     async def members(cls, keyword, page, limit, paths, include_archived, preferred_department_id):
+        escaped = escape_like(keyword)
+        contains, prefix = f"%{escaped}%", f"{escaped}%"
         statement = scoped_departments(
             select(User.user_id, User.user_name, User.external_id, User.delete)
             .join(UserDepartment, UserDepartment.user_id == User.user_id)
             .join(Department, Department.id == UserDepartment.department_id)
-            .where(User.user_name.like(f"%{escape_like(keyword)}%", escape="/"))
+            .where(or_(User.user_name.like(contains, escape="/"), User.external_id.like(contains, escape="/")))
             .group_by(User.user_id, User.user_name, User.external_id, User.delete),
             paths,
             include_archived,
@@ -107,7 +109,14 @@ class OrganizationSearchRepository:
             rows = (
                 await session.exec(
                     statement.order_by(
-                        case((User.user_name == keyword, 0), else_=1),
+                        case(
+                            (or_(User.user_name == keyword, User.external_id == keyword), 0),
+                            (
+                                or_(User.user_name.like(prefix, escape="/"), User.external_id.like(prefix, escape="/")),
+                                1,
+                            ),
+                            else_=2,
+                        ),
                         User.user_name,
                         User.user_id,
                     )

@@ -18,7 +18,7 @@ jest.mock('~/hooks/usePrefersMobileLayout', () => ({ __esModule: true, default: 
 jest.mock('~/hooks/useSessionPresence', () => ({ useSessionPresence: () => ({ leaseId: null, ensureLeaseId: jest.fn() }) }));
 jest.mock('react-activation', () => ({ useUnactivate: jest.fn() }));
 jest.mock('~/Providers', () => ({ useToastContext: () => ({ showToast: jest.fn() }) }));
-jest.mock('~/api/apps', () => ({}));
+jest.mock('~/api/apps', () => ({ getChatHistoryApi: jest.fn(async () => []) }));
 jest.mock('~/api/permission', () => ({ checkResourceAction: async () => ({ allowed: true }) }));
 jest.mock('~/api/messageExport', () => ({}));
 jest.mock('~/api/request', () => ({ translateApiErrorMessage: jest.fn() }));
@@ -66,8 +66,10 @@ function setup(chat: Chat, readOnly = false) {
     </MemoryRouter></RecoilRoot>);
 }
 async function expectShare(visible: boolean) {
-    await waitFor(() => expect(screen.getByTestId('compact-share')).toHaveTextContent(visible ? 'visible' : 'hidden'));
-    expect(screen.queryByRole('button', { name: 'Share conversation' }) !== null).toBe(visible);
+    await waitFor(() => {
+        expect(screen.getByTestId('compact-share')).toHaveTextContent(visible ? 'visible' : 'hidden');
+        expect(screen.queryByRole('button', { name: 'Share conversation' }) !== null).toBe(visible);
+    });
 }
 
 it.each([

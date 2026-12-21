@@ -1162,6 +1162,29 @@ def _extract_user_query(message: str | None) -> str:
     return message
 
 
+def _extract_history_answer(msg: ChatMessage) -> str:
+    """Only unwrap workstation answers: a task may itself deliver JSON with a `msg` key."""
+    raw = msg.message or ""
+    if msg.category != "agent_answer" or not raw:
+        return raw
+    try:
+        data = json.loads(raw)
+    except json.JSONDecodeError:
+        return raw
+    # Replay metadata can duplicate the answer and exhaust the history budget.
+    if isinstance(data, dict) and data.keys() & {
+        "msg",
+        "events",
+        "steps",
+        "thinking_segments",
+        "tool_calls",
+        "reasoning_content",
+    }:
+        body = data.get("msg")
+        return body if isinstance(body, str) else ""
+    return raw
+
+
 async def build_prior_conversation_summary(chat_id: str, max_chars: int = 8000) -> str:
     """F035 Track J (TJ-5): rebuild prior conversation context from ChatMessage.
 
@@ -1193,7 +1216,7 @@ async def build_prior_conversation_summary(chat_id: str, max_chars: int = 8000) 
             # result only after the task finishes) — pairing it would duplicate the
             # current question with an empty "助手:". An empty answer is not a
             # "completed prior Q/A".
-            answer = msg.message or ""
+            answer = _extract_history_answer(msg)
             if answer.strip():
                 pairs.append(f"用户: {pending_question}\n助手: {answer}")
             pending_question = None

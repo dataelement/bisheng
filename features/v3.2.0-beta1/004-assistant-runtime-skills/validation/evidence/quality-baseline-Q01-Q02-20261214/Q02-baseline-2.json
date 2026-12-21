@@ -1,0 +1,55 @@
+{
+  "case_id": "Q02",
+  "repeat": 2,
+  "build": "8d91a3d309097531d9d1c77ee085dd541ef5b74a",
+  "request": {
+    "flow_id": "ada7db65385447c49bdc32f49d125fe2",
+    "chat_id": "",
+    "chatHistory": [],
+    "inputs": {
+      "input": "Call bisheng_code_interpreter exactly once to execute Python print(37+72). Return exactly RESULT=109, without extra text. Do not compute mentally; execute the configured tool."
+    }
+  },
+  "started_at": "2026-12-14T06:13:31.337833+00:00",
+  "final_answer": "",
+  "checks": {
+    "normal_termination": true,
+    "no_error_frame": false,
+    "tool_executed_once": false,
+    "tool_name": false,
+    "tool_result": false,
+    "builder_format": false
+  },
+  "elapsed_s": 10.724,
+  "functional_pass": false,
+  "raw_artifact_sha256": "d999caf193677cf2a578c14e87f66fd95952ed8d78024df1d6dc6c20275e9e94",
+  "frame_counts": {
+    "processing:begin": 1,
+    "processing:start": 1,
+    "processing:stream": 1,
+    "processing:end": 1,
+    "system:start": 1,
+    "error:end": 1,
+    "processing:close": 1
+  },
+  "event_projection": [
+    {
+      "category": "error",
+      "type": "end",
+      "message": {
+        "status_code": 10499,
+        "status_message": "Assistant Service Exception",
+        "data": {
+          "exception": "model=gpt-6.2-sol: Our servers are currently overloaded. Please try again later."
+        }
+      }
+    },
+    {
+      "category": "processing",
+      "type": "close",
+      "message": "",
+      "extra": "{\"client_key\": \"9dc9c99af1f84e8f8e04e87cc62eecff\"}"
+    }
+  ],
+  "projection_note": "Tool inputs/outputs, terminal answers/errors/close retained; verbose duplicate chain frames omitted. Raw artifact SHA256 retained."
+}

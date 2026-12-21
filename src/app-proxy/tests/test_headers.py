@@ -58,6 +58,15 @@ class TestNormalisation:
 
 
 class TestStrip:
+    @pytest.mark.parametrize("level", ["owner", "manager", "viewer"])
+    def test_backend_access_level_replaces_forged_client_values(self, level):
+        upstream = strip_platform_headers([("X_BiSheng_Access_Level", "owner")]) + build_injected_headers(
+            {"X-BiSheng-Access-Level": level}, slug="foo", request_id="review"
+        )
+        assert [(name, value) for name, value in upstream if name.lower() == "x-bisheng-access-level"] == [
+            ("X-BiSheng-Access-Level", level)
+        ]
+
     def test_strip_all_x_bisheng_equivalence_class(self):
         """AC-32: prefix match **after** normalisation, not a name allow-list.
 
@@ -160,10 +169,10 @@ class TestStrip:
 
 
 class TestInject:
-    def test_inject_ten_headers(self):
-        """AC-31: all ten, including the subject kind the AC calls out."""
+    def test_inject_identity_headers_and_workbench_access_level(self):
+        """AC-31 plus the canonical workbench access level supplied by the backend."""
         injected = build_injected_headers(
-            DEFAULT_HEADER_MATERIAL,
+            {**DEFAULT_HEADER_MATERIAL, "X-BiSheng-Access-Level": "viewer"},
             slug="foo",
             request_id="req-42",
             obo_token="obo.jwt",
@@ -173,7 +182,7 @@ class TestInject:
         names = _names(injected)
         for expected in INJECTED_HEADER_NAMES:
             assert expected.lower() in names, f"missing injected header {expected}"
-        assert len(INJECTED_HEADER_NAMES) == 10
+        assert len(INJECTED_HEADER_NAMES) == 11
         by_name = {name.lower(): value for name, value in injected}
         assert by_name["x-bisheng-subject-kind"] == "human"
         assert by_name["x-bisheng-request-id"] == "req-42"

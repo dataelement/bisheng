@@ -1,0 +1,196 @@
+{
+  "assistant_id": "78959c516a7a43299d096921871ad714",
+  "guest_before": {
+    "enabled": true,
+    "user_id": null
+  },
+  "status_before": 1,
+  "contexts": [
+    "d79827e7dbb44370a944f47055f24426",
+    "d31c6fdb9e954eaba0b1e71815dacd3c",
+    "2d3b5ffb98ea401ab3fccd9a1558e4ae",
+    "9f5b737e71e14a708afaff27055ff245",
+    "80223a14f786403d9b9666c87a5995a8"
+  ],
+  "chats": [
+    "99d8b373ae2583c824f8bae278364b3e",
+    "f096ced70e4abb766ea49f61d6a4a22a",
+    "7facb3fffeb2e5e013937d58e58bb767",
+    "5dd0afe0a065e8749677604b873737a0",
+    "70610dcd3b894ce00bfb61e6de49ff52"
+  ],
+  "setup_completed": true,
+  "pre_fix": {
+    "upload_business_status": [
+      10427,
+      10427
+    ],
+    "cookie_path": "/api/v3/assistant",
+    "browser_request_prefix": "/workspace/api/v3/assistant",
+    "cookie_sent_on_upload": false
+  },
+  "fixed_uploads": [
+    {
+      "file_id": "99a477c2107745aba02a2348b8bce37a",
+      "file_name": "e2e-assistant-public-shared.txt",
+      "file_url": "/api/v1/assistant/runtime/files/99a477c2107745aba02a2348b8bce37a",
+      "content_hash": "b98f1d24c867469fc4091191f6d74f18c00c3c82e35f95adc4acbd4eb681a4f4",
+      "size": 1800,
+      "warning": null,
+      "attachment_id": "2dadfc988aaa451ba8fe770f134ceffa"
+    },
+    {
+      "file_id": "f5d256fb316b4067a9ca000044745fe7",
+      "file_name": "e2e-assistant-public-shared.txt",
+      "file_url": "/api/v1/assistant/runtime/files/f5d256fb316b4067a9ca000044745fe7",
+      "content_hash": "c0f4a51fc938a3dbe44cbaf10096914bea3a743d9881bbf09b7a6c06ee3a2949",
+      "size": 1800,
+      "warning": null,
+      "attachment_id": "5e25dc38e05148ff9742d2a1c306bc95"
+    }
+  ],
+  "cross_guest_upload_rejected": true,
+  "fixed_cookie_sent_on_upload": true,
+  "first_send": {
+    "entered_runtime": true,
+    "run_id": "abb790f2350147108a4e7cafc7260b19",
+    "outcome": "external_model_overload_ignored",
+    "retry": false,
+    "deliverable_count": 0
+  },
+  "guest_two_real_model_send_skipped_after_overload": true,
+  "second_guest_stub_completion": {
+    "model_kind": "deterministic_test_stub",
+    "model_id": 8,
+    "native_code_card_visible": true,
+    "answer": "Batch fixture completed.",
+    "output_name": "e2e-assistant-worker-beef2026.txt",
+    "anonymous_file_card_disabled": true,
+    "pre_fix_upload_button_restored": false
+  },
+  "fresh_stub_case": {
+    "context_id": "80223a14f786403d9b9666c87a5995a8",
+    "input": {
+      "file_id": "3deeb2e1546a4a3aa521ea850343a57f",
+      "file_name": "e2e-assistant-public-shared.txt",
+      "file_url": "/api/v1/assistant/runtime/files/3deeb2e1546a4a3aa521ea850343a57f",
+      "content_hash": "2fcd0d2d6b99d1a53fbc3dda10d8d60e5bb006c4562139c5fed2556abcd47b71",
+      "size": 1890,
+      "warning": null,
+      "attachment_id": "8b6ad88eae3e425691b1ba25e9514d87"
+    },
+    "chat_id": "70610dcd3b894ce00bfb61e6de49ff52",
+    "frontend_source_commit": "3b02efc1c44d39aae4f19ee35612b957432d7122",
+    "model_id": 8,
+    "model_kind": "deterministic_test_stub",
+    "cross_guest_with_fresh_valid_receipt_denied": true,
+    "storage_audit": {
+      "context_id": "80223a14f786403d9b9666c87a5995a8",
+      "chat_id": "70610dcd3b894ce00bfb61e6de49ff52",
+      "files": [
+        {
+          "file_id": "3deeb2e1546a4a3aa521ea850343a57f",
+          "file_name": "e2e-assistant-public-shared.txt",
+          "role": "input",
+          "bytes": 1890,
+          "content_hash": "2fcd0d2d6b99d1a53fbc3dda10d8d60e5bb006c4562139c5fed2556abcd47b71",
+          "file_url": "/api/v1/assistant/runtime/files/3deeb2e1546a4a3aa521ea850343a57f"
+        },
+        {
+          "file_id": "e16d9ef5e1494819a7476c21c2fe7068",
+          "file_name": "e2e-assistant-worker-c0ffee27.txt",
+          "role": "output",
+          "bytes": 16,
+          "content_hash": "a894c03cf860434099513473cfdfd7d4099ab2f581c4c33bb070fbea69cb6b63",
+          "file_url": "/api/v1/assistant/runtime/files/e16d9ef5e1494819a7476c21c2fe7068"
+        }
+      ],
+      "stored_real_bytes_verified": true,
+      "input_and_output_same_workspace": true
+    },
+    "native_code_call_and_answer_visible": true,
+    "upload_button_restored_after_completion": true,
+    "anonymous_cards_disabled": true,
+    "anonymous_three_api_denials": [
+      {
+        "node": "http://127.0.0.1:30862",
+        "file_id": "3deeb2e1546a4a3aa521ea850343a57f",
+        "metadata": false,
+        "http_status": 401
+      },
+      {
+        "node": "http://127.0.0.1:30862",
+        "file_id": "3deeb2e1546a4a3aa521ea850343a57f",
+        "metadata": true,
+        "http_status": 401
+      },
+      {
+        "node": "http://127.0.0.1:30862",
+        "file_id": "e16d9ef5e1494819a7476c21c2fe7068",
+        "metadata": false,
+        "http_status": 401
+      },
+      {
+        "node": "http://127.0.0.1:30862",
+        "file_id": "e16d9ef5e1494819a7476c21c2fe7068",
+        "metadata": true,
+        "http_status": 401
+      },
+      {
+        "node": "http://127.0.0.1:30863",
+        "file_id": "3deeb2e1546a4a3aa521ea850343a57f",
+        "metadata": false,
+        "http_status": 401
+      },
+      {
+        "node": "http://127.0.0.1:30863",
+        "file_id": "3deeb2e1546a4a3aa521ea850343a57f",
+        "metadata": true,
+        "http_status": 401
+      },
+      {
+        "node": "http://127.0.0.1:30863",
+        "file_id": "e16d9ef5e1494819a7476c21c2fe7068",
+        "metadata": false,
+        "http_status": 401
+      },
+      {
+        "node": "http://127.0.0.1:30863",
+        "file_id": "e16d9ef5e1494819a7476c21c2fe7068",
+        "metadata": true,
+        "http_status": 401
+      },
+      {
+        "node": "http://127.0.0.1:30861",
+        "file_id": "3deeb2e1546a4a3aa521ea850343a57f",
+        "metadata": false,
+        "http_status": 401
+      },
+      {
+        "node": "http://127.0.0.1:30861",
+        "file_id": "3deeb2e1546a4a3aa521ea850343a57f",
+        "metadata": true,
+        "http_status": 401
+      },
+      {
+        "node": "http://127.0.0.1:30861",
+        "file_id": "e16d9ef5e1494819a7476c21c2fe7068",
+        "metadata": false,
+        "http_status": 401
+      },
+      {
+        "node": "http://127.0.0.1:30861",
+        "file_id": "e16d9ef5e1494819a7476c21c2fe7068",
+        "metadata": true,
+        "http_status": 401
+      }
+    ],
+    "browser_nonce_and_receipt_also_denied_metadata": true
+  },
+  "guest_restored_exactly": true,
+  "status_restored_exactly": true,
+  "owned_resources_cleanup_passed": true,
+  "backend_source_commit": "fa005c33220542cea3d418a1184ceb9999b6da9c",
+  "status": "scoped_browser_checks_passed_real_model_overload_ignored",
+  "scope": "Two isolated guest browsers; real upload/cross-guest denial. First real-model send entered the runtime then overloaded; native execution completed with a deterministic model and real sandbox/storage. No real-model quality claim."
+}

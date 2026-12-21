@@ -1,0 +1,204 @@
+{
+  "date": "2026-12-14T03:14:40.995Z",
+  "apply": true,
+  "scope": "39 snapshotted incomplete attachment downloads older than 24h",
+  "historical_dm_data_touched": false,
+  "items": [
+    {
+      "path": "/tmp/xpie-attachment-0TQ2JW",
+      "status": "removed",
+      "bytes": 1383743317
+    },
+    {
+      "path": "/tmp/xpie-attachment-1IGm8p",
+      "status": "removed",
+      "bytes": 1275068416
+    },
+    {
+      "path": "/tmp/xpie-attachment-2krE64",
+      "status": "removed",
+      "bytes": 1174405120
+    },
+    {
+      "path": "/tmp/xpie-attachment-2tLx5Q",
+      "status": "removed",
+      "bytes": 1040187392
+    },
+    {
+      "path": "/tmp/xpie-attachment-3oETUs",
+      "status": "removed",
+      "bytes": 1045256447
+    },
+    {
+      "path": "/tmp/xpie-attachment-50ozkG",
+      "status": "removed",
+      "bytes": 1376832919
+    },
+    {
+      "path": "/tmp/xpie-attachment-5CPxU6",
+      "status": "removed",
+      "bytes": 1365972136
+    },
+    {
+      "path": "/tmp/xpie-attachment-FT4W1M",
+      "status": "removed",
+      "bytes": 998668776
+    },
+    {
+      "path": "/tmp/xpie-attachment-GVex2L",
+      "status": "removed",
+      "bytes": 1347461403
+    },
+    {
+      "path": "/tmp/xpie-attachment-GpFsaF",
+      "status": "removed",
+      "bytes": 1140850688
+    },
+    {
+      "path": "/tmp/xpie-attachment-HrRYGv",
+      "status": "removed",
+      "bytes": 1272620677
+    },
+    {
+      "path": "/tmp/xpie-attachment-Nu1YRp",
+      "status": "removed",
+      "bytes": 1241513984
+    },
+    {
+      "path": "/tmp/xpie-attachment-OGWEi7",
+      "status": "removed",
+      "bytes": 1305215999
+    },
+    {
+      "path": "/tmp/xpie-attachment-POBee7",
+      "status": "removed",
+      "bytes": 1289381359
+    },
+    {
+      "path": "/tmp/xpie-attachment-PzXmWb",
+      "status": "removed",
+      "bytes": 1257435439
+    },
+    {
+      "path": "/tmp/xpie-attachment-QJ26gC",
+      "status": "removed",
+      "bytes": 1073741824
+    },
+    {
+      "path": "/tmp/xpie-attachment-QOBvaE",
+      "status": "removed",
+      "bytes": 1169483867
+    },
+    {
+      "path": "/tmp/xpie-attachment-QxNA8v",
+      "status": "removed",
+      "bytes": 1250914207
+    },
+    {
+      "path": "/tmp/xpie-attachment-RUY96t",
+      "status": "removed",
+      "bytes": 1289913824
+    },
+    {
+      "path": "/tmp/xpie-attachment-RySleS",
+      "status": "removed",
+      "bytes": 1181454102
+    },
+    {
+      "path": "/tmp/xpie-attachment-SK8bo2",
+      "status": "removed",
+      "bytes": 1174405120
+    },
+    {
+      "path": "/tmp/xpie-attachment-UE8gnj",
+      "status": "removed",
+      "bytes": 1241513984
+    },
+    {
+      "path": "/tmp/xpie-attachment-Z3bswh",
+      "status": "removed",
+      "bytes": 1271193779
+    },
+    {
+      "path": "/tmp/xpie-attachment-aLMhMc",
+      "status": "removed",
+      "bytes": 1140850688
+    },
+    {
+      "path": "/tmp/xpie-attachment-b1QOpi",
+      "status": "removed",
+      "bytes": 1241513984
+    },
+    {
+      "path": "/tmp/xpie-attachment-bGi5za",
+      "status": "removed",
+      "bytes": 1236605227
+    },
+    {
+      "path": "/tmp/xpie-attachment-bHAj0g",
+      "status": "removed",
+      "bytes": 1375449478
+    },
+    {
+      "path": "/tmp/xpie-attachment-blH5mB",
+      "status": "removed",
+      "bytes": 1241513984
+    },
+    {
+      "path": "/tmp/xpie-attachment-cFHEJ7",
+      "status": "removed",
+      "bytes": 1291925591
+    },
+    {
+      "path": "/tmp/xpie-attachment-cTmkKz",
+      "status": "removed",
+      "bytes": 1225914847
+    },
+    {
+      "path": "/tmp/xpie-attachment-mKEHvX",
+      "status": "removed",
+      "bytes": 1380864963
+    },
+    {
+      "path": "/tmp/xpie-attachment-tmvnkd",
+      "status": "removed",
+      "bytes": 1308622848
+    },
+    {
+      "path": "/tmp/xpie-attachment-u1wk7Q",
+      "status": "removed",
+      "bytes": 1370642292
+    },
+    {
+      "path": "/tmp/xpie-attachment-w5Vd0o",
+      "status": "removed",
+      "bytes": 1305516559
+    },
+    {
+      "path": "/tmp/xpie-attachment-x3nGRP",
+      "status": "removed",
+      "bytes": 912119893
+    },
+    {
+      "path": "/tmp/xpie-attachment-yc78zs",
+      "status": "removed",
+      "bytes": 1297202079
+    },
+    {
+      "path": "/tmp/xpie-attachment-yiZg30",
+      "status": "removed",
+      "bytes": 1152437460
+    },
+    {
+      "path": "/tmp/xpie-attachment-zYqKHI",
+      "status": "removed",
+      "bytes": 1291147983
+    },
+    {
+      "path": "/tmp/xpie-attachment-zmLRfN",
+      "status": "removed",
+      "bytes": 1374994795
+    }
+  ],
+  "affected_bytes": 48314557450
+}

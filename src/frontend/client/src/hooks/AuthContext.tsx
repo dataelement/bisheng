@@ -1,3 +1,4 @@
+import { Alert } from '@bisheng/ui';
 import {
   useMemo,
   useState,
@@ -24,6 +25,7 @@ import { useTranslation } from 'react-i18next';
 import { platformAuth } from '~/api/request';
 import store from '~/store';
 import { getPlatformAdminPanelUrl } from '~/utils/platformAdminUrl';
+import { redirectToOnboardingIfPending } from '~/utils/onboardingRedirect';
 import { LoadingIcon } from '~/components/ui/icon/Loading';
 
 const AuthContext = createContext<TAuthContext | undefined>(undefined);
@@ -39,6 +41,7 @@ const AuthContextProvider = ({
   const { t: translate } = useTranslation();
   const [hostPending, setHostPending] = useState(false);
   const [startupFailed, setStartupFailed] = useState(false);
+  const [sessionChanged, setSessionChanged] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [user, setUser] = useRecoilState(store.user);
   const [token, setToken] = useState<string | undefined>(undefined);
@@ -145,6 +148,11 @@ const AuthContextProvider = ({
     window.addEventListener('online', initialize);
     const unsubscribe = platformAuth.subscribe(event => {
       if (!active || !event || event.type === 'refresh') return;
+      if (platformAuth.requiresReload) {
+        void queryClient.cancelQueries();
+        setSessionChanged(true);
+        return;
+      }
       void queryClient.cancelQueries();
       queryClient.clear();
       setUser(undefined);
@@ -180,6 +188,8 @@ const AuthContextProvider = ({
         const uid = String(userQuery.data.id ?? '');
         if (uid && localStorage.getItem('bs:auth-state') !== uid) {
           localStorage.setItem('bs:auth-state', uid);
+          // A changed sentinel marks a fresh login: check the first-run guide once.
+          void redirectToOnboardingIfPending(userQuery.data);
         }
       } catch { /* ignore storage errors */ }
     } else if (userQuery.isError) {
@@ -258,12 +268,16 @@ const AuthContextProvider = ({
     [user, error, isAuthenticated, token, userRole, adminRole, isUserLoading, login, logout],
   );
 
-  return <AuthContext.Provider value={memoedValue}>{signingOut ? <div className="dsh-chat-startup flex h-full w-full items-center justify-center">
+  return <AuthContext.Provider value={memoedValue}>
+    {sessionChanged && <Alert type="warning" description={String(translate('platformAuth.sessionChanged'))}
+      actions={[{ label: String(translate('platformAuth.reload')), onClick: () => location.reload() }]} />}
+    <div className="contents" {...(sessionChanged ? { inert: '' } : {})}>
+    {signingOut ? <div className="dsh-chat-startup flex h-full w-full items-center justify-center">
     <LoadingIcon className="w-48 text-primary" />
   </div> : authReady ? children : (startupFailed || hostPending) ? <div role="status">
     {translate(hostPending ? 'platformAuth.hostReconnect' : 'platformAuth.serviceUnavailable')}
     <button type="button" onClick={() => hostPending ? requestHostAuthRenewal() : location.reload()}>{translate('platformAuth.retry')}</button>
-  </div> : null}</AuthContext.Provider>;
+  </div> : null}</div></AuthContext.Provider>;
 };
 
 const useAuthContext = () => {

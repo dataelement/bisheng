@@ -28,7 +28,17 @@ RUN_MODE_DAILY = "daily"
 RUN_MODE_TASK = "task"
 
 
-@router.get("/config", response_model=UnifiedResponseModel)
+@router.get(
+    "/config",
+    response_model=UnifiedResponseModel,
+    description=(
+        "Workbench configuration for the calling account. `tools` lists every tool group the account has use "
+        "permission for (knowledge retrieval excluded); each group carries its `usage_mode` "
+        "(`optional`, `default` or `auto`) and `children` holds all its tools. The account's personal switches "
+        "in Tools & skills do not apply to the Open API. With `run_mode=task`, `skills` lists every skill the "
+        "account has use permission for."
+    ),
+)
 @open_api_scope("chat:invoke")
 async def get_workstation_config(
     run_mode: str | None = Query(default=None, description="daily (default) or task"),

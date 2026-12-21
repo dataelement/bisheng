@@ -461,7 +461,7 @@ def insert_milvus(li: list, fields: list, target: Milvus):
             res = target.col.insert(insert_list, timeout=100)
             res_list.extend(res.primary_keys)
         except MilvusException as e:
-            logger.error("Failed to insert batch starting at entity: %s/%s", i, total_count)
+            logger.error("Failed to insert batch starting at entity: {}/{}", i, total_count)
             raise e
     logger.info("copy_done pk_size={}", len(res_list))
 

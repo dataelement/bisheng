@@ -68,8 +68,8 @@ async def skills(monkeypatch):
     tenant_filter.register_tenant_filter_events()
     set_current_tenant_id(TENANT)
     monkeypatch.setattr(
-        "bisheng.linsight.domain.services.user_skills.SkillAvailabilityRepository.disabled_ids",
-        AsyncMock(return_value=set()),
+        "bisheng.linsight.domain.services.user_skills.SkillAvailabilityRepository.explicit_states",
+        AsyncMock(return_value={}),
     )
 
     async def permitted(_user, *, resource_ids, resource_type, actions):
@@ -135,14 +135,17 @@ class TestTaskModePersonalSkills:
         assert internal.skills == ["pdf"]
 
 
-async def test_open_api_honors_per_account_availability(skills, monkeypatch):
+async def test_open_api_ignores_per_account_availability(skills, monkeypatch):
+    """F006 AC-46: the Open API is bound by use permission, not by the caller's chat switches."""
     personal = await LinsightSkillDao.get_by_name("pdf", owner_user_id=USER)
+    tenant = await LinsightSkillDao.get_by_name("he-tong")
     monkeypatch.setattr(
-        "bisheng.linsight.domain.services.user_skills.SkillAvailabilityRepository.disabled_ids",
-        AsyncMock(return_value={personal.id}),
+        "bisheng.linsight.domain.services.user_skills.SkillAvailabilityRepository.explicit_states",
+        AsyncMock(return_value={personal.id: False, tenant.id: False}),
     )
     rows = await OpenTaskModeService.enabled_skill_rows(SimpleNamespace(user_id=USER))
-    assert personal.id not in {row.id for row in rows}
+    assert {personal.id, tenant.id} <= {row.id for row in rows}
+    await OpenTaskModeService.check_skills(["pdf", "he-tong"], SimpleNamespace(user_id=USER))
 
 
 async def test_open_api_filters_revoked_personal_permission(skills, monkeypatch):

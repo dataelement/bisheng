@@ -74,6 +74,7 @@ from bisheng.app_runtime.application.authorization import authorize_app, managem
 from bisheng.common.errcode.app_factory import AppStateConflictError
 from bisheng.common.errcode.app_publish import (
     AppNotOwnedBySubjectError,
+    AppPackageInvalidError,
     AppPublishRuntimeLayerDisabledError,
     AppSecretScanBlockedError,
 )
@@ -209,6 +210,7 @@ class PublishPipelineService:
         release_notes: str | None = None,
         base_version_id: str | None = None,
         check_base_version: bool = False,
+        manifest_gate=None,
     ) -> AcceptResult:
         """Receive one package. Fast, local, and it leaves nothing behind when it refuses.
 
@@ -237,6 +239,15 @@ class PublishPipelineService:
         package_service.check_upload_size(Path(package_path).stat().st_size)
 
         workdir = Path(tempfile.mkdtemp(prefix="bisheng-app-"))
+        # A first publish creates the draft before the checks that need its id
+        # (capability references, the structure gate, storing the packages, the
+        # admission gate). When one of them refuses, the draft this very call
+        # created is withdrawn again: otherwise it keeps the declared slug, the
+        # refusal carries no app_id, and the owner's corrected re-send is told
+        # "应用标识已被占用" by their own invisible draft.
+        draft_actor = None
+        stored_keys: list[str] = []
+        admitted = False
         try:
             extracted = package_service.safe_extract(Path(package_path), workdir / "src")
             validated = await validate_manifest(package_service.read_manifest_bytes(extracted.root))
@@ -245,13 +256,54 @@ class PublishPipelineService:
                 app = await cls._assert_authorized(app_id, principal, tenant_id=tenant)
                 owner_user_id = app.owner_user_id
                 await require_owner_tenant(owner_user_id, tenant)
+                cls._assert_kind_unchanged(app, validated.manifest)
             else:
+                app = None
+            if manifest_gate is not None:
+                # F005: an entrance-specific gate (the Desktop one checks the
+                # 使用云端服务 menu on a first cloud workbench publish and manager
+                # level on an update) runs on the validated manifest, before any
+                # row exists, so a refusal leaves nothing behind.
+                await manifest_gate(validated.manifest, app)
+            project = None
+            if validated.manifest.is_workbench:
+                from bisheng.app_publish.domain.services import cloud_workbench_project
+
+                project = cloud_workbench_project.inspect_project(extracted.root, validated.manifest)
+                # F009: the package name is the workbench's identity in every client; a name
+                # already owned by an import or by another cloud workbench would only fail at
+                # registration, after approval, invisible to the employee. Refuse it here.
+                from bisheng.dsh_market.domain.cloud_workbench_publish import package_name_conflict
+
+                package_name = str(project.workbench_manifest.get("package_name") or "")
+                identity_key = project.workbench_manifest.get("identity_key")
+                conflict = await package_name_conflict(
+                    tenant_id=tenant,
+                    app_id=app.id if app is not None else None,
+                    package_name=package_name,
+                    identity_key=identity_key if isinstance(identity_key, str) else None,
+                )
+                if conflict:
+                    what = "包名 name" if conflict.startswith("WB-08") else "仓库标识 repository"
+                    raise AppPackageInvalidError(
+                        msg=f"工作台包的{what}已被另一个工作台使用 ({conflict}), 请在 workbench/package.json 里改成这个工作台自己的 name 和 repository 后重新发布",
+                        details={
+                            "reason": "workbench_package_name_taken",
+                            "package_name": package_name,
+                            "detail": conflict,
+                        },
+                        hints=["工作台包名是同事客户端里的身份, 企业内必须唯一; 改名后重新发布"],
+                    )
+
+            if app is None:
+                draft_owner_actor = await resolve_app_actor(principal)
                 app_id = await cls._create_draft(
                     validated.manifest,
                     owner_user_id=owner_user_id,
                     tenant_id=tenant,
-                    actor=await resolve_app_actor(principal),
+                    actor=draft_owner_actor,
                 )
+                draft_actor = draft_owner_actor
 
             if validated.manifest.manifest_version == 2:
                 from bisheng.app_runtime.domain.repositories.runtime_delivery_repository import (
@@ -288,9 +340,26 @@ class PublishPipelineService:
             authorization_context = await capture_user_authorization(
                 principal, app_id, "release_submit", version_id=version_id
             )
-            code_object_key = await package_service.store_package(
-                Path(package_path), app_id=app_id, version_id=version_id
-            )
+            snapshot_path = Path(package_path)
+            manifest_record = validated.manifest
+            if validated.manifest.is_workbench:
+                # F005: validate the workbench package like an enterprise import,
+                # keep it beside the snapshot for the approval step, and build
+                # only the cloud service.
+                from bisheng.app_publish.domain.services import cloud_workbench_project
+
+                # Recorded before the upload: a put that fails after writing still leaves no unknown object.
+                stored_keys.append(cloud_workbench_project.workbench_package_key(app_id, version_id))
+                await cloud_workbench_project.store_workbench_package(project, app_id=app_id, version_id=version_id)
+                snapshot_path = cloud_workbench_project.repack_service(
+                    extracted.root, project, workdir / "service-snapshot.tar.gz"
+                )
+                # F009: the version record shows the workbench package version, so
+                # it is written into the stored manifest from the validated package
+                # (a value in the project file is replaced, never trusted).
+                manifest_record = cloud_workbench_project.with_package_identity(validated.manifest, project)
+            stored_keys.append(package_service.snapshot_key(app_id, version_id))
+            code_object_key = await package_service.store_package(snapshot_path, app_id=app_id, version_id=version_id)
 
             deployment = AppDeployment(
                 release_notes=release_notes,
@@ -299,18 +368,20 @@ class PublishPipelineService:
                 app_id=app_id,
                 owner_user_id=owner_user_id,
                 submitted_by_user_id=submitting_user_id(principal),
+                source=str(getattr(principal, "source", "cli") or "cli"),
                 version_id=version_id,
                 stage=STAGE_RECEIVED,
                 status=STATUS_RUNNING,
                 code_object_key=code_object_key,
-                manifest=validated.manifest.model_dump(),
+                manifest=manifest_record.model_dump(),
                 tier_code=validated.tier.code,
             )
             async with AdmissionRepository.locked(app_id) as admission:
                 # All entry points serialize here; the next submitter observes
                 # this accepted deployment before passing the admission gate.
-                if (check_base_version or base_version_id is not None) and (
-                    not admission.exists or admission.current_version_id != base_version_id
+                if not admission.exists or (
+                    (check_base_version or base_version_id is not None)
+                    and admission.current_version_id != base_version_id
                 ):
                     raise AppStateConflictError(
                         msg="The published version changed. Fetch source again and merge your changes.",
@@ -318,6 +389,13 @@ class PublishPipelineService:
                     )
                 await cls._assert_submittable(app_id)
                 await admission.insert(deployment)
+                # The row is committed when the lock is released, and a failed commit may still
+                # have landed: from here the attempt counts as admitted and is never withdrawn.
+                admitted = True
+        except Exception:
+            if draft_actor is not None and not admitted:
+                await cls._withdraw_draft(app_id, draft_actor, stored_keys)
+            raise
         finally:
             shutil.rmtree(workdir, ignore_errors=True)
 
@@ -361,6 +439,22 @@ class PublishPipelineService:
             raise AppNotOwnedBySubjectError(details={"reason": "target_unavailable"})
         return app
 
+    @staticmethod
+    def _assert_kind_unchanged(app, manifest: AppManifest) -> None:
+        """F005: a cloud workbench stays a cloud workbench.
+
+        Flipping the kind on an update would move the service between the app lists
+        and the enterprise market behind everyone's back, so the manifest has to agree
+        with what the first publish fixed on the row.
+        """
+        current = getattr(app, "kind", None) or "app"
+        if current != manifest.kind:
+            raise AppPackageInvalidError(
+                msg=f"应用类型不能从 {current} 改成 {manifest.kind}",
+                details={"reason": "kind_mismatch", "current": current},
+                hints=["保持清单里的 kind 与首次发布一致, 或新建一个项目"],
+            )
+
     @classmethod
     async def _create_draft(cls, manifest: AppManifest, *, owner_user_id: int, tenant_id: int, actor) -> str:
         """First publish: F054 creates the application row, F055 never does (决议-8 / 坑 26)."""
@@ -373,7 +467,40 @@ class PublishPipelineService:
             owner_user_id=owner_user_id,
             tenant_id=tenant_id,
             actor=actor,
+            kind=manifest.kind,
         )
+
+    @classmethod
+    async def _withdraw_draft(cls, app_id: str, actor, stored_keys: list[str]) -> None:
+        """Undo this call's first-publish draft after a refusal; the refusal itself still propagates.
+
+        Taken under the same row lock as every admission, and only while the row
+        is still a bare draft no deployment refers to: another publish that got
+        hold of the new id in the meantime keeps it. Best effort by design — the
+        caller re-raises the original error whatever happens here.
+        """
+        from bisheng.app_runtime.domain.services.app_provision_service import AppProvisionService
+
+        removed = False
+        try:
+            async with AdmissionRepository.locked(app_id) as admission:
+                if not await admission.unused_draft():
+                    logger.warning("app_publish.accept kept refused draft app_id={}: already in use", app_id)
+                elif await AppProvisionService.withdraw_owner_grant(app_id, actor):
+                    removed = await admission.remove_app()
+        except Exception:
+            # The refusal is what the publisher must see; a draft left behind is the pre-fix behaviour.
+            logger.exception("app_publish.accept could not withdraw refused draft app_id={}", app_id)
+        if removed:
+            logger.info("app_publish.accept withdrew refused draft app_id={}", app_id)
+        if stored_keys:
+            try:
+                storage = await get_minio_storage()
+                for key in stored_keys:
+                    await storage.remove_object(bucket_name=package_service.APPS_BUCKET, object_name=key)
+            except Exception:
+                # Only storage space is at stake: every key is this attempt's own (a fresh version id).
+                logger.exception("app_publish.accept could not remove refused objects app_id={}", app_id)
 
     @classmethod
     async def _assert_submittable(cls, app_id: str) -> None:

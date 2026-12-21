@@ -64,9 +64,24 @@ async def skill_center(
 
     service = _service()
     center = await service.list_center(login_user.user_id, tab=tab)
-    visible = await UserSkillsService(login_user.user_id).records(False, candidates=center.enterprise, actor=login_user)
+    from bisheng.tool.domain.services.user_availability import usage_mode_of
+
+    users = UserSkillsService(login_user.user_id)
+    visible = await users.records(False, candidates=center.enterprise, actor=login_user)
+    explicit = await users.explicit_states()
     # F005: auto-enabled skills are not listed; the user cannot turn them off.
-    enterprise = [{**_card(service, row), "enabled": enabled} for row, enabled in visible if not row.auto_enabled]
+    enterprise = [
+        {
+            **_card(service, row),
+            "enabled": enabled,
+            "shadowed": False,
+            "usage_mode": usage_mode_of(row),
+            # F006: the "on by default" tag shows only until the user switches it.
+            "availability_explicit": row.id in explicit,
+        }
+        for row, enabled in visible
+        if not row.auto_enabled
+    ]
     personal = [_card(service, row) for row in center.personal]
     enterprise_count = len(enterprise)
     if keyword:

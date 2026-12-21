@@ -53,6 +53,8 @@ export default function SystemPage() {
    *  super admin only — and only where the app-factory runtime layer is
    *  deployed; without it there is nothing the tiers would apply to. */
   const showResourceTierTab = isSuperAdmin && !!appConfig?.appRuntimeEnabled
+  /** Invite codes only take effect while the linsight_invitation_code switch is on. */
+  const showInviteCodeTab = isSuperAdmin && !!appConfig?.inviteCodeEnabled
 
   const defaultTab = showOrgTab ? "organization" : showUserGroupTab ? "userGroup" : "user";
 
@@ -66,6 +68,7 @@ export default function SystemPage() {
             ? [
                 {
                   key: "organization",
+                  testId: "sys-tab-org",
                   label: <> {t("system.orgAndMembers")} </>,
                   icon: <Outlined.City aria-hidden="true" />,
                   children: (
@@ -100,6 +103,7 @@ export default function SystemPage() {
             ? [
                 {
                   key: "userGroup",
+                  testId: "sys-tab-user-group",
                   label: <> {t("system.userGroupsM")} </>,
                   icon: <Outlined.PeopleGroup aria-hidden="true" />,
                   children: (
@@ -117,6 +121,7 @@ export default function SystemPage() {
             ? [
                 {
                   key: "role",
+                  testId: "sys-tab-role",
                   label: <> {t("system.roleAndPermissions")} </>,
                   icon: <Outlined.PeopleSafe aria-hidden="true" />,
                   children: (
@@ -191,6 +196,7 @@ export default function SystemPage() {
             ? [
                 {
                   key: "system",
+                  testId: "sys-tab-config",
                   label: <> {t("system.systemConfiguration")} </>,
                   icon: <Outlined.Setting aria-hidden="true" />,
                   children: (
@@ -208,6 +214,7 @@ export default function SystemPage() {
             ? [
                 {
                   key: "theme",
+                  testId: "sys-tab-theme",
                   label: <> {t("system.appearanceSettings")} </>,
                   icon: <Palette aria-hidden="true" />,
                   children: (
@@ -235,7 +242,7 @@ export default function SystemPage() {
                 },
               ]
             : []),
-          ...(canAccessSystemConfig
+          ...(showInviteCodeTab
             ? [
                 {
                   key: "inviteCode",

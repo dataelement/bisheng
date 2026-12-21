@@ -84,9 +84,9 @@ export default function Header({ loca, onSave, onLine, onTabChange, canEdit: can
                     {t('build.authorizationManagement')}
                 </Button>
             )}
-            <Button variant="outlined" type="button" disabled={!canEdit} onClick={onSave} color="default">{t('build.save')}</Button>
+            <Button variant="outlined" type="button" disabled={!canEdit} onClick={onSave} color="default" data-testid="assistant-save">{t('build.save')}</Button>
             {(assistantState.status === OnlineState.OnLine ? canUnpublish : canPublish) ? (
-                <Button type="submit" onClick={() => onLine(assistantState.status === OnlineState.OffLine)}>
+                <Button type="submit" onClick={() => onLine(assistantState.status === OnlineState.OffLine)} data-testid="assistant-online-toggle" data-online={assistantState.status === OnlineState.OnLine}>
                     {assistantState.status === OnlineState.OnLine ? t('build.offline') : t('build.online')}
                 </Button>
             ) : null}

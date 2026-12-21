@@ -3,7 +3,7 @@ fullnameOverride: ''
 nameOverride: code-runner
 image:
   repository: dataelement/bisheng-sandbox
-  tag: v3.1.0
+  tag: v3.2.0-beta1
   pullPolicy: IfNotPresent
   digest: ''
 imagePullSecrets: []
@@ -15,6 +15,7 @@ token:
   existingSecret: ''
   existingSecretKey: token
 env:
+  SANDBOX_SESSIONS_ROOT: /s
   SANDBOX_MAX_SESSIONS: '50'
   SANDBOX_MAX_COPY_IN_TOTAL_BYTES: '536870912'
   SANDBOX_ENABLE_UID_ISOLATION: 'true'

@@ -11,6 +11,7 @@ from pydantic import ValidationError
 from bisheng.common.errcode.dsh import DshInvalidRequestError, DshUnsupportedParameterError, DshUpstreamErrorError
 from bisheng.dsh.domain.schemas.chat import ChatCapabilities, DshChatRequest, SelectedTool, ToolCall
 from bisheng.dsh.domain.schemas.contracts import DshTokenUsage
+from bisheng.dsh.infrastructure.model_network import invoke_model, stream_model
 from bisheng.dsh.infrastructure.usage_contract import cache_writes, measured
 
 FINISH_REASONS = {"stop", "length", "tool_calls", "content_filter"}
@@ -116,7 +117,7 @@ class ChatExecution:
     async def invoke(self) -> dict:
         self.audit("entered", self.input_units())
         try:
-            result = await self._invoke()
+            result = await invoke_model(self)
             self.audit("output", result)
             self.audit("terminal", "SUCCEEDED")
             return result
@@ -175,7 +176,7 @@ class ChatExecution:
 
     async def stream(self) -> AsyncIterator[dict]:
         self.audit("entered", self.input_units())
-        source = self._stream()
+        source = stream_model(self)
         try:
             async for delta in source:
                 self.audit("output", {"delta": delta})

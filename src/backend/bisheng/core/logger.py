@@ -3,15 +3,18 @@ import sys
 import uuid
 from contextvars import ContextVar
 from pathlib import Path
-from typing import Optional
 
 from loguru import logger
 
 from bisheng.core.config.settings import LoggerConf
+from bisheng.core.log_files import LogFilePolicy
+from bisheng.core.log_safety import sanitize_record
 
-trace_id_var: ContextVar[Optional[str]] = ContextVar("trace_id", default=None)
+_MODEL_SDK_LOGGERS = ("openai", "anthropic", "dashscope", "zhipuai")
+
+trace_id_var: ContextVar[str | None] = ContextVar("trace_id", default=None)
 # Client address of the current HTTP/WebSocket request; audit rows fall back to it.
-client_ip_var: ContextVar[Optional[str]] = ContextVar("client_ip", default=None)
+client_ip_var: ContextVar[str | None] = ContextVar("client_ip", default=None)
 
 
 def trace_id_generator() -> str:
@@ -31,47 +34,54 @@ class TraceIdFilter:
 
 
 class InterceptHandler(logging.Handler):
-    """Interception Criteria logging logs, transferring to Loguru <g id="Bold">Medical Treatment:</g>"""
+    """Forward stdlib records with their original caller and exception."""
 
     def emit(self, record):
-        # Dapatkan loguru counterpart&apos;s level
+        # SDKs can re-enable DEBUG after startup. Drop before getMessage()
+        # expands model inputs, even when the caller set a child logger level.
+        if record.levelno < logging.WARNING and record.name.partition(".")[0] in _MODEL_SDK_LOGGERS:
+            return
         try:
             level = logger.level(record.levelname).name
         except ValueError:
             level = record.levelno
 
-        # Get call stack depth
-        frame, depth = logging.currentframe(), 2
-        while frame and frame.f_code.co_filename == logging.__file__:
+        frame, depth = logging.currentframe(), 0
+        while frame and (depth == 0 or frame.f_code.co_filename == logging.__file__):
             frame = frame.f_back
             depth += 1
-
-        # Forward to loguru
         logger.opt(depth=depth, exception=record.exc_info).log(level, record.getMessage())
 
 
 def set_logger_config(logger_config: LoggerConf):
-    """
-    Configuration Logs
-    :param logger_config:
-    :return:
-    """
+    """Configure the API and workers. The same settings may be applied more than once."""
     logger.remove()
-
-    # Configure Root Logger
+    logger.configure(patcher=sanitize_record)
     logging.root.handlers = [InterceptHandler()]
-    logging.root.setLevel(logger_config.level)
+    # Let each sink decide what to keep, including a DEBUG file with an INFO console.
+    levels = [logger_config.level, *(h["level"] for h in logger_config.handlers if "level" in h)]
+    minimum = min(logger.level(level).no if isinstance(level, str) else level for level in levels)
+    logging.root.setLevel(minimum)
 
-    # Set specific loggers to INFO level to reduce verbosity
-    logging.getLogger("uvicorn.access").setLevel(logging.INFO)
-    logging.getLogger("elastic_transport").setLevel(logging.INFO)
-    logging.getLogger("elasticsearch").setLevel(logging.INFO)
-    logging.getLogger("urllib3").setLevel(logging.INFO)
-    logging.getLogger("python_multipart").setLevel(logging.INFO)
-    logging.getLogger("aiohttp_retry").setLevel(logging.INFO)
+    # CustomMiddleware owns HTTP access metrics. Keep routine transport chatter
+    # out of production logs without hiding retries reported at WARNING or above.
+    for sdk in _MODEL_SDK_LOGGERS:
+        logging.getLogger(sdk).setLevel(logging.WARNING)
+        logging.getLogger(f"{sdk}._base_client").setLevel(logging.WARNING)
+    logging.getLogger("uvicorn.access").setLevel(logging.WARNING)
+    logging.getLogger("httpx").setLevel(logging.WARNING)  # Requests can include signed query strings.
+    for name in (
+        "httpcore",
+        "elastic_transport",
+        "elasticsearch",
+        "urllib3",
+        "python_multipart",
+        "aiohttp_retry",
+    ):
+        logging.getLogger(name).setLevel(logging.INFO if logger_config.level == "DEBUG" else logging.WARNING)
 
-    # Block all existing loggers
-    for name in logging.root.manager.loggerDict.keys():
+    # Avoid duplicate delivery through both the library and root handlers.
+    for name in list(logging.root.manager.loggerDict):
         logging_logger = logging.getLogger(name)
         logging_logger.handlers = [InterceptHandler()]
         logging_logger.propagate = False
@@ -88,10 +98,21 @@ def set_logger_config(logger_config: LoggerConf):
     )
 
     # Add additional log processors
-    for handler in logger_config.handlers:
+    for configured in logger_config.handlers:
+        handler = configured.copy()
+        handler.setdefault("level", logger_config.level)
+        handler["diagnose"] = False
         log_file = Path(handler["sink"])
         log_file.parent.mkdir(parents=True, exist_ok=True)
+        if "max_total_mb" in handler:
+            policy = LogFilePolicy(
+                log_file,
+                rotation_mb=handler.pop("rotation_mb", 100),
+                retention_days=handler.pop("retention_days", 3),
+                max_total_mb=handler.pop("max_total_mb"),
+            )
+            policy.configure(handler)
         filter_func = handler.pop("filter", None)
         logger.add(**handler, filter=TraceIdFilter(filter_func))
 
-    logger.debug(f"Logger set up with log level: {logger_config.level}")
+    logger.debug("Logger configured level={}", logger_config.level)

@@ -7,7 +7,12 @@ Mounted conditionally by ``bisheng/api/router.py``: with
 
 from fastapi import APIRouter
 
+from bisheng.dev_toolkit.api.endpoints.distribution import cloud_guide_router
 from bisheng.dev_toolkit.api.endpoints.distribution import router as distribution_router
 
 router = APIRouter()
 router.include_router(distribution_router)
+
+# F009: served whenever cloud workbenches can exist (app runtime on), with or without the open platform.
+cloud_workbench_guide_router = APIRouter()
+cloud_workbench_guide_router.include_router(cloud_guide_router)

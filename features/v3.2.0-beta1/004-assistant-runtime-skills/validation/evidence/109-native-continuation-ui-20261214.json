@@ -1,0 +1,58 @@
+{
+  "feature": "F004",
+  "source_commit": "fd48cb95049033355738aa362a8e85598171a3db",
+  "ui": {
+    "owner_candidates": 3,
+    "collaborator_candidates": 2,
+    "empty_editor_candidates": 0,
+    "current_model": "6",
+    "B_save_preserved": true,
+    "E_save_preserved": true,
+    "E_full_reload_preserved": true
+  },
+  "preexisting_role_audit_error": {
+    "http": 500,
+    "code": 500,
+    "message": "2"
+  },
+  "cleanup": {
+    "preview_contexts_closed": 4,
+    "consumer_grant": "viewer",
+    "collaborator": {
+      "roles": [
+        2
+      ],
+      "has_admin_console": false,
+      "mutation_http": 500,
+      "mutation_code": 500
+    },
+    "consumer": {
+      "roles": [
+        2
+      ],
+      "has_admin_console": false,
+      "mutation_http": 500,
+      "mutation_code": 500
+    },
+    "temporary_role_deleted": true,
+    "application_semantics_preserved": true
+  },
+  "client": {
+    "base_url": "http://127.0.0.1:30862",
+    "assistant_id": "78959c516a7a43299d096921871ad714",
+    "user_id": 4,
+    "chats": [
+      "d791c3842180c93fef9d6399322ce0d8"
+    ],
+    "contexts": [],
+    "cleanup_verified": true,
+    "file_picker_result": "DevTools configured workspace roots rejected the synthetic fixture path; upload UI not exercised"
+  },
+  "temporary_frontend": {
+    "temporary_container": "bisheng-zgq-assistant-ui-native",
+    "removed": true,
+    "original_frontend_running": true,
+    "original_frontend_image": "sha256:f74e47d3f2fb0ff00d1fa37e9158955d1599726e6ccdf990026f5f603f80845b"
+  },
+  "manual_observation": "Real Chrome isolated login contexts; DOM and UI saves; screen image viewed inline only; native file picker blocked by tool workspace-root configuration."
+}

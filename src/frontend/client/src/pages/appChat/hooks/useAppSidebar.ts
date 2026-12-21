@@ -30,6 +30,8 @@ export function useAppSidebar() {
   const { fid: flowId, type: flowType, conversationId } = useParams();
   const conversationIdRef = useRef(conversationId);
   conversationIdRef.current = conversationId;
+  const flowIdRef = useRef(flowId);
+  flowIdRef.current = flowId;
   const { showToast } = useToastContext();
   const showToastRef = useRef(showToast);
   showToastRef.current = showToast;
@@ -46,6 +48,7 @@ export function useAppSidebar() {
   localizeRef.current = localize;
   // Track whether we previously had conversations (to distinguish initial empty from delete-all)
   const hadConversationsRef = useRef(false);
+  const listRequestRef = useRef(0);
 
   const requestConversations = useCallback(async (): Promise<AppConversation[]> => {
     if (!flowId) return [];
@@ -66,8 +69,13 @@ export function useAppSidebar() {
   const fetchConversations = useCallback(async (): Promise<AppConversation[]> => {
     if (!flowId) return [];
     setLoading(true);
+    const requestId = ++listRequestRef.current;
+    const requestedConversationId = conversationIdRef.current;
+    const isCurrentRequest = () => requestId === listRequestRef.current &&
+      flowIdRef.current === flowId && conversationIdRef.current === requestedConversationId;
     try {
       const list = await requestConversations();
+      if (!isCurrentRequest()) return list;
       setConversations(list);
       setListError(null);
 
@@ -82,21 +90,26 @@ export function useAppSidebar() {
       hadConversationsRef.current = list.length > 0;
       return list;
     } catch (error) {
-      setListError(error);
+      if (isCurrentRequest()) setListError(error);
       throw error;
     } finally {
-      setLoading(false);
+      if (requestId === listRequestRef.current) setLoading(false);
     }
   }, [flowId, requestConversations, setConversations]);
 
   const refreshRenamedConversation = useCallback(async (id: string, title: string) => {
+    listRequestRef.current++;
+    setLoading(false);
+    setConversations((prev) => prev.map((conversation) =>
+      conversation.id === id && conversation.flowId === flowId ? { ...conversation, title } : conversation,
+    ));
     // A blur can submit a rename just before the user creates a new draft.
     // Refresh the edited row without replacing the rest of the history.
     const list = await requestConversations().catch(() => []);
     const renamed = list.find((conversation) => conversation.id === id);
     setConversations((prev) => prev.map((conversation) =>
-      conversation.id === id && conversation.flowId === flowId
-        ? (renamed ?? { ...conversation, title })
+      conversation.id === id && conversation.flowId === flowId && conversation.title === title
+        ? { ...conversation, ...renamed, title }
         : conversation,
     ));
   }, [flowId, requestConversations, setConversations]);
@@ -209,7 +222,7 @@ export function useAppSidebar() {
     // placeholder so the sidebar shows it immediately — same as createNewChat.
     const currentConversationId = conversationIdRef.current;
     if (currentConversationId && !list.some((c) => c.id === currentConversationId)) {
-      setConversations((prev) => [
+      setConversations((prev) => prev.some((c) => c.id === currentConversationId) ? prev : [
         {
           id: currentConversationId,
           title: localizeRef.current("com_ui_new_chat"),

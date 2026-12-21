@@ -17,7 +17,6 @@ from bisheng.utils import get_request_ip
 # Paths exempt from tenant context checks (login, env, health, docs, static)
 TENANT_CHECK_EXEMPT_PATHS = (
     "/api/v1/auth/",
-    "/api/v1/internal/app-proxy/desktop-session",
     "/api/v1/user/login",
     "/api/v1/user/regist",
     "/api/v1/user/sso",
@@ -107,13 +106,19 @@ DSH_CREDENTIAL_ROUTES = frozenset(
         ("GET", "/api/v1/dsh/market/catalog"),
         ("GET", "/api/v1/dsh/market/workbenches"),
         ("POST", "/api/v1/dsh/market/sync"),
+        ("POST", "/api/v1/dsh/market/workbenches/access"),
         ("POST", "/api/v1/dsh/chat/completions"),
         ("POST", "/api/v1/dsh/responses"),
         ("POST", "/api/v1/dsh/telemetry/events"),
         ("POST", "/api/v1/dsh/web-session"),
+        ("GET", "/api/v1/dsh/me/default-model"),
+        ("PUT", "/api/v1/dsh/me/default-model"),
         ("POST", "/api/v1/internal/dsh/content-safety-events"),
     }
 )
+
+
+DSH_DEFAULT_MODEL_PATH = "/api/v1/dsh/me/default-model"
 
 
 def owns_dsh_credential(method: str, path: str) -> bool:
@@ -237,7 +242,7 @@ async def _validate_token_version(
 
         current = await UserDao.aget_token_version(user_id)
     except Exception as exc:
-        logger.debug("token_version lookup failed for user %d: %s", user_id, exc)
+        logger.debug("Token version lookup failed user_id={} error_type={}", user_id, type(exc).__name__)
         return True  # fail-open — don't lock users out on cache/DB hiccup
     return int(current) == int(payload_token_version)
 
@@ -464,7 +469,7 @@ async def _apply_token_version_and_visible(
                     },
                 )
         except Exception as exc:
-            logger.debug("account-status check failed user_id=%s: %s", user_id, exc)
+            logger.debug("Account status check failed user_id={} error_type={}", user_id, type(exc).__name__)
 
     from bisheng.core.context.tenant import set_visible_tenant_ids
 
@@ -474,7 +479,7 @@ async def _apply_token_version_and_visible(
         visible = _compute_visible_tenant_ids(tenant_id, is_super)
         set_visible_tenant_ids(visible)
     except Exception as exc:
-        logger.debug("visible_tenant_ids computation failed: %s", exc)
+        logger.debug("Visible tenant lookup failed error_type={}", type(exc).__name__)
     return None
 
 
@@ -498,27 +503,32 @@ class CustomMiddleware(BaseHTTPMiddleware):
         dsh_owned = owns_dsh_credential(request.method, req_path)
         dsh_scope = dsh_owned
         market_browser_token = None
-        if dsh_owned and req_path.startswith("/api/v1/dsh/market/"):
+        # These accept either a Desktop token or the browser session.
+        if dsh_owned and (req_path.startswith("/api/v1/dsh/market/") or req_path == DSH_DEFAULT_MODEL_PATH):
             authorization = request.headers.get("authorization", "")
+            desktop = False
             if authorization.startswith("Bearer "):
                 import jwt
 
-                candidate = authorization[7:]
                 try:
-                    desktop = jwt.get_unverified_header(candidate).get("typ") == "bisheng-dsh-access+jwt"
+                    desktop = jwt.get_unverified_header(authorization[7:]).get("typ") == "bisheng-dsh-access+jwt"
                 except jwt.PyJWTError:
                     desktop = False
-                if not desktop:
-                    market_browser_token = candidate
+            if req_path == DSH_DEFAULT_MODEL_PATH:
+                from bisheng.user.application.dsh_session import is_desktop_bearer
+
+                # Desktop credentials (legacy DSH or a bisheng-desktop platform session) stay with the
+                # endpoint's Desktop validator; any browser credential takes the ordinary selection
+                # below (platform cookies, legacy cookie, Bearer; conflicts rejected).
+                dsh_owned = is_desktop_bearer(authorization)
             else:
-                market_browser_token = request.cookies.get("access_token_cookie")
-            if market_browser_token:
-                dsh_owned = False
-        path = (
-            req_path
-            if req_path.startswith(("/api/v1/auth/", "/api/v1/dsh/", "/api/dsh/", "/api/v1/internal/dsh/"))
-            else request.url
-        )
+                if authorization.startswith("Bearer "):
+                    if not desktop:
+                        market_browser_token = authorization[7:]
+                else:
+                    market_browser_token = request.cookies.get("access_token_cookie")
+                if market_browser_token:
+                    dsh_owned = False
         trace_id_var.set(trace_id)
 
         # Tenant context injection from JWT cookie. Decode the JWT once and
@@ -630,7 +640,7 @@ class CustomMiddleware(BaseHTTPMiddleware):
                     except Exception:
                         pass  # Redis unavailable — fail-open for middleware
 
-            logger.info(f"| {ip} | {request.method} {path}")
+            logger.debug("HTTP request started | {} | {} {}", ip, request.method, req_path)
             start_time = time()
             status_code = 500
             try:
@@ -651,7 +661,12 @@ class CustomMiddleware(BaseHTTPMiddleware):
                 # pipelines (QPS + latency). Keep the token unique — do NOT reuse
                 # it on any other log line.
                 logger.info(
-                    f"HTTP_ACCESS_METRIC | {ip} | {request.method} {path} | status_code={status_code} | process_time={process_time}s"
+                    "HTTP_ACCESS_METRIC | {} | {} {} | status_code={} | process_time={}s",
+                    ip,
+                    request.method,
+                    req_path,
+                    status_code,
+                    process_time,
                 )
         finally:
             if bypass_token is not None:

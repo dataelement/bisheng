@@ -213,6 +213,7 @@
     "source_document": "Policy document",
     "source_web": "Web page",
     "copy_code": "Copy code",
+    "copy_table": "Copy table",
     "copied": "Copied!",
     "chart": "Chart",
     "code": "Code",
@@ -241,9 +242,24 @@
       "knowledgeDeleted": "The knowledge base has been deleted and the name cannot be retrieved",
       "thinking": "Thinking",
       "done": "Done",
-      "interrupted": "The tool call returned no result (the session ended)"
+      "interrupted": "The tool call returned no result (the session ended)",
+      "builtinTools": {
+        "ls": "List files",
+        "read_file": "Read file",
+        "write_file": "Write file",
+        "edit_file": "Edit file",
+        "glob": "Find files",
+        "grep": "Search file contents",
+        "bisheng_code_interpreter": "Code interpreter",
+        "assistant_skills": "Loaded skills",
+        "assistant_runtime": "Run notice"
+      },
+      "knowledgeHidden": "Knowledge base (source details unavailable)"
     },
-    "attach": "Attach file"
+    "attach": "Attach file",
+    "attachment_download_original": "Download original file",
+    "attachment_format_warning": "The file contents do not match its format. The file may not open.",
+    "file_preview": "Preview file"
   },
   "citations": {
     "com_citation": {
@@ -277,17 +293,5 @@
       "source_untitled": "Untitled"
     },
     "com_msg_source_reference": "Reference"
-  },
-  "cloudWorkbenches": {
-    "title": "Cloud workbenches",
-    "description": "Use hosted enterprise apps and share live data with your team. Workbenches use the same identity, permissions and release process as enterprise apps.",
-    "refresh": "Refresh",
-    "back": "Back to apps",
-    "failed": "Cloud workbenches could not be loaded. Retry or ask your administrator to check server support.",
-    "open": "Open workbench",
-    "empty": "No cloud workbenches available",
-    "emptyDescription": "Select “Build my workbench” in BiSheng Desktop or ask the app owner for access",
-    "more": "Load more",
-    "guide": "Online development guide"
   }
 }

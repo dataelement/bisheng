@@ -72,8 +72,12 @@ class AppProvisionService:
         owner_user_id: int,
         tenant_id: int,
         actor: PermissionActor,
+        kind: str = "app",
     ) -> str:
         """Register a new hosted application and return its id.
+
+        ``kind`` (F005) is ``app`` or ``workbench`` — the cloud service of a cloud
+        workbench — and is fixed at creation: every later publish must agree.
 
         The application starts at ``draft``: it exists, it has an owner and an
         entry identity, and nothing is running. Everything after that (version
@@ -96,6 +100,7 @@ class AppProvisionService:
                 # resource owner's tenant that the caller resolved (F049 D5).
                 tenant_id=tenant_id,
                 state=AppState.DRAFT.value,
+                kind=kind,
             )
             await AppDao.acreate(session, row)
             await session.commit()
@@ -117,6 +122,24 @@ class AppProvisionService:
             "app_runtime.create_draft app_id={} slug={} owner={} tenant={}", app_id, resolved, owner_user_id, tenant_id
         )
         return app_id
+
+    @classmethod
+    async def withdraw_owner_grant(cls, app_id: str, actor: PermissionActor) -> bool:
+        """First half of withdrawing a draft a refused first publish created: invert the owner projection.
+
+        The same step, in the same order, as a failed creation; the caller then
+        removes the row (under the admission lock it already holds). Never
+        raises — the caller is propagating the refusal, which must reach the
+        publisher unchanged. ``False`` means the rollback is uncertain and the
+        row must be kept (fenced for recovery), exactly as a failed creation
+        does, rather than deleting a row whose grants may survive it.
+        """
+        try:
+            await cls._rollback_owner(app_id, actor)
+        except Exception:
+            logger.exception("app_runtime.withdraw_owner_grant failed app_id={} — row kept", app_id)
+            return False
+        return True
 
     # -- slug -----------------------------------------------------------
 

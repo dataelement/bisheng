@@ -25,8 +25,11 @@ a cached handler passes every other test in this suite.
 from __future__ import annotations
 
 import pytest
+from sqlalchemy import update
 
-from .conftest import OWNER_USER_ID, ROOT_TENANT_ID, SERVICE_ACCOUNT_USER_ID, SUB_TENANT_ID, SUPER_ADMIN_USER_ID
+from bisheng.approval.domain.models.approval_instance import ApprovalInstance
+
+from .conftest import OWNER_USER_ID, ROOT_TENANT_ID, SUB_TENANT_ID, SUPER_ADMIN_USER_ID
 
 pytestmark = pytest.mark.asyncio
 
@@ -124,12 +127,56 @@ async def test_active_approval_instance_alone_also_raises_16251(
         from bisheng.app_publish.domain.models.app_deployment import AppDeploymentDao
 
         await AppDeploymentDao.aadvance_stage(session, deployment.id, stage="approval_created", status=STATUS_SUCCEEDED)
+        # The fixture resolves no approver, so the request is born in ``exception``; this
+        # test is about an open request, the exception branch has its own test below.
+        await session.execute(
+            update(ApprovalInstance)
+            .where(ApprovalInstance.business_resource_id == str(app.id))
+            .values(status="pending")
+        )
         await session.commit()
 
     with pytest.raises(AppApprovalInFlightError) as excinfo:
         await _service().assert_submittable(app.id)
 
     assert excinfo.value.kwargs["details"]["reason"] == "approval_in_flight"
+
+
+@pytest.mark.parametrize(
+    ("status", "reason"),
+    [("exception", "approval_exception"), ("execute_failed", "approval_execution_failed")],
+)
+async def test_request_parked_in_the_exception_list_points_the_submitter_there(
+    publish_db,
+    app_factory,
+    deployment_factory,
+    approval_env,
+    audit_sink,
+    approval_notifications,
+    super_admin_user,
+    status,
+    reason,
+):
+    """Both parked states block a resubmission (16251) and say the administrator has to act."""
+    from bisheng.app_publish.domain.models.app_deployment import STATUS_SUCCEEDED
+    from bisheng.common.errcode.app_publish import AppApprovalInFlightError
+
+    app, deployment = await _publishable(app_factory, deployment_factory)
+    await _service().submit(deployment)
+    async with publish_db() as session:
+        from bisheng.app_publish.domain.models.app_deployment import AppDeploymentDao
+
+        await AppDeploymentDao.aadvance_stage(session, deployment.id, stage="approval_created", status=STATUS_SUCCEEDED)
+        await session.execute(
+            update(ApprovalInstance).where(ApprovalInstance.business_resource_id == str(app.id)).values(status=status)
+        )
+        await session.commit()
+
+    with pytest.raises(AppApprovalInFlightError) as excinfo:
+        await _service().assert_submittable(app.id)
+
+    assert excinfo.value.kwargs["details"]["reason"] == reason
+    assert "异常流程列表" in excinfo.value.message
 
 
 async def test_pending_online_checked_before_gate_raises_16252(publish_db, app_factory):
@@ -457,6 +504,28 @@ async def test_module_satisfies_the_approval_port():
 
     for name in ("assert_submittable", "submit", "cancel"):
         assert inspect.iscoroutinefunction(getattr(service, name)), f"{name} must be a coroutine function"
+    assert callable(service.dispatch)
+
+
+async def test_submit_asks_the_gate_to_hold_a_pass_outbox(
+    publish_db, app_factory, deployment_factory, approval_env, audit_sink, approval_notifications, super_admin_user
+):
+    """F004: a pass route must not start the release before record_version commits the version row."""
+    from bisheng.approval.domain.services.approval_gate import ApprovalGate
+
+    seen = []
+    original = ApprovalGate.request_or_pass
+
+    async def _spy(self, req):
+        seen.append(req)
+        return await original(self, req)
+
+    _, deployment = await _publishable(app_factory, deployment_factory)
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(ApprovalGate, "request_or_pass", _spy)
+        await _service().submit(deployment)
+
+    assert [req.defer_dispatch for req in seen] == [True]
 
 
 async def test_cancel_routes_through_the_approval_module(monkeypatch):

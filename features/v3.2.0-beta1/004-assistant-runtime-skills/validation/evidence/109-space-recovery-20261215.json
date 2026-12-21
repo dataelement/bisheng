@@ -1,0 +1,180 @@
+{
+  "root_free_observed": "145GB; 49% used at reconnect",
+  "data_free_observed": "399GB",
+  "redis_recent_snapshot": "DB saved on disk; background saving terminated with success",
+  "space_recovered_before_new_tests": true,
+  "xpie_temp_deletion_this_turn": false,
+  "running_minio_migration_this_turn": false,
+  "prior_cleanup_after_recovery": {
+    "scope": "Only journaled resources created by this assistant acceptance",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/assistant/info/78959c516a7a43299d096921871ad714",
+        "role": "owner",
+        "http_status": 200,
+        "business_code": 200
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/assistant/status",
+        "role": "owner",
+        "http_status": 200,
+        "business_code": 200
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/assistant/info/78959c516a7a43299d096921871ad714",
+        "role": "owner",
+        "http_status": 200,
+        "business_code": 200
+      },
+      {
+        "method": "DELETE",
+        "path": "/api/v1/chat/2ffe3c8af629258ed2230162c7c95af1",
+        "role": "consumer",
+        "http_status": 200,
+        "business_code": 200
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/chat/info?chat_id=2ffe3c8af629258ed2230162c7c95af1",
+        "role": "consumer",
+        "http_status": 200,
+        "business_code": 200
+      },
+      {
+        "method": "DELETE",
+        "path": "/api/v1/assistant/runtime/contexts/844301f0ffd34de29982f8a0ebefdd31",
+        "role": "owner",
+        "http_status": 200,
+        "business_code": 10427
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/assistant/runtime/files/ff71f654e34343ac9a9ccb45379783e9/metadata",
+        "role": "owner",
+        "http_status": 200,
+        "business_code": 10427
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/assistant/runtime/files/2b31700c04ae44d9948ca49a6cc47ba9/metadata",
+        "role": "owner",
+        "http_status": 200,
+        "business_code": 10427
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/assistant/runtime/files/9498de4678ce4221b4ccc1de031618cf/metadata",
+        "role": "owner",
+        "http_status": 200,
+        "business_code": 10427
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/assistant/runtime/files/a4b420b1673244ee962515c57afd20c2/metadata",
+        "role": "owner",
+        "http_status": 200,
+        "business_code": 10427
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/flows/323abd93f9d3431eb7d729f0f5e85801",
+        "role": "owner",
+        "http_status": 200,
+        "business_code": 200
+      },
+      {
+        "method": "DELETE",
+        "path": "/api/v1/flows/323abd93f9d3431eb7d729f0f5e85801",
+        "role": "owner",
+        "http_status": 200,
+        "business_code": 200
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/flows/323abd93f9d3431eb7d729f0f5e85801",
+        "role": "owner",
+        "http_status": 200,
+        "business_code": 404
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/flows/ab3b8e3c8fd04d049ddb674a4d763f34",
+        "role": "owner",
+        "http_status": 200,
+        "business_code": 200
+      },
+      {
+        "method": "DELETE",
+        "path": "/api/v1/flows/ab3b8e3c8fd04d049ddb674a4d763f34",
+        "role": "owner",
+        "http_status": 200,
+        "business_code": 200
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/flows/ab3b8e3c8fd04d049ddb674a4d763f34",
+        "role": "owner",
+        "http_status": 200,
+        "business_code": 404
+      }
+    ],
+    "app_status_restored": true,
+    "app_semantics_unchanged": true
+  },
+  "pre_continuation_workspace_audit": {
+    "tenant_id": 2,
+    "workspace_states": {
+      "closed": 118
+    },
+    "cleanup_pending": 0,
+    "cleanup_errors": 0,
+    "remaining_objects": 0,
+    "active_temporary_service_accounts": [],
+    "maintenance": [
+      {
+        "closed": 0,
+        "removed": 0,
+        "pending": 0,
+        "failures": 0,
+        "oldest_pending_seconds": 0
+      },
+      {
+        "closed": 0,
+        "removed": 0,
+        "pending": 0,
+        "failures": 0,
+        "oldest_pending_seconds": 0
+      }
+    ],
+    "root_config_hashes": {
+      "knowledge_llm": "fabef1948c30b563da399b3586ddf2b5b254221df6d562eeff0fcd63bfd910c6",
+      "assistant_llm": "cf43851b53305c080b3b93399f100fa4071a6df1759972e0b8196245623a59fc",
+      "evaluation_llm": "ff8676a6401dc7bcd235d272e03d01c23779080bfdb01fb060ba96c711b90b0c",
+      "workflow_llm": "ff8676a6401dc7bcd235d272e03d01c23779080bfdb01fb060ba96c711b90b0c",
+      "linsight_llm": "72d06cc547890c619c6123070ab1f674918f5b17d27bd7e3b497e12fd75c09e3"
+    },
+    "root_hashes_unchanged": true,
+    "root_hash_table": "tenant_system_model_config; explicit tenant_id=1",
+    "original_skill_package_hashes": {
+      "5": "dc5c2b4c602a03e75e42e144ac1939a5aae0e8a363cbac458033940dcb95e257",
+      "6": "95114f24ac034aab20f45b5c4198c5dcab0f896f5ee217fb1982f95b1f19e47c",
+      "7": "32b65d8382e2a99196b6c929810b0791c54363c5d2ea4b7db87b9582f98ef7bf"
+    },
+    "skill_packages_unchanged": true
+  },
+  "worker_failure": {
+    "code": 10540,
+    "reason": "Celery execution process absent while Beat/Linsight remained; main container still running"
+  },
+  "worker_recovery": {
+    "only_container_restarted": "bisheng-zgq-f025-backend-worker",
+    "image_id_unchanged": "sha256:6a002840494e08bc752bf4b21d6965fec273ac3fa053dd32f8ee6f2b74af9609",
+    "config_sha256_unchanged": "e696ca41ddd0998a7363f04e5045add807e8f52ae449f418d47010877f35c0ef",
+    "queue_purge": false,
+    "actual_receiving_tasks_observed_after_restart": true
+  },
+  "prior_17_file_cleanup_proposal": "Not executed; no longer needed to proceed"
+}

@@ -20,7 +20,9 @@ async def authorized_events(response, request, verdict, *, slug, request_id):
             if time.monotonic() >= deadline:
                 token = extract_access_token(request)
                 if verdict.preview_session:
-                    current = await authorize_preview(session=verdict.preview_session, access_token=token, request_id=request_id)
+                    current = await authorize_preview(
+                        session=verdict.preview_session, access_token=token, request_id=request_id
+                    )
                 else:
                     current = await authorize(slug=slug, access_token=token, request_id=request_id)
                 if not current.allowed:

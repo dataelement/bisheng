@@ -49,6 +49,11 @@ const ADMIN_MENU_OPTIONS: readonly RoleMenuOption[] = [
   { id: "board", labelKey: "menu.board" },
   { id: "build", labelKey: "menu.skills", children: [{ id: "create_app", labelKey: "menu.createApp" }] },
   {
+    id: "plugin_workbench",
+    labelKey: "menu.pluginWorkbench",
+    children: [{ id: "plugin_workbench_cloud", labelKey: "menu.pluginWorkbenchCloud" }],
+  },
+  {
     id: "knowledge",
     labelKey: "menu.workbench2",
     children: [{ id: "create_knowledge", labelKey: "menu.createKnowledge" }],
@@ -183,6 +188,7 @@ export function RolesView({ controller, headerTarget }: RolesViewProps) {
     departmentId,
     setDepartmentId,
     isPlatformAdmin,
+    multiTenantEnabled,
     quota,
     setQuota,
     isMenuLoading,
@@ -255,10 +261,10 @@ export function RolesView({ controller, headerTarget }: RolesViewProps) {
                 <TableRow key={el.id} hoverable={false} className="bg-bg-page even:bg-fill-1 [&_td]:h-14 [&_td]:!rounded-none [&_td]:!bg-inherit [&_td]:px-3">
                   <TableCell className={`break-words font-medium ${ROLE_NAME_COLUMN}`}>
                     {el.role_name}
-                    <div className="text-caption text-text-3">
+                    {multiTenantEnabled && <div className="text-caption text-text-3">
                       {t(el.role_type === "global" ? "system.roleTypeShared" : "system.roleTypeTenant")}
                       {el.tenant_id != null && ` · ${t("system.roleOwner", { id: el.tenant_id })}`}
-                    </div>
+                    </div>}
                   </TableCell>
                   <TableCell className="whitespace-normal break-words text-left">
                     {scopeLabel(el)}
@@ -340,7 +346,7 @@ export function RolesView({ controller, headerTarget }: RolesViewProps) {
               <Input id="role-name" value={roleName} onChange={(e) => setRoleName(e.target.value)} maxLength={128} placeholder={t("system.roleNameInputPlaceholder")} className={"mt-1"} showCount />
             </div>
 
-            <div>
+            {multiTenantEnabled && <div>
               <Label>{t("system.roleType")}</Label>
               {!activeRole && isPlatformAdmin ? (
                 <Select
@@ -358,11 +364,11 @@ export function RolesView({ controller, headerTarget }: RolesViewProps) {
                 <p className="mt-1 text-sm">{t(activeRole?.role_type === "global" ? "system.roleTypeShared" : "system.roleTypeTenant")}</p>
               )}
               <p className="mt-1 text-caption text-text-3">{t("system.roleTypeHint")}</p>
-            </div>
+            </div>}
 
             <div>
               <Label>{t("system.roleScope")}</Label>
-              <p className="mt-1 text-caption text-text-3">{t("system.roleScopeHint")}</p>
+              <p className="mt-1 text-caption text-text-3">{t(multiTenantEnabled ? "system.roleScopeHint" : "system.roleScopeHintSingle")}</p>
               <TreeDepartmentSelect
                 modal={false}
                 className="mt-1"

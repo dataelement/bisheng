@@ -8,10 +8,12 @@ from bisheng.chat_session.application.conversation_persistence import conversati
 from bisheng.chat_session.domain.chat import ChatSessionService
 from bisheng.chat_session.domain.services.chat_message_service import ChatMessageService
 from bisheng.chat_session.domain.services.session_read_authorization import (
+    may_know_deleted,
     optional_session_reader,
     require_session_read,
 )
 from bisheng.common.dependencies.user_deps import UserPayload
+from bisheng.common.errcode.chat import ConversationUnavailableError
 from bisheng.common.errcode.http_error import UnAuthorizedError
 from bisheng.core.context.tenant import bypass_tenant_filter_if
 from bisheng.database.models.session import MessageSessionDao
@@ -61,6 +63,8 @@ async def get_chat_message(
     with bypass_tenant_filter_if(share_link is not None):
         session = await MessageSessionDao.async_get_one(chat_id)
     if session is None or session.is_delete:
+        if session and may_know_deleted(session, login_user, share_link):
+            return ConversationUnavailableError.return_resp()
         return resp_200([])
     await require_session_read(session, login_user, share_link)
     if session.flow_id != flow_id:
@@ -91,6 +95,8 @@ async def get_chat_info(
     with bypass_tenant_filter_if(share_link is not None):
         session = await MessageSessionDao.async_get_one(chat_id)
     if session is None or session.is_delete:
+        if session and may_know_deleted(session, login_user, share_link):
+            return ConversationUnavailableError.return_resp()
         return resp_200(None)
     await require_session_read(session, login_user, share_link)
     with bypass_tenant_filter_if(share_link is not None):

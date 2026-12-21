@@ -176,7 +176,7 @@ export function AccountSection({ userId, username, account, avatarUrl }: Account
                 <dl className="min-w-0 pb-5">
                     <dt className={accountFieldLabelClassName}>{localize('accountIdentity.account')}</dt>
                     <dd className="flex items-center gap-2">
-                        <span className="min-w-0 whitespace-pre-wrap break-words text-body text-text-1">
+                        <span className="min-w-0 whitespace-pre-wrap break-words text-body text-text-1" data-testid="account-info-account">
                             {account || localize('accountIdentity.noAccount')}
                         </span>
                         <Tooltip content={copyAccountLabel}>

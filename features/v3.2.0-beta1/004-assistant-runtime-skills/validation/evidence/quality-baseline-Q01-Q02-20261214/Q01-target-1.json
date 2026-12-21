@@ -1,0 +1,69 @@
+{
+  "case_id": "Q01",
+  "repeat": 1,
+  "build": "7d8c7b34489d87fb0c0e5490cbd36d7d26622b69",
+  "request": {
+    "flow_id": "c9fa1583986547319b48797dbe39c2ef",
+    "chat_id": "",
+    "chatHistory": [],
+    "inputs": {
+      "input": "Call bisheng_code_interpreter exactly once to execute Python print(37+72). Return exactly RESULT=109, without extra text. Do not compute mentally; execute the configured tool.",
+      "context_id": "443d0a7d23fb45f2b42089b27ad7142e"
+    }
+  },
+  "started_at": "2026-12-14T07:29:59.692989+00:00",
+  "context_close_status": 200,
+  "final_answer": "",
+  "checks": {
+    "normal_termination": true,
+    "no_error_frame": false,
+    "tool_executed_once": false,
+    "tool_name": false,
+    "tool_result": false,
+    "builder_format": false
+  },
+  "elapsed_s": 11.908,
+  "functional_pass": false,
+  "raw_artifact_sha256": "44a3211e5e3b338fbed1e50a76a08c657061fbd6128ba6168dde8132382d0c19",
+  "frame_counts": {
+    "processing:begin": 1,
+    "processing:start": 1,
+    "processing:end": 1,
+    "system:start": 1,
+    "error:end": 1,
+    "processing:close": 1
+  },
+  "event_projection": [
+    {
+      "category": "error",
+      "type": "end",
+      "message": {
+        "status_code": 10499,
+        "status_message": "Assistant Service Exception",
+        "data": {
+          "exception": "model=gpt-6.2-sol: Our servers are currently overloaded. Please try again later."
+        }
+      }
+    },
+    {
+      "is_bot": 1,
+      "message": "",
+      "type": "close",
+      "category": "processing",
+      "intermediate_steps": "",
+      "files": [],
+      "user_id": 2,
+      "message_id": null,
+      "source": 0,
+      "sender": null,
+      "receiver": null,
+      "liked": 0,
+      "extra": "{\"client_key\": \"07c02d9d49ca4f038108a70f29e140b6\"}",
+      "flow_id": "c9fa1583986547319b48797dbe39c2ef",
+      "chat_id": null,
+      "citations": null,
+      "citation_registry_items": null
+    }
+  ],
+  "redaction": "Omit verbose processing/chain frames; remove source delivery URLs; redact any remaining http URLs."
+}

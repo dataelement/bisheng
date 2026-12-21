@@ -7,7 +7,7 @@ from sqlmodel import select
 from bisheng.common.errcode.role import RolePolicyUnavailableError
 from bisheng.core.context.tenant import bypass_tenant_filter
 from bisheng.core.database import get_async_db_session, get_sync_db_session
-from bisheng.database.models.department import Department
+from bisheng.database.models.department import Department, UserDepartment
 from bisheng.database.models.tenant import Tenant
 
 
@@ -83,7 +83,36 @@ def _tenant_ids(rows: list[Department]) -> set[int]:
     return {int(rows[-1].tenant_id or 0), *(int(row.mounted_tenant_id) for row in rows if row.mounted_tenant_id)}
 
 
+@dataclass(frozen=True)
+class PrimaryDepartmentPolicyFacts:
+    membership_id: int | None
+    department_id: int | None
+    facts: DepartmentPolicyFacts | None
+
+
 class PolicyScopeRepository:
+    @staticmethod
+    def primary_membership_sync(user_id: int, home_tenant_id: int, *, session):
+        # Identity is already verified by the caller; membership has no tenant column.
+        with bypass_tenant_filter():
+            memberships = session.exec(
+                select(UserDepartment)
+                .where(UserDepartment.user_id == user_id, UserDepartment.is_primary == 1)
+                .execution_options(populate_existing=True)
+            ).all()
+            if not memberships:
+                return PrimaryDepartmentPolicyFacts(None, None, None)
+            if len(memberships) != 1:
+                raise RolePolicyUnavailableError()
+            member = memberships[0]
+            department = session.get(Department, member.department_id, populate_existing=True)
+            if department is None or department.is_deleted or department.status == "archived":
+                return PrimaryDepartmentPolicyFacts(member.id, member.department_id, None)
+        facts = PolicyScopeRepository.department_sync(
+            member.department_id, session=session, home_tenant_id=home_tenant_id
+        )
+        return PrimaryDepartmentPolicyFacts(member.id, member.department_id, facts)
+
     @staticmethod
     async def edit_department(department_id):
         with bypass_tenant_filter():
@@ -205,7 +234,11 @@ class PolicyScopeRepository:
             rows: list[Department] = []
             current = department_id
             while current is not None:
-                row = session.exec(select(Department).where(Department.id == current)).first()
+                row = session.exec(
+                    select(Department).where(Department.id == current).execution_options(populate_existing=True)
+                ).first()
                 current = _next(rows, row)
-            tenants = session.exec(select(Tenant).where(Tenant.id.in_(_tenant_ids(rows)))).all()
+            tenants = session.exec(
+                select(Tenant).where(Tenant.id.in_(_tenant_ids(rows))).execution_options(populate_existing=True)
+            ).all()
         return _resolve(rows, {int(row.id): row for row in tenants}, home_tenant_id, for_binding_cleanup)

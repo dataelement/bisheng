@@ -41,6 +41,7 @@ from bisheng.common.errcode.linsight import (
     LinsightContextOverflowError,
     LinsightTaskExecutionError,
 )
+from bisheng.common.errcode.llm import PrivacyRedactionBlockedError, PrivacyRedactionUnavailableError
 
 
 class Behavior(str, enum.Enum):
@@ -358,7 +359,8 @@ def unwrap(error: BaseException) -> BaseException:
     classification should skip that wrapper. Stop at recognised SDK or transport
     exceptions before their lower-level causes lose the useful error type.
     Context overflow and compression failures also keep their classified form
-    rather than the plain SDK 400 they may chain to.
+    rather than the plain SDK 400 they may chain to. A credit rejection keeps its
+    form too: the DSH admission raises it ``from`` the internal ``QuotaRejected``.
     """
     current = error
     depth = 0
@@ -367,6 +369,7 @@ def unwrap(error: BaseException) -> BaseException:
         if (
             _is_context_overflow(current)
             or _is_context_compress_failed(current)
+            or _is_credit_exhausted(current)
             or isinstance(
                 current,
                 (
@@ -547,7 +550,7 @@ def classify_for_event(error: BaseException | str) -> ClassifiedError:
 
     Accepts either an exception (classified via the cause chain) or a bare
     message string (best-effort keyword label). ``error_code`` is the umbrella
-    ``LinsightBishengLLMError`` (11090) except for the two F087 context failures,
+    ``LinsightBishengLLMError`` (11090) except for redaction and context failures,
     which get their own codes so logs and Open API callers can tell them apart.
     The frontend still branches on ``error_type``.
     """
@@ -556,6 +559,12 @@ def classify_for_event(error: BaseException | str) -> ClassifiedError:
             error_type=label_text(error).value,
             error_code=LinsightBishengLLMError.Code,
             detail=error,
+        )
+    if isinstance(error, (PrivacyRedactionUnavailableError, PrivacyRedactionBlockedError)):
+        from bisheng.common.services.failure_context import FailureContextAdapter
+
+        return ClassifiedError(
+            error_type=ErrorType.UNKNOWN.value, error_code=error.code, detail=FailureContextAdapter.safe_detail(error)
         )
     error_type = label_error(unwrap(error))
     umbrella = LinsightBishengLLMError.Code

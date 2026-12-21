@@ -7,6 +7,7 @@ import { MODULE_HOME_BODY, MODULE_HOME_INTRO } from '~/components/ModuleHome';
 import { AgentCard } from './components/AgentCard';
 import { AppEmptyState } from './components/AppEmptyState';
 import { AppSearchBar } from './components/AppSearchBar';
+import { AppTypeTabs } from './components/AppTypeTabs';
 import { useAppCenter } from './hooks/useAppCenter';
 import { useLocalize, usePrefersMobileLayout } from '~/hooks';
 import { cn } from '~/utils';
@@ -22,6 +23,8 @@ export function BishengApps() {
         hasMore,
         searchQuery,
         setSearchQuery,
+        typeFilter,
+        setTypeFilter,
         fetchApps,
         loadMore,
         togglePin,
@@ -156,12 +159,15 @@ export function BishengApps() {
                         <Trans
                             i18nKey="com_app.explore_plaza"
                             components={{
-                                cta: <Link to="/apps/explore" className="inline-flex items-center gap-0.5 font-normal text-blue-500 hover:text-blue-600" />,
+                                cta: <Link to="/apps/explore" data-testid="apps-explore-link" className="inline-flex items-center gap-0.5 font-normal text-blue-500 hover:text-blue-600" />,
                                 arrow: <Outlined.ArrowRight aria-hidden className="size-3.5 shrink-0" />,
                             }}
                         />
                     </span>
                 </p>
+                <div className="min-w-0 shrink-0">
+                    <AppTypeTabs className="dsh-home-tabs" value={typeFilter} onChange={setTypeFilter} />
+                </div>
                 <div className="min-w-0 shrink-0">
                     <AppSearchBar query={searchQuery} onSearch={setSearchQuery} forceExpanded />
                 </div>
@@ -184,11 +190,12 @@ export function BishengApps() {
                             <p className="text-[14px] font-normal">{localize('com_list_load_failed')}</p>
                         </div>
                     ) : apps.length === 0 ? (
-                        <AppEmptyState searching={Boolean(searchQuery)} />
+                        <AppEmptyState searching={Boolean(searchQuery) || typeFilter !== 'all'} />
                     ) : (
                         <>
                             <div
                                 ref={appGridRef}
+                                data-testid="apps-recent-list"
                                 className="grid w-full relative items-start gap-4"
                                 style={{ gridTemplateColumns: `repeat(${appGridCols}, minmax(0, 1fr))` }}
                             >

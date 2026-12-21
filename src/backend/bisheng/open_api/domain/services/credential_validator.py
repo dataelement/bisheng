@@ -29,6 +29,7 @@ from bisheng.core.cache.redis_manager import get_redis_client
 from bisheng.core.context.tenant import bypass_tenant_filter
 from bisheng.open_api.domain.context import OpenApiPrincipal
 from bisheng.open_api.domain.models.api_credential import (
+    DEV_CREDENTIAL_TOKEN_PREFIX,
     HOSTED_APP_TOKEN_PREFIX,
     KEY_SECRET_LENGTH,
     PERSONAL_TOKEN_PREFIX,
@@ -36,6 +37,7 @@ from bisheng.open_api.domain.models.api_credential import (
     REVOKE_REASON_SUBJECT_DISABLED,
     REVOKE_REASON_TENANT_CHANGED,
     SERVICE_ACCOUNT_KEY_PREFIX,
+    SUBJECT_KIND_DEV_CREDENTIAL,
     SUBJECT_KIND_HOSTED_APP,
     SUBJECT_KIND_NATURAL_PERSON,
     SUBJECT_KIND_SERVICE_ACCOUNT,
@@ -53,6 +55,7 @@ _SUBJECT_KIND_PREFIXES: dict[str, str] = {
     SUBJECT_KIND_SERVICE_ACCOUNT: SERVICE_ACCOUNT_KEY_PREFIX,
     SUBJECT_KIND_NATURAL_PERSON: PERSONAL_TOKEN_PREFIX,
     SUBJECT_KIND_HOSTED_APP: HOSTED_APP_TOKEN_PREFIX,
+    SUBJECT_KIND_DEV_CREDENTIAL: DEV_CREDENTIAL_TOKEN_PREFIX,
 }
 
 _TOKEN_RE = re.compile(

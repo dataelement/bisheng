@@ -76,6 +76,7 @@ ARTIFACT_MISSING_MESSAGE = "CLI 安装件未随本次部署发布，请联系平
 # tutorial's copy-paste prompt on a platform that ships no guide. Names the cause
 # and the next step for the same reason the wheel's message does.
 INSTALL_GUIDE_MISSING_MESSAGE = "安装指引未随本次部署发布，请联系平台管理员"  # noqa: RUF001
+CLOUD_WORKBENCH_GUIDE_MISSING_MESSAGE = "「云端工作台」规范未随本次部署发布，请联系平台管理员"  # noqa: RUF001
 
 
 def _versions_notice(cli: dict | None, sdk: dict | None) -> str | None:
@@ -339,6 +340,31 @@ def get_install_guide():
     return Response(content=content, media_type="text/markdown; charset=utf-8")
 
 
+# F009: the cloud workbench guide is also wanted where only the app runtime is deployed
+# (no CLI / SDK open platform), so it lives on its own router that ``bisheng/api/router.py``
+# mounts under either switch.
+cloud_guide_router = APIRouter(prefix="/dev-toolkit", tags=["Dev Toolkit"])
+
+
+@cloud_guide_router.get("/cloud-workbench-guide.md")
+def get_cloud_workbench_guide():
+    """The「云端工作台」guide as markdown (F009, plan v1.4 §4.9.6).
+
+    Anonymous like its siblings: the Desktop fetches it for the publish tool's
+    ``guide`` action, and an external AI tool fetches it from the copied prompt
+    over the company intranet before it holds any credential. The version line
+    is the first lines of the document, so a reader records what it followed.
+    """
+    content = artifact_service.read_cloud_workbench_guide()
+    if content is None:
+        return JSONResponse(
+            status_code=404,
+            content=resp_500(code=404, message=CLOUD_WORKBENCH_GUIDE_MISSING_MESSAGE).model_dump(),
+        )
+
+    return Response(content=content, media_type="text/markdown; charset=utf-8")
+
+
 @router.get("/skills/{pack}")
 def download_skill_pack(pack: str):
     """Stream one developer skill pack as a gzip tarball for ``bisheng skills sync``.
@@ -362,21 +388,3 @@ def download_skill_pack(pack: str):
     if archive.version:
         headers[PACK_VERSION_HEADER] = archive.version
     return Response(content=archive.content, media_type="application/gzip", headers=headers)
-
-
-def _workbench_guide_response(language: str):
-    content = artifact_service.read_workbench_guide(language)
-    if content is None:
-        return JSONResponse(status_code=404, content={"message": "Workbench guide is not included in this deployment"})
-    return Response(content=content, media_type="text/markdown; charset=utf-8", headers={"Cache-Control": "no-cache"})
-
-
-@router.get("/workbench-guide.md")
-def get_workbench_guide():
-    """Public instructions only; no user identity, credentials or business data."""
-    return _workbench_guide_response("zh")
-
-
-@router.get("/workbench-guide-en.md")
-def get_workbench_guide_en():
-    return _workbench_guide_response("en")

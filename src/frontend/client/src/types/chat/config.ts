@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { WelcomeExamplesSettings } from '@bisheng/chat/welcome-examples';
 import type { ZodError } from 'zod';
 import type { TModelsConfig } from './types';
 import { EModelEndpoint, eModelEndpointSchema } from './schemas';
@@ -534,6 +535,8 @@ export type BsConfig = {
   orgKbs?: Array<{ id: string | number; name: string; show_in_composer?: boolean; sort_order?: number }>;
   /** Ordered IDs configured for the chat landing page. */
   recommendedApps?: string[] | null;
+  /** Examples on the chat landing page; absent = shown with the built-in list. */
+  welcomeExamples?: WelcomeExamplesSettings | null;
   applicationCenterWelcomeMessage: string;
   applicationCenterDescription: string;
   /**
@@ -631,6 +634,8 @@ export type BsConfig = {
     assistant_name?: string;
     /** Sidebar entry name; empty/absent → localized default ("订阅"). */
     menu_display_name?: string;
+    /** Setup guide link; non-empty only for system admins while the subscription key is missing. */
+    setup_guide_url?: string;
   };
 };
 

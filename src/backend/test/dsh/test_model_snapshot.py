@@ -2,7 +2,7 @@
 
 import json
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 
@@ -215,3 +215,112 @@ async def test_real_clients_keep_retry_override_local_to_dsh(provider, serialize
         ordinary.llm.root_client.close()
         await dsh.llm.root_async_client.close()
         await ordinary.llm.root_async_client.close()
+
+
+@pytest.mark.parametrize("task", [True, False])
+async def test_workbench_builds_from_exact_fresh_pair_and_refuses_offline(models, monkeypatch, task):
+    from bisheng.llm.domain.llm import BishengLLM
+
+    service, dao, model, server = models
+    build = Mock(return_value=object())
+    monkeypatch.setattr(BishengLLM, "get_class_instance_from_snapshot", build)
+
+    async def create():
+        if task:
+            return await service.get_bisheng_linsight_llm(7, model_id="42")
+        return await service.get_bisheng_llm(user_id=7, model_id="42", workbench_selection=True)
+
+    assert await create() is build.return_value
+    assert build.call_args.kwargs["model_info"] is model
+    assert build.call_args.kwargs["server_info"] is server
+    assert build.call_args.kwargs["workbench_selection"] is True
+    dao.aget_server_by_id.assert_awaited_once_with(8, cache=False)
+    model.online = False
+    with pytest.raises(DshModelNotAllowedError):
+        await create()
+    build.assert_called_once()
+
+
+@pytest.mark.parametrize("change", ["hidden", "offline", "revoked", "rebound", "wrong_type", "deleted"])
+async def test_reused_workbench_client_rechecks_access_before_provider(models, monkeypatch, change):
+    from copy import copy
+
+    from bisheng.dsh.domain.services import chat_credits, model_access, model_catalog
+
+    _, dao, model, server = models
+    model.tenant_id = server.tenant_id = 1
+    client = SimpleNamespace(user_id=7, workbench_selection=True, model_info=copy(model), server_info=copy(server))
+    monkeypatch.setattr(chat_credits, "governed", lambda _: False)
+    monkeypatch.setattr(model_access, "require_model_operator", AsyncMock(return_value=False))
+    visible = AsyncMock(return_value={42})
+    monkeypatch.setattr(model_catalog, "read_visible_model_ids", visible)
+    provider = AsyncMock(return_value="ok")
+
+    @chat_credits.account_async
+    async def invoke(client):
+        return await provider()
+
+    @chat_credits.account_async_stream
+    async def stream(client):
+        yield await provider()
+
+    assert await invoke(client) == "ok"
+    if change == "hidden":
+        visible.return_value = set()
+    elif change == "offline":
+        model.online = False
+    elif change == "revoked":
+        dao.aget_shared_server_ids_for_leaf.return_value = []
+    elif change == "rebound":
+        server.id = model.server_id = 9
+        dao.aget_shared_server_ids_for_leaf.return_value = [9]
+    elif change == "wrong_type":
+        model.model_type = "embedding"
+    else:
+        dao.aget_server_by_id.return_value = None
+
+    with pytest.raises(DshModelNotAllowedError):
+        await invoke(client)
+    with pytest.raises(DshModelNotAllowedError):
+        await anext(stream(client))
+    provider.assert_awaited_once()
+
+
+@pytest.mark.parametrize("administrator", [False, True])
+async def test_billed_workbench_rejects_offline_model_before_ledger(models, monkeypatch, administrator):
+    from bisheng.dsh.domain.services import chat_credits, model_access
+
+    _, _, model, server = models
+    client = SimpleNamespace(user_id=7, workbench_selection=True, model_info=model, server_info=server)
+    monkeypatch.setattr(model_access, "require_model_operator", AsyncMock(return_value=administrator))
+    admission = AsyncMock()
+    monkeypatch.setattr(chat_credits, "_admit_call", admission)
+    model.online = False
+    with pytest.raises(DshModelNotAllowedError):
+        await chat_credits.start(client)
+    admission.assert_not_awaited()
+
+
+def test_sync_workbench_calls_stop_before_provider_on_revocation(models, monkeypatch):
+    from bisheng.dsh.domain.services import chat_credits, model_access, model_catalog
+
+    _, _, model, server = models
+    client = SimpleNamespace(user_id=7, workbench_selection=True, model_info=model, server_info=server)
+    monkeypatch.setattr(chat_credits, "governed", lambda _: False)
+    monkeypatch.setattr(model_access, "require_model_operator", AsyncMock(return_value=False))
+    monkeypatch.setattr(model_catalog, "read_visible_model_ids", AsyncMock(return_value=set()))
+    provider = Mock()
+
+    @chat_credits.account_sync
+    def invoke(client):
+        return provider()
+
+    @chat_credits.account_sync_stream
+    def stream(client):
+        yield provider()
+
+    with pytest.raises(DshModelNotAllowedError):
+        invoke(client)
+    with pytest.raises(DshModelNotAllowedError):
+        next(stream(client))
+    provider.assert_not_called()

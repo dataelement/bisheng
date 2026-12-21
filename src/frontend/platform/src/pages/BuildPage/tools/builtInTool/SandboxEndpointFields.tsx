@@ -1,4 +1,4 @@
-import { Button } from "@bisheng/ui"
+import { Button, Input } from "@bisheng/ui"
 import { Label } from "@/components/bs-ui/label"
 import { useTranslation } from "react-i18next"
 
@@ -54,12 +54,12 @@ export function SandboxEndpointFields({
   return (
     <div className="space-y-4">
       <div>
-        <Label className="mb-2 block" htmlFor="sandbox-address">
+        <Label className="mb-2 block font-semibold" htmlFor="sandbox-address">
           {t("sandboxAddressLabel")} ({sourceLabel(addressSource)})
         </Label>
         <textarea
           id="sandbox-address"
-          className="border-input bg-background min-h-24 w-full rounded-md border px-3 py-2 text-sm"
+          className="border-input bg-background min-h-[84px] w-full rounded-md border px-3 py-2 text-sm"
           value={addressText}
           placeholder={t("sandboxAddressPlaceholder")}
           onChange={(event) => onAddressChange(event.target.value)}
@@ -72,37 +72,37 @@ export function SandboxEndpointFields({
         ) : null}
       </div>
       <div>
-        <Label className="mb-2 block" htmlFor="sandbox-token">
+        <Label className="mb-2 block font-semibold" htmlFor="sandbox-token">
           {t("sandboxTokenLabel")} ({sourceLabel(tokenSource)})
         </Label>
-        <input
-          id="sandbox-token"
-          className="border-input bg-background w-full rounded-md border px-3 py-2 text-sm"
-          type="password"
-          autoComplete="off"
-          value={token}
-          placeholder={t("sandboxTokenPlaceholder")}
-          onChange={(event) => onTokenChange(event.target.value)}
-        />
-      </div>
-      <div>
-        <Button type="button" variant="outline" disabled={testing} onClick={onTest}>
-          {testing ? t("sandboxTestRunning") : t("sandboxTestConnection")}
-        </Button>
+        <div className="flex flex-wrap items-center gap-3">
+          <Input
+            id="sandbox-token"
+            className="min-w-32 flex-1"
+            type="password"
+            autoComplete="off"
+            value={token}
+            placeholder={t("sandboxTokenPlaceholder")}
+            onChange={(event) => onTokenChange(event.target.value)}
+          />
+          <Button type="button" variant="outlined" color="default" disabled={testing} onClick={onTest} data-testid="sandbox-test-connection">
+            {testing ? t("sandboxTestRunning") : t("sandboxTestConnection")}
+          </Button>
+        </div>
         {error ? (
-          <p role="alert" className="mt-2 text-sm text-destructive">
+          <p role="alert" className="mt-2 text-sm text-destructive" data-testid="sandbox-test-error">
             {error}
           </p>
         ) : null}
         {!testing && !error && tested && results.length === 0 ? (
-          <p role="status" className="mt-2 text-sm">
+          <p role="status" className="mt-2 text-sm" data-testid="sandbox-test-empty">
             {t("sandboxTestEmpty")}
           </p>
         ) : null}
         {results.length > 0 ? (
           <div className="mt-2">
             <p className="text-sm font-medium">{t("sandboxTestResult")}</p>
-            <ul className="mt-1 space-y-1 text-sm">
+            <ul className="mt-1 space-y-1 text-sm" data-testid="sandbox-test-results">
               {results.map((item) => (
                 <li key={item.url} className={item.status === "ok" ? undefined : "text-destructive"}>
                   {item.url} — {t(STATUS_KEYS[item.status] || "sandboxTestUnreachable")}
@@ -111,7 +111,7 @@ export function SandboxEndpointFields({
             </ul>
           </div>
         ) : null}
-        <p className="text-muted-foreground mt-2 text-xs">{t("sandboxTestScope")}</p>
+        {tested && <p className="text-muted-foreground mt-2 text-xs">{t("sandboxTestScope")}</p>}
       </div>
     </div>
   )

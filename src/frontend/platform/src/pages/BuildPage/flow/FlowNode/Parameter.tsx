@@ -16,6 +16,7 @@ import KnowledgeQaSelectItem from "./component/KnowledgeQaSelectItem";
 import KnowledgeSelectItem from "./component/KnowledgeSelectItem";
 import MetadataFilter from "./component/MetadataFilter";
 import ModelItem from "./component/ModelItem";
+import { AssistantModelItem, AssistantSkillsItem } from './component/AssistantRuntimeItems';
 import OutputItem from "./component/OutputItem";
 import ReportItem from "./component/ReportItem";
 import RetrievalWeightSlider from "./component/RetrievalWeightSlider";
@@ -37,6 +38,7 @@ export default function Parameter({
     onStatusChange,
     onVarEvent,
     onAddSysPrompt,
+    onFouceUpdate,
     selectedKnowledgeIds
 }: {
     nodeId: string;
@@ -128,8 +130,15 @@ export default function Parameter({
             return <ModelItem data={item} onChange={handleOnNewValue} onValidate={bindValidate} i18nPrefix={i18nPrefix}
             />
         case 'agent_model':
-            return <ModelItem agent data={item} onChange={handleOnNewValue} onValidate={bindValidate} i18nPrefix={i18nPrefix}
-            />
+            return <AssistantModelItem nodeId={nodeId} value={item.value} onChange={value => {
+                handleOnNewValue(value);
+                onFouceUpdate?.();
+            }} onValidate={bindValidate} />;
+        case 'assistant_skills':
+            return <AssistantSkillsItem nodeId={nodeId} value={item.value} onChange={value => {
+                handleOnNewValue(value);
+                onFouceUpdate?.();
+            }} />;
         case 'slide':
             return <SliderItem data={item} onChange={handleOnNewValue} i18nPrefix={i18nPrefix}
             />
@@ -150,6 +159,7 @@ export default function Parameter({
         case 'user_question':
             return <VarSelectItem
                 nodeId={nodeId}
+                inputFilePathsOnly={node.type === 'agent' && item.key === 'input_files'}
                 data={item}
                 onChange={handleOnNewValue}
                 onOutPutChange={onOutPutChange}

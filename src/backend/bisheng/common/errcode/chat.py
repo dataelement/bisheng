@@ -41,6 +41,11 @@ class ProjectInputError(BaseErrorCode):
     Msg = "Invalid project operation"
 
 
+class ConversationUnavailableError(BaseErrorCode):
+    Code: int = 13013
+    Msg = "This conversation has been deleted or is unavailable"
+
+
 class ProjectConversationError(BaseErrorCode):
     Code: int = 13015
     Msg = "This conversation cannot be added to your project"

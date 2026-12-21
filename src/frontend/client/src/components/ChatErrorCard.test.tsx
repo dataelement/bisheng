@@ -37,6 +37,30 @@ it.each(['context_overflow', 'context_compress_failed', 'credit_exhausted'] as c
     expect(screen.queryByText(apiErrors.failure_model_service)).not.toBeInTheDocument();
 });
 
+it('shows only the redaction notice even with stale model failure metadata', () => {
+    render(<ChatErrorCard errorCode={10815} failureInfo={failureInfo} errorType="unknown" />);
+    expect(screen.getByRole('alert')).toHaveTextContent(apiErrors["10815"]);
+    expect(screen.getByText(/【隐私脱敏】/)).toHaveClass('font-medium');
+    expect(screen.queryByText(apiErrors.failure_model_service)).not.toBeInTheDocument();
+});
+
+it.each([10815, 10816])('shows one privacy disclosure with safe metadata for %i', (errorCode) => {
+    const info = { ...failureInfo, category: 'privacy', rule_kinds: 'TEAM_2', trace_id: 'test-trace' };
+    render(<ChatErrorCard errorCode={errorCode} failureInfo={info} detail="private@example.com" />);
+    const message = errorCode === 10815 ? apiErrors['10815'] : apiErrors['10816'].replace('{{kinds}}', 'TEAM_2');
+    expect(screen.getByRole('alert')).toHaveTextContent(message);
+    fireEvent.click(screen.getByText(zh.com_linsight_error_view_detail));
+    expect(screen.getByText(/test-failure/)).toHaveTextContent('test-trace');
+    expect(screen.queryByText(/private@example.com/)).not.toBeInTheDocument();
+});
+
+it('omits untrusted rule names and raw errors on old blocked messages', () => {
+    render(<ChatErrorCard errorCode={10816} failureInfo={failureInfo} detail="private@example.com" />);
+    expect(screen.getByRole('alert')).toHaveTextContent(apiErrors.privacy_blocked);
+    expect(screen.queryByText(apiErrors.failure_model_service)).not.toBeInTheDocument();
+    expect(screen.queryByText(/kinds|private@example.com/)).not.toBeInTheDocument();
+});
+
 it('shows the fixed service title for a provider authentication failure', () => {
     render(<ChatErrorCard errorType="auth_error" failureInfo={failureInfo} />);
     expect(screen.getByText(apiErrors.failure_model_service)).toBeInTheDocument();

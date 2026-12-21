@@ -1,0 +1,43 @@
+{
+  "backend_roles": {
+    "bisheng-zgq-f025-backend": {
+      "image_id": "sha256:6a002840494e08bc752bf4b21d6965fec273ac3fa053dd32f8ee6f2b74af9609",
+      "status": "running",
+      "health": "healthy",
+      "sandbox_network_connected": true
+    },
+    "bisheng-zgq-f025-backend-worker": {
+      "image_id": "sha256:6a002840494e08bc752bf4b21d6965fec273ac3fa053dd32f8ee6f2b74af9609",
+      "status": "running",
+      "health": null,
+      "sandbox_network_connected": true
+    },
+    "bisheng-zgq-assistant-peer-a": {
+      "image_id": "sha256:6a002840494e08bc752bf4b21d6965fec273ac3fa053dd32f8ee6f2b74af9609",
+      "status": "running",
+      "health": "healthy",
+      "sandbox_network_connected": true
+    },
+    "bisheng-zgq-assistant-peer-b": {
+      "image_id": "sha256:6a002840494e08bc752bf4b21d6965fec273ac3fa053dd32f8ee6f2b74af9609",
+      "status": "running",
+      "health": "healthy",
+      "sandbox_network_connected": true
+    }
+  },
+  "api_health_http": {
+    "7861": 200,
+    "7862": 200,
+    "7863": 200
+  },
+  "frontend_image_id": "sha256:be3a7aab5f3b2b40edfc1c8e4591a06445450437251b843b5fa341eb6152fa4e",
+  "frontend_source_commit": "43f34a06a4da4148eb0809ebd77eb072cf557175",
+  "frontend_proxy_env_http": 200,
+  "unchanged_platform_tree_sha256": "d6ea80719ba79b18e49282476f6c8ef41bbb99732989b2a072639779f2764353",
+  "temporary_ui_container_removed": true,
+  "temporary_stub_container_absent": true,
+  "owner_token_absent": true,
+  "evaluation_probe_and_journal_absent": true,
+  "history_data_symlink_preserved": true,
+  "temporary_ui_forward_cancel_exit_code": 0
+}

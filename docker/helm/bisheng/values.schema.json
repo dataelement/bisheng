@@ -86,6 +86,13 @@
         },
         "extraEnv": {
           "type": "array"
+        },
+        "appImages": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1
+          }
         }
       }
     },

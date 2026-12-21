@@ -103,3 +103,28 @@ it.each([true, false])("preserves daily quota state %s and saves changes through
     id: 7, limit_flag: !enabled, limit: 9, models: [model],
   })));
 });
+
+it("hides the service settings when embedded and keeps the loaded daily limit on save", async () => {
+  const model = { id: 9, name: "Qwen", model_name: "qwen-max", model_type: "llm", config: { max_tokens: 256 } };
+  vi.mocked(getLLmServerDetail).mockResolvedValue({
+    id: 7, name: "provider", type: "qwen", limit_flag: true, limit: 7,
+    config: {}, models: [model],
+  });
+  vi.mocked(updateLLmServer).mockResolvedValue({} as Awaited<ReturnType<typeof updateLLmServer>>);
+  render(<ModelConfig embedded id={7} onGetName={vi.fn()} onBack={vi.fn()} onReload={vi.fn()}
+    onBerforSave={vi.fn(() => false)} onAfterSave={vi.fn()} />);
+  await screen.findByDisplayValue("provider");
+  expect(screen.queryByText("model.serviceSettings")).not.toBeInTheDocument();
+  expect(screen.queryByRole("switch")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "model.save" }));
+  await waitFor(() => expect(updateLLmServer).toHaveBeenCalledWith(expect.objectContaining({
+    id: 7, limit_flag: true, limit: 7,
+  })));
+});
+
+it("hides the service settings when creating an embedded provider", () => {
+  render(<ModelConfig embedded id={-1} onGetName={vi.fn()} onBack={vi.fn()} onReload={vi.fn()}
+    onBerforSave={vi.fn(() => false)} onAfterSave={vi.fn()} />);
+  expect(screen.queryByText("model.serviceSettings")).not.toBeInTheDocument();
+  expect(screen.queryByRole("switch")).not.toBeInTheDocument();
+});

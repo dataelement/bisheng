@@ -20,8 +20,18 @@ class WorkbenchService:
         manifest = validate_workbench_bundle(data)
         return self.repository.preview(tenant, manifest, hashlib.sha256(data).hexdigest())
 
-    def import_bundle(self, tenant, actor, data, display_name=None):
-        manifest = validate_workbench_bundle(data)
+    def import_bundle(
+        self,
+        tenant,
+        actor,
+        data,
+        display_name=None,
+        *,
+        review_required=False,
+        allowed_resource_ids=None,
+        allow_package_identity=False,
+    ):
+        manifest = validate_workbench_bundle(data, allow_package_identity=allow_package_identity)
         if display_name is not None:
             display_name = display_name.strip()
             if not display_name or len(display_name) > 128:
@@ -31,9 +41,16 @@ class WorkbenchService:
         task = self.repository.create_import(tenant, actor, digest, display_name)
         if task["status"] == "completed":
             return task
-        return self.repository.finish_import(tenant, task["id"], manifest, len(data))
+        return self.repository.finish_import(
+            tenant,
+            task["id"],
+            manifest,
+            len(data),
+            review_required=review_required,
+            allowed_resource_ids=allowed_resource_ids,
+        )
 
-    def resume(self, tenant, task_id):
+    def resume(self, tenant, task_id, *, review_required=False, allowed_resource_ids=None):
         task = self.repository.retry_import(tenant, task_id)
         if task["status"] == "completed":
             return task
@@ -44,16 +61,24 @@ class WorkbenchService:
         try:
             if data is None or hashlib.sha256(data).hexdigest() != task["digest"]:
                 raise WorkbenchBundleError("WB-01: Artifact digest mismatch")
-            manifest = validate_workbench_bundle(data)
+            # A retried task was admitted once already; a cloud workbench's package identity stays valid.
+            manifest = validate_workbench_bundle(data, allow_package_identity=True)
         except WorkbenchBundleError as exc:
             return self.repository.finish_import(tenant, task_id, error=str(exc))
-        return self.repository.finish_import(tenant, task_id, manifest, len(data))
+        return self.repository.finish_import(
+            tenant,
+            task_id,
+            manifest,
+            len(data),
+            review_required=review_required,
+            allowed_resource_ids=allowed_resource_ids,
+        )
 
-    def imports(self, tenant):
-        return self.repository.imports(tenant)
+    def imports(self, tenant, actor_id=None):
+        return self.repository.imports(tenant, actor_id)
 
-    def list(self, tenant, page=1, size=20):
-        return self.repository.list(tenant, page, size)
+    def list(self, tenant, page=1, size=20, source=None):
+        return self.repository.list(tenant, page, size, source=source)
 
     def detail(self, tenant, workbench_id):
         result = self.repository.get(tenant, workbench_id)
@@ -63,6 +88,10 @@ class WorkbenchService:
 
     def delete(self, tenant, actor, workbench_id, revision):
         return self.repository.delete(tenant, workbench_id, revision)
+
+    def set_disabled(self, tenant, workbench_id, revision, disabled):
+        """Disable / enable the workbench record (F005); the cloud service is linked by the caller."""
+        return self.repository.set_disabled(tenant, workbench_id, revision, disabled)
 
     def download(self, tenant, workbench_id, version_id):
         snapshot = self.repository.current_version_snapshot(tenant, workbench_id, version_id)

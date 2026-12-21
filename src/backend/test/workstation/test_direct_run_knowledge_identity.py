@@ -34,6 +34,7 @@ async def test_knowledge_assembly_keeps_authoritative_home_and_current_privilege
         return "assembled"
 
     monkeypatch.setattr(tool_assembly, "assemble_tools", assemble)
+    monkeypatch.setattr(tool_assembly, "plan_run_tools", AsyncMock(return_value=tool_assembly.RunToolPlan()))
     ctx = DirectRunContext(
         conversation_id="c", run_id="r", tenant_id=execution, user_id=7, knowledge=[{"knowledge_id": 4462}]
     )
@@ -53,6 +54,7 @@ async def test_unverifiable_identity_never_assembles_knowledge_tools(monkeypatch
     monkeypatch.setattr(UserPayload, "init_login_user", AsyncMock(side_effect=RolePolicyUnavailableError()))
     assemble = AsyncMock()
     monkeypatch.setattr(tool_assembly, "assemble_tools", assemble)
+    monkeypatch.setattr(tool_assembly, "plan_run_tools", AsyncMock(return_value=tool_assembly.RunToolPlan()))
     ctx = DirectRunContext(conversation_id="c", run_id="r", tenant_id=60, user_id=7, knowledge=[{"id": 4462}])
     with tenant_execution_scope(60), pytest.raises(RolePolicyUnavailableError):
         await DirectRunner._default_assemble(None, ctx, "/unused")

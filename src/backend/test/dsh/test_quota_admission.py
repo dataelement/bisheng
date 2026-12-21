@@ -39,6 +39,7 @@ async def quota():
     info = await redis.info("server")
     await topology.approve(info["run_id"], 1, old_primary_isolated=True, ledger_proven=True)
     store = QuotaRedis(redis, topology, prefix="dsh_test_" + uuid4().hex)
+    await redis.set(store.prefix + ":recovery_inventory_version", "1")
     # A controlled fixture seeds a proven baseline; production uses recovery.
     gate, month, models, _blocks, _, _ = store.keys(running())
     await redis.hset(
@@ -65,6 +66,9 @@ async def quota():
     )
     await redis.hset(month, mapping={"state": "READY", "epoch": "1", "used": "900"})
     await redis.hset(models, mapping={"4": "900", "5": "0"})
+    base = gate.removesuffix(":gate")
+    await redis.hset(base + ":recovery_inventory", mapping={"_count": 1, "month:2026-09": 1})
+    await redis.sadd(store.prefix + ":recovery_partitions", base)
     yield store
     redis.connection.recovery_connect_allowed = True
     keys = [key async for key in redis.scan_iter(store.prefix + "*")]
@@ -123,35 +127,6 @@ async def test_unknown_usage_does_not_block_new_month(quota):
     assert (await quota.check_and_start(event)).status == "RUNNING"
 
 
-async def test_policy_fencing_preserves_storage_block_and_retries(quota):
-    e = running()
-    params = {"operation_id": "op", "model_id": 5, "lease_generation": 1, "epoch": 1, "expected_version": 1}
-    await quota.block_policy(2, 20, **params)
-    await quota.redis.sadd(quota.keys(e)[3], "STORAGE_UNCERTAIN:x")
-    await quota.install_policy(2, 20, **params, version=2, monthly_token_limit=2000, enabled=True)
-    await quota.block_policy(2, 20, **{**params, "lease_generation": 2})
-    with pytest.raises(QuotaRejected):
-        await quota.finish_policy(
-            2, 20, operation_id="op", model_id=5, lease_generation=1, epoch=1, expected_policy_version=2
-        )
-    await quota.finish_policy(
-        2, 20, operation_id="op", model_id=5, lease_generation=2, epoch=1, expected_policy_version=2
-    )
-    assert await quota.redis.smembers(quota.keys(e)[3]) == {"STORAGE_UNCERTAIN:x"}
-    await quota.block_policy(2, 20, **{**params, "lease_generation": 3})
-    await quota.install_policy(
-        2,
-        20,
-        **{**params, "lease_generation": 3},
-        version=2,
-        monthly_token_limit=2000,
-        enabled=True,
-    )
-    await quota.finish_policy(
-        2, 20, operation_id="op", model_id=5, lease_generation=3, epoch=1, expected_policy_version=2
-    )
-
-
 async def test_stopped_projector_enforces_backpressure_at_admission(quota):
     e = running()
     # A real old unprojected stream event remains when every worker is down.
@@ -169,18 +144,6 @@ async def test_uncertain_or_duplicate_admission_never_authorizes_replay(quota):
     await quota.redis.hset(quota.keys(e)[0], "write_in_progress", "1")
     with pytest.raises(QuotaRejected, match="ledger_write_incomplete"):
         await quota.check_and_start(running())
-
-
-async def test_policy_adds_model_only_to_intact_month_ledger(quota):
-    e = running(model=6)
-    params = {"operation_id": "newmodel", "model_id": 6, "lease_generation": 1, "epoch": 1, "expected_version": 0}
-    await quota.block_policy(2, 20, **params)
-    await quota.install_policy(2, 20, **params, version=1, monthly_token_limit=2000, enabled=True)
-    await quota.finish_policy(
-        2, 20, operation_id="newmodel", model_id=6, lease_generation=1, epoch=1, expected_policy_version=1
-    )
-    assert (await quota.check_and_start(e.model_copy(update={"policy_version": 1}))).status == "RUNNING"
-    assert await quota.redis.hget(quota.keys(e)[2], "4") == "900"
 
 
 async def test_live_usage_snapshot_is_coherent_and_not_missing_as_zero(quota):

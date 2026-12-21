@@ -129,6 +129,9 @@ class User(UserBase, table=True):
     legacy_sso_name: str | None = Field(
         default=None, exclude=True, sa_column=Column(String(128), nullable=True, index=True)
     )
+    # F001: set only on accounts the platform creates for itself ('selfcheck' for
+    # selfcheck_bot), so a real user with the same name is never reused (AC-26).
+    system_purpose: str | None = Field(default=None, exclude=True, sa_column=Column(String(32), nullable=True))
 
     # DefinitiongroupsAndrolesQuery Relationships for
     groups: list["Group"] = Relationship(link_model=UserGroup)

@@ -1,26 +1,28 @@
 from __future__ import annotations
 
-from bisheng.common.errcode.approval import ApprovalMenuApplyDisabledError
 from bisheng.approval.domain.models.user_menu_access import UserMenuAccess
 from bisheng.approval.domain.repositories.user_menu_access_repository import (
     UserMenuAccessRepository,
 )
+from bisheng.common.errcode.approval import ApprovalMenuApplyDisabledError
 
 
 class UserMenuAccessService:
     _PARENT_DEPENDENCIES: dict[str, tuple[str, ...]] = {
-        'home': ('workstation',),
-        'apps': ('workstation',),
-        'subscription': ('workstation',),
-        'knowledge_space': ('workstation',),
-        'build': ('admin',),
-        'knowledge': ('admin',),
-        'model': ('admin',),
-        'evaluation': ('admin',),
-        'mark_task': ('admin',),
-        'board': ('admin',),
-        'create_app': ('admin', 'build'),
-        'create_knowledge': ('admin', 'knowledge'),
+        "home": ("workstation",),
+        "apps": ("workstation",),
+        "subscription": ("workstation",),
+        "knowledge_space": ("workstation",),
+        "build": ("admin",),
+        "knowledge": ("admin",),
+        "model": ("admin",),
+        "evaluation": ("admin",),
+        "mark_task": ("admin",),
+        "board": ("admin",),
+        "create_app": ("admin", "build"),
+        "plugin_workbench": ("admin",),
+        "plugin_workbench_cloud": ("admin", "plugin_workbench"),
+        "create_knowledge": ("admin", "knowledge"),
     }
 
     @classmethod
@@ -29,7 +31,7 @@ class UserMenuAccessService:
         seen: set[str] = set()
 
         def _visit(menu_key: str) -> None:
-            normalized_key = str(menu_key or '').strip()
+            normalized_key = str(menu_key or "").strip()
             if not normalized_key or normalized_key in seen:
                 return
             seen.add(normalized_key)

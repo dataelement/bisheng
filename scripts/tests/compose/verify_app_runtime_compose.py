@@ -319,7 +319,7 @@ def check_egress_layer(report: Report, doc: dict) -> None:
             continue
         report.check(
             bool(entry.get("internal")),
-            f"{name} 是 --internal（托管应用没有默认路由，唯一出口是 egress-proxy）",
+            f"{name} 是专用 internal 网络（公网访问经 egress-proxy；不代表宿主强隔离）",
             f"{name} 不是 --internal —— 应用能绕开 egress-proxy 直接出网，AC-16 的 L1 不成立",
         )
 

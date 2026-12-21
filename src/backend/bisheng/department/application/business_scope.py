@@ -48,3 +48,8 @@ def business_departments_sync(business_tenant_id, *, session=None):
 
 async def load_policy_edit_department(department_id):
     return await PolicyScopeRepository.edit_department(department_id)
+
+
+def primary_membership_policy_facts_sync(user_id: int, home_tenant_id: int, *, session):
+    """Verified account's primary membership; absent facts differ from unavailable facts."""
+    return PolicyScopeRepository.primary_membership_sync(user_id, home_tenant_id, session=session)

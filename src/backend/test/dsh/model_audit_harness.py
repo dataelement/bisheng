@@ -103,15 +103,15 @@ class AuditHarness:
         with self.lock, audit_session(self.engine, get_current_tenant_id() or 2) as session, session.begin():
             yield repository_type(session)
 
-    async def read_mode(self):
+    async def read_mode(self, user_id):
         def read():
             with self.scope(DshModelAuditSettingRepository) as repository:
-                return repository.read()
+                return repository.read_effective(user_id)
 
         return await run_audit_blocking(read)
 
     async def capture(self, principal, request, request_id, started, model, server, context):
-        mode = await self.modes.read_effective()
+        mode = await self.modes.read_effective(int(principal.user_id))
         context = context or AuditContext()
         return AuditCapture(
             {

@@ -423,6 +423,14 @@ class ChatSessionService:
         await WorkflowFileRepository.soft_delete_owned_session(
             chat_id, user_id=login_user.user_id, tenant_id=session_chat.tenant_id
         )
+        from bisheng.assistant.application.runtime import AssistantRuntimeApplication
+
+        try:
+            await AssistantRuntimeApplication().close_chat(chat_id)
+        except Exception:
+            # The committed parent tombstone already revokes every file request
+            # and publication. The periodic owner retries workspace reclamation.
+            logger.exception("assistant workspace close deferred chat={}", chat_id)
         await ChatSessionService._remove_attachments(chat_id)
 
         await telemetry_service.log_event(

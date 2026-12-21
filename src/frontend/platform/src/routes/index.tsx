@@ -23,6 +23,12 @@ const EditAssistantPage = lazy(() => import("@/pages/BuildPage/assistant/editAss
 const WorkBenchPage = lazy(() => import("@/pages/BuildPage/bench/DialogueWork"));
 const FlowPage = lazy(() => import("@/pages/BuildPage/flow"));
 const SkillToolsPage = lazy(() => import("@/pages/BuildPage/tools"));
+const CloudWorkbenchDetailPage = lazy(() =>
+  import("@/pages/BuildPage/dsh/CloudWorkbenchDetailPage").then(({ CloudWorkbenchDetailPage }) => ({ default: CloudWorkbenchDetailPage })),
+);
+const PluginWorkbenchPage = lazy(() =>
+  import("@/pages/BuildPage/dsh/PluginWorkbenchPage").then(({ PluginWorkbenchPage }) => ({ default: PluginWorkbenchPage })),
+);
 const DataSetPage = lazy(() => import("@/pages/DataSetPage"));
 const EvaluatingPage = lazy(() => import("@/pages/EvaluationPage"));
 const EvaluatingCreate = lazy(() => import("@/pages/EvaluationPage/EvaluationCreate"));
@@ -45,6 +51,7 @@ const DailyChatDetail = lazy(() => import("@/pages/LogPage/useAppLog/dailyChatDe
 const Doc = lazy(() => import("@/pages/ModelPage/doc"));
 const Finetune = lazy(() => import("@/pages/ModelPage/finetune").then(module => ({ default: module.Finetune })));
 const Management = lazy(() => import("@/pages/ModelPage/manage"));
+const CreditsPage = lazy(() => import("@/pages/ModelPage/credits").then(module => ({ default: module.CreditsPage })));
 const Report = lazy(() => import("@/pages/Report"));
 const SystemPage = lazy(() => import("@/pages/SystemPage"));
 const ApprovalPage = lazy(() => import("@/pages/ApprovalPage"));
@@ -53,6 +60,8 @@ const Dashboard = lazy(() => import("@/pages/Dashboard"));
 const TenantPage = lazy(() => import("@/pages/TenantPage"));
 const TenantSelect = lazy(() => import("@/pages/LoginPage/TenantSelect"));
 const DshPage = lazy(() => import("@/pages/DshPage"));
+const SystemCheckPage = lazy(() => import("@/pages/SystemCheck"));
+const Onboarding = lazy(() => import("@/pages/Onboarding").then(module => ({ default: module.Onboarding })));
 
 const baseConfig = {
   //@ts-ignore
@@ -101,12 +110,18 @@ const privateRouter = [
       { path: "build/apps/:appId", element: <HostedAppDetail />, permission: 'build', },
       // @ts-ignore
       { path: "build/tools", element: <SkillToolsPage />, permission: 'build', },
-      { path: "build/dsh", element: <Navigate to="/dsh?tab=plugins" replace /> },
+      // Enterprise plugins and workbenches moved here from the Client page; its own menu
+      // permission, independent of `build`. Administrators hold every menu key.
+      { path: "build/plugins", element: <PluginWorkbenchPage />, permission: 'plugin_workbench' },
+      // F007: a cloud workbench's full detail page (the hosted-app page in cloud mode).
+      { path: "build/plugins/workbenches/:workbenchId", element: <CloudWorkbenchDetailPage />, permission: 'plugin_workbench' },
+      { path: "build/dsh", element: <Navigate to="/build/plugins" replace /> },
       { path: "build/client", element: <WorkBenchPage />, permission: 'workstation' },
       { path: "build", element: <Navigate to="apps" replace /> },
       { path: "build/temps/:type", element: <Templates />, permission: 'create_app', },
       { path: "model/management", element: <Management />, permission: 'model' },
       { path: "model/finetune", element: <Finetune />, permission: 'model' },
+      { path: "model/credits", element: <CreditsPage />, permission: 'model' },
       { path: "model", element: <Navigate to="management" replace /> },
       { path: "dsh", element: <DshPage />, permission: 'sys' },
       { path: "sys", element: <SystemPage />, permission: 'sys' },
@@ -124,8 +139,12 @@ const privateRouter = [
       { path: "tenant", element: <TenantPage />, permission: 'sys' },
       { path: "department", element: <Navigate to="/sys" replace /> },
       { path: "menu-pending", element: <MenuPermissionPlaceholder /> },
+      // F001: global super admin only; the page itself checks is_global_super (no menu permission key).
+      { path: "system-check", element: <SystemCheckPage /> },
     ],
   },
+  // F001 setup guide: full screen outside the admin shell; the page itself admits only the global super admin.
+  { path: "onboarding", element: <Onboarding />, errorElement: <RouteErrorBoundary /> },
   { path: "dashboard/:id", element: <EditorPage />, errorElement: <RouteErrorBoundary />, permission: 'board', },
   { path: "dashboard/share/:boardId", element: <SharePage />, errorElement: <RouteErrorBoundary /> },
   { path: "model/doc", element: <Doc />, errorElement: <RouteErrorBoundary /> },
@@ -186,6 +205,8 @@ const CHILD_ADMIN_ROUTE_PERMISSIONS = [
   "board",
   "build",
   "create_app",
+  "plugin_workbench",
+  "plugin_workbench_cloud",
   "knowledge",
   "dataset",
   "model",
@@ -212,6 +233,7 @@ export function resolveRoutePermissions(user: {
 const ADMIN_LANDING_ROUTES = [
   { key: "board", path: "/dashboard" },
   { key: "build", path: "/build/apps" },
+  { key: "plugin_workbench", path: "/build/plugins" },
   { key: "knowledge", path: "/filelib" },
   { key: "dataset", path: "/dataset" },
   { key: "model", path: "/model/management" },

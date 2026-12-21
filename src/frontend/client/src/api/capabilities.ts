@@ -10,7 +10,11 @@ export interface Capability {
   description: string;
   provider: string;
   ready: boolean;
+  /** Personal switch; only a boolean renders a switch. */
   availability_enabled?: boolean | null;
+  usage_mode?: 'optional' | 'default' | 'auto';
+  /** The user has flipped this switch; "On by default" is shown only while false. */
+  availability_explicit?: boolean;
   demo: boolean;
   invocation_name: string;
   trial: { scenario: 'time' | 'order' | 'inventory'; arguments: Record<string, string> } | null;
@@ -22,10 +26,15 @@ export interface CapabilityResult {
   demo_data: boolean;
 }
 interface Envelope<T> { status_code: number; data: T }
-export async function getCapabilities(): Promise<Capability[]> {
-  const response = await request.get<Envelope<{ items: Capability[] }>>('/api/v1/dsh/capabilities');
+export interface CapabilityCatalog {
+  items: Capability[];
+  /** The upgrade migration for this account's tenant has not finished. */
+  usage_modes_migrating: boolean;
+}
+export async function getCapabilities(): Promise<CapabilityCatalog> {
+  const response = await request.get<Envelope<{ items: Capability[]; usage_modes_migrating?: boolean }>>('/api/v1/dsh/capabilities');
   if (response.status_code !== 200 || !Array.isArray(response.data?.items)) throw new Error('Capability catalog unavailable');
-  return response.data.items;
+  return { items: response.data.items, usage_modes_migrating: response.data.usage_modes_migrating === true };
 }
 export async function runCapabilityTrial(id: number, args: Record<string, string>): Promise<CapabilityResult> {
   const response = await request.post(`/api/v1/dsh/capabilities/${id}/trial`, { arguments: args }) as Envelope<CapabilityResult>;

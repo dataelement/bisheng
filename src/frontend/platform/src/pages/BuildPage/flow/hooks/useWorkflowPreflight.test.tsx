@@ -1,4 +1,5 @@
 import { act, cleanup, renderHook } from '@testing-library/react';
+import { ApiError } from '@bisheng/api-client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { WorkFlow } from '@/types/flow';
 import { validateWorkflowReferences } from '@/controllers/API/workflowReferences';
@@ -85,6 +86,29 @@ it('does not start or mark deletion when the API times out', async () => {
     expect(result.current.errors).toEqual([]);
     expect(openConnection).not.toHaveBeenCalled();
     expect(result.current.run.validating).toBe(false);
+});
+
+it('reports permission unavailability, preserves selections, and allows retry', async () => {
+    api.mockRejectedValueOnce(new ApiError({ status_code: 25021 }, { message: 'Permission unavailable' }));
+    const current = useFlowStore.getState().flow;
+    const before = JSON.stringify(current);
+    const { result } = renderHook(() => ({
+        run: useWorkflowPreflight(current),
+        errors: useKnowledgeReferenceErrors('rag_a', 'knowledge', ['4']),
+    }));
+    const openConnection = vi.fn();
+    await act(async () => {
+        expect(await result.current.run.validate(async () => [], openConnection)).toEqual([
+            'referencePreflight.permissionUnavailable',
+        ]);
+    });
+    expect(openConnection).not.toHaveBeenCalled();
+    expect(result.current.errors).toEqual([]);
+    expect(JSON.stringify(current)).toBe(before);
+    await act(async () => {
+        expect(await result.current.run.validate(async () => [], openConnection)).toEqual([]);
+    });
+    expect(openConnection).toHaveBeenCalledOnce();
 });
 
 it('keeps local validation before HTTP and never connects after a local error', async () => {

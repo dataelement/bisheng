@@ -110,11 +110,6 @@ def extract_access_token(connection: HTTPConnection) -> str | None:
     back to another browser account or a stale legacy cookie. With no selector,
     preserve the legacy cookie/Bearer transport.
     """
-    slug = connection.path_params.get("slug", "")
-    if is_valid_slug(slug):
-        desktop_token = connection.cookies.get("bisheng_app_session_" + slug)
-        if desktop_token:
-            return desktop_token
     sid = connection.cookies.get("platform_session_hint")
     if sid is not None and not re.fullmatch(r"[a-f0-9]{32}", sid):
         return None
@@ -211,6 +206,7 @@ def _verdict_from(payload: dict[str, Any], *, label: str, request_id: str) -> Ve
         owner_name=payload.get("owner_name"),
         app_state=payload.get("app_state"),
         cache_hit=bool(payload.get("cache_hit")),
+        reason=str(payload.get("reason") or ""),
         obo_expires_at=_optional_number(payload.get("obo_expires_at")),
         ws_max_lifetime_seconds=_optional_number(payload.get("ws_max_lifetime_seconds")),
         preview_session=str(payload["preview_session"]) if payload.get("preview_session") else None,

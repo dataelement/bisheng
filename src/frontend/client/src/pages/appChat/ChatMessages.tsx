@@ -9,7 +9,6 @@ import {
   createRunLabels,
 } from "@bisheng/chat/core";
 import { ClientChatMarkdown } from "./components/ClientChatMarkdown";
-import appStore from "~/store";
 import { MessageCheckbox } from "~/components/Chat/MessageSelection";
 import { useAuthContext } from "~/hooks";
 import { ChatErrorCard } from "~/components/ChatErrorCard";
@@ -63,7 +62,6 @@ export default function ChatMessages({
   const { inputForm, guideWord, inputDisabled, error } = useRecoilValue(currentRunningState);
   const chatState = useRecoilValue(currentChatState);
   const config = useRecoilValue(bishengConfState);
-  const latexParsing = useRecoilValue(appStore.LaTeXParsing);
   const localize = useLocalize();
   const { user } = useAuthContext();
   const privateViewer = readOnly || isGuestMode ? undefined : user;
@@ -89,6 +87,7 @@ export default function ChatMessages({
   return (
     <div
       id="messageScrollPanne"
+      data-testid="app-chat-messages"
       ref={messageScrollRef}
       className="h-full overflow-y-auto scrollbar-hide pt-2 pb-44 px-4"
     >
@@ -152,14 +151,13 @@ export default function ChatMessages({
                 <ClientChatMarkdown
                   content={text}
                   readOnly={Boolean(readOnly)}
-                  latexParsing={latexParsing}
                   citations={message.raw.citations as import("@bisheng/chat").ChatCitation[] | undefined}
                   messageId={message.sourceMessageId}
                   onOpenCitationPanel={onOpenCitationPanel}
                 />
               ),
             attachments: (message) => (
-              <ClientMessageAttachments message={message} conversationId={chatId ?? ""} />
+              <ClientMessageAttachments message={message} conversationId={chatId ?? ""} isGuestMode={isGuestMode} />
             ),
             selection: (message) =>
               selectionActive && message.sourceMessageId && ["user", "answer"].includes(message.kind) ? (

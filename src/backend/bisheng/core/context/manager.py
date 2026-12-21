@@ -157,7 +157,6 @@ class ApplicationContextManager:
             context = self._registry.get_context(context_name)
             await context.async_get_instance()  # This will trigger initialization
             initialized.add(context_name)
-            logger.debug(f"Initialized context: '{context_name}'")
         except Exception as e:
             if context_name in self._optional_contexts:
                 logger.warning(f"Optional context '{context_name}' failed to initialize (degraded mode): {e}")

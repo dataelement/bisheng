@@ -213,6 +213,7 @@
     "source_document": "政策文件",
     "source_web": "网页",
     "copy_code": "复制代码",
+    "copy_table": "复制表格",
     "copied": "已复制！",
     "chart": "图表",
     "code": "代码",
@@ -241,9 +242,24 @@
       "knowledgeDeleted": "知识库已被删除，无法获取知识库名",
       "thinking": "思考中",
       "done": "完成",
-      "interrupted": "工具调用未返回结果（会话已结束）"
+      "interrupted": "工具调用未返回结果（会话已结束）",
+      "builtinTools": {
+        "ls": "文件列表",
+        "read_file": "读取文件",
+        "write_file": "写入文件",
+        "edit_file": "编辑文件",
+        "glob": "查找文件",
+        "grep": "搜索文件内容",
+        "bisheng_code_interpreter": "代码执行器",
+        "assistant_skills": "已加载技能",
+        "assistant_runtime": "运行提示"
+      },
+      "knowledgeHidden": "知识库（来源详情不可见）"
     },
-    "attach": "添加附件"
+    "attach": "添加附件",
+    "attachment_download_original": "下载原文件",
+    "attachment_format_warning": "文件内容与格式不符，可能无法打开",
+    "file_preview": "文件预览"
   },
   "citations": {
     "com_citation": {
@@ -277,17 +293,5 @@
       "source_untitled": "暂无标题"
     },
     "com_msg_source_reference": "参考来源"
-  },
-  "cloudWorkbenches": {
-    "title": "云端工作台",
-    "description": "使用企业托管的应用，与团队共享实时数据。工作台与企业应用使用同一套账号、权限和发布流程。",
-    "refresh": "刷新",
-    "back": "返回应用",
-    "failed": "云端工作台加载失败，请重试或联系管理员确认服务端已支持此功能。",
-    "open": "打开工作台",
-    "empty": "暂无可用的云端工作台",
-    "emptyDescription": "在毕昇桌面端点击「制作我的工作台」，或联系应用负责人授权",
-    "more": "加载更多",
-    "guide": "在线开发规范"
   }
 }

@@ -458,7 +458,7 @@ def _render_findings(
                                 full_page=True, clip={"x": 0, "y": 0, "width": width, "height": max(clip_h, 1)}
                             )
                         except Exception:
-                            logger.debug("check_html screenshot failed", exc_info=True)
+                            logger.opt(exception=True).debug("check_html screenshot failed")
                     overflow = int(probe["scrollWidth"]) - int(probe["clientWidth"])
                     if overflow > 2:
                         findings.append(
@@ -556,5 +556,5 @@ class CheckHtmlTool(BaseTool):
                 written = await self.backend.awrite(f"scratch/{stem}.check.png", shot)
                 shot_path = getattr(written, "path", None) or f"scratch/{stem}.check.png"
             except Exception:
-                logger.debug("check_html could not store the screenshot", exc_info=True)
+                logger.opt(exception=True).debug("check_html could not store the screenshot")
         return format_report(path, len(html.encode("utf-8")), findings, shot_path, unavailable)

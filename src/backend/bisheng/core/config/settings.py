@@ -129,9 +129,9 @@ def decrypt_database_url(value: str) -> str:
 
 
 class LoggerConf(BaseModel):
-    """Looger Config"""
+    """Console defaults and optional Loguru file handlers."""
 
-    level: str = "DEBUG"
+    level: str = "INFO"
     format: str = "<level>[{level.name} process-{process.id}-{thread.id} {name}:{line}]</level> - <level>trace={extra[trace_id]} {message}</level>"
     handlers: list[dict] = Field(default_factory=list, description="Log Processor")
 
@@ -174,7 +174,6 @@ class SystemLoginMethod(BaseModel):
 
     bisheng_pro: bool = Field(default=False, description="Whether it is a commercial version")
     dashboard_pro: bool = Field(default=False, description="Whether dashboard is a commercial version")
-    admin_username: str | None = Field(default=None, description="Admin username registered via web")
     allow_multi_login: bool = Field(default=True, description="Whether to allow multi-sign-on")
 
 
@@ -312,9 +311,10 @@ class WorkflowConf(BaseModel):
     code_node_enabled: bool = Field(
         default=False,
         description=(
-            "Whether workflows may run their Code node. Off unless an operator turns it on. "
-            "User code is not executed in this process: the backend-host local executor is rejected, "
-            "and a run uses only a configured external container or e2b interpreter."
+            "Whether workflows may run their Code node. Off when the key is absent; fresh installs "
+            "ship it on via initdb_config.yaml. User code does not run in this process: it runs "
+            "through the built-in code interpreter's configured type (local, container or e2b). "
+            "With type=local the code runs on the backend host in a child process."
         ),
     )
 
@@ -698,45 +698,6 @@ class LinsightConf(BaseModel):
     )
 
 
-class DailyChatConf(BaseModel):
-    """Daily-chat (日常模式) Agent runtime configuration.
-
-    Stored in DB config (written by POST /api/v1/settings/save) under key `daily_chat`.
-    Read at request time via ConfigService.aget_daily_chat_conf().
-    """
-
-    agent_max_iterations: int = Field(
-        default=50,
-        description="Max LangGraph recursion_limit for the daily-chat ReAct agent loop. "
-        "Falls back to 50 on missing / non-int / <= 0 value.",
-    )
-    history_max_tokens: int = Field(
-        default=8000,
-        description="Upper bound (in tokens) on the combined length of chat history "
-        "injected into the LLM prompt. When the stored history exceeds "
-        "this budget, oldest turns are dropped one at a time until the "
-        "remainder fits. Falls back to 8000 on missing / non-int / <= 0.",
-    )
-
-    @field_validator("agent_max_iterations", mode="before")
-    @classmethod
-    def _coerce_agent_max_iterations(cls, v):
-        try:
-            n = int(v)
-        except (TypeError, ValueError):
-            return 50
-        return n if n > 0 else 50
-
-    @field_validator("history_max_tokens", mode="before")
-    @classmethod
-    def _coerce_history_max_tokens(cls, v):
-        try:
-            n = int(v)
-        except (TypeError, ValueError):
-            return 8000
-        return n if n > 0 else 8000
-
-
 class ShougangConf(BaseModel):
     """Shougang (首钢) deployment-specific configuration.
 
@@ -790,7 +751,9 @@ class MineruConf(BaseModel):
 
 class MineruV4Conf(BaseModel):
     api_url: str = Field(default="", description="MinerU V4 API root URL")
-    api_key_env: str = Field(default="", description="Environment variable containing the API key")
+    api_key: str = Field(default="", description="MinerU V4 API key")
+    # shortcut: read by 3.1.0 installs that set the key in an env var; delete in the next minor release.
+    api_key_env: str = Field(default="", description="Deprecated: environment variable containing the API key")
     tier: str = Field(default="standard", min_length=1, description="Requested parse tier")
     ocr_mode: str = Field(default="auto", description="auto, txt, or ocr")
     request_kwargs: dict = Field(default_factory=dict, description="Extra parse-job JSON fields")
@@ -874,6 +837,21 @@ class VersionManagementConf(BaseModel):
     )
 
 
+class AgentKnowledgeSearchConf(BaseModel):
+    """Workstation agent knowledge search (F002, both daily and deep-research runs)."""
+
+    default_top_k: int = Field(default=10, ge=1, description="Chunks returned when the agent names no top_k")
+    max_top_k: int = Field(default=50, ge=1, description="Upper bound for a top_k the agent asks for")
+    rerank_candidate_size: int = Field(default=50, ge=1, description="Merged chunks sent to the rerank model")
+    tag_list_limit: int = Field(default=100, ge=1, description="Tags listed per knowledge base in the tool description")
+
+    @model_validator(mode="after")
+    def validate(self):
+        if self.default_top_k > self.max_top_k:
+            raise ValueError("default_top_k must be <= max_top_k")
+        return self
+
+
 class KnowledgeConf(BaseModel):
     """Knowledge Configure"""
 
@@ -886,6 +864,10 @@ class KnowledgeConf(BaseModel):
     version_management: VersionManagementConf = Field(
         default_factory=VersionManagementConf,
         description="Version Management Configure",
+    )
+    agent_search: AgentKnowledgeSearchConf = Field(
+        default_factory=AgentKnowledgeSearchConf,
+        description="Workstation agent knowledge search",
     )
 
     @property
@@ -922,6 +904,13 @@ class IntelligenceCenterConf(BaseModel):
     information_subscription_auto_unsubscribe_enabled: bool = Field(default=True)
     information_knowledge_delivery_enabled: bool = Field(default=True)
     information_business_timezone: str = Field(default="Asia/Shanghai")
+    setup_guide_url: str = Field(
+        default="https://dataelem.feishu.cn/wiki/BWSMwdc2Ciwif4kfe5HcyGHgn3b#share-KqRwd00liojd8WxAbMeclj1onsd",
+        description="Setup guide shown to system admins while the key is missing; empty hides the guide",
+    )
+
+    def is_configured(self) -> bool:
+        return bool(self.api_key and self.base_url)
 
     @field_validator("information_business_timezone")
     @classmethod
@@ -931,21 +920,6 @@ class IntelligenceCenterConf(BaseModel):
         except ZoneInfoNotFoundError as exc:
             raise ValueError("information_business_timezone must be a valid IANA timezone") from exc
         return value
-
-
-class McpConf(BaseModel):
-    """MCP Configure.
-
-    ``enable_stdio`` is frozen off. YAML / env cannot re-enable STDIO MCP —
-    ClientManager refuses that transport regardless of this field.
-    """
-
-    enable_stdio: bool = Field(default=False, description="Frozen off; STDIO MCP is not supported")
-
-    @field_validator("enable_stdio", mode="after")
-    @classmethod
-    def force_stdio_off(cls, _value: bool) -> bool:
-        return False
 
 
 class CofcoForwardingConf(BaseModel):
@@ -1269,7 +1243,6 @@ class Settings(BaseModel):
     license_str: str | None = None  # license Contents
 
     information_conf: IntelligenceCenterConf = IntelligenceCenterConf()
-    mcp: McpConf = McpConf()
     multi_tenant: MultiTenantConf = MultiTenantConf()
     # Open platform switch (three-stage: yaml → /env → appConfig) and open API
     # auth tuning; both models live in core/config/open_platform.py. Process-level,

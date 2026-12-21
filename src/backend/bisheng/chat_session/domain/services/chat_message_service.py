@@ -49,7 +49,6 @@ class ChatMessageService:
         """Write only after the caller has established the durable tenant."""
         import json
 
-        logger.debug(f"gateway add_chat_messages {data}")
         flow_id = data.flow_id
         chat_id = data.chat_id
         if not chat_id or not flow_id:
@@ -148,7 +147,7 @@ class ChatMessageService:
         login_user: UserPayload,
     ) -> None:
         """Update message content with authorization check."""
-        logger.info(f"update_chat_message message_id={message_id} message={message} login_user={login_user.user_name}")
+        logger.debug("Updating chat message message_id={} user_id={}", message_id, login_user.user_id)
         chat_message = ChatMessageDao.get_message_by_id(message_id)
         if not chat_message:
             raise NotFoundError.http_exception()

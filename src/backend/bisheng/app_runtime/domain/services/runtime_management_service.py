@@ -246,6 +246,8 @@ class RuntimeManagementService:
             "resume_after_restore": app.state == "online",
             "auto_commit": app.state == "online",
         }
+        if isinstance(version.manifest.get("health"), dict):
+            body["health"] = version.manifest["health"]
         op = await coordinator.submit(
             app, kind="restore", key="restore:" + request.idempotency_key, version_id=version.id, payload=body
         )

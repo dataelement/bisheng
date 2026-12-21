@@ -170,7 +170,7 @@ async def get_info(login_user: LoginUser = Depends(LoginUser.get_login_user)):
                 resource=PermissionObject("tenant", str(leaf_tenant_id)),
             )
     except Exception as exc:
-        logger.debug("admin-flag detection failed: %s", exc)
+        logger.debug("admin-flag detection failed: {}", type(exc).__name__)
 
     # PRD §4.5: Child Admin manages own tenant's user groups → enable tab.
     can_manage_user_groups = bool(login_user.is_admin() or is_department_admin or is_child_admin)
@@ -268,7 +268,7 @@ async def _tenant_admin_scoped_user_ids(
         tenant_admin = await is_tenant_admin(login_user.user_id, int(tenant_id))
     except Exception:
         logger.exception(
-            "tenant admin scope check failed user=%s tenant=%s",
+            "tenant admin scope check failed user={} tenant={}",
             getattr(login_user, "user_id", None),
             tenant_id,
         )
@@ -800,7 +800,7 @@ async def user_addrole(
             admin_depts = await DepartmentDao.aget_user_admin_departments(login_user.user_id)
         except Exception:
             logger.exception(
-                "user_addrole: department admin check failed user=%s",
+                "user_addrole: department admin check failed user={}",
                 getattr(login_user, "user_id", None),
             )
             admin_depts = []
@@ -808,7 +808,7 @@ async def user_addrole(
             tenant_admin = await is_tenant_admin(login_user.user_id, int(login_user.tenant_id))
         except Exception:
             logger.exception(
-                "user_addrole: tenant admin check failed user=%s",
+                "user_addrole: tenant admin check failed user={}",
                 getattr(login_user, "user_id", None),
             )
             tenant_admin = False
@@ -1063,7 +1063,10 @@ async def change_password_public(
     clear_error_password_key(user_info.user_id)
     from bisheng.api.services.audit_log import AuditLogService
 
+    home_tenant_id = UserService._home_tenant_id(user_info.user_id)  # unauthenticated: no tenant context
     AuditLogService.record(
+        tenant_id=home_tenant_id,
+        operator_tenant_id=home_tenant_id,
         operator_id=user_info.user_id,
         operator_name=user_info.user_name,
         system_id="system",

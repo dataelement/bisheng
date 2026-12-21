@@ -178,7 +178,10 @@ class TenantService:
             # Step 5: Child/root tenant bootstrap — copy builtin tools so
             # workstation config inheritance can remap by tool_key.
             from bisheng.workstation.domain.services import WorkStationService
+            from bisheng.workstation.domain.services.capability_usage_mode_backfill import mark_tenant_usage_modes_fresh
 
+            # F006: mark before the copy, so the upgrade backfill never treats a new tenant as an upgraded one.
+            await mark_tenant_usage_modes_fresh(tenant.id)
             await WorkStationService.acopy_root_builtin_tools_to_tenant(tenant.id)
 
             # Step 6: seed the kernel's built-in Linsight skills. Startup seeding
@@ -447,17 +450,6 @@ class TenantService:
         if not tenant:
             raise TenantNotFoundError()
 
-        # Cleanup: UserTenant records (may have inactive ones)
-        await UserTenantDao.adelete_by_tenant(tenant_id)
-
-        # Cleanup: root department
-        try:
-            from bisheng.database.models.department import DepartmentDao
-
-            await DepartmentDao.adelete_by_tenant(tenant_id)
-        except Exception as e:
-            logger.warning("Failed to delete departments for tenant %d: %s", tenant_id, e)
-
         # Cleanup: Redis blacklist key
         redis_client = await get_redis_client()
         await redis_client.adelete(DISABLED_TENANT_KEY.format(tenant_id))
@@ -472,7 +464,7 @@ class TenantService:
         except Exception as e:
             logger.warning("Failed to revoke permissions for tenant %d: %s", tenant_id, e)
 
-        # Delete tenant record
+        # Mount flags, membership rows and the tenant must disappear atomically.
         await TenantDao.adelete_tenant(tenant_id)
         await aaudit_tenant_action(
             login_user, TenantAuditAction.DELETE, tenant_id=tenant_id, object_name=tenant.tenant_name

@@ -12,6 +12,7 @@ import json
 import re
 from dataclasses import dataclass, field
 
+from runtime_manager.health_probe import DEFAULT_REQUEST_TIMEOUT
 from runtime_manager.k8s_config import validate_namespace
 from runtime_manager.runtime_environment import BUNDLE_PATH
 
@@ -65,6 +66,8 @@ class PodPlan:
     runtime_language: str = ""
     port: int = 8080
     health_path: str = "/health"
+    health_timeout: int = DEFAULT_REQUEST_TIMEOUT
+    health_startup_timeout: int | None = None
     pvc_name: str = ""
     scratch_pvc: str = ""
     material_secret: str = ""
@@ -525,14 +528,20 @@ def pod_template(plan: PodPlan) -> dict:
                 app[probe] = {
                     "httpGet": {"path": plan.health_path, "port": "http"},
                     "periodSeconds": 10,
-                    "timeoutSeconds": 2,
+                    "timeoutSeconds": plan.health_timeout,
                     "failureThreshold": 3,
                 }
+            startup_window = plan.health_startup_timeout or plan.timeouts.get("health", 90)
+            attempts = max(1, (startup_window + 2) // 3)
+            if plan.health_startup_timeout is not None:
+                # The kubelet can probe immediately; leave the full configured
+                # window before it restarts the container. The manager enforces the deadline.
+                attempts += 1
             app["startupProbe"] = {
                 "httpGet": {"path": plan.health_path, "port": "http"},
                 "periodSeconds": 3,
-                "failureThreshold": max(1, (plan.timeouts.get("health", 90) + 2) // 3),
-                "timeoutSeconds": 2,
+                "failureThreshold": attempts,
+                "timeoutSeconds": plan.health_timeout,
             }
             containers.append(app)
         if plan.purpose in PRODUCTION:

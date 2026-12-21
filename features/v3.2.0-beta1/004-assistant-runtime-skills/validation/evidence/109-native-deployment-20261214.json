@@ -1,0 +1,52 @@
+{
+  "source_commit": "6e68083294",
+  "image_id": "sha256:8dddca2ad85bc62eed75878f4aa7073851b259fcdcc1b77fcb8d07c8b5860533",
+  "roles": {
+    "backend": {
+      "container": "bisheng-zgq-f025-backend",
+      "id": "5a83ef39f94c447fd10d2008930ef9439c58fd61b4d7bf1562c17a58c5b4cb58",
+      "health": "starting",
+      "endpoints": [
+        "http://acceptance_sandbox:8080"
+      ],
+      "token_nonempty": true,
+      "factory_sha256": "b86f9860f8e44d84f637fe5a799c2230c1cf4dd26b59d5da8fe71301c114a75a",
+      "text_protocol_absent": true
+    },
+    "backend_worker": {
+      "container": "bisheng-zgq-f025-backend-worker",
+      "id": "10befb8eb1feaf993d4233693e8a8e77f6bef254de90b6eaaa4458756e566dc0",
+      "health": "running",
+      "endpoints": [
+        "http://acceptance_sandbox:8080"
+      ],
+      "token_nonempty": true,
+      "factory_sha256": "b86f9860f8e44d84f637fe5a799c2230c1cf4dd26b59d5da8fe71301c114a75a",
+      "text_protocol_absent": true
+    },
+    "backend_acceptance_a": {
+      "container": "bisheng-zgq-assistant-peer-a",
+      "id": "fe1bf5a93496244c237e8bf43e38b440695ae3e8767fbaeb537014b939817b36",
+      "health": "starting",
+      "endpoints": [
+        "http://acceptance_sandbox:8080"
+      ],
+      "token_nonempty": true,
+      "factory_sha256": "b86f9860f8e44d84f637fe5a799c2230c1cf4dd26b59d5da8fe71301c114a75a",
+      "text_protocol_absent": true
+    },
+    "backend_acceptance_b": {
+      "container": "bisheng-zgq-assistant-peer-b",
+      "id": "64183449b72f19c9ef9a033514009fd0f4c92c02ec5e080aa4bfea233cfd818b",
+      "health": "starting",
+      "endpoints": [
+        "http://acceptance_sandbox:8080"
+      ],
+      "token_nonempty": true,
+      "factory_sha256": "b86f9860f8e44d84f637fe5a799c2230c1cf4dd26b59d5da8fe71301c114a75a",
+      "text_protocol_absent": true
+    }
+  },
+  "frontend_reloaded": true,
+  "time_utc": "2026-12-14T09:24:16Z"
+}

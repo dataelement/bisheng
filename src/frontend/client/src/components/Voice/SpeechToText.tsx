@@ -154,7 +154,7 @@ export function SpeechToTextComponent(props: SpeechToTextProps) {
         type="button"
         size="icon"
         shape="circle"
-        variant={recording ? "outline" : "default"}
+        variant="default"
         className="dsh-composer-voice"
         disabled={!recording && (props.disabled || busy)}
         aria-label={label}
