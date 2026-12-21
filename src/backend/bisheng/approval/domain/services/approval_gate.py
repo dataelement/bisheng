@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
+from functools import partial
 from typing import Any
 
 from loguru import logger
@@ -83,6 +84,7 @@ class ApprovalGate:
         self,
         req: ApprovalGateRequest,
         *,
+        prepare_instance: Callable[[Any], Awaitable[None]] | None = None,
         pass_executor: Callable[[ApprovalOutbox], Awaitable[tuple[bool, str | None]]] | None = None,
     ) -> ApprovalGateResult:
         duplicate = await self.instance_repository.find_duplicate_active_instance(
@@ -97,6 +99,9 @@ class ApprovalGate:
                 instance_id=duplicate.id,
             )
 
+        create_instance = self.instance_repository.create_instance
+        if prepare_instance is not None:
+            create_instance = partial(create_instance, prepare=prepare_instance)
         handler = await self.registry.get_handler(req.scenario_code)
         detail_snapshot = await handler.build_detail(req)
         business_name = await handler.build_title(req)
@@ -125,6 +130,7 @@ class ApprovalGate:
             matched_route = None
         if not matched_route:
             return await self._create_exception_result(
+                create_instance=create_instance,
                 req=req,
                 scenario_name=scenario.scenario_name,
                 handler_key=req.scenario_code,
@@ -134,7 +140,7 @@ class ApprovalGate:
             )
 
         if matched_route.route_type == "pass":
-            instance = await self.instance_repository.create_instance(
+            instance = await create_instance(
                 ApprovalInstance(
                     tenant_id=req.tenant_id,
                     scenario_code=req.scenario_code,
@@ -186,6 +192,9 @@ class ApprovalGate:
                     "scenario_code": req.scenario_code,
                     "route_id": getattr(matched_route, "id", None),
                     "route_name": getattr(matched_route, "route_name", None),
+                    "execution": "deferred"
+                    if pass_executor is None
+                    else ("failed" if execution_failed else "succeeded"),
                     "payload_snapshot": req.payload_snapshot,
                 },
                 object_name=business_name,
@@ -202,6 +211,7 @@ class ApprovalGate:
         )
         if not flow_version:
             return await self._create_exception_result(
+                create_instance=create_instance,
                 req=req,
                 scenario_name=scenario.scenario_name,
                 handler_key=req.scenario_code,
@@ -217,6 +227,7 @@ class ApprovalGate:
             approvers = await handler.resolve_approvers(first_node.approver_config, req)
         if not first_node or not approvers:
             return await self._create_exception_result(
+                create_instance=create_instance,
                 req=req,
                 scenario_name=scenario.scenario_name,
                 handler_key=req.scenario_code,
@@ -229,7 +240,7 @@ class ApprovalGate:
                 node=first_node,
             )
 
-        instance = await self.instance_repository.create_instance(
+        instance = await create_instance(
             ApprovalInstance(
                 tenant_id=req.tenant_id,
                 scenario_code=req.scenario_code,
@@ -308,6 +319,7 @@ class ApprovalGate:
     async def _create_exception_result(
         self,
         *,
+        create_instance: Callable[[ApprovalInstance], Awaitable[ApprovalInstance]],
         req: ApprovalGateRequest,
         scenario_name: str,
         handler_key: str,
@@ -322,7 +334,7 @@ class ApprovalGate:
         status = ApprovalInstanceStatus.EXCEPTION
         if exception_type == ApprovalExceptionType.EXECUTE_FAILED:
             status = ApprovalInstanceStatus.EXECUTE_FAILED
-        instance = await self.instance_repository.create_instance(
+        instance = await create_instance(
             ApprovalInstance(
                 tenant_id=req.tenant_id,
                 scenario_code=req.scenario_code,

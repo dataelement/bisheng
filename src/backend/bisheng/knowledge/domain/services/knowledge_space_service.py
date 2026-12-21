@@ -105,6 +105,7 @@ from bisheng.knowledge.domain.models.knowledge_space_tag_library import (
 from bisheng.knowledge.domain.models.knowledge_space_user_pin import KnowledgeSpaceUserPinDao
 from bisheng.knowledge.domain.repositories.knowledge_space_listing_repository import KnowledgeSpaceListingRepository
 from bisheng.knowledge.domain.repositories.knowledge_space_tag_repository import KnowledgeSpaceTagRepository
+from bisheng.knowledge.domain.repositories.space_subscription_repository import stage_space_subscription
 from bisheng.knowledge.domain.schemas.direct_delete_scope import DeleteSelection
 from bisheng.knowledge.domain.schemas.knowledge_space_schema import (
     FolderUploadItem,
@@ -5088,18 +5089,24 @@ class KnowledgeSpaceService(KnowledgeUtils):
         previous_status = existing.status if existing else None
 
         if space.auth_type == AuthTypeEnum.APPROVAL:
-            # Run the approval gate BEFORE persisting any membership change. If the
-            # scenario is missing/disabled the gate raises ApprovalScenarioDisabledError;
-            # we must not leave a stray PENDING membership behind, otherwise the early
-            # "already pending" return above would short-circuit before the gate on the
-            # next click and mask the error (first click errors, second click silently
-            # "succeeds"). The membership is written only once the gate has decided.
+            # Disabled scenarios and duplicate requests must not change membership.
+            # New instances stage their member before approval tasks become visible.
             gate = self.approval_gate or self._build_space_approval_gate()
             primary_dept = await UserDepartmentDao.aget_user_primary_department(self.login_user.user_id)
 
+            async def prepare_subscription(session):
+                await stage_space_subscription(
+                    session,
+                    tenant_id=self.login_user.tenant_id,
+                    space_id=space_id,
+                    user_id=self.login_user.user_id,
+                    previous_status=previous_status,
+                )
+
             async def activate_on_pass(_outbox):
-                # Keep a durable pending member for explicit outbox recovery.
-                member = await self._persist_space_member(existing, space_id, MembershipStatusEnum.PENDING)
+                member = await SpaceChannelMemberDao.async_find_member(space_id, self.login_user.user_id)
+                if not member or member.status != MembershipStatusEnum.PENDING:
+                    raise RuntimeError("Subscription is no longer pending")
                 await self.__class__.sync_direct_space_user_permissions(
                     space_id,
                     member.user_id,
@@ -5130,12 +5137,12 @@ class KnowledgeSpaceService(KnowledgeUtils):
                     },
                     ip_address=get_request_ip(self.request) if self.request else None,
                 ),
+                prepare_instance=prepare_subscription,
                 pass_executor=activate_on_pass,
             )
             if gate_result.decision == "pass":
                 return {"status": "subscribed", "space_id": space_id}
 
-            await self._persist_space_member(existing, space_id, MembershipStatusEnum.PENDING)
             if gate_result.decision == ApprovalGateDecision.PENDING and gate_result.task_ids and self.message_service:
                 await self._send_space_approval_notification(
                     space=space,
@@ -5201,13 +5208,14 @@ class KnowledgeSpaceService(KnowledgeUtils):
         instance_id: int,
         task_ids: list[int],
     ) -> None:
+        from bisheng.approval.domain.models.approval_instance import ApprovalTaskStatus
         from bisheng.approval.domain.repositories.approval_instance_repository import ApprovalInstanceRepository
 
         approver_user_ids: list[int] = []
         seen: set[int] = set()
         for task_id in task_ids:
             task = await ApprovalInstanceRepository.get_task(task_id)
-            if task and task.approver_user_id not in seen:
+            if task and task.status == ApprovalTaskStatus.PENDING and task.approver_user_id not in seen:
                 seen.add(task.approver_user_id)
                 approver_user_ids.append(task.approver_user_id)
         if not approver_user_ids:
