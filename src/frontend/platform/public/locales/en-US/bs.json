@@ -218,6 +218,7 @@
     "noAccountRegister": "Don't have an account? Register",
     "haveAccountLogin": "Already have an account? Login",
     "loginButton": "Log In",
+    "saasTrialRequest": "Request a Trial",
     "registerButton": "Register",
     "document": "Documentation",
     "pleaseEnterPersonId": "Please enter person ID",

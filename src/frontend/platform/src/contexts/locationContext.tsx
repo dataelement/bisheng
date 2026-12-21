@@ -1,6 +1,7 @@
 // @ts-strict-ignore
 import { createContext, ReactNode, useEffect, useState } from "react";
 import { getAppConfig, getWorkstationConfigApi } from "../controllers/API";
+import { normalizeTrialRequestUrl } from "../utils/trialRequestUrl";
 
 //types for location context
 type locationContextType = {
@@ -73,6 +74,9 @@ export function LocationProvider({ children }: { children: ReactNode }) {
   const loadConfig = () => {
     getAppConfig()
       .then(res => {
+        // Trial-request entry on the login page. Only http(s) links are
+        // accepted; anything else (empty, relative or javascript:) hides the entry.
+        const trialRequestUrl = normalizeTrialRequestUrl(res.saas_tenant_request_form_url);
         // Set all config values that come from getAppConfig
         setAppConfig((prev) => ({
           ...prev,
@@ -90,6 +94,8 @@ export function LocationProvider({ children }: { children: ReactNode }) {
           uploadFileMaxSize: res.uploaded_files_maximum_size || 200,
           uploadMediaMaxSize: res.uploaded_media_maximum_size ?? 1024,
           enableMediaUpload: !!res.enable_media_upload,
+          // SaaS trial-request entry on the login page; empty means "no entry".
+          saasTenantRequestUrl: trialRequestUrl,
           enableEtl4lm: res.enable_etl4lm,
           multiTenantEnabled: !!res.multi_tenant_enabled,
           // F049 / M14: gates the three `local_dev_toolkit` scopes and the
