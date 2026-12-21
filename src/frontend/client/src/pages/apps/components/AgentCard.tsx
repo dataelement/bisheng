@@ -53,6 +53,8 @@ interface AgentCardProps {
   onStartChat: (agent: AppItem) => void;
   openLabel?: string;
   onShare?: (agent: AppItem) => void;
+  /** Recheck hosted sharing after a list refresh without remounting the animated card. */
+  listSeq?: number;
   /**
    * Layout-animation token, the knowledge-space card's contract: the grid passes
    * the visible ids joined, and a card glides to its new slot when that token
@@ -69,6 +71,7 @@ export function AgentCard({
   onTogglePin,
   onStartChat,
   onShare,
+  listSeq,
   layoutOrder,
   layoutDelay = 0,
 }: AgentCardProps) {
@@ -80,7 +83,7 @@ export function AgentCard({
   // card is hovered; touch and narrow cards show them outright, because a
   // hidden action there is an unreachable one.
   const revealActionsOnHover = !isMobileCard && canHover;
-  const { canShare: hasSharePermission, ensureSharePermission } = useLazyAppSharePermission(agent);
+  const { canShare: hasSharePermission, ensureSharePermission } = useLazyAppSharePermission(agent, canHover, listSeq);
   const canShare = !!onShare && hasSharePermission;
   // Only render pin affordances when a toggle handler is supplied.
   const showPin = typeof onTogglePin === "function";
@@ -93,7 +96,7 @@ export function AgentCard({
   const description = agent.description?.trim() ?? "";
 
   const handleShare = () => {
-    onShare?.({ ...agent, can_share: true });
+    if (canShare) onShare?.({ ...agent, can_share: true });
   };
 
   // Card actions — rendered once, reused for the hover state and the
@@ -237,7 +240,7 @@ export function AgentCard({
                   type="button"
                   onClick={(e) => e.stopPropagation()}
                   className="inline-flex size-6 items-center justify-center rounded-md text-text-3 hover:bg-fill-2"
-                  aria-label={localize("com_ui_more")}
+                  aria-label={localize("com_workbench_sidebar.more")}
                 >
                   <MoreVertical className="size-4" />
                 </button>

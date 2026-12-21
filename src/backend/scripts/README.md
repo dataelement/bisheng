@@ -2,6 +2,17 @@
 
 This directory contains manual maintenance and migration scripts for the backend.
 
+## Hosted app sharing (3.2.0-beta2, F010)
+
+Fresh installs need no action. For an existing Catalog, back up SQL, OpenFGA and
+configuration, freeze permission changes and upgrade **all** backend processes
+first. From `src/backend/` with the service's `config`, run
+`python scripts/upgrade_hosted_app_share.py plan` (read-only). Review the impact
+of adding only `share → app`. Run `apply --plan-digest DIGEST --operator-id USER_ID
+--idempotency-key KEY`, then `verify` before enabling the new UI. If interrupted,
+use the original operator and key with `resume --draft-id ID`. Do not roll back
+code alone after publication. See the [upgrade and recovery guide](../../../features/v3.2.0-beta2/010-hosted-app-share/upgrade.md).
+
 ## File/folder edit Catalog upgrade (beta2)
 
 Run `python scripts/upgrade_knowledge_edit_scopes.py plan` with the live service

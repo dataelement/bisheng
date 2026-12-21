@@ -1125,7 +1125,7 @@
         {
           "id": "apps-explore-link",
           "app": "client",
-          "file": "client/src/pages/apps/BishengApps.tsx"
+          "file": "client/src/pages/apps/components/AppCenterIntro.tsx"
         },
         {
           "id": "apps-explore-link",

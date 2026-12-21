@@ -157,7 +157,7 @@ export function BishengApps() {
                                         isPinned={!!agent.is_pinned}
                                         onTogglePin={togglePin}
                                         onStartChat={continueChat}
-                                        onShare={shareApp}
+                                        onShare={refreshing ? undefined : shareApp}
                                         layoutOrder={layoutOrder}
                                         layoutDelay={appCardLayoutDelay(animateLayout, index)}
                                     />

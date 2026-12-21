@@ -1,17 +1,19 @@
 import { act, render, renderHook, screen } from '@testing-library/react';
 import { useEffect, type PropsWithChildren, type ComponentType } from 'react';
-import { getFrequently, pinAppApi } from '~/api/apps';
+import { getFrequently, pinAppApi, recordUsedAppApi } from '~/api/apps';
+import { copyText, generateUUID } from '~/utils';
 import type { AppItem } from '~/@types/app';
 import { useAppCenter } from './useAppCenter';
 
 // Exercise the existing store with its real provider; the product state model stays unchanged.
 const { RecoilRoot } = jest.requireActual<{ RecoilRoot: ComponentType<PropsWithChildren> }>('recoil');
 const mockShowToast = jest.fn();
-jest.mock('react-router-dom', () => ({ useNavigate: () => jest.fn(), useLocation: () => ({ pathname: '/apps' }) }));
-jest.mock('~/api/apps', () => ({ getFrequently: jest.fn(), pinAppApi: jest.fn() }));
+const mockNavigate = jest.fn();
+jest.mock('react-router-dom', () => ({ useNavigate: () => mockNavigate, useLocation: () => ({ pathname: '/apps' }) }));
+jest.mock('~/api/apps', () => ({ getFrequently: jest.fn(), pinAppApi: jest.fn(), recordUsedAppApi: jest.fn() }));
 jest.mock('~/Providers', () => ({ useToastContext: () => ({ showToast: mockShowToast }) }));
 jest.mock('~/hooks', () => ({ useLocalize: () => (key: string) => key }));
-jest.mock('~/pages/apps/appUtils', () => ({ getAppShareUrl: jest.fn() }));
+jest.mock('~/utils/convos', () => ({ dateKeys: {} }));
 jest.mock('~/utils', () => ({ copyText: jest.fn(), generateUUID: jest.fn() }));
 jest.mock('~/common', () => ({ NotificationSeverity: { INFO: 'info', WARNING: 'warning', SUCCESS: 'success' } }));
 
@@ -23,6 +25,48 @@ beforeEach(() => {
   mockPin.mockReset();
   mockList.mockReset();
   mockList.mockResolvedValue({ status_code: 200, data: { list: [app], total: 1 } });
+});
+
+const hosted: AppItem = { ...app, flow_type: 35, app_state: 'online', slug: 'Test-app', can_share: true };
+
+it.each([true, false])('copies the recent hosted app without opening or recording it (success=%s)', async (success) => {
+  const open = jest.spyOn(window, 'open').mockReturnValue(null);
+  if (success) jest.mocked(copyText).mockResolvedValueOnce();
+  else jest.mocked(copyText).mockRejectedValueOnce(new Error('Clipboard disabled'));
+  mockList.mockResolvedValueOnce({ data: { list: [hosted], total: 1 } });
+  const { result } = renderHook(() => useAppCenter(), { wrapper: RecoilRoot });
+  await act(async () => { await result.current.fetchApps(); });
+  await result.current.shareApp(result.current.apps[0]);
+  expect(copyText).toHaveBeenCalledWith(`${window.location.origin}/apps/Test-app/`);
+  expect(mockShowToast).toHaveBeenCalledTimes(1);
+  expect(mockShowToast).toHaveBeenCalledWith(success
+    ? { message: 'com_app_share_link_copied', severity: 'success' }
+    : { message: 'com_app_share_link_copy_failed', severity: 'warning' });
+  expect(mockList).toHaveBeenCalledTimes(1);
+  expect(open).not.toHaveBeenCalled();
+  expect(recordUsedAppApi).not.toHaveBeenCalled();
+  expect(generateUUID).not.toHaveBeenCalled();
+  expect(mockNavigate).not.toHaveBeenCalled();
+});
+
+it('ignores a stale recent share request for a stopped, invalid or unauthorized app', async () => {
+  const { result } = renderHook(() => useAppCenter(), { wrapper: RecoilRoot });
+  await result.current.shareApp({ ...hosted, app_state: 'stopped' });
+  await result.current.shareApp({ ...hosted, slug: 'a/b' });
+  await result.current.shareApp({ ...hosted, can_share: false });
+  expect(copyText).not.toHaveBeenCalled();
+  expect(mockShowToast).not.toHaveBeenCalled();
+});
+
+it('still opens a recent hosted app in a new tab and records the visit', () => {
+  const open = jest.spyOn(window, 'open').mockReturnValue(null);
+  jest.mocked(recordUsedAppApi).mockResolvedValueOnce({ status_code: 200 });
+  const { result } = renderHook(() => useAppCenter(), { wrapper: RecoilRoot });
+  result.current.continueChat(hosted);
+  expect(open).toHaveBeenCalledWith('/apps/Test-app', '_blank', 'noopener');
+  expect(recordUsedAppApi).toHaveBeenCalledWith(hosted.id);
+  expect(copyText).not.toHaveBeenCalled();
+  expect(mockNavigate).not.toHaveBeenCalled();
 });
 
 function RecentApps() {

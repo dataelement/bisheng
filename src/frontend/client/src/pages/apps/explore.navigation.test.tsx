@@ -17,6 +17,7 @@ jest.mock('~/hooks', () => ({
   useWorkbenchMenuNames: () => ({ apps: 'Apps' }),
   usePrefersMobileLayout: () => mockMobile,
   useMediaQuery: (query: string) => mockMobile && query === '(max-width: 1023px)',
+  useFinePointer: () => !mockMobile,
   useScrollRevealRef: () => ({ current: null }),
 }));
 jest.mock('~/hooks/queries/data-provider', () => ({ useGetBsConfig: () => ({ data: {} }) }));

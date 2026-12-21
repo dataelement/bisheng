@@ -8,13 +8,13 @@ import { useToastContext } from "~/Providers";
 import { getChatOnlineApi, recordUsedAppApi } from "~/api/apps";
 import { NotificationSeverity } from "~/common";
 import { EmptyStateIllustration } from "~/components/illustrations";
-import { useLocalize } from "~/hooks";
+import { useAuthContext, useFinePointer, useLocalize } from "~/hooks";
 import { useGetBsConfig } from "~/hooks/queries/data-provider";
 import { MODULE_SQUARE_GRID, MODULE_SQUARE_LIST, MODULE_SQUARE_SCROLL, MODULE_SQUARE_TOOLBAR } from "~/components/ModuleHome";
 import { SquareBanner } from "~/pages/square/SquareBanner";
 import { cn, copyText } from "~/utils";
 import { type AppTypeFilter, flowTypeForFilter, HOSTED_APP_FLOW_TYPE } from "./appTypes";
-import { getAppShareUrl } from "./appUtils";
+import { getAppShareUrl, hasAppShareEntry } from "./appUtils";
 import { AgentCard } from "./components/AgentCard";
 import { appCardLayoutDelay, useAppCardLayout } from "./components/appCardMotion";
 import { AppSearchBar } from "./components/AppSearchBar";
@@ -55,6 +55,8 @@ export function ExplorePlaza() {
   const { showToast } = useToastContext();
   const localize = useLocalize();
   const { data: bsConfig } = useGetBsConfig();
+  const { user } = useAuthContext();
+  const canHover = useFinePointer();
   const bannerTitle = bsConfig?.applicationCenterWelcomeMessage?.trim() || localize("com_app_center_welcome");
   const bannerDescription =
     bsConfig?.applicationCenterDescription?.trim() || localize("com_app_center_description");
@@ -74,7 +76,9 @@ export function ExplorePlaza() {
         setLoadingMore(false);
       }
       try {
-        const result = await getChatOnlineApi(cursor, query.trim(), ALL_TAGS, PAGE_SIZE, "visible", flowTypeForFilter(type));
+        const result = await getChatOnlineApi(
+          cursor, query.trim(), ALL_TAGS, PAGE_SIZE, "visible", flowTypeForFilter(type), !canHover,
+        );
 
         if (seq !== listSeqRef.current) return;
         const pageData = result.list || [];
@@ -87,6 +91,7 @@ export function ExplorePlaza() {
           id: item.id || item.agentId || item.flowId,
           // Normalize so the shared AgentCard (which reads flow_type) renders correctly.
           flow_type: item.flow_type ?? item.type,
+          listSeq: seq,
         }));
 
         setAgents((prev) => {
@@ -115,7 +120,7 @@ export function ExplorePlaza() {
         }
       }
     },
-    [],
+    [canHover],
   );
 
   useEffect(() => {
@@ -123,7 +128,7 @@ export function ExplorePlaza() {
     setHasMore(true);
     loadMoreLockRef.current = false;
     void fetchAgents(searchQuery, typeFilter, null, false);
-  }, [searchQuery, typeFilter, fetchAgents]);
+  }, [searchQuery, typeFilter, fetchAgents, user?.id, user?.tenant_id, user?.role]);
 
   useEffect(() => {
     if (!loadingMore) {
@@ -195,8 +200,8 @@ export function ExplorePlaza() {
   };
 
   const handleShare = async (agent: any) => {
-    if (agent.can_share !== true) return;
-    const shareUrl = getAppShareUrl(agent.id, agent.flow_type || agent.type);
+    if (agent.can_share !== true || !hasAppShareEntry(agent)) return;
+    const shareUrl = getAppShareUrl(agent.id, agent.flow_type, agent.slug);
     try {
       await copyText(shareUrl);
       showToast?.({
@@ -260,7 +265,8 @@ export function ExplorePlaza() {
                 key={String(agent.id)}
                 agent={agent}
                 onStartChat={handleCardClick}
-                onShare={handleShare}
+                onShare={loading ? undefined : handleShare}
+                listSeq={agent.listSeq}
                 layoutOrder={layoutOrder}
                 layoutDelay={appCardLayoutDelay(animateLayout, idx)}
               />

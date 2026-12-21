@@ -64,9 +64,11 @@ def visible(monkeypatch):
 
 @pytest.fixture()
 def no_tenant_blacklist(monkeypatch):
-    """Redis is not available in a unit run; the blacklist answers "not disabled"."""
+    """Legacy JWT cases only: enable pre-cutover validation and replace the Redis blacklist."""
     from bisheng.app_runtime.domain.services import entry_authz_service
 
+    # These cases exercise legacy session checks using _token(), not a platform session.
+    monkeypatch.setattr(entry_authz_service.settings.platform_auth, "reject_legacy_web_tokens", False)
     disabled: set[int] = set()
 
     async def _disabled(tenant_id: int) -> bool:
@@ -179,6 +181,28 @@ async def test_platform_session_enters_with_stale_legacy_single_login_record(
 
     visible["allow"] = False
     assert (await _verdict(app.slug, issued["access_token"]))["decision"] == "forbidden"
+    assert visible["calls"] == [("app", app.id, "visible")] * 2
+
+
+async def test_shared_entry_rejects_legacy_session_after_cutover(runtime_enabled, normal_user, visible, monkeypatch):
+    """AC-08: a shared URL does not make a retired web session valid again."""
+    monkeypatch.setattr(runtime_enabled.platform_auth, "reject_legacy_web_tokens", True)
+    monkeypatch.setattr(runtime_enabled.platform_auth, "mobile_cutover_ready", True)
+    assert await _verdict("shared-app", _token(normal_user.user_id)) == {"decision": "login", "reason": "no_session"}
+    assert not visible["calls"]
+
+
+@pytest.mark.parametrize("state,expected", [("stopped", "stopped"), ("deleted", "not_found")])
+async def test_shared_entry_current_state(
+    app_factory, normal_user, runtime_enabled, visible, platform_session_runtime, state, expected
+):
+    """AC-10: links always reflect the current state, not the state when copied."""
+    service, _, _ = platform_session_runtime
+    issued = await service.issue(normal_user.user_id, 1, "bisheng-web")
+    app, _ = await app_factory(slug="shared-app", state=state)
+    verdict = await _verdict(app.slug, issued["access_token"])
+    assert verdict["decision"] == expected
+    assert "headers" not in verdict
 
 
 @pytest.mark.parametrize("preview", [False, True])

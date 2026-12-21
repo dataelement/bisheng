@@ -24,6 +24,8 @@ jest.mock('react-router-dom', () => ({
 jest.mock('~/Providers', () => ({ useToastContext: () => ({ showToast: jest.fn() }) }));
 jest.mock('~/hooks', () => ({
   useLocalize: () => (key: string) => key,
+  useAuthContext: () => ({ user: { id: 'tester' } }),
+  useFinePointer: () => false,
   useMediaQuery: () => false,
 }));
 jest.mock('~/hooks/queries/data-provider', () => ({ useGetBsConfig: () => ({ data: undefined }) }));
@@ -109,7 +111,7 @@ describe('ExplorePlaza type tabs', () => {
     render(<ExplorePlaza />);
 
     await screen.findByText('Assistant app');
-    expect(mockGetChatOnlineApi).toHaveBeenNthCalledWith(1, null, '', -1, PAGE_SIZE, 'visible', undefined);
+    expect(mockGetChatOnlineApi).toHaveBeenNthCalledWith(1, null, '', -1, PAGE_SIZE, 'visible', undefined, true);
     const tabList = screen.getByRole('tablist', { name: 'com_app.type_filter' });
     const expectedTypes = [
       'com_app.type_all', 'com_app.type_hosted_app', 'com_app.type_assistant', 'com_app.type_workflow',
@@ -122,12 +124,12 @@ describe('ExplorePlaza type tabs', () => {
 
     selectTypeTab('com_app.type_hosted_app');
     await waitFor(() => expect(screen.queryByText('Assistant app')).not.toBeInTheDocument());
-    expect(mockGetChatOnlineApi).toHaveBeenLastCalledWith(null, '', -1, PAGE_SIZE, 'visible', 35);
+    expect(mockGetChatOnlineApi).toHaveBeenLastCalledWith(null, '', -1, PAGE_SIZE, 'visible', 35, true);
 
     fireEvent.keyDown(allTab, { key: 'Enter' });
     await screen.findByText('Assistant app');
     expect(screen.getByText('Hosted app')).toBeInTheDocument();
-    expect(mockGetChatOnlineApi).toHaveBeenLastCalledWith(null, '', -1, PAGE_SIZE, 'visible', undefined);
+    expect(mockGetChatOnlineApi).toHaveBeenLastCalledWith(null, '', -1, PAGE_SIZE, 'visible', undefined, true);
     expect(mockGetHomeLabelApi).not.toHaveBeenCalled();
     expect(mockGetUncategorized).not.toHaveBeenCalled();
   });
@@ -136,19 +138,19 @@ describe('ExplorePlaza type tabs', () => {
     render(<ExplorePlaza />);
     selectTypeTab('com_app.type_workflow');
     await waitFor(() =>
-      expect(mockGetChatOnlineApi).toHaveBeenLastCalledWith(null, '', -1, PAGE_SIZE, 'visible', 10),
+      expect(mockGetChatOnlineApi).toHaveBeenLastCalledWith(null, '', -1, PAGE_SIZE, 'visible', 10, true),
     );
     const search = screen.getByTestId('search-input');
     fireEvent.change(search, { target: { value: '  expense  ' } });
 
     await waitFor(() =>
-      expect(mockGetChatOnlineApi).toHaveBeenLastCalledWith(null, 'expense', -1, PAGE_SIZE, 'visible', undefined),
+      expect(mockGetChatOnlineApi).toHaveBeenLastCalledWith(null, 'expense', -1, PAGE_SIZE, 'visible', undefined, true),
     );
     expect(screen.getByRole('tab', { name: 'com_app.type_all', selected: true })).toBeInTheDocument();
 
     selectTypeTab('com_app.type_assistant');
     await waitFor(() =>
-      expect(mockGetChatOnlineApi).toHaveBeenLastCalledWith(null, 'expense', -1, PAGE_SIZE, 'visible', 5),
+      expect(mockGetChatOnlineApi).toHaveBeenLastCalledWith(null, 'expense', -1, PAGE_SIZE, 'visible', 5, true),
     );
     expect(search).toHaveValue('  expense  ');
     expect(screen.getByRole('tab', { name: 'com_app.type_assistant', selected: true })).toBeInTheDocument();
@@ -173,12 +175,12 @@ describe('ExplorePlaza type tabs', () => {
     });
 
     selectTypeTab('com_app.type_assistant');
-    await waitFor(() => expect(mockGetChatOnlineApi).toHaveBeenLastCalledWith(null, '', -1, PAGE_SIZE, 'visible', 5));
+    await waitFor(() => expect(mockGetChatOnlineApi).toHaveBeenLastCalledWith(null, '', -1, PAGE_SIZE, 'visible', 5, true));
 
     // Keyword typed while the tab's own page is still in flight.
     fireEvent.change(screen.getByTestId('search-input'), { target: { value: 'expense' } });
     await waitFor(() =>
-      expect(mockGetChatOnlineApi).toHaveBeenLastCalledWith(null, 'expense', -1, PAGE_SIZE, 'visible', undefined),
+      expect(mockGetChatOnlineApi).toHaveBeenLastCalledWith(null, 'expense', -1, PAGE_SIZE, 'visible', undefined, true),
     );
     await act(async () => {
       resolveFirstPage({ list: [{ id: '1', name: 'stale tab app' }], hasMore: false, nextCursor: null });
@@ -226,7 +228,7 @@ it.each([false, true])('pauses scroll after a request fails and retries the same
 
   fireEvent.click(retry);
   await screen.findByText('Recovered app');
-  expect(mockGetChatOnlineApi).toHaveBeenLastCalledWith(append ? 'next' : null, '', -1, PAGE_SIZE, 'visible', undefined);
+  expect(mockGetChatOnlineApi).toHaveBeenLastCalledWith(append ? 'next' : null, '', -1, PAGE_SIZE, 'visible', undefined, true);
 });
 
 describe('ExplorePlaza failed pages', () => {
@@ -268,7 +270,7 @@ describe('ExplorePlaza failed pages', () => {
     fireEvent.click(screen.getByRole('button', { name: 'com_ui_retry' }));
     await screen.findByText('Second app');
     expect(screen.getAllByTestId('agent')).toHaveLength(2);
-    expect(mockGetChatOnlineApi).toHaveBeenLastCalledWith('page-2', '', -1, PAGE_SIZE, 'visible', undefined);
+    expect(mockGetChatOnlineApi).toHaveBeenLastCalledWith('page-2', '', -1, PAGE_SIZE, 'visible', undefined, true);
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
@@ -338,8 +340,8 @@ describe('ExplorePlaza failed pages', () => {
     await screen.findByText('New result');
     await showLoader();
     expect(mockGetChatOnlineApi).toHaveBeenCalledTimes(4);
-    expect(mockGetChatOnlineApi).toHaveBeenNthCalledWith(3, null, '', -1, PAGE_SIZE, 'visible', 10);
-    expect(mockGetChatOnlineApi).toHaveBeenNthCalledWith(4, 'new-page', '', -1, PAGE_SIZE, 'visible', 10);
+    expect(mockGetChatOnlineApi).toHaveBeenNthCalledWith(3, null, '', -1, PAGE_SIZE, 'visible', 10, true);
+    expect(mockGetChatOnlineApi).toHaveBeenNthCalledWith(4, 'new-page', '', -1, PAGE_SIZE, 'visible', 10, true);
     await act(async () => {
       resolveOld({ list: [{ id: '3', name: 'Stale append' }], hasMore: false, nextCursor: null });
     });

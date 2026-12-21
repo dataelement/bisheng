@@ -436,13 +436,20 @@ export async function recordUsedAppApi(flowId: string) {
 
 /** F027 cursor waterfall. Pass the previous response's `nextCursor` to load more;
  * omit for the first page. Returns { list, hasMore, nextCursor }. */
-export async function getUncategorized(cursor: string | null = null, pageSize: number = 8, keyword?: string, flowType?: number) {
+export async function getUncategorized(
+    cursor: string | null = null,
+    pageSize: number = 8,
+    keyword?: string,
+    flowType?: number,
+    includeHostedCanShare = false,
+) {
     const res = await request.get('/api/v1/workstation/app/uncategorized', {
         params: {
             cursor: cursor || undefined,
             limit: pageSize,
             keyword: keyword || undefined,
-            flow_type: flowType
+            flow_type: flowType,
+            include_hosted_can_share: includeHostedCanShare || undefined,
         }
     }) as { data?: { data?: unknown[]; has_more?: boolean; next_cursor?: string | null } }
     const env = res?.data || {}
@@ -473,14 +480,16 @@ export const getChatOnlineApi = async (
     tag_id: number,
     pageSize = 8,
     action: 'visible' = 'visible',
-    flowType?: number
+    flowType?: number,
+    includeHostedCanShare = false,
 ) => {
     const params: Record<string, unknown> = {
         cursor: cursor || undefined,
         keyword: keyword || undefined,
         limit: pageSize,
         action,
-        flow_type: flowType
+        flow_type: flowType,
+        include_hosted_can_share: includeHostedCanShare || undefined,
     }
     if (tag_id !== -1 && tag_id != null) {
         params.tag_id = tag_id

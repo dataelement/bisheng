@@ -42,12 +42,21 @@ async def test_exact_action_controls_operation(authorization, action):
     assert app.tenant_id == 2
 
 
-async def test_visible_only_cannot_read_management(authorization):
+@pytest.mark.parametrize("actions", [{"visible"}, {"visible", "share"}])
+async def test_card_actions_cannot_read_management(authorization, actions):
     mod, app, actor, checker = authorization
-    checker.side_effect = lambda *a, **kw: kw["action"] == "visible"
+    checker.side_effect = lambda *a, **kw: kw["action"] in actions
     with pytest.raises(PermissionDeniedError):
         await mod.AppAuthorizationService.authorize_app(actor, app.id, "management_read")
     assert {call.kwargs["action"] for call in checker.await_args_list} == set(MANAGEMENT_ACTIONS)
+
+
+async def test_sharing_does_not_grant_build_list_access(authorization, monkeypatch):
+    mod, app, actor, _ = authorization
+    check = AsyncMock(return_value={app.id: frozenset({"visible", "share"})})
+    monkeypatch.setattr(mod, "batch_check_business_actions", check)
+    assert await mod.AppAuthorizationService.management_actions(actor, [app]) == {}
+    assert "share" not in check.await_args.kwargs["actions"]
 
 
 @pytest.mark.parametrize("action", ["edit", "publish", "unpublish", "delete", "manage_permission"])
