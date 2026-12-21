@@ -11,7 +11,11 @@ from bisheng.dsh.domain.repositories.work_files import WorkFiles
 from bisheng.dsh.domain.schemas.work_files import Copy, Key, Source, Upload, Version
 from bisheng.dsh.domain.services.work_files import WorkFileService
 from bisheng.dsh.infrastructure.work_files import tenant_capacity, work_objects
-from bisheng.knowledge.api.dependencies import get_knowledge_space_service
+from bisheng.knowledge.application.space_upload import make_space_upload_service
+
+
+async def get_knowledge_space_service(request: Request, user: UserPayload = Depends(UserPayload.get_login_user)):
+    return make_space_upload_service(request, user)
 
 
 async def personal_files(

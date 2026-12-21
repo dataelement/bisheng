@@ -1,5 +1,6 @@
 """Only this repository opens transactions. All interactive lookups require both identity keys."""
 
+import json
 from contextlib import asynccontextmanager
 
 from sqlalchemy import func
@@ -16,6 +17,20 @@ class WorkFiles:
         self.tenant_id = tenant_id
         self.user_id = user_id
         self.sessions = sessions
+
+    async def register_copy(self, session, task_id, marker, file_id, now):
+        """Fence late writers in the same transaction that creates the space file."""
+        query = select(WorkTask).where(
+            WorkTask.tenant_id == self.tenant_id,
+            WorkTask.user_id == self.user_id,
+            WorkTask.task_id == task_id,
+            WorkTask.action == "copy",
+        )
+        task = (await session.execute(query.with_for_update())).scalar_one_or_none()
+        if not task or task.state != "copying" or task.deadline <= now or task.result != marker:
+            return False
+        task.result = json.dumps({**json.loads(marker), "registered_id": file_id})
+        return True
 
     @asynccontextmanager
     async def transaction(self, *, write=False):
@@ -42,8 +57,10 @@ class Records:
         self.db.add(row)
         return row
 
-    async def one(self, model, **where):
+    async def one(self, model, *, lock=False, **where):
         q = select(model).where(*self.owned(model)).filter_by(**where)
+        if lock:
+            q = q.with_for_update().execution_options(populate_existing=True)
         return (await self.db.exec(q)).one_or_none()
 
     async def visible(self, now, after, limit):
@@ -86,10 +103,10 @@ class Records:
         )
         tasks = select(WorkTask).where(
             WorkTask.tenant_id == self.tenant,
-            WorkTask.state.in_(["waiting", "writing", "reserved"]),
+            WorkTask.state.in_(["waiting", "writing", "reserved", "copying"]),
             WorkTask.deadline <= now,
         )
-        return [(await self.db.exec(q.limit(limit))).all() for q in (files, tasks)]
+        return [(await self.db.exec(q.limit(limit).with_for_update())).all() for q in (files, tasks)]
 
     async def garbage(self):
         q = (
@@ -100,15 +117,31 @@ class Records:
         )
         return [(v.user_id, v.version_id, v.object_key) for v in (await self.db.exec(q)).all()]
 
-    async def space_file_exists(self, file_id, space_id, parent_id):
+    async def approval(self, approval_id, owner):
+        from bisheng.approval.domain.models.approval_request import ApprovalRequest, ApprovalRequestTypeEnum
+
+        query = select(ApprovalRequest).where(
+            ApprovalRequest.id == approval_id,
+            ApprovalRequest.tenant_id == self.tenant,
+            ApprovalRequest.applicant_user_id == owner,
+            ApprovalRequest.request_type == ApprovalRequestTypeEnum.DEPARTMENT_KNOWLEDGE_SPACE_FILE_UPLOAD.value,
+        )
+        return (await self.db.exec(query)).one_or_none()
+
+    async def space_file(self, file_id, space_id, parent_id, owner):
         from bisheng.knowledge.domain.models.knowledge_file import KnowledgeFile
 
-        q = select(KnowledgeFile).where(KnowledgeFile.id == file_id, KnowledgeFile.knowledge_id == space_id)
+        q = select(KnowledgeFile).where(
+            KnowledgeFile.id == file_id,
+            KnowledgeFile.tenant_id == self.tenant,
+            KnowledgeFile.knowledge_id == space_id,
+            KnowledgeFile.user_id == owner,
+        )
         item = (await self.db.exec(q)).one_or_none()
         if not item:
-            return False
+            return None
         parts = (item.file_level_path or "").strip("/").split("/")
-        return parts[-1] == (str(parent_id) if parent_id else "")
+        return item if parts[-1] == (str(parent_id) if parent_id else "") else None
 
     async def discard(self, owner, version_id):
         q = select(WorkVersion).where(

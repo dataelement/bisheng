@@ -33,6 +33,11 @@ class WorkObjects:
 async def work_objects():
     if tenant_capacity() <= 0:
         raise HTTPException(503, "Work file storage is not configured")
+    return await cleanup_objects()
+
+
+async def cleanup_objects():
+    """Storage for existing objects remains available to the worker when uploads are disabled."""
     from bisheng.core.storage.minio.minio_manager import get_minio_storage
 
     return WorkObjects(await get_minio_storage())

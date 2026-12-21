@@ -290,6 +290,7 @@ class KnowledgeSpaceService(KnowledgeUtils):
         self.upload_application_factory = upload_application_factory
         self._upload_accounting_user = None
         self._upload_execution_guard = None
+        self._upload_registration_hook = None
         self.space_listing_repository = space_listing_repository or KnowledgeSpaceListingRepository()
         # Injected by DI factory after construction (same pattern as message_service).
         # When set, list_space_children will exclude non-primary version files and
@@ -4260,6 +4261,8 @@ class KnowledgeSpaceService(KnowledgeUtils):
         failed_files = []
         preview_cache_keys = []
         application = application if application is not None else self.upload_application_factory()
+        if getattr(self, "_upload_registration_hook", None) is not None:
+            application.on_registration = self._upload_registration_hook
 
         if trusted_sources is not None and len(trusted_sources) != len(file_path):
             raise ValueError("Upload sources do not match file paths")

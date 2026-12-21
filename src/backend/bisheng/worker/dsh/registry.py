@@ -29,11 +29,9 @@ def register_dsh_tasks(app):
         async def execute():
             from bisheng.dsh.domain.repositories.work_files import WorkFiles
             from bisheng.dsh.domain.services.work_files import clean_tenant
-            from bisheng.dsh.infrastructure.work_files import tenant_capacity, work_objects
+            from bisheng.dsh.infrastructure.work_files import cleanup_objects
 
-            if not tenant_capacity():
-                return
-            objects = await work_objects()
+            objects = await cleanup_objects()
             failures = []
             for tenant_id in await active_tenant_ids():
                 try:

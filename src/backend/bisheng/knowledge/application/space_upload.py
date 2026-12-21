@@ -106,6 +106,7 @@ class SpaceUploadApplication:
         self._original_identity, self._stopped = None, False
         self._creations, self._seen = [], WeakSet()
         self._folders = []
+        self.on_registration = None
 
     async def _check_identity(self, tenant):
         if (
@@ -262,6 +263,9 @@ class SpaceUploadApplication:
                     entry.registration = await self.repository.areserve_object_key(
                         session, registration=receipt, object_name=key
                     )
+                # A caller's durable receipt and the new space file must commit together.
+                if self.on_registration is not None:
+                    await self.on_registration(session, entry.file_id)
                 entry.stage, entry.commit_outcome = "commit", "unknown"
                 await session.commit()
                 entry.commit_outcome = "ack"
@@ -540,6 +544,15 @@ class SpaceUploadApplication:
         except BaseException as error:
             self._report(error)
             raise
+
+
+def make_space_upload_service(request, identity):
+    """Build the request-scoped upload and permission ports for an authenticated caller."""
+    from bisheng.knowledge.domain.services.knowledge_space_service import KnowledgeSpaceService
+
+    service = KnowledgeSpaceService(request, identity)
+    service.upload_application_factory = lambda: make_space_upload_application(service)
+    return service
 
 
 def make_space_upload_application(service):
