@@ -14,7 +14,7 @@
 | spec.md | ✅ 已评审 | 2026-12-21 产品确认（计划已批准） |
 | design.md | ✅ 已评审 | 2026-12-21 产品确认（计划已批准） |
 | tasks.md | ✅ 已拆解 | 本文件 |
-| 实现 | 🔄 进行中 | 7 / 8 完成（T008 评审与提交进行中）。偏差处理见 design.md 顶部调整原则 + `docs/SDD-Guide.md` §3-§4 |
+| 实现 | ✅ 已完成 | 8 / 8 完成。上游 Issue dataelement/bisheng#3003；PR dataelement/bisheng#3005。偏差处理见 design.md 顶部调整原则 + `docs/SDD-Guide.md` §3-§4 |
 
 ---
 
@@ -92,7 +92,7 @@
 
 ### Wave 4 — 评审与交付
 
-- [ ] **T008**: 双轮代码评审 + 提交 + PR
+- [x] **T008**: 双轮代码评审 + 提交 + PR —— zen codereview（15 文件 / 4 问题全部修复）+ codex CLI（48/50「可以提交」）；提交 `0514a2375d`（含 `(ref #3003)`）；PR：dataelement/bisheng#3005
   **逻辑**: ① `mcp__zen__codereview` ② `mcp__zen__clink` → codex CLI 深度分析；5 维度评分 ≥45 才提交；Conventional Commits + `(ref #<ID>)`；代码与本目录文档同一原子提交；推 fork 后向上游 `dataelement/bisheng` 提 PR，正文首行 `Closes #<ID>`
   **依赖**: T007
 
