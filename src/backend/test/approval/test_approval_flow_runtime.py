@@ -36,8 +36,8 @@ from bisheng.core.context.tenant import tenant_execution_scope
 @pytest_asyncio.fixture
 async def approval_runtime_engine():
     engine = create_async_engine(
-        'sqlite+aiosqlite://',
-        connect_args={'check_same_thread': False},
+        "sqlite+aiosqlite://",
+        connect_args={"check_same_thread": False},
         poolclass=StaticPool,
     )
     tables = [
@@ -66,15 +66,15 @@ async def patched_runtime_repositories(approval_runtime_engine, monkeypatch):
             yield session
 
     monkeypatch.setattr(
-        'bisheng.approval.domain.repositories.approval_scenario_repository.get_async_db_session',
+        "bisheng.approval.domain.repositories.approval_scenario_repository.get_async_db_session",
         _factory,
     )
     monkeypatch.setattr(
-        'bisheng.approval.domain.repositories.approval_instance_repository.get_async_db_session',
+        "bisheng.approval.domain.repositories.approval_instance_repository.get_async_db_session",
         _factory,
     )
     monkeypatch.setattr(
-        'bisheng.approval.domain.repositories.approval_query_repository.get_async_db_session',
+        "bisheng.approval.domain.repositories.approval_query_repository.get_async_db_session",
         _factory,
     )
     yield
@@ -84,8 +84,8 @@ async def _seed_flow() -> tuple[ApprovalScenario, ApprovalRouteRule, ApprovalFlo
     scenario = await ApprovalScenarioRepository.create_scenario(
         ApprovalScenario(
             tenant_id=1,
-            scenario_code='knowledge_space_subscribe_request',
-            scenario_name='知识空间加入审批',
+            scenario_code="knowledge_space_subscribe_request",
+            scenario_name="知识空间加入审批",
             enabled=True,
         )
     )
@@ -93,8 +93,8 @@ async def _seed_flow() -> tuple[ApprovalScenario, ApprovalRouteRule, ApprovalFlo
         ApprovalFlowDefinition(
             tenant_id=1,
             scenario_id=scenario.id,
-            flow_code='knowledge_space_flow',
-            flow_name='知识空间审批流',
+            flow_code="knowledge_space_flow",
+            flow_name="知识空间审批流",
             is_active=True,
         )
     )
@@ -104,29 +104,29 @@ async def _seed_flow() -> tuple[ApprovalScenario, ApprovalRouteRule, ApprovalFlo
             flow_definition_id=flow_definition.id,
             version_no=1,
             is_active=True,
-            definition_snapshot={'version': 1},
+            definition_snapshot={"version": 1},
         )
     )
     route_rule = await ApprovalScenarioRepository.create_route_rule(
         ApprovalRouteRule(
             tenant_id=1,
             scenario_id=scenario.id,
-            route_name='default approval route',
-            route_type='flow',
+            route_name="default approval route",
+            route_type="flow",
             sort_order=1,
             flow_definition_id=flow_definition.id,
-            match_config={'all': True},
+            match_config={"all": True},
         )
     )
     node = await ApprovalScenarioRepository.create_node_definition(
         ApprovalNodeDefinition(
             tenant_id=1,
             flow_version_id=flow_version.id,
-            node_code='first_node',
-            node_name='一级审批',
+            node_code="first_node",
+            node_name="一级审批",
             node_order=1,
-            node_mode='or',
-            approver_config={'type': 'direct'},
+            node_mode="or",
+            approver_config={"type": "direct"},
             extra_config={},
         )
     )
@@ -138,8 +138,8 @@ async def test_repository_flow_creates_pass_instance_without_task(patched_runtim
     scenario = await ApprovalScenarioRepository.create_scenario(
         ApprovalScenario(
             tenant_id=1,
-            scenario_code='channel_subscribe_request',
-            scenario_name='频道订阅审批',
+            scenario_code="channel_subscribe_request",
+            scenario_name="频道订阅审批",
             enabled=True,
         )
     )
@@ -147,10 +147,10 @@ async def test_repository_flow_creates_pass_instance_without_task(patched_runtim
         ApprovalRouteRule(
             tenant_id=1,
             scenario_id=scenario.id,
-            route_name='direct pass',
-            route_type='pass',
+            route_name="direct pass",
+            route_type="pass",
             sort_order=1,
-            match_config={'department': 'all'},
+            match_config={"department": "all"},
         )
     )
 
@@ -159,16 +159,16 @@ async def test_repository_flow_creates_pass_instance_without_task(patched_runtim
             tenant_id=1,
             scenario_code=scenario.scenario_code,
             scenario_name=scenario.scenario_name,
-            handler_key='channel_subscribe',
-            business_key='channel:99:user:7',
-            business_resource_type='channel',
-            business_resource_id='99',
-            business_name='产品动态',
+            handler_key="channel_subscribe",
+            business_key="channel:99:user:7",
+            business_resource_type="channel",
+            business_resource_id="99",
+            business_name="产品动态",
             applicant_user_id=7,
-            applicant_user_name='alice',
+            applicant_user_name="alice",
             status=ApprovalInstanceStatus.EXECUTED,
-            payload_snapshot={'channel_id': 99},
-            detail_snapshot={'channel_name': '产品动态'},
+            payload_snapshot={"channel_id": 99},
+            detail_snapshot={"channel_name": "产品动态"},
         )
     )
 
@@ -191,19 +191,19 @@ async def test_repository_flow_creates_pending_instance_and_first_task(patched_r
             tenant_id=1,
             scenario_code=scenario.scenario_code,
             scenario_name=scenario.scenario_name,
-            handler_key='knowledge_space_subscribe',
-            business_key='space:12:user:7',
-            business_resource_type='knowledge_space',
-            business_resource_id='12',
-            business_name='研发知识空间',
+            handler_key="knowledge_space_subscribe",
+            business_key="space:12:user:7",
+            business_resource_type="knowledge_space",
+            business_resource_id="12",
+            business_name="研发知识空间",
             applicant_user_id=7,
-            applicant_user_name='alice',
+            applicant_user_name="alice",
             flow_version_id=flow_version.id,
             route_rule_id=route_rule.id,
             current_node_name=node.node_name,
             status=ApprovalInstanceStatus.PENDING,
-            payload_snapshot={'space_id': 12},
-            detail_snapshot={'space_name': '研发知识空间'},
+            payload_snapshot={"space_id": 12},
+            detail_snapshot={"space_name": "研发知识空间"},
         )
     )
     task = await ApprovalInstanceRepository.create_task(
@@ -215,7 +215,7 @@ async def test_repository_flow_creates_pending_instance_and_first_task(patched_r
             node_name=node.node_name,
             node_order=node.node_order,
             approver_user_id=1001,
-            approver_source_type='user',
+            approver_source_type="user",
             node_mode=node.node_mode,
             status=ApprovalTaskStatus.PENDING,
         )
@@ -227,9 +227,9 @@ async def test_repository_flow_creates_pending_instance_and_first_task(patched_r
 
     assert instance.status == ApprovalInstanceStatus.PENDING
     assert task.status == ApprovalTaskStatus.PENDING
-    assert [one.node_code for one in tasks] == ['first_node']
+    assert [one.node_code for one in tasks] == ["first_node"]
     assert [one.id for one in approver_tasks] == [task.id]
-    assert [one.node_name for one in node_defs] == ['一级审批']
+    assert [one.node_name for one in node_defs] == ["一级审批"]
 
 
 @pytest.fixture
@@ -243,8 +243,8 @@ async def test_repository_flow_creates_outbox_after_final_approval(patched_runti
     scenario = await ApprovalScenarioRepository.create_scenario(
         ApprovalScenario(
             tenant_id=2,
-            scenario_code='menu_access_request',
-            scenario_name='菜单权限申请',
+            scenario_code="menu_access_request",
+            scenario_name="菜单权限申请",
             enabled=True,
         )
     )
@@ -253,25 +253,25 @@ async def test_repository_flow_creates_outbox_after_final_approval(patched_runti
             tenant_id=2,
             scenario_code=scenario.scenario_code,
             scenario_name=scenario.scenario_name,
-            handler_key='menu_access',
-            business_key='menu:model:user:18',
-            business_resource_type='web_menu',
-            business_resource_id='model',
-            business_name='模型管理',
+            handler_key="menu_access",
+            business_key="menu:model:user:18",
+            business_resource_type="web_menu",
+            business_resource_id="model",
+            business_name="模型管理",
             applicant_user_id=18,
-            applicant_user_name='bob',
+            applicant_user_name="bob",
             status=ApprovalInstanceStatus.APPROVED,
-            payload_snapshot={'menu_key': 'model'},
-            detail_snapshot={'menu_name': '模型管理'},
+            payload_snapshot={"menu_key": "model"},
+            detail_snapshot={"menu_name": "模型管理"},
         )
     )
     outbox = await ApprovalInstanceRepository.create_outbox(
         ApprovalOutbox(
             tenant_id=2,
             instance_id=instance.id,
-            handler_key='menu_access',
+            handler_key="menu_access",
             status=ApprovalOutboxStatus.PENDING,
-            payload_snapshot={'menu_key': 'model'},
+            payload_snapshot={"menu_key": "model"},
         )
     )
 
@@ -296,11 +296,11 @@ async def test_repository_flow_lists_routes_logs_and_open_exceptions(patched_run
         ApprovalRouteRule(
             tenant_id=1,
             scenario_id=scenario.id,
-            route_name='fallback route',
-            route_type='flow',
+            route_name="fallback route",
+            route_type="flow",
             sort_order=2,
             flow_definition_id=route_rule.flow_definition_id,
-            match_config={'fallback': True},
+            match_config={"fallback": True},
         )
     )
     instance = await ApprovalInstanceRepository.create_instance(
@@ -308,19 +308,19 @@ async def test_repository_flow_lists_routes_logs_and_open_exceptions(patched_run
             tenant_id=1,
             scenario_code=scenario.scenario_code,
             scenario_name=scenario.scenario_name,
-            handler_key='knowledge_space_subscribe',
-            business_key='space:18:user:9',
-            business_resource_type='knowledge_space',
-            business_resource_id='18',
-            business_name='产品知识空间',
+            handler_key="knowledge_space_subscribe",
+            business_key="space:18:user:9",
+            business_resource_type="knowledge_space",
+            business_resource_id="18",
+            business_name="产品知识空间",
             applicant_user_id=9,
-            applicant_user_name='bob',
+            applicant_user_name="bob",
             flow_version_id=flow_version.id,
             route_rule_id=route_rule.id,
             current_node_name=node.node_name,
             status=ApprovalInstanceStatus.EXCEPTION,
-            payload_snapshot={'space_id': 18},
-            detail_snapshot={'space_name': '产品知识空间'},
+            payload_snapshot={"space_id": 18},
+            detail_snapshot={"space_name": "产品知识空间"},
         )
     )
     await ApprovalInstanceRepository.create_exception(
@@ -328,17 +328,17 @@ async def test_repository_flow_lists_routes_logs_and_open_exceptions(patched_run
             tenant_id=1,
             instance_id=instance.id,
             exception_type=ApprovalExceptionType.APPROVER_EMPTY,
-            detail={'node_code': node.node_code},
+            detail={"node_code": node.node_code},
         )
     )
     await ApprovalInstanceRepository.create_action_log(
         ApprovalActionLog(
             tenant_id=1,
             instance_id=instance.id,
-            action='instance_created',
+            action="instance_created",
             operator_user_id=9,
-            operator_user_name='bob',
-            detail={'status': ApprovalInstanceStatus.EXCEPTION},
+            operator_user_name="bob",
+            detail={"status": ApprovalInstanceStatus.EXCEPTION},
         )
     )
 
@@ -350,5 +350,5 @@ async def test_repository_flow_lists_routes_logs_and_open_exceptions(patched_run
     assert [one.sort_order for one in routes] == [1, 2]
     assert active_version is not None
     assert active_version.id == flow_version.id
-    assert [one.action for one in logs] == ['instance_created']
+    assert [one.action for one in logs] == ["instance_created"]
     assert [one.instance_id for one in open_exceptions] == [instance.id]
