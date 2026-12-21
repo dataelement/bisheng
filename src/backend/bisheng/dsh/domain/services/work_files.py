@@ -14,6 +14,8 @@ from bisheng.dsh.domain.models.work_files import WorkFile, WorkTask, WorkVersion
 from bisheng.dsh.domain.repositories.work_files import WorkFiles
 from bisheng.dsh.domain.schemas.work_files import Source, Upload
 
+COPY_RECHECK_SECONDS = 3600
+
 
 def digest(*parts):
     return hashlib.sha256(json.dumps(parts, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
@@ -45,8 +47,10 @@ def metadata(file, version):
 
 
 def receipt(task):
-    result = {"task_id": task.task_id, "status": task.state}
-    if task.state == "committed":
+    # An accepted approval request is committed on the wire, but still needs polling.
+    status = "committed" if task.state == "approving" else task.state
+    result = {"task_id": task.task_id, "status": status}
+    if status == "committed":
         result.update(json.loads(task.result))
         result.pop("_approval_id", None)
     if task.grant_hash and task.upload_hash:
@@ -55,7 +59,7 @@ def receipt(task):
 
 
 def complete(task, data):
-    task.state = "committed"
+    task.state = "approving" if data.get("pending_approval") else "committed"
     task.result = json.dumps(data)
     return receipt(task)
 
@@ -75,7 +79,7 @@ async def refresh_copy(rows, task, now):
         # New writers must persist registered_id in the file transaction. Old
         # writers lack this guarantee and cannot be safely retried on a timeout.
         if data.get("attempt") and not data.get("registered_id"):
-            task.state, task.target = "expired", None
+            task.state, task.target, task.result = "expired", None, None
             return
         task.state = "reconcile"
     if task.state == "reconcile" and data.get("registered_id"):
@@ -84,18 +88,23 @@ async def refresh_copy(rows, task, now):
         if row and row.status not in (None, KnowledgeFileStatus.WAITING.value):
             complete(task, space_receipt(row))
         return
-    if not data.get("pending_approval") or task.state not in ("committed", "finalizing", "reconcile"):
+    if not data.get("pending_approval") or task.state not in ("committed", "approving", "finalizing", "reconcile"):
         return
 
+    task.deadline = min(task.deadline, now + COPY_RECHECK_SECONDS)
     # Older single-file receipts encoded -(approval_id * 1000 + 1).
     approval_id = data.get("_approval_id")
-    if not approval_id and data["file_id"] < 0 and (-data["file_id"]) % 1000 == 1:
-        approval_id = (-data["file_id"]) // 1000
-    row = await rows.approval(approval_id, task.user_id) if approval_id else None
+    legacy_id = data.get("file_id")
+    if approval_id is None and type(legacy_id) is int and legacy_id < 0 and (-legacy_id) % 1000 == 1:
+        approval_id = (-legacy_id) // 1000
+    if type(approval_id) is not int or not 0 < approval_id < 2**63:
+        task.state = "reconcile"
+        return
+    row = await rows.approval(approval_id, task.user_id)
     if not row or digest(task.file_id, task.version_id, row.space_id, row.parent_folder_id) != task.fingerprint:
         task.state = "reconcile"
     elif row.status == "pending_review":
-        task.state = "committed"
+        task.state = "approving"
     elif row.status in ("rejected", "sensitive_rejected", "withdrawn", "cancelled"):
         task.state, task.target = "rejected", None
     elif row.status == "approved":
@@ -365,7 +374,7 @@ class WorkFileService:
             if previous:
                 require(previous.state not in ("rejected", "expired"))
             if active and active.target:
-                require(active.state == "committed")
+                require(active.state in ("committed", "approving"))
                 cached = receipt(active)
                 if not cached["pending_approval"]:
                     require(
@@ -428,9 +437,23 @@ class WorkFileService:
             created = records[0]
             async with self.repo.transaction(write=True) as rows:
                 task = await rows.one(WorkTask, task_id=task_id, lock=True)
-                require(owns_attempt(task))
+                if task.state == "committed":
+                    # The worker may already have recovered this exact registration.
+                    cached = receipt(task)
+                    require(task.target == target and cached.get("file_id") == created.id)
+                    return cached
+                if task.state == "reconcile":
+                    saved = json.loads(task.result or "{}")
+                    require(
+                        task.target == target
+                        and saved.get("attempt") == attempt
+                        and saved.get("registered_id") == created.id
+                    )
+                else:
+                    require(owns_attempt(task))
                 data = space_receipt(created)
                 if getattr(created, "is_pending_approval", False):
+                    task.deadline = self.now() + COPY_RECHECK_SECONDS
                     data.update(pending_approval=True, _approval_id=getattr(created, "approval_request_id", None))
                 return complete(task, data)
         except BaseException:
@@ -440,8 +463,10 @@ class WorkFileService:
                 task = await rows.one(WorkTask, task_id=task_id, lock=True)
                 if owns_attempt(task):
                     task.state = "reconcile" if uncertain else "failed"
-                    if not uncertain:
-                        task.target = None
+                    if uncertain:
+                        task.deadline = self.now() + COPY_RECHECK_SECONDS
+                    else:
+                        task.target = task.result = None
             raise
         finally:
             space._upload_execution_guard = previous_guard
@@ -451,18 +476,24 @@ class WorkFileService:
 async def clean_tenant(repo, objects, clock=time.time):
     """Bounded worker-only reclamation. Only acknowledge an actual object delete."""
     async with repo.transaction(write=True) as rows:
-        files, tasks = await rows.due(int(clock()))
+        now = int(clock())
+        files, tasks = await rows.due(now)
         for file in files:
             await rows.discard(file.user_id, file.current_version)
             file.state = "expired"
             file.active_source = None
         for task in tasks:
             if task.action == "copy":
-                await refresh_copy(rows, task, int(clock()))
+                await refresh_copy(rows, task, now)
+                if task.state in ("approving", "reconcile", "finalizing"):
+                    # Leave room for other overdue tasks even when evidence never arrives.
+                    task.deadline = now + COPY_RECHECK_SECONDS
                 continue
             if task.version_id:
                 await rows.discard(task.user_id, task.version_id)
             task.state = "expired"
+        for file in await rows.abandoned_uploads():
+            file.state, file.active_source = "expired", None
         garbage = await rows.garbage()
     failures = []
     for owner, version_id, key in garbage:

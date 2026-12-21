@@ -281,7 +281,14 @@ async def test_pending_approval_replays_without_creating_a_second_application(en
     result = await env.files.copy(first["file_id"], request, space)
     assert result["pending_approval"] and result["file_id"] == pending.id
     assert await env.files.copy(first["file_id"], request, space) == result
+    assert result["status"] == "committed"
     space.add_file.assert_awaited_once()
+    async with env.files.repo.transaction(write=True) as rows:
+        (await rows.db.get(ApprovalRequest, 1)).status = "withdrawn"
+    env.now += 3601
+    await clean_tenant(env.files.repo, env.objects, clock=lambda: env.now)
+    async with env.files.repo.transaction() as rows:
+        assert (await rows.one(WorkTask, task_id=result["task_id"])).state == "rejected"
 
 
 async def test_failed_delete_keeps_only_its_own_quota_and_retries(env):
@@ -442,6 +449,18 @@ async def test_copy_reads_current_approval_and_only_reapplies_after_rejection(en
         with pytest.raises(HTTPException):
             await env.files.copy(first["file_id"], again, space)
         space.add_file.assert_awaited_once()
+        async with env.files.repo.transaction(write=True) as rows:
+            approval = await rows.db.get(ApprovalRequest, 1)
+            approval.status = "finalized"
+            approval.payload_json = {"finalized_file_ids": [82]}
+            rows.db.add(
+                KnowledgeFile(id=82, tenant_id=1, user_id=1, knowledge_id=42, file_name="report.docx", status=2)
+            )
+        env.now += 3601
+        await clean_tenant(env.files.repo, env.objects, clock=lambda: env.now)
+        async with env.files.repo.transaction() as rows:
+            assert (await rows.one(WorkTask, task_id=cached["task_id"])).state == "committed"
+        assert (await env.files.task(cached["task_id"]))["file_id"] == 82
         return
     result = await env.files.copy(first["file_id"], again, space)
     assert not result["pending_approval"]
@@ -521,6 +540,10 @@ async def test_interrupted_copy_recovers_without_removing_personal_file(env, sta
                 await env.files.copy(first["file_id"], again, space)
             async with env.files.repo.transaction(write=True) as rows:
                 (await rows.db.get(KnowledgeFile, 82)).status = 2
+            env.now += 3601
+            await clean_tenant(env.files.repo, env.objects, clock=lambda: env.now)
+            async with env.files.repo.transaction() as rows:
+                assert (await rows.one(WorkTask, task_id=old["task_id"])).state == "committed"
         result = await env.files.copy(first["file_id"], again, space)
         assert result["file_id"] == (74 if stage == "before" else 82)
         assert space.add_file.await_count == (2 if stage == "before" else 1)
@@ -529,6 +552,8 @@ async def test_interrupted_copy_recovers_without_removing_personal_file(env, sta
         settled = (await asyncio.gather(original, return_exceptions=True))[0]
     if stage == "before":
         assert isinstance(settled, HTTPException) and settled.status_code == 409
+    else:
+        assert settled == result
 
 
 async def test_disabled_feature_still_reclaims_old_objects(env, monkeypatch):
@@ -556,3 +581,62 @@ async def test_work_copy_dependency_binds_the_current_login():
     assert service.login_user is user and service.request is request
     assert isinstance(application, SpaceUploadApplication)
     assert application.user is user and application.admit == service._require_action
+
+
+@pytest.mark.parametrize(
+    "snapshot",
+    [
+        '{"pending_approval":true}',
+        '{"pending_approval":true,"file_id":null}',
+        '{"pending_approval":true,"_approval_id":"1","file_id":"-1001"}',
+    ],
+)
+async def test_approval_invalid_legacy_receipt_is_not_replayed(env, snapshot):
+    first = await create(env.files)
+    req = Copy(request_id="add", version_id=first["version_id"], space_id=42)
+    space = copy_space()
+    cached = await env.files.copy(first["file_id"], req, space)
+    async with env.files.repo.transaction(write=True) as rows:
+        (await rows.one(WorkTask, task_id=cached["task_id"])).result = snapshot
+        rows.db.add(ApprovalRequest(id=1, tenant_id=1, applicant_user_id=1, space_id=42, status="rejected"))
+    assert (await env.files.task(cached["task_id"]))["status"] == "reconcile"
+    with pytest.raises(HTTPException):
+        await env.files.copy(first["file_id"], req.model_copy(update={"request_id": "next"}), space)
+    space.add_file.assert_awaited_once()
+
+
+@pytest.mark.parametrize("concurrent", [False, True])
+async def test_cleanup_expired_first_reservation_respects_other_writers(env, concurrent):
+    first = await env.files.reserve(upload())
+    env.now += 86000
+    if concurrent:
+        other = await env.files.reserve(upload(req="other"))
+    env.now += 401
+    await clean_tenant(env.files.repo, env.objects, clock=lambda: env.now)
+    async with env.files.repo.transaction() as rows:
+        task = await rows.one(WorkTask, task_id=first["task_id"])
+        file = await rows.one(WorkFile, file_id=task.file_id)
+        assert task.state == "expired"
+        assert file.state == ("pending" if concurrent else "expired")
+        assert bool(file.active_source) == concurrent
+    if concurrent:
+        assert (await env.files.content(other["task_id"], chunks()))["file_id"] == task.file_id
+
+
+async def test_cleanup_only_ignores_missing_object():
+    from minio.error import S3Error
+
+    from bisheng.dsh.infrastructure.work_files import WorkObjects
+
+    def failure(code):
+        return S3Error(
+            response=None, code=code, message="storage error", resource="/test", request_id="req", host_id="host"
+        )
+
+    storage = SimpleNamespace(
+        bucket="test", remove_object=AsyncMock(side_effect=[failure("NoSuchKey"), failure("AccessDenied")])
+    )
+    objects = WorkObjects(storage)
+    await objects.remove("absent")
+    with pytest.raises(S3Error, match="AccessDenied"):
+        await objects.remove("denied")

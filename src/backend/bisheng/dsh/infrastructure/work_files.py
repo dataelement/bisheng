@@ -27,7 +27,13 @@ class WorkObjects:
         return self.storage.clear_minio_share_host(link)
 
     async def remove(self, key):
-        await self.storage.remove_object(object_name=key)
+        from minio.error import S3Error
+
+        try:
+            await self.storage.remove_object(object_name=key)
+        except S3Error as exc:
+            if exc.code != "NoSuchKey":
+                raise
 
 
 async def work_objects():

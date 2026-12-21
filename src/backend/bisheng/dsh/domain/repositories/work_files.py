@@ -101,12 +101,44 @@ class Records:
         files = select(WorkFile).where(
             WorkFile.tenant_id == self.tenant, WorkFile.state == "ready", WorkFile.expires_at <= now
         )
-        tasks = select(WorkTask).where(
-            WorkTask.tenant_id == self.tenant,
-            WorkTask.state.in_(["waiting", "writing", "reserved", "copying"]),
-            WorkTask.deadline <= now,
+        tasks = (
+            select(WorkTask)
+            .where(
+                WorkTask.tenant_id == self.tenant,
+                WorkTask.state.in_(
+                    ["waiting", "writing", "reserved", "copying", "approving", "reconcile", "finalizing"]
+                ),
+                WorkTask.deadline <= now,
+            )
+            .order_by(WorkTask.deadline, WorkTask.task_id)
         )
         return [(await self.db.exec(q.limit(limit).with_for_update())).all() for q in (files, tasks)]
+
+    async def abandoned_uploads(self, limit=100):
+        # A concurrent first upload may still be using the same logical file.
+        await self.db.flush()
+        active = (
+            select(WorkVersion.version_id)
+            .where(
+                WorkVersion.tenant_id == self.tenant,
+                WorkVersion.user_id == WorkFile.user_id,
+                WorkVersion.file_id == WorkFile.file_id,
+                WorkVersion.state.in_(["reserved", "writing", "ready"]),
+            )
+            .exists()
+        )
+        query = (
+            select(WorkFile)
+            .where(
+                WorkFile.tenant_id == self.tenant,
+                WorkFile.state == "pending",
+                WorkFile.current_version.is_(None),
+                ~active,
+            )
+            .limit(limit)
+            .with_for_update()
+        )
+        return (await self.db.exec(query)).all()
 
     async def garbage(self):
         q = (
