@@ -28,6 +28,7 @@ import {
 import { PageLoading } from "~/components/ui/icon/Loading/PageLoading";
 import { ListRefresh } from "~/components/ui/icon/Loading/ListRefresh";
 import { useLocalize, useMediaQuery } from "~/hooks";
+import { MODULE_SQUARE_COLUMN } from "~/components/ModuleHome";
 import { SquareBanner } from "~/pages/square/SquareBanner";
 import { cn } from "~/utils";
 
@@ -450,7 +451,7 @@ function ChannelSquare({
             clearLabel={localize("com_ui_clear")}
           />
         </div>
-        <div className="flex-1 flex flex-col w-full max-w-[1032px] mx-auto px-4 pb-4 pt-0">
+        <div className={`${MODULE_SQUARE_COLUMN} flex-1 flex flex-col pb-4 pt-0`}>
           {initialLoading && visibleChannels.length === 0 ? (
             <div className="flex-1 flex flex-col items-center justify-center gap-3 text-text-3">
               <PageLoading label={localize("com_list_loading")} />

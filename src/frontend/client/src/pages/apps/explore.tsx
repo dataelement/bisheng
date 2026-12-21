@@ -10,6 +10,7 @@ import { NotificationSeverity } from "~/common";
 import { EmptyStateIllustration } from "~/components/illustrations";
 import { useLocalize } from "~/hooks";
 import { useGetBsConfig } from "~/hooks/queries/data-provider";
+import { MODULE_SQUARE_COLUMN } from "~/components/ModuleHome";
 import { SquareBanner } from "~/pages/square/SquareBanner";
 import { cn, copyText } from "~/utils";
 import { type AppTypeFilter, flowTypeForFilter, HOSTED_APP_FLOW_TYPE } from "./appTypes";
@@ -239,7 +240,7 @@ export function ExplorePlaza() {
         )}
       </SquareBanner>
 
-      <div className="z-10 flex w-full max-w-[1000px] shrink-0 items-center justify-between gap-3 px-5 py-5 max-[576px]:flex-col max-[576px]:items-stretch">
+      <div className={`${MODULE_SQUARE_COLUMN} z-10 flex shrink-0 items-center justify-between gap-3 py-5 max-[576px]:flex-col max-[576px]:items-stretch`}>
         <div className="order-2 shrink-0 max-[576px]:order-1">
           <AppSearchBar query={searchQuery} onSearch={handleSearchChange} />
         </div>
@@ -250,9 +251,8 @@ export function ExplorePlaza() {
         />
       </div>
 
-      {/* 智能体网格：滚动区占满整宽（滚动条贴最右），内容居中约束在 1000px */}
       <main className="flex min-h-0 w-full flex-1 flex-col items-center overflow-x-hidden overflow-y-auto scrollbar-os">
-        <div className="flex w-full max-w-[1000px] flex-1 flex-col px-5 pb-5">
+        <div className={`${MODULE_SQUARE_COLUMN} flex flex-1 flex-col pb-5`}>
           <div className={appCardGridClassName}>
             {agents.map((agent, idx) => (
               <AgentCard

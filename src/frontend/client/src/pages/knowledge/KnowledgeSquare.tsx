@@ -13,6 +13,7 @@ import {
     type KnowledgeSpace,
 } from "~/api/knowledge";
 import { useLocalize, useMediaQuery } from "~/hooks";
+import { MODULE_SQUARE_COLUMN } from "~/components/ModuleHome";
 import { SquareBanner } from "~/pages/square/SquareBanner";
 import KnowledgeSquareCard from "./KnowledgeSquareCard";
 
@@ -357,7 +358,7 @@ export default function KnowledgeSquare({
                     />
                 </div>
 
-                <div className="flex-1 flex flex-col w-full max-w-[1032px] mx-auto px-4 py-4">
+                <div className={`${MODULE_SQUARE_COLUMN} flex-1 flex flex-col py-4`}>
                     {loading && spaces.length === 0 ? (
                         <div className="flex-1 flex flex-col items-center justify-center gap-3 text-text-3">
                             <PageLoading label={localize("com_list_loading")} />

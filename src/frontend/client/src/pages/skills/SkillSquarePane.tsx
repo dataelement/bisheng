@@ -5,6 +5,7 @@ import { SkillDetails } from '~/components/Skills/SkillDetails';
 import { useSkillCenter } from '~/components/Skills/useSkillCenter';
 import { matchesSkillSearch } from '~/components/Skills/localization';
 import { useLocalize } from '~/hooks';
+import { MODULE_SQUARE_COLUMN } from '~/components/ModuleHome';
 import { SquareBanner } from '~/pages/square/SquareBanner';
 import { SkillGrid, SkillGridSkeleton } from './SkillGrid';
 
@@ -53,7 +54,7 @@ export function SkillSquarePane() {
         />
       </div>
       <main className="scrollbar-os flex min-h-0 w-full flex-1 flex-col items-center overflow-y-auto">
-        <div className="flex w-full max-w-[1000px] flex-1 flex-col px-5 pb-5">
+        <div className={`${MODULE_SQUARE_COLUMN} flex flex-1 flex-col pb-5`}>
           {failed && (
             <div role="alert" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border-base p-3 text-body-sm text-text-2">
               <p>{localize(identity.isError ? 'com_skill_center_error_identity' : 'com_skill_center_error_platform')}</p>
