@@ -23,6 +23,11 @@ export const MODULE_HOME_FRAME =
 const COLUMN_LIMIT = 'max-w-[1000px]';
 export const MODULE_HOME_COLUMN = `${styles.column} w-full ${COLUMN_LIMIT}`;
 export const MODULE_SQUARE_COLUMN = `${styles.squareColumn} ${COLUMN_LIMIT}`;
+export const MODULE_SQUARE_TOOLBAR = `${MODULE_SQUARE_COLUMN} flex shrink-0 items-center py-5`;
+export const MODULE_SQUARE_SCROLL = 'flex min-h-0 w-full flex-1 flex-col items-center overflow-x-hidden overflow-y-auto scrollbar-os';
+export const MODULE_SQUARE_LIST = `${MODULE_SQUARE_COLUMN} flex flex-1 flex-col pb-5`;
+export const MODULE_SQUARE_GRID =
+  'grid gap-6 [grid-template-columns:repeat(auto-fill,minmax(min(100%,276px),1fr))]';
 /** Desktop-only geometry hooks shared with a module's detail page. */
 export const MODULE_PAGE_DESKTOP_FRAME = styles.frame;
 export const MODULE_PAGE_DESKTOP_COLUMN = styles.column;

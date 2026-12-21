@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type CompositionEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type ChangeEvent, type CompositionEvent } from "react";
 import { ArrowLeft } from "lucide-react";
 import { EmptyStateIllustration } from "~/components/illustrations";
 import { SearchInput } from "@bisheng/ui";
@@ -12,8 +12,8 @@ import {
     subscribeSpaceApi,
     type KnowledgeSpace,
 } from "~/api/knowledge";
-import { useLocalize, useMediaQuery } from "~/hooks";
-import { MODULE_SQUARE_COLUMN } from "~/components/ModuleHome";
+import { useLocalize } from "~/hooks";
+import { MODULE_SQUARE_GRID, MODULE_SQUARE_LIST, MODULE_SQUARE_SCROLL, MODULE_SQUARE_TOOLBAR } from "~/components/ModuleHome";
 import { SquareBanner } from "~/pages/square/SquareBanner";
 import KnowledgeSquareCard from "./KnowledgeSquareCard";
 
@@ -60,15 +60,6 @@ export default function KnowledgeSquare({
 }: KnowledgeSquareProps) {
     const { showToast } = useToastContext();
     const localize = useLocalize();
-
-    // 卡片每行列数自适应，与应用广场保持一致：lg+ 3 列，md 2 列，窄屏 1 列
-    const isAtLeast768 = useMediaQuery("(min-width: 768px)");
-    const isAtLeast1024 = useMediaQuery("(min-width: 1024px)");
-    const squareCols = useMemo(() => {
-        if (isAtLeast1024) return 3;
-        if (isAtLeast768) return 2;
-        return 1;
-    }, [isAtLeast768, isAtLeast1024]);
 
     const [searchQuery, setSearchQuery] = useState("");
     const [page, setPage] = useState(1);
@@ -336,15 +327,8 @@ export default function KnowledgeSquare({
 
             </SquareBanner>
 
-            <div
-                ref={scrollRef}
-                // `scrollbar-os` opts out of the global custom ::-webkit-scrollbar so the
-                // native OS scrollbar setting (always-show vs show-on-scroll-only) is respected.
-                // Without it, the global :not(.scrollbar-os) rule forces an always-present bar.
-                className="flex-1 flex flex-col overflow-y-auto scrollbar-os bg-white"
-            >
-                {/* Outer holds width/centering + mobile side padding. */}
-                <div className="mx-auto mb-1 mt-6 w-full max-w-[480px] max-[767px]:px-4">
+            <div className={MODULE_SQUARE_TOOLBAR}>
+                <div className="mx-auto w-full max-w-[480px]">
                     {/* Spec search field (@bisheng/ui) — realtime filter via
                         onChange; composition handlers pass through untouched. */}
                     <SearchInput
@@ -358,7 +342,9 @@ export default function KnowledgeSquare({
                     />
                 </div>
 
-                <div className={`${MODULE_SQUARE_COLUMN} flex-1 flex flex-col py-4`}>
+            </div>
+            <div ref={scrollRef} className={MODULE_SQUARE_SCROLL}>
+                <div className={MODULE_SQUARE_LIST}>
                     {loading && spaces.length === 0 ? (
                         <div className="flex-1 flex flex-col items-center justify-center gap-3 text-text-3">
                             <PageLoading label={localize("com_list_loading")} />
@@ -375,10 +361,7 @@ export default function KnowledgeSquare({
                     ) : (
                         <div className="relative flex flex-col gap-3" aria-busy={loading}>
                           {loading && <ListRefresh label={localize("com_list_loading")} />}
-                            <div
-                                className="grid gap-3"
-                                style={{ gridTemplateColumns: `repeat(${squareCols}, minmax(0, 1fr))` }}
-                            >
+                            <div className={MODULE_SQUARE_GRID}>
                                 {visibleSpaces.map((space) => (
                                     <KnowledgeSquareCard
                                         key={space.id}

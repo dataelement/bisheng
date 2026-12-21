@@ -10,13 +10,12 @@ import { NotificationSeverity } from "~/common";
 import { EmptyStateIllustration } from "~/components/illustrations";
 import { useLocalize } from "~/hooks";
 import { useGetBsConfig } from "~/hooks/queries/data-provider";
-import { MODULE_SQUARE_COLUMN } from "~/components/ModuleHome";
+import { MODULE_SQUARE_GRID, MODULE_SQUARE_LIST, MODULE_SQUARE_SCROLL, MODULE_SQUARE_TOOLBAR } from "~/components/ModuleHome";
 import { SquareBanner } from "~/pages/square/SquareBanner";
 import { cn, copyText } from "~/utils";
 import { type AppTypeFilter, flowTypeForFilter, HOSTED_APP_FLOW_TYPE } from "./appTypes";
 import { getAppShareUrl } from "./appUtils";
 import { AgentCard } from "./components/AgentCard";
-import { appCardGridClassName } from "./components/appCardStyles";
 import { appCardLayoutDelay, useAppCardLayout } from "./components/appCardMotion";
 import { AppSearchBar } from "./components/AppSearchBar";
 import { AppTypeTabs } from "./components/AppTypeTabs";
@@ -240,9 +239,9 @@ export function ExplorePlaza() {
         )}
       </SquareBanner>
 
-      <div className={`${MODULE_SQUARE_COLUMN} z-10 flex shrink-0 items-center justify-between gap-3 py-5 max-[576px]:flex-col max-[576px]:items-stretch`}>
+      <div className={`${MODULE_SQUARE_TOOLBAR} z-10 justify-between gap-3 max-[576px]:flex-col max-[576px]:items-stretch`}>
         <div className="order-2 shrink-0 max-[576px]:order-1">
-          <AppSearchBar query={searchQuery} onSearch={handleSearchChange} />
+          <AppSearchBar square query={searchQuery} onSearch={handleSearchChange} />
         </div>
         <AppTypeTabs
           className="order-1 min-w-0 max-[576px]:order-2"
@@ -251,9 +250,9 @@ export function ExplorePlaza() {
         />
       </div>
 
-      <main className="flex min-h-0 w-full flex-1 flex-col items-center overflow-x-hidden overflow-y-auto scrollbar-os">
-        <div className={`${MODULE_SQUARE_COLUMN} flex flex-1 flex-col pb-5`}>
-          <div className={appCardGridClassName}>
+      <main className={MODULE_SQUARE_SCROLL}>
+        <div className={MODULE_SQUARE_LIST}>
+          <div className={MODULE_SQUARE_GRID}>
             {agents.map((agent, idx) => (
               <AgentCard
                 // A stable key per app: a position-based key would remount the card
