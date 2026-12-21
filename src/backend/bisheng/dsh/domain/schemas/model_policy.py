@@ -59,6 +59,7 @@ class DshPolicySnapshot(BaseModel):
     user_id: int
     rows: list[DshModelPolicyState]
     ledger_epoch: int = Field(default=1, ge=1)
+    quota_receipt_head: int | None = Field(default=None, ge=0)
     shared_token_limit: int = Field(default=0, ge=0, le=9223372036854775807)
 
     @property
@@ -95,7 +96,7 @@ class DshPolicySnapshot(BaseModel):
 
     def recovery_payload(self) -> dict:
         return {
-            **self.model_dump(),
+            **self.model_dump(exclude={"quota_receipt_head"}),
             "version": self.version,
             "quota_epoch": self.quota_epoch,
             "model_configs": model_configs_payload(self.model_configs),

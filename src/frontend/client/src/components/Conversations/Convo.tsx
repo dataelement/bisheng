@@ -73,6 +73,8 @@ export default function Conversation({
   };
   const isSmallScreen = usePrefersMobileLayout();
   const localize = useLocalize();
+  // An empty stored name means the title is still being generated.
+  const displayTitle = title || localize("com_ui_new_chat");
   const navigate = useNavigate();
 
   const clickHandler = async (event: MouseEvent<HTMLAnchorElement>) => {
@@ -195,11 +197,12 @@ export default function Conversation({
     [currentConvoId, conversationId, isLatestConvo, activeConvos]
   );
 
-  const titleReveal = useTitleReveal(title ?? "");
+  const titleReveal = useTitleReveal(displayTitle);
   const titleLineHeight = compact && !isSmallScreen ? "leading-[22px]" : "leading-[20px]";
   return (
     <div
       data-active={isActiveConvo}
+      data-testid="convo-row"
       onPointerEnter={titleReveal.reveal} onPointerLeave={titleReveal.reset}
       onFocus={titleReveal.reveal} onBlur={titleReveal.reset}
       className={cn(
@@ -234,6 +237,7 @@ export default function Conversation({
             onChange={(e) => setTitleInput(e.target.value)}
             onKeyDown={handleKeyDown}
             onBlur={handleRenameBlur}
+            data-testid="convo-rename-input"
             aria-label={`${localize("com_ui_rename")} ${localize(
               "com_ui_chat"
             )}`}
@@ -265,7 +269,7 @@ export default function Conversation({
             "flex grow cursor-pointer items-center gap-[8px] overflow-hidden whitespace-nowrap break-all",
             compact ? "coarse-pointer:min-h-8" : "coarse-pointer:min-h-11",
           )}
-          title={title ?? ""}
+          title={displayTitle}
         >
           {/* <EndpointIcon
             conversation={conversation}
@@ -292,7 +296,7 @@ export default function Conversation({
                 titleLineHeight,
               )}
             >
-              {title}
+              {displayTitle}
             </span>
           </div>
         </a>

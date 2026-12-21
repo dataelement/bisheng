@@ -26,7 +26,7 @@
       "space_required": "このリソースではスペース操作を実行できません。スペース一覧からファイルを開き直してください。",
       "unsupported": "このタスク種類では実行できません。「タスク履歴」でタスク種類を確認してください。",
       "task_state": "タスクの実行または復旧記録が不完全です。詳細を更新し、復旧できない場合は管理者に確認してください。",
-      "scope_changed": "ログイン状態または管理テナント範囲が変更されたため停止しました。ページを更新し、正しいテナントで再実行してください。",
+      "scope_changed": "ログイン状態または管理範囲が変更されたため停止しました。ページを更新して再実行してください。",
       "space_unpublished": "ナレッジスペースの準備が完了していません。状態を更新し、解消しない場合は管理者に初期化状況の確認を依頼してください。",
       "space_failed": "ナレッジスペースの直近の構築に失敗しました。タスク履歴で原因を確認し、失敗したタスクを再試行してください。"
     }
@@ -286,10 +286,8 @@
   "com_bschoose_confirm": "確認",
   "com_bschoose_confirmed": "確認済み",
   "com_case_featured": "$t(linsight) 厳選ケース",
-  "com_chat_knowledge_empty_no_org_kbs": "組織ナレッジベースはありません",
   "com_chat_knowledge_empty_no_spaces": "ナレッジスペースはありません",
   "com_chat_knowledge_placeholder_search_space": "ナレッジスペース名で検索",
-  "com_chat_knowledge_toast_org_limit": "組織ナレッジベースの上限に達しました",
   "com_chat_knowledge_toast_space_limit": "ナレッジスペースの上限に達しました",
   "com_chat_round_finished": "このラウンドの会話は終了しました",
   "com_click_to_download": "（ここをクリックしてダウンロード）",
@@ -791,7 +789,6 @@
   "com_nav_no_search_results": "検索結果が見つかりません",
   "com_nav_not_supported": "未サポート",
   "com_nav_open_sidebar": "サイドバーを開く",
-  "com_nav_personal_knowledge": "個人ナレッジ",
   "com_nav_playback_rate": "再生速度",
   "com_nav_plugin_auth_error": "このプラグインの認証中にエラーが発生しました。再試行してください。",
   "com_nav_plugin_install": "インストール",
@@ -896,7 +893,6 @@
   "com_tools_knowledge_base_search": "ナレッジベース名で検索",
   "com_tools_knowledge_rebuilding": "個人ナレッジの embedding モデルが変更されました。再構築中のため、しばらくしてからお試しください",
   "com_tools_knowledge_upload_remark": "検知した重複ファイルは自動的にスキップされます",
-  "com_tools_org_knowledge": "組織ナレッジ",
   "com_tools_personal_knowledge": "個人ナレッジ",
   "com_tools_title": "ツール",
   "com_tools_web_search": "オンライン検索",
@@ -1959,6 +1955,11 @@
     }
   },
   "com_subscription": {
+    "setup_guide_title": "チャンネル購読を有効にする",
+    "setup_guide_desc": "公式アカウントやウェブサイトを情報源として追加するには、購読サービスのキーが必要です。取得と設定の手順は設定ガイドにあります。",
+    "setup_guide_scan": "スマートフォンでスキャンして設定ガイドを開く",
+    "setup_guide_open": "設定ガイドを開く",
+    "setup_guide_banner": "チャンネル購読が有効になっていないため、メンバーは公式アカウントやウェブサイトを情報源として追加できません",
     "tab_channel": "チャンネル",
     "tab_square": "広場",
     "add": "追加",
@@ -2882,7 +2883,6 @@
   "com_skill_center_detail_source": "ソース",
   "com_skill_center_detail_readonly": "付属ファイルは読み取り専用です。更新するにはパッケージを再アップロードしてください。",
   "com_skill_center_detail_id": "ID: {{name}}",
-  "com_skill_center_status_enabled": "有効",
   "com_skill_center_file_loading": "ファイルを読み込み中…",
   "com_skill_center_file_failed": "このファイルを開けませんでした。",
   "com_skill_center_file_empty": "このファイルは空です。",
@@ -2895,7 +2895,8 @@
   "com_skill_center_source_platform": "組織から付与",
   "com_skill_center_updated": "更新日時",
   "com_skill_center_file": "アップロードファイル",
-  "com_skill_center_enabled_setting": "スキルを有効にする",
+  "com_skill_center_shadowed": "同名の個人スキルが優先されています",
+  "com_skill_recommended": "おすすめのスキル",
   "com_skill_center_instructions": "スキルの指示を見る",
   "com_skill_center_platform_note": "このスキルは組織が提供・管理し、タスクに応じて自動的に利用できます。",
   "com_skill_center_saved": "マイスキルに保存しました。",
@@ -2929,7 +2930,6 @@
   "com_skill_center_group_platform": "企業から提供",
   "com_skill_center_from_me": "自分",
   "com_skill_center_from_platform": "企業",
-  "com_skill_center_disabled_tag": "無効",
   "com_skill_center_sort": "並び替え",
   "com_skill_center_sort_recent": "更新順",
   "com_skill_center_sort_name": "名前順",
@@ -2969,7 +2969,7 @@
       "deleted": "アプリが削除されたため、現在の公開範囲を取得できません。",
       "ownerOnly": "責任者のみ閲覧可能",
       "noOrdinary": "現在、閲覧可能な一般ユーザー、部門、ユーザーグループはありません。",
-      "adminHint": "プラットフォームのスーパー管理者とこのテナントの管理者には別途暗黙の管理アクセス権があり、ここに示す一般の公開範囲には含まれません。",
+      "adminHint": "管理者には別途暗黙の管理アクセス権があり、ここに示す一般の公開範囲には含まれません。",
       "checkedAt": "確認日時：",
       "user": "ユーザー",
       "department": "部門",
@@ -2995,7 +2995,6 @@
     "loadMoreKnowledge": "さらに読み込む",
     "uploadDescription": "ローカルファイルを会話に追加",
     "knowledgeDescription": "コンテキストに使うナレッジスペースを選択",
-    "searchDescription": "ウェブで最新情報を検索",
     "taskDescription": "詳細リサーチで複数の手順を実行",
     "knowledgeColumn": "ナレッジスペース",
     "modifiedColumn": "更新日時",
@@ -3014,7 +3013,7 @@
     "files": "会話のファイル",
     "resizePreview": "プレビューの幅を変更",
     "loadingConversation": "会話を読み込み中…",
-    "configLoadFailed": "ワークスペースの設定を読み込めなかったため、メッセージを送信できません。再試行してください。解決しない場合は管理者に連絡してください。",
+    "configLoadFailed": "フロントの設定を読み込めなかったため、メッセージを送信できません。再試行してください。解決しない場合は管理者に連絡してください。",
     "noModelsConfigured": "利用できるモデルがまだ設定されていないため、メッセージを送信できません。管理者にモデルの追加を依頼してください。",
     "recommendedApps": "おすすめのアプリ",
     "scrollToBottom": "一番下へ",
@@ -3029,20 +3028,9 @@
       "keepAttachments": "下書きに添付ファイルがあります。内容を確認してから、詳細リサーチを手動で終了してください。",
       "next": "別の例を表示",
       "researchUnavailable": "このアカウントでは詳細リサーチを利用できません。",
-      "titles": {
-        "confirm-event": "イベント企画の確認メールを書く",
-        "ai-brief": "今日の AI ニュースをチェック",
-        "enterprise-agents": "企業の AI エージェント活用を調べる",
-        "headphones": "高性能なノイズキャンセリングヘッドホンを比較する",
-        "commercial-space": "商業宇宙産業のビジネスモデルを調べる",
-        "booking-scope": "予約管理ツールの要件を整理する",
-        "support-feedback": "顧客からの問い合わせを整理する",
-        "team-event": "チーム交流会のプランを比較する",
-        "museum-collections": "博物館のデジタルコレクションを比較する",
-        "urban-cooling": "都市の暑さ対策を調べる"
-      },
       "unavailable": "入力できませんでした。入力欄を編集できることを確認して、もう一度お試しください。"
-    }
+    },
+    "toolsEmpty": "「ツールとスキル」ページでツールをオンにすると、ここで選択できます"
   },
   "chat.sidebar.title": "チャット",
   "chat.sidebar.newConversation": "新しい会話",
@@ -3083,7 +3071,6 @@
   },
   "com_capability_center": {
     "tool": "ツール",
-    "tool_enabled_setting": "ツールを有効にする",
     "availability_failed": "保存できませんでした。もう一度お試しください。",
     "web_search_setting": "ウェブ検索を有効にする",
     "eyebrow": "BISHENG · 企業機能",
@@ -3135,7 +3122,13 @@
     "footer": "企業で設定 · タスクごとに選択 · 実行を監査。注文と在庫はデモデータです。",
     "scenario_time": "現在の時刻",
     "scenario_order": "注文照会",
-    "scenario_inventory": "在庫照会"
+    "scenario_inventory": "在庫照会",
+    "allow_in_chat": "チャットで選択できるようにする",
+    "default_on": "デフォルトでオン",
+    "caption_tool": "オンにしたツールは、チャット入力欄のツールメニューに表示され、選択して使えます。選択していないオンのツールも、AI が必要なときに自分で探して使います。ウェブ検索とコード実行は、選択したときだけ使います。",
+    "caption_skill": "オンにしたスキルは、AI が必要なときに使います。チャット入力欄で選択したスキルが優先されます。オフにすると、AI はそのスキルを使いません。",
+    "caption_all": "オンにしたツールとスキルは、チャット入力欄で選択できます。選択していないオンの項目も、AI が必要なときに使います（ウェブ検索とコード実行を除く）。オフにした項目は使いません。",
+    "migrating": "ツールとスキルのアップグレードはまだ完了していません。スイッチは当面、アップグレード前の状態で表示されます。"
   },
   "com_builtin_skills": {
     "bisheng-docx": {
@@ -3174,7 +3167,6 @@
     "stopped": "停止済み"
   },
   "knowledgeAccess": {
-    "checking": "ナレッジスペースのアクセス権を確認しています…",
     "failed": "ナレッジスペースの権限を読み込めませんでした。ページを更新して再試行してください。",
     "revoked": "次のナレッジスペースのアクセス権が失効しました：{{names}}。「コンテキストを追加」からアクセス可能なスペースを選び直してください。"
   },
@@ -3292,5 +3284,8 @@
     "retry": "再試行",
     "loading": "ログイン状態を復元しています…"
   },
-  "com_notifications_action_request_market_import": "「{{target}}」の企業プラグイン / ワークベンチのインポート申請を提出しました"
+  "com_notifications_action_request_market_import": "「{{target}}」の企業プラグイン / ワークベンチのインポート申請を提出しました",
+  "com_skill_recommended_enabled": "「{{0}}」をチャットで選択できるようにしました",
+  "com_skill_recommended_enable_failed": "このスキルをオンにできませんでした。もう一度お試しください。",
+  "com_tools_search_tools": "ツールを検索"
 }

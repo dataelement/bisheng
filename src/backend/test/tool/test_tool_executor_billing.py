@@ -88,12 +88,12 @@ def patched_tool_env(monkeypatch):
     monkeypatch.setattr(tool_billing, "_read_user_monthly_limit", AsyncMock(return_value=10_000))
 
     avail = SimpleNamespace(
-        ensure_enabled=AsyncMock(
+        ensure_opened=AsyncMock(
             side_effect=lambda *a, **k: (
                 (_ for _ in ()).throw(state["ensure_enabled_err"]) if state["ensure_enabled_err"] else None
             )
         ),
-        ensure_enabled_sync=Mock(
+        ensure_opened_sync=Mock(
             side_effect=lambda *a, **k: (
                 (_ for _ in ()).throw(state["ensure_enabled_err"]) if state["ensure_enabled_err"] else None
             )

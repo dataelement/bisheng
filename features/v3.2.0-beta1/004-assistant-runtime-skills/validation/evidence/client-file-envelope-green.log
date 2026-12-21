@@ -1,0 +1,9 @@
+PASS src/api/assistantRuntime.test.ts
+PASS src/pages/appChat/assistantRuntimeFiles.test.tsx
+PASS src/pages/appChat/components/ClientMessageAttachments.runtime.test.tsx
+
+Test Suites: 3 passed, 3 total
+Tests:       12 passed, 12 total
+Snapshots:   0 total
+Time:        1.934 s, estimated 2 s
+Ran all test suites matching /src\/api\/assistantRuntime.test.ts|src\/pages\/appChat\/assistantRuntimeFiles.test.tsx|src\/pages\/appChat\/components\/ClientMessageAttachments.runtime.test.tsx/i.

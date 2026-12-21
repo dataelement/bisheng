@@ -25,6 +25,7 @@ import { logoutApi } from "../controllers/API/user";
 import { User } from "../types/api/user";
 import { getBrandAssetUrl } from "../utils/brand";
 import { HeaderMenu } from "./HeaderMenu";
+import { AdminSetupMenuItems, useAdminSetupBadges } from "./AdminSetupMenuItems";
 import { LicenseBanner } from "./LicenseBanner";
 
 const SIDEBAR_LINK_CLASS =
@@ -39,6 +40,7 @@ const INSET_PAGE_PATHS = new Set([
     "/dataset",
     "/model/management",
     "/model/finetune",
+    "/model/credits",
     "/dsh",
     "/evaluation",
     "/label",
@@ -46,6 +48,7 @@ const INSET_PAGE_PATHS = new Set([
     "/approval",
     "/sys",
     "/tenant",
+    "/system-check",
 ]);
 
 export default function MainLayout() {
@@ -90,6 +93,7 @@ export default function MainLayout() {
     // Department admins receive only the system entry by identity.
     const isSuperAdmin = useMemo(() => user.role === "admin", [user]);
     const isGlobalSuper = Boolean(user.is_global_super);
+    const adminSetup = useAdminSetupBadges(isGlobalSuper);
     const isDeptAdmin = Boolean(user.is_department_admin);
     const isChildAdmin = Boolean(user.is_child_admin);
     const canManageWorkbenchConfig = isSuperAdmin || isChildAdmin;
@@ -213,8 +217,10 @@ export default function MainLayout() {
                             <Dropdown
                                 trigger="hover"
                                 align="end"
+                                onOpenChange={(open) => open && adminSetup.refresh()}
                                 menu={
                                     <>
+                                        {isGlobalSuper && <AdminSetupMenuItems badges={adminSetup.badges} />}
                                         {hasWorkbenchEntry && (
                                             <DropdownItem icon={<GanttChartIcon />} onSelect={() => window.open("/workspace/")}>
                                                 {t("menu.workspace")}
@@ -267,6 +273,7 @@ export default function MainLayout() {
                                                 : "/menu-pending?menu=build"
                                     }
                                     className={pendingNavClass("build")}
+                                    data-testid="nav-build"
                                 >
                                     <Outlined.Application />
                                     <span>{t("menu.skills")}</span>
@@ -276,6 +283,7 @@ export default function MainLayout() {
                                 <NavLink
                                     to={isMenu("knowledge") ? "/filelib" : "/menu-pending?menu=knowledge"}
                                     className={pendingNavClass("knowledge")}
+                                    data-testid="nav-knowledge"
                                 >
                                     <Outlined.Books />
                                     <span>{t("menu.knowledge")}</span>
@@ -296,6 +304,7 @@ export default function MainLayout() {
                                 <NavLink
                                     to={isMenu("model") ? "/model" : "/menu-pending?menu=model"}
                                     className={pendingNavClass("model")}
+                                    data-testid="nav-model"
                                 >
                                     <Outlined.BlocksAndArrows />
                                     <span>{t("menu.models")}</span>
@@ -338,6 +347,7 @@ export default function MainLayout() {
                                 <NavLink
                                     to="/approval"
                                     className={SIDEBAR_LINK_CLASS}
+                                    data-testid="nav-approval"
                                 >
                                     <Outlined.ApprovalTodo />
                                     <span>{t("menu.approval")}</span>
@@ -348,6 +358,7 @@ export default function MainLayout() {
                                     <NavLink
                                         to="/sys"
                                         className={SIDEBAR_LINK_CLASS}
+                                        data-testid="nav-system"
                                     >
                                         <Outlined.Setting />
                                         <span>{t("menu.system")}</span>

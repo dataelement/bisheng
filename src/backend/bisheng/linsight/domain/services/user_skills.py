@@ -3,6 +3,7 @@
 from fastapi import HTTPException
 
 from bisheng.tool.domain.repositories.user_availability import UserToolAvailabilityRepository
+from bisheng.tool.domain.services.user_availability import ausage_modes_migrated, is_opened, usage_mode_of
 
 
 class SkillAvailabilityRepository(UserToolAvailabilityRepository):
@@ -22,20 +23,42 @@ def visible_to(skill, user_id):
     )
 
 
+def is_personal(skill) -> bool:
+    return bool(getattr(skill, "owner_user_id", 0)) or getattr(skill, "source", None) == "personal"
+
+
+def unshadowed_enterprise(enterprise, personal):
+    """Only an enabled personal skill with the same visible label takes precedence."""
+
+    def label(row):
+        return (getattr(row, "display_name", "") or "").strip() or row.name
+
+    covered = {label(row) for row in personal if row.enabled}
+    return [row for row in enterprise if label(row) not in covered]
+
+
 class UserSkillsService:
     def __init__(self, user_id, repository=None):
         self.user_id = user_id
         self.repository = repository or SkillAvailabilityRepository()
 
-    async def records(self, available_only=True, *, candidates=None, actor=None):
+    async def explicit_states(self) -> dict[int, bool]:
+        return await self.repository.explicit_states(self.user_id) if self.user_id else {}
+
+    async def records(self, available_only=True, *, candidates=None, actor=None, honor_switch=True):
+        """``(row, opened)`` for skills the user may use.
+
+        ``honor_switch=False`` (Open API tasks, assistant builders) ignores usage
+        modes and personal switches: every enabled, visible skill counts as on.
+        """
         from bisheng.linsight.domain.models.linsight_skill import LinsightSkillDao
 
         if candidates is None:
             tenant_rows = await LinsightSkillDao.list_enabled()
             personal_rows = await LinsightSkillDao.list_enabled(owner_user_id=self.user_id) if self.user_id else []
-            by_name = {row.name: row for row in tenant_rows if visible_to(row, self.user_id)}
-            by_name.update({row.name: row for row in personal_rows if visible_to(row, self.user_id)})
-            rows = list(by_name.values())
+            personal = [row for row in personal_rows if visible_to(row, self.user_id)]
+            enterprise = [row for row in tenant_rows if visible_to(row, self.user_id)]
+            rows = personal + unshadowed_enterprise(enterprise, personal)
         else:
             rows = [row for row in candidates if visible_to(row, self.user_id)]
         if self.user_id is None:
@@ -60,10 +83,19 @@ class UserSkillsService:
             user, resource_type="linsight_skill", resource_ids=(row.id for row in rows), actions=("visible",)
         )
         rows = [row for row in rows if "visible" in actions.get(str(row.id), ())]
-        disabled = await self.repository.disabled_ids(self.user_id) if self.user_id is not None else set()
-        # F005: an auto-enabled skill ignores a personal opt-out; the user cannot see it to turn it back on.
-        disabled = set(disabled) - {row.id for row in rows if getattr(row, "auto_enabled", False)}
-        return [(row, row.id not in disabled) for row in rows if not available_only or row.id not in disabled]
+        if not honor_switch:
+            return [(row, True) for row in rows]
+        explicit = await self.explicit_states()
+        migrated = await ausage_modes_migrated(get_current_tenant_id())
+
+        def opened(row):
+            if is_personal(row):
+                # AC-26: a personal skill is on until its owner turns it off.
+                return explicit.get(row.id) is not False
+            return is_opened(usage_mode_of(row), explicit.get(row.id), migrated)
+
+        states = [(row, opened(row)) for row in rows]
+        return [(row, on) for row, on in states if not available_only or on]
 
     async def require(self, skill_id, available_only=True):
         row = next((row for row, _ in await self.records(available_only) if row.id == skill_id), None)

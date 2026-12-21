@@ -12,6 +12,7 @@ import { useTranslation } from "react-i18next";
 import useFlowStore from "../flowStore";
 import NodeLogo from "./NodeLogo";
 import { ResultText } from "./RunTest";
+import { AssistantRuntimeAttachments } from '@/components/bs-comp/appChat/AssistantRuntimeAttachments';
 
 const enum Status {
     normal = 'normal',
@@ -224,7 +225,7 @@ const Log = ({ type, name, data }) => {
                         />
                     </div>}
                     <div className="">
-                        {currentData.map((item) => item.type === 'file' ?
+                        {currentData.map((item) => item.type === 'assistant_files' ? <AssistantRuntimeAttachments key={item.label} files={item.value.map(file => ({ id: file.file_id, name: file.file_name, url: file.file_url, contentHash: file.content_hash, warning: file.warning, raw: file }))} /> : item.type === 'file' ?
                             <ResultFile title={item.label} name={name} fileUrl={item.value} key={item.label + currentIndex} />
                             : <ResultText title={item.label} value={item.value} key={item.label + currentIndex} />)}
                     </div>

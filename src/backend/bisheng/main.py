@@ -28,6 +28,7 @@ from bisheng.open_api.domain.services.model_call_record_writer import model_call
 from bisheng.open_mcp.server import OpenMcpDispatchMiddleware, create_open_mcp_runtime
 from bisheng.public_endpoints.api.exception_handlers import register_public_exception_handlers
 from bisheng.public_endpoints.api.router import router_public
+from bisheng.utils.async_utils import set_preferred_bridge_loop
 from bisheng.utils.http_middleware import CustomMiddleware, WebSocketLoggingMiddleware
 from bisheng.utils.mask_data import redact_validation_errors
 from bisheng.utils.threadpool import thread_pool
@@ -148,6 +149,11 @@ async def _prepare_native_reference_permissions() -> None:
     await get_f048_process_runtime()
 
 
+def _log_usage_mode_backfill(task: asyncio.Task) -> None:
+    if not task.cancelled() and task.exception() is not None:
+        logger.opt(exception=task.exception()).error("capability usage modes backfill failed; resumes on next start")
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     from bisheng.admin.application.request_admission import install_request_admission
@@ -155,7 +161,13 @@ async def lifespan(app: FastAPI):
 
     register_telemetry()
     install_request_admission(app)
+    # The async DB / Redis / OpenFGA clients are process-wide and bound to the loop
+    # that opened each connection. Make this serving loop the process's only bridge
+    # loop, so sync code in plain threads (run_async_safe) and LangChain callbacks
+    # (run_on_bridge_loop) never open or reuse a pooled connection on another loop.
+    set_preferred_bridge_loop(asyncio.get_running_loop())
     async with AsyncExitStack() as stack:
+        stack.callback(set_preferred_bridge_loop, None)
         await stack.enter_async_context(app.state.open_mcp_runtime.lifespan())
         await stack.enter_async_context(app.state.work_mcp_runtime.run())
         await initialize_app_context(config=settings)
@@ -216,8 +228,17 @@ async def lifespan(app: FastAPI):
                 await seed_builtin_skills()
             except Exception:
                 logger.exception("built-in linsight skill seeding failed; continuing startup")
+            # F006: per-tenant usage-mode upgrade in the background; readers keep the old meaning until done.
+            from bisheng.workstation.domain.services.capability_usage_mode_backfill import run_startup_backfill
+
+            usage_mode_backfill = asyncio.create_task(run_startup_backfill())
+            usage_mode_backfill.add_done_callback(_log_usage_mode_backfill)
             # LangfuseInstance.update()
-            yield
+            try:
+                yield
+            finally:
+                usage_mode_backfill.cancel()
+                await asyncio.gather(usage_mode_backfill, return_exceptions=True)
         finally:
             await open_api_call_audit_service.stop()
             await model_call_record_writer.stop()

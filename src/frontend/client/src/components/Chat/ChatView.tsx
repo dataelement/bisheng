@@ -1,11 +1,8 @@
-import { useVisibleKnowledgeSelections } from "./hooks/useVisibleKnowledgeSelections";
 import { useTaskModeNavigation } from "./hooks/useTaskModeNavigation";
 import { useChatModelSelection } from "./hooks/useChatModelSelection";
 import { isApiError } from "@bisheng/api-client";
-import { toast } from "@bisheng/ui";
 import { useQuery } from "@tanstack/react-query";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useActivate, useUnactivate } from "react-activation";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { useRecoilState } from "recoil";
 import { useTaskInviteQuota } from "~/components/Chat/TaskInviteQuota";
@@ -97,7 +94,6 @@ function useChatView(
   } = useGetBsConfig();
   const { user } = useAuthContext();
   const [chatModel, setChatModel] = useRecoilState(store.chatModel);
-  const [searchType, setSearchType] = useRecoilState(store.searchType);
   const [, setHostTools] = useRecoilState(store.selectedAgentTools);
   const [, setHostSkills] = useRecoilState(taskModeSkillsState("new"));
   // Landing-only: the input box reports whether its attachment bar is showing
@@ -117,7 +113,6 @@ function useChatView(
   const {
     selectedOrgKbs,
     knowledgeAccessMessage,
-    knowledgeAccessVerifying,
     setSelectedOrgKbs,
     messages,
     conversationId: activeConvoId,
@@ -138,18 +133,6 @@ function useChatView(
     draftIdentity,
   );
 
-  const [chatActive, setChatActive] = useState(true);
-  useActivate(() => setChatActive(true));
-  useUnactivate(() => setChatActive(false));
-  const verifyingLabel = t("knowledgeAccess.checking");
-  useEffect(() => {
-    if (!chatActive || !knowledgeAccessVerifying) return;
-    const toastId = toast.loading(verifyingLabel);
-    return () => toast.dismiss(toastId);
-  }, [chatActive, knowledgeAccessVerifying, verifyingLabel]);
-
-  useVisibleKnowledgeSelections({ user, selectedOrgKbs, setSelectedOrgKbs });
-
   // Model and knowledge selections are owned by their conversation.
   const { data: workbenchCfg } = useGetWorkbenchModelsQuery();
   const modelMode: ChatModelMode = taskMode ? "task" : "daily";
@@ -157,30 +140,6 @@ function useChatView(
     () => readAdminDefaultModelId(workbenchCfg, modelMode),
     [workbenchCfg, modelMode],
   );
-
-  const memoReadyRef = useRef(false);
-  useEffect(() => {
-    if (!bsConfig || !user?.id) return;
-    if (memoReadyRef.current) return;
-    const prefix = `bs:${user.id}:`;
-
-    // Web search toggle. ChatForm clears searchType on conversation change,
-    // but its effect runs before this one (children commit first), so the
-    // hydrated value wins on initial mount and survives refresh / new tab.
-    try {
-      const saved = localStorage.getItem(`${prefix}searchType`);
-      if (saved !== null) setSearchType(saved);
-    } catch {
-      /* ignore */
-    }
-
-    memoReadyRef.current = true;
-  }, [bsConfig, user?.id, setSearchType]);
-
-  useEffect(() => {
-    if (!memoReadyRef.current || !user?.id) return;
-    localStorage.setItem(`bs:${user.id}:searchType`, searchType ?? "");
-  }, [searchType, user?.id]);
 
   // ── F028: workstation conversation export / import-to-knowledge ──
   // Auto-exit selection mode whenever the user switches to another chat.
@@ -321,7 +280,6 @@ function useChatView(
       setSelectedOrgKbs(prepared.knowledge);
       setHostSkills(prepared.skills);
       setTaskMode(prepared.taskMode);
-      setSearchType(prepared.searchEnabled ? "netSearch" : "");
     },
   });
   useReturnedDraft(activeConvoId, setInputText);
@@ -512,8 +470,6 @@ function useChatView(
     configLoaded,
     retryConfig,
     chatModel,
-    searchType,
-    setSearchType,
     landingHasSelection,
     setLandingHasSelection,
     selectedOrgKbs,

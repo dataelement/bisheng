@@ -21,6 +21,7 @@ def api(monkeypatch):
     monkeypatch.setattr(svc, "decrypt_md5_password_strict", lambda raw: raw)
     monkeypatch.setattr(svc, "_audit_login_failure", Mock())
     monkeypatch.setattr(svc, "_audit_auto_forbid", Mock())
+    monkeypatch.setattr(svc, "_home_tenant_id", Mock(return_value=5))
     monkeypatch.setattr(user_api.UserDao, "update_user", Mock())
     monkeypatch.setattr(user_api, "clear_error_password_key", Mock())
     record = Mock()
@@ -57,6 +58,9 @@ async def test_expired_password_may_still_be_replaced(api):
     assert resp.status_code == 200
     user_api.UserDao.update_user.assert_called_once()
     api.record.assert_called_once()
+    # Unauthenticated request: the success row names the user's home tenant explicitly.
+    assert api.record.call_args.kwargs["tenant_id"] == 5
+    assert api.record.call_args.kwargs["operator_tenant_id"] == 5
 
 
 @pytest.mark.parametrize("found", [None, _user(delete=1)])

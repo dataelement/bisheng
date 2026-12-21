@@ -1,5 +1,5 @@
 import { FileText } from 'lucide-react';
-import Markdown from '~/components/Chat/Messages/Content/Markdown';
+import { ClientChatMarkdown } from '~/pages/appChat/components/ClientChatMarkdown';
 import { useLocalize } from '~/hooks';
 import { StepRow } from './StepRow';
 import '~/markdown.css';
@@ -22,7 +22,7 @@ export function LegacySopRow({ sop }: { sop?: string | null }) {
             titleClassName="text-gray-500"
         >
             <div className="bs-mkdown rounded-xl border border-gray-100 bg-white p-4 text-sm leading-6 text-gray-700">
-                <Markdown content={content} isLatestMessage={false} webContent={false} />
+                <ClientChatMarkdown content={content} readOnly={false} />
             </div>
         </StepRow>
     );

@@ -16,7 +16,7 @@ Both apps extend `../config/` for TypeScript, ESLint, PostCSS and Vite proxy hel
 ## Tech Stack
 Vite 6 + React 18 + TypeScript + TailwindCSS 3 + Radix UI (bs-ui) + **Zustand** + React Context + **@tanstack/react-query v4 (4.44.0, workspace catalog)** + react-i18next + react-router-dom v6 + **@xyflow/react** + axios (wrapped in `@/controllers/request.ts`)
 
-## Mandatory Rules (platform-specific — common hard rules in root §4)
+## Mandatory Rules (platform-specific — common hard rules in `src/frontend/AGENTS.md`)
 - **Path Aliases**: `@/` → `src/`.
 - **HTTP Requests**: wrapper is `@/controllers/request.ts`; API modules in `@/controllers/API/`.
 - **Server request cache**: Use `@tanstack/react-query` from the workspace catalog. Query keys are arrays; keep cache invalidation/removal keys consistent. Manual/disabled query spinners use `isInitialLoading`. HTTP still goes through the wrapped API layer.

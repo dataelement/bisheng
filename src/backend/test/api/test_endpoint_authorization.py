@@ -112,45 +112,6 @@ async def test_report_temp_allows_visible_flow(report_env):
     report_env.module.check_business_action.assert_awaited_once()
 
 
-# --- dataset/del -----------------------------------------------------------
-
-
-@pytest.fixture
-def dataset_env(monkeypatch):
-    from bisheng.api.services import dataset_service as service_module
-    from bisheng.api.v1 import dataset as dataset_module
-
-    dataset = SimpleNamespace(id=7, user_id=1, object_name="dataset/secret.csv")
-    monkeypatch.setattr(service_module.DatasetDao, "filter_dataset_by_ids", lambda _ids: [dataset])
-    delete = Mock()
-    monkeypatch.setattr(service_module.DatasetDao, "delete", delete)
-    monkeypatch.setattr(
-        service_module, "get_minio_storage_sync", lambda: SimpleNamespace(remove_object_sync=lambda **_k: None)
-    )
-    return SimpleNamespace(app=build_app(dataset_module.router), delete=delete)
-
-
-async def test_dataset_delete_rejects_other_users_dataset(dataset_env):
-    login_as(dataset_env.app, normal_user())
-    response = await call(dataset_env.app, "DELETE", "/api/v1/dataset/del", params={"dataset_id": 7})
-    assert response.json()["status_code"] == 403
-    dataset_env.delete.assert_not_called()
-
-
-async def test_dataset_delete_allows_owner(dataset_env):
-    login_as(dataset_env.app, UserPayload(user_id=1, user_name="owner", tenant_id=1, user_role=[]))
-    response = await call(dataset_env.app, "DELETE", "/api/v1/dataset/del", params={"dataset_id": 7})
-    assert response.json()["status_code"] == 200
-    dataset_env.delete.assert_called_once()
-
-
-async def test_dataset_delete_allows_admin(dataset_env):
-    login_as(dataset_env.app, admin_user())
-    response = await call(dataset_env.app, "DELETE", "/api/v1/dataset/del", params={"dataset_id": 7})
-    assert response.json()["status_code"] == 200
-    dataset_env.delete.assert_called_once()
-
-
 # --- mark/del --------------------------------------------------------------
 
 

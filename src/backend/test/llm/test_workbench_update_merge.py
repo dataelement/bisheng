@@ -14,6 +14,7 @@ import pytest
 from fastapi import BackgroundTasks
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from bisheng.common.errcode.knowledge import ResourceReferenceInvalidError
 from bisheng.common.errcode.llm import WorkbenchChatDefaultModelError
 from bisheng.llm.domain.models.llm_server import LLMModel
 from bisheng.llm.domain.repositories.model_default_repository import ModelDefaultRepository
@@ -93,6 +94,35 @@ async def test_omitted_models_preserves_existing(merge_store):
 async def test_explicit_empty_models_clears(merge_store):
     persisted = await _run_and_capture(merge_store, WorkbenchModelConfig(models=[], embedding_model=None))
     assert persisted["models"] == []
+
+
+async def test_workbench_and_assistant_optimization_share_a_transaction(merge_store):
+    config = WorkbenchModelConfig(models=[WSModel(id="840", name="Updated")])
+    async with AsyncSession(merge_store.engine) as session, session.begin():
+        await merge_store.repository.aput(
+            session, "assistant_llm", canonical_payload_json({"auto_llm": {"model_id": 727, "streaming": False}})
+        )
+
+    async def save(model_id):
+        return await module.LLMService.update_workbench_and_assistant_optimization(
+            config, model_id, tenant_id=101, login_user=merge_store.user
+        )
+
+    with pytest.raises(ResourceReferenceInvalidError):
+        await save(999)
+    async with AsyncSession(merge_store.engine) as session:
+        workbench = await merge_store.repository.aget_own(session, "linsight_llm")
+        assert [item["id"] for item in json.loads(workbench.payload_json)["models"]] == ["727", "774"]
+        assistant = await merge_store.repository.aget_own(session, "assistant_llm")
+        assert json.loads(assistant.payload_json)["auto_llm"]["model_id"] == 727
+
+    await save(841)
+    async with AsyncSession(merge_store.engine) as session:
+        workbench = await merge_store.repository.aget_own(session, "linsight_llm")
+        assistant = await merge_store.repository.aget_own(session, "assistant_llm")
+        assert [item["id"] for item in json.loads(workbench.payload_json)["models"]] == ["840"]
+        optimization = json.loads(assistant.payload_json)["auto_llm"]
+        assert (optimization["model_id"], optimization["streaming"]) == (841, False)
 
 
 async def test_provided_models_replace_normally(merge_store):

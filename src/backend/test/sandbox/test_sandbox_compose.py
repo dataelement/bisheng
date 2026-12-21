@@ -147,6 +147,7 @@ def test_helm_values_match_compose_hardening():
     assert str(limits["memory"]) == "2Gi"
     assert values["env"]["SANDBOX_MAX_COPY_IN_TOTAL_BYTES"] == _COPY_IN_TOTAL_DEFAULT
     assert values["env"]["SANDBOX_MAX_SESSIONS"] == "50"
+    assert values["env"]["SANDBOX_SESSIONS_ROOT"] == "/s"
 
 
 def test_compose_sessions_root_is_disk_backed_per_replica():
@@ -156,7 +157,7 @@ def test_compose_sessions_root_is_disk_backed_per_replica():
     for name in ("code-runner-1", "code-runner-2"):
         svc = data["services"][name]
         root = svc["environment"]["SANDBOX_SESSIONS_ROOT"]
-        assert root == "/sessions"
+        assert root == "/s"
         # Not under any tmpfs mount.
         tmpfs_paths = [str(item).split(":", 1)[0] for item in svc["tmpfs"]]
         assert not any(root == p or root.startswith(p.rstrip("/") + "/") for p in tmpfs_paths)

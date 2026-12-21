@@ -1,4 +1,4 @@
-import { Pagination, Button, SearchInput, Select, Tooltip, notification } from "@bisheng/ui";
+import { Pagination, Button, SearchInput, Select, Tooltip, notification, toast } from "@bisheng/ui";
 // F035 (PRD §4.5): tenant custom skill management section, mounted in the
 // merged Daily tab of Build / Workbench Config (replaces the legacy SOP manual library).
 // List shows display_name only — the skill ID stays detail-level; no
@@ -9,10 +9,13 @@ import { bsConfirm } from "@/components/bs-ui/alertDialog/useConfirm";
 
 import { usePaginationLocale } from "@/hooks/usePaginationLocale";
 import { Switch } from "@bisheng/ui";
+import { useQueryClient } from "@tanstack/react-query";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/bs-ui/table";
 
 import { useSelectLabels } from "@/components/bs-comp/formFields/useSelectLabels";
 import { SkillBrief, SkillDetail, skillApi } from "@/controllers/API/linsight";
+import { ToolUsageHelp, ToolUsageSelect, toolUsageOf, type ToolUsage } from "@/components/LinSight/ToolUsageSelect";
+import { assistantRuntimeSkillsQueryKey } from "@/controllers/API/assistantRuntime";
 import { showApiError } from "@/controllers/request";
 import { Sparkles } from "lucide-react";
 import { Outlined } from "bisheng-icons";
@@ -34,6 +37,7 @@ interface SkillManagementProps {
 
 export function SkillManagement({ scopeVersion = 0 }: SkillManagementProps) {
   const { t } = useTranslation();
+  const queryClient = useQueryClient();
   const paginationLocale = usePaginationLocale();
   const [skills, setSkills] = useState<SkillBrief[]>([]);
   const [permissionSkill, setPermissionSkill] = useState<SkillBrief | null>(null);
@@ -88,42 +92,74 @@ export function SkillManagement({ scopeVersion = 0 }: SkillManagementProps) {
     }, 300);
   };
 
-  const handleToggle = (skill: SkillBrief, enabled: boolean) => {
-    // Optimistic flip: takes effect immediately in the end-user picker (FR-5.9).
-    setSkills((prev) => prev.map((s) => (s.name === skill.name ? { ...s, enabled } : s)));
-    skillApi
-      .setSkillStatus(skill.name, enabled)
-      .then(() => {
-        notification.open({
-          type: "success",
-          description: String(
-            enabled ? t("skillManage.enabledToast") : (t("skillManage.disabledToast") ?? ""),
-          ),
-        });
-      })
-      .catch((error) => {
-        setSkills((prev) => prev.map((s) => (s.name === skill.name ? { ...s, enabled: !enabled } : s)));
-        showApiError(error);
-      });
+  const [saving, setSaving] = useState<Set<number>>(new Set());
+  const patchRow = (id: number, changes: Partial<SkillBrief>) =>
+    setSkills((prev) => prev.map((row) => row.id === id ? { ...row, ...changes } : row));
+  const finishSaving = (id: number) =>
+    setSaving((prev) => {
+      const next = new Set(prev);
+      next.delete(id);
+      return next;
+    });
+
+  const handleToggle = async (skill: SkillBrief, field: "enabled" | "recommended", value: boolean) => {
+    if (saving.has(skill.id)) return;
+    setSaving((prev) => new Set(prev).add(skill.id));
+    const clears = field === "enabled" && !value;
+    patchRow(skill.id, { [field]: value, ...(clears && { recommended: false }) });
+    try {
+      const result = await ({
+        enabled: skillApi.setSkillStatus,
+        recommended: skillApi.setSkillRecommended,
+      })[field](skill.name, value);
+      const message = {
+        enabled: value ? "skillManage.enabledToast" : "skillManage.disabledToast",
+        recommended: "skillManage.recommendationSaved",
+      }[field];
+      const cleared = result && "recommendation_cleared" in result && result.recommendation_cleared;
+      notification.open({ type: "success", description: String(t(cleared ? "skillManage.recommendationCleared" : message)) });
+    } catch (error) {
+      patchRow(skill.id, { [field]: skill[field], recommended: skill.recommended });
+      showApiError(error);
+    } finally {
+      finishSaving(skill.id);
+    }
   };
 
-  const handleAutoEnabledToggle = (skill: SkillBrief, autoEnabled: boolean) => {
-    // Optimistic flip, same as the status switch; rolled back if the save fails.
-    setSkills((prev) => prev.map((s) => (s.name === skill.name ? { ...s, auto_enabled: autoEnabled } : s)));
-    skillApi
-      .setSkillAutoEnabled(skill.name, autoEnabled)
-      .then(() => {
-        notification.open({
-          type: "success",
-          description: String(
-            t(autoEnabled ? "skillManage.autoEnabledOnToast" : "skillManage.autoEnabledOffToast") ?? "",
-          ),
-        });
-      })
-      .catch((error) => {
-        setSkills((prev) => prev.map((s) => (s.name === skill.name ? { ...s, auto_enabled: !autoEnabled } : s)));
-        showApiError(error);
+  // Saved at once; switching to "always on" drops the recommendation right away.
+  const handleUsageChange = async (skill: SkillBrief, usage: ToolUsage) => {
+    if (saving.has(skill.id)) return;
+    setSaving((prev) => new Set(prev).add(skill.id));
+    patchRow(skill.id, {
+      usage_mode: usage,
+      default_checked: usage === "default",
+      auto_enabled: usage === "auto",
+      ...(usage === "auto" && { recommended: false }),
+    });
+    try {
+      const result = await skillApi.setSkillUsageMode(skill.name, usage);
+      patchRow(skill.id, {
+        usage_mode: result.usage_mode ?? usage,
+        default_checked: result.default_checked,
+        auto_enabled: result.auto_enabled,
       });
+      toast.show({
+        type: "success",
+        message: String(result.recommendation_cleared
+          ? t("capabilityUsage.savedRecommendationCleared")
+          : t("capabilityUsage.saved", { mode: t(`capabilityUsage.${result.usage_mode ?? usage}`) })),
+      });
+    } catch (error) {
+      patchRow(skill.id, {
+        usage_mode: skill.usage_mode,
+        default_checked: skill.default_checked,
+        auto_enabled: skill.auto_enabled,
+        recommended: skill.recommended,
+      });
+      showApiError(error);
+    } finally {
+      finishSaving(skill.id);
+    }
   };
 
   const handleDelete = (skill: SkillBrief) => {
@@ -132,6 +168,7 @@ export function SkillManagement({ scopeVersion = 0 }: SkillManagementProps) {
       okTxt: t("skillManage.deleteAction"),
       onOk(next) {
         return skillApi.deleteSkill(skill.name).then(() => {
+          void queryClient.invalidateQueries({ queryKey: assistantRuntimeSkillsQueryKey });
           notification.open({ type: "success", description: String(t("skillManage.deleted") ?? "") });
           refresh();
           next();
@@ -214,10 +251,11 @@ export function SkillManagement({ scopeVersion = 0 }: SkillManagementProps) {
               <TableHead className="w-56">{t("skillManage.columns.displayName")}</TableHead>
               <TableHead>{t("skillManage.columns.description")}</TableHead>
               <TableHead className="w-24">{t("skillManage.columns.status")}</TableHead>
-              <TableHead className="w-28">
-                <Tooltip content={t("skillManage.autoEnabledTip")}>
+              <TableHead className="w-28">{t("skillManage.recommended")}</TableHead>
+              <TableHead className="w-36">
+                <Tooltip content={<ToolUsageHelp kind="skill" />} contentClassName="max-w-[340px]">
                   <span className="cursor-help border-b border-dashed border-current">
-                    {t("skillManage.columns.autoEnabled")}
+                    {t("capabilityUsage.title")}
                   </span>
                 </Tooltip>
               </TableHead>
@@ -229,7 +267,7 @@ export function SkillManagement({ scopeVersion = 0 }: SkillManagementProps) {
           <TableBody>
             {skills.length === 0 && !loading && (
               <TableRow>
-                <TableCell colSpan={7} className="text-center text-muted-foreground py-10">
+                <TableCell colSpan={8} className="text-center text-muted-foreground py-10">
                   {emptyHint}
                 </TableCell>
               </TableRow>
@@ -255,24 +293,39 @@ export function SkillManagement({ scopeVersion = 0 }: SkillManagementProps) {
                 <TableCell onClick={(e) => e.stopPropagation()}>
                   <Switch
                     checked={skill.enabled}
-                    onCheckedChange={(checked) => handleToggle(skill, checked)}
+                    disabled={saving.has(skill.id)}
+                    onCheckedChange={(checked) => handleToggle(skill, "enabled", checked)}
                   />
                 </TableCell>
-                {/* F005: only meaningful while the skill is enabled; disabled switches explain why */}
                 <TableCell onClick={(e) => e.stopPropagation()}>
-                  {skill.enabled ? (
-                    <Switch
-                      checked={!!skill.auto_enabled}
-                      aria-label={t("skillManage.columns.autoEnabled")}
-                      onCheckedChange={(checked) => handleAutoEnabledToggle(skill, checked)}
-                    />
-                  ) : (
-                    <Tooltip content={t("skillManage.autoEnabledNeedsEnable")}>
-                      <span className="inline-flex">
-                        <Switch checked={!!skill.auto_enabled} disabled aria-label={t("skillManage.columns.autoEnabled")} />
-                      </span>
-                    </Tooltip>
-                  )}
+                  <Tooltip
+                    disabled={!!skill.enabled && !skill.auto_enabled}
+                    content={t(!skill.enabled ? "skillManage.autoEnabledNeedsEnable" : "skillManage.recommendationNeedsManual")}
+                  >
+                    <span className="inline-flex">
+                      <Switch
+                        checked={!!skill.recommended}
+                        disabled={!skill.enabled || !!skill.auto_enabled || saving.has(skill.id)}
+                        aria-label={t("skillManage.recommended")}
+                        onCheckedChange={(checked) => handleToggle(skill, "recommended", checked)}
+                      />
+                    </span>
+                  </Tooltip>
+                </TableCell>
+                {/* Only changeable while the skill is enabled; a disabled skill explains why. */}
+                <TableCell
+                  onClick={(e) => e.stopPropagation()}
+                  aria-busy={saving.has(skill.id) || undefined}
+                  title={skill.enabled ? undefined : t("skillManage.autoEnabledNeedsEnable")}
+                >
+                  <ToolUsageSelect
+                    value={skill.usage_mode ?? toolUsageOf(skill)}
+                    toolName={skill.display_name}
+                    disabled={!skill.enabled}
+                    readOnly={saving.has(skill.id)}
+                    reason={skill.enabled ? undefined : t("skillManage.autoEnabledNeedsEnable")}
+                    onChange={(usage) => handleUsageChange(skill, usage)}
+                  />
                 </TableCell>
                 <TableCell className="text-muted-foreground text-xs">
                   {(skill.update_time ?? skill.create_time)?.replace("T", " ").slice(0, 16) ?? "--"}

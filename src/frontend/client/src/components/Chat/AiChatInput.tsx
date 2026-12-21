@@ -21,6 +21,8 @@ import store from "~/store";
 import { buildChatAccept, canProcessChatImage, isFileNameAccepted } from "~/common/chatAccept";
 import { taskModeSkillsState } from "~/store/linsight";
 import { useQuery } from '@tanstack/react-query';
+import { createPortal } from 'react-dom';
+import { RecommendedSkills } from './RecommendedSkills';
 import { getSelectableSkills } from '~/api/linsight';
 import { ChatSkillSelector } from "./Input/ChatSkillSelector";
 import { ChatResourceMenu } from "~/components/Chat/Input/ChatResourceMenu";
@@ -115,9 +117,6 @@ interface AiChatInputProps {
     selectedOrgKbs?: any[];
     knowledgeAccessMessage?: string;
     onSelectedOrgKbsChange?: (val: any[]) => void;
-    /** Search type state (for tools) */
-    searchType?: string;
-    onSearchTypeChange?: (type: string) => void;
     /** Support Lingsi mode UI differences */
     isLingsi?: boolean;
     /**
@@ -141,6 +140,7 @@ interface AiChatInputProps {
      * the legacy navigate fallback is used (the /linsight Sop usage relies on it).
      */
     onToggleTaskMode?: () => void;
+    recommendationSlot?: HTMLDivElement | null;
     welcomeExampleRef?: Ref<ApplyChatWelcomeExample>;
 }
 
@@ -169,13 +169,12 @@ const AiChatInput = memo(
         selectedOrgKbs = [],
         knowledgeAccessMessage,
         onSelectedOrgKbsChange,
-        searchType = "",
-        onSearchTypeChange,
         isLingsi = false,
         onSelectionPresenceChange,
         onToggleTaskMode,
         attachmentAsk,
         onAttachmentAskDone,
+        recommendationSlot,
         welcomeExampleRef,
     }: AiChatInputProps) => {
         const localize = useLocalize();
@@ -194,7 +193,7 @@ const AiChatInput = memo(
 
         // Upload size limit comes from /api/v1/env (Recoil bishengConfState),
         // not /api/v1/workstation/config. bsConfig does not carry this field,
-        // so reading it from bsConfig would silently fall back to 50MB.
+        // so reading it from bsConfig would silently fall back to the default.
         const envConfig = useRecoilValue(bishengConfState);
 
         // F004: on the conversation page a run in progress accepts messages
@@ -215,14 +214,10 @@ const AiChatInput = memo(
         // Selected skills stay across sends, shared by the landing and conversation inputs.
         // Both daily chat and deep research mount them (F004 AC-45).
         const [dailySkills, setDailySkills] = useRecoilState(taskModeSkillsState('new'));
+        // The layout's useSkillPreferences prunes and persists the selection; this
+        // shares its cache to show recommended skills, including ones not yet turned on.
         const skillCatalog = useQuery({ queryKey: ['linsightSelectableSkills'], queryFn: getSelectableSkills,
-            enabled: !isLingsi, refetchOnWindowFocus: true, staleTime: 0 });
-        useEffect(() => {
-            if (!skillCatalog.data) return;
-            const allowed = new Set(skillCatalog.data.map(skill => skill.name));
-            const next = dailySkills.filter(skill => allowed.has(skill.name));
-            if (next.length !== dailySkills.length) setDailySkills(next);
-        }, [skillCatalog.data, dailySkills, setDailySkills]);
+            enabled: !isLingsi, refetchOnWindowFocus: false, staleTime: 0, retry: false });
 
         const [selectedTools, setSelectedTools] = useRecoilState(store.selectedAgentTools);
 
@@ -353,22 +348,22 @@ const AiChatInput = memo(
         // 工作台-技能管理. Absent on legacy deployments → treated as disabled.
         const showAddSkill = true;
 
-        // v2.5: daily chat always runs through the LangGraph Agent flow. Tools,
-        // knowledge bases and files coexist freely — there's no mutex anymore.
-        // `agentMode` stays around only so Lingsi / legacy renderers keep working.
-        const agentMode = Array.isArray(bsConfig?.tools) && bsConfig.tools.length > 0;
+        // Daily chat always runs through the agent flow. Tools, knowledge bases
+        // and files coexist freely — there is no mutex.
         // Skills work in daily chat and in deep research, so the picker does not
         // depend on the task-mode entry.
         const showSkillPicker = !isLingsi && !!onSelectedOrgKbsChange && showAddSkill;
         // Tools are sent with every request (see useAiChat), so an established
         // conversation keeps the picker: a tool removed from the composer can be
         // added back, and a later turn can use a tool the first one did not.
-        const showToolPicker = tools && (agentMode || (!!onSearchTypeChange && !!bsConfig?.webSearch?.enabled));
+        // The entry stays without turned-on tools; the menu then says where to
+        // turn them on (AC-27).
+        const showToolPicker = !!tools && !isLingsi && !!onSelectedOrgKbsChange;
         const filesDisabled = !!disabled || runLocked;
 
         // Resource IDs share the native editor document while execution metadata stays in state.
         const mountedSkills = !isLingsi ? dailySkills : [];
-        const showMountedTools = !!tools && agentMode && !isLingsi && !!onSelectedOrgKbsChange;
+        const showMountedTools = showToolPicker;
         const mountedTools = useMemo(
             () => (showMountedTools ? selectedTools : []),
             [showMountedTools, selectedTools],
@@ -565,6 +560,18 @@ const AiChatInput = memo(
 
         return (
             <div className="dsh-chat-input-shell px-4 sm:px-0 pb-1 touch-mobile:px-0 touch-mobile:pb-1 shrink-0 relative">
+                {recommendationSlot && showSkillPicker && !skillCatalog.isError && skillCatalog.data && createPortal(
+                    <RecommendedSkills
+                        skills={skillCatalog.data}
+                        selected={dailySkills}
+                        disabled={!!disabled || runLocked}
+                        onChange={(skills) => {
+                            setDailySkills(skills);
+                            textAreaRef.current?.focus();
+                        }}
+                    />,
+                    recommendationSlot,
+                )}
                 {knowledgeAccessMessage && (
                     <p role="status" className="mb-2 text-body-sm text-text-3">{knowledgeAccessMessage}</p>
                 )}
@@ -635,7 +642,7 @@ const AiChatInput = memo(
                             uploadMode={isLingsi ? 'linsight' : 'workstation'}
                             allowFolderUpload={taskMode}
                             uploadSizeLimits={resolveUploadSizeLimits(envConfig)}
-                            size={envConfig?.uploaded_files_maximum_size || 50}
+                            size={envConfig?.uploaded_files_maximum_size || 200}
                             onFilesStateChange={(currentFiles: any[] = []) => {
                                 if (!mountedRef.current) return;
                                 const pending = currentFiles
@@ -695,12 +702,6 @@ const AiChatInput = memo(
                                 }
                                 setFileUploading(false);
                                 setChatFiles(files?.length ? files : []);
-                                // Legacy mutex: adding files clears kb + tools.
-                                // Agent mode keeps them independent so the model can use everything.
-                                if (files && files.length > 0 && !agentMode) {
-                                    onSelectedOrgKbsChange?.([]);
-                                    onSearchTypeChange?.("");
-                                }
                             }}
                         />;
                     })()}
@@ -732,31 +733,15 @@ const AiChatInput = memo(
                             {!isLingsi && onSelectedOrgKbsChange && (
                                 <ChatResourceMenu
                                     onReturnEditorFocus={() => editorActions.current?.focusAtSelection()}
-                                    availableTools={agentMode ? bsConfig.tools : undefined}
-                                    showTools={!!showToolPicker && agentMode}
-                                    showWebSearch={!!showToolPicker && !agentMode}
-                                    webSearchActive={searchType === "netSearch"}
-                                    onWebSearchChange={(active) => {
-                                        onSearchTypeChange?.(active ? "netSearch" : "");
-                                        if (active) {
-                                            setChatFiles(null);
-                                            onSelectedOrgKbsChange?.([]);
-                                        }
-                                    }}
+                                    availableTools={Array.isArray(bsConfig?.tools) ? bsConfig.tools : undefined}
+                                    showTools={showToolPicker}
                                     showResearch={taskModeEntry}
                                     researchActive={taskMode}
                                     onResearchChange={onToggleTaskMode ?? (() => navigate('/c/new'))}
                                     showKnowledgeSelection={knowledgeBase}
                                     disabled={!!disabled}
                                     value={selectedOrgKbs}
-                                    onChange={(val) => {
-                                        onSelectedOrgKbsChange(val);
-                                        // Legacy mutex only; agent mode keeps concurrent selections.
-                                        if (val.length > 0 && !agentMode) {
-                                            setChatFiles(null);
-                                            onSearchTypeChange?.("");
-                                        }
-                                    }}
+                                    onChange={onSelectedOrgKbsChange}
                                     showFileUpload={showUpload}
                                     fileUploadDisabled={filesDisabled}
                                     fileUploadDisabledReason={runLocked ? localize('runComposer.uploadLocked') : undefined}
@@ -805,6 +790,7 @@ const AiChatInput = memo(
                                     className="dsh-composer-submit btn-brand-primary rounded-full bg-primary p-1 text-text-primary outline-offset-4 transition-all duration-200 disabled:cursor-not-allowed disabled:bg-fill-3 disabled:text-text-3 disabled:opacity-100"
                                     onClick={onStop}
                                     aria-label="Stop generating"
+                                    data-testid="chat-stop-button"
                                 >
                                     <svg
                                         width="24"

@@ -79,4 +79,5 @@ class PersonalLedgerState(SQLModelSerializable, table=True):
     )
     tenant_id: int | None = Field(default=None, sa_column=Column(BigInteger, nullable=False, index=True))
     user_id: int = Field(sa_column=Column(BigInteger, nullable=False))
+    quota_receipt_head: int = Field(default=0, sa_column=Column(BigInteger, nullable=False, server_default=text("0")))
     quota_epoch: int = Field(default=1, sa_column=Column(BigInteger, nullable=False))

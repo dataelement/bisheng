@@ -32,6 +32,8 @@ class LLMNodeCallbackHandler(BaseCallbackHandler):
         self.node_id = node_id
         self.node_name = node_name
         self.output = output
+        self._configured_output = output
+        self._sql_runs = set()
         self.output_len = 0
         self.output_key = output_key
         self.stream = stream
@@ -67,6 +69,7 @@ class LLMNodeCallbackHandler(BaseCallbackHandler):
                 }
             )
         if serialized["name"] == "sql_agent":
+            self._sql_runs.add(kwargs.get("run_id"))
             self.output = False
 
     def on_tool_end(self, output: str, **kwargs: Any) -> Any:
@@ -82,8 +85,9 @@ class LLMNodeCallbackHandler(BaseCallbackHandler):
                     "output": result,
                 }
             )
-        if kwargs["name"] == "sql_agent":
-            self.output = True
+        if kwargs.get("name") == "sql_agent" or kwargs.get("run_id") in self._sql_runs:
+            self._sql_runs.discard(kwargs.get("run_id"))
+            self.output = self._configured_output and not self._sql_runs
 
     def on_tool_error(self, error: Union[Exception, KeyboardInterrupt], **kwargs: Any) -> Any:
         """Run when tool errors."""
@@ -96,8 +100,9 @@ class LLMNodeCallbackHandler(BaseCallbackHandler):
                     "error": str(error),
                 }
             )
-        if kwargs["name"] == "sql_agent":
-            self.output = True
+        if kwargs.get("name") == "sql_agent" or kwargs.get("run_id") in self._sql_runs:
+            self._sql_runs.discard(kwargs.get("run_id"))
+            self.output = self._configured_output and not self._sql_runs
 
     def on_llm_new_token(self, token: str, **kwargs: Any) -> None:
         chunk = kwargs.get("chunk", None)

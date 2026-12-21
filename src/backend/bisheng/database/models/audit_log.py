@@ -135,6 +135,8 @@ class EventType(Enum):
     EXPORT_AUDIT_LOG = "export_audit_log"
     EXPORT_SESSION_LOG = "export_session_log"
     EXPORT_CHAT = "export_chat"
+    # F001: one entry per system self-check run (系统自检).
+    SYSTEM_SELFCHECK = "system_selfcheck"
 
 
 # Action object type enumeration
@@ -364,6 +366,7 @@ _UI_VISIBLE_V2_ACTIONS: tuple[str, ...] = (
     "app.release.approval_created",
     "app.release.approval_exception",
     "app.release.self_approval",
+    "app.release.auto_approved",
     "app.release.approved",
     "app.release.rejected",
     "app.release.withdrawn",

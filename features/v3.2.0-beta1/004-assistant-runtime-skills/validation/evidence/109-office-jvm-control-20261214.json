@@ -1,0 +1,9 @@
+{
+  "scope": "isolated original launcher/JVM bounded-memory control; not application acceptance",
+  "rlimit_as_bytes": 2147483648,
+  "java_tool_options": "-Xmx128m -XX:ReservedCodeCacheSize=64m -XX:CompressedClassSpaceSize=64m -XX:MaxMetaspaceSize=128m -XX:ActiveProcessorCount=2",
+  "formula_cache": null,
+  "passed": false,
+  "native_signal_11": true,
+  "jvm_lookup_error_reported": false
+}

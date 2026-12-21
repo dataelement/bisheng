@@ -56,6 +56,26 @@ def get_deletion_application():
     return KnowledgeDeletionApplication()
 
 
+async def send_completion_notice(notice: dict) -> None:
+    """Best-effort inbox notice frozen at confirmation; it never fails the deletion."""
+    try:
+        from bisheng.message.domain.repositories.implementations.inbox_message_read_repository_impl import (
+            InboxMessageReadRepositoryImpl,
+        )
+        from bisheng.message.domain.repositories.implementations.inbox_message_repository_impl import (
+            InboxMessageRepositoryImpl,
+        )
+        from bisheng.message.domain.services.message_service import MessageService
+
+        async with get_async_db_session() as session:
+            await MessageService(
+                message_repository=InboxMessageRepositoryImpl(session),
+                message_read_repository=InboxMessageReadRepositoryImpl(session),
+            ).send_generic_notify(**notice)
+    except Exception:
+        logger.exception("Knowledge deletion completion notice failed action={}", notice.get("action_code"))
+
+
 def _selections(values):
     return tuple(DeleteSelection(row["resource_type"], row["resource_id"]) for row in values)
 
@@ -70,6 +90,7 @@ class KnowledgeDeletionApplication:
         reference_service=None,
         purge_step=None,
         permission_cleanup=None,
+        notify=None,
     ):
         self.sessions, self.coverage_factory, self.runtime = session_factory, coverage_factory, runtime
         self.references = reference_service or KnowledgeReferenceService(
@@ -79,6 +100,7 @@ class KnowledgeDeletionApplication:
         self.proofs = KnowledgeDeleteProjectionRepository()
         self.purge_step = purge_step
         self.permission_cleanup = permission_cleanup or self._cleanup_permission
+        self.notify = notify or send_completion_notice
 
     async def _cleanup_permission(self, *, actor, target, delete_idempotency_key):
         await DeletedResourceCleanup(await get_f048_runtime(), session_factory=self.sessions).run(
@@ -312,7 +334,11 @@ class KnowledgeDeletionApplication:
             raise KnowledgeOperationPlanConflictError(reason="knowledge_delete_impact_changed")
         return facts_holder["root"], facts, scope, None
 
-    async def aconfirm(self, *, identity, space_id, request: ProcessingCreateRequest):
+    async def aconfirm(self, *, identity, space_id, request: ProcessingCreateRequest, notice: dict | None = None):
+        """``notice`` holds send_generic_notify kwargs, resolved before the grants are deleted.
+
+        It is stored in the job manifest and sent once, right after the business cutover.
+        """
         async with self._session() as session:
             plan = await self.execution.apeek_plan(session, request.confirmation_id)
         if plan.space_id != space_id or plan.plan_digest != request.plan_digest:
@@ -387,6 +413,7 @@ class KnowledgeDeletionApplication:
                                 or any(unit.processing_file_ids for unit in scope.units),
                                 "projection_targets": targets,
                                 "continuation": continuation,
+                                **({"notice": notice} if notice else {}),
                                 "execution": {
                                     "confirmation_id": plan.id,
                                     "plan_digest": plan.plan_digest,
@@ -521,6 +548,10 @@ class KnowledgeDeletionApplication:
             await repository.advance(job, step="fga")
         if job.business_phase == "prepared":
             await self._finalize(job)
+            # The prepared -> finalized change commits once under the lease, so a
+            # retried or re-dispatched job never sends the notice again.
+            if job.manifest.get("notice"):
+                await self.notify(job.manifest["notice"])
         if job.business_phase != "finalized":
             raise KnowledgeOperationPlanConflictError(reason="knowledge_delete_phase_invalid")
         try:

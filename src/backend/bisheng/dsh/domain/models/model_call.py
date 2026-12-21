@@ -2,7 +2,7 @@
 
 from datetime import datetime
 
-from sqlalchemy import BigInteger, CheckConstraint, Column, DateTime, Index, String, text
+from sqlalchemy import BigInteger, Boolean, CheckConstraint, Column, DateTime, Index, String, text
 from sqlmodel import Field
 
 from bisheng.common.models.base import SQLModelSerializable
@@ -55,6 +55,8 @@ class DshModelCall(SQLModelSerializable, table=True):
     input_tokens: int | None = Field(default=None, sa_column=Column(BigInteger, nullable=True))
     output_tokens: int | None = Field(default=None, sa_column=Column(BigInteger, nullable=True))
     total_tokens: int | None = Field(default=None, sa_column=Column(BigInteger, nullable=True))
+    counts_toward_allowance: bool | None = Field(default=None, sa_column=Column(Boolean, nullable=True))
+    quota_receipt_seq: int | None = Field(default=None, sa_column=Column(BigInteger, nullable=True))
     billed_tokens: int | None = Field(default=None, sa_column=Column(BigInteger, nullable=True))
     cache_read_tokens: int | None = Field(default=None, sa_column=Column(BigInteger, nullable=True))
     cache_creation_tokens: int | None = Field(default=None, sa_column=Column(BigInteger, nullable=True))

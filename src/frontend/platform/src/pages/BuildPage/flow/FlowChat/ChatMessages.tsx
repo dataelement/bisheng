@@ -26,7 +26,7 @@ export default function ChatMessages({
         canLoadOlder: typeof loadMore === 'function' && !running && !historyEnd, onLoadOlder: () => loadMore?.() });
 
     const messagesList = guideWord && !messages.some(message => message.category === 'guide_word') ? [{ category: 'guide_word', message: guideWord }, ...messages] : [...messages]
-    return <div id="message-panne" ref={messagesRef} className="h-full overflow-y-auto scrollbar-hide pt-2 pb-44 px-4">
+    return <div id="message-panne" data-testid="flow-preview-messages" ref={messagesRef} className="h-full overflow-y-auto scrollbar-hide pt-2 pb-44 px-4">
         <PlatformConversationMessages mode="workflow" sessionKey={chatId} messages={messagesList}
             canExecute={canExecute} canAnnotate={mark} title={title} logo={logo} userName={useName} version={version}
             onMarkClick={onMarkClick}

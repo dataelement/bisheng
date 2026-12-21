@@ -1,8 +1,26 @@
 """Platform routing has no manager availability or write-key dependency."""
 
 import httpx
+import pytest
 
 from app_proxy.clients import ManagerRouteClient
+
+
+@pytest.mark.parametrize("phase", ["not_ready", "maintenance", "unhealthy", "node_unavailable"])
+async def test_non_serving_route_is_not_a_deploy(phase):
+    def transport(request):
+        return httpx.Response(200, json={"decision": "transition", "phase": phase})
+
+    client = ManagerRouteClient(
+        "http://backend.test",
+        "entry-secret",
+        key_id="entry-reader",
+        transport=httpx.MockTransport(transport),
+    )
+    try:
+        assert await client.route("app-a") is None
+    finally:
+        await client.aclose()
 
 
 async def test_route_is_read_from_backend_with_separate_key():

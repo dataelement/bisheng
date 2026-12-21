@@ -1,0 +1,76 @@
+{
+  "backend_revision": "7d8c7b34489d87fb0c0e5490cbd36d7d26622b69",
+  "backend_image": "sha256:c97018722a8a621265189b0b27256b199cce1b128494ab50f6b9379e84c8bc66",
+  "llm_model_id": 6,
+  "vendor_model": "gpt-6.2-sol",
+  "model_api": "https://bisheng.dataelem.com/modelapi/v1",
+  "runs": [
+    {
+      "name": "initial",
+      "backend": "5ee34f4362",
+      "result": "7 passed",
+      "seconds": 29.92
+    },
+    {
+      "name": "full",
+      "backend": "5ee34f4362",
+      "result": "6 passed,2 failed",
+      "failure": "upstream overload; pending attachment binds before parent exists"
+    },
+    {
+      "name": "fixed",
+      "backend": "7d8c7b3448",
+      "result": "7 passed,1 failed",
+      "seconds": 50.21,
+      "failure": "upstream overload only; formal consumer passed"
+    },
+    {
+      "name": "retry",
+      "backend": "7d8c7b3448",
+      "result": "2 passed,6 deselected",
+      "seconds": 60.16,
+      "scope": "real model stable file and formal consumer"
+    },
+    {
+      "name": "post-storage",
+      "backend": "7d8c7b3448",
+      "result": "8 passed",
+      "seconds": 60.36,
+      "scope": "complete eight-test live suite; debug heartbeat enabled"
+    }
+  ],
+  "all_eight_have_passing_evidence": true,
+  "single_eight_test_run_all_green": true,
+  "logs": [
+    {
+      "path": "109-live-gpt62-initial-20261214.log",
+      "raw_sha256": "a5269dc7a7add6c9c844edf203aa4532e3e1ac8944766c72a585ad708427ad61",
+      "archived_sha256": "a5269dc7a7add6c9c844edf203aa4532e3e1ac8944766c72a585ad708427ad61",
+      "normalization": "strip line trailing whitespace only"
+    },
+    {
+      "path": "109-live-gpt62-full-20261214.log",
+      "raw_sha256": "6cb23501a5e3e2dac3fbfc0f678adab7d01eadd6471e51803b9a0e0789d7ed72",
+      "archived_sha256": "6cb23501a5e3e2dac3fbfc0f678adab7d01eadd6471e51803b9a0e0789d7ed72",
+      "normalization": "strip line trailing whitespace only"
+    },
+    {
+      "path": "109-live-gpt62-fixed-20261214.log",
+      "raw_sha256": "fb3dcadd5a2819d5273ad429d12147184d82cc7c3d0510fa742368ee89f20bad",
+      "archived_sha256": "fb3dcadd5a2819d5273ad429d12147184d82cc7c3d0510fa742368ee89f20bad",
+      "normalization": "strip line trailing whitespace only"
+    },
+    {
+      "path": "109-live-gpt62-retry-20261214.log",
+      "raw_sha256": "ca2eb641fccf16172f923e377542df4f454b105afbf230bbd45a8946970572f8",
+      "archived_sha256": "ca2eb641fccf16172f923e377542df4f454b105afbf230bbd45a8946970572f8",
+      "normalization": "strip line trailing whitespace only"
+    },
+    {
+      "path": "109-live-post-storage-20261214.log",
+      "raw_sha256": "996802266e80aea9c65fd5a3c4dca350f771a9a58f52c18f51d6edd95abf989e",
+      "archived_sha256": "996802266e80aea9c65fd5a3c4dca350f771a9a58f52c18f51d6edd95abf989e",
+      "normalization": "strip line trailing whitespace only"
+    }
+  ]
+}

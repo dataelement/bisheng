@@ -61,7 +61,7 @@ export default function InputFileComponent({
   const { appConfig } = useContext(locationContext)
 
   const checkFileSize = (file) => {
-    const maxSize = (appConfig.uploadFileMaxSize || 50) * 1024 * 1024;
+    const maxSize = (appConfig.uploadFileMaxSize || 200) * 1024 * 1024;
     if (file.size > maxSize) {
       return t('chat.fileExceedRemoved', { name: file.name, size: appConfig.uploadFileMaxSize })
     }

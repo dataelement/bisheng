@@ -35,6 +35,14 @@ async def get_chat_message_public(
     if session_info.flow_id != flow_id:
         raise UnAuthorizedError.http_exception()
     history = await ChatSessionService.get_chat_history(chat_id, flow_id, id, page_size, include_audit_avatars=True)
+    from bisheng.llm.domain.services.privacy_settings import is_pro
+
+    if is_pro() and history:
+        try:
+            await AuditLogService.assert_session_in_audit_scope(login_user, chat_id)
+        except UnAuthorizedError:
+            return resp_200(data=history)
+        history = await _with_privacy(history, chat_id, "id")
     return resp_200(data=history)
 
 
@@ -47,7 +55,29 @@ async def get_chat_messages_by_conversation_id(
         await AuditLogService.assert_session_in_audit_scope(login_user, conversationId)
     except UnAuthorizedError:
         raise UnAuthorizedError.http_exception()
-    return resp_200(await ChatSessionService.get_audit_workstation_messages(conversationId))
+    messages = await ChatSessionService.get_audit_workstation_messages(conversationId)
+    return resp_200(await _with_privacy(messages, conversationId, "messageId"))
+
+
+async def _with_privacy(messages, conversation_id, key):
+    from bisheng.core.context.tenant import get_current_tenant_id
+    from bisheng.llm.domain.repositories.privacy_audit import chat_privacy_audit
+    from bisheng.llm.domain.services.privacy_settings import is_pro
+
+    tenant_id = get_current_tenant_id()
+    if not is_pro() or tenant_id is None or not messages:
+        return messages
+    by_question = {}
+    for entry in await chat_privacy_audit(tenant_id, conversation_id):
+        by_question.setdefault(str(entry.question_id), []).append(entry)
+    return (
+        [
+            {**message.model_dump(), "privacyAudit": by_question.get(str(getattr(message, key)), [])}
+            for message in messages
+        ]
+        if by_question
+        else messages
+    )
 
 
 @router.get("/chat/{chat_id}/files/{file_id}/url")

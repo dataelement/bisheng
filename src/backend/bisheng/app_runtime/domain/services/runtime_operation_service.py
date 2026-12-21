@@ -354,7 +354,7 @@ class RuntimeOperationService:
         if body.capabilities.get("configuration") and body.capabilities.get("node_id") != identity.node_id:
             raise RuntimeConflict("node_identity_mismatch")
         ready = self._node_report(body)
-        async with self.repo.transaction() as session:
+        async with self.repo.transaction():
             node = await self.repo.get(RuntimeNode, identity.node_id, lock=True)
             if node and (
                 node.engine_id != body.engine_id
@@ -394,17 +394,12 @@ class RuntimeOperationService:
                             route.status = "unhealthy"
                             await self.repo.save(route)
             else:
-                from bisheng.app_runtime.domain.repositories.host_isolation_repository import HostIsolationRepository
-
-                try:
-                    await HostIsolationRepository.require(
-                        session, node, settings.app_runtime.runtime_host_isolation_nodes.get(node.id)
-                    )
-                    capabilities["host_isolation_ready"] = True
-                    node.status = "ready" if ready else "blocked"
-                except RuntimeConflict:
-                    capabilities["host_isolation_ready"] = False
-                    node.status = "blocked"
+                # Trusted-code deployments do not depend on host-agent reports.
+                capabilities.pop("host_isolation_ready", None)
+                compatible = capabilities.get("execution_trust_model") == "trusted-code"
+                if not compatible:
+                    capabilities["blocked_reason"] = "runtime_image_upgrade_required"
+                node.status = "ready" if ready and compatible else "blocked"
             node.capabilities, node.probe_report = capabilities, copy.deepcopy(body.probe_report)
             await self.repo.save(node)
         return self._node_document(node)
@@ -455,8 +450,6 @@ class RuntimeOperationService:
         }
 
     async def claim(self, op, identity, *, command_nonce=None):
-        if op.kind in {"prepare", "probe", "preview", "deploy", "restore", "migrate"}:
-            await self.repo.require_host_isolation(op.node_id)
         if op.payload.get("environment_required") and not op.payload.get("sealed_env"):
             raise RuntimeConflict("environment_not_ready")
         if command_nonce and not await self.nonce_store(f"runtime:v2:command:{identity.key_id}:{command_nonce}", 3600):
@@ -656,15 +649,6 @@ class RuntimeOperationService:
         await self.repo.save(op)
 
     async def fact(self, op, identity, body):
-        if body.phase in {"preparing", "starting", "ready", "serving"} and op.kind in {
-            "prepare",
-            "probe",
-            "preview",
-            "deploy",
-            "restore",
-            "migrate",
-        }:
-            await self.repo.require_host_isolation(op.node_id)
         if body.node_id != identity.node_id:
             raise RuntimeConflict("node_identity_mismatch")
         if body.phase == "ready" and op.kind in {"deploy", "restore", "preview"}:
@@ -726,6 +710,14 @@ class RuntimeOperationService:
                 await self._authorize_effect(op, identity, phase, controller=body.detail.get("controller"))
             await self._guard_kubernetes_fact(op, identity, body)
             fact = await self.repo.record_fact(op.id, **body.model_dump())
+            if "resolved_profile" in body.detail:
+                from bisheng.app_runtime.domain.services.runtime_profile_service import validate_resolved_profile
+
+                if op.kind != "prepare" or body.phase != "preparing":
+                    raise RuntimeConflict("resolved_profile_refused")
+                resolved = validate_resolved_profile(op.payload.get("profile"), body.detail["resolved_profile"])
+                op.payload = {**op.payload, "profile": resolved, "profile_images_resolved": True}
+                await self.repo.save(op)
             if body.detail.get("legacy_build_state"):
                 if (
                     op.kind != "prepare"
@@ -924,11 +916,6 @@ class RuntimeOperationService:
                     return {"decision": "transition", "phase": "unhealthy"}
             elif node.status != "ready":
                 return {"decision": "transition", "phase": "unhealthy"}
-        if node and node.executor_kind == "docker":
-            try:
-                await self.repo.require_host_isolation(node.id)
-            except RuntimeConflict:
-                return {"decision": "transition", "phase": "host_isolation_unavailable"}
         if route.status != "serving":
             return {"decision": "transition", "phase": route.status}
         return {

@@ -71,6 +71,7 @@ export function AgentCard({
         </Button>
       ) : null}
       <Button
+        data-testid="app-card-start"
         onClick={(e) => {
           e.stopPropagation();
           onStartChat(agent);
@@ -84,6 +85,7 @@ export function AgentCard({
 
   return (
     <div
+      data-testid="app-card"
       className={cn(
         appCardSurfaceClassName,
         "group/card relative flex cursor-pointer flex-col overflow-hidden transition-shadow fine-pointer:hover:shadow-popup",
@@ -237,6 +239,7 @@ export function AgentCard({
             <div className="pointer-events-none absolute right-0 top-0 h-full w-6 bg-gradient-to-l from-[rgb(var(--app-card-surface))] to-transparent" />
           </div>
           <Button
+            data-testid="app-card-start"
             onClick={(e) => {
               e.stopPropagation();
               onStartChat(agent);

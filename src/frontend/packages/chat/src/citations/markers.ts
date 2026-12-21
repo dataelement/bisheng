@@ -28,7 +28,7 @@ function restoreRegisteredBareCitations(content: string, citations?: ChatCitatio
 export function transformPrivateCitations(content: string, citations?: ChatCitation[] | null) {
     const normalizedCitationContent = restoreRegisteredBareCitations(normalizeCitationMarkers(content), citations);
     if (!normalizedCitationContent.includes(CITATION_START)) {
-        return { transformedContent: normalizedCitationContent, citationMap: {} as Record<string, CitationDisplayData> };
+        return { transformedContent: normalizedCitationContent, citationMap: {} as Record<string, CitationDisplayData>, lineStarts: undefined };
     }
     const citationMap: Record<string, CitationDisplayData> = {};
     const groupIndexMap: Record<string, number> = {};
@@ -55,7 +55,17 @@ export function transformPrivateCitations(content: string, citations?: ChatCitat
     let transformedContent = '';
     let currentRef = '';
     let isInsideCitation = false;
+    // Input line (0-based) on which each output line starts: a malformed marker can swallow line breaks.
+    const lineStarts = [0];
+    let inputLine = 0;
+    let previousChar = '';
     for (const char of normalizedCitationContent) {
+        const breaksLine = char === '\r' || (char === '\n' && previousChar !== '\r');
+        previousChar = char;
+        if (breaksLine) {
+            inputLine += 1;
+            if (!isInsideCitation) lineStarts.push(inputLine);
+        }
         if (!isInsideCitation) {
             if (char === CITATION_START) {
                 isInsideCitation = true;
@@ -78,7 +88,7 @@ export function transformPrivateCitations(content: string, citations?: ChatCitat
         }
         currentRef += char;
     }
-    return { transformedContent, citationMap };
+    return { transformedContent, citationMap, lineStarts };
 }
 export function normalizeCitationMarkers(content: string) {
     return content.replace(/(\\+)u([eE]20[012])/g, (match, slashes, code) => {

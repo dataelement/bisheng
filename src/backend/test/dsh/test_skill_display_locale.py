@@ -21,9 +21,12 @@ async def test_skill_list_exposes_builtin_identity_from_stored_source(monkeypatc
         content_hash="a" * 64,
         update_time=None,
         create_time=datetime(2026, 10, 30),
+        default_checked=False,
+        auto_enabled=False,
     )
     records = AsyncMock(return_value=[(record, False)])
     monkeypatch.setattr(UserSkillsService, "records", records)
+    monkeypatch.setattr(UserSkillsService, "explicit_states", AsyncMock(return_value={}))
     monkeypatch.setattr(
         "bisheng.dsh.api.endpoints.skills.SkillService",
         lambda **kwargs: SimpleNamespace(get_detail=AsyncMock(return_value=SimpleNamespace(preview="Body", files=[]))),

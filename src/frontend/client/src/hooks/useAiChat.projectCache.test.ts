@@ -36,7 +36,7 @@ jest.mock('~/api/memory', () => ({ getMemoryFlagsApi: () => Promise.resolve({}),
 jest.mock('~/api/request', () => ({ __esModule: true, default: {}, translateApiErrorMessage: () => 'failed' }));
 jest.mock('recoil', () => ({ useRecoilState: (atom: { __testValue?: unknown }) => [atom?.__testValue, jest.fn()] }));
 jest.mock('~/store', () => ({ __esModule: true, default: {
-  chatModel: { __testValue: { id: 1, name: 'test-model' } }, searchType: { __testValue: '' }, selectedAgentTools: { __testValue: [] },
+  chatModel: { __testValue: { id: 1, name: 'test-model' } }, selectedAgentTools: { __testValue: [] },
 } }));
 jest.mock('~/store/linsight', () => ({ taskModeSkillsState: () => ({ __testValue: [] }) }));
 jest.mock('~/hooks/AuthContext', () => ({ useAuthContext: () => ({ user: mockProjectAccount, isAuthenticated: true }) }));

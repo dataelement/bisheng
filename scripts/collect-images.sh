@@ -47,6 +47,11 @@ emit BISHENG_FRONTEND_IMAGE frontend "${registry}/bisheng-frontend:${VERSION}${s
 emit BISHENG_SANDBOX_IMAGE code-runner-1 "${registry}/bisheng-sandbox:${VERSION}${suffix}"
 emit BISHENG_RUNTIME_MANAGER_IMAGE runtime-manager "${registry}/bisheng-runtime-manager:${VERSION}${suffix}"
 emit BISHENG_APP_PROXY_IMAGE app-proxy "${registry}/bisheng-app-proxy:${VERSION}${suffix}"
+emit BISHENG_APP_PYTHON_IMAGE app-python "${registry}/bisheng-app-python:${VERSION}-${ARCH}"
+emit BISHENG_APP_PYTHON_PREPARER_IMAGE app-python-preparer "${registry}/bisheng-app-python-preparer:${VERSION}-${ARCH}"
+emit BISHENG_APP_NODE_IMAGE app-node "${registry}/bisheng-app-node:${VERSION}-${ARCH}"
+emit BISHENG_APP_NODE_PREPARER_IMAGE app-node-preparer "${registry}/bisheng-app-node-preparer:${VERSION}-${ARCH}"
+emit BISHENG_APP_STATIC_IMAGE app-static "${registry}/bisheng-app-static:${VERSION}-${ARCH}"
 
 if [[ "$ARCH" == arm64 ]]; then
   socket="$(awk '

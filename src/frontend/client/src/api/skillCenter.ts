@@ -16,6 +16,9 @@ interface ApiCard {
   display_name: string;
   description: string;
   enabled: boolean;
+  shadowed?: boolean;
+  usage_mode?: 'optional' | 'default' | 'auto';
+  availability_explicit?: boolean;
   content_hash: string;
   bundle_missing: boolean;
   builtin_key?: string | null;
@@ -47,7 +50,12 @@ function toRecord(row: ApiCard, source: SkillRecord['source']): SkillRecord {
     description: row.description || '',
     source,
     enabled: Boolean(row.enabled),
-    ...(source === 'platform' ? { builtinKey: row.builtin_key } : {}),
+    shadowed: row.shadowed,
+    ...(source === 'platform' ? {
+      builtinKey: row.builtin_key,
+      usageMode: row.usage_mode,
+      availabilityExplicit: row.availability_explicit,
+    } : {}),
     contentHash: row.content_hash,
     bundleMissing: Boolean(row.bundle_missing),
     updatedAt: row.update_time || '',
@@ -216,6 +224,6 @@ export async function getSkillScope(userId: string): Promise<string> {
   return JSON.stringify([data.leaf_tenant_id, String(userId)]);
 }
 
-export async function setSkillAvailability(skill: SkillRecord, enabled: boolean): Promise<void> {
-  unwrap(await request.put(`/api/v1/dsh/skills/${skill.id}/availability`, { enabled }));
+export async function setSkillAvailability(skillId: number, enabled: boolean): Promise<void> {
+  unwrap(await request.put(`/api/v1/dsh/skills/${skillId}/availability`, { enabled }));
 }

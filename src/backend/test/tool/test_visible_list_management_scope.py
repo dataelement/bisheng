@@ -12,6 +12,7 @@ from bisheng.tool.domain.models.gpts_tools import GptsToolsType
 from bisheng.tool.domain.services import tool as tool_service
 
 
+@pytest.mark.parametrize("include_management", [False, True])
 @pytest.mark.parametrize("preset", [None, 0, 2])
 @pytest.mark.parametrize(
     ("home_tenant", "target_tenant", "super_admin", "data_scope"),
@@ -23,7 +24,7 @@ from bisheng.tool.domain.services import tool as tool_service
     ],
 )
 async def test_visible_list_uses_selected_tenant_and_preserves_identity_and_filtering(
-    monkeypatch, preset, home_tenant, target_tenant, super_admin, data_scope
+    monkeypatch, preset, home_tenant, target_tenant, super_admin, data_scope, include_management
 ):
     actor = PermissionActor(
         user_id=191,
@@ -52,9 +53,13 @@ async def test_visible_list_uses_selected_tenant_and_preserves_identity_and_filt
     check = AsyncMock(return_value={"10": frozenset({"visible"}), "20": frozenset()})
     monkeypatch.setattr(tool_service, "batch_check_business_actions", check)
 
-    result = await tool_service.ToolServices(login_user=user).get_tool_list(is_preset=preset, action="visible")
+    result = await tool_service.ToolServices(login_user=user).get_tool_list(
+        is_preset=preset, action="visible", include_management=include_management
+    )
 
     assert [item.id for item in result] == [10]
+    if not include_management:
+        assert not result[0].actions and not result[0].write and not result[0].delete
     used_actor = enumerate_visible.await_args.args[0]
     assert used_actor.tenant_id == used_actor.current_tenant_id == target_tenant
     assert used_actor.subject_id == actor.subject_id
@@ -66,6 +71,8 @@ async def test_visible_list_uses_selected_tenant_and_preserves_identity_and_filt
     assert user.tenant_id == home_tenant
     assert load.await_args.args == (target_tenant,)
     assert load.await_args.kwargs["tool_type_ids"] == [10, 20]
-    check.assert_awaited_once()
-    assert check.await_args.args[0] is user
-    assert check.await_args.kwargs["actions"] == ("visible",)
+    expected_actions = [("visible",)]
+    if include_management:
+        expected_actions.append(("edit", "delete", "manage_permission"))
+    assert [check_call.kwargs["actions"] for check_call in check.await_args_list] == expected_actions
+    assert all(check_call.args[0] is user for check_call in check.await_args_list)

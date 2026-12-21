@@ -3,9 +3,9 @@ import type { SelectedSubject, SubjectType } from '@/components/bs-comp/permissi
 import type { PolicySubject, PolicySubjectOption } from '@/controllers/API/dshUnified'
 import type { DepartmentTreeNode } from '@/types/api/department'
 
-// The shared group picker presents model ROLE subjects. API writes always use ROLE.
+// F030: the shared group picker presents real user groups.
 export const modelSubjectKinds: Record<SubjectType, PolicySubject['kind']> = {
-    user: 'USER', department: 'DEPARTMENT', user_group: 'ROLE',
+    user: 'USER', department: 'DEPARTMENT', user_group: 'GROUP',
 }
 export function toModelSubject(subject: SelectedSubject): PolicySubject {
     return { kind: modelSubjectKinds[subject.type], id: subject.id }

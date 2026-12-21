@@ -29,7 +29,7 @@ export function ApprovalDialogs({ controller }: ApprovalDialogsProps) {
     routeDialog,
     flows,
     activeConditionFields,
-    allowPassRoute,
+    passRequiresCondition,
     setRouteDialog,
     handleSaveRoute,
     flowDialog,
@@ -74,7 +74,7 @@ export function ApprovalDialogs({ controller }: ApprovalDialogsProps) {
         initial={routeDialog.initial}
         flows={flows}
         conditionFields={activeConditionFields}
-        allowPassRoute={allowPassRoute}
+        passRequiresCondition={passRequiresCondition}
         onClose={() => setRouteDialog({ open: false, initial: {} })}
         onConfirm={(data) => void handleSaveRoute(data)}
       />

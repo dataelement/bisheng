@@ -10,12 +10,12 @@ import { selectedLabels, type PdfLabels } from './pdfEditing';
 export interface PdfScrollContext { startIndex: number; layout: PageLayout[] }
 interface FileViewProps {
   startIndex?: number; drawfont?: boolean; select?: boolean; scrollTo?: [number, number];
-  fileUrl: string; labels?: PdfLabels;
+  fileUrl: string; zoomLevel?: number; labels?: PdfLabels;
   onPageChange?: (offset: number, height: number, paperSize: number, scale: number, context?: PdfScrollContext) => void;
   onSelectLabel?: (rows: {id:string;active:boolean}[]) => void;
 }
 interface RowData {
-  document: PDFDocumentProxy; width: number; drawfont: boolean; select: boolean;
+  document: PDFDocumentProxy; width: number; pixelRatio: number; drawfont: boolean; select: boolean;
   labels: PdfLabels; startIndex: number;
   onMetrics: (metrics: PdfPageMetrics) => void;
   onError: (error: unknown) => void;
@@ -23,8 +23,8 @@ interface RowData {
 }
 function PdfRow({ index, style, data }: ListChildComponentProps<RowData>) {
   const rows = data.labels[index + data.startIndex] ?? [];
-  return <div style={style} className="border-b-2 bg-white overflow-hidden">
-    <PdfPage pdfDoc={data.document} pageIndex={index} width={data.width} pixelRatio={2.5}
+  return <div style={{...style,width:data.width}} className="border-b-2 bg-white overflow-hidden">
+    <PdfPage pdfDoc={data.document} pageIndex={index} width={data.width} pixelRatio={data.pixelRatio}
       drawText={data.drawfont} drawAnnotations onMetrics={data.onMetrics} onError={data.onError}
       renderOverlay={metrics => { const seen = new Set<string>(); return rows.length > 0 && <svg className="absolute inset-0 z-30" width={metrics.width} height={metrics.height}>
         {rows.map(row => {
@@ -41,7 +41,7 @@ function PdfRow({ index, style, data }: ListChildComponentProps<RowData>) {
   </div>;
 }
 
-export function PlatformPdfPreview({startIndex=1,drawfont=false,select=false,scrollTo,fileUrl,labels={},onPageChange,onSelectLabel}:FileViewProps) {
+export function PlatformPdfPreview({startIndex=1,drawfont=false,select=false,scrollTo,fileUrl,zoomLevel=100,labels={},onPageChange,onSelectLabel}:FileViewProps) {
   const {t} = useTranslation('knowledge');
   const viewport = useRef<HTMLDivElement>(null);
   const list = useRef<VariableSizeList<RowData>>(null);
@@ -64,7 +64,8 @@ export function PlatformPdfPreview({startIndex=1,drawfont=false,select=false,scr
     const observer=new ResizeObserver(measure); observer.observe(element);
     return ()=>observer.disconnect();
   },[]);
-  const layout = pageLayout(Array.from({length:pdf?.numPages??0},(_,index)=>dimensions.current.sizes.get(index)??{width:595.32,height:841.92}),size.width);
+  const renderWidth = size.width * zoomLevel / 100;
+  const layout = pageLayout(Array.from({length:pdf?.numPages??0},(_,index)=>dimensions.current.sizes.get(index)??{width:595.32,height:841.92}),renderWidth);
   const layoutRef=useRef(layout);layoutRef.current=layout;
   const handleMetrics=useCallback((metrics:PdfPageMetrics)=>{
     if (!pdf || currentDocument.current!==pdf) return;
@@ -75,7 +76,7 @@ export function PlatformPdfPreview({startIndex=1,drawfont=false,select=false,scr
     list.current?.resetAfterIndex(metrics.pageIndex);
   },[pdf]);
   const handleError=useCallback(()=>{if(pdf && currentDocument.current===pdf)setRenderError(pdf);},[pdf]);
-  useEffect(()=>{list.current?.resetAfterIndex(0);},[pdf,size.width]);
+  useEffect(()=>{list.current?.resetAfterIndex(0);},[pdf,renderWidth]);
   const targetPage=scrollTo?.[0];const targetY=scrollTo?.[1];
   useEffect(()=>{
     if(!pdf || !size.width || targetPage===undefined || targetY===undefined)return;
@@ -94,12 +95,12 @@ export function PlatformPdfPreview({startIndex=1,drawfont=false,select=false,scr
         dimensions.current.sizes.set(pageIndex,{width:original.width,height:original.height});
       }
       if(!active||currentDocument.current!==pdf||ticket!==scrollTicket.current)return;
-      const exact=pageLayout(Array.from({length:pdf.numPages},(_,i)=>dimensions.current.sizes.get(i)??{width:595.32,height:841.92}),size.width);
+      const exact=pageLayout(Array.from({length:pdf.numPages},(_,i)=>dimensions.current.sizes.get(i)??{width:595.32,height:841.92}),renderWidth);
       setRevision(value=>value+1);list.current?.resetAfterIndex(0);
       list.current?.scrollTo(Math.max(0,exact[index].top+targetY*exact[index].scale-100));
     })().catch(()=>{if(active && currentDocument.current===pdf)handleError();});
     return()=>{active=false;};
-  },[pdf,size.width,targetPage,targetY,startIndex,handleError]);
+  },[pdf,size.width,renderWidth,targetPage,targetY,startIndex,handleError]);
   const handleScroll=({scrollOffset,scrollUpdateWasRequested}:ListOnScrollProps)=>{
     offset.current=scrollOffset;
     if(!scrollUpdateWasRequested)scrollTicket.current++;
@@ -131,7 +132,8 @@ export function PlatformPdfPreview({startIndex=1,drawfont=false,select=false,scr
     window.addEventListener('mousemove',move);window.addEventListener('mouseup',up);
     return()=>{drag.current=null;window.removeEventListener('mousemove',move);window.removeEventListener('mouseup',up);};
   },[labels,startIndex,select,pdf]);
-  const rowData:RowData={document:pdf!,width:size.width,drawfont,select,labels,startIndex,onMetrics:handleMetrics,onError:handleError,onSelectLabel};
+  // Keep the raster size bounded while zoom magnifies the visible page.
+  const rowData:RowData={document:pdf!,width:renderWidth,pixelRatio:Math.min(2.5,250/zoomLevel),drawfont,select,labels,startIndex,onMetrics:handleMetrics,onError:handleError,onSelectLabel};
   return <div className="flex h-full min-h-0 w-full flex-col overflow-hidden bg-gray-100 rounded-md py-4 px-2 relative" onContextMenu={event=>event.preventDefault()}>
     <div ref={viewport} className="file-view relative flex-1 min-h-0 overflow-hidden" onMouseDown={handleMouseDown}
       onClickCapture={event=>{if(suppressClick.current){event.stopPropagation();suppressClick.current=false;}}}>

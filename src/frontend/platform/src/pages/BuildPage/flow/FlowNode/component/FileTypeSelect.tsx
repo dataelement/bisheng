@@ -1,13 +1,14 @@
 import { Label } from "@/components/bs-ui/label";
 import { useSelectLabels } from "@/components/bs-comp/formFields/useSelectLabels";
-import { Select } from "@bisheng/ui";
+import { Select, Tooltip } from "@bisheng/ui";
 
 import { locationContext } from "@/contexts/locationContext";
 import {
-normalizeFileAccept,
-type UploadFileKind,
+    fileAcceptToInputAccept,
+    normalizeFileAccept,
+    type UploadFileKind,
 } from "@/util/fileAcceptUtils";
-import { useContext,useEffect,useMemo,useState } from "react";
+import { useContext, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 interface FileTypeSelectProps {
@@ -17,6 +18,22 @@ interface FileTypeSelectProps {
     };
     onChange: (value: UploadFileKind[]) => void;
     i18nPrefix?: string;
+}
+
+function FileExtensions({ kind }: { kind: UploadFileKind }) {
+    const [clipped, setClipped] = useState(false);
+    const formats = fileAcceptToInputAccept([kind]).toLowerCase().replaceAll('.', '').replaceAll(',', ', ');
+
+    return (
+        <Tooltip content={formats} side="right" disabled={!clipped}>
+            <span
+                className="block truncate"
+                onPointerEnter={({ currentTarget }) => setClipped(currentTarget.scrollWidth > currentTarget.clientWidth)}
+            >
+                {formats}
+            </span>
+        </Tooltip>
+    );
 }
 
 export default function FileTypeSelect({ data, onChange, i18nPrefix }: FileTypeSelectProps) {
@@ -34,29 +51,14 @@ export default function FileTypeSelect({ data, onChange, i18nPrefix }: FileTypeS
 
     const selectLabels = useSelectLabels();
 
-    // Short kind name as the label (it lands in the trigger tags); the
-    // extension list goes in the one-line description.
     const options = useMemo(() => {
-        const base: { label: string; value: UploadFileKind; description: string }[] = [
-            {
-                label: t('document'),
-                description: 'pdf, ofd, txt, md, html, xls, xlsx, doc, docx, ppt, pptx',
-                value: 'file',
-            },
-            {
-                label: t('image'),
-                description: 'png, jpg, jpeg, bmp',
-                value: 'image',
-            },
-        ];
-        if (mediaEnabled) {
-            base.push({
-                label: t('media'),
-                description: 'mp3, wav, m4a, aac, flac, ogg, mp4, mov, avi, mkv, webm',
-                value: 'media',
-            });
-        }
-        return base;
+        const types: UploadFileKind[] = ['file', 'image'];
+        if (mediaEnabled) types.push('media');
+        return types.map(value => ({
+            value,
+            label: t(value === 'file' ? 'document' : value),
+            description: <FileExtensions kind={value} />,
+        }));
     }, [mediaEnabled, t]);
 
     const handleChange = (values: (string | number)[]) => {

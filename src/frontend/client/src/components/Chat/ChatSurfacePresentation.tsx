@@ -44,8 +44,6 @@ export function ChatSurfacePresentation({
     configLoaded,
     retryConfig,
     chatModel,
-    searchType,
-    setSearchType,
     selectedOrgKbs,
     knowledgeAccessMessage,
     setSelectedOrgKbs,
@@ -307,8 +305,6 @@ export function ChatSurfacePresentation({
                                 selectedOrgKbs={selectedOrgKbs}
                               knowledgeAccessMessage={knowledgeAccessMessage}
                                 onSelectedOrgKbsChange={setSelectedOrgKbs}
-                                searchType={searchType}
-                                onSearchTypeChange={setSearchType}
                               />
                             </div>
                           ))}

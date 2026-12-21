@@ -1,0 +1,76 @@
+{
+  "verified_at_utc": "2026-12-14T04:07:12.677992+00:00",
+  "source_commit": "5ee34f43626061afcd5f020d7eebedd4fc359109",
+  "schema_revision": "f002_session_version_tag_filters",
+  "before_switch_backup_sha256": "ab7f005d3e079c9439466988c4549e24b976d270a454a3a8ce36cf8fe7540570",
+  "services": [
+    {
+      "role": "backend_acceptance_a",
+      "container": "bisheng-zgq-assistant-peer-a",
+      "image_name": "local/bisheng-assistant-backend:5ee34f4362",
+      "image_id": "sha256:c48d84e0b452d83cddce89badb948b8fce96a54dd59688b9a89c17f6ad0bd331",
+      "status": "running",
+      "health": "healthy"
+    },
+    {
+      "role": "backend_acceptance_b",
+      "container": "bisheng-zgq-assistant-peer-b",
+      "image_name": "local/bisheng-assistant-backend:5ee34f4362",
+      "image_id": "sha256:c48d84e0b452d83cddce89badb948b8fce96a54dd59688b9a89c17f6ad0bd331",
+      "status": "running",
+      "health": "healthy"
+    },
+    {
+      "role": "frontend",
+      "container": "bisheng-zgq-f025-frontend",
+      "image_name": "local/bisheng-assistant-frontend:f8b43f7948",
+      "image_id": "sha256:f74e47d3f2fb0ff00d1fa37e9158955d1599726e6ccdf990026f5f603f80845b",
+      "status": "running",
+      "health": null
+    },
+    {
+      "role": "backend",
+      "container": "bisheng-zgq-f025-backend",
+      "image_name": "local/bisheng-assistant-backend:5ee34f4362",
+      "image_id": "sha256:c48d84e0b452d83cddce89badb948b8fce96a54dd59688b9a89c17f6ad0bd331",
+      "status": "running",
+      "health": "healthy"
+    },
+    {
+      "role": "backend_worker",
+      "container": "bisheng-zgq-f025-backend-worker",
+      "image_name": "local/bisheng-assistant-backend:5ee34f4362",
+      "image_id": "sha256:c48d84e0b452d83cddce89badb948b8fce96a54dd59688b9a89c17f6ad0bd331",
+      "status": "running",
+      "health": null
+    }
+  ],
+  "http_checks": [
+    {
+      "port": 7861,
+      "path": "/health",
+      "status": 200
+    },
+    {
+      "port": 7862,
+      "path": "/health",
+      "status": 200
+    },
+    {
+      "port": 7863,
+      "path": "/health",
+      "status": 200
+    },
+    {
+      "port": 3002,
+      "path": "/",
+      "status": 200
+    },
+    {
+      "port": 3002,
+      "path": "/workspace/",
+      "status": 200
+    }
+  ],
+  "remote_temporary_token_deleted": true
+}

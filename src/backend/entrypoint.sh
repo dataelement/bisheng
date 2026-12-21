@@ -54,6 +54,7 @@ if [ "$start_mode" = "api" ]; then
         echo "       If the cause is multiple heads, inspect with 'alembic heads' and run 'alembic merge heads'." >&2
         exit 1
     fi
+    python -m bisheng.app_runtime.domain.services.system_profile_service
     echo "Starting API server..."
     uvicorn bisheng.main:app --host 0.0.0.0 --port 7860 --no-access-log --workers 2
 elif [ "$start_mode" = "api-managed" ]; then

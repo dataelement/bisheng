@@ -54,7 +54,7 @@ class NormalPipeline(BasePipeline):
         if self.processing_guard:
             self.processing_guard.checkpoint()
         if config.stop_at == PipelineStage.LOAD:
-            return self._make_result(stage=PipelineStage.LOAD, start=start)
+            return self._make_result(stage=PipelineStage.LOAD, docs=docs, start=start)
 
         # transformer
         for transformer in self.transformers:

@@ -97,6 +97,18 @@ async def source_db(tmp_path, source_tenant, monkeypatch):
                     "expire_time": 0,
                 },
                 {
+                    "id": "share-4",
+                    "tenant_id": 101,
+                    "share_token": "assistant-chat-token",
+                    "resource_id": "conversation",
+                    "resource_type": "ASSISTANT",
+                    "share_mode": "READ_ONLY",
+                    "status": "ACTIVE",
+                    "create_user_id": "9",
+                    "meta_data": {"flowId": "root"},
+                    "expire_time": 0,
+                },
+                {
                     "id": "share-3",
                     "tenant_id": 202,
                     "share_token": "foreign-token",
@@ -175,13 +187,14 @@ async def test_edit_decision_opens_assistant_when_visible_grant_is_absent(source
         assert [call.kwargs["action"] for call in check.await_args_list] == ["visible", "edit"]
 
 
-async def test_real_chat_token_binds_visible_source_without_trusting_metadata_or_tenant_equality(source_db):
+@pytest.mark.parametrize("token", ["real-token", "assistant-chat-token"])
+async def test_real_chat_token_binds_visible_source_without_trusting_metadata_or_tenant_equality(source_db, token):
     engine, owner, user, check = source_db
     async with AsyncSession(engine) as session, session.begin():
         with pytest.raises(AssistantNotExistsError):
             await owner.aresolve_source(session, SourceReadRequest("assistant", "foreign"), user)
         snapshot = await owner.aresolve_source(
-            session, SourceReadRequest("assistant", "root", purpose="inspect", inspect_token="real-token"), user
+            session, SourceReadRequest("assistant", "root", purpose="inspect", inspect_token=token), user
         )
         assert snapshot.source_key.tenant_id == 1
         assert not session.identity_map
@@ -206,7 +219,8 @@ async def test_token_is_rechecked_after_target_locks_and_revoke_rolls_back(sourc
 @pytest.mark.parametrize(
     "case", ["missing", "wrong_flow", "wrong_type", "deleted", "wrong_creator", "wrong_tenant", "metadata_only"]
 )
-async def test_chat_token_requires_real_current_session_binding(source_db, case):
+@pytest.mark.parametrize("token", ["real-token", "assistant-chat-token"])
+async def test_chat_token_requires_real_current_session_binding(source_db, case, token):
     engine, owner, user, _check = source_db
     async with AsyncSession(engine) as session, session.begin():
         if case == "missing":
@@ -227,7 +241,7 @@ async def test_chat_token_requires_real_current_session_binding(source_db, case)
                 .values(**values[case])
             )
         request = SourceReadRequest(
-            "assistant", "foreign" if case == "metadata_only" else "root", purpose="inspect", inspect_token="real-token"
+            "assistant", "foreign" if case == "metadata_only" else "root", purpose="inspect", inspect_token=token
         )
         with pytest.raises(UnAuthorizedError):
             await owner.aresolve_source(session, request, user)

@@ -1,4 +1,4 @@
-import { useRef, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import AiChatInput from './AiChatInput';
 import { ChatWelcomeExamples, type ApplyChatWelcomeExample } from './ChatWelcomeExamples';
 import { DailyFeaturedApps } from './DailyFeaturedApps';
@@ -17,9 +17,10 @@ export function ChatLanding({ model, composerConfigNotice }: ChatLandingProps) {
     bsConfig, isStreaming, isParsingMedia, canUseTaskMode, taskMode,
     handleToggleTaskMode, chatModel, handleModelChange, handleModelAutoChange,
     handleSend, stopGenerating, inputText, setInputText, selectedOrgKbs,
-    knowledgeAccessMessage, setSelectedOrgKbs, searchType, setSearchType,
+    knowledgeAccessMessage, setSelectedOrgKbs,
     attachmentAsk, retireAttachmentAsk,
   } = model;
+  const [recommendationSlot, setRecommendationSlot] = useState<HTMLDivElement | null>(null);
   const applyExampleRef = useRef<ApplyChatWelcomeExample>(null);
   const taskPlaceholder = (bsConfig as { linsightConfig?: { input_placeholder?: string } } | undefined)
     ?.linsightConfig?.input_placeholder;
@@ -57,20 +58,21 @@ export function ChatLanding({ model, composerConfigNotice }: ChatLandingProps) {
                 selectedOrgKbs={selectedOrgKbs}
                 knowledgeAccessMessage={knowledgeAccessMessage}
                 onSelectedOrgKbsChange={setSelectedOrgKbs}
-                searchType={searchType}
-                onSearchTypeChange={setSearchType}
                 onSelectionPresenceChange={setLandingHasSelection}
                 attachmentAsk={attachmentAsk}
                 onAttachmentAskDone={retireAttachmentAsk}
+                recommendationSlot={recommendationSlot}
                 welcomeExampleRef={applyExampleRef}
               />
             </div>
           )}
         </div>
-        <div className="dsh-chat-welcome-tail">
-          {!shareToken && !attachmentAsk && (
+        <div className="dsh-chat-welcome-tail min-w-0">
+          {isNew && !shareToken && <div ref={setRecommendationSlot} />}
+          {bsConfig && !shareToken && !attachmentAsk && (
             <ChatWelcomeExamples
               key={composerIdentity}
+              settings={bsConfig.welcomeExamples}
               onSelect={(example) => {
                 const applyExample = applyExampleRef.current;
                 return applyExample ? applyExample(example) : 'unavailable';

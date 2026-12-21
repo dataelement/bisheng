@@ -102,7 +102,7 @@ const store = createStore<State & Actions>((set, get) => ({
                     chatKey: inputKey,
                     thought: '',
                     category: '',
-                    files: [],
+                    files: inputs.files ?? [],
                     end: false,
                     user_name: "",
                     create_time: formatDate(new Date(), 'yyyy-MM-ddTHH:mm:ss')

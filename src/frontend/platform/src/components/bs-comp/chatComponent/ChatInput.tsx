@@ -1,5 +1,5 @@
 // @ts-strict-ignore
-import { managementStreamUrl } from "@/controllers/request";
+import { managementStreamUrl, showApiError } from "@/controllers/request";
 import { ConversationComposer } from '@bisheng/chat';
 import { Button, notification } from '@bisheng/ui';
 import { Outlined } from "bisheng-icons";
@@ -21,7 +21,7 @@ import { useVoiceDraft } from "@/hooks/useVoiceDraft";
 import { isBlockingChatError,resolveChatErrorMessage } from "./chatErrorMessage";
 import { useMessageStore } from "./messageStore";
 
-export default function ChatInput({ clear, form, inputForm, wsUrl, onBeforSend, onClickClear }) {
+export default function ChatInput({ clear, form, inputForm, wsUrl, onBeforSend, onClickClear, composerAttachments }) {
 
     const eventTarget = useMessageStore(state => state.eventTarget)
     const { t } = useTranslation(['bs', 'shared'])
@@ -66,9 +66,9 @@ export default function ChatInput({ clear, form, inputForm, wsUrl, onBeforSend, 
             setInputLock({ locked: false, reason: '' })
         }
         currentChatIdRef.current = chatId
-        createWebSocket(chatId).then(() => {
+        createWebSocket(chatId).then(async () => {
             // 切换会话默认发送一条空消息
-            const [wsMsg] = onBeforSend('', '')
+            const [wsMsg] = await onBeforSend('', '')
             sendWsMsg(wsMsg)
         })
     }, [chatId])
@@ -84,7 +84,7 @@ export default function ChatInput({ clear, form, inputForm, wsUrl, onBeforSend, 
     }, [])
 
     const handleSendClick = async () => {
-        if (voice.busy) return
+        if (voice.busy || composerAttachments?.busy || inputLock.locked) return
         // 解除锁定状态下 form 按钮开放的状态
         setShowWhenLocked(false)
         // 关闭引导词
@@ -94,20 +94,24 @@ export default function ChatInput({ clear, form, inputForm, wsUrl, onBeforSend, 
         setFormShow(false)
 
         const value = inputRef.current.value
-        if (value.trim() === '') return
+        if (value.trim() === '' && !composerAttachments?.hasAttachments) return
 
         const event = new Event('input', { bubbles: true, cancelable: true });
         inputRef.current.value = ''
         inputRef.current.dispatchEvent(event); // 触发调节input高度
         const contunue = continueRef.current ? 'continue' : ''
         continueRef.current = false
-        const [wsMsg, inputKey] = onBeforSend(contunue, value)
+        setInputLock({ locked: true, reason: '' })
+        let wsMsg, inputKey;
+        try { [wsMsg, inputKey] = await onBeforSend(contunue, value); }
+        catch (error) { setInputLock({ locked: false, reason: '' }); showApiError(error); return; }
         // msg to store
         createSendMsg(wsMsg.inputs, inputKey)
         // 锁定 input
         setInputLock({ locked: true, reason: '' })
         await createWebSocket(chatId)
         sendWsMsg(wsMsg)
+        composerAttachments?.onSent?.()
 
         // 滚动聊天到底
 
@@ -278,11 +282,12 @@ export default function ChatInput({ clear, form, inputForm, wsUrl, onBeforSend, 
 
     return <div className="absolute bottom-0 w-full z-10">
         {formShow && <div className="relative"><div className="absolute left-0 border bottom-2 bg-background-login px-4 py-2 rounded-md w-[50%] min-w-80 z-40">{inputForm}</div></div>}
-        <ConversationComposer inputRef={inputRef} canExecute inputDisabled={inputLock.locked} busy={audioOpening || voice.busy}
+        <ConversationComposer inputRef={inputRef} canExecute inputDisabled={inputLock.locked} busy={audioOpening || voice.busy || composerAttachments?.busy}
+            attachments={composerAttachments?.view} onAttach={composerAttachments?.onAttach} hasAttachments={composerAttachments?.hasAttachments}
             showStop={stop.show} stopDisabled={stop.disable}
-            labels={{ send: t('shared:app_chat.send'), stop: t('shared:app_chat.stop'), restart: t('chat.runNewWorkflow') }}
+            labels={{ attach: t('shared:app_chat.attach'), send: t('shared:app_chat.send'), stop: t('shared:app_chat.stop'), restart: t('chat.runNewWorkflow') }}
             placeholder={inputLock.locked ? inputLock.reason : t('chat.inputPlaceholder')} hint={appConfig.dialogTips}
-            onSend={handleSendClick} onStop={() => { if (!stop.disable) { setStop({ show: true, disable: true }); sendWsMsg({ action: 'stop' }); } }}
+            onSend={handleSendClick} onStop={() => { if (!stop.disable) { setStop({ show: true, disable: true }); closeDanglingRunLogs(); sendWsMsg({ action: 'stop' }); } }}
             onInput={event => voice.handleEdit(event.currentTarget.value)} onCompositionStart={voice.compositionStart} onCompositionEnd={voice.compositionEnd}
             voice={linsightConfig?.asr_model?.id ? <SpeechToTextComponent inline key={chatId} {...voice.props} disabled={inputLock.locked}
                 realtime={!!linsightConfig.asr_model.realtime} modelId={linsightConfig.asr_model.id} /> : undefined}
@@ -290,6 +295,6 @@ export default function ChatInput({ clear, form, inputForm, wsUrl, onBeforSend, 
                 {clear && <Button size="small" variant="text" color="default" disabled={inputLock.locked} onClick={() => onClickClear?.()}><Outlined.Delete size={16} /></Button>}
                 {form && <Button size="small" variant="text" color="default" disabled={!showWhenLocked && inputLock.locked} onClick={() => setFormShow(!formShow)}><Outlined.Upload size={16} /></Button>}
             </div>} />
-        {autogenStop && <Button variant="outlined" color="default" onClick={() => { if (!stop.disable) { setStop({ show: true, disable: true }); setAutogenStop(false); sendWsMsg({ action: 'stop' }); } }}><Outlined.PlayerPause size={16} />{t('shared:app_chat.stop')}</Button>}
+        {autogenStop && <Button variant="outlined" color="default" onClick={() => { if (!stop.disable) { setStop({ show: true, disable: true }); setAutogenStop(false); closeDanglingRunLogs(); sendWsMsg({ action: 'stop' }); } }}><Outlined.PlayerPause size={16} />{t('shared:app_chat.stop')}</Button>}
     </div>;
 }

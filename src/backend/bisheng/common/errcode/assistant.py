@@ -56,7 +56,58 @@ class AssistantKnowledgeEmbeddingUnavailableError(BaseErrorCode):
     Msg: str = 'Assistant onboarding failed: the embedding model for knowledge base "{knowledge_name}" is unavailable. Please check its configuration.'
 
 
+class AssistantSkillUnavailableError(BaseErrorCode):
+    Code: int = 10426
+    Msg: str = 'Configured skill "{skill_name}" is unavailable'
+
+
+class AssistantWorkspaceUnavailableError(BaseErrorCode):
+    Code: int = 10427
+    Msg: str = "Assistant workspace is closed or unavailable"
+
+
+class AssistantWorkspaceBusyError(BaseErrorCode):
+    Code: int = 10428
+    Msg: str = "Assistant workspace is busy"
+
+
+class AssistantAttachmentInvalidError(BaseErrorCode):
+    Code: int = 10429
+    Msg: str = "Assistant attachment is invalid or unauthorized"
+
+
+class AssistantAttachmentTypeError(BaseErrorCode):
+    Code: int = 10430
+    Msg: str = "Assistant attachment type is not supported"
+
+
+class AssistantConversationReadOnlyError(BaseErrorCode):
+    Code: int = 10431
+    Msg: str = (
+        "This conversation belongs to another user and is read-only. Start a new conversation to use this assistant."
+    )
+
+
+class AssistantAttachmentTooLargeError(BaseErrorCode):
+    Code: int = 10432
+    Msg: str = "The attachment exceeds the {limit_mb} MiB upload limit"
+
+
 # Other errors
 class AssistantOtherError(BaseErrorCode):
     Code: int = 10499
-    Msg: str = "Assistant Service Exception"
+    Msg: str = "Assistant request failed. Reason: {reason}. Reference: {reference_id}"
+
+    def __init__(self, exception: Exception | None = None, msg: str | None = None, code: int | None = None, **kwargs):
+        from bisheng.common.services.failure_context import FailureContextAdapter
+
+        cause = exception if exception is not None else RuntimeError("Unknown assistant failure")
+        kwargs.update(
+            reason=FailureContextAdapter.public_detail(cause),
+            reference_id=FailureContextAdapter.reference(cause),
+        )
+        super().__init__(exception=exception, msg=msg, code=code, **kwargs)
+
+    def __str__(self):
+        # Keep the original exception for logs, while every wire format stays redacted.
+        return self.message

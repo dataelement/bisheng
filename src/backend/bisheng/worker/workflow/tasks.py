@@ -103,7 +103,14 @@ def _end_memory_turn(chat_id: str, memory_enabled: bool | None, user_id: int | N
 
 
 def _execute_workflow(
-    unique_id: str, workflow_id: str, chat_id: str, user_id: int, source: str = "platform", memory_debug: bool = False
+    unique_id: str,
+    workflow_id: str,
+    chat_id: str,
+    user_id: int,
+    source: str = "platform",
+    memory_debug: bool = False,
+    assistant_allow_public: bool = False,
+    assistant_context_ids: dict[str, str] | None = None,
 ):
     # F022 INV-T18: resolve Flow.tenant_id once; reuse for both Workflow
     # node tenant threading and RedisCallback's sync workbench reads.
@@ -149,6 +156,14 @@ def _execute_workflow(
                 flow_user_id=flow_user_id,
                 chat_id=chat_id or "",
                 memory_enabled=memory_enabled,
+                assistant_source_channel=("workflow_chat" if source == "platform" else "workflow_openapi")
+                if chat_id
+                else "workflow_debug"
+                if memory_debug
+                else "workflow_evaluation",
+                assistant_context_id=unique_id if not chat_id else "",
+                assistant_context_ids=assistant_context_ids if memory_debug and not chat_id else None,
+                assistant_allow_public=assistant_allow_public,
             )
             redis_callback.workflow = workflow
             _status, _reason = workflow.run()
@@ -222,6 +237,7 @@ def execute_workflow(
     source: str = "platform",
     execution_snapshot: dict | None = None,
     memory_debug: bool = False,
+    assistant_context_ids: dict[str, str] | None = None,
 ):
     """Implementationworkflow"""
     trace_id_var.set(unique_id)
@@ -233,7 +249,16 @@ def execute_workflow(
                     raise PermissionTaskTenantContextError("execution snapshot disagrees with workflow target")
                 # Guest runs skip `use` only when session.flow_id matches this workflow.
                 _authorize_workflow_use(snapshot, user_id, workflow_id, chat_id)
-                _execute_workflow(unique_id, workflow_id, chat_id, user_id, source, memory_debug)
+                _execute_workflow(
+                    unique_id,
+                    workflow_id,
+                    chat_id,
+                    user_id,
+                    source,
+                    memory_debug,
+                    assistant_allow_public=getattr(snapshot, "channel", None) == "public_v3",
+                    assistant_context_ids=assistant_context_ids,
+                )
     finally:
         _log_workflow_telemetry(workflow_id, chat_id, user_id, start_time)
 

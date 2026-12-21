@@ -1,0 +1,3862 @@
+
+> bishengchat@3.1.0 test:ci /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/client
+> cross-env NODE_ENV=development jest --ci --runInBand --coverage\=false src/api/assistantRuntime.test.ts src/pages/appChat/assistantRuntimeFiles.test.tsx src/pages/appChat/components/ClientMessageAttachments.runtime.test.tsx src/pages/appChat/appStreamStop.test.tsx src/pages/appChat/appMessageStop.test.ts src/pages/appChat/workflowMediaAttachment.test.ts
+
+PASS src/pages/appChat/assistantRuntimeFiles.test.tsx
+PASS src/pages/appChat/appStreamStop.test.tsx
+  ● Console
+
+    console.log
+      WebSocket connection established!
+
+      at TestSocket.log [as onopen] (src/pages/appChat/useWebsocket.ts:155:15)
+
+    console.log
+      data :>>  {
+        category: 'stream_msg',
+        type: 'stream',
+        message: { unique_id: 'run', output_key: 'output', msg: 'late' }
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        type: 'start',
+        is_bot: true,
+        message: '',
+        files: []
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+
+    console.log
+      data :>>  { category: 'answer', type: 'end', message_id: 42, message: '' }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+
+    console.log
+      data :>>  { category: 'processing', type: 'close', message: '' }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+
+    console.log
+      data :>>  {
+        category: 'answer',
+        type: 'start',
+        is_bot: true,
+        message: '',
+        files: []
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+
+    console.log
+      data :>>  { category: 'answer', type: 'stream', message: 'next answer' }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+
+    console.log
+      data :>>  { category: 'answer', type: 'end', message: '', message_id: 43 }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+
+    console.log
+      data :>>  { category: 'processing', type: 'close', message: '' }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+
+    console.log
+      WebSocket connection established!
+
+      at TestSocket.log [as onopen] (src/pages/appChat/useWebsocket.ts:155:15)
+
+    console.log
+      data :>>  {
+        category: 'stream_msg',
+        type: 'stream',
+        message: { unique_id: 'run', output_key: 'output', msg: 'late' }
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        type: 'start',
+        is_bot: true,
+        message: '',
+        files: []
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+
+    console.log
+      data :>>  {
+        category: 'stream_msg',
+        type: 'end',
+        message_id: 42,
+        message: { unique_id: 'run', output_key: 'output', msg: 'replacement' }
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+
+    console.log
+      data :>>  { category: 'processing', type: 'close', message: '' }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+
+    console.log
+      WebSocket connection established!
+
+      at TestSocket.log [as onopen] (src/pages/appChat/useWebsocket.ts:155:15)
+
+    console.log
+      data :>>  {
+        category: 'stream_msg',
+        type: 'end',
+        message_id: 42,
+        message: { unique_id: 'run', output_key: 'output', msg: 'full answer' }
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+
+    console.log
+      data :>>  { category: 'processing', type: 'close', message: '' }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+
+    console.log
+      WebSocket connection established!
+
+      at TestSocket.log [as onopen] (src/pages/appChat/useWebsocket.ts:155:15)
+
+    console.log
+      data :>>  { category: 'processing', type: 'close', message: '' }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+
+    console.log
+      WebSocket connection established!
+
+      at TestSocket.log [as onopen] (src/pages/appChat/useWebsocket.ts:155:15)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: 1,
+        files: [],
+        extra: '{"client_key": "client"}',
+        message_id: null,
+        type: 'begin',
+        message: '',
+        user_id: 7,
+        flow_id: 'app',
+        chat_id: 'chat',
+        intermediate_steps: '',
+        citations: null,
+        citation_registry_items: null
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        type: 'start',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_1030R\n', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_STREAM_', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'answer',
+        is_bot: 1,
+        files: [],
+        extra: '{"client_key": "client"}',
+        message_id: 2,
+        type: 'end',
+        message: '',
+        user_id: 7,
+        flow_id: 'app',
+        chat_id: 'chat',
+        intermediate_steps: '',
+        citations: null,
+        citation_registry_items: null
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: 1,
+        files: [],
+        extra: '{"client_key": "client"}',
+        message_id: null,
+        type: 'close',
+        message: '',
+        user_id: 7,
+        flow_id: 'app',
+        chat_id: 'chat',
+        intermediate_steps: '',
+        citations: null,
+        citation_registry_items: null
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: 1,
+        files: [],
+        extra: '{"client_key": "client"}',
+        message_id: null,
+        type: 'begin',
+        message: '',
+        user_id: 7,
+        flow_id: 'app',
+        chat_id: 'chat',
+        intermediate_steps: '',
+        citations: null,
+        citation_registry_items: null
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        type: 'start',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: true,
+        files: [],
+        extra: '{}',
+        message: { content: 'APP_NEXT_OK', reasoning_content: '' },
+        type: 'stream',
+        flow_id: 'app',
+        chat_id: 'chat'
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'answer',
+        is_bot: 1,
+        files: [],
+        extra: '{"client_key": "client"}',
+        message_id: null,
+        type: 'start',
+        message: '',
+        user_id: 7,
+        flow_id: 'app',
+        chat_id: 'chat',
+        intermediate_steps: '',
+        citations: null,
+        citation_registry_items: null
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'answer',
+        is_bot: 1,
+        files: [],
+        extra: '{"client_key": "client"}',
+        message_id: 5,
+        type: 'end_cover',
+        message: 'APP_NEXT_OK',
+        user_id: 7,
+        flow_id: 'app',
+        chat_id: 'chat',
+        intermediate_steps: '',
+        citations: [],
+        citation_registry_items: []
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+    console.log
+      data :>>  {
+        category: 'processing',
+        is_bot: 1,
+        files: [],
+        extra: '{"client_key": "client"}',
+        message_id: null,
+        type: 'close',
+        message: '',
+        user_id: 7,
+        flow_id: 'app',
+        chat_id: 'chat',
+        intermediate_steps: '',
+        citations: null,
+        citation_registry_items: null
+      }
+
+      at TestSocket.log [as onmessage] (src/pages/appChat/useWebsocket.ts:205:17)
+          at Array.forEach (<anonymous>)
+
+PASS src/pages/appChat/appMessageStop.test.ts
+PASS src/pages/appChat/components/ClientMessageAttachments.runtime.test.tsx
+PASS src/pages/appChat/workflowMediaAttachment.test.ts
+PASS src/api/assistantRuntime.test.ts
+
+Test Suites: 6 passed, 6 total
+Tests:       22 passed, 22 total
+Snapshots:   0 total
+Time:        1.753 s, estimated 2 s
+Ran all test suites matching /src\/api\/assistantRuntime.test.ts|src\/pages\/appChat\/assistantRuntimeFiles.test.tsx|src\/pages\/appChat\/components\/ClientMessageAttachments.runtime.test.tsx|src\/pages\/appChat\/appStreamStop.test.tsx|src\/pages\/appChat\/appMessageStop.test.ts|src\/pages\/appChat\/workflowMediaAttachment.test.ts/i.

@@ -386,6 +386,7 @@ export default function SettingsPage() {
                     <button
                       key={item.key}
                       type="button"
+                      data-testid={item.testId}
                       className={cn(
                         // 32px row: 22px content line + 5px vertical padding, matching the home sidebar rows.
                         "flex items-center justify-between gap-2 rounded-lg px-2 py-[5px] text-left text-[14px] leading-[22px] transition-colors",

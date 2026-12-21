@@ -1,0 +1,104 @@
+{
+  "date": "2026-12-11",
+  "host": "192.168.106.109",
+  "project": "bisheng-zgq-f025",
+  "root": "/opt/server/bisheng-zgq",
+  "record_directory": "/opt/server/bisheng-zgq/deploy-records/assistant-320beta1-20261211-202202",
+  "status": "BLOCKED_RESTORED",
+  "target_revision": "f8b43f7948fef0ad71cba883217c34c4d77173b2",
+  "release_base": "41f352c098f418a6905fbdfcde4589b4667da8e4",
+  "quality_baseline": "8d91a3d309097531d9d1c77ee085dd541ef5b74a",
+  "images_built": {
+    "local/bisheng-assistant-backend:f8b43f7948": {
+      "id": "sha256:38cc0e7edc545c3d48cb56086ce5ff77db1e37415b00ec191513f08f929ae2f5",
+      "revision": "f8b43f7948fef0ad71cba883217c34c4d77173b2"
+    },
+    "local/bisheng-assistant-frontend:f8b43f7948": {
+      "id": "sha256:f74e47d3f2fb0ff00d1fa37e9158955d1599726e6ccdf990026f5f603f80845b",
+      "revision": "f8b43f7948fef0ad71cba883217c34c4d77173b2"
+    },
+    "local/bisheng-assistant-baseline:8d91a3d309": {
+      "id": "sha256:fda1dd42d814086d67e3d5172a34743fa5cb9ca935d99526431c215548cbbc0e",
+      "revision": "8d91a3d309097531d9d1c77ee085dd541ef5b74a"
+    }
+  },
+  "target_services_switched": false,
+  "schema_upgrade_succeeded_then_rolled_back": true,
+  "upgrade_head": "f002_session_version_tag_filters",
+  "mysql_version": "8.0.43",
+  "blocker": {
+    "command": "python scripts/unify_knowledge_spaces.py --run-id assistant-109-20261211 --dry-run",
+    "exit_code": 4,
+    "phase": "history",
+    "mysql_errno": 1267,
+    "resource_id_collation": "utf8mb4_unicode_ci",
+    "connection_and_cast_collation": "utf8mb4_0900_ai_ci",
+    "existing_knowledge_unification_run_count": 0,
+    "new_knowledge_migration_apply_executed": false,
+    "file": "src/backend/bisheng/knowledge/domain/repositories/unification_history_empty_root.py",
+    "line": 142
+  },
+  "backup_before_switch": {
+    "file": "mysql-before-switch.sql.gz",
+    "sha256": "f18922550bba4bbe292243a9542bdab6b9bc92987d26fb576f25306ca252f3d4",
+    "bytes": 1091208
+  },
+  "restore": {
+    "phase": "original_database_and_services_restored",
+    "expected_tables": 225,
+    "restored_database_facts": [
+      "v310_f025_dataset_catalog",
+      "225",
+      "1",
+      "1",
+      "1",
+      "2"
+    ],
+    "backend_health": "healthy"
+  },
+  "restored_containers": {
+    "bisheng-zgq-f025-backend": {
+      "id": "1e46a28c99ef40da11305e9873efacac762f196a21fbf21d6861f6acd63292c0",
+      "image_id": "sha256:11913d5d94dae4c86a686ce07176db286aa486171aff25ce42b8dd85f5bd7673",
+      "status": "running",
+      "health": "healthy"
+    },
+    "bisheng-zgq-f025-backend-worker": {
+      "id": "955fbafbc2b74334748fa877a8b454dffce73bb8c7c82f871a37087125801bb8",
+      "image_id": "sha256:11913d5d94dae4c86a686ce07176db286aa486171aff25ce42b8dd85f5bd7673",
+      "status": "running",
+      "health": null
+    },
+    "bisheng-zgq-f025-frontend": {
+      "id": "5860fee5702c77fc2ca8e6abb33f0a4fc511017b3f98d2b4ba667b7a35979ed4",
+      "image_id": "sha256:f4d3c6074bf443bc94d1524b7563a2ff793fa461f0ed85c9d62c7f1801eaa689",
+      "status": "running",
+      "health": null
+    }
+  },
+  "http_checks_after_restore": [
+    {
+      "url": "http://127.0.0.1:7861/health",
+      "status": 200,
+      "response_bytes": 15
+    },
+    {
+      "url": "http://127.0.0.1:3002/",
+      "status": 200,
+      "response_bytes": 3501
+    },
+    {
+      "url": "http://127.0.0.1:3002/workspace/",
+      "status": 200,
+      "response_bytes": 5047
+    },
+    {
+      "url": "http://127.0.0.1:3002/api/v1/user/public_key",
+      "status": 200,
+      "response_bytes": 505
+    }
+  ],
+  "live_acceptance": "NOT_RUN",
+  "test_fixtures_created": false,
+  "peers_started": false
+}

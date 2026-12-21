@@ -9,7 +9,12 @@ import re
 from dataclasses import replace
 
 from bisheng.common.errcode.permission import PermissionPublishNotReadyError, PermissionVersionConflictError
-from bisheng.core.context.tenant import get_current_tenant_id, is_tenant_filter_bypassed
+from bisheng.core.context.tenant import (
+    get_admin_scope_tenant_id,
+    get_current_tenant_id,
+    get_is_management_api,
+    is_tenant_filter_bypassed,
+)
 from bisheng.permission.application.sql_runtime import stable_grant_key
 from bisheng.permission.domain.models import ProjectionOperationStatus
 from bisheng.permission.domain.repositories.deleted_resource_repository import DeletedResourceRepository
@@ -68,8 +73,15 @@ class DeletedResourceCleanup:
 
     async def run(self, *, actor, target, delete_idempotency_key):
         """Call only after business cutover, using its original frozen target."""
+        # A global admin keeps their home tenant when managing a verified child tenant.
+        managing_target = (
+            actor.subject_type == "user"
+            and actor.super_admin
+            and get_is_management_api()
+            and get_admin_scope_tenant_id() == target.tenant_id
+        )
         if (
-            actor.current_tenant_id != target.tenant_id
+            (actor.current_tenant_id != target.tenant_id and not managing_target)
             or get_current_tenant_id() != target.tenant_id
             or is_tenant_filter_bypassed()
         ):

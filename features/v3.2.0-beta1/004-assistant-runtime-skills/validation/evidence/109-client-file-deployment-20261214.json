@@ -1,0 +1,15 @@
+{
+  "frontend_source_commit": "43f34a06a4da4148eb0809ebd77eb072cf557175",
+  "image_id": "sha256:be3a7aab5f3b2b40edfc1c8e4591a06445450437251b843b5fa341eb6152fa4e",
+  "image_tag": "local/bisheng-assistant-frontend:43f34a06a4",
+  "previous_image": "local/bisheng-assistant-frontend:f8b43f7948",
+  "client_tree_only_replaced": true,
+  "platform_base_image_preserved": true,
+  "backend_source_commit": "727bae96afbd381c750fb3f6a8b2508580152819",
+  "services_updated": [
+    "frontend",
+    "frontend_native_acceptance"
+  ],
+  "nginx_checks_passed": true,
+  "input_sha256": "e70b3c65402980fde7fe1c2336a38ef1ca81073f88112ea5b8ba5469cfcacb52"
+}

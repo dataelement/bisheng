@@ -54,6 +54,13 @@ def client(tmp_path, monkeypatch):
         ),
     )
     monkeypatch.setattr(skill_endpoints, "_current_tenant_id", lambda: 1)
+    from bisheng.tool.domain.services import user_availability
+
+    async def _phase_a_done(tenant_id):
+        # F006: usage-mode switches answer 15042 until backfill phase A commits.
+        return "modes"
+
+    monkeypatch.setattr(user_availability, "_aread_marker", _phase_a_done)
 
     app = FastAPI()
     app.include_router(skill_endpoints.router, prefix="/api/v1/linsight")

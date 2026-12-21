@@ -43,6 +43,8 @@ from bisheng.dsh.domain.services.chat_credits import (
 )
 from bisheng.llm.domain.const import LLMModelType, LLMServerType
 from bisheng.llm.domain.models import LLMModel, LLMServer
+from bisheng.llm.domain.services.privacy_model_call import PrivacyChatStream, PrivacyModelCall
+from bisheng.llm.domain.services.privacy_settings import SKIP_SETTING, amodel_privacy, model_privacy
 
 from ..utils import (
     normalize_reasoning_content,
@@ -413,7 +415,7 @@ class BishengLLM(BishengBase, BaseChatModel):
         return class_type
 
     def _get_llm_params(self, server_info: LLMServer, model_info: LLMModel) -> dict:
-        server_config = self.get_server_info_config()
+        server_config = {key: value for key, value in self.get_server_info_config().items() if key != SKIP_SETTING}
         model_config = self.get_model_info_config()
         default_params = self._get_default_params(server_config, model_config)
 
@@ -458,6 +460,24 @@ class BishengLLM(BishengBase, BaseChatModel):
     def _llm_type(self):
         return self.llm._llm_type
 
+    def _privacy_stream(self, call, messages, stop, kwargs):
+        restorer = PrivacyChatStream(call)
+        messages, kwargs = call.prepare(messages, kwargs)
+        call.row.sent = True
+        for chunk in self.llm._stream(messages, stop=stop, **kwargs):
+            yield from restorer.consume(chunk)
+        yield from restorer.finish()
+
+    async def _aprivacy_stream(self, call, messages, stop, kwargs):
+        restorer = PrivacyChatStream(call)
+        messages, kwargs = call.prepare(messages, kwargs)
+        call.row.sent = True
+        async for chunk in self.llm._astream(messages, stop=stop, **kwargs):
+            for restored in restorer.consume(chunk):
+                yield restored
+        for chunk in restorer.finish():
+            yield chunk
+
     @wrapper_bisheng_model_limit_check
     @account_sync
     @failure_boundary("model_service", "llm", "invoke_model")
@@ -469,22 +489,45 @@ class BishengLLM(BishengBase, BaseChatModel):
         stream: bool | None = None,
         **kwargs: Any,
     ) -> ChatResult:
+        privacy = model_privacy(self.server_info)
+        call = (
+            PrivacyModelCall(privacy, self.model_id, run_manager, user_id=self.user_id, app_id=self.app_id)
+            if privacy
+            else None
+        )
         try:
-            if getattr(self.llm, "streaming", False):
-                # langchain-openai 1.x no longer aggregates a streaming response inside
-                # `_generate` (it returns a raw `Stream` and relies on `_generate_with_cache`
-                # to dispatch streaming models to `_stream`). Because we delegate to the inner
-                # model directly, aggregate the stream here — this also keeps `on_llm_new_token`
-                # callbacks firing so workflow / chat UI streaming keeps working.
-                ret = generate_from_stream(
-                    validate_stream(self.llm._stream(messages, stop=stop, run_manager=run_manager, **kwargs))
-                )
+            if call is None:
+                if getattr(self.llm, "streaming", False):
+                    # langchain-openai 1.x no longer aggregates a streaming response inside
+                    # `_generate` (it returns a raw `Stream` and relies on `_generate_with_cache`
+                    # to dispatch streaming models to `_stream`). Because we delegate to the inner
+                    # model directly, aggregate the stream here — this also keeps `on_llm_new_token`
+                    # callbacks firing so workflow / chat UI streaming keeps working.
+                    ret = generate_from_stream(
+                        validate_stream(self.llm._stream(messages, stop=stop, run_manager=run_manager, **kwargs))
+                    )
+                else:
+                    ret = self.llm._generate(messages, stop, run_manager, **kwargs)
+            elif getattr(self.llm, "streaming", False):
+
+                def chunks():
+                    for chunk in self._privacy_stream(call, messages, stop, kwargs):
+                        if run_manager:
+                            run_manager.on_llm_new_token(chunk.text, chunk=chunk)
+                        yield chunk
+
+                ret = generate_from_stream(validate_stream(chunks()))
             else:
-                ret = self.llm._generate(messages, stop, run_manager, **kwargs)
+                messages, kwargs = call.prepare(messages, kwargs)
+                call.row.sent = True
+                ret = call.restore_result(self.llm._generate(messages, stop, None, **kwargs))
             validate_result(ret)
         except Exception as exc:
             _raise_as_context_overflow(exc)
             raise
+        finally:
+            if call:
+                call.record()
         return normalize_reasoning_content(ret)
 
     @wrapper_bisheng_model_limit_check_async
@@ -498,19 +541,42 @@ class BishengLLM(BishengBase, BaseChatModel):
         stream: bool | None = None,
         **kwargs: Any,
     ) -> ChatResult:
+        privacy = await amodel_privacy(self.server_info)
+        call = (
+            PrivacyModelCall(privacy, self.model_id, run_manager, user_id=self.user_id, app_id=self.app_id)
+            if privacy
+            else None
+        )
         try:
-            if getattr(self.llm, "streaming", False):
-                # See `_generate`: aggregate the inner stream so `on_llm_new_token` callbacks
-                # keep firing (workflow / chat UI streaming) instead of returning a raw Stream.
-                ret = await agenerate_from_stream(
-                    validate_astream(self.llm._astream(messages, stop=stop, run_manager=run_manager, **kwargs))
-                )
+            if call is None:
+                if getattr(self.llm, "streaming", False):
+                    # See `_generate`: aggregate the inner stream so `on_llm_new_token` callbacks
+                    # keep firing (workflow / chat UI streaming) instead of returning a raw Stream.
+                    ret = await agenerate_from_stream(
+                        validate_astream(self.llm._astream(messages, stop=stop, run_manager=run_manager, **kwargs))
+                    )
+                else:
+                    ret = await self.llm._agenerate(messages, stop, run_manager, **kwargs)
+            elif getattr(self.llm, "streaming", False):
+
+                async def chunks():
+                    async for chunk in self._aprivacy_stream(call, messages, stop, kwargs):
+                        if run_manager:
+                            await run_manager.on_llm_new_token(chunk.text, chunk=chunk)
+                        yield chunk
+
+                ret = await agenerate_from_stream(validate_astream(chunks()))
             else:
-                ret = await self.llm._agenerate(messages, stop, run_manager, **kwargs)
+                messages, kwargs = call.prepare(messages, kwargs)
+                call.row.sent = True
+                ret = call.restore_result(await self.llm._agenerate(messages, stop, None, **kwargs))
             validate_result(ret)
         except Exception as exc:
             _raise_as_context_overflow(exc)
             raise
+        finally:
+            if call:
+                await call.arecord()
         return normalize_reasoning_content(ret)
 
     def _get_ls_params(self, stop: list[str] | None = None, **kwargs: Any) -> LangSmithParams:
@@ -540,12 +606,26 @@ class BishengLLM(BishengBase, BaseChatModel):
         run_manager: CallbackManagerForLLMRun | None = None,
         **kwargs: Any,
     ) -> Iterator[ChatGenerationChunk]:
+        privacy = model_privacy(self.server_info)
+        call = (
+            PrivacyModelCall(privacy, self.model_id, run_manager, user_id=self.user_id, app_id=self.app_id)
+            if privacy
+            else None
+        )
         try:
-            for one in validate_stream(self.llm._stream(messages, stop=stop, run_manager=run_manager, **kwargs)):
+            source = (
+                self._privacy_stream(call, messages, stop, kwargs)
+                if call
+                else self.llm._stream(messages, stop=stop, run_manager=run_manager, **kwargs)
+            )
+            for one in validate_stream(source):
                 yield normalize_reasoning_content(one)
         except Exception as exc:
             _raise_as_context_overflow(exc)
             raise
+        finally:
+            if call:
+                call.record()
 
     @wrapper_bisheng_model_generator_async
     @account_async_stream
@@ -557,11 +637,23 @@ class BishengLLM(BishengBase, BaseChatModel):
         run_manager: AsyncCallbackManagerForLLMRun | None = None,
         **kwargs: Any,
     ) -> AsyncIterator[ChatGenerationChunk]:
+        privacy = await amodel_privacy(self.server_info)
+        call = (
+            PrivacyModelCall(privacy, self.model_id, run_manager, user_id=self.user_id, app_id=self.app_id)
+            if privacy
+            else None
+        )
         try:
-            async for one in validate_astream(
-                self.llm._astream(messages, stop=stop, run_manager=run_manager, **kwargs)
-            ):
+            source = (
+                self._aprivacy_stream(call, messages, stop, kwargs)
+                if call
+                else self.llm._astream(messages, stop=stop, run_manager=run_manager, **kwargs)
+            )
+            async for one in validate_astream(source):
                 yield normalize_reasoning_content(one)
         except Exception as exc:
             _raise_as_context_overflow(exc)
             raise
+        finally:
+            if call:
+                await call.arecord()

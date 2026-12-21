@@ -16,7 +16,7 @@ beforeEach(() => {
     vi.resetAllMocks()
     vi.mocked(getUsersApi).mockResolvedValue({ data: [{ user_id: 21, user_name: 'Ada', avatar }] as never, total: 1 })
     vi.mocked(getModelVisibility).mockResolvedValue({ version: 3, everyone: false, subjects: [] })
-    vi.mocked(getPolicySubjects).mockResolvedValue([{ kind: 'DEPARTMENT', id: 10, name: 'Engineering', depth: 0 }, { kind: 'ROLE', id: 10, name: 'Reviewer', depth: 0 }])
+    vi.mocked(getPolicySubjects).mockResolvedValue([{ kind: 'DEPARTMENT', id: 10, name: 'Engineering', depth: 0 }, { kind: 'GROUP', id: 10, name: 'Reviewer', depth: 0 }])
 })
 it('saves visibility without sending a credit multiplier', async () => {
     const close = vi.fn()
@@ -28,7 +28,7 @@ it('saves visibility without sending a credit multiplier', async () => {
     expect(within(dialog).getByAltText('')).toHaveAttribute('src', avatar)
     await user.click(within(dialog).getByRole('tab', { name: 'subject.department' }))
     await user.click(await within(dialog).findByText('Engineering'))
-    await user.click(within(dialog).getByRole('tab', { name: 'dsh.unified.role' }))
+    await user.click(within(dialog).getByRole('tab', { name: 'subject.userGroup' }))
     await user.click(await within(dialog).findByText('Reviewer'))
     await user.click(within(dialog).getByRole('button', { name: 'dsh.unified.addToDraft' }))
     expect(saveModelVisibility).not.toHaveBeenCalled()
@@ -36,27 +36,27 @@ it('saves visibility without sending a credit multiplier', async () => {
     expect(screen.getByAltText('')).toHaveAttribute('src', avatar)
     await user.click(screen.getByRole('tab', { name: 'subject.department' }))
     expect(screen.getByText('Engineering')).toBeVisible()
-    await user.click(screen.getByRole('tab', { name: 'dsh.unified.role' }))
+    await user.click(screen.getByRole('tab', { name: 'subject.userGroup' }))
     expect(screen.getByText('Reviewer')).toBeVisible()
     await user.click(screen.getByRole('button', { name: 'dsh.unified.save' }))
     await waitFor(() => expect(saveModelVisibility).toHaveBeenCalledWith(7, {
         version: 3, everyone: false, users: [{ value: 21, label: 'Ada', avatar }],
-        subjects: [{ kind: 'USER', id: 21 }, { kind: 'DEPARTMENT', id: 10 }, { kind: 'ROLE', id: 10 }],
+        subjects: [{ kind: 'USER', id: 21 }, { kind: 'DEPARTMENT', id: 10 }, { kind: 'GROUP', id: 10 }],
     }))
     await waitFor(() => expect(close).toHaveBeenCalledOnce())
 })
 it('keeps the loaded permission draft visible after a version conflict', async () => {
-    vi.mocked(getModelVisibility).mockResolvedValue({ version: 3, everyone: false, subjects: [{ kind: 'ROLE', id: 10 }, { kind: 'USER', id: 21 }], users: [{ value: 21, label: 'Ada' }] })
+    vi.mocked(getModelVisibility).mockResolvedValue({ version: 3, everyone: false, subjects: [{ kind: 'GROUP', id: 10 }, { kind: 'USER', id: 21 }], users: [{ value: 21, label: 'Ada' }] })
     vi.mocked(saveModelVisibility).mockRejectedValue(new Error('conflict'))
     const close = vi.fn()
     const user = userEvent.setup()
     render(<ModelAccessDialog model={{ id: 7, name: 'Model' }} onClose={close} />)
     await user.click(await screen.findByRole('button', { name: 'grant.remove Ada' }))
-    await user.click(screen.getByRole('tab', { name: 'dsh.unified.role' }))
+    await user.click(screen.getByRole('tab', { name: 'subject.userGroup' }))
     await user.click(screen.getByRole('button', { name: 'dsh.unified.save' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('dsh.conflict')
     expect(screen.getByText('Reviewer')).toBeVisible()
-    expect(saveModelVisibility).toHaveBeenCalledWith(7, expect.objectContaining({ subjects: [{ kind: 'ROLE', id: 10 }] }))
+    expect(saveModelVisibility).toHaveBeenCalledWith(7, expect.objectContaining({ subjects: [{ kind: 'GROUP', id: 10 }] }))
     expect(close).not.toHaveBeenCalled()
 })
 it('discards a cancelled add dialog without changing the parent policy', async () => {

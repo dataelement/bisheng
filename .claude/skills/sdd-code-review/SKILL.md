@@ -115,6 +115,7 @@ L2 特性级多维度代码审查。Feature 全部任务完成后执行（SDD �
 | 数据流/契约同步 | diff 触及 API 路径 / 请求响应字段 / 内部 Service 入参出参 / 数据库新表新字段 / 关键文件职责变化 → §4.1 数据流、§4.2 字段约定、§4.3 模块职责对应章节已更新 | HIGH |
 | 已知坑同步 | 修了一个"代码里看不出的"反直觉 bug（典型：上游字段格式不符合直觉、运行时值与文档不符、必须的兜底逻辑）→ §5 已知坑 表新增一行（带"如果不知道会怎样"+"在哪处理"） | HIGH |
 | 契约/依赖同步 | 新增对外 endpoint / 新依赖 chat/knowledge/permission 等模块的隐式契约 / 新增系统二进制依赖 → §6 Outgoing / Incoming 已补 | HIGH |
+| 自检同步 | diff 改动了自检检查项所依赖的接口、服务、表、配置或页面 → `docs/deploy-checklist/` 和 `selfcheck/` 的对应检查项已同步修改（判断方法见 [SDD 指南 §1.2](../../../docs/SDD-Guide.md#12-self-check-impact)） | HIGH |
 | 修订历史 | §修订历史 末尾追加了本次 feature 完成的条目（日期 + 改动 + 触发原因） | MEDIUM |
 | 与 spec 不冲突 | design.md 对当前实现的描述未与 spec.md AC 矛盾（spec 是不变目标，design 是当前实现，二者口径必须对齐） | HIGH |
 

@@ -43,7 +43,6 @@ from bisheng.core.storage.chat_attachment import promote_chat_attachments
 from bisheng.core.storage.minio.minio_manager import get_minio_storage
 from bisheng.database.models.flow import FlowType
 from bisheng.database.models.session import MessageSession, MessageSessionDao
-from bisheng.knowledge.domain.models.knowledge import KnowledgeRead, KnowledgeTypeEnum
 from bisheng.linsight.domain import utils as linsight_execute_utils
 from bisheng.linsight.domain.models.linsight_execute_task import LinsightExecuteTaskDao
 from bisheng.linsight.domain.models.linsight_session_version import (
@@ -281,7 +280,7 @@ class LinsightWorkbenchImpl:
         session_subject: SessionSubject | None = None,
         api_meta: dict | None = None,
         telemetry_source: str = "platform",
-        session_name: str = "New Chat",
+        session_name: str = "",
         project_intent: dict | None = None,
         persist_user_turn: bool = True,
     ) -> tuple[MessageSession, LinsightSessionVersion]:
@@ -312,7 +311,7 @@ class LinsightWorkbenchImpl:
                 unattended execution when ``channel == "open_api_v2"``.
             telemetry_source: ``source`` on the NEW_MESSAGE_SESSION event
                 ("api" for Open API submissions).
-            session_name: Initial conversation name.
+            session_name: Initial conversation name; empty means the title is pending.
             persist_user_turn: False for an F004 relay run, whose question rows
                 were written when the messages joined the inbox.
 
@@ -411,6 +410,7 @@ class LinsightWorkbenchImpl:
                 personal_knowledge_enabled=submit_obj.personal_knowledge_enabled,
                 organization_knowledge_ids=submit_obj.organization_knowledge_ids,
                 knowledge_space_ids=submit_obj.knowledge_space_ids,
+                knowledge_space_tag_filters=submit_obj.knowledge_space_tag_filters,
                 files=processed_files,
                 pending_files=pending_files,
                 model=submit_obj.model,
@@ -1703,7 +1703,7 @@ class LinsightWorkbenchImpl:
         Reasoning models (e.g. qwen3.5) inline ``<think>...</think>`` into the
         content — strip the block, keep the first line, clamp the length. If
         nothing usable survives (empty content / pure reasoning), fall back to a
-        slice of the user's question so the session isn't stuck on "New Chat".
+        slice of the user's question so the session isn't left unnamed.
         """
         title = strip_think_block(str(content or ""))
         title = title.splitlines()[0].strip() if title else ""
@@ -1752,18 +1752,21 @@ class LinsightWorkbenchImpl:
             # This runs INSIDE the submit SSE generator, so the client closing that
             # stream (or any cancellation) lands here. Both are BaseException, NOT
             # Exception, so the branch below never caught them: the fallback never
-            # ran and nothing was logged, leaving the session silently stuck on
-            # "New Chat" (114, 2026-08-14 — a session whose title-model call was
+            # ran and nothing was logged, leaving the session silently unnamed
+            # (114, 2026-08-14 — a session whose title-model call was
             # cut off 9s in and never recovered).
             #
             # The write MUST be synchronous. Awaiting anything in a coroutine that
             # is already being cancelled re-raises CancelledError at the first
             # suspension point, so an async write would be dropped exactly as
-            # before. ``update_session_name_sync`` is a single UPDATE and does not
-            # touch the event loop.
+            # before. These sync DAO calls do not touch the event loop.
             logger.warning("Task title generation cancelled (client likely disconnected); writing fallback title")
             try:
-                MessageSessionDao.update_session_name_sync(chat_id, cls._fallback_title(question))
+                session = MessageSessionDao.get_one(chat_id)
+                if session:
+                    MessageSessionDao.update_session_name_sync(
+                        chat_id, cls._fallback_title(question), only_if_default=True, tenant_id=session.tenant_id
+                    )
             except Exception:
                 logger.exception("Failed to write fallback task title after cancellation")
             # Cancellation must keep propagating: swallowing GeneratorExit makes
@@ -1774,7 +1777,7 @@ class LinsightWorkbenchImpl:
         except Exception as e:
             logger.exception("Failed to generate task title")
             # Even on hard failure, seed a question-based title so the session
-            # isn't stuck on the "New Chat" placeholder (best-effort write).
+            # isn't left unnamed (best-effort write).
             fallback = cls._fallback_title(question)
             try:
                 await cls._update_session_title(chat_id, fallback)
@@ -1804,10 +1807,12 @@ class LinsightWorkbenchImpl:
 
     @classmethod
     async def _update_session_title(cls, chat_id: str, title: str) -> None:
-        """Update session title"""
+        """Store a generated title unless the user named or deleted the session meanwhile."""
         session = await MessageSessionDao.async_get_one(chat_id)
         if session:
-            await MessageSessionDao.update_session_name(chat_id, title)
+            await MessageSessionDao.update_session_name(
+                chat_id, title, only_if_default=True, tenant_id=session.tenant_id
+            )
 
     @classmethod
     async def get_linsight_session_version_list(cls, session_id: str) -> list[LinsightSessionVersion]:
@@ -1849,7 +1854,7 @@ class LinsightWorkbenchImpl:
             has_code_interpreter: whether the sandboxed code interpreter is bound
                 this run. Gates the "open the original with Python" guidance —
                 naming a tool that is not bound is the same class of bug as the
-                ``search_knowledge_base`` prompt/tool mismatch.
+                knowledge tool prompt/tool mismatch.
             supports_vision: whether this run's model is marked vision-capable.
                 Gates the "read_file the picture to look at it" guidance for image
                 originals; the binary guards refuse that read otherwise.
@@ -2120,23 +2125,6 @@ class LinsightWorkbenchImpl:
             "再对需要的文件 read_file。"
         )
         return "\n".join(lines)
-
-    @classmethod
-    async def prepare_knowledge_list(cls, knowledge_list: list[KnowledgeRead]) -> list[str]:
-        """Render each available KB as a clean, readable prompt line that clearly
-        exposes its ``knowledge_id`` so the agent's ``search_knowledge_base`` tool
-        can target a real id. One item per KB: name + id (+ optional description).
-        Private KBs use a generic name to avoid leaking their titles."""
-        res = []
-        if not knowledge_list:
-            return res
-        for one in knowledge_list:
-            name = "个人知识库" if one.type == KnowledgeTypeEnum.PRIVATE.value else one.name
-            line = f"- {name} (knowledge_id: {one.id})"
-            if one.type != KnowledgeTypeEnum.PRIVATE.value and one.description:
-                line += f": {one.description}"
-            res.append(line)
-        return res
 
     @classmethod
     async def get_execute_task_detail(cls, session_version_id: str, login_user: UserPayload | None = None):
@@ -2529,7 +2517,12 @@ class LinsightWorkbenchImpl:
 
     @classmethod
     async def _init_bisheng_code_tool(
-        cls, selected_tool_ids: list[int], file_dir: str, user_id: int, session_version_id: str | None = None
+        cls,
+        selected_tool_ids: list[int],
+        file_dir: str,
+        user_id: int,
+        session_version_id: str | None = None,
+        require_personal_switch: bool = False,
     ) -> list[BaseTool]:
         """Bind the task's implicit execution capability through tool-use authorization.
 
@@ -2570,9 +2563,7 @@ class LinsightWorkbenchImpl:
             executor_config["keep_run_dir"] = True
         elif executor_type == "container":
             executor_config["keep_session"] = True
-            executor_config["timeout"] = 3600
         elif executor_type == "e2b":
-            executor_config["timeout"] = 3600
             executor_config["keep_sandbox"] = True
             # E2B eagerly reads this copy-in set. Local uses the task directory
             # directly; container copies its working set at run().
@@ -2587,33 +2578,11 @@ class LinsightWorkbenchImpl:
             app_name=ApplicationTypeEnum.LINSIGHT.value,
             app_type=ApplicationTypeEnum.LINSIGHT,
             user_id=user_id,
+            # AC-35: deep research checks use permission only. A daily run that
+            # pins the interpreter passes True, so each call checks the switch (AC-41).
+            require_personal_switch=require_personal_switch,
         )
         return [tools]
-
-    @classmethod
-    async def init_linsight_config_tools(
-        cls,
-        session_version: LinsightSessionVersion,
-        llm: BishengLLM,
-        need_upload: bool = False,
-        file_dir: str | None = None,
-    ) -> list[BaseTool]:
-        """
-        Tools for initializing Invis configurations
-
-        Args:
-            session_version: Session Version Model
-            llm: LLMInstances
-            need_upload: Do I need to bind a user-uploaded file to the code interpreter?
-            file_dir: Root directory for user uploaded files
-
-        Returns:
-            Tools List
-        """
-        # Shared with the unified runtime (F004 T022).
-        from bisheng.linsight.domain.services.tool_assembly import assemble_planned_tools
-
-        return await assemble_planned_tools(session_version, need_upload=need_upload, file_dir=file_dir)
 
     @classmethod
     def _extract_tool_ids(cls, tools: list[dict]) -> list[int]:
@@ -2650,6 +2619,11 @@ class LinsightWorkbenchImpl:
             if prefix in object_name:
                 object_name = object_name.replace(prefix, "", 1)
                 break
+        from bisheng.linsight.domain.services.skill_store import is_skill_object_key
+
+        if is_skill_object_key(object_name):
+            logger.warning("refused download of a skill file: {}", object_name)
+            return file_info.file_name, b""
         try:
             bytes_io = BytesIO()
 

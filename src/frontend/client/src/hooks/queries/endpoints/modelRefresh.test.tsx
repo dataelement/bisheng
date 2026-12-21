@@ -14,7 +14,12 @@ jest.mock('~/types/chat', () => {
 });
 
 let client: QueryClient;
-afterEach(() => { client?.clear(); focusManager.setFocused(undefined); jest.useRealTimers(); });
+afterEach(() => {
+  client?.clear();
+  document.head.querySelectorAll('link[rel~="icon"]').forEach((link) => link.remove());
+  focusManager.setFocused(undefined);
+  jest.useRealTimers();
+});
 
 function mount() {
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -38,7 +43,7 @@ const response = (displayName: string): BsConfig => ({
   host: '', linsight_invitation_code: false, linsight_cache_dir: '', waiting_list_url: '',
 });
 
-test('refreshes a cleared alias on focus within the old five-minute cache and preserves selection', async () => {
+test('skips workbench configuration on focus and applies changes when invalidated', async () => {
   const fetch = jest.mocked(dataService.getBishengConfig);
   fetch.mockImplementationOnce(async () => response('Previous'))
     .mockImplementationOnce(async () => response(''))
@@ -46,9 +51,11 @@ test('refreshes a cleared alias on focus within the old five-minute cache and pr
   const { onChange } = mount();
   await screen.findByText('Previous');
   await act(async () => { focusManager.setFocused(false); focusManager.setFocused(true); });
+  expect(fetch).toHaveBeenCalledTimes(1);
+  await act(async () => { await client.invalidateQueries([QueryKeys.bishengConfig]); });
   await screen.findByText('qwen-max');
   expect(screen.queryByText('Previous')).toBeNull();
-  await act(async () => { focusManager.setFocused(false); focusManager.setFocused(true); });
+  await act(async () => { await client.invalidateQueries([QueryKeys.bishengConfig]); });
   await screen.findByText('Renamed');
   expect(onChange).toHaveBeenCalledTimes(0);
   expect(fetch).toHaveBeenCalledTimes(3);
@@ -62,12 +69,40 @@ test('keeps the current label on a failed read and applies the next successful e
   const log = jest.spyOn(console, 'error').mockImplementation(() => undefined);
   mount();
   await screen.findByText('Previous');
-  await act(async () => { focusManager.setFocused(false); focusManager.setFocused(true); });
+  await act(async () => { await client.invalidateQueries([QueryKeys.bishengConfig]); });
   await waitFor(() => expect(client.getQueryState([QueryKeys.bishengConfig])?.status).toBe('error'));
   expect(screen.getByText('Previous')).toBeInTheDocument();
-  await act(async () => { focusManager.setFocused(false); focusManager.setFocused(true); });
+  await act(async () => { await client.invalidateQueries([QueryKeys.bishengConfig]); });
   await screen.findByText('qwen-max');
   log.mockRestore();
+});
+
+test('reuses the favicon and updates its href only when the logo changes', async () => {
+  const fetch = jest.mocked(dataService.getBishengConfig);
+  fetch.mockImplementation(async () => ({ ...response('Previous'), assistantIcon: { enabled: true, image: '/first.png' } }));
+  const favicon = document.createElement('link');
+  favicon.rel = 'icon';
+  const duplicate = document.createElement('link');
+  duplicate.rel = 'shortcut icon';
+  document.head.append(favicon, duplicate);
+  mount();
+  await screen.findByText('Previous');
+  expect(document.head.querySelectorAll('link[rel~="icon"]')).toHaveLength(1);
+  expect(document.head.querySelector('link[rel~="icon"]')).toBe(favicon);
+  expect(favicon.href).toMatch(/\/first\.png$/);
+
+  const setHref = jest.spyOn(favicon, 'href', 'set');
+  try {
+    await act(async () => { await client.invalidateQueries([QueryKeys.bishengConfig]); });
+    expect(setHref).not.toHaveBeenCalled();
+
+    fetch.mockImplementation(async () => ({ ...response('Previous'), assistantIcon: { enabled: true, image: '/second.png' } }));
+    await act(async () => { await client.invalidateQueries([QueryKeys.bishengConfig]); });
+    expect(document.head.querySelectorAll('link[rel~="icon"]')).toHaveLength(1);
+    expect(favicon.href).toMatch(/\/second\.png$/);
+  } finally {
+    setHref.mockRestore();
+  }
 });
 
 

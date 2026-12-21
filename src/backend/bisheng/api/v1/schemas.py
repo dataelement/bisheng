@@ -275,6 +275,7 @@ class AssistantCreateReq(BaseModel):
 
 class AssistantUpdateReq(BaseModel):
     id: str = Field(description="assistantID")
+    skill_ids: list[int] | None = Field(default=None, description="Configured skills: omitted retains, empty clears")
     name: str | None = Field("", description="The assistant name. Leave empty to not update")
     desc: str | None = Field("", description="Assistant description Leave empty to not update")
     logo: str | None = Field("", description="logoRelative address of the file, empty to not update")
@@ -338,6 +339,7 @@ class AssistantReferenceView(BaseModel):
 
 
 class AssistantInfo(AssistantBase):
+    skill_bindings: list[dict] = Field(default_factory=list, description="Server-owned skill selection summaries")
     source_invalid_reason: str | None = Field(
         default=None, description="Invalid saved configuration requiring explicit repair"
     )
@@ -503,6 +505,23 @@ class LinsightConfig(BaseModel):
     tab_display_name: str | None = Field(default="Linsight", description="Tab Display Name")
 
 
+class WelcomeExample(BaseModel):
+    """One example on the chat landing page; clicking it fills the composer."""
+
+    id: str = Field(min_length=1, max_length=64)
+    title: str = Field(min_length=1, max_length=50)
+    prompt: str = Field(min_length=1, max_length=5000)
+    deepResearch: bool = Field(default=False, description="Switch to deep research when picked")
+    icon: str | None = Field(default=None, max_length=32, description="Glyph name; empty = chosen by the client")
+
+
+class WelcomeExamplesConfig(BaseModel):
+    enabled: bool = True
+    items: list[WelcomeExample] | None = Field(
+        default=None, max_length=20, description="None = the client's built-in, localized examples"
+    )
+
+
 # Daily Chat Configuration
 class WorkstationConfig(BaseModel):
     model_config = ConfigDict(validate_by_alias=True, validate_by_name=True, validate_assignment=True)
@@ -548,6 +567,9 @@ class WorkstationConfig(BaseModel):
     )
     recommendedApps: list[str] | None = Field(
         default=None, description="Ordered list of recommended app IDs configured by admin"
+    )
+    welcomeExamples: WelcomeExamplesConfig | None = Field(
+        default=None, description="Examples on the chat landing page; None = shown with the built-in list"
     )
     # Client workbench sidebar entry names. Empty means the client falls back to
     # its localized default ("首页" / "应用"). The app-center name lives here

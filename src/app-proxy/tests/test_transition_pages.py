@@ -51,6 +51,42 @@ class TestDeploying:
 
 
 class TestRecovering:
+    def test_runtime_unavailable_after_permission_check(self, logged_in, fake_backend, fake_manager, frozen_clock):
+        """The entry decision can report a non-serving runtime before proxying."""
+        allowed = fake_backend.response
+        fake_backend.response = {
+            "decision": "unavailable",
+            "reason": "runtime_maintenance",
+            "app_id": DEFAULT_APP_ID,
+        }
+
+        page = logged_in.get("/apps/foo/", headers=NAVIGATE_HEADERS)
+        assert page.status_code == 200
+        assert "应用恢复中" in page.text and "运行实例暂不可用" in page.text
+        assert "访问权限" not in page.text
+        assert page.headers["Retry-After"]
+        assert _refresh_seconds(page.text) is not None
+
+        api = logged_in.get("/apps/foo/api/data", headers=XHR_HEADERS)
+        assert api.status_code == 503
+        assert api.json()["decision"] == "recovering" and api.json()["status_code"] == 16148
+        assert fake_manager.calls == []
+
+        # A later navigation still asks for authorization before forwarding.
+        fake_backend.response = allowed
+        frozen_clock.advance(4)
+        recovered = logged_in.get("/apps/foo/", headers=NAVIGATE_HEADERS)
+        assert recovered.status_code == 200 and "应用恢复中" not in recovered.text
+        assert fake_manager.calls == [DEFAULT_APP_ID]
+
+    def test_permission_service_failure_keeps_permission_diagnostic(self, logged_in, fake_backend, fake_manager):
+        fake_backend.response = {"decision": "unavailable", "reason": "permission_engine_unavailable"}
+
+        page = logged_in.get("/apps/foo/", headers=NAVIGATE_HEADERS)
+        assert "无法确认你的访问权限" in page.text
+        assert _refresh_seconds(page.text) is None
+        assert fake_manager.calls == []
+
     def test_recovering_page_on_upstream_unreachable(self, logged_in, upstream_transport):
         """AC-36 — a refused connection (after the one retry) is the crash window."""
         upstream_transport.refuse.add(DEFAULT_UPSTREAM)
@@ -59,6 +95,7 @@ class TestRecovering:
 
         assert response.status_code == 200
         assert "恢复中" in response.text
+        assert "运行实例暂不可用" in response.text
         assert "发布中" not in response.text
 
     def test_recovering_page_when_manager_has_no_route(self, logged_in, fake_manager):
