@@ -105,6 +105,7 @@ from bisheng.knowledge.domain.models.knowledge_space_tag_library import (
 from bisheng.knowledge.domain.models.knowledge_space_user_pin import KnowledgeSpaceUserPinDao
 from bisheng.knowledge.domain.repositories.knowledge_space_listing_repository import KnowledgeSpaceListingRepository
 from bisheng.knowledge.domain.repositories.knowledge_space_tag_repository import KnowledgeSpaceTagRepository
+from bisheng.knowledge.domain.repositories.space_subscription_repository import stage_space_subscription
 from bisheng.knowledge.domain.schemas.direct_delete_scope import DeleteSelection
 from bisheng.knowledge.domain.schemas.knowledge_space_schema import (
     FolderUploadItem,
@@ -290,6 +291,7 @@ class KnowledgeSpaceService(KnowledgeUtils):
         self.upload_application_factory = upload_application_factory
         self._upload_accounting_user = None
         self._upload_execution_guard = None
+        self._upload_registration_hook = None
         self.space_listing_repository = space_listing_repository or KnowledgeSpaceListingRepository()
         # Injected by DI factory after construction (same pattern as message_service).
         # When set, list_space_children will exclude non-primary version files and
@@ -4091,7 +4093,9 @@ class KnowledgeSpaceService(KnowledgeUtils):
         _deferred: _UploadDispatchBatch | None = None,
         _upload_entries: dict[str, PreparedUpload] | None = None,
         trusted_sources: list | None = None,
-    ) -> list[KnowledgeSpaceFileResponse]:
+    ) -> list[KnowledgeFile | KnowledgeSpaceFileResponse]:
+        # Request-scoped outcome for callers that must not repeat an uncertain write.
+        self.upload_may_have_written = False
         if (_legacy_inputs is None) != (_legacy_request is None):
             raise ValueError("Legacy inputs and request must be paired")
         if _legacy_inputs is not None:
@@ -4195,7 +4199,7 @@ class KnowledgeSpaceService(KnowledgeUtils):
         deferred: _UploadDispatchBatch | None = None,
         _upload_entries: dict[str, PreparedUpload] | None = None,
         trusted_sources: list | None = None,
-    ) -> list[KnowledgeSpaceFileResponse]:
+    ) -> list[KnowledgeFile | KnowledgeSpaceFileResponse]:
         knowledge_id = db_knowledge.id
         file_level_path = ""
 
@@ -4258,6 +4262,8 @@ class KnowledgeSpaceService(KnowledgeUtils):
         failed_files = []
         preview_cache_keys = []
         application = application if application is not None else self.upload_application_factory()
+        if getattr(self, "_upload_registration_hook", None) is not None:
+            application.on_registration = self._upload_registration_hook
 
         if trusted_sources is not None and len(trusted_sources) != len(file_path):
             raise ValueError("Upload sources do not match file paths")
@@ -4314,6 +4320,7 @@ class KnowledgeSpaceService(KnowledgeUtils):
                     if role_user_limit_bytes is not None and projected_user_total > role_user_limit_bytes:
                         raise SpaceFileSizeLimitError()
                     resolved_source = self._resolve_upload_file_source(prepared.original_file_name, file_source.value)
+                    self.upload_may_have_written = True
                     db_file = await application.acreate_file(
                         knowledge=db_knowledge,
                         parent_id=parent_id,
@@ -4345,8 +4352,8 @@ class KnowledgeSpaceService(KnowledgeUtils):
                         KnowledgeSpaceFileResponse(**db_file.model_dump()).model_dump(mode="json")
                     )
         except BaseException:
-            if deferred is None:
-                await self._compensate_upload(application)
+            if deferred is None and await self._compensate_upload(application):
+                self.upload_may_have_written = False
             raise
         batch = deferred if deferred is not None else _UploadDispatchBatch()
         batch.files.extend(zip(process_files, preview_cache_keys, strict=True))
@@ -4363,12 +4370,14 @@ class KnowledgeSpaceService(KnowledgeUtils):
         return failed_files + process_files
 
     @staticmethod
-    async def _compensate_upload(application) -> None:
+    async def _compensate_upload(application) -> bool:
         try:
             await application.arollback_created()
+            return True
         except BaseException:
             # Keep the staging error primary; uncertain ownership is retained.
             logger.opt(exception=True).error("Initial SPACE upload compensation requires reconciliation")
+            return False
 
     async def _dispatch_upload_batch(
         self, knowledge_id: int, batch: _UploadDispatchBatch, *, callback_url: str | None = None
@@ -5080,14 +5089,35 @@ class KnowledgeSpaceService(KnowledgeUtils):
         previous_status = existing.status if existing else None
 
         if space.auth_type == AuthTypeEnum.APPROVAL:
-            # Run the approval gate BEFORE persisting any membership change. If the
-            # scenario is missing/disabled the gate raises ApprovalScenarioDisabledError;
-            # we must not leave a stray PENDING membership behind, otherwise the early
-            # "already pending" return above would short-circuit before the gate on the
-            # next click and mask the error (first click errors, second click silently
-            # "succeeds"). The membership is written only once the gate has decided.
+            # Disabled scenarios and duplicate requests must not change membership.
+            # New instances stage their member before approval tasks become visible.
             gate = self.approval_gate or self._build_space_approval_gate()
             primary_dept = await UserDepartmentDao.aget_user_primary_department(self.login_user.user_id)
+
+            async def prepare_subscription(session):
+                await stage_space_subscription(
+                    session,
+                    tenant_id=self.login_user.tenant_id,
+                    space_id=space_id,
+                    user_id=self.login_user.user_id,
+                    previous_status=previous_status,
+                )
+
+            async def activate_on_pass(_outbox):
+                member = await SpaceChannelMemberDao.async_find_member(space_id, self.login_user.user_id)
+                if not member or member.status != MembershipStatusEnum.PENDING:
+                    raise RuntimeError("Subscription is no longer pending")
+                await self.__class__.sync_direct_space_user_permissions(
+                    space_id,
+                    member.user_id,
+                    member.user_role,
+                    is_active=True,
+                    operator_user_id=self.login_user.user_id,
+                )
+                member.status = MembershipStatusEnum.ACTIVE
+                await SpaceChannelMemberDao.update(member)
+                return True, None
+
             gate_result = await gate.request_or_pass(
                 ApprovalGateRequest(
                     tenant_id=self.login_user.tenant_id,
@@ -5106,27 +5136,12 @@ class KnowledgeSpaceService(KnowledgeUtils):
                         "applicant_user_id": self.login_user.user_id,
                     },
                     ip_address=get_request_ip(self.request) if self.request else None,
-                )
+                ),
+                prepare_instance=prepare_subscription,
+                pass_executor=activate_on_pass,
             )
-
-            # PASS → activate immediately; PENDING/EXCEPTION → keep as pending member.
-            resolved_status = (
-                MembershipStatusEnum.ACTIVE if gate_result.decision == "pass" else MembershipStatusEnum.PENDING
-            )
-            member = await self._persist_space_member(existing, space_id, resolved_status)
-
             if gate_result.decision == "pass":
-                await self.__class__.sync_direct_space_user_permissions(
-                    space_id,
-                    member.user_id,
-                    member.user_role,
-                    is_active=True,
-                    operator_user_id=self.login_user.user_id,
-                )
-                return {
-                    "status": "subscribed",
-                    "space_id": space_id,
-                }
+                return {"status": "subscribed", "space_id": space_id}
 
             if gate_result.decision == ApprovalGateDecision.PENDING and gate_result.task_ids and self.message_service:
                 await self._send_space_approval_notification(
@@ -5193,13 +5208,14 @@ class KnowledgeSpaceService(KnowledgeUtils):
         instance_id: int,
         task_ids: list[int],
     ) -> None:
+        from bisheng.approval.domain.models.approval_instance import ApprovalTaskStatus
         from bisheng.approval.domain.repositories.approval_instance_repository import ApprovalInstanceRepository
 
         approver_user_ids: list[int] = []
         seen: set[int] = set()
         for task_id in task_ids:
             task = await ApprovalInstanceRepository.get_task(task_id)
-            if task and task.approver_user_id not in seen:
+            if task and task.status == ApprovalTaskStatus.PENDING and task.approver_user_id not in seen:
                 seen.add(task.approver_user_id)
                 approver_user_ids.append(task.approver_user_id)
         if not approver_user_ids:

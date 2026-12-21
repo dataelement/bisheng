@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
 from contextlib import asynccontextmanager
 
 from sqlalchemy import update
 from sqlmodel import select
+from sqlmodel.ext.asyncio.session import AsyncSession
 
 from bisheng.approval.domain.models.approval_instance import (
     ApprovalActionLog,
@@ -12,6 +14,7 @@ from bisheng.approval.domain.models.approval_instance import (
     ApprovalOutbox,
     ApprovalTask,
 )
+from bisheng.common.errcode.approval import ApprovalDuplicatePendingError
 from bisheng.core.database import get_async_db_session
 
 
@@ -132,8 +135,28 @@ class ApprovalInstanceRepository:
             return list((await session.exec(statement)).all())
 
     @classmethod
-    async def create_instance(cls, row: ApprovalInstance) -> ApprovalInstance:
+    async def create_instance(
+        cls, row: ApprovalInstance, *, prepare: Callable[[AsyncSession], Awaitable[None]] | None = None
+    ) -> ApprovalInstance:
         async with get_async_db_session() as session:
+            if prepare is not None:
+                # Stage business state under its natural-key lock. Another submit
+                # may have passed the gate's fast duplicate check before this lock.
+                await prepare(session)
+                active = (
+                    select(ApprovalInstance.id)
+                    .where(
+                        ApprovalInstance.tenant_id == row.tenant_id,
+                        ApprovalInstance.scenario_code == row.scenario_code,
+                        ApprovalInstance.business_key == row.business_key,
+                        ApprovalInstance.applicant_user_id == row.applicant_user_id,
+                        ApprovalInstance.status.in_((*cls._DUPLICATE_ACTIVE_STATUSES, "approved", "executing")),
+                    )
+                    .limit(1)
+                    .with_for_update()
+                )
+                if (await session.exec(active)).first() is not None:
+                    raise ApprovalDuplicatePendingError()
             session.add(row)
             await session.commit()
             await session.refresh(row)
