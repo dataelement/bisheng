@@ -51,9 +51,9 @@ export function ModuleHomeHeader({ title, description, children, mobileTitleInSh
   const compactHeader = mobileTitleInShell && isNarrowViewport;
   return (
     <header className={cn(MODULE_HOME_COLUMN, styles.header, 'flex min-w-0 h-8 shrink-0 items-center gap-4', compactHeader && 'h-auto')}>
-      <h1 className={cn('min-w-0 truncate text-h2 font-medium text-text-1', description ? 'shrink-0' : 'flex-1', compactHeader && 'sr-only')}>{title}</h1>
+      <h1 className={cn('min-w-0 truncate text-h2 font-medium text-text-1', description ? 'shrink-0 self-center' : 'flex-1', compactHeader && 'sr-only')}>{title}</h1>
       {description ? (
-        <div className={cn('min-w-0 flex-1 truncate text-body text-text-2', compactHeader && 'sr-only')}>{description}</div>
+        <div className={cn('min-w-0 flex-1 self-center truncate text-body text-text-2', compactHeader && 'sr-only')}>{description}</div>
       ) : null}
       {children ? <div className={cn(styles.actions, 'flex shrink-0 items-center gap-2', compactHeader && 'min-w-0 flex-1')}>{children}</div> : null}
     </header>
