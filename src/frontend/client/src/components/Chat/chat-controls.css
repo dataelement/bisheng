@@ -71,8 +71,6 @@ body[data-dsh-chat-theme=dark] .dsh-chat-surface,
 }
 :is(.dsh-chat-surface,.app-chat-composer) .dsh-composer-voice svg { width:18px; height:18px; color:white; }
 :is(.dsh-chat-surface,.app-chat-composer) .dsh-composer-voice:disabled { opacity:.45; cursor:default; }
-.app-chat-composer .dsh-composer-voice[aria-pressed=true] { background:rgb(var(--brand-500) / 12%); color:rgb(var(--brand-500)); }
-.app-chat-composer .dsh-composer-voice[aria-pressed=true] svg { color:inherit; }
 .app-chat-composer .dsh-composer-submit svg { width:18px; height:18px; }
 .app-chat-composer .dsh-composer-submit svg { color:inherit; }
 .app-chat-composer .dsh-composer-submit:active:enabled { transform:translateY(-2px) scale(.96); }
