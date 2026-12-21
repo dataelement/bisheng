@@ -18,6 +18,8 @@ export type AppConfig = {
     /** 音视频单文件最大上传大小 mb */
     uploaded_media_maximum_size?: number;
   enable_media_upload?: boolean;
+    /** Trial-request entry link on the login page (external form URL); empty hides the entry */
+    saas_tenant_request_form_url?: string;
     /** 是否部署 ETL4LM  */
     enable_etl4lm: boolean;
     /** F049: open capability layer switch (deployment level, needs a restart). */
