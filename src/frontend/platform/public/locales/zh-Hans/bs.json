@@ -1341,7 +1341,8 @@
       "knowledge_space": "知识空间",
       "tenant": "租户管理",
       "llm": "模型管理",
-      "approval": "审批管理"
+      "approval": "审批管理",
+      "open_api": "开放平台"
     },
     "eventTypeEnum": {
       "createChat": "新建会话",
@@ -1418,7 +1419,9 @@
       "approvalFlowUpdate": "更新审批流程",
       "approvalScenarioToggle": "审批场景启停",
       "approvalScenarioCreate": "创建审批场景",
-      "approvalMenuAccessRevokeGrant": "撤回菜单授权"
+      "approvalMenuAccessRevokeGrant": "撤回菜单授权",
+      "openApiQwenworkExchange": "千问免登换票",
+      "openApiQwenworkExchangeRefused": "千问免登换票被拒"
     },
     "objectTypeEnum": {
       "none": "无",
@@ -2629,6 +2632,7 @@
       "purpose": "用途",
       "purposeSelf": "员工自签",
       "purposeMcp": "连接器代签",
+      "purposeQwenwork": "千问免登",
       "purposeUnknown": "其他",
       "scopeModeLabel": "AI 助手可检索的范围",
       "scopeModeAll": "员工在平台内可见的全部知识（默认）",
