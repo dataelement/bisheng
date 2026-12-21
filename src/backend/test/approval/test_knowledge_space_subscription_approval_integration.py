@@ -1,5 +1,5 @@
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
 
@@ -21,7 +21,12 @@ async def test_approval_space_subscription_uses_approval_gate_pending():
     )
 
     space = SimpleNamespace(
-        id=12, user_id=1, name="研发知识空间", type=KnowledgeTypeEnum.SPACE.value, auth_type=AuthTypeEnum.APPROVAL
+        id=12,
+        tenant_id=7,
+        user_id=1,
+        name="研发知识空间",
+        type=KnowledgeTypeEnum.SPACE.value,
+        auth_type=AuthTypeEnum.APPROVAL,
     )
 
     with (
@@ -41,9 +46,8 @@ async def test_approval_space_subscription_uses_approval_gate_pending():
             return_value=None,
         ),
         patch(
-            "bisheng.knowledge.domain.services.knowledge_space_service.QuotaService.get_effective_quota",
+            "bisheng.knowledge.domain.services.knowledge_space_service.QuotaService.check_quota",
             new_callable=AsyncMock,
-            return_value=-1,
         ),
         patch(
             "bisheng.knowledge.domain.services.knowledge_space_service.SpaceChannelMemberDao.async_upsert_space_member_status",
@@ -85,7 +89,12 @@ async def test_approval_space_subscription_gate_failure_leaves_no_membership():
     service.approval_gate = SimpleNamespace(request_or_pass=AsyncMock(side_effect=ApprovalScenarioDisabledError()))
 
     space = SimpleNamespace(
-        id=12, user_id=1, name="研发知识空间", type=KnowledgeTypeEnum.SPACE.value, auth_type=AuthTypeEnum.APPROVAL
+        id=12,
+        tenant_id=7,
+        user_id=1,
+        name="研发知识空间",
+        type=KnowledgeTypeEnum.SPACE.value,
+        auth_type=AuthTypeEnum.APPROVAL,
     )
 
     with (
@@ -105,9 +114,8 @@ async def test_approval_space_subscription_gate_failure_leaves_no_membership():
             return_value=None,
         ),
         patch(
-            "bisheng.knowledge.domain.services.knowledge_space_service.QuotaService.get_effective_quota",
+            "bisheng.knowledge.domain.services.knowledge_space_service.QuotaService.check_quota",
             new_callable=AsyncMock,
-            return_value=-1,
         ),
         patch(
             "bisheng.knowledge.domain.services.knowledge_space_service.SpaceChannelMemberDao.async_upsert_space_member_status",
@@ -122,20 +130,56 @@ async def test_approval_space_subscription_gate_failure_leaves_no_membership():
 
 
 @pytest.mark.asyncio
-async def test_approval_space_subscription_direct_pass_activates_member():
+@pytest.mark.parametrize("sync_fails", [False, True])
+async def test_approval_space_subscription_direct_pass_activates_member(sync_fails):
     from bisheng.common.models.space_channel_member import MembershipStatusEnum
     from bisheng.knowledge.domain.models.knowledge import AuthTypeEnum, KnowledgeTypeEnum
 
     login_user = SimpleNamespace(user_id=42, user_name="alice", tenant_id=7)
     service = _load_service_class()(None, login_user)
-    service.approval_gate = SimpleNamespace(
-        request_or_pass=AsyncMock(return_value=SimpleNamespace(decision="pass", instance_id=22))
+    from bisheng.common.errcode.approval import ApprovalExecutionFailedError
+
+    # Exercise the real route and claim/finalize boundary. The queue must not
+    # race the immediate projection or grant a second time after revocation.
+    gate = service._build_space_approval_gate()
+    service.approval_gate = gate
+    outbox = SimpleNamespace(id=31, instance_id=22, payload_snapshot={})
+    instance = SimpleNamespace(
+        id=22,
+        tenant_id=7,
+        scenario_code="knowledge_space_subscribe_request",
+        business_name="研发知识空间",
+        scenario_name="知识空间加入审批",
+        applicant_user_id=42,
+        handler_key="knowledge_space_subscribe_request",
     )
+    gate.scenario_repository = SimpleNamespace(
+        get_scenario_by_code=AsyncMock(
+            return_value=SimpleNamespace(id=1, enabled=True, scenario_name="知识空间加入审批")
+        ),
+        list_route_rules=AsyncMock(return_value=[SimpleNamespace(id=2, route_type="pass", match_config={})]),
+    )
+    gate.instance_repository = SimpleNamespace(
+        find_duplicate_active_instance=AsyncMock(return_value=None),
+        create_instance=AsyncMock(return_value=instance),
+        create_outbox=AsyncMock(return_value=outbox),
+        claim_outbox=AsyncMock(return_value=outbox),
+        finish_outbox=AsyncMock(return_value=(outbox, instance, True)),
+    )
+    gate._dispatch_outbox_task = Mock()
     space = SimpleNamespace(
-        id=12, user_id=1, name="研发知识空间", type=KnowledgeTypeEnum.SPACE.value, auth_type=AuthTypeEnum.APPROVAL
+        id=12,
+        tenant_id=7,
+        user_id=1,
+        name="研发知识空间",
+        type=KnowledgeTypeEnum.SPACE.value,
+        auth_type=AuthTypeEnum.APPROVAL,
+    )
+    previous = SimpleNamespace(
+        id=9, business_id="12", user_id=42, user_role="member", status=MembershipStatusEnum.REJECTED
     )
     membership = SimpleNamespace(
-        id=9, business_id="12", user_id=42, user_role="member", status=MembershipStatusEnum.REJECTED
+        id=9, business_id="12", user_id=42, user_role="member", status=MembershipStatusEnum.PENDING
     )
 
     with (
@@ -152,12 +196,11 @@ async def test_approval_space_subscription_direct_pass_activates_member():
         patch(
             "bisheng.knowledge.domain.services.knowledge_space_service.SpaceChannelMemberDao.async_find_member",
             new_callable=AsyncMock,
-            return_value=membership,
+            return_value=previous,
         ),
         patch(
-            "bisheng.knowledge.domain.services.knowledge_space_service.QuotaService.get_effective_quota",
+            "bisheng.knowledge.domain.services.knowledge_space_service.QuotaService.check_quota",
             new_callable=AsyncMock,
-            return_value=-1,
         ),
         patch(
             "bisheng.knowledge.domain.services.knowledge_space_service.SpaceChannelMemberDao.async_upsert_space_member_status",
@@ -168,16 +211,35 @@ async def test_approval_space_subscription_direct_pass_activates_member():
             "bisheng.knowledge.domain.services.knowledge_space_service.KnowledgeSpaceService.sync_direct_space_user_permissions",
             new_callable=AsyncMock,
         ) as mock_sync,
+        patch(
+            "bisheng.knowledge.domain.services.knowledge_space_service.SpaceChannelMemberDao.update",
+            new_callable=AsyncMock,
+        ) as save,
+        patch("bisheng.database.models.audit_log.AuditLogDao.ainsert_v2", new_callable=AsyncMock),
+        patch(
+            "bisheng.approval.domain.services.approval_notification_service.ApprovalNotificationService.notify_admins",
+            new_callable=AsyncMock,
+        ) as notify,
     ):
-        result = await service.subscribe_space(12)
+        if sync_fails:
+            mock_sync.side_effect = RuntimeError("projection failed")
+            with pytest.raises(ApprovalExecutionFailedError):
+                await service.subscribe_space(12)
+            notify.assert_awaited_once()
+            save.assert_not_awaited()
+            assert membership.status == MembershipStatusEnum.PENDING
+        else:
+            assert await service.subscribe_space(12) == {"status": "subscribed", "space_id": 12}
+            save.assert_awaited_once_with(membership)
+            assert membership.status == MembershipStatusEnum.ACTIVE
 
-    assert result == {"status": "subscribed", "space_id": 12}
-    mock_upsert.assert_awaited_once_with(
-        space_id=12,
-        user_id=42,
-        status=MembershipStatusEnum.ACTIVE,
+    mock_upsert.assert_awaited_once_with(space_id=12, user_id=42, status=MembershipStatusEnum.PENDING)
+    mock_sync.assert_awaited_once_with(12, 42, "member", is_active=True, operator_user_id=42)
+    gate._dispatch_outbox_task.assert_not_called()
+    gate.instance_repository.claim_outbox.assert_awaited_once_with(31, retry=False)
+    gate.instance_repository.finish_outbox.assert_awaited_once_with(
+        outbox, success=not sync_fails, error_summary="projection failed" if sync_fails else None
     )
-    mock_sync.assert_awaited()
 
 
 @pytest.mark.asyncio
@@ -202,6 +264,67 @@ async def test_knowledge_space_subscribe_scenario_handler_updates_membership_sta
     membership.status = MembershipStatusEnum.PENDING
     await handler.on_rejected(instance_id=1, payload_snapshot=payload, reason="reject")
     assert membership.status == MembershipStatusEnum.REJECTED
+
+
+async def test_approval_sync_failure_leaves_membership_pending_until_successful_retry():
+    from bisheng.approval.domain.services.knowledge_space_subscribe_scenario_handler import (
+        KnowledgeSpaceSubscribeScenarioHandler,
+    )
+    from bisheng.common.models.space_channel_member import MembershipStatusEnum, UserRoleEnum
+
+    member = SimpleNamespace(status=MembershipStatusEnum.PENDING, user_id=42, user_role=UserRoleEnum.MEMBER)
+    handler = KnowledgeSpaceSubscribeScenarioHandler(
+        find_member=AsyncMock(return_value=member),
+        update_member=AsyncMock(),
+        sync_permissions=AsyncMock(side_effect=[RuntimeError("projection failed"), None]),
+    )
+    payload = {"space_id": 12, "applicant_user_id": 42}
+    with pytest.raises(RuntimeError, match="projection failed"):
+        await handler.on_approved(1, payload)
+    handler.update_member.assert_not_awaited()
+    assert member.status == MembershipStatusEnum.PENDING
+
+    result = await handler.on_approved(1, payload)
+    assert result == {"status": MembershipStatusEnum.ACTIVE.value}
+    handler.sync_permissions.assert_awaited_with(12, 42, UserRoleEnum.MEMBER, is_active=True)
+    handler.update_member.assert_awaited_once_with(member)
+    assert member.status == MembershipStatusEnum.ACTIVE
+
+
+async def test_approval_retry_repairs_previously_active_member_without_rewriting_role():
+    from bisheng.approval.domain.services.knowledge_space_subscribe_scenario_handler import (
+        KnowledgeSpaceSubscribeScenarioHandler,
+    )
+    from bisheng.common.models.space_channel_member import MembershipStatusEnum, UserRoleEnum
+
+    member = SimpleNamespace(status=MembershipStatusEnum.ACTIVE, user_id=42, user_role=UserRoleEnum.MEMBER)
+    handler = KnowledgeSpaceSubscribeScenarioHandler(
+        find_member=AsyncMock(return_value=member),
+        update_member=AsyncMock(),
+        sync_permissions=AsyncMock(),
+    )
+    await handler.on_approved(1, {"space_id": 12, "applicant_user_id": 42})
+    handler.sync_permissions.assert_awaited_once_with(12, 42, UserRoleEnum.MEMBER, is_active=True)
+    handler.update_member.assert_not_awaited()
+
+
+@pytest.mark.parametrize("missing", [False, True])
+async def test_approval_cannot_grant_missing_or_rejected_membership(missing):
+    from bisheng.approval.domain.services.knowledge_space_subscribe_scenario_handler import (
+        KnowledgeSpaceSubscribeScenarioHandler,
+    )
+    from bisheng.common.models.space_channel_member import MembershipStatusEnum, UserRoleEnum
+
+    member = SimpleNamespace(status=MembershipStatusEnum.REJECTED, user_id=42, user_role=UserRoleEnum.MEMBER)
+    handler = KnowledgeSpaceSubscribeScenarioHandler(
+        find_member=AsyncMock(return_value=None if missing else member),
+        update_member=AsyncMock(),
+        sync_permissions=AsyncMock(),
+    )
+    with pytest.raises(RuntimeError, match="membership"):
+        await handler.on_approved(1, {"space_id": 12, "applicant_user_id": 42})
+    handler.sync_permissions.assert_not_awaited()
+    handler.update_member.assert_not_awaited()
 
 
 @pytest.mark.asyncio

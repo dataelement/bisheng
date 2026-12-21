@@ -5088,6 +5088,21 @@ class KnowledgeSpaceService(KnowledgeUtils):
             # "succeeds"). The membership is written only once the gate has decided.
             gate = self.approval_gate or self._build_space_approval_gate()
             primary_dept = await UserDepartmentDao.aget_user_primary_department(self.login_user.user_id)
+
+            async def activate_on_pass(_outbox):
+                # Keep a durable pending member for explicit outbox recovery.
+                member = await self._persist_space_member(existing, space_id, MembershipStatusEnum.PENDING)
+                await self.__class__.sync_direct_space_user_permissions(
+                    space_id,
+                    member.user_id,
+                    member.user_role,
+                    is_active=True,
+                    operator_user_id=self.login_user.user_id,
+                )
+                member.status = MembershipStatusEnum.ACTIVE
+                await SpaceChannelMemberDao.update(member)
+                return True, None
+
             gate_result = await gate.request_or_pass(
                 ApprovalGateRequest(
                     tenant_id=self.login_user.tenant_id,
@@ -5106,28 +5121,13 @@ class KnowledgeSpaceService(KnowledgeUtils):
                         "applicant_user_id": self.login_user.user_id,
                     },
                     ip_address=get_request_ip(self.request) if self.request else None,
-                )
+                ),
+                pass_executor=activate_on_pass,
             )
-
-            # PASS → activate immediately; PENDING/EXCEPTION → keep as pending member.
-            resolved_status = (
-                MembershipStatusEnum.ACTIVE if gate_result.decision == "pass" else MembershipStatusEnum.PENDING
-            )
-            member = await self._persist_space_member(existing, space_id, resolved_status)
-
             if gate_result.decision == "pass":
-                await self.__class__.sync_direct_space_user_permissions(
-                    space_id,
-                    member.user_id,
-                    member.user_role,
-                    is_active=True,
-                    operator_user_id=self.login_user.user_id,
-                )
-                return {
-                    "status": "subscribed",
-                    "space_id": space_id,
-                }
+                return {"status": "subscribed", "space_id": space_id}
 
+            await self._persist_space_member(existing, space_id, MembershipStatusEnum.PENDING)
             if gate_result.decision == ApprovalGateDecision.PENDING and gate_result.task_ids and self.message_service:
                 await self._send_space_approval_notification(
                     space=space,

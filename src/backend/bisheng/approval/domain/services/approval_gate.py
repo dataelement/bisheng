@@ -23,6 +23,7 @@ from bisheng.approval.domain.schemas.approval_center_schema import (
     ApprovalGateRequest,
     ApprovalGateResult,
 )
+from bisheng.approval.domain.services.approval_outbox_service import ApprovalOutboxService
 from bisheng.common.errcode.approval import ApprovalExecutionFailedError, ApprovalScenarioDisabledError
 from bisheng.database.models.audit_log import AuditLogDao
 
@@ -78,7 +79,12 @@ class ApprovalGate:
         self.instance_repository = instance_repository
         self.route_matcher = route_matcher or self._match_first_route
 
-    async def request_or_pass(self, req: ApprovalGateRequest) -> ApprovalGateResult:
+    async def request_or_pass(
+        self,
+        req: ApprovalGateRequest,
+        *,
+        pass_executor: Callable[[ApprovalOutbox], Awaitable[tuple[bool, str | None]]] | None = None,
+    ) -> ApprovalGateResult:
         duplicate = await self.instance_repository.find_duplicate_active_instance(
             tenant_id=req.tenant_id,
             scenario_code=req.scenario_code,
@@ -158,7 +164,15 @@ class ApprovalGate:
                     payload_snapshot=req.payload_snapshot,
                 )
             )
-            self._dispatch_outbox_task(outbox.id)
+            # A caller that needs an immediate result must claim the same durable
+            # outbox as a worker. Never run both paths for one automatic approval.
+            execution_failed = False
+            if pass_executor is None:
+                self._dispatch_outbox_task(outbox.id)
+            else:
+                service = ApprovalOutboxService(instance_repository=self.instance_repository)
+                execution_failed = not await service.execute_outbox(outbox_id=outbox.id, executor=pass_executor)
+
             await AuditLogDao.ainsert_v2(
                 tenant_id=req.tenant_id,
                 operator_id=0,
@@ -178,6 +192,8 @@ class ApprovalGate:
                 note=scenario.scenario_name,
                 ip_address=req.ip_address,
             )
+            if execution_failed:
+                raise ApprovalExecutionFailedError()
             return ApprovalGateResult(decision=ApprovalGateDecision.PASS, instance_id=instance.id)
 
         flow_version = await self.scenario_repository.get_active_flow_version(
