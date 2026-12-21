@@ -4091,7 +4091,9 @@ class KnowledgeSpaceService(KnowledgeUtils):
         _deferred: _UploadDispatchBatch | None = None,
         _upload_entries: dict[str, PreparedUpload] | None = None,
         trusted_sources: list | None = None,
-    ) -> list[KnowledgeSpaceFileResponse]:
+    ) -> list[KnowledgeFile | KnowledgeSpaceFileResponse]:
+        # Request-scoped outcome for callers that must not repeat an uncertain write.
+        self.upload_may_have_written = False
         if (_legacy_inputs is None) != (_legacy_request is None):
             raise ValueError("Legacy inputs and request must be paired")
         if _legacy_inputs is not None:
@@ -4195,7 +4197,7 @@ class KnowledgeSpaceService(KnowledgeUtils):
         deferred: _UploadDispatchBatch | None = None,
         _upload_entries: dict[str, PreparedUpload] | None = None,
         trusted_sources: list | None = None,
-    ) -> list[KnowledgeSpaceFileResponse]:
+    ) -> list[KnowledgeFile | KnowledgeSpaceFileResponse]:
         knowledge_id = db_knowledge.id
         file_level_path = ""
 
@@ -4314,6 +4316,7 @@ class KnowledgeSpaceService(KnowledgeUtils):
                     if role_user_limit_bytes is not None and projected_user_total > role_user_limit_bytes:
                         raise SpaceFileSizeLimitError()
                     resolved_source = self._resolve_upload_file_source(prepared.original_file_name, file_source.value)
+                    self.upload_may_have_written = True
                     db_file = await application.acreate_file(
                         knowledge=db_knowledge,
                         parent_id=parent_id,
@@ -4345,8 +4348,8 @@ class KnowledgeSpaceService(KnowledgeUtils):
                         KnowledgeSpaceFileResponse(**db_file.model_dump()).model_dump(mode="json")
                     )
         except BaseException:
-            if deferred is None:
-                await self._compensate_upload(application)
+            if deferred is None and await self._compensate_upload(application):
+                self.upload_may_have_written = False
             raise
         batch = deferred if deferred is not None else _UploadDispatchBatch()
         batch.files.extend(zip(process_files, preview_cache_keys, strict=True))
@@ -4363,12 +4366,14 @@ class KnowledgeSpaceService(KnowledgeUtils):
         return failed_files + process_files
 
     @staticmethod
-    async def _compensate_upload(application) -> None:
+    async def _compensate_upload(application) -> bool:
         try:
             await application.arollback_created()
+            return True
         except BaseException:
             # Keep the staging error primary; uncertain ownership is retained.
             logger.opt(exception=True).error("Initial SPACE upload compensation requires reconciliation")
+            return False
 
     async def _dispatch_upload_batch(
         self, knowledge_id: int, batch: _UploadDispatchBatch, *, callback_url: str | None = None

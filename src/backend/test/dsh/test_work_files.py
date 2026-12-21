@@ -1,0 +1,398 @@
+import hashlib
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
+
+import pytest
+from fastapi import HTTPException
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlmodel.ext.asyncio.session import AsyncSession
+
+from bisheng.dsh.domain.models.work_files import WorkFile, WorkTask, WorkVersion
+from bisheng.dsh.domain.repositories.work_files import WorkFiles
+from bisheng.dsh.domain.schemas.work_files import Copy, Source, Upload
+from bisheng.dsh.domain.services.profile import profile_scope
+from bisheng.dsh.domain.services.work_files import WorkFileService, clean_tenant
+from bisheng.knowledge.domain.models.knowledge_file import KnowledgeFile
+
+
+class Objects:
+    bucket = "fixture"
+
+    def __init__(self):
+        self.data = {}
+
+    async def put(self, key, stream, length):
+        self.data[key] = stream.read()
+        assert len(self.data[key]) == length
+
+    async def sign(self, key, ttl):
+        assert key in self.data
+        return f"/private/{key}?ttl={ttl}"
+
+    async def remove(self, key):
+        self.data.pop(key, None)
+
+
+@pytest.fixture
+async def env():
+    engine = create_async_engine("sqlite+aiosqlite://")
+    async with engine.begin() as conn:
+        await conn.execute(text("CREATE TABLE tenant (id INTEGER PRIMARY KEY)"))
+        await conn.execute(text("INSERT INTO tenant VALUES(1),(2)"))
+        for model in [WorkFile, WorkTask, WorkVersion, KnowledgeFile]:
+            await conn.run_sync(model.__table__.create)
+    sessions = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+    ctx = SimpleNamespace(now=1000, objects=Objects())
+    ctx.service = lambda tenant=1, user=1: WorkFileService(
+        WorkFiles(tenant, user, sessions), ctx.objects, tenant_limit=1024**3, clock=lambda: ctx.now
+    )
+    ctx.files = ctx.service()
+    yield ctx
+    await engine.dispose()
+
+
+def upload(data=b"test", req="req", expected=None, **kwargs):
+    return Upload(
+        request_id=req,
+        desktop_id="d" * 36,
+        session_id="session",
+        source_id="source",
+        source_version=req,
+        expected_version=expected,
+        confirmed=True,
+        kind="work",
+        filename="report.docx",
+        size=len(data),
+        sha256=hashlib.sha256(data).hexdigest(),
+        **kwargs,
+    )
+
+
+async def chunks(data=b"test"):
+    yield data[:2]
+    yield data[2:]
+
+
+async def create(files):
+    task = await files.reserve(upload())
+    return await files.content(task["task_id"], chunks())
+
+
+async def test_owner_and_idempotency(env, isolated_tenant_events):
+    files = env.files
+    result = await create(files)
+    assert await files.reserve(upload()) == result
+    assert await files.task(result["task_id"]) == result
+    assert (await files.list_files("", 10))["items"][0]["filename"] == "report.docx"
+    for other in [env.service(user=2), env.service(tenant=2)]:
+        with profile_scope(other.repo.tenant_id):
+            assert not (await other.list_files("", 10))["items"]
+            with pytest.raises(HTTPException) as err:
+                await other.download(result["file_id"], result["version_id"])
+            assert err.value.status_code == 404
+            with pytest.raises(HTTPException):
+                await other.task(result["task_id"])
+    env.now += 30 * 86400 - 15
+    assert (await files.download(result["file_id"], result["version_id"]))["url"].endswith("ttl=15")
+    env.now += 15
+    with pytest.raises(HTTPException) as err:
+        await files.download(result["file_id"], result["version_id"])
+    assert err.value.status_code == 410
+
+
+async def test_checksum_conflict_and_removal_during_upload(env):
+    files = env.files
+    first = await create(files)
+    fid, v = first["file_id"], first["version_id"]
+    assert (await files.reserve(upload(req="same", expected=v)))["version_id"] == v
+    bad = await files.reserve(upload(b"edit", "bad", v))
+    with pytest.raises(HTTPException) as err:
+        await files.content(bad["task_id"], chunks())
+    assert err.value.status_code == 422
+    assert (await files.detail(fid))["version_id"] == v
+    good = await files.reserve(upload(b"edit", "new", v))
+    v2 = (await files.content(good["task_id"], chunks(b"edit")))["version_id"]
+    assert v2 != v
+    with pytest.raises(HTTPException):
+        await files.remove(fid, v, "stale")
+    late = await files.reserve(upload(b"late", "late", v2))
+    removed = await files.remove(fid, v2, "remove")
+    assert await files.remove(fid, v2, "remove") == removed
+    with pytest.raises(HTTPException):
+        await files.content(late["task_id"], chunks(b"late"))
+    assert not (await files.list_files("", 10))["items"]
+
+
+async def test_mobile_grant_and_offline(env):
+    files = env.files
+    source = Source.model_validate(upload().model_dump(include=set(Source.model_fields)))
+
+    async def relay(device, body):
+        assert device == source.desktop_id
+        with pytest.raises(HTTPException):
+            await files.reserve(upload(grant="invalid"))
+        await files.reserve(upload(grant=body["payload"]["grant"]))
+
+    accepted = await files.mobile(source, relay)
+    assert accepted["grant_verified"] and accepted["status"] == "reserved"
+    assert (await files.content(accepted["task_id"], chunks()))["status"] == "committed"
+
+    async def offline(*args):
+        return None
+
+    with pytest.raises(HTTPException) as err:
+        await files.mobile(source.model_copy(update={"request_id": "offline"}), offline)
+    assert err.value.status_code == 503
+
+
+async def test_cleanup_is_tenant_bound_and_releases_the_quota(env, isolated_tenant_events):
+    other = env.service(tenant=2)
+    with profile_scope(1):
+        await create(env.files)
+    with profile_scope(2):
+        await create(other)
+    env.now += 30 * 86400
+    with profile_scope(1):
+        await clean_tenant(env.files.repo, env.objects, lambda: env.now)
+        async with env.files.repo.transaction() as rows:
+            assert await rows.usage() == (0, 0, 0)
+    assert len(env.objects.data) == 1
+    assert next(iter(env.objects.data)).startswith("work-files/2/")
+    with profile_scope(2):
+        async with other.repo.transaction() as rows:
+            assert await rows.usage() == (4, 4, 0)
+        await clean_tenant(other.repo, env.objects, lambda: env.now)
+        async with other.repo.transaction() as rows:
+            assert await rows.usage() == (0, 0, 0)
+    assert not env.objects.data
+
+
+async def test_space_permissions_and_independent_registration(env):
+    first = await create(env.files)
+    request = Copy(request_id="add", version_id=first["version_id"], space_id=42, parent_id=8)
+    space = SimpleNamespace(
+        _require_container_read_permission=AsyncMock(),
+        _require_action=AsyncMock(),
+        _upload_execution_guard=None,
+        add_file=AsyncMock(return_value=[KnowledgeFile(id=74, knowledge_id=42, file_name="report.docx")]),
+    )
+    space._require_action.side_effect = HTTPException(403)
+    with pytest.raises(HTTPException):
+        await env.files.copy(first["file_id"], request, space)
+    space.add_file.assert_not_called()
+    space._require_action.side_effect = None
+    result = await env.files.copy(first["file_id"], request, space)
+    assert result["file_id"] == 74 and not result["pending_approval"]
+    assert result["processing_status"] == space.add_file.return_value[0].status
+    space._require_action.assert_called_with("folder", 8, "upload_file")
+    source = space.add_file.call_args.kwargs["trusted_sources"][0]
+    assert source.file_name == "report.docx" and source.object_name in env.objects.data
+    assert source.share_url == ""
+    assert space._upload_execution_guard is None
+
+
+@pytest.mark.parametrize("retry_id", ["first", "new"])
+async def test_copy_retries_only_before_registration(env, retry_id):
+    first = await create(env.files)
+    file_id = first["file_id"]
+    request = Copy(request_id="first", version_id=first["version_id"], space_id=42)
+    row = KnowledgeFile(id=74, knowledge_id=42, file_name="report.docx")
+    space = SimpleNamespace(
+        _require_container_read_permission=AsyncMock(),
+        _require_action=AsyncMock(side_effect=[None, HTTPException(403)]),
+        _upload_execution_guard=None,
+        add_file=AsyncMock(return_value=[row]),
+    )
+    with pytest.raises(HTTPException) as rejected:
+        await env.files.copy(file_id, request, space)
+    assert rejected.value.status_code == 403
+    space.add_file.assert_not_awaited()
+    space._require_action.side_effect = None
+    result = await env.files.copy(file_id, request.model_copy(update={"request_id": retry_id}), space)
+    async with env.files.repo.transaction(write=True) as rows:
+        rows.db.add(row)
+    assert await env.files.copy(file_id, request.model_copy(update={"request_id": "again"}), space) == result
+    space.add_file.assert_awaited_once()
+
+
+@pytest.mark.parametrize("uncertain", [True, False])
+async def test_registration_failure_retries_only_after_confirmed_rollback(env, uncertain):
+    first = await create(env.files)
+    request = Copy(request_id="first", version_id=first["version_id"], space_id=42)
+    space = SimpleNamespace(
+        _require_container_read_permission=AsyncMock(),
+        _require_action=AsyncMock(),
+        _upload_execution_guard=None,
+        upload_may_have_written=uncertain,
+        add_file=AsyncMock(side_effect=HTTPException(403)),
+    )
+    with pytest.raises(HTTPException) as failed:
+        await env.files.copy(first["file_id"], request, space)
+    assert failed.value.status_code == 403
+    retry = request.model_copy(update={"request_id": "retry"})
+    space.add_file.side_effect = None
+    space.add_file.return_value = [KnowledgeFile(id=74, knowledge_id=42, file_name="report.docx")]
+    if uncertain:
+        with pytest.raises(HTTPException) as blocked:
+            await env.files.copy(first["file_id"], retry, space)
+        assert blocked.value.status_code == 409
+        space.add_file.assert_awaited_once()
+    else:
+        assert (await env.files.copy(first["file_id"], retry, space))["file_id"] == 74
+
+
+async def test_copy_lost_ack_does_not_resubmit(env):
+    first = await create(env.files)
+    request = Copy(request_id="first", version_id=first["version_id"], space_id=42)
+    space = SimpleNamespace(
+        _require_container_read_permission=AsyncMock(),
+        _require_action=AsyncMock(),
+        _upload_execution_guard=None,
+        add_file=AsyncMock(side_effect=TimeoutError),
+    )
+    with pytest.raises(TimeoutError):
+        await env.files.copy(first["file_id"], request, space)
+    with pytest.raises(HTTPException) as blocked:
+        await env.files.copy(first["file_id"], request.model_copy(update={"request_id": "again"}), space)
+    assert blocked.value.status_code == 409
+    space.add_file.assert_awaited_once()
+
+
+async def test_pending_approval_replays_without_creating_a_second_application(env):
+    from bisheng.knowledge.domain.schemas.knowledge_space_schema import KnowledgeSpaceFileResponse
+
+    first = await create(env.files)
+    request = Copy(request_id="first", version_id=first["version_id"], space_id=42)
+    pending = KnowledgeSpaceFileResponse(id=-1001, knowledge_id=42, file_name="report.docx", is_pending_approval=True)
+    space = SimpleNamespace(
+        _require_container_read_permission=AsyncMock(),
+        _require_action=AsyncMock(),
+        _upload_execution_guard=None,
+        add_file=AsyncMock(return_value=[pending]),
+    )
+    result = await env.files.copy(first["file_id"], request, space)
+    assert result["pending_approval"] and result["file_id"] == pending.id
+    assert await env.files.copy(first["file_id"], request, space) == result
+    space.add_file.assert_awaited_once()
+
+
+async def test_failed_delete_keeps_only_its_own_quota_and_retries(env):
+    await create(env.files)
+    env.now += 1
+    await create(env.service(user=2))
+    env.now += 30 * 86400
+    remove = env.objects.remove
+
+    async def fail_first(key):
+        if key.startswith("work-files/1/1/"):
+            raise OSError("unavailable")
+        await remove(key)
+
+    env.objects.remove = fail_first
+    with pytest.raises(ExceptionGroup) as failures:
+        await clean_tenant(env.files.repo, env.objects, lambda: env.now)
+    assert len(failures.value.exceptions) == 1
+    assert len(env.objects.data) == 1
+    async with env.files.repo.transaction() as rows:
+        assert await rows.usage() == (4, 4, 0)
+    env.objects.remove = remove
+    await clean_tenant(env.files.repo, env.objects, lambda: env.now)
+    assert not env.objects.data
+    async with env.files.repo.transaction() as rows:
+        assert await rows.usage() == (0, 0, 0)
+
+
+def test_worker_continues_after_a_tenant_failure(monkeypatch):
+    import asyncio
+
+    from bisheng.dsh import operations_runtime
+    from bisheng.dsh.domain.services import work_files
+    from bisheng.dsh.infrastructure import work_files as storage
+    from bisheng.worker import _asyncio_utils
+    from bisheng.worker.dsh.registry import register_dsh_tasks
+    from test.dsh.test_task_request_context import ThreadLocalTaskApp
+
+    class App(ThreadLocalTaskApp):
+        def task(self, **options):
+            if options.get("name") == "dsh.cleanup_work_files":
+                return self.capture
+            return super().task(**options)
+
+        def capture(self, func):
+            self.cleanup = func
+            return func
+
+    clean = AsyncMock(side_effect=[OSError("unavailable"), None])
+    monkeypatch.setattr(work_files, "clean_tenant", clean)
+    monkeypatch.setattr(operations_runtime, "active_tenant_ids", AsyncMock(return_value=[1, 2]))
+    monkeypatch.setattr(storage, "tenant_capacity", lambda: 1000)
+    monkeypatch.setattr(storage, "work_objects", AsyncMock(return_value=Objects()))
+    monkeypatch.setattr(_asyncio_utils, "run_async_task", lambda factory: asyncio.run(factory()))
+    app = App()
+    register_dsh_tasks(app)
+    with pytest.raises(ExceptionGroup):
+        app.cleanup()
+    assert [call.args[0].tenant_id for call in clean.await_args_list] == [1, 2]
+
+
+async def test_limits_and_old_grants(env):
+    files = env.files
+    await files.reserve(upload(req="a"))
+    await files.reserve(upload(req="b"))
+    with pytest.raises(HTTPException) as err:
+        await files.reserve(upload(req="c"))
+    assert err.value.status_code == 429
+    other = env.service(user=2)
+    other.tenant_limit = 10
+    with pytest.raises(HTTPException) as err:
+        await other.reserve(upload(req="d"))
+    assert err.value.status_code == 413
+
+
+@pytest.mark.parametrize(
+    ("size", "used", "capacity", "code"),
+    [
+        (100 * 1024**2 + 1, 0, 1024**3, "file_too_large"),
+        (4, 1024**3 - 1, 2 * 1024**3, "personal_quota"),
+        (4, 0, 1, "tenant_quota"),
+    ],
+)
+async def test_upload_limits_distinguish_scope_without_reserving(env, monkeypatch, size, used, capacity, code):
+    from bisheng.dsh.domain.repositories import work_files as repository
+
+    env.files.tenant_limit = capacity
+    monkeypatch.setattr(repository.Records, "usage", AsyncMock(return_value=(used, used, 0)))
+    with pytest.raises(HTTPException) as err:
+        await env.files.reserve(upload().model_copy(update={"size": size}))
+    assert err.value.status_code == 413
+    assert err.value.detail["code"] == code
+    async with env.files.repo.transaction() as rows:
+        assert await rows.one(WorkTask, task_id=env.files.operation("req")) is None
+
+
+async def test_http_contract_for_desktop_and_mobile(env):
+    from fastapi import FastAPI
+    from httpx import ASGITransport, AsyncClient
+
+    from bisheng.dsh.api.endpoints.work_files import personal_files, router
+
+    app = FastAPI()
+    app.include_router(router, prefix="/api/v1")
+    app.dependency_overrides[personal_files] = lambda: env.files
+    base = "/api/v1/dsh/work-files"
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        body = upload().model_dump()
+        for invalid in [{"confirmed": False}, {"kind": "chat"}, {"path": "/private"}, {"filename": "../draft.docx"}]:
+            assert (await client.post(base + "/uploads", json={**body, **invalid})).status_code == 422
+        task = (await client.post(base + "/uploads", json=body)).json()["data"]
+        committed = await client.put(base + "/uploads/" + task["task_id"] + "/content", content=b"test")
+        assert committed.json()["data"]["status"] == "committed"
+        row = (await client.get(base)).json()["data"]["items"][0]
+        assert not {"url", "path", "object_key"}.intersection(row)
+        path = base + "/" + row["file_id"]
+        version = {"version_id": row["version_id"]}
+        assert (await client.post(path + "/download-url", json=version)).json()["data"]["url"].endswith("ttl=300")
+        headers = {"If-Match": row["version_id"], "Idempotency-Key": "del"}
+        assert (await client.delete(path, headers=headers)).json()["data"]["status"] == "committed"
+        assert (await client.post(path + "/download-url", json=version)).status_code == 410

@@ -51,4 +51,5 @@ beat_schedule.setdefault(
 )
 beat_schedule.setdefault("dsh-usage-projection", {"task": "dsh.dispatch_usage", "schedule": 2.0})
 beat_schedule.setdefault("dsh-usage-inspection", {"task": "dsh.scan_usage", "schedule": 60.0})
+beat_schedule.setdefault("dsh-work-files-cleanup", {"task": "dsh.cleanup_work_files", "schedule": 300.0})
 beat_schedule.setdefault("dsh-operation-recovery", {"task": "dsh.scan_operations", "schedule": 5.0})
