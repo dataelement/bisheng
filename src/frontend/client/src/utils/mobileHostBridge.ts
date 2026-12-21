@@ -108,6 +108,18 @@ export function postMobileHost(message: Record<string, unknown>): void {
   channel.postMessage(JSON.stringify(message));
 }
 
+/** Tells the phone which hosted app is opening. The URL only carries the slug. */
+export function reportHostedAppOpen(slug: unknown, name: unknown): void {
+  const appSlug = textOf(slug);
+  if (!appSlug) return;
+  const appName = textOf(name);
+  postMobileHost({
+    type: "hosted-app",
+    slug: appSlug,
+    ...(appName ? { name: appName } : {}),
+  });
+}
+
 /**
  * Writes the draft into the page, then uses the existing send.
  * `turn-started` is posted only after that send accepts, which is after the

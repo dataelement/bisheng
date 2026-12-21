@@ -20,6 +20,7 @@ import {
 } from "~/pages/appChat/appChatOrigin";
 import { isDemoId } from "~/mock/demo/ids";
 import { copyText, generateUUID } from "~/utils";
+import { reportHostedAppOpen } from "~/utils/mobileHostBridge";
 
 const APP_CENTER_PAGE_SIZE = 20;
 
@@ -196,6 +197,7 @@ export function useAppCenter() {
       // is blocked; the record is then fire-and-forget (this tab does not navigate).
       // `noopener`: the app may run arbitrary code and must not reach this tab.
       if (app.flow_type === 35 && app.slug) {
+        reportHostedAppOpen(app.slug, app.name);
         window.open(`/apps/${app.slug}`, "_blank", "noopener");
         recordUsedAppApi(String(app.id)).catch(() => {});
         return;
