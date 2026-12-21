@@ -1,5 +1,6 @@
 """Live legacy HTTP decisions retain applicant attribution and real executor authority."""
 
+from secrets import token_hex
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -19,13 +20,18 @@ from bisheng.common.models.space_channel_member import SpaceChannelMember, UserR
 from bisheng.core import database
 from bisheng.core.context.tenant import bypass_tenant_filter
 from bisheng.core.database import tenant_filter
+from bisheng.database.models.department import Department, UserDepartment
+from bisheng.database.models.role import Role
+from bisheng.database.models.role_access import RoleAccess
 from bisheng.database.models.tenant import Tenant, UserTenant
+from bisheng.department.domain.repositories import policy_scope_repository
 from bisheng.knowledge.domain.models.knowledge_file import FileType, KnowledgeFile
 from bisheng.knowledge.domain.services import knowledge_space_service as spaces
+from bisheng.role.domain.repositories import effective_role_repository
 from bisheng.user.domain.models import user_role
 from bisheng.user.domain.models.user import User
 from bisheng.user.domain.models.user_role import UserRole
-from bisheng.user.domain.repositories import runtime_identity
+from bisheng.user.domain.repositories import policy_binding_repository, runtime_identity
 from bisheng.utils import http_middleware
 from test.knowledge_unification import test_kn_upload as native
 
@@ -49,7 +55,18 @@ async def legacy_decision(upload, monkeypatch):
     context = upload.context
     monkeypatch.setattr(legacy_upload, "get_async_db_session", context.sessions)
     metadata = sa.MetaData()
-    for model in (ApprovalRequest, SpaceChannelMember, User, Tenant, UserTenant, UserRole):
+    for model in (
+        ApprovalRequest,
+        SpaceChannelMember,
+        User,
+        Tenant,
+        UserTenant,
+        UserRole,
+        Department,
+        UserDepartment,
+        Role,
+        RoleAccess,
+    ):
         sa.Table(
             model.__tablename__,
             metadata,
@@ -73,7 +90,17 @@ async def legacy_decision(upload, monkeypatch):
     )
     async with context.engine.begin() as connection:
         await connection.run_sync(metadata.create_all)
-    for module in (database, decisions, requests, members, runtime_identity, user_role):
+    for module in (
+        database,
+        decisions,
+        requests,
+        members,
+        runtime_identity,
+        user_role,
+        policy_binding_repository,
+        effective_role_repository,
+        policy_scope_repository,
+    ):
         monkeypatch.setattr(module, "get_async_db_session", context.sessions)
     monkeypatch.setattr(http_middleware, "_check_is_global_super", AsyncMock(return_value=False))
     monkeypatch.setattr(ApprovalService, "_send_result_notify", AsyncMock())
@@ -84,10 +111,16 @@ async def legacy_decision(upload, monkeypatch):
     async with context.sessions() as session:
         session.add_all(
             [
-                User(user_id=7, user_name="Executor", password="not-a-credential", token_version=0),
-                User(user_id=8, user_name="Applicant", password="not-a-credential", token_version=0),
+                User(user_id=7, user_name="Executor", password=token_hex(16), token_version=0),
+                User(user_id=8, user_name="Applicant", password=token_hex(16), token_version=0),
                 UserTenant(user_id=7, tenant_id=101, is_active=1, status="active"),
                 UserTenant(user_id=8, tenant_id=101, is_active=1, status="active"),
+                # The current identity resolver verifies the primary department and bound role definitions.
+                Department(id=10, dept_id="root", name="Root", tenant_id=101, path="/10/"),
+                UserDepartment(id=1, user_id=7, department_id=10, is_primary=1),
+                UserDepartment(id=2, user_id=8, department_id=10, is_primary=1),
+                Role(id=4, role_name="Executor", role_type="tenant", tenant_id=101),
+                Role(id=5, role_name="Applicant", role_type="tenant", tenant_id=101),
                 UserRole(id=91, user_id=7, role_id=4),
                 UserRole(id=92, user_id=8, role_id=5),
                 SpaceChannelMember(

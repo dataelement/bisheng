@@ -1,23 +1,16 @@
 from __future__ import annotations
 
-import sys
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, patch
 
 from fastapi import FastAPI
 from starlette.testclient import TestClient
-
-for mod in ('celery', 'celery.schedules', 'celery.app', 'celery.app.task'):
-    if mod not in sys.modules:
-        sys.modules[mod] = MagicMock()
-from test.fixtures.mock_services import premock_import_chain
-
-premock_import_chain()
 
 from bisheng.approval.api.router import router as approval_router
 from bisheng.common.dependencies.user_deps import UserPayload
 
 
 class MockUser:
+    is_global_super = False
     user_id = 7
     user_name = 'alice'
     user_role = [2]
@@ -97,6 +90,9 @@ def test_user_approval_endpoints():
 def test_admin_approval_endpoints():
     app = _make_app(MockAdminUser)
     with patch(
+        'bisheng.permission.application.is_tenant_admin',
+        side_effect=lambda uid, tid: (uid, tid) == (MockAdminUser.user_id, MockAdminUser.tenant_id),
+    ), patch(
         'bisheng.approval.api.endpoints.approval_admin.ApprovalScenarioAdminService.list_presets',
         new_callable=AsyncMock,
         return_value=[{'scenario_code': 'menu_access_request'}],
@@ -135,20 +131,16 @@ def test_admin_approval_endpoints():
     ), patch(
         'bisheng.approval.api.endpoints.approval_admin.ApprovalScenarioAdminService.update_flow',
         new_callable=AsyncMock,
-        return_value={'id': 12, 'flow_code': 'menu_updated', 'flow_name': '更新流程'},
+        return_value={'id': 12, 'flow_code': 'menu_default', 'flow_name': '更新流程'},
     ), patch(
         'bisheng.approval.api.endpoints.approval_admin.ApprovalScenarioAdminService.list_nodes',
         new_callable=AsyncMock,
         return_value=[{'id': 15, 'node_code': 'n1', 'node_name': '一级审批', 'node_mode': 'or'}],
     ), patch(
-        'bisheng.approval.api.endpoints.approval_admin.ApprovalScenarioAdminService.create_node',
+        'bisheng.approval.api.endpoints.approval_admin.ApprovalScenarioAdminService.set_flow_nodes',
         new_callable=AsyncMock,
-        return_value={'id': 15, 'node_code': 'n1', 'node_name': '一级审批', 'node_mode': 'or'},
-    ), patch(
-        'bisheng.approval.api.endpoints.approval_admin.ApprovalScenarioAdminService.update_node',
-        new_callable=AsyncMock,
-        return_value={'id': 15, 'node_code': 'n1b', 'node_name': '更新节点', 'node_mode': 'and'},
-    ), patch(
+        return_value={'version_no': 2, 'nodes': [{'node_code': 'n1b', 'node_name': '更新节点', 'node_mode': 'and'}]},
+    ) as save_nodes, patch(
         'bisheng.approval.api.endpoints.approval_admin.ApprovalScenarioAdminService.list_open_exceptions',
         new_callable=AsyncMock,
         return_value=[{'id': 88, 'exception_type': 'route_missing'}],
@@ -166,13 +158,35 @@ def test_admin_approval_endpoints():
             assert c.post('/api/v1/approval/admin/scenarios/1/routes', json={'route_name': '默认流程', 'route_type': 'flow'}).json()['data']['id'] == 10
             assert c.put('/api/v1/approval/admin/routes/9', json={'route_name': '更新分支', 'route_type': 'pass'}).json()['data']['route_type'] == 'pass'
             assert c.get('/api/v1/approval/admin/scenarios/1/flows').json()['data'][0]['id'] == 12
-            assert c.post('/api/v1/approval/admin/scenarios/1/flows', json={'flow_code': 'menu_default', 'flow_name': '菜单默认流程'}).json()['data']['id'] == 12
-            assert c.put('/api/v1/approval/admin/flows/12', json={'flow_code': 'menu_updated', 'flow_name': '更新流程'}).json()['data']['flow_code'] == 'menu_updated'
-            assert c.get('/api/v1/approval/admin/flows/12/nodes').json()['data'][0]['id'] == 15
-            assert c.post('/api/v1/approval/admin/flows/12/nodes', json={'node_code': 'n1', 'node_name': '一级审批', 'node_mode': 'or'}).json()['data']['id'] == 15
-            assert c.put('/api/v1/approval/admin/nodes/15', json={'node_code': 'n1b', 'node_name': '更新节点', 'node_mode': 'and'}).json()['data']['node_mode'] == 'and'
+            assert c.post('/api/v1/approval/admin/scenarios/1/flows', json={'flow_name': '菜单默认流程'}).json()['data']['id'] == 12
+            flow = c.put('/api/v1/approval/admin/flows/12', json={'flow_name': '更新流程'}).json()['data']
+            assert flow['flow_name'] == '更新流程'
+            assert flow['flow_code'] == 'menu_default'
+            path = '/api/v1/approval/admin/flows/12/nodes'
+            assert c.get(path).json()['data'][0]['id'] == 15
+            nodes = [{'node_code': 'n1b', 'node_name': '更新节点', 'node_mode': 'and'}]
+            updated = c.put(path, json={'nodes': nodes}).json()['data']
+            assert updated['version_no'] == 2
+            assert updated['nodes'] == nodes
+            save_nodes.assert_awaited_once()
+            assert save_nodes.await_args.kwargs['nodes_payload'] == nodes
+            assert save_nodes.await_args.kwargs['tenant_id'] == 1
+            assert save_nodes.await_args.kwargs['operator_user_id'] == MockAdminUser.user_id
+            assert save_nodes.await_args.kwargs['flow_definition_id'] == 12
             assert c.get('/api/v1/approval/admin/exceptions').json()['data'][0]['id'] == 88
             assert c.post('/api/v1/approval/admin/exceptions/88/retry', json={'action': 'retry'}).json()['data']['status'] == 'resolved'
             assert c.post('/api/v1/approval/admin/exceptions/88/retry', json={'action': 'assign_approvers', 'approver_user_ids': [101, 102]}).json()['data']['status'] == 'resolved'
             assert c.post('/api/v1/approval/admin/exceptions/88/retry', json={'action': 'skip_node'}).json()['data']['status'] == 'resolved'
     assert mock_retry_exception.await_args_list[1].kwargs['approver_user_ids'] == [101, 102]
+
+
+def test_non_admin_cannot_replace_flow_nodes():
+    with (
+        patch('bisheng.permission.application.is_tenant_admin', return_value=False) as check,
+        patch('bisheng.approval.api.endpoints.approval_admin.ApprovalScenarioAdminService.set_flow_nodes') as save,
+        TestClient(_make_app(MockUser)) as client,
+    ):
+        response = client.put('/api/v1/approval/admin/flows/12/nodes', json={'nodes': [{'node_code': 'n1'}]})
+    assert response.status_code == 403
+    check.assert_awaited_once_with(MockUser.user_id, MockUser.tenant_id)
+    save.assert_not_awaited()

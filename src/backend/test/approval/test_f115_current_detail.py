@@ -35,6 +35,7 @@ def detail(monkeypatch):
     repository = module.ApprovalInstanceRepository
     for method, value in (("get_task", task), ("get_instance", instance), ("list_tasks", []), ("list_action_logs", [])):
         monkeypatch.setattr(repository, method, AsyncMock(return_value=value))
+    monkeypatch.setattr(repository, "list_outbox", AsyncMock(return_value=[]))
     current = AsyncMock(return_value={"current_visibility": {"state": "available", "owner_only": True}})
     monkeypatch.setattr(module, "read_current_scenario_detail", current)
     viewer = SimpleNamespace(user_id=3, tenant_id=60, is_admin=lambda: False)

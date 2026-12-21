@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import datetime
+from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
@@ -124,8 +126,8 @@ async def test_list_my_tasks_aggregates_instance_summary(monkeypatch: pytest.Mon
     )
     monkeypatch.setattr(
         ApprovalInstanceRepository,
-        'get_instance',
-        AsyncMock(return_value=instance),
+        'get_instances_by_ids',
+        AsyncMock(return_value=[instance]),
     )
 
     result = await ApprovalCenterService.list_my_tasks(tenant_id=1, approver_user_id=9)
@@ -154,11 +156,15 @@ async def test_get_instance_detail_blocks_unrelated_user_and_returns_action_logs
     monkeypatch.setattr(ApprovalInstanceRepository, 'list_tasks', AsyncMock(return_value=[task]))
     monkeypatch.setattr(ApprovalInstanceRepository, 'list_action_logs', AsyncMock(return_value=[action_log]))
 
+    users = AsyncMock(return_value=[SimpleNamespace(user_id=9, user_name="reviewer")])
+    monkeypatch.setattr("bisheng.user.domain.models.user.UserDao.aget_user_by_ids", users)
     with pytest.raises(ApprovalRequestPermissionDeniedError):
         await ApprovalCenterService.get_instance_detail(instance_id=1, login_user=_User(user_id=88))
 
+    users.assert_not_awaited()
     detail = await ApprovalCenterService.get_instance_detail(instance_id=1, login_user=_User(user_id=9))
     assert detail['instance_id'] == 1
+    assert detail['current_approver_names'] == 'reviewer'
     assert detail['tasks'][0]['task_id'] == 11
     assert detail['action_logs'][0]['action'] == 'approved'
 
@@ -169,13 +175,19 @@ async def test_withdraw_instance_cancels_pending_tasks_and_records_log(monkeypat
     repo.instances[1] = _build_instance()
     repo.tasks[1] = _build_task(1, node_order=1, approver_user_id=9)
     repo.tasks[2] = _build_task(2, node_order=2, approver_user_id=10, status=ApprovalTaskStatus.APPROVED)
+
+    @asynccontextmanager
+    async def transaction(*, instance_id, tenant_id):
+        assert (instance_id, tenant_id) == (1, 1)
+        yield repo
+
     audit_log = AsyncMock()
+    monkeypatch.setattr(ApprovalInstanceRepository, 'instance_transaction', transaction)
     monkeypatch.setattr(ApprovalInstanceRepository, 'get_instance', repo.get_instance)
-    monkeypatch.setattr(ApprovalInstanceRepository, 'update_instance', repo.update_instance)
     monkeypatch.setattr(ApprovalInstanceRepository, 'list_tasks', repo.list_tasks)
-    monkeypatch.setattr(ApprovalInstanceRepository, 'update_task', repo.update_task)
-    monkeypatch.setattr(ApprovalInstanceRepository, 'create_action_log', repo.create_action_log)
-    monkeypatch.setattr(ApprovalInstanceRepository, 'list_action_logs', AsyncMock(return_value=[]))
+    monkeypatch.setattr(ApprovalInstanceRepository, 'list_action_logs', AsyncMock(return_value=repo.action_logs))
+    monkeypatch.setattr('bisheng.user.domain.models.user.UserDao.aget_user_by_ids', AsyncMock(return_value=[]))
+    monkeypatch.setattr(ApprovalCenterService, '_send_approval_notify', AsyncMock())
     monkeypatch.setattr(ApprovalCenterService, '_write_audit_log', audit_log)
 
     result = await ApprovalCenterService.withdraw_instance(
@@ -187,7 +199,10 @@ async def test_withdraw_instance_cancels_pending_tasks_and_records_log(monkeypat
 
     assert repo.instances[1].status == ApprovalInstanceStatus.WITHDRAWN
     assert repo.tasks[1].status == ApprovalTaskStatus.CANCELLED
-    assert repo.tasks[1].comment == 'cancel request'
+    # The applicant's reason belongs to the withdrawal event, not the approver's comment.
+    assert repo.tasks[1].comment is None
+    assert repo.tasks[1].acted_at is not None
+    assert result['action_logs'][-1]['detail']['reason'] == 'cancel request'
     assert repo.tasks[2].status == ApprovalTaskStatus.APPROVED
     assert repo.action_logs[-1].action == 'withdrawn'
     assert result['status'] == ApprovalInstanceStatus.WITHDRAWN
@@ -221,25 +236,18 @@ async def test_admin_service_lists_and_creates_scenarios(monkeypatch: pytest.Mon
         flow_name='菜单默认流程',
         is_active=True,
     )
-    version = ApprovalFlowVersion(
-        id=4,
-        tenant_id=1,
-        flow_definition_id=3,
-        version_no=1,
-        is_active=True,
-        definition_snapshot={},
-    )
-    node = ApprovalNodeDefinition(
-        id=5,
-        tenant_id=1,
-        flow_version_id=4,
-        node_code='n1',
-        node_name='一级审批',
-        node_order=1,
-        node_mode='or',
-        approver_config={'type': 'tenant_admin'},
-        extra_config={},
-    )
+    versions: list[ApprovalFlowVersion] = []
+    written: dict[int, ApprovalNodeDefinition] = {}
+
+    async def save_version(row):
+        row.id = len(versions) + 1
+        versions.append(row)
+        return row
+
+    async def save_node(row):
+        written[row.flow_version_id] = row
+        return row
+
     exception = ApprovalException(
         id=8,
         tenant_id=1,
@@ -259,15 +267,19 @@ async def test_admin_service_lists_and_creates_scenarios(monkeypatch: pytest.Mon
     monkeypatch.setattr(ApprovalScenarioRepository, 'list_route_rules', AsyncMock(return_value=[route]))
     monkeypatch.setattr(ApprovalScenarioRepository, 'update_route_rule', AsyncMock(return_value=route))
     monkeypatch.setattr(ApprovalScenarioRepository, 'create_flow_definition', AsyncMock(return_value=flow))
-    monkeypatch.setattr(ApprovalScenarioRepository, 'create_flow_version', AsyncMock(return_value=version))
+    monkeypatch.setattr(ApprovalScenarioRepository, 'create_flow_version', save_version)
     monkeypatch.setattr(ApprovalScenarioRepository, 'get_flow_definition', AsyncMock(return_value=flow))
     monkeypatch.setattr(ApprovalScenarioRepository, 'list_flow_definitions', AsyncMock(return_value=[flow]))
     monkeypatch.setattr(ApprovalScenarioRepository, 'update_flow_definition', AsyncMock(return_value=flow))
-    monkeypatch.setattr(ApprovalScenarioRepository, 'get_active_flow_version', AsyncMock(return_value=version))
-    monkeypatch.setattr(ApprovalScenarioRepository, 'get_node_definition', AsyncMock(return_value=node))
-    monkeypatch.setattr(ApprovalScenarioRepository, 'create_node_definition', AsyncMock(return_value=node))
-    monkeypatch.setattr(ApprovalScenarioRepository, 'list_node_definitions', AsyncMock(return_value=[node]))
-    monkeypatch.setattr(ApprovalScenarioRepository, 'update_node_definition', AsyncMock(return_value=node))
+    monkeypatch.setattr(
+        ApprovalScenarioRepository, 'get_active_flow_version', AsyncMock(side_effect=lambda *_: versions[-1])
+    )
+    monkeypatch.setattr(ApprovalScenarioRepository, 'update_flow_version', AsyncMock())
+    monkeypatch.setattr(ApprovalScenarioRepository, 'create_node_definition', save_node)
+    monkeypatch.setattr(
+        ApprovalScenarioRepository, 'list_node_definitions', AsyncMock(side_effect=lambda tid, vid: [written[vid]])
+    )
+    monkeypatch.setattr(ApprovalInstanceRepository, 'get_instance', AsyncMock(return_value=_build_instance()))
     monkeypatch.setattr(ApprovalQueryRepository, 'list_open_exceptions', AsyncMock(return_value=[exception]))
     monkeypatch.setattr(
         'bisheng.approval.domain.services.approval_scenario_admin_service.AuditLogDao.ainsert_v2',
@@ -308,15 +320,15 @@ async def test_admin_service_lists_and_creates_scenarios(monkeypatch: pytest.Mon
         payload={'flow_code': 'menu_updated', 'flow_name': '更新流程'},
     )
     flows = await ApprovalScenarioAdminService.list_flows(tenant_id=1, scenario_id=1)
-    created_node = await ApprovalScenarioAdminService.create_node(
+    created_node = await ApprovalScenarioAdminService.set_flow_nodes(
         tenant_id=1,
         flow_definition_id=3,
-        payload={'node_code': 'n1', 'node_name': '一级审批', 'node_order': 1, 'node_mode': 'or'},
+        nodes_payload=[{'node_code': 'n1', 'node_name': '一级审批', 'node_order': 1, 'node_mode': 'or'}],
     )
-    updated_node = await ApprovalScenarioAdminService.update_node(
+    updated_node = await ApprovalScenarioAdminService.set_flow_nodes(
         tenant_id=1,
-        node_definition_id=5,
-        payload={'node_code': 'n1b', 'node_name': '更新节点', 'node_mode': 'and'},
+        flow_definition_id=3,
+        nodes_payload=[{'node_code': 'n1b', 'node_name': '更新节点', 'node_mode': 'and'}],
     )
     nodes = await ApprovalScenarioAdminService.list_nodes(tenant_id=1, flow_definition_id=3)
     exceptions = await ApprovalScenarioAdminService.list_open_exceptions(tenant_id=1)
@@ -328,10 +340,12 @@ async def test_admin_service_lists_and_creates_scenarios(monkeypatch: pytest.Mon
     assert updated_route['route_type'] == 'pass'
     assert routes[0]['route_type'] == 'pass'
     assert created_flow['flow_code'] == 'menu_default'
-    assert updated_flow['flow_code'] == 'menu_updated'
+    assert updated_flow['flow_code'] == created_flow['flow_code']
     assert flows[0]['flow_name'] == '更新流程'
-    assert created_node['node_code'] == 'n1'
-    assert updated_node['node_mode'] == 'and'
+    assert [v.is_active for v in versions] == [False, False, True]
+    assert (created_node['version_no'], updated_node['version_no']) == (2, 3)
+    assert created_node['nodes'][0]['node_code'] == 'n1'
+    assert updated_node['nodes'][0]['node_mode'] == 'and'
     assert nodes[0]['node_name'] == '更新节点'
     assert exceptions[0]['exception_type'] == 'route_missing'
 

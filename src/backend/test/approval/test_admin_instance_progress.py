@@ -22,6 +22,8 @@ def pending(monkeypatch):
         scenario_name="publish",
         business_key="app/v1",
         business_name="App",
+        business_resource_id="app",
+        payload_snapshot={"app_id": "app"},
         applicant_user_id=8,
         applicant_user_name="Owner",
         status="exception",
@@ -29,10 +31,15 @@ def pending(monkeypatch):
         update_time=datetime.now(),
     )
     monkeypatch.setattr(ApprovalInstanceRepository, "get_instance", AsyncMock(return_value=instance))
+    monkeypatch.setattr(ApprovalInstanceRepository, "list_outbox", AsyncMock(return_value=[]))
     monkeypatch.setattr(ApprovalInstanceRepository, "list_tasks", AsyncMock(return_value=[]))
     monkeypatch.setattr(ApprovalInstanceRepository, "list_action_logs", AsyncMock(return_value=[]))
     monkeypatch.setattr(
         "bisheng.permission.application.is_tenant_admin", AsyncMock(side_effect=lambda uid, tid: uid == 7 and tid == 2)
+    )
+    monkeypatch.setattr(
+        "bisheng.app_publish.domain.services.app_publish_current_visibility_service.read_application",
+        AsyncMock(return_value=None),
     )
     return instance
 
@@ -42,6 +49,8 @@ async def test_tenant_admin_can_read_exception_without_approval_task(pending):
     with tenant.tenant_execution_scope(2):
         data = await ApprovalCenterService.get_instance_detail(instance_id=433, login_user=user, management=True)
         assert data["instance_id"] == 433
+        assert data["executions"] == []
+        assert data["current_visibility"]["state"] == "deleted"
         with pytest.raises(ApprovalRequestPermissionDeniedError):
             await ApprovalCenterService.get_instance_detail(instance_id=433, login_user=user)
 
@@ -88,7 +97,7 @@ async def test_management_api_checks_tenant_admin_before_returning_progress(pend
         assert client.get("/api/v1/approval/admin/instances/433").status_code == 403
 
 
-async def test_global_list_never_supplies_an_implicit_write_tenant(pending):
+async def test_global_list_never_supplies_an_implicit_write_tenant(monkeypatch):
     from bisheng.approval.api.endpoints.approval_admin import _tenant
     from bisheng.common.errcode.admin_scope import AdminScopeTenantRequiredError
 
@@ -100,6 +109,12 @@ async def test_global_list_never_supplies_an_implicit_write_tenant(pending):
     ]
     tokens = [(var, var.set(value)) for var, value in bindings]
     try:
+        # F114 confines even a stale all-tenants flag to the administrator's tenant.
+        assert not tenant.is_management_all_tenants()
+        assert _tenant(user, allow_all=True) == user.tenant_id
+        assert _tenant(user) == user.tenant_id
+        # Exercise the defensive write guard if a global view is ever re-enabled.
+        monkeypatch.setattr("bisheng.approval.api.endpoints.approval_admin.is_management_all_tenants", lambda: True)
         assert _tenant(user, allow_all=True) is None
         with pytest.raises(AdminScopeTenantRequiredError):
             _tenant(user)

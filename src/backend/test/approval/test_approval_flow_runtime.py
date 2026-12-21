@@ -30,6 +30,7 @@ from bisheng.approval.domain.models.approval_scenario import (
 from bisheng.approval.domain.repositories.approval_instance_repository import ApprovalInstanceRepository
 from bisheng.approval.domain.repositories.approval_query_repository import ApprovalQueryRepository
 from bisheng.approval.domain.repositories.approval_scenario_repository import ApprovalScenarioRepository
+from bisheng.core.context.tenant import tenant_execution_scope
 
 
 @pytest_asyncio.fixture
@@ -231,8 +232,14 @@ async def test_repository_flow_creates_pending_instance_and_first_task(patched_r
     assert [one.node_name for one in node_defs] == ['一级审批']
 
 
+@pytest.fixture
+def menu_approval_tenant(isolated_tenant_events):
+    with tenant_execution_scope(2):
+        yield
+
+
 @pytest.mark.asyncio
-async def test_repository_flow_creates_outbox_after_final_approval(patched_runtime_repositories):
+async def test_repository_flow_creates_outbox_after_final_approval(patched_runtime_repositories, menu_approval_tenant):
     scenario = await ApprovalScenarioRepository.create_scenario(
         ApprovalScenario(
             tenant_id=2,
@@ -276,6 +283,10 @@ async def test_repository_flow_creates_outbox_after_final_approval(patched_runti
     assert [one.id for one in saved_outbox] == [outbox.id]
     assert tenant_one_requests == []
     assert [one.id for one in tenant_two_requests] == [instance.id]
+
+    with tenant_execution_scope(1):
+        assert await ApprovalInstanceRepository.list_outbox(instance.id) == []
+        assert await ApprovalQueryRepository.list_instances_by_applicant(2, 18) == []
 
 
 @pytest.mark.asyncio
