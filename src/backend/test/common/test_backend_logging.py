@@ -103,3 +103,107 @@ def test_stream_chunks_are_delivered_without_per_token_logs():
         logger.remove(sink)
     assert [frame.message["msg"] for frame in frames] == [str(i) for i in range(50)]
     assert not records
+
+
+async def test_cached_context_access_does_not_repeat_initialization_logs():
+    from bisheng.core.context.base import FunctionContextManager
+    from bisheng.core.context.manager import ApplicationContextManager
+
+    app = ApplicationContextManager()
+    app.register_context(FunctionContextManager("logging_probe", object))
+    events = []
+    sink = logger.add(lambda msg: events.append(msg.record["message"]), filter="bisheng.core.context")
+    try:
+        first = await app.async_get_instance("logging_probe")
+        for _ in range(100):
+            assert await app.async_get_instance("logging_probe") is first
+    finally:
+        logger.remove(sink)
+    assert events == [
+        "Initializing context 'logging_probe' (attempt 1/3)",
+        "Context 'logging_probe' initialized successfully",
+    ]
+
+
+def test_model_sdks_never_dump_bodies_even_with_debug_enabled(tmp_path):
+    """Exercise actual SDK request construction without using the network."""
+    output = tmp_path / "debug.log"
+    script = """
+import logging
+import sys
+import anthropic
+import httpx
+import openai
+from loguru import logger
+from bisheng.core.logger import LoggerConf, set_logger_config
+
+def mock(req):
+    assert b'private-body' in req.content
+    return httpx.Response(200, json={'id':'mock','model':'mock','type':'message','content':[],
+        'role':'assistant','usage':{'input_tokens':1,'output_tokens':1},'choices':[]})
+
+set_logger_config(LoggerConf(level="DEBUG",handlers=[
+    {"sink":sys.argv[1],"level":"DEBUG","format":"{message}","enqueue":True}]))
+messages=[{"role":"user","content":"private-body" + "X" * 2**20}]
+for sdk in (openai.OpenAI, anthropic.Anthropic):
+    with sdk(api_key="mock",base_url="https://example.invalid",
+             http_client=httpx.Client(transport=httpx.MockTransport(mock))) as client:
+        api=client.messages if sdk == anthropic.Anthropic else client.chat.completions
+        api.create(model="mock",messages=messages,max_tokens=1)
+for name in ("openai._base_client", "anthropic._base_client", "dashscope", "zhipuai"):
+    log = logging.getLogger(name)
+    assert not log.isEnabledFor(logging.DEBUG)
+    log.setLevel(logging.DEBUG)
+    log.debug("Request options: %s", messages)
+    log.warning("retained-warning")
+logger.debug("business-debug")
+logger.info("HTTP_ACCESS_METRIC | probe")
+logger.error("authorization: Bearer private-token")
+try:
+    raise ValueError("password=" + "private-error")
+except ValueError:
+    logger.exception("failed")
+try:
+    try:
+        raise ValueError("token=private-source")
+    except ValueError as cause:
+        raise LookupError("lookup failed") from cause
+except LookupError:
+    logger.exception("nested failure")
+logger.complete()
+"""
+    result = subprocess.run(
+        [sys.executable, "-c", script, str(output)],
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=30,
+    )
+    assert not result.stderr
+    for text in (result.stdout, output.read_text()):
+        assert len(text.encode()) < 4096
+        assert "Request options" not in text and "private-" not in text
+        assert "business-debug" in text and "HTTP_ACCESS_METRIC" in text
+        assert text.count("retained-warning") == 4
+        assert "ValueError" in text and "Traceback" in text
+        assert "LookupError caused by ValueError" in text
+
+
+def test_sensitive_and_oversized_messages():
+    from bisheng.core.log_safety import MAX_MESSAGE_BYTES, safe_message
+
+    for message in (
+        'request={"api_key": "private"}',
+        "https://example.invalid/?X-Amz-Signature=private",
+        "Cookie: private",
+        "prompt='first line\\nprivate'",
+        "Bearer private",
+        "data={'messages': [{'role':'user','content':'private'}]}",
+    ):
+        assert "private" not in safe_message(message)
+    for char in ("a", "测", "😊"):
+        text = safe_message(char * 100_000)
+        assert len(text.encode()) <= MAX_MESSAGE_BYTES
+        assert text.endswith("[truncated]")
+    metric = "BS_METRIC domain=model_invoke input_tokens=15 output_tokens=30"
+    assert safe_message(metric) == metric

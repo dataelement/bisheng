@@ -173,6 +173,7 @@ async def lifespan(app: FastAPI):
     from bisheng.telemetry.composition import register as register_telemetry
     from bisheng.tenant.application.market_defaults import initialize_public_markets
 
+    set_logger_config(settings.logger_conf)
     register_telemetry()
     install_request_admission(app)
     # The async DB / Redis / OpenFGA clients are process-wide and bound to the loop
@@ -390,7 +391,5 @@ app = create_app()
 
 if __name__ == "__main__":
     import uvicorn
-
-    set_logger_config(settings.logger_conf)
 
     uvicorn.run(app, host="0.0.0.0", port=7860, workers=1, log_config=None)

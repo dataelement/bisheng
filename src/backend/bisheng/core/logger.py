@@ -7,6 +7,10 @@ from pathlib import Path
 from loguru import logger
 
 from bisheng.core.config.settings import LoggerConf
+from bisheng.core.log_files import LogFilePolicy
+from bisheng.core.log_safety import sanitize_record
+
+_MODEL_SDK_LOGGERS = ("openai", "anthropic", "dashscope", "zhipuai")
 
 trace_id_var: ContextVar[str | None] = ContextVar("trace_id", default=None)
 # Client address of the current HTTP/WebSocket request; audit rows fall back to it.
@@ -33,6 +37,10 @@ class InterceptHandler(logging.Handler):
     """Forward stdlib records with their original caller and exception."""
 
     def emit(self, record):
+        # SDKs can re-enable DEBUG after startup. Drop before getMessage()
+        # expands model inputs, even when the caller set a child logger level.
+        if record.levelno < logging.WARNING and record.name.partition(".")[0] in _MODEL_SDK_LOGGERS:
+            return
         try:
             level = logger.level(record.levelname).name
         except ValueError:
@@ -48,6 +56,7 @@ class InterceptHandler(logging.Handler):
 def set_logger_config(logger_config: LoggerConf):
     """Configure the API and workers. The same settings may be applied more than once."""
     logger.remove()
+    logger.configure(patcher=sanitize_record)
     logging.root.handlers = [InterceptHandler()]
     # Let each sink decide what to keep, including a DEBUG file with an INFO console.
     levels = [logger_config.level, *(h["level"] for h in logger_config.handlers if "level" in h)]
@@ -56,6 +65,9 @@ def set_logger_config(logger_config: LoggerConf):
 
     # CustomMiddleware owns HTTP access metrics. Keep routine transport chatter
     # out of production logs without hiding retries reported at WARNING or above.
+    for sdk in _MODEL_SDK_LOGGERS:
+        logging.getLogger(sdk).setLevel(logging.WARNING)
+        logging.getLogger(f"{sdk}._base_client").setLevel(logging.WARNING)
     logging.getLogger("uvicorn.access").setLevel(logging.WARNING)
     logging.getLogger("httpx").setLevel(logging.WARNING)  # Requests can include signed query strings.
     for name in (
@@ -89,9 +101,17 @@ def set_logger_config(logger_config: LoggerConf):
     for configured in logger_config.handlers:
         handler = configured.copy()
         handler.setdefault("level", logger_config.level)
-        handler.setdefault("diagnose", False)
+        handler["diagnose"] = False
         log_file = Path(handler["sink"])
         log_file.parent.mkdir(parents=True, exist_ok=True)
+        if "max_total_mb" in handler:
+            policy = LogFilePolicy(
+                log_file,
+                rotation_mb=handler.pop("rotation_mb", 100),
+                retention_days=handler.pop("retention_days", 3),
+                max_total_mb=handler.pop("max_total_mb"),
+            )
+            policy.configure(handler)
         filter_func = handler.pop("filter", None)
         logger.add(**handler, filter=TraceIdFilter(filter_func))
 
