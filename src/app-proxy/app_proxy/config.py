@@ -44,10 +44,9 @@ DEFAULT_ENTRY_PREFIX = "/apps"
 #: Both transports use host-only cookies with path=/ (AC-26 / K7).
 ACCESS_TOKEN_COOKIE = "access_token_cookie"
 
-#: Where the login handoff page sends the browser. ``/admin`` is platform's
-#: SPA; unauthenticated it renders ``LoginPage``, and with SSO configured it
-#: bounces to the IdP itself (D7).
-DEFAULT_LOGIN_PATH = "/admin"
+#: Platform consumes return_to at its login landing, not the /admin shell.
+#: This landing also starts the configured SSO flow.
+DEFAULT_LOGIN_PATH = "/"
 
 #: Visitor-facing app square, not the administrator's builder. Keep the full
 #: client route: bare `/workspace` can fall into the platform SPA and show 404.

@@ -31,7 +31,9 @@ python scripts/upgrade_hosted_app_share.py apply --plan-digest PLAN_DIGEST --ope
 python scripts/upgrade_hosted_app_share.py verify
 ```
 
-## 3. 验证并更新客户端
+## 3. 验证并更新代理与客户端
+
+更新全部 `app-proxy` 实例，确保 Platform 已支持 `return_to`。默认登录落地页为 `/`。如 Platform 使用路径前缀，将 `APP_PROXY_LOGIN_PATH` 设为对应的同源登录根路径，例如 `/custom/`。旧同源 `/admin` 后缀会自动转为登录根路径。建议由平台发起 SSO，避免直连外部身份服务时因浏览器禁用存储而丢失回跳地址。用未登录浏览器打开应用链接，确认登录后自动返回相同地址。
 
 只读 `verify` 校验 SQL 目录内容、授权模型绑定及校验和、OpenFGA 活跃指针和目录投影。仅在退出码为 0、`event=verified`、`share_scopes` 包含 `app`，且 `share_active`、`share_level` 与预览一致时继续。停用或未分级仍可验证通过。记录 `catalog_release_id` 与 `catalog_checksum`。
 
