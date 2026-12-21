@@ -8,6 +8,14 @@ in one Redis invocation. The index uses quota Redis server time. The supported
 deployment remains standalone or Sentinel, not Redis Cluster: the shared index
 and per-user ledger intentionally span hash tags.
 
+API and worker quota operations borrow the public async Redis pool. Each
+operation keeps the same connection from the primary check through its Lua
+command. A permanent connection could stay on a demoted primary. On a failed
+Sentinel probe, discard the socket and retry only the read-only check once.
+Prepared ledger operations verify the Redis run ID in Lua before writing.
+The 3.1 recovery path still rebuilds synchronously from SQL and surviving Redis
+records. No new index or backfill is required for this fix.
+
 Every 2 seconds one Celery dispatch task processes at most 16 users or 4 seconds
 between users. A user is claimed immediately before processing; a 30-second
 lease score keeps the marker durable through crashes. A random owner fences

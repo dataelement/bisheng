@@ -13,7 +13,7 @@ from bisheng.dsh.domain.schemas.unified_policy import UNLIMITED_TOKEN_LIMIT
 from bisheng.dsh.domain.services.model import DshModelService
 from bisheng.dsh.domain.services.usage import DshUsageService
 from bisheng.dsh.infrastructure.quota_redis import QuotaRedis
-from bisheng.dsh.infrastructure.quota_topology import QuotaTopology, create_quota_redis
+from bisheng.dsh.infrastructure.quota_topology import QuotaTopology, get_quota_redis
 
 
 async def read_policy(user_id: int):
@@ -157,13 +157,13 @@ async def get_model_runtime(runtime) -> ModelRuntime:
     existing = getattr(runtime, "models", None)
     if existing is not None:
         return existing
-    # Construction has no await until publication, so concurrent requests share one instance.
+    redis = await get_quota_redis()
+    # Another request may have published the runtime during pool initialization.
+    if getattr(runtime, "models", None) is not None:
+        return runtime.models
     from bisheng.llm.domain.services.llm import LLMService
 
     config = runtime.settings
-    from bisheng.common.services.config_service import settings as application_settings
-
-    redis = create_quota_redis(application_settings.redis_url)
     quota = QuotaRedis(
         redis,
         QuotaTopology(redis, shared=True, automatic=True),

@@ -438,7 +438,7 @@ async def test_actual_redis_restart_preserves_persisted_usage(recovery_db, tmp_p
     from redis.exceptions import RedisError
 
     from bisheng.dsh.infrastructure.quota_redis import QuotaRedis
-    from bisheng.dsh.infrastructure.quota_topology import QuotaTopology, create_quota_redis
+    from bisheng.dsh.infrastructure.quota_topology import QuotaClient, QuotaTopology
 
     binary = os.environ.get("DSH_TEST_REDIS_SERVER") or shutil.which("redis-server")
     if not binary:
@@ -462,7 +462,7 @@ async def test_actual_redis_restart_preserves_persisted_usage(recovery_db, tmp_p
         "",
     ]
     process = subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    redis = create_quota_redis(f"redis://127.0.0.1:{port}/0")
+    redis = QuotaClient.from_url(f"redis://127.0.0.1:{port}/0")
     store = QuotaRedis(redis, QuotaTopology(redis, shared=True, automatic=True), prefix="e2e_dsh_auto_" + uuid4().hex)
 
     async def wait_ready():
@@ -500,13 +500,13 @@ async def test_two_independent_redis_clients_cannot_restore_the_same_user_concur
     import threading
 
     from bisheng.dsh.infrastructure.quota_redis import QuotaRedis
-    from bisheng.dsh.infrastructure.quota_topology import QuotaTopology, create_quota_redis
+    from bisheng.dsh.infrastructure.quota_topology import QuotaClient, QuotaTopology
 
     event = terminal(running())
     persist(recovery_db, [event])
     await erase(quota)
     connect(quota, recovery_db)
-    redis = create_quota_redis(os.environ["DSH_TEST_REDIS_URL"])
+    redis = QuotaClient.from_url(os.environ["DSH_TEST_REDIS_URL"])
     other = QuotaRedis(redis, QuotaTopology(redis, shared=True, automatic=True), prefix=quota.prefix)
     connect(other, recovery_db)
     started, release = threading.Event(), threading.Event()

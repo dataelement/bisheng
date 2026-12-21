@@ -1,4 +1,4 @@
-"""Dedicated Redis ledger; no ordinary cache, TTL, reservation, or automatic replay."""
+"""Redis quota ledger; no ordinary cache, TTL, reservation, or automatic replay."""
 
 import hashlib
 import json
@@ -6,7 +6,7 @@ from datetime import UTC
 from pathlib import Path
 
 from loguru import logger
-from redis.asyncio import ConnectionPool, Redis
+from redis.asyncio import Redis
 from redis.exceptions import RedisError
 
 from bisheng.core.context.tenant import get_current_tenant_id
@@ -74,6 +74,9 @@ class QuotaRedis:
     def script(self, name):
         folder = Path(__file__).parent / "lua"
         common = (folder / "pressure.lua").read_text() if name in {"admit.lua", "read_usage.lua"} else ""
+        # A promotion between prepare() and this checkout invalidates the previously verified ledger.
+        if self.recovery is not None and name != "stage_tool_usage.lua":
+            common += (folder / "check_generation.lua").read_text()
         return common + (folder / name).read_text()
 
     def keys(self, event: UsageEvent):
@@ -211,7 +214,7 @@ class QuotaRedis:
             raise
 
     async def quarantine_uncertain(self, terminal: UsageEvent) -> str:
-        """A separate connection can only confirm this primary's exact event or close admission."""
+        """Reborrow after the failed operation to confirm the exact event or close admission."""
         unknown = terminal.model_copy(
             update={
                 "status": "USAGE_UNKNOWN",
@@ -223,33 +226,25 @@ class QuotaRedis:
                 "error_code": "settlement_unconfirmed",
             }
         )
-        pool = ConnectionPool(
-            connection_class=self.redis.connection_pool.connection_class, **self.redis.connection_pool.connection_kwargs
-        )
-        control = Redis(connection_pool=pool, single_connection_client=True)
         keys = self.keys(terminal)
-        try:
-            result = await control.eval(
-                with_usage_schedule((Path(__file__).parent / "lua" / "quarantine.lua").read_text(), stream_key=4),
-                6,
-                keys[0],
-                keys[3],
-                keys[4],
-                keys[5],
-                keys[0].removesuffix(":gate") + ":running",
-                self.prefix + ":projection_work",
-                self.topology.run_id or "",
-                terminal.model_dump_json(),
-                self._identity(terminal),
-                terminal.request_id,
-                unknown.model_dump_json(),
-                str(terminal.event_version - 1),
-                str(terminal.event_version),
-            )
-            return result[0]
-        finally:
-            await control.aclose()
-            await pool.disconnect()
+        result = await self.redis.eval(
+            with_usage_schedule((Path(__file__).parent / "lua" / "quarantine.lua").read_text(), stream_key=4),
+            6,
+            keys[0],
+            keys[3],
+            keys[4],
+            keys[5],
+            keys[0].removesuffix(":gate") + ":running",
+            self.prefix + ":projection_work",
+            self.topology.run_id or "",
+            terminal.model_dump_json(),
+            self._identity(terminal),
+            terminal.request_id,
+            unknown.model_dump_json(),
+            str(terminal.event_version - 1),
+            str(terminal.event_version),
+        )
+        return result[0]
 
     async def _policy(self, tenant_id: int, user_id: int, args: list[str]):
         if min(tenant_id, user_id) < 1:
@@ -273,7 +268,7 @@ class QuotaRedis:
                             ]
                         )
                 result = await self.redis.eval(
-                    (Path(__file__).parent / "lua" / "policy.lua").read_text(),
+                    self.script("policy.lua"),
                     len(keys),
                     *keys,
                     *args,

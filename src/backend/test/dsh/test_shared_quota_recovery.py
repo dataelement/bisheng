@@ -191,3 +191,36 @@ async def test_sql_policy_and_persisted_usage_restore_one_allowance(quota, store
     assert result["used"] == 100
     assert result["remaining"] == limit - 100
     assert result["models"] == {"7": 100, "8": 0}
+
+
+@pytest.mark.parametrize("operation", ["admission", "policy"])
+async def test_primary_changed_after_prepare(quota, recovery, monkeypatch, operation):
+    recovery(1000)
+    event = running()
+    gate, month, _, _, request, stream = quota.keys(event)
+    prepare = quota.prepare
+
+    async def switch_after_check(*args, **kwargs):
+        await prepare(*args, **kwargs)
+        await quota.redis.hset(gate, "redis_generation", "old-primary")
+
+    monkeypatch.setattr(quota, "prepare", switch_after_check)
+    with pytest.raises(QuotaRejected, match="recovery_required"):
+        if operation == "admission":
+            await quota.check_and_start(event, monthly_token_limit=1000)
+        else:
+            await quota.block_policy(
+                2, 20, model_id=4, operation_id="block", lease_generation=1, epoch=1, expected_version=1
+            )
+    assert not await quota.redis.hexists(gate, "operation_id:4")
+    assert not await quota.redis.exists(request)
+    assert await quota.redis.xlen(stream) == 0
+    assert await quota.redis.hget(month, "used") == "900"
+
+
+async def test_repeated_health_check_with_single_connection_pool(quota, recovery):
+    recovery(1000)
+    quota.redis.connection_pool.max_connections = 1
+    await quota.prepare(2, 20, "2026-09")
+    await quota.prepare(2, 20, "2026-09")
+    assert not quota.redis.connection_pool._in_use_connections

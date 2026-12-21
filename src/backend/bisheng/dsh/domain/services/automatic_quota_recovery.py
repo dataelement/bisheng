@@ -63,11 +63,10 @@ class AutomaticQuotaRecovery:
         if month:
             months.add(month)
         for value in months:
-            totals, models, tools = await asyncio.gather(
-                redis.hgetall(base + ":month:" + value),
-                redis.hgetall(base + ":models:" + value),
-                redis.hgetall(base + ":tools:" + value),
-            )
+            # Avoid acquiring three pool connections for one user's health check.
+            totals = await redis.hgetall(base + ":month:" + value)
+            models = await redis.hgetall(base + ":models:" + value)
+            tools = await redis.hgetall(base + ":tools:" + value)
             if not totals or not models or totals.get("epoch") != gate.get("epoch"):
                 return False
             if (
