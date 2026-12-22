@@ -16,6 +16,7 @@ import {
   ADMIN_PARENT_ID,
   CHILD_DEPENDENTS,
   DEFAULT_ENABLED_MENU_IDS,
+  SKILL_UPLOAD_MENU_ID,
   TASK_MODE_MENU_ID,
   WORKBENCH_CHILD_MENUS,
   WORKBENCH_PARENT_ID,
@@ -41,6 +42,7 @@ describe("AC-37 — the role config screen's inventory is unchanged", () => {
       "knowledge_space",
     ])
     expect(TASK_MODE_MENU_ID).toBe("linsight_task_mode")
+    expect(SKILL_UPLOAD_MENU_ID).toBe("upload_personal_skill")
     expect([...ADMIN_CHILD_MENUS]).toEqual([
       "board",
       "model",
@@ -55,22 +57,23 @@ describe("AC-37 — the role config screen's inventory is unchanged", () => {
     ])
   })
 
-  it("counts 17 selectable entries, none of them about hosted applications", () => {
+  it("counts 18 selectable entries, none of them about hosted applications", () => {
     const all = [
       WORKBENCH_PARENT_ID,
       ADMIN_PARENT_ID,
       ...WORKBENCH_CHILD_MENUS,
       TASK_MODE_MENU_ID,
+      SKILL_UPLOAD_MENU_ID,
       ...ADMIN_CHILD_MENUS,
     ]
-    expect(all).toHaveLength(17)
-    expect(new Set(all).size).toBe(17)
+    expect(all).toHaveLength(18)
+    expect(new Set(all).size).toBe(18)
     expect(all.filter((id) => /app_runtime|hosted|deploy|publish|square/i.test(id))).toEqual([])
   })
 
   it("keeps the two nesting rules the editor cascades on", () => {
     expect(CHILD_DEPENDENTS).toEqual({
-      home: [TASK_MODE_MENU_ID],
+      home: [TASK_MODE_MENU_ID, SKILL_UPLOAD_MENU_ID],
       build: ["create_app"],
       knowledge: ["create_knowledge"],
     })
@@ -87,6 +90,7 @@ describe("AC-37 — the role config screen's inventory is unchanged", () => {
       "workstation",
       "home",
       "linsight_task_mode",
+      "upload_personal_skill",
       "apps",
       "subscription",
       "knowledge_space",
@@ -130,10 +134,14 @@ describe("AC-35 / AC-36 — the build page's create entry, and everything that i
     // AC-36: someone with `build` but no `create_app` keeps run / access /
     // iterate / detail-page management. Those are per-resource ReBAC actions,
     // so the create-app switch cannot reach them.
+    const appActions = source("pages/BuildPage/useBuildAppActions.ts")
+    expect(appsPage).toContain("useBuildAppActions()")
     for (const action of ["'manage_permission'", "'delete'", "'unpublish'", "'publish'", "'edit'"]) {
-      expect(appsPage).toContain(`hasResourceAction(resourceActions, id, ${action})`)
+      expect(appsPage).toContain(`appActions.can(item, ${action})`)
     }
+    expect(appActions).toContain('bucket(item).actions[String(item.id)]?.includes(action) ?? false')
     expect(appsPage).not.toMatch(/canCreateApp\s*&&\s*can(Manage|Delete|Publish)/)
+    expect(appActions).not.toContain("canCreateApp")
   })
 })
 

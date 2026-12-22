@@ -31,8 +31,8 @@ const QUOTA_ERROR_CODES = new Set([11061, 11062]);
 
 export function SkillUploadDialog({ open, onOpenChange, target, onSaved }: SkillUploadDialogProps) {
   const localize = useLocalize();
-  const { refresh } = useSkillCenter();
-  const usage = useQuery(['skill-center', 'usage'], getPersonalSkillUsage, { enabled: open, retry: false });
+  const { canUpload, refresh } = useSkillCenter();
+  const usage = useQuery(['skill-center', 'usage'], getPersonalSkillUsage, { enabled: open && canUpload, retry: false });
   const [file, setFile] = useState<File>();
   const [dragging, setDragging] = useState(false);
   const [checking, setChecking] = useState(false);
@@ -52,6 +52,8 @@ export function SkillUploadDialog({ open, onOpenChange, target, onSaved }: Skill
   useEffect(() => () => {
     checkSeq.current += 1;
   }, []);
+
+  if (!canUpload) return null;
 
   const choose = (files: FileList | null) => {
     setError('');

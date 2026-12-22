@@ -65,6 +65,7 @@ class WebMenuResource(Enum):
     # Workbench sidebar (user portal) — granular toggles under ``workstation``
     HOME = "home"  # Chat / 首页
     LINSIGHT_TASK_MODE = "linsight_task_mode"  # 灵思任务模式 (sub-toggle under 首页, F035)
+    UPLOAD_PERSONAL_SKILL = "upload_personal_skill"
     APPS = "apps"  # 应用中心 / Agent hub
     # Deprecated (AD-07, kept for backward compat)
     FRONTEND = "frontend"  # deprecated
@@ -145,9 +146,7 @@ class RoleAccessDao(RoleAccessBase):
             ).first()
 
     @classmethod
-    async def ajudge_role_access(
-        cls, role_ids: list[int], third_id: str, access_type: AccessType
-    ) -> RoleAccess | None:
+    async def ajudge_role_access(cls, role_ids: list[int], third_id: str, access_type: AccessType) -> RoleAccess | None:
         statement = select(RoleAccess).filter(
             col(RoleAccess.role_id).in_(role_ids),
             col(RoleAccess.type) == access_type.value,

@@ -16,6 +16,7 @@ export const ADMIN_CHILD_MENUS = [
 ] as const
 
 export const TASK_MODE_MENU_ID = "linsight_task_mode"
+export const SKILL_UPLOAD_MENU_ID = "upload_personal_skill"
 
 /**
  * What a newly created role has switched on (PRD: the four workbench entries,
@@ -30,6 +31,7 @@ export const DEFAULT_ENABLED_MENU_IDS = [
   WORKBENCH_PARENT_ID,
   "home",
   TASK_MODE_MENU_ID,
+  SKILL_UPLOAD_MENU_ID,
   "apps",
   "subscription",
   "knowledge_space",
@@ -39,7 +41,7 @@ export const DEFAULT_ENABLED_MENU_IDS = [
 ] as const
 
 export const CHILD_DEPENDENTS: Record<string, readonly string[]> = {
-  home: [TASK_MODE_MENU_ID],
+  home: [TASK_MODE_MENU_ID, SKILL_UPLOAD_MENU_ID],
   build: ["create_app"],
   knowledge: ["create_knowledge"],
 }
@@ -54,6 +56,7 @@ const SELECTABLE_MENU_IDS = new Set<string>([
   ADMIN_PARENT_ID,
   ...WORKBENCH_CHILD_MENUS,
   TASK_MODE_MENU_ID,
+  SKILL_UPLOAD_MENU_ID,
   ...ADMIN_CHILD_MENUS,
 ])
 
@@ -72,7 +75,6 @@ export function normalizeRoleMenuSelection(menuIds: readonly string[]): string[]
 
   if (!selected.has(WORKBENCH_PARENT_ID)) {
     WORKBENCH_CHILD_MENUS.forEach((id) => selected.delete(id))
-    selected.delete(TASK_MODE_MENU_ID)
   }
   if (!selected.has(ADMIN_PARENT_ID)) {
     ADMIN_CHILD_MENUS.forEach((id) => selected.delete(id))

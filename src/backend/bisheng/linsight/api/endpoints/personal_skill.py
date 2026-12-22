@@ -1,6 +1,6 @@
 """Personal skill center API.
 
-Login is enough. These paths are registered before ``/{name}`` so ``center``,
+Uploads require a role grant. Paths are registered before ``/{name}`` so ``center``,
 ``candidates`` and ``personal`` are not read as skill identifiers. The handler
 delegates to ``PersonalSkillService`` and does not touch object storage.
 """
@@ -11,6 +11,7 @@ from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
 
 from bisheng.common.dependencies.user_deps import UserPayload
 from bisheng.common.schemas.api import UnifiedResponseModel, resp_200
+from bisheng.linsight.application.personal_skill_upload import require_personal_skill_upload
 from bisheng.linsight.domain.schemas.skill_schema import SkillStatusUpdate
 from bisheng.linsight.domain.services.personal_skill_service import PersonalSkillDetail, PersonalSkillService
 
@@ -132,7 +133,7 @@ async def personal_skill_by_import(
 async def check_personal_skill(
     file: UploadFile = File(...),
     skill_id: int | None = Form(default=None),
-    login_user: UserPayload = Depends(UserPayload.get_login_user),
+    login_user: UserPayload = Depends(require_personal_skill_upload),
 ) -> UnifiedResponseModel:
     preview = await _service().inspect_upload(
         user_id=login_user.user_id,
@@ -156,7 +157,7 @@ async def check_personal_skill(
 async def create_personal_skill(
     file: UploadFile = File(...),
     import_id: str = Form(...),
-    login_user: UserPayload = Depends(UserPayload.get_login_user),
+    login_user: UserPayload = Depends(require_personal_skill_upload),
 ) -> UnifiedResponseModel:
     service = _service()
     data = await file.read()
@@ -195,7 +196,7 @@ async def overwrite_personal_skill(
     file: UploadFile = File(...),
     import_id: str = Form(...),
     expected_content_hash: str = Form(...),
-    login_user: UserPayload = Depends(UserPayload.get_login_user),
+    login_user: UserPayload = Depends(require_personal_skill_upload),
 ) -> UnifiedResponseModel:
     service = _service()
     data = await file.read()

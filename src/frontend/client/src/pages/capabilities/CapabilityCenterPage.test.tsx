@@ -15,18 +15,20 @@ const mockCatalog: Capability[] = [{
   availability_enabled: true, demo: false, trial: null, invocation_name: 'mcp__bisheng__bisheng_tool_42',
 }];
 
+let mockUser: { role: string; plugins?: unknown };
+beforeEach(() => { mockUser = { role: 'user' }; });
+
 jest.mock('~/hooks', () => ({
-  useAuthContext: () => ({ user: { id: 'test-user' } }),
+  useAuthContext: () => ({ user: { id: 'test-user', ...mockUser } }),
   useLocalize: () => (key: string, options: object) => jest.requireActual('~/locales/i18n').default.t(key, options),
 }));
 jest.mock('@tanstack/react-query', () => ({
-  useQuery: (key: string[]) => ({ data: key[1] === 'scope' ? 'test-scope' : mockCatalog }),
+  useQuery: (key: string[]) => ({ data: key[1] === 'scope' ? 'test-scope' : key[0] === 'skill-center' ? undefined : mockCatalog }),
   useQueryClient: () => ({ invalidateQueries: jest.fn() }),
   useMutation: () => ({ reset: jest.fn(), mutate: jest.fn() }),
 }));
 jest.mock('~/api/capabilities', () => ({ getCapabilities: jest.fn(), setCapabilityAvailability: jest.fn(), runCapabilityTrial: jest.fn() }));
 jest.mock('~/api/skillCenter', () => ({ getSkillScope: jest.fn() }));
-jest.mock('~/components/Skills/useSkillCenter', () => ({ useSkillCenter: () => ({ platform: {}, personal: {} }) }));
 jest.mock('~/pages/skills/SkillCenterPane', () => ({ SkillCenterPane: () => null }));
 jest.mock('~/pages/skills/SkillList', () => ({ SkillListSkeleton: () => null }));
 jest.mock('~/types/chat', () => ({ QueryKeys: { bishengConfig: 'config' } }));
@@ -52,11 +54,33 @@ jest.mock('~/components/ui/Dialog', () => ({
   DialogDescription: ({ children }: { children: ReactNode }) => <p>{children}</p>,
 }));
 
-function Page() {
-  return <MemoryRouter initialEntries={['/?type=tool']}><CapabilityCenterPage /></MemoryRouter>;
+function Page({ type = 'tool' }: { type?: string }) {
+  return <MemoryRouter initialEntries={[`/?type=${type}`]}><CapabilityCenterPage /></MemoryRouter>;
 }
 
 beforeEach(async () => { await i18n.changeLanguage('en'); });
+
+test.each(['all', 'skill'])('the %s tab requires an explicit upload grant in the login menu, even for admins', type => {
+  const page = render(<Page type={type} />);
+  const upload = { name: i18n.t('com_skill_center_upload') };
+  expect(screen.queryByRole('button', upload)).not.toBeInTheDocument();
+  for (const plugins of ['upload_personal_skill', [], ['home', 'linsight_task_mode']]) {
+    mockUser.plugins = plugins;
+    page.rerender(<Page type={type} />);
+    expect(screen.queryByRole('button', upload)).not.toBeInTheDocument();
+  }
+  mockUser.plugins = ['home', 'upload_personal_skill'];
+  page.rerender(<Page type={type} />);
+  expect(screen.getByRole('button', upload)).toBeEnabled();
+  mockUser = { role: 'admin', plugins: [] };
+  page.rerender(<Page type={type} />);
+  expect(screen.queryByRole('button', upload)).not.toBeInTheDocument();
+  mockUser.plugins = ['upload_personal_skill'];
+  page.rerender(<Page type={type} />);
+  expect(screen.getByRole('button', upload)).toBeEnabled();
+  fireEvent.click(screen.getByRole('button', { name: i18n.t('com_capability_center.tool') }));
+  expect(screen.queryByRole('button', upload)).not.toBeInTheDocument();
+});
 
 test('English search, list and selected details use the same existing tool translation', () => {
   render(<Page />);

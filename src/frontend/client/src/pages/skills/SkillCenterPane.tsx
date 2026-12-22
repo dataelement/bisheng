@@ -34,7 +34,8 @@ interface SkillCenterPaneProps {
 export function SkillCenterPane({ search, uploadOpen, onUploadOpenChange: setUploadOpen, onSearchClear, extraProvidedCount }: SkillCenterPaneProps) {
   const localize = useLocalize();
   const { showToast } = useToastContext();
-  const { platform, personal, mutation, personalCount, enterpriseCount } = useSkillCenter();
+  const { canUpload, platform, personal, mutation, personalCount, enterpriseCount } = useSkillCenter();
+  const showUpload = canUpload && uploadOpen;
   const [target, setTarget] = useState<SkillRecord>();
   const [enabledOverride, setEnabledOverride] = useState<Record<number, boolean>>({});
   // One entry per toggle still being saved. A single mutation's `variables` only
@@ -128,7 +129,7 @@ export function SkillCenterPane({ search, uploadOpen, onUploadOpenChange: setUpl
           pendingIds={pendingIds}
           onSelect={(skill) => updateParams(String(skill.id))}
           onToggle={handleToggle}
-          createdEmptyHint={keyword ? undefined : (
+          createdEmptyHint={canUpload && !keyword && (
             <p className="px-2 py-3 text-body-sm text-text-3">{localize('com_skill_center_empty_hint')}</p>
           )}
         />
@@ -138,12 +139,12 @@ export function SkillCenterPane({ search, uploadOpen, onUploadOpenChange: setUpl
             title={localize({
               search: 'com_skill_center_no_results', failed: 'com_skill_center_load_failed', mine: 'com_skill_center_empty',
             }[emptyKind])}
-            description={localize({
+            description={(emptyKind !== 'mine' || canUpload) && localize({
               search: 'com_skill_center_search_hint', failed: 'com_skill_center_retry_hint', mine: 'com_skill_center_empty_hint',
             }[emptyKind])}
             action={emptyKind === 'search'
               ? <Button color="default" variant="outlined" onClick={onSearchClear}>{localize('com_skill_center_clear')}</Button>
-              : <Button onClick={handleStartUpload} disabled={personal.isError}>{localize('com_skill_center_upload')}</Button>}
+              : canUpload && <Button onClick={handleStartUpload} disabled={personal.isError}>{localize('com_skill_center_upload')}</Button>}
           />
         </div>
       )}
@@ -153,7 +154,7 @@ export function SkillCenterPane({ search, uploadOpen, onUploadOpenChange: setUpl
   return (
     <>
       {content}
-      {selected && !uploadOpen && (
+      {selected && !showUpload && (
         <SkillDetails
           skill={selected}
           toggling={pendingIds.has(selected.id)}
@@ -162,7 +163,7 @@ export function SkillCenterPane({ search, uploadOpen, onUploadOpenChange: setUpl
           onUpdate={(skill) => { setTarget(skill); setUploadOpen(true); }}
         />
       )}
-      {uploadOpen && <SkillUploadDialog key={target?.id ?? 'new'} open onOpenChange={setUploadOpen} target={target} onSaved={handleSaved} />}
+      {showUpload && <SkillUploadDialog key={target?.id ?? 'new'} open onOpenChange={setUploadOpen} target={target} onSaved={handleSaved} />}
     </>
   );
 }
