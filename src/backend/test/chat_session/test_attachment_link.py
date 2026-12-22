@@ -83,7 +83,7 @@ class TestResolveAttachmentUrl:
         assert storage.get_share_link.await_args.args[0] == "chat/7/abc.png"
 
     async def test_someone_else_is_refused(self, storage, conversation):
-        # AC-04 — conversation ownership is the whole authorization story.
+        # AC-04 — owning an attachment never grants access to another conversation.
         with pytest.raises(HTTPException):
             await ChatSessionService.resolve_attachment_url("c1", "f1", _user(STRANGER_ID))
 
@@ -132,3 +132,55 @@ class TestResolveAttachmentUrl:
             await ChatSessionService.resolve_attachment_url("nope", "f1", _user(OWNER_ID))
 
         storage.get_share_link.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    "key",
+    [
+        "original/sample.pdf",
+        "chat/70/file.pdf",
+        "chat/7/../file",
+        "chat/7/%2e%2e/a",
+        "chat/2/7/answers/run/file",
+        "chat/7/8/answers/run/file",
+        ["malformed"],
+    ],
+)
+async def test_stored_foreign_reference_is_neither_signed_nor_removed(key, storage, conversation):
+    rows = [_message([{"file_id": "bad", "object_name": key}, {"file_id": "ok", "object_name": "chat/7/a.pdf"}])]
+    storage.remove_object = AsyncMock()
+    with patch(
+        "bisheng.chat_session.domain.chat.WorkflowFileRepository.attachment_messages", AsyncMock(return_value=rows)
+    ):
+        with pytest.raises(HTTPException) as exc:
+            await ChatSessionService.resolve_attachment_url("c1", "bad", _user(OWNER_ID))
+        assert exc.value.status_code == 404
+        storage.get_share_link.assert_not_awaited()
+        await ChatSessionService._remove_attachments("c1")
+        storage.remove_object.assert_awaited_once_with(object_name="chat/7/a.pdf")
+
+
+def test_service_account_attachment_is_scoped_to_end_user():
+    from bisheng.chat_session.domain.session_subject import SessionSubject
+
+    subject = SessionSubject.service_account(
+        tenant_id=1, service_account_id=22, resource_owner_user_id=7, external_user_id="a"
+    )
+    owner = subject.stamp(SimpleNamespace())
+    key = f"chat/{subject.storage_partition}/answers/run/a.pdf"
+    assert ChatSessionService.owns_attachment_key(key, owner)
+    assert not ChatSessionService.owns_attachment_key("chat/7/a.pdf", owner)
+    owner.external_user_id = "b"
+    assert not ChatSessionService.owns_attachment_key(key, owner)
+
+
+def test_public_attachment_is_scoped_to_resource():
+    from bisheng.chat_session.domain.session_subject import SessionSubject
+
+    subject = SessionSubject.public_v3(tenant_id=1, operator_user_id=7, resource_id="first")
+    owner = subject.stamp(SimpleNamespace())
+    key = f"chat/{subject.storage_partition}/a.pdf"
+    assert ChatSessionService.owns_attachment_key(key, owner)
+    assert not ChatSessionService.owns_attachment_key("chat/7/a.pdf", owner)
+    owner.flow_id = "second"
+    assert not ChatSessionService.owns_attachment_key(key, owner)

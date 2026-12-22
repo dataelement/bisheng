@@ -153,3 +153,19 @@ async def test_open_api_daily_turn_clears_stale_skill_selection(patch_handlers):
     await chat_service.stream_chat_completion(MagicMock(), data, MagicMock(), session_subject=MagicMock())
     assert patch_handlers["unified"].await_args.args[1].skills == []
     assert data.skills == ["morning-report"]
+
+
+async def test_login_attachment_checked_before_send(patch_handlers):
+    from types import SimpleNamespace
+
+    from fastapi import HTTPException
+
+    user = SimpleNamespace(user_id=7, tenant_id=1)
+    data = _data(task_mode=False)
+    data.files = [{"object_name": "chat/8/other.pdf"}]
+    with pytest.raises(HTTPException) as exc:
+        await chat_service.stream_chat_completion(MagicMock(), data, user)
+    assert exc.value.status_code == 404
+    patch_handlers["unified"].assert_not_awaited()
+    data.files = [{"object_name": "chat/7/mine.pdf"}, {"filepath": "temporary"}]
+    assert await chat_service.stream_chat_completion(MagicMock(), data, user) == "UNIFIED"

@@ -1,5 +1,6 @@
 import asyncio
 import json
+import re
 from typing import TYPE_CHECKING
 
 from loguru import logger
@@ -24,6 +25,7 @@ from bisheng.common.services import telemetry_service
 from bisheng.common.services.base import BaseService
 from bisheng.core.context.tenant import bypass_tenant_filter, bypass_tenant_filter_if
 from bisheng.core.logger import trace_id_var
+from bisheng.core.storage.chat_attachment import chat_object_prefix
 from bisheng.core.storage.minio.minio_manager import get_minio_storage
 from bisheng.database.models.assistant import AssistantDao
 from bisheng.database.models.flow import FlowDao, FlowType
@@ -240,15 +242,47 @@ class ChatSessionService:
         return attachments
 
     @staticmethod
+    def owns_attachment_key(key: object, owner) -> bool:
+        """Only permanent uploads and answer copies in the session owner's partition."""
+        if not isinstance(key, str):
+            return False
+        kind = getattr(owner, "api_subject_type", None)
+        if kind is None:
+            partition = str(owner.user_id)
+        elif kind == "service_account" and owner.api_subject_id:
+            partition = SessionSubject.service_account(
+                tenant_id=owner.tenant_id,
+                service_account_id=owner.api_subject_id,
+                resource_owner_user_id=owner.user_id,
+                external_user_id=owner.external_user_id,
+            ).storage_partition
+        elif kind == "public_v3" and owner.flow_id:
+            partition = SessionSubject.public_v3(
+                tenant_id=owner.tenant_id, operator_user_id=owner.user_id, resource_id=owner.flow_id
+            ).storage_partition
+        else:
+            return False
+        prefix = chat_object_prefix(partition)
+        # Accept tenant-qualified answers without treating chat/{tenant}/{other_user}/ as our uploads.
+        tenant_prefix = chat_object_prefix(f"{owner.tenant_id}/{partition}")
+        if key.startswith(f"{tenant_prefix}answers/"):
+            prefix = tenant_prefix
+        return key.startswith(prefix) and bool(
+            re.fullmatch(r"(?:answers/[\w-]+/)?[\w-]+(?:\.\w+)?", key[len(prefix) :])
+        )
+
+    @staticmethod
     def _attachment_objects(messages: list, owner) -> list[dict]:
         attachments = ChatSessionService._attachments_of(messages)
         return [
-            *attachments,
+            *[item for item in attachments if ChatSessionService.owns_attachment_key(item.get("object_name"), owner)],
             *[
                 {**asset, "_workflow_image": True}
                 for attachment in attachments
                 for asset in (attachment.get("derived_assets") or [])
-                if isinstance(asset, dict) and WorkflowFileService.is_owned_image(asset, owner.tenant_id, owner.user_id)
+                if isinstance(asset, dict)
+                and not getattr(owner, "api_subject_type", None)
+                and WorkflowFileService.is_owned_image(asset, owner.tenant_id, owner.user_id)
             ],
         ]
 

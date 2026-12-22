@@ -40,6 +40,7 @@ from bisheng.citation.domain.services.citation_prompt_helper import (
 from bisheng.citation.domain.services.daily_citation_scope import DailyCitationScope
 from bisheng.common.constants.enums.telemetry import ApplicationTypeEnum, BaseTelemetryTypeEnum
 from bisheng.common.dependencies.user_deps import UserPayload
+from bisheng.common.errcode.http_error import NotFoundError
 from bisheng.common.errcode.workstation import (
     ConversationNotFoundError,
     DepartmentDailyChatConcurrentLimitError,
@@ -1343,6 +1344,10 @@ async def stream_chat_completion(
     from . import run_send
 
     if session_subject is None:
+        for item in data.files or []:
+            key = item.get("object_name")
+            if key is not None and key != "" and not ChatSessionService.owns_attachment_key(key, login_user):
+                raise NotFoundError.http_exception()
         return await run_send.unified_send(request, data, login_user, memory_register=memory_register)
     daily_data = data.model_copy(update={"skills": [], "task_mode": False})
     return await run_send.unified_send(request, daily_data, login_user, session_subject=session_subject)
