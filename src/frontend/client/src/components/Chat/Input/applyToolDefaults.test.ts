@@ -1,4 +1,4 @@
-import { applyToolDefaults } from './agentToolDefaults';
+import { applyDefaultsOnce, applyToolDefaults, pruneToolSelection } from './agentToolDefaults';
 import type { AvailableToolGroup } from './AgentToolSelector';
 
 const web: AvailableToolGroup = { id: 1, name: 'Web', default_checked: true, children: [{ id: 11, tool_key: 'web_search' }] };
@@ -24,15 +24,10 @@ describe('applyToolDefaults', () => {
         expect(selection.map((g) => g.id)).toEqual([3, 2]);
     });
 
-    it('keeps a legacy snapshot as is and adds the code executor', () => {
+    it('keeps a legacy snapshot without an applied record as is', () => {
         const restored = [{ id: 1, name: 'Web', children: [] }, { id: 3, name: 'Time', children: [] }];
-        const { selection } = applyToolDefaults(restored, undefined, [web, code, time]);
-        expect(selection.map((g) => g.id)).toEqual([1, 3, 2]);
-    });
-
-    it('adds only the code executor to a legacy snapshot where the user turned web search off', () => {
-        const { selection, applied } = applyToolDefaults([], undefined, [web, code, time]);
-        expect(selection.map((g) => g.id)).toEqual([2]);
+        const { selection, applied } = applyToolDefaults(restored, undefined, [web, code, time]);
+        expect(selection.map((g) => g.id)).toEqual([1, 3]);
         expect(applied.sort()).toEqual([1, 2]);
     });
 
@@ -40,5 +35,38 @@ describe('applyToolDefaults', () => {
         const off = { ...code, children: [{ id: 21, tool_key: 'bisheng_code_interpreter', enabled: false }] };
         const { selection } = applyToolDefaults(undefined, undefined, [off]);
         expect(selection).toEqual([]);
+    });
+});
+
+describe('applyDefaultsOnce', () => {
+    it('preselects skill defaults once and keeps an unchecked default unchecked', () => {
+        const first = applyDefaultsOnce<string, string>(undefined, undefined, ['brief'], (name) => name);
+        expect(first.selection).toEqual(['brief']);
+        const later = applyDefaultsOnce<string, string>([], first.applied, ['brief'], (name) => name);
+        expect(later.selection).toEqual([]);
+    });
+
+    it('adds an item that became a default mid-session on the next catalog change', () => {
+        const { selection, applied } = applyDefaultsOnce<string, string>(['notes'], ['brief'], ['brief', 'report'], (name) => name);
+        expect(selection).toEqual(['notes', 'report']);
+        expect(applied.sort()).toEqual(['brief', 'report']);
+    });
+});
+
+describe('pruneToolSelection', () => {
+    const selected = [
+        { id: 1, name: 'Web', children: [{ id: 11, tool_key: 'web_search' }] },
+        { id: 4, name: 'Company', children: [{ id: 41, tool_key: 'a' }, { id: 42, tool_key: 'b' }] },
+    ];
+
+    it('clears the selection when no tool is turned on', () => {
+        expect(pruneToolSelection(selected, [])).toEqual([]);
+    });
+
+    it('drops closed groups and narrows a group to its turned-on tools', () => {
+        const company = { id: 4, name: 'Company', children: [{ id: 41, tool_key: 'a' }] };
+        expect(pruneToolSelection(selected, [company])).toEqual([
+            { id: 4, name: 'Company', description: undefined, children: [{ id: 41, tool_key: 'a', name: undefined, desc: undefined }] },
+        ]);
     });
 });

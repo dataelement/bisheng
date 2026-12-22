@@ -27,6 +27,7 @@ repository root directory is itself named ``bisheng`` and the rule matches
 and the import is the only way to assert the model-side registration at all.
 
 覆盖 AC: AC-09, AC-10, AC-11, AC-12
+F010 覆盖 AC: AC-01, AC-04
 """
 
 from __future__ import annotations
@@ -64,9 +65,8 @@ from bisheng.permission.domain.services.owner_service import SYSTEM_OWNED_RESOUR
 from bisheng.permission.domain.services.permission_action_service import PermissionActor
 from bisheng.permission.domain.services.resource_lifecycle_policy import FIXED_CUSTOM_TYPES
 
-# Visibility is derived after F118; only the five ordinary actions are assignable.
-APP_ACTIONS = ("visible", "edit", "manage_permission", "delete", "publish", "unpublish")
-ASSIGNABLE_APP_ACTIONS = ("edit", "manage_permission", "delete", "publish", "unpublish")
+# The Catalog includes share, but the build-management action list must not.
+ASSIGNABLE_APP_ACTIONS = ("edit", "manage_permission", "delete", "publish", "unpublish", "share")
 
 INTEGRATION = os.environ.get("F054_PERMISSION_INTEGRATION") == "1"
 integration = pytest.mark.skipif(
@@ -174,7 +174,7 @@ def test_both_migrated_resource_type_lists_carry_app() -> None:
 
 @pytest.mark.parametrize("action", ASSIGNABLE_APP_ACTIONS)
 def test_catalog_action_effective_for_app(action: str) -> None:
-    """Each of the five assignable actions is scoped to ``app`` in the Catalog policy.
+    """Each assignable action is scoped to ``app`` in the Catalog policy.
 
     ``effective_action_codes`` is the pure predicate behind the SQL
     ``is_action_effective`` — an action is effective for a type only when it is
@@ -378,9 +378,9 @@ async def test_owner_gets_all_actions_on_create() -> None:
     assert kwargs["target"].resource_type == "app"
 
 
-@pytest.mark.parametrize("action", APP_ACTIONS)
+@pytest.mark.parametrize("action", ("visible", *ASSIGNABLE_APP_ACTIONS))
 async def test_every_app_action_reaches_the_sole_facade(action: str) -> None:
-    """The adapter narrows nothing: all six actions go to the permission runtime.
+    """The adapter narrows nothing: every action goes to the permission runtime.
 
     An adapter that quietly refused, say, ``publish`` would make the card's
     stop/resume switch dead with no error anywhere.
@@ -453,8 +453,14 @@ async def test_fga_unavailable_denies_not_allows(fga_down) -> None:
             SimpleNamespace(user_id=OTHER_ID, user_name="x", tenant_id=TENANT_ID),
             resource_type="app",
             resource_id="app-1",
-            action="use",
+            action="share",
         )
+
+
+def test_share_is_not_a_management_action():
+    from bisheng.app_runtime.domain.schemas.app_authorization import APP_ACTIONS, MANAGEMENT_ACTIONS
+
+    assert "share" not in APP_ACTIONS and "share" not in MANAGEMENT_ACTIONS
 
 
 def test_app_uses_complete_registration_instead_of_owner_projection() -> None:

@@ -72,6 +72,11 @@ async def test_agent_preview_keeps_file_descriptors_and_filters_internal_prompt_
         {"key": "bisheng_code_interpreter", "type": "tool", "value": "executed"},
         {"key": "agent_1.output", "type": "variable", "value": "report"},
         {"key": "deliverables", "type": "assistant_files", "value": [file]},
+        {
+            "key": "agent_1.output_deliverables",
+            "type": "variable",
+            "value": f"{file['file_name']} {file['file_url']}",
+        },
     ]
     node = Mock()
     node.parse_log.return_value = [[{"key": "system_prompt", "type": "params", "value": "private"}, *exposed]]

@@ -122,6 +122,10 @@ async def test_rule_snapshot_lives_until_turn_ends(monkeypatch):
 
     monkeypatch.setenv("BISHENG_PRO", "true")
     monkeypatch.setattr(privacy_settings, "get_current_tenant_id", lambda: 42)
+    from unittest.mock import Mock
+
+    gateway = Mock(return_value=None)
+    monkeypatch.setattr(privacy_settings.LicenseInfoRepository, "get_gateway_snapshot", gateway)
     reads = []
     turn = TurnRedaction(b"tenant", ())
 
@@ -143,6 +147,7 @@ async def test_rule_snapshot_lives_until_turn_ends(monkeypatch):
     await run()
     await run()
     assert reads == [42, 42]
+    assert gateway.call_count == 2
 
 
 async def test_model_wrapper_masks_transport_restores_stream_and_records_audit(monkeypatch):
@@ -256,7 +261,8 @@ async def test_privacy_settings_route_requires_pro_and_writes_current_tenant(mon
     monkeypatch.setattr(ModelDefaultApplication, "_authorize", access)
     monkeypatch.setattr(api, "current_model_default_tenant", lambda: 42)
     monkeypatch.setattr(api, "save_settings", save)
-    monkeypatch.setattr(api, "read_settings", AsyncMock(return_value=SimpleNamespace(exemptions={})))
+    stored = SimpleNamespace(exemptions={"digest": "support@example.com"})
+    monkeypatch.setattr(api, "read_settings", AsyncMock(return_value=stored))
     path = "/llm/privacy/settings"
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         monkeypatch.delenv("BISHENG_PRO", raising=False)
@@ -268,6 +274,7 @@ async def test_privacy_settings_route_requires_pro_and_writes_current_tenant(mon
         monkeypatch.setenv("BISHENG_PRO", "true")
         allowed = await client.put(path, json={"rules": {"enabled": True, "custom": []}})
         assert allowed.json()["status_code"] == 200
+        assert allowed.json()["data"]["exemptions"] == {"digest": "support@example.com"}
         assert allowed.json()["data"]["rules"]["enabled"]
         assert save.await_args.args[0] == 42
         assert access.await_args.args[1] == 42
@@ -354,9 +361,10 @@ async def test_preview_unsaved_exemptions_and_audit_scope(monkeypatch):
         PrivacySettings(enabled=True), "a@acme.corp b@acme.corp", ["b@acme.corp"], [digest], object()
     )
     assert "a@acme.corp" not in response.data["text"] and "b@acme.corp" in response.data["text"]
+    assert response.data["counts"] == {"EMAIL": 1}
     resolve = AsyncMock(return_value="limited")
     monkeypatch.setattr(AuditDeptScopeService, "resolve", resolve)
-    rows = AsyncMock(return_value=[])
+    rows = AsyncMock(return_value={"items": []})
     monkeypatch.setattr(api, "list_privacy_audit", rows)
     await api.get_privacy_audit(login_user="auditor")
     resolve.assert_awaited_once_with("auditor", 3)
@@ -463,3 +471,218 @@ def test_duplicate_tool_representation_counts_once():
     result, _ = call.prepare([message], {})
     assert len(call.row.hits) == 1
     assert "ops@acme.corp" not in result[0].model_dump_json()
+
+
+async def test_exemption_display_after_save(monkeypatch):
+    from unittest.mock import AsyncMock
+
+    from cryptography.fernet import Fernet, MultiFernet
+
+    from bisheng.core.config.secret_crypto import KeyRing
+    from bisheng.llm.domain.services import privacy_settings as settings
+
+    cipher = Fernet(Fernet.generate_key())
+    ring = KeyRing(cipher, MultiFernet([cipher]))
+    monkeypatch.setattr(settings, "get_keyring", lambda: ring)
+    monkeypatch.setattr(settings, "read_settings", AsyncMock(return_value=None))
+    write = AsyncMock()
+    monkeypatch.setattr(settings.TenantSystemModelConfigDao, "aupsert", write)
+    value = "support@example.com"
+    await settings.save_settings(1, settings.PrivacySettings(), [value])
+    payload = write.await_args.args[2]
+    saved = settings.StoredPrivacySettings.model_validate_json(payload)
+    key = bytes.fromhex(ring.decrypt(saved.encrypted_key))
+    assert saved.exemptions == {settings.exemption_digest(key, value): value}
+
+
+@pytest.mark.parametrize("fault", ["load", "scan", "timeout", "expired", "license_error"])
+async def test_privacy_failure_stops_before_provider_and_keeps_business_code(monkeypatch, fault):
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock, Mock
+
+    from langchain_core.messages import HumanMessage
+
+    from bisheng.common.errcode.llm import PrivacyRedactionUnavailableError
+    from bisheng.common.services.failure_context import FailureContextAdapter
+    from bisheng.common.services.llm_error_classifier import classify_for_event
+    from bisheng.llm.domain.llm import llm
+    from bisheng.llm.domain.services import privacy_settings as settings
+    from bisheng.llm.domain.services.privacy_model_call import PrivacyModelCall
+
+    monkeypatch.setenv("BISHENG_PRO", "true")
+    monkeypatch.setattr(settings, "get_current_tenant_id", lambda: 9)
+    gateway = Mock(return_value=SimpleNamespace(display_state="expired") if fault == "expired" else None)
+    if fault == "license_error":
+        gateway.side_effect = RuntimeError()
+    monkeypatch.setattr(settings.LicenseInfoRepository, "get_gateway_snapshot", gateway)
+    scope = settings.TurnScope("workbench", tenant_id=9)
+    monkeypatch.setattr(settings, "_active_turn", SimpleNamespace(get=lambda: scope))
+    if fault == "load":
+        monkeypatch.setattr(settings, "read_settings", AsyncMock(side_effect=RuntimeError()))
+    else:
+        scope.loaded = True
+        scope.state = TurnRedaction(b"tenant", ())
+        if fault == "scan":
+            monkeypatch.setattr(scope.state, "redact", Mock(side_effect=RuntimeError()))
+        elif fault == "timeout":
+            monkeypatch.setattr(settings, "monotonic", Mock(side_effect=[0, 1, 1]))
+            monkeypatch.setattr("bisheng.llm.domain.services.privacy_model_call.monotonic", lambda: 2.1)
+    monkeypatch.setattr(PrivacyModelCall, "arecord", AsyncMock())
+    provider = Mock()
+    model = llm.BishengLLM.model_construct(
+        llm=provider, server_info=SimpleNamespace(config={}), app_type="test", model_id=7, user_id=10, app_id="app"
+    )
+    with pytest.raises(PrivacyRedactionUnavailableError) as caught:
+        async for _ in llm.BishengLLM._astream.__wrapped__(model, [HumanMessage(content="ops@example.com")]):
+            pytest.fail("No response should be streamed")
+    provider._astream.assert_not_called()
+    event = classify_for_event(caught.value)
+    assert event.error_code == 10815
+    payload = FailureContextAdapter.public_payload({"error_code": event.error_code}, exc=caught.value)
+    assert payload["error_code"] == 10815
+    assert payload["failure_info"]["category"] == "privacy"
+    assert payload["failure_info"]["failure_id"]
+    assert payload["detail"] == PrivacyRedactionUnavailableError.Msg
+
+
+def test_blocked_privacy_card_keeps_only_rule_names_and_support_metadata():
+    from bisheng.common.errcode.llm import PrivacyRedactionBlockedError
+    from bisheng.common.services.failure_context import FailureContextAdapter
+    from bisheng.common.services.llm_error_classifier import classify_for_event
+
+    error = PrivacyRedactionBlockedError(kinds="EMAIL, TEAM_2", exception=ValueError("private@example.com"))
+    info = FailureContextAdapter.capture(error, category="model_service", service_name="test-model")
+    event = classify_for_event(error)
+    assert event.error_code == 10816
+    payload = FailureContextAdapter.public_payload({}, exc=error)
+    assert payload["error_code"] == 10816
+    assert info == payload["failure_info"]
+    assert info["category"] == "privacy"
+    assert info["rule_kinds"] == "EMAIL, TEAM_2"
+    assert "service_name" not in info
+    assert "private@example.com" not in str(payload)
+    assert "rule_kinds" not in FailureContextAdapter.validate({**info, "rule_kinds": "private@example.com"})
+
+
+async def test_privacy_audit_display_names_and_search_are_tenant_scoped(monkeypatch):
+    from sqlalchemy.ext.asyncio import create_async_engine
+    from sqlmodel.ext.asyncio.session import AsyncSession
+
+    from bisheng.core.context.tenant import tenant_execution_scope
+    from bisheng.database.models.org_snapshot import AuditDeptScope
+    from importlib import import_module
+    from unittest.mock import AsyncMock
+
+    from bisheng.department.domain.services.audit_dept_scope import AuditDeptScopeService
+    from bisheng.dsh.domain.services import model_display
+    from bisheng.llm.domain.repositories import privacy_audit as audit
+    from bisheng.llm.domain.schemas import WorkbenchModelConfig
+
+    api = import_module("bisheng.llm.api.router")
+    monkeypatch.setattr(api, "is_pro", lambda: True)
+    monkeypatch.setattr(AuditDeptScopeService, "resolve", AsyncMock(return_value=AuditDeptScope()))
+    metadata = AsyncMock(return_value=WorkbenchModelConfig(models=[
+        {"id": "5", "displayName": " 推理模型 "},
+        {"id": "6", "displayName": "外部模型"},
+        {"id": "7", "displayName": "   "},
+    ]))
+    monkeypatch.setattr(model_display, "read_workbench_metadata", metadata)
+
+    engine = create_async_engine("sqlite+aiosqlite://")
+    monkeypatch.setattr(audit, "get_async_db_session", lambda: AsyncSession(engine))
+
+    async def search(keyword=None):
+        response = await api.get_privacy_audit(
+            login_user="auditor", offset=0, limit=10, days=7, scene=None, chat_id=None, keyword=keyword
+        )
+        return response.data
+
+    try:
+        async with engine.begin() as conn:
+            await conn.run_sync(audit.PrivacyRedactionAudit.__table__.create)
+            for table, columns, values in [
+                ("tenant", "id, tenant_name", "(3, '总部')"),
+                ("user", "user_id, user_name", "(7, '小张'), (8, '外部用户')"),
+                ("user_tenant", "tenant_id, user_id, status", "(3, 7, 'active'), (4, 8, 'active')"),
+                ("flow", "tenant_id, id, name", "(3, 'wf', '合同审核'), (4, 'other', '外部应用')"),
+                ("assistant", "tenant_id, id, name", "(3, 'bot', '报销助手')"),
+                (
+                    "llm_model",
+                    "tenant_id, id, name, model_name",
+                    "(3, 5, 'model 1', 'raw'), (4, 6, '外部模型', 'raw'), "
+                    "(3, 7, 'model 2', 'deepseek-v4-pro'), (3, 8, 'model 3', 'vendor-model')",
+                ),
+            ]:
+                await conn.exec_driver_sql(f"CREATE TABLE {table} ({columns})")
+                await conn.exec_driver_sql(f"INSERT INTO {table} VALUES {values}")
+            await conn.execute(
+                audit.PrivacyRedactionAudit.__table__.insert(),
+                [
+                    {
+                        "request_id": app,
+                        "app_id": app,
+                        "tenant_id": 3,
+                        "user_id": user,
+                        "model_id": model,
+                        "sent": True,
+                        "hits": [],
+                    }
+                    for app, user, model in [("wf", 7, 5), ("bot", 7, 7), ("other", 8, 6), ("linsight", 7, 8)]
+                ],
+            )
+        with tenant_execution_scope(3):
+            rows = {row["app_id"]: row for row in (await search())["items"]}
+            assert rows["wf"]["user_name"] == "小张"
+            assert rows["wf"]["tenant_name"] == "总部"
+            assert rows["wf"]["app_name"] == "合同审核"
+            metadata.assert_awaited_once()
+            assert rows["wf"]["model_name"] == "推理模型"
+            assert rows["bot"]["model_name"] == "deepseek-v4-pro"
+            assert rows["linsight"]["model_name"] == "vendor-model"
+            assert rows["bot"]["app_name"] == "报销助手"
+            assert rows["linsight"]["app_name"] is None
+            assert all(rows["other"][key] is None for key in ("user_name", "app_name", "model_name"))
+            assert (await search("小张"))["counts"]["total"] == 3
+            assert (await search("报销"))["items"][0]["app_id"] == "bot"
+            assert not (await search("外部"))["items"]
+    finally:
+        await engine.dispose()
+
+
+async def test_privacy_license_expires_and_recovers_across_turns(monkeypatch):
+    from datetime import date, timedelta
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    from bisheng.common.errcode.llm import PrivacyRedactionUnavailableError
+    from bisheng.llm.domain.services import privacy_settings as ps
+
+    monkeypatch.setenv("BISHENG_PRO", "true")
+    monkeypatch.setattr(ps, "get_current_tenant_id", lambda: 9)
+    today = date.today()
+
+    def report(expiry):
+        return SimpleNamespace(
+            display_state="normal", source_status=None, extra={}, expire_date=expiry, days_remaining=3
+        )
+
+    gateway = Mock(side_effect=[report(today), report(today + timedelta(days=1))])
+    monkeypatch.setattr(ps.LicenseInfoRepository, "get_gateway_snapshot", gateway)
+    server = SimpleNamespace(config={})
+
+    @ps.privacy_turn("workbench")
+    async def run(expired):
+        scope = ps._active_turn.get()
+        scope.tenant_id, scope.loaded, scope.state = 9, True, TurnRedaction(b"tenant", ())
+        if expired:
+            with pytest.raises(PrivacyRedactionUnavailableError):
+                ps.model_privacy(server)
+            with pytest.raises(PrivacyRedactionUnavailableError):
+                await ps.amodel_privacy(server)
+        else:
+            assert (await ps.amodel_privacy(server))[0] is scope.state
+            assert ps.model_privacy(server)[0] is scope.state
+
+    await run(True)
+    await run(False)
+    assert gateway.call_count == 2

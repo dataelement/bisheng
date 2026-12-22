@@ -35,3 +35,8 @@
   -webkit-mask-image: var(--book-grid-fade);
   mask-image: var(--book-grid-fade);
 }
+
+/* DSH: the shared body top padding is gone; keep 16px above the first group strip. */
+:global(html[data-bisheng-surface='desktop']) .firstSectionHeader {
+  margin-top: 16px;
+}

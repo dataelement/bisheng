@@ -1,6 +1,5 @@
 """Tests for unified tool + model ledger (Lua scripts, QuotaRedis, Projection, Recovery, Repository) (AC-25, AC-26)."""
 
-import json
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
@@ -215,14 +214,12 @@ def test_lua_scripts_exist_and_include_tools_conservation_equation():
     record_lua = (LUA_DIR / "record_tool_usage.lua").read_text()
     admit_lua = (LUA_DIR / "admit.lua").read_text()
     read_usage_lua = (LUA_DIR / "read_usage.lua").read_text()
-    policy_lua = (LUA_DIR / "policy.lua").read_text()
 
     assert "quota_exceeded" in check_lua
     assert "unmetered" in check_lua
     assert "'event_kind','tool'" in record_lua or '"event_kind","tool"' in record_lua
     assert "KEYS[9]" in admit_lua  # optional :tools:{YM} ledger contribution
     assert "KEYS[8]" in read_usage_lua  # optional :tools:{YM} ledger contribution
-    assert "#KEYS,3" in policy_lua  # (month, models, tools) triples in policy install
 
 
 async def test_quota_redis_tool_methods_and_ledger_key_wiring():
@@ -231,10 +228,6 @@ async def test_quota_redis_tool_methods_and_ledger_key_wiring():
     class _FakeRedis:
         async def hget(self, key, field):
             return "1" if field == "epoch" else None
-
-        async def scan_iter(self, match):
-            if False:
-                yield match
 
         async def eval(self, script, numkeys, *args):
             eval_calls.append((script, numkeys, list(args[:numkeys]), list(args[numkeys:])))
@@ -264,20 +257,8 @@ async def test_quota_redis_tool_methods_and_ledger_key_wiring():
     await quota.check_tool_quota(tenant_id=2, user_id=20, usage_month="2026-11", monthly_token_limit=10000)
     await quota.record_tool_usage(ev)
     await quota.read_usage(2, 20, "2026-11")
-    await quota.install_policy(
-        2,
-        20,
-        model_id=4,
-        operation_id="op-1",
-        lease_generation=1,
-        epoch=1,
-        expected_version=0,
-        version=1,
-        monthly_token_limit=10000,
-        enabled=True,
-    )
 
-    assert len(eval_calls) == 4
+    assert len(eval_calls) == 3
     # read_usage passes :tools:2026-11 as 8th key
     _, numkeys, keys, _ = eval_calls[2]
     assert numkeys == 8
@@ -353,120 +334,6 @@ async def test_real_redis_retries_failed_tool_settlement_without_double_charging
     with scope() as repository:
         call = repository.session.get(DshToolCall, tool.request_id)
         assert call is not None and call.billed_tokens == 700
-
-
-async def test_automatic_quota_recovery_healthy_and_rebuild_include_tools(ledger_db):
-    from bisheng.dsh.domain.services.automatic_quota_recovery import AutomaticQuotaRecovery
-
-    model_ev = _model_event(billed_tokens=1500)
-    tool_ev = _tool_event(tool_id=7, billed_tokens=2500)
-    with Session(ledger_db) as session, session.begin():
-        DshUsageRepository(session).project_batch([model_ev, tool_ev])
-
-    class _HealthyRedis:
-        def __init__(self, hashes):
-            self.hashes = hashes
-            self.eval_calls = []
-
-        async def hgetall(self, key):
-            return dict(self.hashes.get(key, {}))
-
-        async def hsetnx(self, key, field, val):
-            return 0
-
-        async def zcard(self, key):
-            return 0
-
-        async def smembers(self, key):
-            return set()
-
-        async def eval(self, script, numkeys, *args):
-            self.eval_calls.append((numkeys, list(args[:numkeys]), list(args[numkeys:])))
-            return ["OK"]
-
-        async def set(self, *args, **kwargs):
-            return True
-
-        async def xrange(self, *args, **kwargs):
-            return []
-
-        async def scan(self, *args, **kwargs):
-            return 0, []
-
-    base = "dsh_quota:{2:20}"
-    gate = {
-        "redis_generation": "run-1",
-        "state": "READY",
-        "policy_revision_schema": "2",
-        "quota_limit_schema": "shared",
-        "limit": "10000",
-        "write_in_progress": "0",
-        "running_index": "1",
-        "running_count": "0",
-        "epoch": "1",
-        "model:4": "1",
-        "limit:4": "10000",
-    }
-    valid_hashes = {
-        base + ":gate": gate,
-        base + ":month:2026-11": {"used": "4000", "epoch": "1", "state": "READY"},
-        base + ":models:2026-11": {"_initialized": "1", "4": "1500"},
-        base + ":tools:2026-11": {"_initialized": "1", "7": "2500"},
-    }
-    topo = SimpleNamespace(
-        run_id="run-1",
-        lock=AsyncMock(__aenter__=AsyncMock(return_value=None), __aexit__=AsyncMock(return_value=False)),
-        check=AsyncMock(return_value=None),
-        close=lambda: None,
-        approve=AsyncMock(return_value=1),
-    )
-
-    @contextmanager
-    def scope():
-        with Session(ledger_db) as session, session.begin():
-            yield DshUsageRepository(session)
-
-    recovery_ok = AutomaticQuotaRecovery(
-        QuotaRedis(_HealthyRedis(valid_hashes), topo, prefix="dsh_quota"), scope, billing_timezone="Asia/Shanghai"
-    )
-    assert await recovery_ok.healthy(base, "2026-11") is True
-
-    # Missing :tools hash still healthy when sum(models) == month.used
-    legacy_hashes = {
-        base + ":gate": gate,
-        base + ":month:2026-11": {"used": "1500", "epoch": "1", "state": "READY"},
-        base + ":models:2026-11": {"_initialized": "1", "4": "1500"},
-    }
-    assert (
-        await AutomaticQuotaRecovery(
-            QuotaRedis(_HealthyRedis(legacy_hashes), topo, prefix="dsh_quota"), scope, billing_timezone="Asia/Shanghai"
-        ).healthy(base, "2026-11")
-        is True
-    )
-
-    # Mismatched tool sum returns False
-    broken = dict(valid_hashes)
-    broken[base + ":month:2026-11"] = {"used": "1500", "epoch": "1", "state": "READY"}
-    assert (
-        await AutomaticQuotaRecovery(
-            QuotaRedis(_HealthyRedis(broken), topo, prefix="dsh_quota"), scope, billing_timezone="Asia/Shanghai"
-        ).healthy(base, "2026-11")
-        is False
-    )
-
-    # ensure() rebuilds :month.used = model + tool, writes :models and :tools
-    rebuilder = _HealthyRedis({})
-    recovery_rebuild = AutomaticQuotaRecovery(
-        QuotaRedis(rebuilder, topo, prefix="dsh_quota"), scope, billing_timezone="Asia/Shanghai"
-    )
-    await recovery_rebuild.ensure(2, 20, "2026-11")
-    month_calls = [call for call in rebuilder.eval_calls if len(call[2]) >= 2 and call[2][1] == "month"]
-    assert month_calls
-    _, keys, args = month_calls[0]
-    assert keys[4].endswith(":tools:2026-11")
-    assert args[4] == "4000"  # 1500 + 2500
-    assert json.loads(args[5]) == {"4": "1500"}
-    assert json.loads(args[6]) == {"7": "2500"}
 
 
 def test_usage_repository_projects_tools_persists_combined_and_blocks_proofs(ledger_db):

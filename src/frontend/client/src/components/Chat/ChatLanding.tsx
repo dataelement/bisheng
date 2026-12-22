@@ -17,7 +17,7 @@ export function ChatLanding({ model, composerConfigNotice }: ChatLandingProps) {
     bsConfig, isStreaming, isParsingMedia, canUseTaskMode, taskMode,
     handleToggleTaskMode, chatModel, handleModelChange, handleModelAutoChange,
     handleSend, stopGenerating, inputText, setInputText, selectedOrgKbs,
-    knowledgeAccessMessage, setSelectedOrgKbs, searchType, setSearchType,
+    knowledgeAccessMessage, setSelectedOrgKbs,
     attachmentAsk, retireAttachmentAsk,
   } = model;
   const [recommendationSlot, setRecommendationSlot] = useState<HTMLDivElement | null>(null);
@@ -58,8 +58,6 @@ export function ChatLanding({ model, composerConfigNotice }: ChatLandingProps) {
                 selectedOrgKbs={selectedOrgKbs}
                 knowledgeAccessMessage={knowledgeAccessMessage}
                 onSelectedOrgKbsChange={setSelectedOrgKbs}
-                searchType={searchType}
-                onSearchTypeChange={setSearchType}
                 onSelectionPresenceChange={setLandingHasSelection}
                 attachmentAsk={attachmentAsk}
                 onAttachmentAskDone={retireAttachmentAsk}
@@ -71,9 +69,10 @@ export function ChatLanding({ model, composerConfigNotice }: ChatLandingProps) {
         </div>
         <div className="dsh-chat-welcome-tail min-w-0">
           {isNew && !shareToken && <div ref={setRecommendationSlot} />}
-          {!shareToken && !attachmentAsk && (
+          {bsConfig && !shareToken && !attachmentAsk && (
             <ChatWelcomeExamples
               key={composerIdentity}
+              settings={bsConfig.welcomeExamples}
               onSelect={(example) => {
                 const applyExample = applyExampleRef.current;
                 return applyExample ? applyExample(example) : 'unavailable';

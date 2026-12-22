@@ -79,7 +79,7 @@ BUILTINS = {
     "TOKEN": _TOKEN + "|" + _assignment("TOKEN"),
     "PASSWORD": _URL_PASSWORD + "|" + _assignment("PASSWORD"),
     "EMAIL": _EMAIL,
-    "BANK_CARD": r"(?<!\d)[1-9](?:[ -]?[0-9]){15,18}(?!\d)",
+    "BANK_CARD": r"(?<!\d)[1-9](?:[ -]?[0-9]){12,18}(?!\d)",
     "ID_CARD": r"(?<!\d)[1-9][0-9]{5}(?:18|19|20)[0-9]{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12][0-9]|3[01])[0-9]{3}[0-9Xx](?!\d)",
     "PHONE": r"(?<!\d)1[3-9][0-9]{9}(?!\d)",
 }

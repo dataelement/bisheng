@@ -213,6 +213,7 @@
     "source_document": "政策文件",
     "source_web": "网页",
     "copy_code": "复制代码",
+    "copy_table": "复制表格",
     "copied": "已复制！",
     "chart": "图表",
     "code": "代码",
@@ -249,11 +250,16 @@
         "edit_file": "编辑文件",
         "glob": "查找文件",
         "grep": "搜索文件内容",
-        "bisheng_code_interpreter": "代码执行器"
-      }
+        "bisheng_code_interpreter": "代码执行器",
+        "assistant_skills": "已加载技能",
+        "assistant_runtime": "运行提示"
+      },
+      "knowledgeHidden": "知识库（来源详情不可见）"
     },
     "attach": "添加附件",
-    "attachment_format_warning": "文件内容与格式不一致，仍可下载原文件。"
+    "attachment_download_original": "下载原文件",
+    "attachment_format_warning": "文件内容与格式不符，可能无法打开",
+    "file_preview": "文件预览"
   },
   "citations": {
     "com_citation": {

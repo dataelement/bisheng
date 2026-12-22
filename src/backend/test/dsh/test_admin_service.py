@@ -26,7 +26,6 @@ def build(scope, gateway):
         sessions=None,
         authorize=authorize,
         profiles=profiles,
-        policy=SimpleNamespace(),
         policy_view=AsyncMock(),
         now=lambda: state["now"],
     )

@@ -240,11 +240,52 @@ async def web_search_tool():
     return tool
 
 
+async def open_tool_for_bot(bot, tool):
+    """Switch ``tool`` on for the bot when it is not opened; return the undo, or None when nothing changed.
+
+    F006: after an upgrade web search can be user-selectable, and the bot account never switched it on,
+    so the executor would refuse it. The bot's own switch is restored by the undo.
+    """
+    from sqlalchemy import delete
+
+    from bisheng.common.models.config import Config
+    from bisheng.core.context.tenant import get_current_tenant_id
+    from bisheng.core.database import get_async_db_session
+    from bisheng.tool.domain.models.gpts_tools import GptsToolsDao
+    from bisheng.tool.domain.services.user_availability import (
+        UserToolAvailabilityService,
+        ausage_modes_migrated,
+        is_opened,
+        usage_mode_of,
+    )
+
+    group = await GptsToolsDao.aget_one_tool_type(tool_type_id=tool.type)
+    service = UserToolAvailabilityService(bot.user_id)
+    explicit = (await service.explicit_states()).get(tool.id)
+    if is_opened(usage_mode_of(group), explicit, await ausage_modes_migrated(get_current_tenant_id())):
+        return None
+    await service.save(tool.id, True)
+    key = f"{service.repository.prefix(bot.user_id)}{tool.id}"
+
+    async def undo() -> None:
+        if explicit is False:
+            await service.save(tool.id, False)
+            return
+        async with get_async_db_session() as session:
+            await session.execute(delete(Config).where(Config.key == key))
+            await session.commit()
+
+    return undo
+
+
 @check("WS-025", tier="smoke", level="可选", group="external_services", needs=("WS-011",), timeout=180)
 async def ws_025_web_search(ctx):
     tool = await web_search_tool()
     if tool is None:
         return Outcome("disabled", "没有配置联网搜索。需要时到「构建 → 工具」的「联网搜索」里配置服务商和 API key。")
+    undo = await open_tool_for_bot(ctx.bot, tool)
+    if undo is not None:
+        ctx.register_cleanup("tool_availability", f"web_search:{tool.id}", undo)
     try:
         _conversation_id, events = await chat_once(
             ctx,

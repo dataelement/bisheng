@@ -4,7 +4,7 @@
   "webFetchMaxCharsHint": "本文がこの文字数を超える場合は先頭部分のみを返し、内容が途中で切れていることをモデルに伝えます。",
   "providerOfficialLabel": "公式クラウド",
   "addMcpServer": "MCPサーバーを追加",
-  "imageViewNoVisualModel": "視覚モデルとして指定されたモデルがありません。ワークベンチのモデルで視覚スイッチを先にオンにしてください。",
+  "imageViewNoVisualModel": "画像入力が有効なモデルがありません。「システムモデル設定 → ユーザー選択モデル」で「画像入力」を有効にしてください。",
   "refreshSuccess": "更新に成功しました",
   "executionE2bLabel": "E2Bサンドボックス実行",
   "siliconflowApiKeyLabel": "SiliconFlow API Key",
@@ -98,7 +98,7 @@
       "params": {
         "python_code": "評価する純粋なPythonスクリプト。\n内容はmain.pyに入ります。\nマークダウン形式ではなく、通常のPythonコードである必要があります。"
       },
-      "desc": "Pythonおよびshellコードを実行し、600秒以内に結果を返します。数学、プログラミング、画像、ファイル関連の問題に適しています。",
+      "desc": "Pythonやシェルのコードを実行します。1回の実行には、設定された時間制限が適用されます。",
       "name": "コード実行器"
     },
     "macro_china_ppi": {
@@ -194,13 +194,6 @@
       },
       "desc": "指定されたURLとすべてのアクセス可能なサブページの内容をクロールし、返します。",
       "name": "深層クロール | Crawlモード"
-    },
-    "bing_search": {
-      "params": {
-        "query": "Bing検索で調べるクエリ"
-      },
-      "desc": "クエリを使ってBing検索を実行し、結果を返します。",
-      "name": "Bingウェブ検索"
     },
     "ding_send_message": {
       "params": {
@@ -381,10 +374,6 @@
       "desc": "現在の時間を取得",
       "name": "時間"
     },
-    "Bing web搜索": {
-      "desc": "Bing検索エンジンを使用してインターネット情報を検索できます。天気、為替、時事など",
-      "name": "Bingウェブ検索"
-    },
     "联网搜索": {
       "desc": "インターネット情報を検索し、異なる検索エンジンを使って結果を返します。現在、Bing、博查、Jina 深層検索、SerpApi、Tavilyがサポートされています。",
       "name": "インターネット検索"
@@ -432,8 +421,9 @@
   "sandboxTestTokenRejected": "令牌が拒否されました",
   "toolFetchFailed": "ツールの取得に失敗しました",
   "executionModeLabel": "コード実行方式",
-  "codeExecutionTimeLimit": "スクリプトの実行上限（秒）",
-  "codeExecutionTimeLimitHint": "すべての実行方式に適用され、保存後の新しい応答と実行から有効になります。",
+  "codeExecutionTimeLimit": "1回の実行時間の上限（秒）",
+  "codeExecutionTimeLimitRange": "入力範囲：10〜3600",
+  "codeExecutionTimeLimitHint": "1回の実行時間がこの上限を超えると、コードの実行が終了します。\nエージェントは実行ごとに、より短い時間を設定できますが、この上限を超えることはできません。\nこの上限は3つの実行方式に共通で、保存後の次の会話ターンまたは実行から適用されます。",
   "codeExecutionTimeLimitInvalid": "10〜3600の整数を秒単位で入力してください。",
   "smtpPortLabel": "SMTPポート（送信者SMTPサーバーのポート）",
   "sandboxAddressHint": "副本ごとに 1 行で記入し、ロードバランサのアドレスだけを記入しないでください。アドレスは http または https で始まり、ホスト名と正しいポートが必要です。保存後およそ 60 秒以内、または次の実行から有効です。開いているアシスタントは再接続せず、次のターンで新しいアドレスを使います。実行中の Linsight タスクは、そのタスクが終わるまで以前の副本を使い続けます。",

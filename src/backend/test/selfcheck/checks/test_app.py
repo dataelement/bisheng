@@ -274,7 +274,7 @@ async def test_keyed_tools_never_send(monkeypatch):
         raise AssertionError("message tools must not be built or called")
 
     monkeypatch.setattr(ToolExecutor, "_init_preset_tool", staticmethod(no_call))
-    fake_preset(monkeypatch, {"feishu_send_message": {"app_id": "a", "app_secret": "s"}, "bing_search": {}})
+    fake_preset(monkeypatch, {"feishu_send_message": {"app_id": "a", "app_secret": "s"}})
     outcome = await run("APP-008")
     assert outcome.status == "pass" and "飞书消息" in outcome.reason.split("；")[0]
     fake_preset(monkeypatch, {"email_send_email": {"email_account": "a@b.c"}})

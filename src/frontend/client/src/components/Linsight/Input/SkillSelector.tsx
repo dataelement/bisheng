@@ -1,4 +1,4 @@
-import { toggleSkill } from './toggleSkill';
+import { sameSkill, toggleSkill } from './toggleSkill';
 import { Tooltip as SharedTooltip } from '@bisheng/ui';
 /**
  * F035 Track H: multi-select list of enabled skills, rendered inside the
@@ -11,7 +11,7 @@ import { Loader2 } from 'lucide-react';
 import { Outlined } from 'bisheng-icons';
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { getSelectableSkills } from '~/api/linsight';
+import { getSelectableSkills, pickerSkills } from '~/api/linsight';
 import { DropdownMenuItem } from '~/components/ui';
 import { ComposerMenuText } from '~/components/ui/ComposerMenuText';
 import { SearchInput, StateView } from '@bisheng/ui';
@@ -110,20 +110,15 @@ function CommandSkillRow({ skill, isChecked, onToggle }: SkillRowProps) {
 export function SkillSelector({ selected, onChange, layout }: SkillSelectorProps) {
     const localize = useLocalize();
     const [keyword, setKeyword] = useState('');
-    const { data: skills = [], isFetching, isError } = useQuery({
+    // Pruning the selection belongs to the layout's useSkillPreferences.
+    const { data: rows, isFetching } = useQuery({
         queryKey: ['linsightSelectableSkills'],
         queryFn: getSelectableSkills,
-        refetchOnWindowFocus: true,
+        refetchOnWindowFocus: false,
         staleTime: 0,
         refetchOnReconnect: false,
     });
-
-    useEffect(() => {
-        if (isFetching || isError) return;
-        const allowed = new Set(skills.map(skill => skill.name));
-        const next = selected.filter(skill => allowed.has(skill.name));
-        if (next.length !== selected.length) onChange(next);
-    }, [skills, selected, onChange, isFetching, isError]);
+    const skills = useMemo(() => pickerSkills(rows ?? []), [rows]);
 
     const filtered = useMemo(() => {
         const kw = keyword.trim().toLowerCase();
@@ -187,9 +182,9 @@ export function SkillSelector({ selected, onChange, layout }: SkillSelectorProps
                         <StateView size="inline" title={localize('com_linsight_skill_empty')} />
                     ) : filtered.map((skill) => (
                         <CommandSkillRow
-                            key={skill.name}
+                            key={skill.id ?? skill.name}
                             skill={skill}
-                            isChecked={selected.some((item) => item.name === skill.name)}
+                            isChecked={selected.some((item) => sameSkill(item, skill))}
                             onToggle={handleToggle}
                         />
                     ))}
@@ -266,14 +261,14 @@ export function SkillSelector({ selected, onChange, layout }: SkillSelectorProps
                         onScroll={updateScrollIndicators}
                     >
                     {filtered.map((skill, i) => (
-                        <Fragment key={skill.name}>
+                        <Fragment key={skill.id ?? skill.name}>
                             {/* Hairline between rows — a standalone element rather than a
                                 border on the row, so it sits centred in the 4px gutter and
                                 never cuts across a selected row's tinted background. */}
                             {i > 0 && <div aria-hidden className="mx-2 h-px shrink-0 bg-fill-2" />}
                             <SkillRow
                                 skill={skill}
-                                isChecked={selected.some((s) => s.name === skill.name)}
+                                isChecked={selected.some((s) => sameSkill(s, skill))}
                                 onToggle={handleToggle}
                             />
                         </Fragment>

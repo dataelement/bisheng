@@ -21,9 +21,33 @@ def turn():
     return TurnRedaction(b"tenant", policy.compile())
 
 
+@pytest.mark.parametrize("separator", ["", " ", "-"])
+@pytest.mark.parametrize(
+    "digits",
+    [
+        "4111111111119",
+        "41111111111114",
+        "411111111111116",
+        "4111111111111111",
+        "41111111111111113",
+        "411111111111111118",
+        "4111111111111111110",
+    ],
+)
+def test_bank_card_masks_entire_number(turn, digits, separator):
+    card = separator.join(digits[i : i + 4] for i in range(0, len(digits), 4))
+    masked = turn.redact(card, timeout=2)
+    assert masked.text.startswith("{{BANK_CARD_") and masked.text.endswith("}}")
+    assert len(masked.hits) == 1
+    assert turn.restore(masked.text, strict=True) == card
+
+
 @pytest.mark.parametrize(
     "source",
     [
+        "411111111117",  # 12 digits
+        "41111111111111111115",  # 20 digits
+        "4111-1111-1111-8",  # invalid Luhn checksum
         "xxx@Agents.md",
         "follow docs@AGENTS.md",
         "see repo@CLAUDE.md and x@README.md",
@@ -318,6 +342,7 @@ async def test_provider_exemption_rechecked_in_same_turn(monkeypatch, turn):
 
     monkeypatch.setenv("BISHENG_PRO", "true")
     monkeypatch.setattr(privacy_settings, "get_current_tenant_id", lambda: 1)
+    monkeypatch.setattr(privacy_settings.LicenseInfoRepository, "get_gateway_snapshot", lambda: None)
     trusted = SimpleNamespace(config={privacy_settings.SKIP_SETTING: True})
     external = SimpleNamespace(config={})
 
@@ -330,3 +355,34 @@ async def test_provider_exemption_rechecked_in_same_turn(monkeypatch, turn):
         assert await privacy_settings.amodel_privacy(trusted) is None
 
     await run()
+
+
+@pytest.mark.parametrize("field", ["reasoning_content", "reasoning"])
+def test_reasoning_split_and_history_replay(turn, field):
+    call = PrivacyModelCall((turn, 1, "test"), 7)
+    value = "ops@acme.corp"
+    token = call.scan(value)
+    assert value != token
+    restored = call.restore_message(AIMessage(content="", additional_kwargs={field: token}))
+    assert restored.additional_kwargs[field] == value
+    replay, _ = call.prepare([restored], {})
+    assert replay[0].additional_kwargs[field] == token
+    for cut in range(1, len(token)):
+        stream = PrivacyChatStream(call)
+        parts = []
+        for text in (token[:cut], token[cut:]):
+            chunk = AIMessageChunk(content="answer", additional_kwargs={field: text})
+            parts.extend(stream.consume(ChatGenerationChunk(message=chunk)))
+        parts.extend(stream.finish())
+        assert "".join(part.message.content for part in parts) == "answeranswer"
+        assert "".join(part.message.additional_kwargs.get(field, "") for part in parts) == value
+
+
+def test_reasoning_tail_stays_in_reasoning_channel(turn):
+    call = PrivacyModelCall((turn, 1, "test"), 7)
+    call.scan("ops@acme.corp")
+    stream = PrivacyChatStream(call)
+    chunk = AIMessageChunk(content="", additional_kwargs={"reasoning_content": "note {"}, chunk_position="last")
+    parts = [*stream.consume(ChatGenerationChunk(message=chunk)), *stream.finish()]
+    assert not any(p.message.content for p in parts)
+    assert "".join(p.message.additional_kwargs.get("reasoning_content", "") for p in parts) == "note {"

@@ -1,4 +1,5 @@
 import asyncio
+import json
 from collections.abc import Sequence
 from contextlib import nullcontext
 from datetime import datetime
@@ -221,20 +222,58 @@ class WorkFlowService(BaseService):
         return data
 
     @classmethod
-    async def aenrich_apps_can_share(cls, user: UserPayload, data: list[dict], managed: bool = False) -> list[dict]:
-        """Set ``can_share`` from the concrete F048 share action."""
-        if not data:
-            return data
-        permission_map = await cls._application_action_map(
-            user,
-            data,
-            ("share",),
+    async def aenrich_apps_can_share(
+        cls, user: UserPayload, data: list[dict], managed: bool = False, *, hosted_only: bool = False
+    ) -> list[dict]:
+        """Decorate only the returned page. IDs are unique within a type, not across types."""
+
+        import re
+
+        from bisheng.common.errcode.permission import (
+            PermissionProjectionFailedError,
+            PermissionPublishNotReadyError,
+            PermissionServiceUnavailableError,
         )
-        for one in data:
-            one["can_share"] = managed or "share" in permission_map.get(
-                str(one.get("id")),
-                frozenset(),
-            )
+        from bisheng.common.errcode.tenant_fga import PermissionBackendUnavailableError
+
+        grouped: dict[str, list[dict]] = {}
+        enabled = cls.enabled_app_types()
+        for item in data:
+            flow_type = item.get("flow_type")
+            hosted = flow_type == FlowType.HOSTED_APP.value
+            if hosted_only and not hosted:
+                continue
+            item["can_share"] = False
+            if flow_type not in enabled:
+                continue
+            # Match the single path segment accepted by app-proxy (SLUG_PATTERN).
+            if hosted and (
+                item.get("app_state") != "online"
+                or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}", item.get("slug") or "")
+            ):
+                continue
+            grouped.setdefault(cls._FLOW_TYPE_TO_RESOURCE_TYPE[flow_type], []).append(item)
+
+        async def enrich(kind: str, rows: list[dict]) -> None:
+            try:
+                granted = await batch_check_business_actions(
+                    user, resource_type=kind, resource_ids=[str(row["id"]) for row in rows], actions=("share",)
+                )
+            except (
+                PermissionServiceUnavailableError,
+                PermissionBackendUnavailableError,
+                PermissionPublishNotReadyError,
+                PermissionProjectionFailedError,
+            ):
+                if kind != "app":
+                    raise
+                # The separate visibility check has already admitted these rows.
+                logger.opt(exception=True).warning("Hosted share check failed for {} cards", len(rows))
+                return
+            for row in rows:
+                row["can_share"] = (managed and kind != "app") or "share" in granted.get(str(row["id"]), ())
+
+        await asyncio.gather(*(enrich(kind, rows) for kind, rows in grouped.items()))
         return data
 
     @classmethod
@@ -283,10 +322,7 @@ class WorkFlowService(BaseService):
             if resource_type is not None:
                 grouped[resource_type].append(str(item.get("id")))
 
-        # A bucket left with no legal action is skipped rather than asked with an
-        # empty tuple: its rows then carry no action at all, which is what makes
-        # `can_share` fall back to False for hosted applications without any
-        # per-type branch in the card component.
+        # Skip buckets with no applicable actions instead of sending an empty check.
         planned = [
             (resource_type, resource_ids, requested)
             for resource_type, resource_ids in grouped.items()
@@ -1374,6 +1410,10 @@ class WorkFlowService(BaseService):
     def handle_source(cls, chat_response: ChatResponse, workflow_event: WorkflowEvent):
         if chat_response.source in [SourceType.LINK.value, SourceType.QA.value]:
             workflow_event.output_schema.extra = chat_response.extra
+        warnings = chat_response.message.get("runtime_warnings") if isinstance(chat_response.message, dict) else None
+        if warnings:
+            extra = json.loads(workflow_event.output_schema.extra or "{}")
+            workflow_event.output_schema.extra = json.dumps({**extra, "runtime_warnings": warnings}, ensure_ascii=False)
 
     @classmethod
     def convert_user_input_event(cls, chat_response: ChatResponse, workflow_event: WorkflowEvent) -> WorkflowEvent:

@@ -1,7 +1,7 @@
 import { PageLoading } from "~/components/ui/icon/Loading/PageLoading";
 import { ListRefresh } from '~/components/ui/icon/Loading/ListRefresh';
 import { useCallback, useEffect, useRef, useState, type UIEvent } from 'react';
-import { MODULE_HOME_BODY } from '~/components/ModuleHome';
+import { MODULE_HOME_BODY, MODULE_HOME_COLUMN } from '~/components/ModuleHome';
 import { AgentCard } from './components/AgentCard';
 import { appCardGridClassName } from './components/appCardStyles';
 import { appCardLayoutDelay, useAppCardLayout } from './components/appCardMotion';
@@ -34,7 +34,6 @@ export function BishengApps() {
         continueChat,
         shareApp,
     } = useAppCenter();
-    const showEmpty = !loading && !loadError && apps.length === 0;
 
     // Each kind tab reports how many apps it holds, like the knowledge-space tabs.
     const typeCounts = useAppTypeCounts();
@@ -113,8 +112,8 @@ export function BishengApps() {
     }, []);
 
     return (
-        <div className="flex h-full min-h-0 flex-col">
-            <div className={cn('my-4 flex shrink-0 gap-3', isMobileLayout ? 'flex-col' : 'items-center justify-between')}>
+        <>
+            <div className={cn(MODULE_HOME_COLUMN, 'my-4 flex shrink-0 gap-3', isMobileLayout ? 'flex-col' : 'items-center justify-between')}>
                 {/* Wide layouts show this intro beside the page title (AppCenter header);
                     the narrow shell owns the title, so the line stays above the tabs. */}
                 {isMobileLayout ? <AppCenterIntro className="text-body-sm" /> : null}
@@ -129,11 +128,11 @@ export function BishengApps() {
 
             <main
                 ref={mainRef}
-                className={cn(!showEmpty && MODULE_HOME_BODY, 'relative flex min-h-0 w-full flex-1 flex-col items-center overflow-x-hidden overflow-y-auto scroll-on-scroll')}
+                className={cn(MODULE_HOME_BODY, 'relative flex min-h-0 w-full flex-1 flex-col items-center overflow-x-hidden overflow-y-auto scroll-on-scroll')}
                 onScroll={handleMainScroll}
                 data-scrolling={isMainScrolling ? 'true' : 'false'}
             >
-                <div className="flex w-full flex-1 flex-col items-start gap-[14px]">
+                <div className={cn(MODULE_HOME_COLUMN, 'flex flex-1 flex-col items-start gap-[14px]')}>
                     {loading && !refreshing ? (
                         <div className="flex w-full flex-1 flex-col items-center justify-center gap-3 text-text-3">
                             <PageLoading label={localize('com_list_loading')} />
@@ -158,7 +157,7 @@ export function BishengApps() {
                                         isPinned={!!agent.is_pinned}
                                         onTogglePin={togglePin}
                                         onStartChat={continueChat}
-                                        onShare={shareApp}
+                                        onShare={refreshing ? undefined : shareApp}
                                         layoutOrder={layoutOrder}
                                         layoutDelay={appCardLayoutDelay(animateLayout, index)}
                                     />
@@ -183,6 +182,6 @@ export function BishengApps() {
                     )}
                 </div>
             </main>
-        </div>
+        </>
     );
 }

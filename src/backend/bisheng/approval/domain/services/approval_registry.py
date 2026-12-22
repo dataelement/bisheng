@@ -52,11 +52,12 @@ class ApprovalRegistry:
                 scenario_code="app_publish_request",
                 scenario_name="托管应用发布",
                 handler_key="app_publish_request",
-                # No payload condition fields. The admin page always offers
-                # ``applicant_role`` and ``applicant_user``; a ``pass`` route
-                # must use one of them to name who is exempt (v3.2 F004
-                # revises INV-34: no unconditional exemption).
-                condition_fields=[],
+                # The admin page always offers ``applicant_role`` and
+                # ``applicant_user``; ``publish_app`` is specific to releases.
+                # A ``pass`` route must use one of the three to limit who or
+                # what is exempt (v3.2 F004 / F009 revise INV-34: no
+                # unconditional exemption).
+                condition_fields=["publish_app"],
                 pass_requires_condition=True,
                 # ``direct_user`` is what makes AC-19 reachable — without it a
                 # tenant administrator who reconfigures the approvers can never

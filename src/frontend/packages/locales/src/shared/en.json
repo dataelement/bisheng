@@ -213,6 +213,7 @@
     "source_document": "Policy document",
     "source_web": "Web page",
     "copy_code": "Copy code",
+    "copy_table": "Copy table",
     "copied": "Copied!",
     "chart": "Chart",
     "code": "Code",
@@ -249,11 +250,16 @@
         "edit_file": "Edit file",
         "glob": "Find files",
         "grep": "Search file contents",
-        "bisheng_code_interpreter": "Code interpreter"
-      }
+        "bisheng_code_interpreter": "Code interpreter",
+        "assistant_skills": "Loaded skills",
+        "assistant_runtime": "Run notice"
+      },
+      "knowledgeHidden": "Knowledge base (source details unavailable)"
     },
     "attach": "Attach file",
-    "attachment_format_warning": "The file contents do not match its format. You can still download the original file."
+    "attachment_download_original": "Download original file",
+    "attachment_format_warning": "The file contents do not match its format. The file may not open.",
+    "file_preview": "Preview file"
   },
   "citations": {
     "com_citation": {

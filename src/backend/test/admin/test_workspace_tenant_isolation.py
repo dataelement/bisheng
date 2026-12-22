@@ -139,11 +139,11 @@ async def workspace(tmp_path, monkeypatch, isolated_tenant_filter):
         space_module.DepartmentKnowledgeSpaceDao, "aget_department_ids_by_space_ids", AsyncMock(return_value={})
     )
     monkeypatch.setattr(space_module.KnowledgeSpaceUserPinDao, "list_pinned_space_ids", AsyncMock(return_value=set()))
-    user = SimpleNamespace(user_id=OWNER, tenant_id=1, is_global_super=False)
+    user = SimpleNamespace(user_id=OWNER, tenant_id=1, is_global_super=False, is_admin=lambda: False)
+    monkeypatch.setattr("bisheng.api.v1.tag.check_tenant_admin", AsyncMock(side_effect=lambda uid, tid: tid == 60))
     monkeypatch.setattr(request_admission, "authenticate_browser", AsyncMock(return_value=user))
     app = FastAPI(openapi_url=None, docs_url=None, redoc_url=None)
     app.dependency_overrides[UserPayload.get_login_user] = lambda: user
-    app.dependency_overrides[UserPayload.get_admin_user] = lambda: user
 
     @app.exception_handler(BaseErrorCode)
     async def domain_error(request, exc):
@@ -271,6 +271,84 @@ async def test_home_tag_updates_never_change_another_tenants_choices(workspace):
     assert [row["id"] for row in success(await workspace.client.get("/api/v1/tag/home"))] == [60]
     workspace.user.tenant_id = 70
     assert [row["id"] for row in success(await workspace.client.get("/api/v1/tag/home"))] == [70]
+
+
+async def test_home_tags_accept_legacy_application_type_only_in_current_tenant(workspace):
+    workspace.user.tenant_id = 60
+    with bypass_tenant_filter():
+        for tenant in (60, 70):
+            TagDao.insert_tag(
+                Tag(
+                    id=tenant + 1,
+                    tenant_id=tenant,
+                    name=f"old-{tenant}",
+                    business_type="APPLICATION",
+                    business_id="application",
+                )
+            )
+    client = workspace.client
+    url = "/api/v1/tag/home"
+    success(await client.post(url, json={"tag_ids": [61, 60]}))
+    assert (await client.post(url, json={"tag_ids": [71]})).json()["status_code"] == TagNotExistError.Code
+    assert [tag["id"] for tag in success(await client.get(url))] == [61, 60]
+    result = success(await client.get("/api/v1/tag", params={"keyword": "old-"}))
+    assert result["total"] == 1
+    assert [tag["id"] for tag in result["data"]] == [61]
+    assert success(await client.put("/api/v1/tag", json={"tag_id": 61, "name": "updated"}))["name"] == "updated"
+
+
+async def test_home_tags_require_current_admin_and_local_application_tags(workspace):
+    client = workspace.client
+    url = "/api/v1/tag/home"
+    workspace.user.tenant_id = 70
+    assert (await client.post(url, json={"tag_ids": []})).status_code == 403
+    assert [tag["id"] for tag in success(await client.get(url))] == [70]
+
+    workspace.user.tenant_id = 60
+    with bypass_tenant_filter():
+        TagDao.insert_tag(Tag(id=80, tenant_id=60, name="docs", business_type="knowledge", business_id="42"))
+        TagDao.insert_tag(Tag(id=81, tenant_id=60, name="app", business_type="application", business_id="application"))
+    success(await client.post(url, json={"tag_ids": [81, 60, 81]}))
+    for invalid in (1, 70, 80, 999):
+        response = await client.post(url, json={"tag_ids": [60, invalid]})
+        assert response.json()["status_code"] == TagNotExistError.Code
+    assert [tag["id"] for tag in success(await client.get(url))] == [81, 60]
+
+    workspace.user.tenant_id = 1
+    workspace.user.is_admin = lambda: True
+    success(await client.post(url, json={"tag_ids": []}))
+    assert success(await client.get(url)) == []
+    workspace.user.tenant_id = 60
+    assert [tag["id"] for tag in success(await client.get(url))] == [81, 60]
+
+
+async def test_application_tag_admin_scope(workspace):
+    workspace.user.tenant_id = 60
+    client = workspace.client
+    with bypass_tenant_filter():
+        TagDao.insert_tag(Tag(id=80, tenant_id=60, name="docs", business_type="knowledge", business_id="42"))
+
+    created = success(await client.post("/api/v1/tag", json={"name": "tag-1"}))
+    assert created["tenant_id"] == 60
+    payload = {"tag_id": created["id"], "name": "docs"}
+    assert success(await client.put("/api/v1/tag", json=payload))["name"] == "docs"
+    for tag_id in (1, 70, 80):
+        rejected = await client.put("/api/v1/tag", json={"tag_id": tag_id, "name": "changed"})
+        assert rejected.json()["status_code"] == TagNotExistError.Code
+        rejected = await client.request("DELETE", "/api/v1/tag", json={"tag_id": tag_id})
+        assert rejected.json()["status_code"] == TagNotExistError.Code
+    success(await client.request("DELETE", "/api/v1/tag", json={"tag_id": created["id"]}))
+    assert [row["id"] for row in success(await client.get("/api/v1/tag"))["data"]] == [60]
+
+
+async def test_tag_management_requires_admin_of_current_tenant(workspace):
+    workspace.user.tenant_id = 70
+    client = workspace.client
+    for method in ("POST", "PUT", "DELETE"):
+        response = await client.request(method, "/api/v1/tag", json={"tag_id": 70, "name": "changed"})
+        assert response.status_code == 403
+    workspace.user.is_admin = lambda: True
+    assert success(await client.put("/api/v1/tag", json={"tag_id": 70, "name": "changed"}))["name"] == "changed"
 
 
 async def test_tag_deletion_and_tag_links_reject_foreign_tags(workspace, monkeypatch):

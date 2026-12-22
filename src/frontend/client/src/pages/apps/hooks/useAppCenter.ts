@@ -7,7 +7,7 @@ import { getFrequently, pinAppApi, recordUsedAppApi } from "~/api/apps";
 import { useToastContext } from "~/Providers";
 import { useLocalize } from "~/hooks";
 import { type AppTypeFilter, flowTypeForFilter } from "~/pages/apps/appTypes";
-import { getAppShareUrl } from "~/pages/apps/appUtils";
+import { getAppShareUrl, hasAppShareEntry } from "~/pages/apps/appUtils";
 import {
   appSearchQueryState,
   filteredAppsSelector,
@@ -269,8 +269,8 @@ export function useAppCenter() {
   /** Copy share link to clipboard */
   const shareApp = useCallback(
     async (app: AppItem) => {
-      if (app.can_share !== true) return;
-      const url = getAppShareUrl(app.id, app.flow_type);
+      if (app.can_share !== true || !hasAppShareEntry(app)) return;
+      const url = getAppShareUrl(app.id, app.flow_type, app.slug);
       try {
         await copyText(url);
         showToast?.({

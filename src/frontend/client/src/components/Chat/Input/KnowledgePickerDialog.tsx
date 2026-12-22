@@ -3,7 +3,6 @@ import { Item as MenuItem } from "@radix-ui/react-dropdown-menu";
 import { Outlined } from "bisheng-icons";
 import { Button } from "@bisheng/ui";
 import { useLocalize } from "~/hooks";
-import { selectVisibleKnowledgeSpace } from "~/hooks/visibleKnowledgeAccess";
 import { useScrollRevealRef } from "~/hooks/useScrollRevealRef";
 import { ComposerMenuText } from "~/components/ui/ComposerMenuText";
 import { DropdownMenuItem } from "~/components/ui/DropdownMenu";
@@ -64,7 +63,7 @@ export function KnowledgePickerDialog({
     if (selectedIds.has(id)) {
       onChange(value.filter((item) => item.type !== "space" || String(item.id) !== id));
     } else if (!limitReached) {
-      onChange([...value, selectVisibleKnowledgeSpace(space)]);
+      onChange([...value, { id, name: space.name, type: "space" }]);
     }
   };
 

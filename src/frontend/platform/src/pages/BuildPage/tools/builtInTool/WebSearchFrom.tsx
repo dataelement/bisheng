@@ -77,7 +77,7 @@ const WebSearchForm = ({ isApi = false, toolId, onSaved, onSavingChange }: WebSe
     });
 
     const [persistedProviders, setPersistedProviders] = useState<string[]>([]);
-    const [selectedTool, setSelectedTool] = useState<string>('bing');
+    const [selectedTool, setSelectedTool] = useState<string>('deepseek');
     const [formErrors, setFormErrors] = useState({});
 
     useEffect(() => {
@@ -95,7 +95,7 @@ const WebSearchForm = ({ isApi = false, toolId, onSaved, onSavingChange }: WebSe
                 const settings = await getWebSearchSettings(String(id));
                 if (!active) return;
                 toolIdRef.current = String(id);
-                setSelectedTool(settings.type || 'bing');
+                setSelectedTool(settings.type || 'deepseek');
                 setEnabled(settings.enabled);
                 setPrompt(settings.prompt || '');
                 const providers = { ...defaultToolParams, ...settings.providers };

@@ -425,7 +425,7 @@ async def permission_catalog_and_decision(ctx):
 async def brand_runtime_config(ctx):
     config = await BrandService().get_runtime_config()
     if not config or not config.get("brandName"):
-        return Outcome("fail", "读不到品牌设置，登录页和工作台会缺少平台名称和 Logo。")  # noqa: RUF001
+        return Outcome("fail", "读不到品牌设置，登录页和前台会缺少平台名称和 Logo。")  # noqa: RUF001
     assets = dict(config.get("assets") or {})
     if (config.get("loading") or {}).get("icon"):
         assets["loadingIcon"] = config["loading"]["icon"]

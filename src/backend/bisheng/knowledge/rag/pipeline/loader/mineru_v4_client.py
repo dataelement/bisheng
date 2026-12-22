@@ -29,7 +29,11 @@ class MineruV4Client:
         parsed = httpx.URL(self.root) if self.root else None
         if not parsed or parsed.scheme not in {"http", "https"} or not parsed.host or parsed.query:
             raise MineruV4Error("MinerU V4 API root URL is invalid")
-        self.api_key = os.getenv(config.api_key_env, "") if config.api_key_env else ""
+        self.api_key = config.api_key
+        if not self.api_key and config.api_key_env:
+            self.api_key = os.getenv(config.api_key_env, "")
+            if self.api_key:
+                logger.warning("mineru_v4: api_key_env is deprecated; set knowledges.mineru_v4.api_key instead")
         self.transport = transport
 
     def _url(self, path: str) -> str:

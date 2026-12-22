@@ -9,7 +9,6 @@ import {
   memo,
   useCallback,
   useEffect,
-  useMemo,
   useRef,
   useState,
   type UIEvent,
@@ -27,9 +26,9 @@ import {
 } from "~/api/channels";
 import { PageLoading } from "~/components/ui/icon/Loading/PageLoading";
 import { ListRefresh } from "~/components/ui/icon/Loading/ListRefresh";
-import { useLocalize, useMediaQuery } from "~/hooks";
+import { useLocalize } from "~/hooks";
+import { MODULE_SQUARE_GRID, MODULE_SQUARE_LIST, MODULE_SQUARE_SCROLL, MODULE_SQUARE_TOOLBAR } from "~/components/ModuleHome";
 import { SquareBanner } from "~/pages/square/SquareBanner";
-import { cn } from "~/utils";
 
 type SquareStatus = "join" | "joined" | "pending" | "private";
 
@@ -121,14 +120,6 @@ function ChannelSquare({
   const { capabilities } = useClientEnvironment();
   const hostOwnsHeader = capabilities?.hasHostChatHeader === true;
   const [joiningId, setJoiningId] = useState<string | null>(null);
-
-  const isAtLeast768 = useMediaQuery("(min-width: 768px)");
-  const isAtLeast1024 = useMediaQuery("(min-width: 1024px)");
-  const squareCols = useMemo(() => {
-    if (isAtLeast1024) return 3;
-    if (isAtLeast768) return 2;
-    return 1;
-  }, [isAtLeast768, isAtLeast1024]);
 
   const tTitle = title || localize("com_subscription.explore_channel_plaza");
   const tSubtitle =
@@ -429,18 +420,8 @@ function ChannelSquare({
       ) : null}
       <SquareBanner title={tTitle} description={tSubtitle} artwork="channel" />
 
-        {/* Channel list */}
-      <div
-        ref={scrollRef}
-        className="flex-1 flex flex-col overflow-y-auto scrollbar-os bg-white"
-        onScroll={handleListScroll}
-      >
-        <div
-          className={cn(
-            "mx-auto mb-6 mt-6 w-full max-w-[480px]",
-            isH5 && "px-4",
-          )}
-        >
+      <div className={MODULE_SQUARE_TOOLBAR}>
+        <div className="mx-auto w-full max-w-[480px]">
           {/* Spec search field (@bisheng/ui): magnifier prefix, Enter is a no-op
               here because the filter is realtime via onChange. */}
           <SearchInput
@@ -450,7 +431,9 @@ function ChannelSquare({
             clearLabel={localize("com_ui_clear")}
           />
         </div>
-        <div className="flex-1 flex flex-col w-full max-w-[1032px] mx-auto px-4 pb-4 pt-0">
+      </div>
+      <div ref={scrollRef} className={MODULE_SQUARE_SCROLL} onScroll={handleListScroll}>
+        <div className={MODULE_SQUARE_LIST}>
           {initialLoading && visibleChannels.length === 0 ? (
             <div className="flex-1 flex flex-col items-center justify-center gap-3 text-text-3">
               <PageLoading label={localize("com_list_loading")} />
@@ -471,12 +454,7 @@ function ChannelSquare({
           ) : (
             <div className="relative flex flex-col gap-3" aria-busy={initialLoading}>
               {initialLoading && <ListRefresh label={localize("com_list_loading")} />}
-              <div
-                className="grid gap-6"
-                style={{
-                  gridTemplateColumns: `repeat(${squareCols}, minmax(0, 1fr))`,
-                }}
-              >
+              <div className={MODULE_SQUARE_GRID}>
                 {visibleChannels.map((channel) => (
                   <ChannelSquareCard
                     key={channel.id}

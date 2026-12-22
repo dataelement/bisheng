@@ -89,15 +89,18 @@ async def _square_rows(
     keyword: str | None = None,
     flow_type: int | None = None,
     limit: int = 100,
+    include_hosted_can_share: bool = False,
 ) -> list[dict]:
-    """``GET /chat/online`` — the tagged square entry the client's 应用广场 uses."""
-    params: dict[str, str | int] = {"page": 1, "limit": limit}
+    """``GET /chat/online`` — ranked square, first cursor page."""
+    params: dict[str, str | int] = {"limit": limit}
+    if include_hosted_can_share:
+        params["include_hosted_can_share"] = "true"
     if keyword:
         params["keyword"] = keyword
     if flow_type is not None:
         params["flow_type"] = flow_type
     response = await client.get(f"{API_BASE}/chat/online", params=params, headers=auth_headers(token))
-    return assert_resp_200(response) or []
+    return assert_resp_200(response)["data"]
 
 
 async def _uncategorized_rows(
@@ -107,14 +110,8 @@ async def _uncategorized_rows(
     keyword: str | None = None,
     limit: int = 100,
 ) -> list[dict]:
-    """``GET /workstation/app/uncategorized`` — the默认分类 tab.
-
-    Asserted separately from the tagged entry throughout: the two share
-    ``_scan_visible_apps_page`` but *not* ``add_extra_field``, so a field
-    attached in the wrong place works on one tab and is silently absent on the
-    other.
-    """
-    params: dict[str, str | int] = {"page": 1, "limit": limit}
+    """First cursor page of untagged apps, which does not run ``add_extra_field``."""
+    params: dict[str, str | int] = {"limit": limit}
     if keyword:
         params["keyword"] = keyword
     response = await client.get(
@@ -122,7 +119,7 @@ async def _uncategorized_rows(
         params=params,
         headers=auth_headers(token),
     )
-    return assert_resp_200(response) or []
+    return assert_resp_200(response)["data"]
 
 
 async def _entry_allows(client: httpx.AsyncClient, token: str, app_id: str) -> bool:
@@ -450,6 +447,40 @@ async def test_state_filter(
 # ---------------------------------------------------------------------------
 
 
+async def _assert_share_on_both_devices(client, token, app, *, allowed):
+    check = await client.post(
+        f"{API_BASE}/permissions/check",
+        json={"resource_type": "app", "resource_id": app["app_id"], "action": "share"},
+        headers=auth_headers(token),
+    )
+    assert assert_resp_200(check)["allowed"] is allowed
+    rows = await _square_rows(client, token, keyword=app["name"], include_hosted_can_share=True)
+    row = _hosted_row(rows, app["app_id"])
+    assert row and row["can_share"] is allowed and row["slug"] == app["slug"]
+
+
+@pytest.mark.parametrize("role,allowed", [("SHARE", True), ("VIEW", False)])
+async def test_hosted_app_share_on_both_devices(role, allowed):
+    """AC-05, AC-06: preconfigured non-admin accounts see consistent share decisions."""
+    slug = os.environ.get("F010_E2E_APP_SLUG", "").strip()
+    if not slug:
+        pytest.skip("set F010_E2E_APP_SLUG for the read-only sharing checks")
+    assert slug.startswith("e2e-f010-")
+    assert _required_env("E2E_API_BASE") == API_BASE
+    app_name = _required_env("F010_E2E_APP_NAME")
+    # Keep each role's session cookies and connection pool isolated.
+    async with httpx.AsyncClient(timeout=30.0) as client:
+        token = await get_user_token(
+            client, _required_env(f"F010_E2E_{role}_USER_NAME"), _required_env(f"F010_E2E_{role}_USER_PASSWORD")
+        )
+        rows = await _square_rows(client, token, keyword=app_name, flow_type=HOSTED_APP_FLOW_TYPE)
+        (row,) = [item for item in rows if item["slug"] == slug and item["app_state"] == "online"]
+        assert "can_share" not in row
+        await _assert_share_on_both_devices(
+            client, token, {"app_id": row["id"], "name": app_name, "slug": slug}, allowed=allowed
+        )
+
+
 async def test_payload_shape(
     client: httpx.AsyncClient,
     admin_token: str,
@@ -457,14 +488,7 @@ async def test_payload_shape(
     target_app: dict,
     clean_grants,
 ):
-    """A hosted row carries what the card needs; the other two types are untouched.
-
-    ``slug`` is the load-bearing one — the client navigates to ``/apps/{slug}``,
-    so a missing value produces a link to ``/apps/undefined`` with no error
-    anywhere. ``can_share`` is false because a hosted application has no share
-    link to hand out, and ``user_name`` is the owner's display name that the
-    card's byline reads.
-    """
+    """AC-06: a viewer may enter but must not get a share action on either device."""
     user_id, user_token = normal_user
     app_id = target_app["app_id"]
     await _grant_viewer(client, admin_token, app_id, user_id)
@@ -476,7 +500,8 @@ async def test_payload_shape(
     assert row["flow_type"] == HOSTED_APP_FLOW_TYPE
     assert row["slug"] == target_app["slug"]
     assert row["app_state"] in SQUARE_STATES
-    assert row["can_share"] is False
+    assert "can_share" not in row
+    await _assert_share_on_both_devices(client, user_token, target_app, allowed=False)
     assert row.get("user_name"), "the card's owner byline reads user_name"
 
     others = [one for one in rows if one.get("flow_type") != HOSTED_APP_FLOW_TYPE]

@@ -11,6 +11,7 @@ from runtime_manager.bundle_launch import BundleLauncher
 from runtime_manager.bundle_preparer import BundlePreparer
 from runtime_manager.container_runner import OP_LABEL, PHASE_LABEL, ContainerRunner, ExecutionError
 from runtime_manager.docker_backend import get_docker_backend
+from runtime_manager.health_probe import HealthProbe, http_status
 
 logger = logging.getLogger(__name__)
 
@@ -186,7 +187,7 @@ class DockerExecutor:
             AppDbSchemaService(isolated).migrate(operation["app_id"], body.get("migration_plan", []))
             paths["data_dir"] = isolated.app_data_dir(operation["app_id"])
             paths["preview"] = True
-        return BundleLauncher(self.config, runner=runner, checkpoint=runner.checkpoint).start(
+        return BundleLauncher(self.config, runner=runner, checkpoint=runner.checkpoint, clock=self.clock).start(
             operation, delivery, **paths
         )
 
@@ -352,17 +353,9 @@ class DockerExecutor:
         probe_state = "pending" if record.get("State", {}).get("Restarting") else "unknown"
         last_probe_at = None
         if running and host:
-            path = operation["payload"].get("health", {}).get("path", "/")
-            if not path.startswith("/") or any(c in path for c in "\r\n"):
-                raise ExecutionError("health_path_invalid")
-            address = f"[{host}]" if ":" in host else host
+            health = HealthProbe.model_validate(operation["payload"].get("health", {}))
             try:
-                ready = (
-                    httpx.get(
-                        f"http://{address}:{port}{path}", timeout=2, trust_env=False, follow_redirects=False
-                    ).status_code
-                    < 500
-                )
+                ready = http_status(health.url(host, port), timeout=health.timeout) < 500
             except httpx.HTTPError:
                 # An actual application probe failed; this is not a platform lookup failure.
                 ready = False

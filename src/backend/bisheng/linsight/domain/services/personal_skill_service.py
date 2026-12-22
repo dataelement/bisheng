@@ -109,21 +109,17 @@ class PersonalSkillService:
         return SkillCenter(shown_personal, shown_enterprise, len(personal), len(enterprise))
 
     async def list_candidates(self, user_id: int) -> list[LinsightSkill]:
-        """Enabled tenant skills and enabled personal skills.
-
-        An enabled personal skill hides the tenant skill of the same name.
-        """
+        """Enabled personal skills and remaining enterprise skills."""
         personal, enterprise = await self._center_rows(user_id)
-        covered = {row.name for row in personal if bool(row.enabled)}
-        candidates = [row for row in personal if bool(row.enabled)]
-        candidates.extend(row for row in enterprise if row.name not in covered)
-        return candidates
+        return [row for row in personal if row.enabled] + enterprise
 
     async def _center_rows(self, user_id: int) -> tuple[list[LinsightSkill], list[LinsightSkill]]:
+        from bisheng.linsight.domain.services.user_skills import unshadowed_enterprise
+
         rows = await LinsightSkillDao.list_visible(user_id)
         personal = [row for row in rows if row.owner_user_id == user_id]
         enterprise = [row for row in rows if row.owner_user_id == 0 and bool(row.enabled)]
-        return personal, enterprise
+        return personal, unshadowed_enterprise(enterprise, personal)
 
     async def usage(self, user_id: int) -> PersonalSkillUsage:
         count, total = await LinsightSkillDao.personal_usage(user_id)

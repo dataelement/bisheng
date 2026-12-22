@@ -215,7 +215,7 @@
         {
           "id": "system-model-assistant-optimization",
           "app": "platform",
-          "file": "platform/src/pages/ModelPage/manage/tabs/AssistantOptimizationModel.tsx"
+          "file": "platform/src/pages/ModelPage/manage/tabs/WorkbenchModel.tsx"
         },
         {
           "id": "system-model-save-workflow",
@@ -1125,7 +1125,7 @@
         {
           "id": "apps-explore-link",
           "app": "client",
-          "file": "client/src/pages/apps/BishengApps.tsx"
+          "file": "client/src/pages/apps/components/AppCenterIntro.tsx"
         },
         {
           "id": "apps-explore-link",

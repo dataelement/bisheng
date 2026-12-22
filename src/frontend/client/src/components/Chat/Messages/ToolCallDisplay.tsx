@@ -40,6 +40,8 @@ export interface ToolCallDisplayProps {
 // --- helpers ---------------------------------------------------------------
 
 function classifyToolType(tc: AgentToolCall): "knowledge" | "web" | "tool" {
+    // `search_tools` finds and loads tools; its name must not trip the web heuristic.
+    if ((tc.tool_name || "").toLowerCase() === "search_tools") return "tool";
     if (tc.tool_type === "knowledge") return "knowledge";
     if (tc.tool_type === "web") return "web";
     // Heuristics for legacy rows / server variants:
@@ -56,6 +58,7 @@ const BUILTIN_TOOL_I18N: Record<string, string> = {
     web_search: "com_tools_web_search",
     web_fetch: "com_tools_web_fetch",
     read_skill_file: "skillReference.readFile",
+    search_tools: "com_tools_search_tools",
 };
 
 function resolveToolName(

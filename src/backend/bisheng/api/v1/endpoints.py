@@ -106,6 +106,8 @@ def get_env():
     # Four sibling switches on purpose — each gates a different surface.
     env["personal_token_enabled"] = bool(bisheng_settings.open_api.pat_enabled)
     env["open_api_management_enabled"] = bool(bisheng_settings.open_api.management_ui_enabled)
+    # Deep-research invite-code switch (DB config) → platform hides the invite-code tab when off.
+    env["linsight_invitation_code"] = bool(bisheng_settings.get_from_db("linsight_invitation_code"))
     try:
         workflow_conf = bisheng_settings.get_workflow_conf()
         workflow_auto_rerun_on_open = workflow_conf.auto_rerun_on_open

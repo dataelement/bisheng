@@ -7,12 +7,18 @@
   --dsh-primary-fill: var(--dsw-alias-button-primary-fill, rgb(15 17 21));
   --dsh-primary-foreground: var(--dsw-alias-label-primary-foreground, rgb(255 255 255));
   --dsh-primary-hover: var(--dsw-alias-button-primary-hover, rgb(67 69 74));
+  --dsh-secondary-foreground: var(--dsw-alias-label-primary, rgb(15 17 21));
+  --dsh-secondary-border: var(--dsw-alias-border-l3, rgb(0 0 0 / 12%));
+  --dsh-secondary-hover: var(--dsw-alias-interactive-bg-hover, rgb(38 49 72 / 6%));
 }
 
 :root[data-bisheng-surface='desktop']:is(.dark, [data-dsh-host-theme='dark']) {
   --dsh-primary-fill: var(--dsw-alias-button-primary-fill, rgb(249 250 251));
   --dsh-primary-foreground: var(--dsw-alias-label-primary-foreground, rgb(15 17 21));
   --dsh-primary-hover: var(--dsw-alias-button-primary-hover, rgb(235 238 242));
+  --dsh-secondary-foreground: var(--dsw-alias-label-primary, rgb(249 250 251));
+  --dsh-secondary-border: var(--dsw-alias-border-l3, rgb(255 255 255 / 16%));
+  --dsh-secondary-hover: var(--dsw-alias-interactive-bg-hover, rgb(255 255 255 / 8%));
 }
 
 /* State specificity intentionally beats the existing green-theme !important rules.
@@ -24,9 +30,20 @@
   border-color: var(--dsh-primary-fill) !important;
   color: var(--dsh-primary-foreground) !important;
   --tw-ring-color: var(--dsh-primary-fill);
+  --dsh-button-hover: var(--dsh-primary-hover);
 }
 
-:root[data-bisheng-surface='desktop'] .btn-brand-primary:not(.rounded-full) {
+/* DSH outline uses an inset hairline. Keep the keyboard focus ring alongside it. */
+:root[data-bisheng-surface='desktop'] .btn-brand-secondary {
+  --dsh-button-hover: var(--dsh-secondary-hover);
+  background-color: transparent !important;
+  border: 0.5px solid transparent !important;
+  color: var(--dsh-secondary-foreground) !important;
+  box-shadow: var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000),
+    inset 0 0 0 var(--dsh-hairline-width, 0.5px) var(--dsh-button-outline-color, var(--dsh-secondary-border));
+}
+
+:root[data-bisheng-surface='desktop'] :is(.btn-brand-primary, .btn-brand-secondary):not(.rounded-full) {
   border-radius: var(--dsw-radius-md, 12px);
 }
 
@@ -34,7 +51,7 @@
  * dimensions and typography so adjacent Bisheng controls remain aligned.
  * Page-specific DSH toolbar capsules are not part of the generic Button.
  */
-:root[data-bisheng-surface='desktop'] .btn-brand-primary.h-6:not(.rounded-full) {
+:root[data-bisheng-surface='desktop'] :is(.btn-brand-primary, .btn-brand-secondary).h-6:not(.rounded-full) {
   border-radius: var(--dsw-radius-sm, 8px);
 }
 
@@ -42,33 +59,33 @@
  * does not inherit; retain ordinary circular corners for explicit circles.
  */
 @supports (corner-shape: superellipse(1.5)) {
-  :root[data-bisheng-surface='desktop'] .btn-brand-primary:not(.rounded-full) {
+  :root[data-bisheng-surface='desktop'] :is(.btn-brand-primary, .btn-brand-secondary):not(.rounded-full) {
     corner-shape: var(--dsw-corner-shape, superellipse(1.5));
   }
 }
 
 :root[data-bisheng-surface='desktop'] .btn-brand-primary:not(:disabled) svg,
-:root[data-bisheng-surface='desktop'] .btn-brand-primary:disabled svg {
+:root[data-bisheng-surface='desktop'] .btn-brand-primary:disabled svg,
+:root[data-bisheng-surface='desktop'] .btn-brand-secondary svg {
   color: inherit !important;
 }
 
-:root[data-bisheng-surface='desktop'] .btn-brand-primary:disabled,
-:root[data-bisheng-surface='desktop'] .btn-brand-primary[aria-disabled='true'] {
+:root[data-bisheng-surface='desktop'] :is(.btn-brand-primary, .btn-brand-secondary):is(:disabled, [aria-disabled='true']) {
   opacity: 0.4;
 }
 
-:root[data-bisheng-surface='desktop'] .btn-brand-primary[data-menu-open]:not(:disabled):not([aria-disabled='true']) {
-  background-color: var(--dsh-primary-hover) !important;
+:root[data-bisheng-surface='desktop'] :is(.btn-brand-primary, .btn-brand-secondary)[data-menu-open]:not(:disabled):not([aria-disabled='true']) {
+  background-color: var(--dsh-button-hover) !important;
 }
 
 @media (hover: hover) and (pointer: fine) {
-  :root[data-bisheng-surface='desktop'] .btn-brand-primary:not(:disabled):not([aria-disabled='true']):hover {
-    background-color: var(--dsh-primary-hover) !important;
+  :root[data-bisheng-surface='desktop'] :is(.btn-brand-primary, .btn-brand-secondary):not(:disabled):not([aria-disabled='true']):hover {
+    background-color: var(--dsh-button-hover) !important;
   }
 }
 
 @media not ((hover: hover) and (pointer: fine)) {
-  :root[data-bisheng-surface='desktop'] .btn-brand-primary:not(:disabled):not([aria-disabled='true']):active {
-    background-color: var(--dsh-primary-hover) !important;
+  :root[data-bisheng-surface='desktop'] :is(.btn-brand-primary, .btn-brand-secondary):not(:disabled):not([aria-disabled='true']):active {
+    background-color: var(--dsh-button-hover) !important;
   }
 }

@@ -307,7 +307,12 @@ class UnifiedPolicyRepository:
                         )
                     )
         return DshPolicySnapshot(
-            tenant_id=tenant, user_id=user_id, rows=rows, shared_token_limit=limit, ledger_epoch=epoch
+            tenant_id=tenant,
+            user_id=user_id,
+            rows=rows,
+            shared_token_limit=limit,
+            ledger_epoch=epoch,
+            quota_receipt_head=ledger.quota_receipt_head if ledger else 0,
         )
 
     def ledger_policy(self, user_id: int, *, lock: bool = False) -> DshPolicySnapshot:
@@ -325,6 +330,7 @@ class UnifiedPolicyRepository:
             rows=[],
             shared_token_limit=0,
             ledger_epoch=ledger.quota_epoch if ledger else 1,
+            quota_receipt_head=ledger.quota_receipt_head if ledger else 0,
         )
 
     def accounting_policy(self, user_id: int, *, lock: bool = False) -> DshPolicySnapshot:

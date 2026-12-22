@@ -181,7 +181,7 @@ async def new_user_gets_default_menus(ctx):
     if "workstation" not in menus:
         return Outcome(
             "fail",
-            f"默认角色「普通用户」的菜单里没有「工作台」，新用户进不了工作台。现有菜单: {menu_names(sorted(menus))}。",  # noqa: RUF001
+            f"默认角色「普通用户」的菜单里没有「前台」，新用户进不了前台。现有菜单: {menu_names(sorted(menus))}。",  # noqa: RUF001
         )
     return Outcome("pass", f"新用户拿到了默认角色的菜单: {menu_names(sorted(menus))}。")
 
@@ -301,7 +301,7 @@ async def menu_access_request_pending(ctx):
             menu_key = key
             break
     if menu_key is None:
-        return Outcome("disabled", "默认角色没有开启菜单申请，工作台不会出现申请入口。")  # noqa: RUF001
+        return Outcome("disabled", "默认角色没有开启菜单申请，前台不会出现申请入口。")  # noqa: RUF001
     result = await ApprovalCenterService.apply_menu_access_request(
         login_user=bot, menu_key=menu_key, menu_name=menu_key, reason=f"{ctx.prefix} 系统自检, 随后自动撤回"
     )

@@ -183,11 +183,12 @@ async def _admit_call(model, policy, pricing, *, mode: str, administrator: bool 
     if mode == "probe" and unlimited and not (pricing.free or administrator):
         # Unlimited accounts have passed identity/model checks; a probe needs no Redis quota check.
         return None, None, None
+    exempt = pricing.free or administrator or unlimited
     service = None
     try:
         service = await get_billing_runtime()
     except (RedisError, DshQuotaUnavailableError):
-        if not unlimited:
+        if not exempt:
             raise
         logger.warning("DSH billing runtime unavailable for unlimited user {}, using SQL fallback", model.user_id)
     if pricing.free or administrator:
@@ -215,6 +216,7 @@ async def _admit_call(model, policy, pricing, *, mode: str, administrator: bool 
         session_id=request_id,
         model_id=model.model_info.id,
         pricing=pricing,
+        counts_toward_allowance=not exempt,
         usage_month=now.astimezone(ZoneInfo(settings.dsh.billing_timezone)).strftime("%Y-%m"),
         billing_timezone=settings.dsh.billing_timezone,
         policy_version=policy.version,
@@ -228,25 +230,28 @@ async def _admit_call(model, policy, pricing, *, mode: str, administrator: bool 
     admitted_in_redis = False
     if service is not None:
         try:
+            admission = {}
+            if (head := getattr(policy, "quota_receipt_head", None)) is not None:
+                admission["receipt_head"] = 0 if exempt else head
             event = await service.usage.check_and_start(
-                event, monthly_token_limit=policy.monthly_token_limit, mode=mode
+                event, monthly_token_limit=policy.monthly_token_limit, mode=mode, **admission
             )
             admitted_in_redis = True
         except QuotaRejected as error:
-            if not unlimited:
+            if not exempt:
                 if error.reason == "quota_exceeded":
                     raise DshMonthlyTokenLimitExceededError() from error
                 raise DshQuotaUnavailableError() from error
             logger.warning("DSH quota admission bypassed for unlimited user {} ({})", model.user_id, error.reason)
         except (RedisError, DshQuotaUnavailableError, DshUsageUnavailableError) as error:
-            if not unlimited:
+            if not exempt:
                 raise DshQuotaUnavailableError() from error
             logger.warning("DSH quota redis bypassed for unlimited user {} ({})", model.user_id, type(error).__name__)
     return (
         service.model if service else None,
         event,
         SimpleNamespace(
-            usage=DshTokenUsage(), provider_request_id=None, unlimited=unlimited, admitted_in_redis=admitted_in_redis
+            usage=DshTokenUsage(), provider_request_id=None, unlimited=exempt, admitted_in_redis=admitted_in_redis
         ),
     )
 

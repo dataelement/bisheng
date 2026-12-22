@@ -184,7 +184,7 @@ def _no_vision_hint(file_path: str, has_code_interpreter: bool) -> str:
         route_en = "No code execution tool is available this run to extract it from the source."
     return (
         f"[System] `{file_path}` 是图片，而本次运行所用的模型未被标记为具备视觉能力"
-        f"（系统模型设置 → 工作台模型的「视觉」列），因此无法把图片交给你查看。\n"
+        f"（系统模型设置 → 用户可选模型的「支持图片」列），因此无法把图片交给你查看。\n"
         f"{route_zh}"
         f"- 不要再对该路径重复调用 read_file，结果不会变。\n"
         f"- 不要凭猜测描述图片内容；如果确实无法获得，请在交付物中如实说明该处未经视觉核对。\n"

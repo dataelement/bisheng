@@ -48,6 +48,12 @@ from bisheng.linsight.domain.services.binary_content_guard import (
     CODE_INTERPRETER_TOOL,
     build_binary_guards,
 )
+from bisheng.linsight.domain.services.deferred_tools_middleware import (
+    SEARCH_TOOLS_NAME,
+    SEARCH_TOOLS_PROMPT_LINE_ZH,
+    DeferredToolPool,
+    DeferredToolsMiddleware,
+)
 from bisheng.linsight.domain.services.invalid_tool_call_middleware import (
     build_invalid_tool_call_repair_middleware,
 )
@@ -55,6 +61,7 @@ from bisheng.linsight.domain.services.resilience_middleware import (
     SubagentContextOverflowMiddleware,
     build_resilience_middleware,
 )
+from bisheng.linsight.domain.services.tool_error_middleware import ToolErrorToMessageMiddleware
 from bisheng.linsight.domain.services.tool_loop_middleware import build_tool_loop_breaker_middleware
 from bisheng.linsight.domain.services.unattended_run import caller_instructions, is_unattended_run
 from bisheng.llm.domain.services import LLMService
@@ -581,8 +588,12 @@ def _build_linsight_system_prompt(
     unattended: bool = False,
     has_data_analyst: bool = False,
     steerable: bool = False,
+    has_search_tools: bool = False,
 ) -> str:
     """Resolve the main system prompt, toggling the knowledge tool mentions.
+
+    ``has_search_tools`` (F006) adds the ``search_tools`` line IFF that tool is
+    bound (AC-38).
 
     ``steerable`` (F004, AC-18) is true IFF the inbox middleware is mounted: the
     plan may then be rewritten on the user's request (see _to_steerable_prompt).
@@ -638,6 +649,8 @@ def _build_linsight_system_prompt(
             "read_file(path) 即可获取内容，勿推断为「扩展名标注有误」或「实际是文本文件」。"
         )
         tool_line = ""
+    if has_search_tools:
+        tool_line += SEARCH_TOOLS_PROMPT_LINE_ZH
     if skills_present:
         skill_exec_line = _SKILL_EXEC_LINE_ZH
         if has_code_interpreter:
@@ -922,6 +935,8 @@ def _build_direct_system_prompt(
             if _DATA_ANALYST_TOOL_STEP_REF not in _DATA_ANALYST_TOOL_LINE_ZH:
                 raise ValueError(f"direct prompt marker missing: {_DATA_ANALYST_TOOL_STEP_REF!r}")
             parts.append(_DATA_ANALYST_TOOL_LINE_ZH.replace(_DATA_ANALYST_TOOL_STEP_REF, "见上文「查业务数据库」"))
+    if has(SEARCH_TOOLS_NAME):
+        parts.append(SEARCH_TOOLS_PROMPT_LINE_ZH)
     parts.append("- 除以上工具外，本次绑定的其它工具按各自的工具说明使用。\n\n")
 
     if has_files:
@@ -948,6 +963,7 @@ def _build_researcher_prompt(
     has_web_search: bool = False,
     citation_handles: bool = False,
     kb_tool_name: str = _KB_TOOL_NAME,
+    has_search_tools: bool = False,
 ) -> str:
     """Resolve the researcher subagent prompt (same lockstep rule as the main one).
 
@@ -984,6 +1000,8 @@ def _build_researcher_prompt(
         if has_knowledge_base
         else "- 多轮逐步细化查询：先广后窄，根据已检索到的内容不断调整下一轮查询，直到信息足够支撑结论。\n"
     )
+    if has_search_tools:
+        strategy += SEARCH_TOOLS_PROMPT_LINE_ZH
     return (
         _LINSIGHT_RESEARCHER_PROMPT_TEMPLATE_ZH.replace("__KB_RESEARCH_LINE__", research_line)
         .replace("__SEARCH_STRATEGY_LINES__", strategy)
@@ -1622,7 +1640,9 @@ def _researcher_source_middleware(citation_scope) -> list:
     return [LinsightCitationSourceMiddleware(citation_scope, is_subagent=True)]
 
 
-def _build_researcher_subagent(tools: Sequence[BaseTool], citation_handles: bool = False) -> dict:
+def _build_researcher_subagent(
+    tools: Sequence[BaseTool], citation_handles: bool = False, has_search_tools: bool = False
+) -> dict:
     """Build the single MVP researcher subagent spec (deepagents ``SubAgent``).
 
     Design #1 §4.1 (MVP = one researcher) / §4.2 (decision 1: same-name override).
@@ -1660,6 +1680,7 @@ def _build_researcher_subagent(tools: Sequence[BaseTool], citation_handles: bool
                 has_web_search=has_web,
                 citation_handles=citation_handles,
                 kb_tool_name=kb_tool or _KB_TOOL_NAME,
+                has_search_tools=has_search_tools,
             ),
             has_kb or has_web,
             handles=citation_handles,
@@ -1723,6 +1744,14 @@ def task_tool_names(tools, *, has_code_interpreter: bool) -> set[str]:
     if has_code_interpreter:
         names.add(CODE_INTERPRETER_TOOL)
     return names
+
+
+def _with_deferred_names(names: set[str], deferred: DeferredToolPool | None) -> set[str]:
+    """``names`` plus what the pools can load, plus the SKILL.md names of all of them (F006 AC-45)."""
+    if deferred is None:
+        return names
+    names = names | deferred.names
+    return names | {alias for alias, key in deferred.tool_aliases.items() if key in names}
 
 
 def _skill_line_notes(skill: dict, selected: set[str], available: set[str]) -> str:
@@ -1974,6 +2003,8 @@ async def create_linsight_agent(
     memory: MemoryWiring | None = None,
     custom_system_prompt: str | None = None,
     model_facts_sink: dict | None = None,
+    deferred: DeferredToolPool | None = None,
+    keep_loaded: bool = False,
 ):
     """Build the deepagents-backed Linsight agent (design §2.1).
 
@@ -2019,6 +2050,13 @@ async def create_linsight_agent(
         model_facts_sink: mutable dict filled with ``supports_vision`` of the
             resolved model, so the uploaded-files pointer block words image
             originals the same way the binary guards treat them.
+        deferred: F006 (decision 18). The run's searchable and skill-dependency
+            pools from ``build_deferred_pool``. Not None mounts
+            ``DeferredToolsMiddleware`` on the main graph and the researcher
+            (its own instance each); ``search_tools`` is bound only when the
+            searchable pool is not empty. None (Open API) mounts nothing.
+        keep_loaded: F006 (decision 20). True for a relay: the tools the previous
+            run loaded stay loaded. False for a new send: they are cleared.
 
     Returns:
         ``CompiledStateGraph`` to be driven by ``agent.astream(...)``.
@@ -2091,12 +2129,19 @@ async def create_linsight_agent(
     # main graph's subagent-overflow handler draws from its degrade allowance.
     # One instance shared by every subagent (researcher, data-analyst).
     subagent_resilience = build_resilience_middleware(linsight_conf, is_subagent=True)
+    # F006 decision 18: on-demand tools sit OUTSIDE resilience, so the turn budget's
+    # narrowing of ``request.tools`` (stage 2/3) also removes what this adds.
+    has_search_tools = deferred is not None and bool(deferred.searchable)
+    deferred_main = (
+        [DeferredToolsMiddleware(deferred, keep_loaded=keep_loaded, write_plan=True)] if deferred is not None else []
+    )
     middlewares: list = [
         # F087 P1: BiSheng summarization replaces the framework's (design decision
         # 7). FIRST in the list = outermost, so it wraps resilience the way the
         # framework middleware did: resilience retries never re-run compression,
         # and a context overflow it re-raises is compressed and retried here.
         *_summarization(model, backend, context_window),
+        *deferred_main,
         build_resilience_middleware(linsight_conf, is_subagent=False, budget_sink=turn_budget_sink),
         # deepagents 0.7 made planning opt-in: without this the graph has neither the
         # ``write_todos`` tool nor the ``todos`` channel the task panel is built from
@@ -2170,6 +2215,7 @@ async def create_linsight_agent(
             LinsightSkillsMiddleware(
                 backend=FilesystemBackend(root_dir=file_dir, virtual_mode=True),
                 sources=[(f"/{WORKSPACE_SKILLS_DIR}/", "Skills")],
+                tool_aliases=deferred.tool_aliases if deferred is not None else None,
             )
         )
         # Session ``skills`` already holds the directory names provisioning kept,
@@ -2177,7 +2223,10 @@ async def create_linsight_agent(
         middlewares.append(
             SkillSelectionMiddleware(
                 selected_names=list(getattr(session_model, "skills", None) or []),
-                tool_names=task_tool_names(tools, has_code_interpreter=has_code_interpreter),
+                # F006 AC-45: tools the run can still load count as available.
+                tool_names=_with_deferred_names(
+                    task_tool_names(tools, has_code_interpreter=has_code_interpreter), deferred
+                ),
                 session=session_model,
             )
         )
@@ -2240,12 +2289,19 @@ async def create_linsight_agent(
     middlewares.append(
         build_invalid_tool_call_repair_middleware(tools=[*tools, *hitl_tools, *export_tools], is_subagent=False)
     )
+    # F006 decision 22: innermost on the tool-call chain, mounted on every run.
+    middlewares.append(ToolErrorToMessageMiddleware())
     # The researcher subagent is a separate subgraph: the main-graph middleware
     # above does NOT wrap its internal model calls, so it carries its OWN
     # resilience instance (is_subagent=True) which DEGRADES a content-filter /
     # exhausted-transient step to a synthetic reply — letting the parent task
     # continue with the remaining steps (Layer B partial-result win).
-    researcher = _build_researcher_subagent(tools, citation_handles=citation_handles)
+    researcher_pool = deferred.without(_SUBAGENT_TOOL_DENY | _KNOWN_HITL_TOOL_NAMES) if deferred is not None else None
+    researcher = _build_researcher_subagent(
+        tools,
+        citation_handles=citation_handles,
+        has_search_tools=researcher_pool is not None and bool(researcher_pool.searchable),
+    )
     researcher_tools = researcher.get("tools") or []
     researcher_citable = any(t.name in _KB_TOOL_NAMES or _is_web_citation_tool(t) for t in researcher_tools)
     researcher["middleware"] = _subagent_middleware(
@@ -2268,6 +2324,7 @@ async def create_linsight_agent(
             ),
             *([_CitationTailMiddleware(citation_tail_text)] if researcher_citable else []),
         ],
+        deferred=researcher_pool,
     )
     subagents = [researcher]
     # F013: the data-analyst, IFF a code interpreter is bound. Same stack and the
@@ -2311,12 +2368,16 @@ async def create_linsight_agent(
             unattended=unattended,
             has_data_analyst=data_analyst is not None,
             steerable=steerable,
+            has_search_tools=has_search_tools,
         )
     else:
         # Generated from what the main graph binds: the tools passed below, the
         # workspace file tools and ``task`` (both always assembled above).
         main_prompt = _build_direct_system_prompt(
-            {str(getattr(t, "name", "")) for t in main_tools} | set(_WORKSPACE_FILE_TOOLS) | {"task"},
+            {str(getattr(t, "name", "")) for t in main_tools}
+            | set(_WORKSPACE_FILE_TOOLS)
+            | {"task"}
+            | ({SEARCH_TOOLS_NAME} if has_search_tools else set()),
             skills_present=skills_advertised,
             unattended=unattended,
             has_data_analyst=data_analyst is not None,
@@ -2469,6 +2530,7 @@ def _subagent_middleware(
     supports_vision: bool,
     tools,
     citation: list,
+    deferred: DeferredToolPool | None = None,
 ) -> list:
     """One subagent graph's middleware stack (researcher and data-analyst share it).
 
@@ -2484,10 +2546,13 @@ def _subagent_middleware(
     - the per-result budget at the same depth as the main graph's;
     - ``citation`` layers (researcher only), then the language tail (last prompt
       appender, so the subagent also reasons in the user's language);
-    - invalid-call repair LAST: after_model hooks run in reverse order.
+    - invalid-call repair LAST: after_model hooks run in reverse order;
+    - F006: ``deferred`` (researcher only) right outside resilience, like the main
+      graph; tool errors become results right inside invalid-call repair.
     """
     return [
         *_summarization(model, backend, context_window),
+        *([DeferredToolsMiddleware(deferred, write_plan=False)] if deferred is not None else []),
         resilience,
         # Explicit since deepagents 0.7 (planning is opt-in). Kept on subagents so
         # the upgrade changes no behavior: 0.6 gave every subagent ``write_todos``.
@@ -2498,6 +2563,7 @@ def _subagent_middleware(
         *_result_budget(backend, context_window),
         *citation,
         _LanguageTailMiddleware(_LINSIGHT_LANGUAGE_DIRECTIVE_ZH),
+        ToolErrorToMessageMiddleware(),
         build_invalid_tool_call_repair_middleware(tools=tools, is_subagent=True),
     ]
 

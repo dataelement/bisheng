@@ -78,13 +78,15 @@ ApprovalCenterService.decide_task()
    业务对象被删 → cancel_instance_by_business() → instance(CANCELLED) + 通知有 task 的审批人（排除操作人）
 ```
 
-**免审分支必须指定申请人（2026-12-11 v3.2 F004，修订 2026-09-18 的「必审场景」/ PRD-1 INV-34）**：`ApprovalScenarioPreset.pass_requires_condition`（替换原 `mandatory_approval`），仅 `app_publish_request` 置 `True`。声明写在 preset 上，引擎不认识场景码。判据是 `approval_gate.py::pass_route_is_unconditional(match_config)`：无条件、`applicant_role=regular_user`（人人都有）、`applicant_user` 名单为空，三者都算「无条件」。三道闸共用这一判据：
+**免审分支必须指定申请人（2026-12-11 v3.2 F004，修订 2026-09-18 的「必审场景」/ PRD-1 INV-34）**：`ApprovalScenarioPreset.pass_requires_condition`（替换原 `mandatory_approval`），仅 `app_publish_request` 置 `True`。声明写在 preset 上，引擎不认识场景码。判据是 `approval_gate.py::pass_route_is_unconditional(match_config)`：只接受 `publish_app` 非空应用名单（F009）、`applicant_user` 非空名单或 `applicant_role` 的三种管理员身份、非默认系统角色（`role_` + 正整数 ID）。`regular_user`（人人都有）、`role_2`（`DefaultRole`，内置普通用户角色）、空身份和业务字段均不符合要求。三处共用这一判据：
 
-1. **配置面拒绝**：`ApprovalScenarioAdminService._assert_route_type_allowed()` 在 `create_route` 与 `update_route` 两处校验，答 **18119**「该审批场景的免审分支必须指定申请人账号或身份」。update 按**合并后的值**判断（payload 没传的字段取库里原值），否则「只把条件改成空」就能绕过。注册表不认识的 scenario_code 不受限。
-2. **网关兜底**：`ApprovalGate._forbids_pass(scenario_code, route)`，命中无条件 pass 时当作没匹配到（落 `route_missing` 异常 + 通知管理员）。路由行还能从手工 UPDATE、旧备份恢复进来。
+1. **配置面拒绝**：`ApprovalScenarioAdminService._assert_route_type_allowed()` 在 `create_route` 与 `update_route` 两处校验，答 **18119**「该审批场景的免审分支必须指定应用、申请人账号或身份」。update 按**合并后的值**判断（payload 没传的字段取库里原值），否则「只把条件改成空」就能绕过。注册表不认识的 scenario_code 不受限。
+2. **网关兜底**：`ApprovalGate._forbids_pass(scenario_code, route)`，命中不符合申请人条件的 pass 时当作没匹配到（落 `route_missing` 异常 + 通知管理员）。路由行还能从手工 UPDATE、旧备份恢复进来。
 3. **异常重试**：`ApprovalExceptionService` 管理员重试路由匹配时同样跳过这类分支（答 18113）。
 
 菜单权限 / 频道订阅 / 知识空间加入三个场景的无条件 pass 照常可配可用。回归护栏在 `test/approval/test_pass_route_condition.py`。
+
+**多条件 `all_of` 与指定应用 `publish_app`（2026-12-18 F009）**：`all_of` 的所有子条件都满足才命中，所有场景可用；空、损坏或嵌套的组合谁都不命中。组合里只要有一个合规的免审条件，整体就合规（其它条件只缩小范围）。`publish_app` 按 `business_resource_id` 比对，仅应用发布场景提供。组合必须保留 `field: "all_of"`：旧版网关把没有 `field` 的配置当作无条件命中。保存校验在 `_normalize_match_config`，不完整、字段重复、应用不属于当前租户均报 **18122**；已删除的应用可留在名单里。应用名由后端按数据库重写。测试 `test/approval/test_publish_app_route.py`。
 
 **申请人账号条件 `applicant_user`（2026-12-11 F004，所有场景）**：`match_config={"field":"applicant_user","user_ids":[..],"user_names":[..]}`，申请人 id 在名单里即命中；空名单谁都不命中（不是 catch-all）。管理端保存前 `_normalize_match_config` 用 `AppCandidateRepository.eligible_ids` 校验名单都是当前租户有效用户（唯一有效主属租户 = 当前租户），否则 **18121**。应用发布的申请人是 app owner，不是服务账号。测试 `test/approval/test_applicant_user_route.py`。
 
@@ -210,7 +212,7 @@ ApprovalCenterService.decide_task()
 - **不变量：先过网关、再落 membership。** `subscribe_space` 对 APPROVAL 空间必须先 `await gate.request_or_pass()`，按 gate 结果（pass→ACTIVE / pending·exception→PENDING）才通过 `_persist_space_member()` 写 `space_channel_member`。**严禁在调网关前预写 PENDING membership**——否则场景未配置/未启用时网关 `raise ApprovalScenarioDisabledError`，但 PENDING 行已落库，下次点"关注"会被 `subscribe_space` 顶部"已 PENDING 直接返回 pending"的早退分支短路，掩盖错误（首次报错、二次假成功）。无场景时每次点击都应一致报错。
 
 ### 4.4 应用发布审批 (`app_publish_request`) — F055
-- **入口**：`app_publish/domain/services/publish_approval_service.py`（`bisheng deploy` 管线的审批节点；preset `condition_fields=[]`、`pass_requires_condition=True`：**免审分支只能按申请人账号或身份配置**，见 §2；提交时传 `defer_dispatch=True`）
+- **入口**：`app_publish/domain/services/publish_approval_service.py`（`bisheng deploy` 管线的审批节点；preset `condition_fields=["publish_app"]`、`pass_requires_condition=True`：**免审分支必须指定应用、申请人账号或身份**，见 §2；提交时传 `defer_dispatch=True`）
 - **Handler**：`AppPublishScenarioHandler`（`app_publish/domain/services/app_publish_scenario_handler.py`，**不在 `approval/` 下**）
 - **审批人来源**：`department_admin`（owner 的**主部门**管理员）**∪** `tenant_admin`，同一 OR 节点或签；preset 另放行 `direct_user`，否则管理员改配后再也放不回一个具名审批人（管理页的来源下拉就是从 `approver_source_types` 建的）
 - **`business_key` = `deployment_id`**：一次发布尝试 = 一个审批单
@@ -247,7 +249,7 @@ ApprovalCenterService.decide_task()
 | 表名 | 说明 | 关键状态字段 |
 |------|------|------------|
 | `approval_scenario` | 租户下启用的审批场景 | `enabled` |
-| `approval_route_rule` | 场景下条件分支（按 `sort_order` 匹配） | `route_type: pass/flow`（`pass_requires_condition` 场景的 pass 必须带账号/身份条件，见 §2）、`enabled` |
+| `approval_route_rule` | 场景下条件分支（按 `sort_order` 匹配） | `route_type: pass/flow`（`pass_requires_condition` 场景的 pass 必须带应用/账号/身份条件，见 §2）、`enabled` |
 | `approval_flow_definition` | 审批流程定义头 | — |
 | `approval_flow_version` | 流程版本快照 | `is_active` |
 | `approval_node_definition` | 流程版本内顺序节点 | `node_order`、`node_mode: or/and`、`approver_config` |
@@ -309,6 +311,7 @@ POST /approval/menu-access/{instance_id}/revoke-grant # 撤销菜单授权（审
 
 ### 管理端（`/approval/admin`）
 ```
+GET    /approval/admin/app-options                            # 「指定应用」条件的可选应用；keyword/page/limit(<=50)，返回 data/total，排除已删除
 GET    /approval/admin/scenario-presets                       # 预置场景目录（下拉来源）
 GET    /approval/admin/scenarios                              # 场景列表
 POST   /approval/admin/scenarios                              # 新增场景
@@ -334,7 +337,7 @@ POST   /approval/admin/exceptions/{exception_id}/cancel      # 取消审批（�
 
 > **2026-08-19：路由本身零增删**（应用发布场景没有自己的审批端点，它复用上面这一套）。唯一的对外行为变化是 `withdraw` 多了 **18118**「该审批申请已结束，无法撤回」——错误码归 **approval 段 181xx**（`common/errcode/approval.py`），三语文案在 `src/frontend/packages/locales/src/api_errors/`。⚠️ **181 是审批引擎的段位，不是某个场景 owner 的段位**：在这里加码会同时收紧菜单权限 / 频道订阅 / 知识空间加入 / 应用发布四个场景，必须有全场景回归（`docs/constitution.md` C5 已登记该口径）。
 
-> **2026-12-11（F004）**：**18119** 改义为「该审批场景的免审分支必须指定申请人账号或身份」，只对 `pass_requires_condition=True` 的场景（当前仅应用发布）生效；新增 **18121**「申请人账号条件需要选择当前租户的有效用户」（所有场景）。前端 `ApprovalPage` 对所有场景都显示「无需审批」，`list_presets` 响应里的 `pass_requires_condition` 为真时，无条件或「普通用户」的免审分支禁用保存。
+> **2026-12-11（F004）**：**18119** 改义为「该审批场景的免审分支必须指定应用、申请人账号或身份」（应用为 F009 增补），只对 `pass_requires_condition=True` 的场景（当前仅应用发布）生效；新增 **18121**「申请人账号条件需要选择当前租户的有效用户」（所有场景）。前端 `ApprovalPage` 对所有场景都显示「无需审批」，`list_presets` 响应里的 `pass_requires_condition` 为真时，无条件或「普通用户」的免审分支禁用保存。
 
 ### 旧系统 legacy（`/approval/requests`、`/approval/department-knowledge-space`）— ⚠️ 已废弃
 部门知识空间文件上传审批，独立于审批中心，见 `approval.py`。**已废弃**，仅兼容存量数据，不要在此新增/扩展接口。
@@ -397,10 +400,12 @@ action_logs[action!=submitted]     ← 撤回/取消等其他日志
 {}                                                  // 无条件，始终命中（catch-all）
 {"field": "applicant_role", "value": "dept_admin"}  // 申请人是部门管理员
 {"field": "applicant_user", "user_ids": [701], "user_names": ["张三"]}  // 申请人是名单中的账号（空名单不命中）
+{"field": "publish_app", "app_ids": ["…"], "app_names": ["…"]}     // 发布的是名单中的应用（仅应用发布）
+{"field": "all_of", "conditions": [{…}, {…}]}                       // 全部满足才命中（至少两个，字段不重复，不嵌套）
 {"field": "menu_key", "value": "knowledge_space"}   // 申请特定菜单
 {"field": "space_type", "value": "department"}      // 知识空间类型
 ```
-`applicant_role` 枚举：`admin`(系统管理员) / `tenant_admin`(租户管理员) / `dept_admin`(部门管理员) / `regular_user`(普通用户, catch-all) / `role_{id}`(特定角色)。
+`applicant_role` 枚举：`admin`(系统管理员) / `tenant_admin`(租户管理员) / `dept_admin`(部门管理员) / `regular_user`(普通用户, catch-all) / `role_{id}`(特定角色)。下拉中的内置普通用户为 `role_2`，不是 `regular_user`。两者只在免审限制中同样处理，普通流程仍按各自标签匹配。
 
 节点 `approver_config.sources` 格式：
 ```json

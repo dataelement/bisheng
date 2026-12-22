@@ -122,7 +122,7 @@ RESOURCE_ACTION_SCOPES: dict[str, frozenset[str]] = {
     "move": frozenset({"folder", "knowledge_file"}),
     "download": frozenset({"folder", "knowledge_file"}),
     "delete": frozenset(MIGRATED_RESOURCE_TYPES),
-    "share": frozenset({"knowledge_space", "knowledge_file", "workflow", "assistant"}),
+    "share": frozenset({"knowledge_space", "knowledge_file", "workflow", "assistant", "app"}),
     "publish": frozenset({"workflow", "assistant", "app", "dsh_market_plugin", "dsh_market_workbench"}),
     "unpublish": frozenset({"workflow", "assistant", "app", "dsh_market_plugin", "dsh_market_workbench"}),
 }

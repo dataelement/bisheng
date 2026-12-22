@@ -25,7 +25,6 @@ import { useModel } from "..";
 import { UserSelectableModels } from "../UserSelectableModels";
 import { updateModelMetadata } from "../userModelMetadata";
 import { SharedToolSettings } from "./SharedToolSettings";
-import { AssistantOptimizationModel } from './AssistantOptimizationModel';
 
 export const ModelSelect = ({
   required = false,
@@ -36,6 +35,7 @@ export const ModelSelect = ({
   options,
   onChange,
   placeholder = "",
+  testId = undefined,
 }) => {
   const { t } = useTranslation();
   const selectLabels = useSelectLabels();
@@ -43,7 +43,7 @@ export const ModelSelect = ({
   const cascaderValue = useMemo(() => toModelCascaderValue(value, options, true), [options, value]);
 
   return (
-    <div className="min-w-0">
+    <div className="min-w-0" data-testid={testId}>
       <Label className="bisheng-label inline-flex items-center">
         <span>{label}</span>
         {required && <span className="text-red-500 text-xs">*</span>}
@@ -80,6 +80,7 @@ export default function WorkbenchModel({ data, onBack }) {
     chatTitleLlmId: null,
     memoryLlmId: null,
     imageReadModelId: null,
+    assistantOptimizationModelId: null,
     models: [],
   });
 
@@ -123,6 +124,7 @@ export default function WorkbenchModel({ data, onBack }) {
       chatTitleLlmId,
       memoryLlmId,
       imageReadModelId,
+      assistantOptimizationModelId,
       models,
     } = form;
     setSaveLoad(true);
@@ -144,6 +146,10 @@ export default function WorkbenchModel({ data, onBack }) {
         // Model that consolidates long-term memory; empty falls back to the first daily-chat model.
         memory_llm: memoryLlmId ? { id: String(memoryLlmId) } : null,
         image_read_model: imageReadModelId ? { id: String(imageReadModelId) } : null,
+        ...(assistantOptimizationModelId &&
+          String(assistantOptimizationModelId) !== String(linsightConfig?.assistant_optimization_model_id)
+          ? { assistant_optimization_model_id: Number(assistantOptimizationModelId) }
+          : {}),
       };
 
       await updateLinsightModelConfig(data);
@@ -167,6 +173,7 @@ export default function WorkbenchModel({ data, onBack }) {
         chatTitleLlmId: newConfig?.chat_title_llm?.id || null,
         memoryLlmId: newConfig?.memory_llm?.id || null,
         imageReadModelId: newConfig?.image_read_model?.id || null,
+        assistantOptimizationModelId: newConfig?.assistant_optimization_model_id ?? null,
         knowledgeSpaceLlmId: newConfig?.knowledge_space_llm?.id || null,
         models: newConfig?.models || [],
       });
@@ -213,6 +220,7 @@ export default function WorkbenchModel({ data, onBack }) {
         chatTitleLlmId: linsightConfig.chat_title_llm?.id || null,
         memoryLlmId: linsightConfig.memory_llm?.id || null,
         imageReadModelId: linsightConfig.image_read_model?.id || null,
+        assistantOptimizationModelId: linsightConfig.assistant_optimization_model_id ?? null,
         knowledgeSpaceLlmId: linsightConfig.knowledge_space_llm?.id || null,
         models: linsightConfig.models || [],
       });
@@ -319,7 +327,13 @@ export default function WorkbenchModel({ data, onBack }) {
             onChange={(val) => setForm({ ...form, imageReadModelId: val })}
           />
           <SharedToolSettings disabled={saveload || !linsightConfig} />
-          <AssistantOptimizationModel options={llmOptions} />
+          <ModelSelect
+            label={t("model.assistantAutoOptimizationModel")}
+            testId="system-model-assistant-optimization"
+            value={form.assistantOptimizationModelId}
+            options={llmOptions}
+            onChange={(value) => setForm({ ...form, assistantOptimizationModelId: value })}
+          />
         </div>
       </details>
       <div className="mt-6 flex justify-end gap-4">

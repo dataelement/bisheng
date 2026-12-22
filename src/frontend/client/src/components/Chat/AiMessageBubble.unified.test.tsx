@@ -1,6 +1,6 @@
 /**
  * F004 (T061): how a deep-research turn renders on the conversation page and
- * on a carrier that follows no run events, and the typing cursor of a run that waits.
+ * on a carrier that follows no run events.
  */
 import { act, render } from "@testing-library/react";
 import type { ReactNode } from "react";
@@ -10,7 +10,7 @@ import AiMessageBubble from "./AiMessageBubble";
 import { RunPageContext } from "./runPageContext";
 
 const mockTaskPanels: Array<{ versionId: string; liveChannel?: boolean }> = [];
-const mockMarkdown: Array<{ content: string; showCursor?: boolean }> = [];
+const mockMarkdown: Array<{ content: string }> = [];
 const mockErrorCards: unknown[] = [];
 
 jest.mock("~/components/Linsight/Execution/TaskTurnPanel", () => ({
@@ -29,13 +29,13 @@ jest.mock("~/hooks/useRunQueuePosition", () => ({
 jest.mock("~/components/Linsight/Execution/QueueCard", () => ({
   QueueCard: (props: { position: number }) => <div data-testid="queue-card">{props.position}</div>,
 }));
-jest.mock("~/components/Chat/Messages/Content/Markdown", () => ({
-  __esModule: true,
-  default: (props: { content: string; showCursor?: boolean }) => {
-    mockMarkdown.push({ content: props.content, showCursor: props.showCursor });
+jest.mock("~/pages/appChat/components/ClientChatMarkdown", () => ({
+  ClientChatMarkdown: (props: { content: string }) => {
+    mockMarkdown.push({ content: props.content });
     return null;
   },
 }));
+jest.mock("~/components/Chat/Messages/Content/LegacyMarkdownImages", () => ({ CompactMarkdownImage: () => null }));
 jest.mock("./MessageTime", () => ({ MessageTime: () => null }));
 jest.mock("~/components/Chat/Messages/DeepThinkingGroup", () => ({ __esModule: true, default: () => null }));
 jest.mock("~/components/Chat/Messages/ThinkingContent", () => ({ __esModule: true, default: () => null }));
@@ -153,17 +153,7 @@ describe("conversation page", () => {
     emit({ type: "run_started" }, "1-1");
     renderBubble(taskRow({ liveRunId: "r1", text: "partial answer" }), true);
     expect(mockTaskPanels).toHaveLength(0);
-    expect(mockMarkdown[mockMarkdown.length - 1]).toEqual({ content: "partial answer", showCursor: true });
-  });
-
-  it("hides the typing cursor while the run waits for the user's answer", () => {
-    emit({ type: "run_started" }, "1-1");
-    renderBubble(taskRow({ liveRunId: "r1", text: "partial answer", category: "agent_answer" }), true);
-    expect(mockMarkdown[mockMarkdown.length - 1].showCursor).toBe(true);
-    emit({ type: "ask_user", data: { call_id: "k1", questions: [{ question: "which?" }] } }, "1-2");
-    expect(mockMarkdown[mockMarkdown.length - 1].showCursor).toBe(false);
-    emit({ type: "ask_user_answered", data: { call_id: "k1" } }, "1-3");
-    expect(mockMarkdown[mockMarkdown.length - 1].showCursor).toBe(true);
+    expect(mockMarkdown[mockMarkdown.length - 1]).toEqual({ content: "partial answer" });
   });
 });
 

@@ -69,7 +69,7 @@ SECTION_TEXT = {
     "assistant_llm": "助手模型",
     "evaluation_llm": "评测模型",
     "workflow_llm": "工作流模型",
-    "linsight_llm": "工作台模型",
+    "linsight_llm": "前台模型",
 }
 # Field names as the 「系统模型设置」 page shows them; list members (models.<id>.id) are matched by prefix.
 SLOT_TEXT = {
@@ -93,7 +93,7 @@ SLOT_TEXT = {
 BUSINESS_TEXT = {
     "knowledge_space_file_parse": "知识空间文件解析",
     "channel_article": "频道文章",
-    "workbench_chat": "工作台对话",
+    "workbench_chat": "前台对话",
 }
 FORM_VAR_SUFFIX = "_formvar"
 
@@ -289,15 +289,11 @@ async def document_parser(ctx):
             return Outcome(
                 "fail", "文档解析方式选了 MinerU v4，但「系统配置」里没有填它的服务地址 knowledges.mineru_v4.api_url"
             )
-        key_env = conf.mineru_v4.api_key_env
-        if not key_env:
+        key_env = conf.mineru_v4.api_key_env  # deprecated fallback, see MineruV4Conf
+        if not conf.mineru_v4.api_key and not (key_env and os.environ.get(key_env)):
             return Outcome(
-                "fail",
-                "文档解析方式选了 MinerU v4，但「系统配置」里没有填 knowledges.mineru_v4.api_key_env"
-                "（存放 MinerU v4 API Key 的环境变量名）",
+                "fail", "文档解析方式选了 MinerU v4，但「系统配置」里没有填它的 API Key knowledges.mineru_v4.api_key"
             )
-        if not os.environ.get(key_env):
-            return Outcome("fail", f"后台进程里的环境变量 {key_env}（MinerU v4 的 API Key）没有值")
     if not conf.image_parser_enabled:
         # Design §5 pitfall 8: an empty url means the built-in parser, a valid choice without OCR.
         if env.get("enable_etl4lm"):
@@ -424,18 +420,18 @@ async def knowledge_embedding(ctx):
 async def workbench_models(ctx):
     config = await _config("linsight_llm")
     if not config.models:
-        return Outcome("fail", "工作台没有可选的对话模型")
+        return Outcome("fail", "前台没有可选的对话模型")
     ids = [str(m.id) for m in config.models]
     if not config.chat_default_model_id:
-        return Outcome("fail", "工作台没有选择日常模式默认模型")
+        return Outcome("fail", "前台没有选择日常模式默认模型")
     if str(config.chat_default_model_id) not in ids:
-        return Outcome("fail", "日常模式默认模型不在工作台的可选模型列表里")
-    problems = await _check_models(ctx, "linsight_llm", [f"models.{i}.id" for i in ids], "工作台可选模型")
+        return Outcome("fail", "日常模式默认模型不在前台的可选模型列表里")
+    problems = await _check_models(ctx, "linsight_llm", [f"models.{i}.id" for i in ids], "前台可选模型")
     if not problems and ctx.bot is not None:
         from bisheng.dsh.domain.services.model_catalog import user_workbench_models
 
         if not await user_workbench_models(ctx.bot.user_id):
-            problems.append("自检账号（普通用户）在工作台看不到任何模型")
+            problems.append("自检账号（普通用户）在前台看不到任何模型")
     return _outcome(problems)
 
 
@@ -447,9 +443,9 @@ async def linsight_model(ctx):
     config = await _config("linsight_llm")
     model_id = config.linsight_default_model_id
     if not model_id:
-        return Outcome("fail", "工作台没有选择深度研究默认模型")
+        return Outcome("fail", "前台没有选择深度研究默认模型")
     if str(model_id) not in {str(m.id) for m in config.models or ()}:
-        return Outcome("fail", "深度研究默认模型不在工作台的可选模型列表里")
+        return Outcome("fail", "深度研究默认模型不在前台的可选模型列表里")
     return _outcome(await _check_models(ctx, "linsight_llm", ["linsight_default_model_id"], "深度研究默认模型"))
 
 
@@ -479,7 +475,7 @@ async def workbench_pages(ctx):
     await WorkStationService.get_subscription_config_with_meta()
     await WorkStationService.get_knowledge_space_config_with_meta()
     if is_fallback:
-        return Outcome("fail", "工作台的日常对话配置从未保存过，现在用的是内置默认配置")
+        return Outcome("fail", "前台的日常对话配置从未保存过，现在用的是内置默认配置")
     return None
 
 
@@ -560,11 +556,11 @@ async def memory_model(ctx):
     if config.memory_llm and config.memory_llm.id:
         return _outcome(await _check_models(ctx, "linsight_llm", ["memory_llm.id"], "记忆整理模型"))
     if not config.models:
-        return Outcome("fail", "没有选择记忆整理模型，工作台也没有可选对话模型可以代替")
+        return Outcome("fail", "没有选择记忆整理模型，前台也没有可选对话模型可以代替")
     # Same fallback as consolidation_model.resolve_memory_model_id: the first daily-chat model.
     first = str(config.models[0].id)
     problems = await _check_models(ctx, "linsight_llm", [f"models.{first}.id"], "记忆整理模型（第一个可选对话模型）")
-    return _outcome(problems, "没有单独选择记忆整理模型，使用工作台第一个对话模型")
+    return _outcome(problems, "没有单独选择记忆整理模型，使用前台第一个对话模型")
 
 
 @check("MDL-018", "probe", level="可选", group="optional_models", needs=("MDL-003",))
@@ -594,7 +590,7 @@ async def qa_similar_model(ctx):
 async def chat_title_model(ctx):
     config = await _config("linsight_llm")
     if not (config.chat_title_llm and config.chat_title_llm.id):
-        return Outcome("pass", "没有单独选择会话标题生成模型，工作台用日常模式默认对话模型生成标题")
+        return Outcome("pass", "没有单独选择会话标题生成模型，前台用日常模式默认对话模型生成标题")
     return _outcome(await _check_models(ctx, "linsight_llm", ["chat_title_llm.id"], "会话标题生成模型"))
 
 
@@ -603,7 +599,7 @@ async def workbench_asr_model(ctx):
     config = await _config("linsight_llm")
     model_id = config.asr_model.id if config.asr_model else None
     return await _slot_check(
-        ctx, "linsight_llm", "asr_model.id", "工作台的语音转文字（ASR）模型", model_id, required=False
+        ctx, "linsight_llm", "asr_model.id", "前台的语音转文字（ASR）模型", model_id, required=False
     )
 
 
@@ -612,16 +608,16 @@ async def workbench_realtime_asr(ctx):
     config = await _config("linsight_llm")
     model_id = config.asr_model.id if config.asr_model else None
     if not model_id:
-        return Outcome("disabled", "没有选择工作台的语音转文字（ASR）模型")
+        return Outcome("disabled", "没有选择前台的语音转文字（ASR）模型")
     with bypass_tenant_filter():
         model = await LLMDao.aget_model_by_id(int(model_id))
     if model is None or model.model_type != LLMModelType.ASR_RT.value:
-        return Outcome("disabled", "工作台的语音转文字模型不是实时语音识别模型，不检查实时语音")
+        return Outcome("disabled", "前台的语音转文字模型不是实时语音识别模型，不检查实时语音")
     # _invoke_model_probe drives an asr_rt model through its streaming connection.
     problems = await _check_models(ctx, "linsight_llm", ["asr_model.id"], "实时语音识别模型")
     note = (
         "实时语音识别模型能调通。浏览器到平台的实时连接（WebSocket）自检看不到，"
-        "请在工作台试一次语音输入；连不上时检查「系统配置」里的 env.websocket_url"
+        "请在前台试一次语音输入；连不上时检查「系统配置」里的 env.websocket_url"
     )
     return _outcome(problems, note)
 
@@ -631,7 +627,7 @@ async def workbench_tts_model(ctx):
     config = await _config("linsight_llm")
     model_id = config.tts_model.id if config.tts_model else None
     return await _slot_check(
-        ctx, "linsight_llm", "tts_model.id", "工作台的文字转语音（TTS）模型", model_id, required=False
+        ctx, "linsight_llm", "tts_model.id", "前台的文字转语音（TTS）模型", model_id, required=False
     )
 
 

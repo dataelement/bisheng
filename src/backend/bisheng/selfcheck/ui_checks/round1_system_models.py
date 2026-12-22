@@ -27,7 +27,7 @@ def system_model_settings(ui):
         page.get_by_test_id("system-model-tab-workbench").click()
         page.get_by_test_id("system-model-user-models").wait_for()
         if page.get_by_test_id("system-model-user-model-row").count() == 0:
-            raise CaseFailed("「系统模型设置 → 用户可选模型」里没有模型, 用户在工作台选不了模型")
+            raise CaseFailed("「系统模型设置 → 用户可选模型」里没有模型, 用户在前台选不了模型")
         page.get_by_test_id("system-model-other-settings").click()
         expect(page.get_by_test_id("system-model-save-workbench")).to_be_enabled()
         expect(page.get_by_test_id("system-model-assistant-optimization")).to_be_visible()

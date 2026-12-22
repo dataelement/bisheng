@@ -98,6 +98,7 @@ async def get_uncategorized_chat(
     keyword: str | None = None,
     cursor: str | None = None,
     flow_type: int | None = None,
+    include_hosted_can_share: bool = False,
 ):
     """Untagged online apps (F027 cursor waterfall).
 
@@ -114,6 +115,8 @@ async def get_uncategorized_chat(
             keyword=keyword,
             flow_type=flow_type,
         )
+        if include_hosted_can_share:
+            await WorkFlowService.aenrich_apps_can_share(login_user, data.data, hosted_only=True)
     return resp_200(data=data)
 
 

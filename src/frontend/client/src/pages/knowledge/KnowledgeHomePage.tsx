@@ -1,9 +1,10 @@
 import { useConfirm } from "~/Providers";
 import { KnowledgeDeletionDialog } from "./SpaceDetail/KnowledgeDeletionDialog";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useScrollRevealRef } from '~/hooks/useScrollRevealRef';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useReducedMotion } from 'framer-motion';
 import { Button as ProductButton, Tabs, TooltipProvider } from '@bisheng/ui';
-import { MODULE_HOME_BODY, MODULE_HOME_COLUMN, MODULE_HOME_FRAME, MODULE_HOME_TOOLBAR, ModuleHomeHeader } from '~/components/ModuleHome';
+import { MODULE_HOME_BODY, MODULE_HOME_COLUMN, MODULE_HOME_EDGE_SCROLL, MODULE_HOME_FRAME, MODULE_HOME_TOOLBAR, ModuleHomeHeader } from '~/components/ModuleHome';
 import { ExpandableSearchField } from '~/components/ui/ExpandableSearchField';
 import cn from '~/utils/cn';
 import { USE_PRODUCT_COMPONENTS } from './home/vnext/componentMode';
@@ -50,7 +51,12 @@ export function KnowledgeHomePage({ enabled = true, category: controlledCategory
   const menuNames = useWorkbenchMenuNames();
   const tabsRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
-  const scrollRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const scrollRevealRef = useScrollRevealRef<HTMLDivElement>();
+  const setScrollRef = useCallback((node: HTMLDivElement | null) => {
+    scrollRef.current = node;
+    scrollRevealRef(node);
+  }, [scrollRevealRef]);
   const [localCategory, setLocalCategory] = useState<HomeCategory>('all');
   const [search, setSearch] = useState('');
   const category = controlledCategory ?? localCategory;
@@ -179,7 +185,7 @@ export function KnowledgeHomePage({ enabled = true, category: controlledCategory
   };
 
   return (
-    <section className={cn(MODULE_HOME_FRAME, tokens.scope, styles.page)} aria-label={menuNames.knowledge}>
+    <section className={cn(MODULE_HOME_FRAME, MODULE_HOME_EDGE_SCROLL, tokens.scope, styles.page)} aria-label={menuNames.knowledge}>
       <ModuleHomeHeader title={menuNames.knowledge}>
         {USE_PRODUCT_COMPONENTS ? <ProductButton type="button" color="primary" variant="solid" size="medium"
           data-product-control disabled={!enabled} onClick={onCreateSpace} data-testid="kspace-create">
@@ -223,7 +229,7 @@ export function KnowledgeHomePage({ enabled = true, category: controlledCategory
           <KnowledgeHomeSort value={sort} onValueChange={setSort} />
         </div>
       </div>
-      <div ref={scrollRef} className={cn(MODULE_HOME_BODY, 'scroll-on-scroll flex min-h-0 w-full flex-1 flex-col items-center overflow-y-auto')}>
+      <div ref={setScrollRef} className={cn(MODULE_HOME_BODY, 'scroll-on-scroll flex min-h-0 w-full flex-1 flex-col items-center overflow-y-auto')}>
         <div ref={panelRef} role="tabpanel" tabIndex={0}
           aria-busy={loading || refreshing} className={cn(MODULE_HOME_COLUMN, styles.panel, empty && styles.emptyPanel)}>
           {lists.error ? (

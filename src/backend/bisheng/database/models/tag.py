@@ -16,6 +16,11 @@ class TagBusinessTypeEnum(StrEnum):
     APPLICATION = "application"
     KNOWLEDGE = "knowledge"
 
+    @property
+    def storage_values(self) -> tuple[str, ...]:
+        # Legacy application tags stored the enum name instead of its value.
+        return (self.value, self.name) if self is TagBusinessTypeEnum.APPLICATION else (self.value,)
+
 
 class TagBase(SQLModelSerializable):
     """
@@ -94,7 +99,7 @@ class TagDao(Tag):
             statement = statement.where(Tag.name.like(f"%{keyword}%"))
         if page and limit:
             statement = statement.offset((page - 1) * limit).limit(limit)
-        statement = statement.where(Tag.business_type == business_type, Tag.business_id == business_id)
+        statement = statement.where(col(Tag.business_type).in_(business_type.storage_values), Tag.business_id == business_id)
 
         with get_sync_db_session() as session:
             return session.exec(statement).all()
@@ -105,7 +110,7 @@ class TagDao(Tag):
         statement = select(func.count(Tag.id))
         if keyword:
             statement = statement.where(Tag.name.like(f"%{keyword}%"))
-        statement = statement.where(Tag.business_type == business_type, Tag.business_id == business_id)
+        statement = statement.where(col(Tag.business_type).in_(business_type.storage_values), Tag.business_id == business_id)
         with get_sync_db_session() as session:
             return session.scalar(statement)
 
@@ -188,18 +193,22 @@ class TagDao(Tag):
             return True
 
     @classmethod
-    def get_tag_by_name(cls, name: str) -> Tag:
-        """Find tags by tag name"""
+    def _get_application_tag(cls, condition) -> Tag | None:
+        statement = select(Tag).where(
+            col(Tag.business_type).in_(TagBusinessTypeEnum.APPLICATION.storage_values),
+            Tag.business_id == TagBusinessTypeEnum.APPLICATION.value,
+            condition,
+        )
         with get_sync_db_session() as session:
-            statement = select(Tag).where(Tag.name == name)
-            return session.exec(statement).first()
+            return session.exec(apply_strict_tenant_filter(statement, Tag.tenant_id)).first()
 
     @classmethod
-    def get_tag_by_id(cls, tag_id: int) -> Tag:
-        """by TagIDFind Tags"""
-        with get_sync_db_session() as session:
-            statement = select(Tag).where(Tag.id == tag_id)
-            return session.exec(statement).first()
+    def get_tag_by_name(cls, name: str) -> Tag | None:
+        return cls._get_application_tag(Tag.name == name)
+
+    @classmethod
+    def get_tag_by_id(cls, tag_id: int) -> Tag | None:
+        return cls._get_application_tag(Tag.id == tag_id)
 
     @classmethod
     def get_tags_by_ids(cls, tag_ids: list[int]) -> list[Tag]:

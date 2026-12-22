@@ -18,6 +18,17 @@ def _owner(row):
     return owner or (int(row.created_by or 0) if getattr(row, "source", "") == "personal" else 0)
 
 
+def _binding_status(row, binding, tenant_id):
+    if (
+        row is None
+        or row.tenant_id != tenant_id
+        or _owner(row) != int(binding.owner_user_id or 0)
+        or ("personal" if _owner(row) else "tenant") != binding.kind
+    ):
+        return "deleted"
+    return "enabled" if row.enabled else "disabled"
+
+
 class AssistantSkillsPort:
     def __init__(self, repository=None, store=None):
         self.repository = repository or AssistantSkillRepository()
@@ -31,7 +42,8 @@ class AssistantSkillsPort:
 
     async def candidates(self, editor):
         rows = await self.repository.alist_candidates(editor.user_id)
-        records = await UserSkillsService(editor.user_id).records(candidates=rows, actor=editor)
+        # The builder picks from what they may use; their own chat switches do not narrow it (INV-ASST-02).
+        records = await UserSkillsService(editor.user_id).records(candidates=rows, actor=editor, honor_switch=False)
         return [
             SkillBindingSummary(
                 skill_id=row.id,
@@ -60,16 +72,9 @@ class AssistantSkillsPort:
         snapshots = []
         for item in bindings:
             row = rows.get(item.skill_id)
-            missing = (
-                row is None
-                or row.tenant_id != source_tenant_id
-                or _owner(row) != int(item.owner_user_id or 0)
-                or ("personal" if _owner(row) else "tenant") != item.kind
-            )
-            if missing or not row.enabled:
-                raise AssistantSkillUnavailableError(
-                    skill_name=item.name, kind=item.kind, status="deleted" if missing else "disabled"
-                )
+            status = _binding_status(row, item, source_tenant_id)
+            if status != "enabled":
+                raise AssistantSkillUnavailableError(skill_name=item.name, kind=item.kind, status=status)
             snapshots.append(
                 SkillRuntimeSnapshot(
                     row.id,
@@ -84,6 +89,14 @@ class AssistantSkillsPort:
                 )
             )
         return snapshots
+
+    async def binding_states(self, bindings, *, source_tenant_id):
+        with tenant_execution_scope(source_tenant_id), strict_tenant_filter():
+            rows = await self.repository.aget_many([item.skill_id for item in bindings])
+        return [
+            item.model_copy(update={"status": _binding_status(rows.get(item.skill_id), item, source_tenant_id)})
+            for item in bindings
+        ]
 
     async def materialize_bindings(self, snapshots, backend):
         files = {}

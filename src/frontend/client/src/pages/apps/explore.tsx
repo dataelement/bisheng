@@ -5,20 +5,21 @@ import { PageLoading } from "~/components/ui/icon/Loading/PageLoading";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useToastContext } from "~/Providers";
-import { getChatOnlineApi, recordUsedAppApi } from "~/api/apps";
+import { getChatOnlineApi, getUncategorized, recordUsedAppApi } from "~/api/apps";
 import { NotificationSeverity } from "~/common";
 import { EmptyStateIllustration } from "~/components/illustrations";
-import { useLocalize } from "~/hooks";
+import { useAuthContext, useFinePointer, useLocalize } from "~/hooks";
 import { useGetBsConfig } from "~/hooks/queries/data-provider";
+import { MODULE_SQUARE_GRID, MODULE_SQUARE_LIST, MODULE_SQUARE_SCROLL, MODULE_SQUARE_TOOLBAR } from "~/components/ModuleHome";
 import { SquareBanner } from "~/pages/square/SquareBanner";
 import { cn, copyText } from "~/utils";
 import { type AppTypeFilter, flowTypeForFilter, HOSTED_APP_FLOW_TYPE } from "./appTypes";
-import { getAppShareUrl } from "./appUtils";
+import { getAppShareUrl, hasAppShareEntry } from "./appUtils";
+import { AppTypeTabs } from "./components/AppTypeTabs";
 import { AgentCard } from "./components/AgentCard";
-import { appCardGridClassName } from "./components/appCardStyles";
 import { appCardLayoutDelay, useAppCardLayout } from "./components/appCardMotion";
 import { AppSearchBar } from "./components/AppSearchBar";
-import { AppTypeTabs } from "./components/AppTypeTabs";
+import { AgentNavigation, type AppCategoryId } from "./components/AgentNavigation";
 import { squareTypePath } from "~/pages/square/squarePaths";
 
 const appFlowOriginKey = (flowId: string) => `app-flow-origin:${flowId}`;
@@ -28,6 +29,7 @@ const PAGE_SIZE = 20;
 
 export function ExplorePlaza() {
   const [searchQuery, setSearchQuery] = useState("");
+  const [category, setCategory] = useState<AppCategoryId>("all");
   const [typeFilter, setTypeFilter] = useState<AppTypeFilter>("all");
   const [agents, setAgents] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -55,6 +57,8 @@ export function ExplorePlaza() {
   const { showToast } = useToastContext();
   const localize = useLocalize();
   const { data: bsConfig } = useGetBsConfig();
+  const { user } = useAuthContext();
+  const canHover = useFinePointer();
   const bannerTitle = bsConfig?.applicationCenterWelcomeMessage?.trim() || localize("com_app_center_welcome");
   const bannerDescription =
     bsConfig?.applicationCenterDescription?.trim() || localize("com_app_center_description");
@@ -65,7 +69,7 @@ export function ExplorePlaza() {
 
   // Fetch one cursor page. `cursor === null` starts a fresh list (first page).
   const fetchAgents = useCallback(
-    async (query: string, type: AppTypeFilter, cursor: string | null, isAppend: boolean) => {
+    async (query: string, tab: AppCategoryId, cursor: string | null, isAppend: boolean) => {
       const seq = isAppend ? listSeqRef.current : ++listSeqRef.current;
       setLoadError(false);
       if (isAppend) setLoadingMore(true);
@@ -74,7 +78,12 @@ export function ExplorePlaza() {
         setLoadingMore(false);
       }
       try {
-        const result = await getChatOnlineApi(cursor, query.trim(), ALL_TAGS, PAGE_SIZE, "visible", flowTypeForFilter(type));
+        const keyword = query.trim();
+        const tagId = !keyword && typeof tab === "number" ? tab : ALL_TAGS;
+        const flowType = flowTypeForFilter(typeFilter);
+        const result = !keyword && tab === "uncategorized"
+          ? await getUncategorized(cursor, PAGE_SIZE, undefined, flowType, !canHover)
+          : await getChatOnlineApi(cursor, keyword, tagId, PAGE_SIZE, "visible", flowType, !canHover);
 
         if (seq !== listSeqRef.current) return;
         const pageData = result.list || [];
@@ -87,6 +96,7 @@ export function ExplorePlaza() {
           id: item.id || item.agentId || item.flowId,
           // Normalize so the shared AgentCard (which reads flow_type) renders correctly.
           flow_type: item.flow_type ?? item.type,
+          listSeq: seq,
         }));
 
         setAgents((prev) => {
@@ -115,15 +125,15 @@ export function ExplorePlaza() {
         }
       }
     },
-    [],
+    [canHover, typeFilter],
   );
 
   useEffect(() => {
     cursorRef.current = null;
     setHasMore(true);
     loadMoreLockRef.current = false;
-    void fetchAgents(searchQuery, typeFilter, null, false);
-  }, [searchQuery, typeFilter, fetchAgents]);
+    void fetchAgents(searchQuery, category, null, false);
+  }, [searchQuery, category, fetchAgents, user?.id, user?.tenant_id, user?.role]);
 
   useEffect(() => {
     if (!loadingMore) {
@@ -145,7 +155,7 @@ export function ExplorePlaza() {
           !loadMoreLockRef.current
         ) {
           loadMoreLockRef.current = true;
-          void fetchAgents(searchQuery, typeFilter, cursorRef.current, true);
+          void fetchAgents(searchQuery, category, cursorRef.current, true);
         }
       },
       { threshold: 0, rootMargin: "400px 0px" },
@@ -156,7 +166,7 @@ export function ExplorePlaza() {
     }
 
     return () => observer.disconnect();
-  }, [loading, loadingMore, loadError, hasMore, searchQuery, typeFilter, fetchAgents]);
+  }, [loading, loadingMore, loadError, hasMore, searchQuery, category, fetchAgents]);
 
   const handleCardClick = (agent: any) => {
     const flowId = agent.id;
@@ -195,8 +205,8 @@ export function ExplorePlaza() {
   };
 
   const handleShare = async (agent: any) => {
-    if (agent.can_share !== true) return;
-    const shareUrl = getAppShareUrl(agent.id, agent.flow_type || agent.type);
+    if (agent.can_share !== true || !hasAppShareEntry(agent)) return;
+    const shareUrl = getAppShareUrl(agent.id, agent.flow_type, agent.slug);
     try {
       await copyText(shareUrl);
       showToast?.({
@@ -239,21 +249,32 @@ export function ExplorePlaza() {
         )}
       </SquareBanner>
 
-      <div className="z-10 flex w-full max-w-[1000px] shrink-0 items-center justify-between gap-3 px-5 py-5 max-[576px]:flex-col max-[576px]:items-stretch">
-        <div className="order-2 shrink-0 max-[576px]:order-1">
-          <AppSearchBar query={searchQuery} onSearch={handleSearchChange} />
+      <div className={`${MODULE_SQUARE_TOOLBAR} z-10 flex-col gap-3`}>
+        <div className="flex w-full items-center justify-between gap-3 max-[576px]:flex-col max-[576px]:items-stretch">
+          <div className="order-2 shrink-0 max-[576px]:order-1">
+            <AppSearchBar square query={searchQuery} onSearch={handleSearchChange} />
+          </div>
+          <AppTypeTabs
+            className="order-1 min-w-0 max-[576px]:order-2"
+            value={typeFilter}
+            onChange={setTypeFilter}
+          />
         </div>
-        <AppTypeTabs
-          className="order-1 min-w-0 max-[576px]:order-2"
-          value={typeFilter}
-          onChange={setTypeFilter}
-        />
+        <div className="w-full">
+          <AgentNavigation
+            activeCategory={category}
+            searchActive={!!searchQuery.trim()}
+            onCategoryChange={(id) => {
+              setCategory(id);
+              setSearchQuery("");
+            }}
+          />
+        </div>
       </div>
 
-      {/* 智能体网格：滚动区占满整宽（滚动条贴最右），内容居中约束在 1000px */}
-      <main className="flex min-h-0 w-full flex-1 flex-col items-center overflow-x-hidden overflow-y-auto scrollbar-os">
-        <div className="flex w-full max-w-[1000px] flex-1 flex-col px-5 pb-5">
-          <div className={appCardGridClassName}>
+      <main className={MODULE_SQUARE_SCROLL}>
+        <div className={MODULE_SQUARE_LIST}>
+          <div className={MODULE_SQUARE_GRID}>
             {agents.map((agent, idx) => (
               <AgentCard
                 // A stable key per app: a position-based key would remount the card
@@ -261,7 +282,8 @@ export function ExplorePlaza() {
                 key={String(agent.id)}
                 agent={agent}
                 onStartChat={handleCardClick}
-                onShare={handleShare}
+                onShare={loading ? undefined : handleShare}
+                listSeq={agent.listSeq}
                 layoutOrder={layoutOrder}
                 layoutDelay={appCardLayoutDelay(animateLayout, idx)}
               />
@@ -299,7 +321,7 @@ export function ExplorePlaza() {
                       color="default"
                       variant="outlined"
                       onClick={() => {
-                        void fetchAgents(searchQuery, typeFilter, cursorRef.current, cursorRef.current !== null);
+                        void fetchAgents(searchQuery, category, cursorRef.current, cursorRef.current !== null);
                       }}
                     >
                       {localize("com_ui_retry")}

@@ -1,4 +1,7 @@
-"""CLI ownership at its real asyncio.run boundary, with native DB pools."""
+"""CLI ownership at its real asyncio.run boundary, with native DB pools.
+
+F010 覆盖 AC: AC-03
+"""
 
 import asyncio
 import importlib
@@ -13,10 +16,17 @@ from bisheng.core.context.manager import ApplicationContextManager
 from bisheng.core.openfga.authorization_model_f048 import authorization_model_checksum, build_authorization_model_f048
 
 
+@pytest.mark.parametrize(
+    "script,upgrade",
+    [
+        ("upgrade_knowledge_edit_scopes", "KnowledgeEditScopeUpgrade"),
+        ("upgrade_hosted_app_share", "HostedAppShareUpgrade"),
+    ],
+)
 @pytest.mark.parametrize("command", ["plan", "apply", "verify", "resume"])
-@pytest.mark.parametrize("failure", [None, "body", "business", "initialize", "cancel"])
-async def test_native_pool_disposed_before_cli_loop_closes(monkeypatch, tmp_path, command, failure):
-    entry = importlib.import_module("scripts.upgrade_knowledge_edit_scopes")
+@pytest.mark.parametrize("failure", [None, "body", "business", "initialize", "model_checksum", "cancel"])
+async def test_native_pool_disposed_before_cli_loop_closes(monkeypatch, tmp_path, command, failure, script, upgrade):
+    entry = importlib.import_module(f"scripts.{script}")
     catalog_api = importlib.import_module("bisheng.permission.application.catalog_api")
     upgrade_module = importlib.import_module("bisheng.permission.application.knowledge_edit_scope_upgrade")
     database = importlib.import_module("bisheng.core.database.manager")
@@ -38,6 +48,11 @@ async def test_native_pool_disposed_before_cli_loop_closes(monkeypatch, tmp_path
     native = database.DatabaseManager
 
     class Owned(native):
+        # This pool test runs SELECT 1 only. Do not install permanent Session listeners in other tests.
+        @staticmethod
+        def _register_tenant_filter():
+            return None
+
         def __init__(self, **kwargs):
             assert kwargs["database_url"] == settings.database_url
             super().__init__(**kwargs)
@@ -76,9 +91,8 @@ async def test_native_pool_disposed_before_cli_loop_closes(monkeypatch, tmp_path
             ),
         ),
     )
-    monkeypatch.setattr(
-        discovery, "discover_openfga_runtime", AsyncMock(return_value=SimpleNamespace(model_checksum=checksum))
-    )
+    discovered = SimpleNamespace(model_checksum="different" if failure == "model_checksum" else checksum)
+    monkeypatch.setattr(discovery, "discover_openfga_runtime", AsyncMock(return_value=discovered))
 
     class Client:
         def __init__(self, **kwargs):
@@ -122,8 +136,8 @@ async def test_native_pool_disposed_before_cli_loop_closes(monkeypatch, tmp_path
 
     monkeypatch.setattr(
         upgrade_module,
-        "KnowledgeEditScopeUpgrade",
-        lambda **kwargs: SimpleNamespace(plan=operation, apply=operation, resume=operation, verify=operation),
+        upgrade,
+        lambda **kwargs: SimpleNamespace(**{command: operation}),
     )
     args = [entry.__file__, command]
     if command in {"apply", "resume"}:
@@ -137,5 +151,6 @@ async def test_native_pool_disposed_before_cli_loop_closes(monkeypatch, tmp_path
         assert await asyncio.to_thread(entry.main) == (2 if failure == "business" else 1 if failure else 0)
     assert loops == closed == disposed
     assert all(loop.is_closed() for loop in loops)
-    assert client_closed == ([] if failure == "initialize" else loops)
-    assert redis_closed == (loops if command in {"apply", "resume"} and failure != "initialize" else [])
+    initialized = failure not in {"initialize", "model_checksum"}
+    assert client_closed == (loops if initialized else [])
+    assert redis_closed == (loops if command in {"apply", "resume"} and initialized else [])

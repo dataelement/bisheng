@@ -97,6 +97,22 @@ async def list_scenario_presets(login_user: UserPayload = Depends(UserPayload.ge
     return resp_200(await ApprovalScenarioAdminService.list_presets())
 
 
+@router.get("/app-options")
+async def list_app_options(
+    keyword: str = Query(default="", max_length=255),
+    page: int = Query(default=1, ge=1),
+    limit: int = Query(default=50, ge=1, le=50),
+    login_user: UserPayload = Depends(UserPayload.get_login_user),
+):
+    """Applications a branch condition may name, limited to the managed tenant."""
+    await _ensure_admin(login_user)
+    return resp_200(
+        await ApprovalScenarioAdminService.list_app_options(
+            tenant_id=_tenant(login_user), keyword=keyword, page=page, limit=limit
+        )
+    )
+
+
 @router.get("/scenarios")
 async def list_scenarios(login_user: UserPayload = Depends(UserPayload.get_login_user)):
     await _ensure_admin(login_user)

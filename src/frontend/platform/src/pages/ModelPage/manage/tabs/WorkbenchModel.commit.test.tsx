@@ -57,5 +57,3 @@ it('keeps both defaults when selectable model metadata changes', async () => {
   });
   client.clear();
 });
-
-vi.mock("./AssistantOptimizationModel", () => ({ AssistantOptimizationModel: () => null }));

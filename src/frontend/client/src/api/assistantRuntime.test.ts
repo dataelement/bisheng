@@ -1,8 +1,20 @@
+import { normalizeApiError } from '@bisheng/api-client';
 import request from './request';
-import { createAssistantRuntimeContext, uploadAssistantRuntimeFile, getAssistantRuntimeFile } from './assistantRuntime';
+import { createAssistantRuntimeContext, uploadAssistantRuntimeFile, getAssistantRuntimeFile, getAssistantRuntimeFileContent } from './assistantRuntime';
 
 jest.mock('./request', () => ({ __esModule: true, default: { post: jest.fn(), postMultiPart: jest.fn(), get: jest.fn() } }));
 beforeEach(() => jest.clearAllMocks());
+
+it('reads bytes through the same scoped request wrapper and preserves binary errors', async () => {
+    const blob = new Blob(['file bytes']);
+    const controller = new AbortController();
+    (request.get as jest.Mock).mockResolvedValueOnce(blob);
+    expect(await getAssistantRuntimeFileContent('file/1', controller.signal)).toBe(blob);
+    expect(request.get).toHaveBeenCalledWith('/api/v1/assistant/runtime/files/file%2F1', { responseType: 'blob', signal: controller.signal });
+    const denied = Object.assign(new Error('unavailable'), { status_code: 10427 });
+    (request.get as jest.Mock).mockRejectedValueOnce(denied);
+    await expect(getAssistantRuntimeFileContent('file')).rejects.toBe(denied);
+});
 
 it.each(['v1', 'v3'])('unwraps the real response envelope for %s context creation', async version => {
     const context = { context_id: 'ctx', expires_at: '', upload_receipt: version === 'v3' ? 'short-receipt' : null };
@@ -50,4 +62,17 @@ it('preserves the request wrapper denial and upload cancellation', async () => {
     (request.postMultiPart as jest.Mock).mockRejectedValue(denied);
     await expect(uploadAssistantRuntimeFile('app', 'v1', { context_id: 'ctx', expires_at: '' }, new File(['data'], 'one.txt'), controller.signal)).rejects.toBe(denied);
     expect(request.postMultiPart).toHaveBeenCalledWith(expect.any(String), expect.any(FormData), expect.objectContaining({ signal: controller.signal }));
+});
+
+it('retries only workspace-busy responses and stops after two retries', async () => {
+    const post = request.postMultiPart as jest.Mock;
+    const busy = normalizeApiError({ status_code: 10428 }, { message: 'Workspace busy' });
+    const file = new File(['data'], 'one.txt');
+    const context = { context_id: 'ctx', expires_at: '' };
+    post.mockRejectedValueOnce(busy).mockResolvedValueOnce({ data: { file_id: 'file' } });
+    await expect(uploadAssistantRuntimeFile('app', 'v1', context, file)).resolves.toEqual({ file_id: 'file' });
+    expect(post).toHaveBeenCalledTimes(2);
+    post.mockClear().mockRejectedValue(busy);
+    await expect(uploadAssistantRuntimeFile('app', 'v1', context, file)).rejects.toBe(busy);
+    expect(post).toHaveBeenCalledTimes(3);
 });

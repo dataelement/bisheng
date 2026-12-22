@@ -59,7 +59,7 @@ class Transport(InMemoryCatalogFGA):
         return ModelEvaluator(build_authorization_model_f048(), self.tuples).check(user, relation, object)
 
 
-async def setup_catalog(factory, monkeypatch, *, old=True, customs=(), action_transform=None):
+async def setup_catalog(factory, monkeypatch, *, old=True, customs=(), action_transform=None, standard_actions=None):
     from bisheng.permission.domain.services.model_policy import derive_permission_models
 
     fga = Transport()
@@ -72,7 +72,9 @@ async def setup_catalog(factory, monkeypatch, *, old=True, customs=(), action_tr
     if action_transform is not None:
         actions = action_transform(actions)
     monkeypatch.setattr(
-        catalog_bootstrap, "derive_permission_models", lambda a: derive_permission_models(a, custom_models=customs)
+        catalog_bootstrap,
+        "derive_permission_models",
+        lambda a: derive_permission_models(a, custom_models=customs, standard_action_codes=standard_actions),
     )
     monkeypatch.setattr(catalog_bootstrap, "get_async_db_session", factory)
     monkeypatch.setattr(catalog_bootstrap, "build_initial_action_release", lambda: actions)

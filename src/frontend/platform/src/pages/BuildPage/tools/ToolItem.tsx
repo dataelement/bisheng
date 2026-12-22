@@ -26,6 +26,7 @@ interface ToolApiParam {
 interface ToolChildItem {
     id: number;
     name: string;
+    is_preset?: number;
     tool_key?: string;
     description?: string;
     desc?: string;
@@ -56,6 +57,8 @@ interface ToolItemProps {
     showPricing?: boolean;
     pricingMap?: Record<string, ToolPricingItem> | null;
     onSetPrice?: ((tool: { id: number; name: string; tool_key?: string }) => void) | null;
+    /** Rendered beside the row header, outside the expand button (tool page only). */
+    headerAction?: React.ReactNode;
 }
 
 export default function ToolItem({
@@ -72,6 +75,7 @@ export default function ToolItem({
     showPricing = false,
     pricingMap = null,
     onSetPrice = null,
+    headerAction = null,
 }: ToolItemProps) {
     const { t } = useTranslation('tool');
     const sortData = useMemo(() => {
@@ -85,6 +89,9 @@ export default function ToolItem({
     const groupKey = sortData[0]?.tool_key ?? String(data.id);
 
     return <AccordionItem key={data.id} value={data.id} className="data-[state=open]:border-2 data-[state=open]:border-primary/20 data-[state=open]:rounded-md">
+        {/* The usage control sits outside the trigger button: inside it, a click would toggle the row. */}
+        <div className={headerAction ? "flex items-center gap-4 pr-4" : "flex items-center"}>
+        <div className="flex-1 min-w-0">
         <AccordionTrigger className="min-w-0" data-testid={`tool-group-${groupKey}`} onMouseEnter={() => onHoverPermissions?.(data)}>
             <div
                 className="group flex flex-1 w-full gap-2 text-start relative pr-4 min-w-0"
@@ -129,6 +136,9 @@ export default function ToolItem({
                 </div>
             </div>
         </AccordionTrigger>
+        </div>
+        {headerAction && <div className="w-[128px] shrink-0">{headerAction}</div>}
+        </div>
         <AccordionContent className="">
             <div className="px-6 pb-4 space-y-2">
                 {sortData.map(api => {

@@ -41,7 +41,6 @@ async def get_model_management():
         repository_scope=None,
         authorize=authorize_admin,
         profiles=None,
-        policy=None,
         policy_view=None,
         now=None,
     )

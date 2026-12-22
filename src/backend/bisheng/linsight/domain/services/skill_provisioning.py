@@ -27,7 +27,7 @@ for every session on the node.
 Calls that omit ``user_id`` keep the Fork X whitelist: only
 ``enabled (DB governance) ∩ selected (this run)`` bundles are materialized.
 Calls that pass ``user_id`` copy every current task candidate (an enabled
-personal skill covers a same-named tenant skill). The session ``skills`` column
+personal skill covers an enterprise skill with the same display name). The session ``skills`` column
 still lists only what the user checked; that highlight is applied later and is
 not written into ``SKILL.md``.
 """
@@ -132,24 +132,10 @@ def _snapshot_entry(skill) -> dict:
     }
 
 
-def _resolve_selected_directories(rows, candidates, skill_ids: list[int]) -> list[str]:
-    """Map chosen ids onto the directory names that were actually copied.
-
-    A checked tenant skill that shares its name with an enabled personal skill
-    resolves to that personal skill's directory. The two rows share the name,
-    so the column stores the directory the copy left behind.
-    """
-    by_id = {int(row.id): row for row in rows if row.id is not None}
-    kept = {row.name for row in candidates}
-    names: list[str] = []
-    seen: set[str] = set()
-    for skill_id in skill_ids:
-        row = by_id.get(int(skill_id))
-        if row is None or row.name not in kept or row.name in seen:
-            continue
-        seen.add(row.name)
-        names.append(row.name)
-    return names
+def _resolve_selected_directories(candidates, skill_ids: list[int]) -> list[str]:
+    """Preserve selection order and never substitute a different ID from the same directory."""
+    by_id = {row.id: row.name for row in candidates}
+    return list(dict.fromkeys(by_id[key] for key in skill_ids if key in by_id))
 
 
 class SkillsUnavailableForRunError(Exception):
@@ -185,11 +171,10 @@ async def materialize_session_skills(
         store: skill bundle store (injectable for tests).
         strict: F073 — for unattended runs. Any selected skill that is unknown,
             disabled or fails to copy raises ``SkillsUnavailableForRunError``.
+            F006: only the selected skills are copied, and personal switches do not apply.
         user_id: when set, copy ``list_candidates`` for this user and write the
             directory snapshot. Omitted calls keep the name-whitelist gate.
-        skill_ids: ids chosen on this submit. Resolved to the directory names
-            that the copy actually left, including a personal skill that covered
-            a same-named tenant skill.
+        skill_ids: ids chosen on this submit, resolved to their selected directories.
         skill_snapshot: directories already copied into this session. Those
             names are not written again, so a later candidate cannot mix its
             files into the same directory.
@@ -290,7 +275,21 @@ async def _materialize_candidates(
     candidates = await service.list_candidates(user_id)
     from bisheng.linsight.domain.services.user_skills import UserSkillsService
 
-    candidates = [row for row, _ in await UserSkillsService(user_id).records(candidates=candidates)]
+    if strict:
+        # F006 AC-46/47: an Open API task uses exactly the skills it passed, switch or not.
+        records = await UserSkillsService(user_id).records(candidates=candidates, honor_switch=False)
+        wanted = set(selected or [])
+        candidates = [row for row, _ in records if row.name in wanted]
+    else:
+        candidates = [row for row, _ in await UserSkillsService(user_id).records(candidates=candidates)]
+    # Display names can differ even when both bundles use the same directory.
+    # Prefer the selected ID. For name-only requests personal candidates come first.
+    selected_ids = set(pending_ids or ())
+    directories = {}
+    for candidate in candidates:
+        if candidate.name not in directories or candidate.id in selected_ids:
+            directories[candidate.name] = candidate
+    candidates = list(directories.values())
     if strict and selected:
         present = {row.name for row in candidates} | occupied
         missing = [name for name in selected if name not in present]
@@ -330,8 +329,7 @@ async def _materialize_candidates(
     present_names = kept + copied
     selected_names = None
     if pending_ids is not None:
-        rows = await LinsightSkillDao.list_visible(user_id)
-        selected_names = _resolve_selected_directories(rows, candidates, pending_ids)
+        selected_names = _resolve_selected_directories(candidates, pending_ids)
     if session is not None:
         session.skill_snapshot = snapshot
         if selected_names is not None:
