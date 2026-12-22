@@ -1,6 +1,6 @@
 """HTTP downloads with DNS-pinned connections on every hop.
 
-Callers outside knowledge import retain their existing intranet access. Loopback
+Callers outside knowledge and chat attachment imports retain their existing intranet access. Loopback
 and link-local remain denied by ``egress_policy``. No proxy environment,
 credentials, ambient cookies or automatic redirects. Keep Host/SNI on the
 original hostname while connecting to a validated numeric IP. Configured object

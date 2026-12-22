@@ -527,7 +527,7 @@ class ConfigService(Settings):
             data = ConfigService._load_config_yaml(row.value) if row else None
             return isinstance(data, dict) and data.get("allow_intranet_import") is True
         except Exception:
-            logger.warning("Cannot read import policy, restricting knowledge imports to public addresses")
+            logger.warning("Cannot read import policy, restricting imports to public addresses")
             return False
 
     @staticmethod

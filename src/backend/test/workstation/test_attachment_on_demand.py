@@ -440,7 +440,7 @@ async def test_upload_starts_parsing(monkeypatch: pytest.MonkeyPatch, parse_stat
         downloads.append(path)
         return "/nonexistent/a.docx", "a.docx"
 
-    monkeypatch.setattr(direct_attachments, "async_file_download", download)
+    monkeypatch.setattr(direct_attachments, "download_chat_attachment", download)
     monkeypatch.setattr(LinsightWorkbenchImpl, "_parse_file", _fake_parser(store, gate))
 
     # The state says "running" as soon as the upload returns.

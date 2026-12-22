@@ -4,7 +4,7 @@ import ipaddress
 import socket
 from contextlib import asynccontextmanager, contextmanager
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import AsyncMock, Mock
 
 import httpx
 import pytest
@@ -419,3 +419,72 @@ async def test_private_web_import_setting_and_shared_default(boundary, host):
         await KnowledgeWebLinkImportService.fetch(url, allow_intranet=False)
     assert not boundary.calls
     assert safe.resolve_download(url, True) == safe.resolve_download(url, None)
+
+
+@pytest.mark.parametrize("enabled", [False, True])
+async def test_chat_attachment_switch_and_redirects(boundary, monkeypatch, tmp_path, enabled):
+    from bisheng.common.services.attachment_download import download_chat_attachment
+    from bisheng.common.services.config_service import ConfigService
+
+    monkeypatch.setattr(ConfigService, "allow_intranet_import", AsyncMock(return_value=enabled))
+    monkeypatch.setattr(
+        utils, "get_minio_storage_sync", lambda: SimpleNamespace(get_minio_share_host=lambda: "https://storage.example")
+    )
+    monkeypatch.setattr(utils, "CACHE_DIR", str(tmp_path))
+    public = "https://public.example/report.txt"
+    private = "https://192.168.2.2/report.txt"
+    assert (await download_chat_attachment(public))[1] == "report.txt"
+    boundary.queue.append(_response(public, 302, {"Location": private}))
+    if enabled:
+        boundary.queue.append(_response(private, peer="192.168.2.2"))
+        assert (await download_chat_attachment(public))[1] == "report.txt"
+        assert len(boundary.calls) == 3
+    else:
+        with pytest.raises(safe.IntranetImportDisabled, match="联系管理员"):
+            await download_chat_attachment(public)
+        assert len(boundary.calls) == 2
+    calls = len(boundary.calls)
+    with pytest.raises(safe.ImportDestinationDenied, match="不允许访问"):
+        await download_chat_attachment("https://127.0.0.1/report.txt")
+    assert len(boundary.calls) == calls
+
+
+async def test_chat_relative_reference_skips_setting_and_keeps_downloader(monkeypatch):
+    from bisheng.common.services.attachment_download import download_chat_attachment
+    from bisheng.common.services.config_service import ConfigService
+
+    read = AsyncMock()
+    download = AsyncMock(return_value=("local", "doc.pdf"))
+    monkeypatch.setattr(ConfigService, "allow_intranet_import", read)
+    monkeypatch.setattr(utils, "async_file_download", download)
+    path = "/tmp-dir/doc.pdf?X-Amz-Algorithm=AWS4"
+    assert await download_chat_attachment(path) == ("local", "doc.pdf")
+    download.assert_awaited_once_with(path)
+    read.assert_not_awaited()
+
+
+async def test_chat_denies_private_files_before_parsing_or_model_input(boundary, monkeypatch):
+    from bisheng.common.services.config_service import ConfigService
+    from bisheng.linsight.domain.services.workbench_impl import LinsightWorkbenchImpl
+    from bisheng.workstation.domain.services import direct_attachments as attachments
+
+    setting = AsyncMock(return_value=False)
+    monkeypatch.setattr(ConfigService, "allow_intranet_import", setting)
+    monkeypatch.setattr(
+        utils, "get_minio_storage_sync", lambda: SimpleNamespace(get_minio_share_host=lambda: "https://storage.example")
+    )
+    monkeypatch.setattr(attachments, "_set_state", AsyncMock())
+    url = "https://192.168.2.2/report.txt"
+    result = await attachments.parse_uploaded("f", url, "report.txt", 1)
+    assert result["parsing_status"] == "failed" and "联系管理员" in result["error_message"]
+    submit = SimpleNamespace(file_id="f", file_name="report.txt", file_url=url, relative_path=None)
+    entry = await LinsightWorkbenchImpl._ingest_daily_file(submit, "chat", None, 1)
+    assert entry["valid"] is False and "联系管理员" in entry["error_message"]
+    source = attachments.WorkspaceAttachmentSource(inline_chars=100, inline_total_chars=100)
+    image = {"filepath": "https://192.168.2.2/chart.png", "file_name": "chart.png"}
+    with pytest.raises(safe.IntranetImportDisabled):
+        await source.image_data_url(None, image)
+    with pytest.raises(safe.IntranetImportDisabled):
+        await source.store_image(None, image, set())
+    assert setting.await_count == 4
+    assert not boundary.calls

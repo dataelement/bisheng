@@ -763,25 +763,25 @@ class LinsightWorkbenchImpl:
             still shows it (user decision); mark ``valid=False`` for the chip.
         """
         from bisheng.api.v1.schemas import FileProcessBase
-        from bisheng.core.cache.utils import async_file_download
+        from bisheng.common.services.attachment_download import download_chat_attachment
+        from bisheng.core.external.safe_download import ImportDestinationDenied
         from bisheng.knowledge.rag.temp_file_pipeline import TempFilePipeline
 
         # 1) Download the raw daily-bucket file. A download failure can't be
-        # recovered (no bytes for a fallback) — log the full traceback and skip.
+        # recovered. Do not log the submitted URL or its signature.
         try:
-            local_path, dl_name = await async_file_download(submit_file.file_url)
+            local_path, dl_name = await download_chat_attachment(submit_file.file_url)
         except Exception as e:
-            logger.exception(
-                f"daily file download failed (name={submit_file.file_name!r} "
-                f"url={submit_file.file_url!r} chat_id={chat_id})"
-            )
+            logger.warning("Attachment download failed: chat_id={} reason={}", chat_id, type(e).__name__)
             return {
                 "file_id": submit_file.file_id,
                 "original_filename": submit_file.file_name,
                 "relative_path": submit_file.relative_path,
                 "parsing_status": "failed",
                 "valid": False,
-                "error_message": FailureContextAdapter.safe_detail(e),
+                "error_message": str(e)
+                if isinstance(e, ImportDestinationDenied)
+                else FailureContextAdapter.safe_detail(e),
                 **({"failure_info": info} if (info := FailureContextAdapter.from_error(e)) else {}),
             }
 
