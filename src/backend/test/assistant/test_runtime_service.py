@@ -65,6 +65,7 @@ async def test_formal_turns_restore_and_replace_one_stable_deliverable(runtime, 
     assert first.files[0].content_hash != second.files[0].content_hash
     assert first.files[0].file_url.endswith(first.files[0].file_id)
     assert first.messages[-1].content == "done"
+    assert first.workflow_deliverables == second.workflow_deliverables == ""
 
 
 async def test_ephemeral_call_closes_and_never_delivers_a_file(runtime, runtime_context):

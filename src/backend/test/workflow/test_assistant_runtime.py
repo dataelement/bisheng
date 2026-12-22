@@ -67,18 +67,26 @@ async def test_node_retains_server_recorded_owner_and_empty_clears_only_new_grap
 
 
 @pytest.mark.parametrize("output_user", [True, False])
-async def test_real_node_batches_keep_file_outputs_separate(runtime_db, runtime_context, monkeypatch, output_user):
+@pytest.mark.parametrize("source_channel", ["workflow_chat", "workflow_openapi"])
+async def test_real_node_batches_keep_file_outputs_separate(
+    runtime_db, runtime_context, monkeypatch, output_user, source_channel
+):
     import asyncio
     from dataclasses import replace
     from unittest.mock import Mock
+    from urllib.parse import parse_qs, urlsplit
 
     from langchain_core.messages import AIMessage
+    from minio import Minio
     from sqlmodel import Session
 
+    from bisheng.assistant.domain.services import runtime_service
     from bisheng.assistant.domain.services.runtime_service import AssistantRuntimeService
     from bisheng.assistant.domain.services.workspace_service import WorkspaceService
     from bisheng.common.services.config_service import ConfigService
     from bisheng.core.config.settings import LinsightConf
+    from bisheng.core.storage.minio.minio_storage import MinioStorage
+    from bisheng.core.storage.minio.signed_reference import verify_signed_reference
     from bisheng.database.models.session import MessageSession
     from bisheng.llm.domain.services import LLMService
     from bisheng.workflow.callback.base_callback import BaseCallback
@@ -88,6 +96,19 @@ async def test_real_node_batches_keep_file_outputs_separate(runtime_db, runtime_
     from test.assistant.test_workspace_service import MemoryObjects
 
     monkeypatch.setattr(ConfigService, "get_linsight_conf", lambda self: LinsightConf())
+    storage = MinioStorage.__new__(MinioStorage)
+    storage.bucket, storage.tmp_bucket = "bisheng", "tmp-dir"
+    storage.minio_config = SimpleNamespace(
+        sharepoint="storage.invalid:9000", share_schema=False, access_key="fixture-access", secret_key="fixture-secret"
+    )
+    storage.share_minio_client = Minio(
+        storage.minio_config.sharepoint,
+        access_key=storage.minio_config.access_key,
+        secret_key=storage.minio_config.secret_key,
+        secure=False,
+        region="us-east-1",
+    )
+    monkeypatch.setattr(runtime_service, "get_minio_storage", AsyncMock(return_value=storage))
     with Session(runtime_db.engine) as session:
         row = session.get(MessageSession, "chat-a")
         row.flow_type = 10
@@ -160,7 +181,7 @@ async def test_real_node_batches_keep_file_outputs_separate(runtime_db, runtime_
     )
 
     async def invoke(messages, output_key, callbacks):
-        context = replace(runtime_context, source_channel="workflow_chat", node_id="agent1")
+        context = replace(runtime_context, source_channel=source_channel, node_id="agent1")
         return await service.execute(
             context=context,
             model=provider,
@@ -186,7 +207,20 @@ async def test_real_node_batches_keep_file_outputs_separate(runtime_db, runtime_
         assert emitted[0][0]["file_id"] != emitted[1][0]["file_id"]
     logs = node.parse_log("run", result)
     for key, batch_log in zip(("first", "second"), logs, strict=True):
+        filename, url = result[f"{key}_deliverables"].split(" ", 1)
+        assert filename == "report.txt"
+        assert url.startswith("http://storage.invalid:9000/bisheng/assistant-workspace/")
+        assert parse_qs(urlsplit(url).query)["X-Amz-Expires"] == ["604800"]
+        reference = verify_signed_reference(url, storage)
+        assert service.workspace.store.get(reference.object_name) == result[key].encode()
         assert batch_log[-2]["type"] == "assistant_files"
+        (card,) = batch_log[-2]["value"]
+        card_prefix = (
+            "/api/v2/workflow/assistant-a/files/"
+            if source_channel == "workflow_openapi"
+            else "/api/v1/assistant/runtime/files/"
+        )
+        assert card["file_url"] == card_prefix + card["file_id"]
         assert batch_log[-1] == {
             "key": f"agent1.{key}_deliverables",
             "value": result[f"{key}_deliverables"],

@@ -20,6 +20,7 @@ from bisheng.assistant.domain.services.executor_bridge import (
     bind_assistant_executor,
 )
 from bisheng.assistant.domain.services.workspace_service import WorkspaceService
+from bisheng.core.storage.minio.minio_manager import get_minio_storage
 from bisheng.linsight.application.assistant_skills import AssistantSkillsPort
 from bisheng.linsight.domain.services.agent_factory import create_assistant_agent
 
@@ -30,6 +31,7 @@ class AssistantRuntimeResult:
     files: list[AssistantFile]
     warnings: list[str]
     workspace_id: str
+    workflow_deliverables: str = ""
 
 
 class AssistantRuntimeService:
@@ -208,27 +210,38 @@ class AssistantRuntimeService:
             selected = ArtifactService.select(list(backend.writes.values()), backend.baseline)
             published = await self.workspace.publish(run, backend)
             selected_paths = {item.relative_path for item in selected}
-            artifacts = (
-                [
-                    AssistantFile(
-                        file_id=item.id,
-                        file_name=item.filename,
-                        file_url=f"/api/v2/workflow/{context.app_id}/files/{item.id}"
-                        if context.source_channel == "workflow_openapi"
-                        else f"/api/v1/assistant/runtime/files/{item.id}",
-                        content_hash=item.content_hash,
-                        size=item.size,
-                        warning=item.warning,
-                    )
-                    for item in published
-                    if item.relative_path in selected_paths
-                ]
+            deliveries = (
+                [item for item in published if item.relative_path in selected_paths]
                 if context.mode != "ephemeral"
                 else []
             )
+            artifacts = [
+                AssistantFile(
+                    file_id=item.id,
+                    file_name=item.filename,
+                    file_url=f"/api/v2/workflow/{context.app_id}/files/{item.id}"
+                    if context.source_channel == "workflow_openapi"
+                    else f"/api/v1/assistant/runtime/files/{item.id}",
+                    content_hash=item.content_hash,
+                    size=item.size,
+                    warning=item.warning,
+                )
+                for item in deliveries
+            ]
+            workflow_deliverables = ""
+            if deliveries and context.source_channel.startswith("workflow_"):
+                # Only the workflow output variable carries these download capabilities.
+                storage = await get_minio_storage()
+                lines = []
+                for item in deliveries:
+                    url = await storage.get_share_link(item.object_key, clear_host=False, expire_days=7)
+                    lines.append(f"{item.filename} {url}")
+                workflow_deliverables = "\n".join(lines)
             final_messages = list(result["messages"])
             outcome, delivered = "completed", len(artifacts)
-            return AssistantRuntimeResult(final_messages, artifacts, warnings, run.workspace_id)
+            return AssistantRuntimeResult(
+                final_messages, artifacts, warnings, run.workspace_id, workflow_deliverables=workflow_deliverables
+            )
         except asyncio.CancelledError:
             outcome = "cancelled"
             raise
