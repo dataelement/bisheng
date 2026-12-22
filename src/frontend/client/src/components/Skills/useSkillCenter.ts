@@ -38,6 +38,7 @@ export function useSkillCenter() {
     refetch: center.refetch,
   });
   return {
+    canUpload: Array.isArray(user?.plugins) && user.plugins.includes('upload_personal_skill'),
     center,
     identity,
     personal: queryOf(center.data?.personal),

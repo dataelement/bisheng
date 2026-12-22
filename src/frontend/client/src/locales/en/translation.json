@@ -3185,6 +3185,8 @@
     "use_hint": "Choose tools or skills in the message composer, or copy the instruction below into desktop Work.",
     "setup_title": "Managed by your organization",
     "setup_hint": "An administrator configures and authorizes this capability. It uses your enterprise sign-in.",
+    "skill_file_read_only": "This extra file is read-only.",
+    "skill_files_missing": "The skill files are missing.",
     "skill_prompt": "Run an example with this skill, show actual tool calls, and create a results report.",
     "tool_prompt": "Call this Bisheng enterprise tool:",
     "prompt_title": "Continue in Work",

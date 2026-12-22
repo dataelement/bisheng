@@ -5659,7 +5659,7 @@
       "est_seconds": 4,
       "ops_key": null,
       "fix_hint": "个人技能上传失败时，请运维确认文件存储（MinIO）可以写入。技能包太大时，到「系统 → 系统配置」调大 linsight.skill_upload_max_size_mb（个人技能包大小上限，单位 MB）。",
-      "check": "以自检账号：GET /api/v1/linsight/skill/personal/usage；程序生成只含 SKILL.md 的 zip，POST /personal/check 校验通过；POST /personal 保存；GET /skill/center?tab=personal 可见；DELETE /personal/{skill_id}。待核实：技能 name 规范化规则是否接受 '__selfcheck__' 前缀，不接受时用 'selfcheck-xxxx' 并在描述里写前缀。",
+      "check": "自检账号没有「上传个人技能」权限时显示已禁用，不写入技能。有权限时检查配额，校验并保存只含 SKILL.md 的 zip，确认在个人技能列表中可见，删除后不再可见。",
       "writes": "1 条个人技能记录 + MinIO 技能包对象。清理：DELETE /api/v1/linsight/skill/personal/{skill_id} 删记录；MinIO 对象由每日 04:10 的 dispatch_personal_skill_orphan_sweep 清理。",
       "reason": "",
       "code_refs": [

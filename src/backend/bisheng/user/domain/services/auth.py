@@ -23,6 +23,7 @@ from bisheng.database.models.department import DepartmentDao
 from bisheng.database.models.group import GroupDao
 from bisheng.database.models.role_access import AccessType, RoleAccessDao, WebMenuResource
 from bisheng.database.models.user_group import UserGroupDao
+from bisheng.role.domain.menu import UPLOAD, UPLOAD_OFF
 
 from ..models.user import User, UserDao
 from ..models.user_role import UserRoleDao
@@ -40,6 +41,7 @@ _ROLE_UI_WORKBENCH_CHILDREN = frozenset(
     {
         "home",
         "linsight_task_mode",
+        WebMenuResource.UPLOAD_PERSONAL_SKILL.value,
         "apps",
         "subscription",
         "knowledge_space",
@@ -73,6 +75,7 @@ _WEB_MENU_WORKBENCH_ALL = frozenset(
         "frontend",
         "home",
         "linsight_task_mode",
+        WebMenuResource.UPLOAD_PERSONAL_SKILL.value,
         "apps",
         "subscription",
         "knowledge_space",
@@ -800,7 +803,8 @@ class LoginUser(BaseModel):
                 personal_menu = await UserMenuAccessService.list_effective_menu_grants(
                     policy.home_tenant_id, user.user_id
                 )
-            web_menu = list(set(web_menu) | set(personal_menu))
+            # Only role assignments can grant personal skill uploads.
+            web_menu = list(set(web_menu) | (set(personal_menu) - {UPLOAD, UPLOAD_OFF}))
             tenant_admin = await cls.is_home_tenant_admin(user.user_id, policy=policy)
             if is_department_admin or tenant_admin:
                 web_menu = list(set(web_menu) | set(_ORGANIZATION_ADMIN_WEB_MENU_SYSTEM))
@@ -970,6 +974,8 @@ class LoginUser(BaseModel):
         menus) resolves to the workbench scope. This keeps a user from applying
         for an admin menu when only the workbench scope is enabled.
         """
+        if menu_key.strip() in {UPLOAD, UPLOAD_OFF}:
+            return False
         workbench, admin = await cls.compute_menu_approval_modes(user)
         return admin if menu_key in _WEB_MENU_ADMIN_ALL else workbench
 
