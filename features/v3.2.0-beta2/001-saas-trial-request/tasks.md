@@ -107,4 +107,5 @@
 - T004 偏离（用例名与计划不同：实际为 `shows the trial-request entry when the switch is on, a form url is configured and multi-tenant is on` 等五条）→ 断言从三态扩到五态（加开关关闭态）
 - T006 偏离（飞书表单问题与表格列是同一对象，删问题会删列）→ 更新 design §5 坑 8
 - T007 偏离（119 管理员登录被验证码拦截，未走管理端「系统 → 参数配置」保存，改为改 `config` 表 + 删 Redis db1 缓存键，落地结果等价）→ 更新 design §5 坑 9
+- 2026-12-22 用户要求：入口文案统一为「申请试用完整功能」（三语同步）；飞书表单本期只做初始化，后续维护归王雨；表单链接变更须同步参数配置 `env.saas_tenant_request_form_url` → 更新 spec §3、design §5 坑 14 / §6.2、release-contract 表 1
 - 评审阶段补充（非偏离）：链接增加 http(s) 协议白名单（`utils/trialRequestUrl.ts`），并把 spec §3 的「不做格式校验」改为「只认绝对 http(s) 地址」→ 更新 design 决策 3

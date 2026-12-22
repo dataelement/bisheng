@@ -15,6 +15,7 @@
 | 登录页「申请试用完整功能」入口链接（系统配置 `env.saas_tenant_request_form_url`） | F001-saas-trial-request | 包括新增（默认值）、运行期改值、置空隐藏 |
 | 登录页「申请试用完整功能」入口开关（系统配置 `env.saas_tenant_request_enabled`） | F001-saas-trial-request | 默认 `false`；管理员在「系统 → 参数配置」显式开启 |
 | 飞书「SaaS 试用申请」多维表格与表单视图 | F001-saas-trial-request | 外部系统资产，本 Feature 负责创建与维护；毕昇侧只消费其公开链接 |
+| 飞书「SaaS 试用申请」多维表格与表单视图的**后续维护** | 外部维护人（王雨） | 本期只做初始化（建表、建表单视图、配问题与分享）；后续表单字段、必填规则、说明文案由王雨维护；表单链接变更时须同步参数配置 `env.saas_tenant_request_form_url` |
 | 试用申请记录的「处理状态」（待处理/跟进中/已开通/已关闭） | F001-saas-trial-request | 状态在飞书多维表格内维护，毕昇侧不持有 |
 | 租户开通动作 | 既有租户模块（管理端「部门与租户」） | 本 Feature 只引导申请，不新增任何开通写路径 |
 
@@ -62,3 +63,4 @@
 |------|---------|---------|
 | 2026-12-21 | 初始版本（随 F001-saas-trial-request 建立） | v3.2.0-beta2 |
 | 2026-12-21 | 新增入口开关 `env.saas_tenant_request_enabled`（默认 `false`）与不变量 INV-4 | v3.2.0-beta2 |
+| 2026-12-22 | 表 1 补「表单后续维护归王雨」一行：本期只做初始化；表单链接变更须同步参数配置 `env.saas_tenant_request_form_url` | v3.2.0-beta2 |
