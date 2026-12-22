@@ -69,6 +69,7 @@ export function LocationProvider({ children }: { children: ReactNode }) {
     libAccepts: [],
     noFace: true,
     versionManagementEnabled: false,
+    saasTenantRequestEnabled: false,
   })
 
   const loadConfig = () => {
@@ -94,7 +95,9 @@ export function LocationProvider({ children }: { children: ReactNode }) {
           uploadFileMaxSize: res.uploaded_files_maximum_size || 200,
           uploadMediaMaxSize: res.uploaded_media_maximum_size ?? 1024,
           enableMediaUpload: !!res.enable_media_upload,
-          // SaaS trial-request entry on the login page; empty means "no entry".
+          // SaaS trial-request entry on the login page; the switch is off by
+          // default and an empty link means "no entry" as well.
+          saasTenantRequestEnabled: res.saas_tenant_request_enabled === true,
           saasTenantRequestUrl: trialRequestUrl,
           enableEtl4lm: res.enable_etl4lm,
           multiTenantEnabled: !!res.multi_tenant_enabled,

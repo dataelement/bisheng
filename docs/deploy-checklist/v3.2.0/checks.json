@@ -131,7 +131,7 @@
       "reason": "",
       "code_refs": [
         "src/backend/bisheng/api/v1/endpoints.py:64",
-        "src/backend/bisheng/api/v1/endpoints.py:338",
+        "src/backend/bisheng/api/v1/endpoints.py:335",
         "src/backend/bisheng/common/services/config_service.py:559"
       ]
     },
@@ -1428,7 +1428,7 @@
       "reason": "",
       "code_refs": [
         "src/backend/bisheng/core/config/multi_tenant.py:6",
-        "src/backend/bisheng/api/v1/endpoints.py:99",
+        "src/backend/bisheng/api/v1/endpoints.py:96",
         "src/backend/bisheng/tenant/api/endpoints/user_tenant.py:18"
       ]
     },
@@ -2249,7 +2249,7 @@
       "reason": "",
       "code_refs": [
         "src/backend/bisheng/api/v1/endpoints.py:64",
-        "src/backend/bisheng/api/v1/endpoints.py:338"
+        "src/backend/bisheng/api/v1/endpoints.py:335"
       ]
     },
     {
@@ -2555,7 +2555,7 @@
       "writes": "",
       "reason": "",
       "code_refs": [
-        "src/backend/bisheng/api/v1/endpoints.py:149",
+        "src/backend/bisheng/api/v1/endpoints.py:146",
         "src/backend/bisheng/common/services/config_service.py:453",
         "src/backend/bisheng/initdb_config.yaml:117"
       ]
@@ -3011,7 +3011,7 @@
       "writes": "",
       "reason": "",
       "code_refs": [
-        "src/backend/bisheng/api/v1/endpoints.py:207"
+        "src/backend/bisheng/api/v1/endpoints.py:204"
       ]
     },
     {
@@ -3256,7 +3256,7 @@
       "code_refs": [
         "src/backend/bisheng/core/config/settings.py:865",
         "src/backend/bisheng/common/services/config_service.py:469",
-        "src/backend/bisheng/api/v1/endpoints.py:127"
+        "src/backend/bisheng/api/v1/endpoints.py:124"
       ]
     },
     {
@@ -4411,7 +4411,7 @@
       "writes": "MinIO 中一个上传文件、一个 __selfcheck__ 工作流（或在 APP-015 工作流基础上换 graph）及其会话；结束后删除 MinIO 对象、会话消息和工作流。",
       "reason": "",
       "code_refs": [
-        "src/backend/bisheng/api/v1/endpoints.py:274",
+        "src/backend/bisheng/api/v1/endpoints.py:271",
         "src/backend/bisheng/workflow/nodes/input/input.py:28",
         "src/backend/bisheng/workflow/nodes/input/input.py:169"
       ]
@@ -5146,7 +5146,7 @@
       "code_refs": [
         "src/backend/bisheng/core/config/settings.py:958-983",
         "src/backend/bisheng/notification/forwarder.py:101",
-        "src/backend/bisheng/initdb_config.yaml:252-265"
+        "src/backend/bisheng/initdb_config.yaml:257-270"
       ]
     },
     {

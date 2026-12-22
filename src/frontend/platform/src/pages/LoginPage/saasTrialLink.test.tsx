@@ -5,7 +5,7 @@ import { LoginPage } from './login';
 import { normalizeTrialRequestUrl } from '@/utils/trialRequestUrl';
 
 const mocks = vi.hoisted(() => ({
-    appConfig: { saasTenantRequestUrl: '', multiTenantEnabled: false, isPro: false, register: false } as Record<string, unknown>,
+    appConfig: { saasTenantRequestEnabled: false, saasTenantRequestUrl: '', multiTenantEnabled: false, isPro: false, register: false } as Record<string, unknown>,
     captcha: vi.fn(),
     encrypt: vi.fn(),
     navigate: vi.fn(),
@@ -30,12 +30,14 @@ beforeEach(() => {
     vi.clearAllMocks();
     mocks.captcha.mockResolvedValue({ captcha_key: 'captcha', user_capthca: false });
     mocks.encrypt.mockResolvedValue('encrypted');
+    mocks.appConfig.saasTenantRequestEnabled = false;
     mocks.appConfig.saasTenantRequestUrl = '';
     mocks.appConfig.multiTenantEnabled = false;
 });
 afterEach(() => { cleanup(); });
 
-it('shows the trial-request entry when a form url is configured and multi-tenant is on', async () => {
+it('shows the trial-request entry when the switch is on, a form url is configured and multi-tenant is on', async () => {
+    mocks.appConfig.saasTenantRequestEnabled = true;
     mocks.appConfig.saasTenantRequestUrl = FORM_URL;
     mocks.appConfig.multiTenantEnabled = true;
     render(<MemoryRouter><LoginPage forceLocal /></MemoryRouter>);
@@ -43,13 +45,23 @@ it('shows the trial-request entry when a form url is configured and multi-tenant
     expect(link).toHaveAttribute('href', FORM_URL);
     expect(link).toHaveAttribute('target', '_blank');
 });
+it('hides the trial-request entry when the switch is off', async () => {
+    mocks.appConfig.saasTenantRequestEnabled = false;
+    mocks.appConfig.saasTenantRequestUrl = FORM_URL;
+    mocks.appConfig.multiTenantEnabled = true;
+    render(<MemoryRouter><LoginPage forceLocal /></MemoryRouter>);
+    await screen.findByRole('button', { name: 'login.loginButton' });
+    expect(screen.queryByRole('link', { name: TRIAL_LINK })).toBeNull();
+});
 it('hides the trial-request entry when no form url is configured', async () => {
+    mocks.appConfig.saasTenantRequestEnabled = true;
     mocks.appConfig.multiTenantEnabled = true;
     render(<MemoryRouter><LoginPage forceLocal /></MemoryRouter>);
     await screen.findByRole('button', { name: 'login.loginButton' });
     expect(screen.queryByRole('link', { name: TRIAL_LINK })).toBeNull();
 });
 it('hides the trial-request entry when multi-tenant is disabled', async () => {
+    mocks.appConfig.saasTenantRequestEnabled = true;
     mocks.appConfig.saasTenantRequestUrl = FORM_URL;
     render(<MemoryRouter><LoginPage forceLocal /></MemoryRouter>);
     await screen.findByRole('button', { name: 'login.loginButton' });

@@ -20,6 +20,8 @@ export type AppConfig = {
   enable_media_upload?: boolean;
     /** Trial-request entry link on the login page (external form URL); empty hides the entry */
     saas_tenant_request_form_url?: string;
+    /** Trial-request entry switch on the login page; off by default */
+    saas_tenant_request_enabled?: boolean;
     /** 是否部署 ETL4LM  */
     enable_etl4lm: boolean;
     /** F049: open capability layer switch (deployment level, needs a restart). */

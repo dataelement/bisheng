@@ -12,7 +12,8 @@
 
 | 领域对象 | Owner Feature | 说明 |
 |---------|--------------|------|
-| 登录页「申请试用」入口链接（数据库 `config` 表独立行 `saas_tenant_request_form_url`） | F001-saas-trial-request | 包括补齐空行、运维改值即生效、置空隐藏；本期不做管理界面 |
+| 登录页「申请试用」入口链接（系统配置 `env.saas_tenant_request_form_url`） | F001-saas-trial-request | 包括新增（默认值）、运行期改值、置空隐藏 |
+| 登录页「申请试用」入口开关（系统配置 `env.saas_tenant_request_enabled`） | F001-saas-trial-request | 默认 `false`；管理员在「系统 → 参数配置」显式开启 |
 | 飞书「SaaS 试用申请」多维表格与表单视图 | F001-saas-trial-request | 外部系统资产，本 Feature 负责创建与维护；毕昇侧只消费其公开链接 |
 | 试用申请记录的「处理状态」（待处理/跟进中/已开通/已关闭） | F001-saas-trial-request | 状态在飞书多维表格内维护，毕昇侧不持有 |
 | 租户开通动作 | 既有租户模块（管理端「部门与租户」） | 本 Feature 只引导申请，不新增任何开通写路径 |
@@ -27,9 +28,10 @@
 
 | ID | 不变量描述 | 涉及领域对象 | 来源 spec |
 |----|-----------|------------|---------|
-| INV-1 | 未配置 `saas_tenant_request_form_url` 或部署未开启多租户时，登录页不得出现任何试用申请入口 | 登录页入口 | F001 |
+| INV-1 | `env.saas_tenant_request_enabled` 未开启（默认 `false`）、未配置 `env.saas_tenant_request_form_url` 或部署未开启多租户时，登录页不得出现任何试用申请入口 | 登录页入口 | F001 |
 | INV-2 | 试用申请入口只引导外部提交申请，不得让访客自助创建租户；开通仍由管理端人工完成 | 租户开通动作 | F001 |
 | INV-3 | 单租户部署（`multi_tenant.enabled=false`）不得在任何界面出现「租户 / 子租户 / Root」等字样 | 全站文案 | 既有约定（`src/frontend/AGENTS.md`） |
+| INV-4 | 试用入口出厂即关闭（`env.saas_tenant_request_enabled` 默认 `false`、链接默认空串）；新装与升级不得改变任何现有部署的既有行为 | 登录页入口 | F001 |
 
 **规则**：
 - 新增不变量：先在此表追加，再写 AC
@@ -59,4 +61,4 @@
 | 日期 | 变更内容 | 影响范围 |
 |------|---------|---------|
 | 2026-12-21 | 初始版本（随 F001-saas-trial-request 建立） | v3.2.0-beta2 |
-| 2026-12-21 | 入口链接归属从「系统配置 YAML 子键」改为「`config` 表独立行」（本期不做管理界面） | v3.2.0-beta2 / F001 |
+| 2026-12-21 | 新增入口开关 `env.saas_tenant_request_enabled`（默认 `false`）与不变量 INV-4 | v3.2.0-beta2 |

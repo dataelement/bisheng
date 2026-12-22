@@ -398,7 +398,7 @@ export const LoginPage = ({ forceLocal = false }: LoginPageProps) => {
                         </div>
                     </div>
                     <div className="row-start-3 flex flex-wrap items-center justify-end gap-x-6 gap-y-2 self-end px-4 pb-4 pt-2 md:pt-4">
-                            {appConfig.saasTenantRequestUrl && appConfig.multiTenantEnabled && (
+                            {appConfig.saasTenantRequestEnabled && appConfig.saasTenantRequestUrl && appConfig.multiTenantEnabled && (
                                 <a
                                     href={appConfig.saasTenantRequestUrl}
                                     target="_blank"
