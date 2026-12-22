@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
+from bisheng.open_mcp import application
 from bisheng.open_mcp.contracts import (
     KnowledgeFileDeleteInput,
     KnowledgeFileListInput,
@@ -22,7 +23,7 @@ from bisheng.open_mcp.tools.file import (
 
 @asynccontextmanager
 async def _repositories():
-    yield object(), object()
+    yield application.Repositories(version=object(), document=object(), file=object())
 
 
 def _install_repositories(monkeypatch):
