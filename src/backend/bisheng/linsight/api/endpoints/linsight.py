@@ -818,6 +818,7 @@ async def batch_download_files(
     zip_name: str = Body(..., description="Package name"),
     file_info_list: list[DownloadFilesSchema] = Body(..., description="File Information List"),
     login_user: UserPayload = Depends(UserPayload.get_login_user),
+    share_link: Union["ShareLink", None] = Depends(header_share_token_parser),
 ):
     """
     Batch Download Task Files
@@ -827,9 +828,17 @@ async def batch_download_files(
     :return:
     """
 
+    # Validate the entire batch before starting concurrent object reads.
+    bucket = (await get_minio_storage()).bucket
+    versions = {}
+    authorized = []
+    for item in file_info_list:
+        _, key = await LinsightArtifactPreviewService.authorize_export(
+            item.file_url, bucket, login_user, share_link, versions=versions
+        )
+        authorized.append(item.model_copy(update={"file_url": key}))
     try:
-        # Call to implement class processing batch download
-        zip_bytes = await LinsightWorkbenchImpl.batch_download_files(file_info_list)
+        zip_bytes = await LinsightWorkbenchImpl.batch_download_files(authorized)
         zip_bytes = await _bake_citations_in_zip(zip_bytes, login_user)
 
         zip_name = zip_name if os.path.splitext(zip_name)[-1] == ".zip" else f"{zip_name}.zip"
@@ -887,14 +896,14 @@ async def download_md_to_pdf_or_docx(
     :param login_user:
     :return:
     """
-    version = (
-        await LinsightArtifactPreviewService.load_accessible_version(session_version_id, login_user, share_link)
-        if session_version_id
-        else None
+    bucket = (await get_minio_storage()).bucket
+    version, file_key = await LinsightArtifactPreviewService.authorize_export(
+        file_info.file_url, bucket, login_user, share_link, version_id=session_version_id
     )
     try:
-        # Call the implementation class to process the file download
-        file_name, file_bytes = await LinsightWorkbenchImpl.download_file(file_info)
+        file_name, file_bytes = await LinsightWorkbenchImpl.download_file(
+            file_info.model_copy(update={"file_url": file_key})
+        )
 
         # F069 P2: hidden citation spans become visible [n] plus a references
         # section filtered by this user's permissions; unresolvable spans and
@@ -905,10 +914,8 @@ async def download_md_to_pdf_or_docx(
 
         # Workspace images are inlined as data URIs: the converter's sanitizer
         # drops scheme-less src values, so a plain path would lose the image.
-        if version is not None:
-            minio_client = await get_minio_storage()
-            file_key = LinsightArtifactPreviewService.owned_file_key(version, file_info.file_url, minio_client.bucket)
-            deliverable = find_deliverable(version, file_key, minio_client.bucket)
+        if session_version_id:
+            deliverable = find_deliverable(version, file_key, bucket)
             source_path = deliverable_workspace_path(version, deliverable) if deliverable else None
             if source_path:
                 md_str, _ = await inline_local_images(

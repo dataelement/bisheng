@@ -70,6 +70,36 @@ class LinsightArtifactPreviewService:
             return version
         raise UnAuthorizedError()
 
+    @classmethod
+    async def authorize_export(
+        cls,
+        file_url: str,
+        bucket: str,
+        login_user,
+        share_link,
+        *,
+        version_id: str | None = None,
+        versions: dict[str, LinsightSessionVersion] | None = None,
+    ) -> tuple[LinsightSessionVersion, str]:
+        """Resolve legacy exports without a version hint. Cache grants only within one batch."""
+        path = file_url.lstrip("/")
+        if path.startswith(f"object/{bucket}/"):
+            path = path.removeprefix("object/")
+        if not version_id:
+            parts = path.removeprefix(f"{bucket}/").split("/")
+            if len(parts) < 3 or parts[0] != "linsight":
+                raise UnAuthorizedError()
+            version_id = parts[2] if parts[1] in {"final_result", "session_files"} else parts[1]
+            if not version_id or version_id in {".", ".."}:
+                raise UnAuthorizedError()
+
+        version = versions.get(version_id) if versions is not None else None
+        if version is None:
+            version = await cls.load_accessible_version(version_id, login_user, share_link)
+            if versions is not None:
+                versions[version_id] = version
+        return version, cls.owned_file_key(version, path, bucket)
+
     @staticmethod
     def owned_file_key(version: LinsightSessionVersion, file_url: str, bucket: str) -> str:
         """Normalise ``file_url`` to an object key and require it to belong to this version.

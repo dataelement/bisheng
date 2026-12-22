@@ -26,6 +26,12 @@ def _no_persisted_sources(monkeypatch):
     from bisheng.citation.domain.services import citation_export_service
 
     monkeypatch.setattr(citation_export_service, "resolve_items_for_export", AsyncMock(return_value=[]))
+    monkeypatch.setattr(endpoint, "get_minio_storage", AsyncMock(return_value=SimpleNamespace(bucket="bucket")))
+    monkeypatch.setattr(
+        endpoint.LinsightArtifactPreviewService,
+        "load_accessible_version",
+        AsyncMock(return_value=SimpleNamespace(id="v1", session_id="s1")),
+    )
 
 
 _CITED_MD = (
@@ -48,7 +54,7 @@ def stored_report(monkeypatch: pytest.MonkeyPatch):
         "download_file",
         AsyncMock(return_value=("report.md", _CITED_MD.encode("utf-8"))),
     )
-    return DownloadFilesSchema(file_name="report.md", file_url="/bucket/linsight/report.md")
+    return DownloadFilesSchema(file_name="report.md", file_url="/bucket/linsight/final_result/v1/report.md")
 
 
 async def test_convert_to_docx_strips_markers(stored_report, monkeypatch: pytest.MonkeyPatch):
@@ -130,7 +136,10 @@ async def test_batch_download_serves_stripped_markdown(monkeypatch: pytest.Monke
 
     resp = await endpoint.batch_download_files(
         zip_name="bundle",
-        file_info_list=[DownloadFilesSchema(file_name="report.md", file_url="/bucket/linsight/report.md")],
+        share_link=None,
+        file_info_list=[
+            DownloadFilesSchema(file_name="report.md", file_url="/bucket/linsight/final_result/v1/report.md")
+        ],
         login_user=SimpleNamespace(user_id=1),
     )
 
@@ -165,7 +174,7 @@ def stored_handle_report(monkeypatch: pytest.MonkeyPatch):
         "download_file",
         AsyncMock(return_value=("report.md", _HANDLE_MD.encode("utf-8"))),
     )
-    return DownloadFilesSchema(file_name="report.md", file_url="/bucket/linsight/report.md")
+    return DownloadFilesSchema(file_name="report.md", file_url="/bucket/linsight/final_result/v1/report.md")
 
 
 async def test_convert_to_docx_strips_unknown_handles(stored_handle_report, monkeypatch: pytest.MonkeyPatch):
@@ -284,7 +293,7 @@ async def test_batch_download_bakes_md_entries(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(endpoint.LinsightWorkbenchImpl, "batch_download_files", AsyncMock(return_value=original))
 
     resp = await endpoint.batch_download_files(
-        zip_name="bundle", file_info_list=[], login_user=SimpleNamespace(user_id=1)
+        zip_name="bundle", share_link=None, file_info_list=[], login_user=SimpleNamespace(user_id=1)
     )
     body = (
         b"".join([chunk async for chunk in resp.body_iterator])

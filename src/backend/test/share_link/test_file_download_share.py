@@ -26,11 +26,10 @@ class TestFileDownloadHonoursAWholeConversationShare:
         from bisheng.linsight.api.endpoints import linsight as linsight_endpoints
 
         version = MagicMock()
+        version.id = self.VERSION_ID
         version.user_id = 1  # the owner
         version.session_id = self.SESSION_ID
-        dao = MagicMock()
-        dao.get_by_id = AsyncMock(return_value=version)
-        monkeypatch.setattr(linsight_endpoints, "LinsightSessionVersionDao", dao)
+        monkeypatch.setattr(linsight_endpoints.LinsightSessionVersionDao, "get_by_id", AsyncMock(return_value=version))
 
         minio = MagicMock()
         minio.bucket = "bisheng"

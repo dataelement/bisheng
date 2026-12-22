@@ -328,3 +328,84 @@ async def test_download_endpoint_still_signs_the_requested_key(env, monkeypatch)
 
 async def _awaitable(value):
     return value
+
+
+@pytest.fixture
+def exports(env, monkeypatch):
+    from bisheng.linsight.api.endpoints import linsight
+    from bisheng.linsight.domain.services import workbench_impl
+
+    monkeypatch.setattr(linsight, "get_minio_storage", svc_mod.get_minio_storage)
+    monkeypatch.setattr(workbench_impl, "get_minio_storage", svc_mod.get_minio_storage)
+    return linsight
+
+
+def _item(key):
+    from bisheng.linsight.domain.schemas.linsight_schema import DownloadFilesSchema
+
+    return DownloadFilesSchema(file_name="report.txt", file_url=key)
+
+
+async def test_batch_rejects_mixed_owners_before_any_read(exports, env, monkeypatch):
+    async def lookup(vid):
+        return env.version if vid == SVID else SimpleNamespace(id=vid, session_id="other", user_id=99)
+
+    monkeypatch.setattr(svc_mod.LinsightSessionVersionDao, "get_by_id", staticmethod(lookup))
+    with pytest.raises(UnAuthorizedError):
+        await exports.batch_download_files(
+            "files", [_item(FILE_KEY), _item("linsight/final_result/other/report.txt")], _user(), None
+        )
+    assert env.minio.gets == []
+
+
+@pytest.mark.parametrize("key", ["unrelated/report.txt", f"linsight/final_result/{SVID}/../other/report.txt"])
+async def test_batch_rejects_out_of_scope_keys(exports, env, key):
+    with pytest.raises(UnAuthorizedError):
+        await exports.batch_download_files("files", [_item(key)], _user(), None)
+    assert env.minio.gets == []
+
+
+async def test_shared_batch_reads_exact_checked_key(exports, env):
+    key = f"linsight/final_result/{SVID}/folder/bisheng/report.txt"
+    env.minio.objects[key] = b"report"
+    share = SimpleNamespace(resource_id=env.version.session_id, meta_data={})
+    response = await exports.batch_download_files("files", [_item(f"/object/bisheng/{key}")], _user(99), share)
+    assert response.media_type == "application/zip"
+    assert env.minio.gets == [key]
+
+
+@pytest.mark.parametrize("target", ["docx", "pdf"])
+@pytest.mark.parametrize("explicit", [True, False])
+async def test_conversion_requires_access_before_read(exports, env, target, explicit):
+    with pytest.raises(UnAuthorizedError):
+        await exports.download_md_to_pdf_or_docx(_item(FILE_KEY), target, SVID if explicit else None, _user(99), None)
+    assert env.minio.gets == []
+
+
+async def test_conversion_cannot_use_own_version_for_another_file(exports, env):
+    with pytest.raises(UnAuthorizedError):
+        await exports.download_md_to_pdf_or_docx(
+            _item("linsight/final_result/other/report.md"), "pdf", SVID, _user(), None
+        )
+    assert env.minio.gets == []
+
+
+async def test_batch_rechecks_each_key_but_loads_each_grant_once(exports, env, monkeypatch):
+    from unittest.mock import AsyncMock
+
+    lookup = AsyncMock(return_value=env.version)
+    monkeypatch.setattr(svc_mod.LinsightSessionVersionDao, "get_by_id", lookup)
+    items = [_item(FILE_KEY), _item(f"linsight/session_files/{SVID}/../other/report.txt")]
+    with pytest.raises(UnAuthorizedError):
+        await exports.batch_download_files("files", items, _user(), None)
+    lookup.assert_awaited_once_with(SVID)
+    assert env.minio.gets == []
+
+
+@pytest.mark.parametrize("prefix", ["linsight/session_files", "linsight", "/bisheng/linsight/final_result"])
+async def test_legacy_owner_export_without_version(env, prefix):
+    version, key = await LinsightArtifactPreviewService.authorize_export(
+        f"{prefix}/{SVID}/report.md", env.minio.bucket, _user(), None
+    )
+    assert version is env.version
+    assert key == f"{prefix.removeprefix('/bisheng/')}/{SVID}/report.md"

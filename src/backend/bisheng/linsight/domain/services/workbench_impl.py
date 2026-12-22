@@ -2616,8 +2616,8 @@ class LinsightWorkbenchImpl:
         object_name = file_info.file_url
         bucket = minio_client.bucket
         for prefix in (f"/object/{bucket}/", f"/{bucket}/"):
-            if prefix in object_name:
-                object_name = object_name.replace(prefix, "", 1)
+            if object_name.startswith(prefix):
+                object_name = object_name.removeprefix(prefix)
                 break
         from bisheng.linsight.domain.services.skill_store import is_skill_object_key
 
