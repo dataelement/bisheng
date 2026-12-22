@@ -2,6 +2,7 @@
 
 from contextlib import asynccontextmanager, contextmanager
 
+from bisheng.common.errcode.department import DepartmentPermissionDeniedError
 from bisheng.common.request_scope import get_admitted_request_scope
 from bisheng.core.context.tenant import tenant_execution_scope
 from bisheng.department.domain.repositories.directory_repository import DirectoryRepository
@@ -40,3 +41,14 @@ async def own_primary_department(user_id, user):
     if user_id != user.user_id:
         raise UnAuthorizedError()
     return await DirectoryRepository.primary_for_identity(user_id, user.tenant_id)
+
+
+async def require_limit_target(department_id: int) -> None:
+    if current_directory_scope.get() is None:
+        raise DepartmentPermissionDeniedError()
+    await DirectoryRepository.require_department(department_id)
+
+
+async def department_session_limit(department_id: int, *, new_limit: int | None = None) -> int:
+    await require_limit_target(department_id)
+    return await DirectoryRepository.session_limit(department_id, new_limit=new_limit)
