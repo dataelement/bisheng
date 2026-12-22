@@ -60,6 +60,7 @@ from bisheng.common.models.space_channel_member import (
     SpaceChannelMemberDao,
     UserRoleEnum,
 )
+from bisheng.common.services.config_service import ConfigService
 from bisheng.common.services.metric_log import emit_metric
 from bisheng.core.context.tenant import (
     get_admin_scope_tenant_id,
@@ -3926,7 +3927,9 @@ class KnowledgeSpaceService(KnowledgeUtils):
             parent_type = "folder"
             parent_resource_id = parent_id
 
-        import_result = await KnowledgeWebLinkImportService.fetch(url)
+        import_result = await KnowledgeWebLinkImportService.fetch(
+            url, allow_intranet=await ConfigService.allow_intranet_import()
+        )
         display_title = title or import_result.title
         file_name = self._normalize_web_link_display_name(display_title, import_result.final_url)
         markdown_bytes = import_result.markdown.encode("utf-8")

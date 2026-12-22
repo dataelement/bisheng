@@ -1,3 +1,7 @@
+# 允许导入内网地址（知识库网页导入及 OpenAPI file_url）。默认关闭，公网不受影响。
+# 仅在内网服务已做好访问控制时设为 true。保存后对全平台后续导入生效。
+allow_intranet_import: false
+
 knowledges: # 知识库相关配置
   loader_provider: "etl4lm" # 文档解析模型提供商，支持etl4lm、mineru、mineru_v4、paddle_ocr、minicpm_ocr，默认为etl4lm
   etl4lm:

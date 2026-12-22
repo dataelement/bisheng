@@ -166,6 +166,9 @@ def save_config(data: dict, admin_user: UserPayload = Depends(UserPayload.get_ad
             ]:
                 raise ValueError("linsight_invitation_code must be a boolean value")
 
+        if isinstance(config, dict) and not isinstance(config.get("allow_intranet_import", False), bool):
+            raise ValueError("allow_intranet_import must be a boolean")
+
         # Memory parameters are only cast at runtime; reject values that would break it.
         if isinstance(config, dict) and "memory" in config:
             from bisheng.memory.domain.config import MemoryRuntimeConfig

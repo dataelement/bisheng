@@ -107,3 +107,9 @@ it('keeps exact causes in parse failures, task failures and knowledge import err
   expect(message).not.toContain('PRIVATE');
  }
 });
+
+it.each([10957, 10958] as const)('translates knowledge import policy error %s', status_code => {
+ const localize = (key: string) => String(i18next.t(key as Parameters<typeof i18next.t>[0]));
+ expect(resolveLocalizedKnowledgeImportError({ status_code }, localize, 'api_errors.fallback'))
+  .toBe(messages[status_code]);
+});

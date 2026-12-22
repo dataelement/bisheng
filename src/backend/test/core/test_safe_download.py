@@ -218,7 +218,8 @@ async def test_minio_rejects_unconfigured_bucket(monkeypatch, url):
     minio.download_object_sync.assert_not_called()
 
 
-async def test_generic_public_download_preserves_bytes_and_filename(boundary, monkeypatch, tmp_path):
+@pytest.mark.parametrize("allow", [None, False, True])
+async def test_generic_public_download_preserves_bytes_and_filename(boundary, monkeypatch, tmp_path, allow):
     from pathlib import Path
 
     minio = SimpleNamespace(get_minio_share_host=lambda: "https://storage.example")
@@ -232,7 +233,7 @@ async def test_generic_public_download_preserves_bytes_and_filename(boundary, mo
                 body=b"document content",
             )
         )
-        result = method("https://public.example/doc")
+        result = method("https://public.example/doc", allow_intranet=allow)
         if hasattr(result, "__await__"):
             result = await result
         path, name = result
@@ -250,9 +251,10 @@ async def test_web_link_browser_fallback_never_launches():
     assert await KnowledgeWebLinkImportService._fetch_rendered_content("http://127.0.0.1/") is None
 
 
-async def test_web_link_public_plain_text(boundary):
+@pytest.mark.parametrize("allow", [None, False, True])
+async def test_web_link_public_plain_text(boundary, allow):
     boundary.queue.append(_response("https://public.example/doc", headers={"content-type": "text/plain"}))
-    result = await KnowledgeWebLinkImportService.fetch("https://public.example/doc")
+    result = await KnowledgeWebLinkImportService.fetch("https://public.example/doc", allow_intranet=allow)
     assert result.final_url == "https://public.example/doc"
     assert result.markdown == "canary\n"
     assert not KnowledgeWebLinkImportService._is_blocked_ip(ipaddress.ip_address("8.8.8.8"))
@@ -335,3 +337,85 @@ def test_real_httpcore_tls_uses_original_hostname(monkeypatch, tmp_path):
         server.shutdown()
         server.server_close()
         thread.join(timeout=2)
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
+@pytest.mark.parametrize("allow", [False, True])
+async def test_import_redirect_checks_every_destination(boundary, asynchronous, allow):
+    url = "https://public.example/file"
+    boundary.queue.extend(
+        [
+            _response(url, 302, {"location": "https://wiki.example/file"}),
+            _response(url, peer="10.0.0.8"),
+        ]
+    )
+    boundary.dns.side_effect = [
+        boundary.dns.return_value,
+        [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("10.0.0.8", 443))],
+    ]
+
+    async def fetch():
+        if asynchronous:
+            async with safe.public_astream(url, allow_intranet=allow) as response:
+                return response.status_code
+        with safe.public_stream(url, allow_intranet=allow) as response:
+            return response.status_code
+
+    if allow:
+        assert await fetch() == 200
+        assert len(boundary.calls) == 2
+    else:
+        with pytest.raises(safe.IntranetImportDisabled):
+            await fetch()
+        assert len(boundary.calls) == 1
+
+
+@pytest.mark.parametrize("allow", [False, True])
+@pytest.mark.parametrize(
+    "host",
+    [
+        "127.0.0.1",
+        "[::1]",
+        "[::ffff:127.0.0.1]",
+        "169.254.169.254",
+        "100.100.100.200",
+        "[fd00:ec2::254]",
+        "[fd20:ce::254]",
+        "168.63.129.16",
+    ],
+)
+def test_sensitive_import_hosts_always_denied(boundary, allow, host):
+    with pytest.raises(safe.ImportDestinationDenied):
+        with safe.public_stream(f"https://{host}/", allow_intranet=allow):
+            pytest.fail("protected destination reached")
+    assert not boundary.calls
+
+
+async def test_mixed_dns_refused_for_import_only(boundary):
+    boundary.dns.return_value.append((socket.AF_INET6, socket.SOCK_STREAM, 6, "", ("fd00::10", 443, 0, 0)))
+    url = "https://wiki.example/doc"
+    with pytest.raises(safe.IntranetImportDisabled):
+        async with safe.public_astream(url, allow_intranet=False):
+            pytest.fail("mixed DNS allowed")
+    assert not boundary.calls
+    assert (await KnowledgeWebLinkImportService.fetch(url)).markdown == "canary\n"
+
+
+async def test_signed_absolute_storage_url_checked_before_sdk(boundary, monkeypatch):
+    storage = Mock()
+    storage.get_minio_share_host.return_value = "https://192.168.2.2"
+    monkeypatch.setattr(utils, "get_minio_storage_sync", lambda: storage)
+    with pytest.raises(safe.IntranetImportDisabled):
+        await utils.async_file_download("https://192.168.2.2/test.pdf", allow_intranet=False)
+    assert not boundary.calls
+
+
+@pytest.mark.parametrize("host", ["10.0.0.7", "172.20.0.1", "192.168.1.8", "[fd00::10]", "[::ffff:10.0.0.7]"])
+async def test_private_web_import_setting_and_shared_default(boundary, host):
+    from bisheng.common.errcode.knowledge import KnowledgeIntranetImportDisabledError
+
+    url = f"https://{host}/doc"
+    with pytest.raises(KnowledgeIntranetImportDisabledError):
+        await KnowledgeWebLinkImportService.fetch(url, allow_intranet=False)
+    assert not boundary.calls
+    assert safe.resolve_download(url, True) == safe.resolve_download(url, None)

@@ -1,5 +1,7 @@
 # BiSheng 全新部署
 
+> v3.2.0-beta2 默认关闭知识库网页导入和 OpenAPI `file_url` 的内网访问。依赖内部站点或内网签名链接的部署请先阅读[升级说明](../docs/upgrades/v3.2.0-beta2.md)。
+
 > 3.2.0-beta1 配套镜像内置 Vibe 默认环境，install.sh 自动准备当前架构镜像，后端迁移后自动登记环境。无需 catalog 文件、宿主隔离工具、descriptor 或证明。该行为需使用包含本次改动的成套镜像；旧 tag 不会因更新脚本自动获得能力。
 
 既有部署保留应用、密钥和默认环境，需成套更新镜像；曾安装宿主 timer 的节点须由运维先停用。具体步骤和回退要求见 [F003 升级手册](../features/v3.2.0-beta1/003-vibe-deployment/deployment.md)。

@@ -3758,13 +3758,13 @@
       ],
       "est_seconds": 8,
       "ops_key": "出网代理 / 网络策略",
-      "fix_hint": "导入网页需要服务器能访问外网。请运维开放服务器的外网访问，或配置出网代理。平台不支持导入内网网址。",
-      "check": "网页抓取发生在 backend 进程内：直接调用 KnowledgeWebLinkImportService.fetch(url)（只抓取、不入库），url 取管理员在自检里填写的一个可访问的公网网页（默认可给一个常见站点）。抓取成功且 markdown 非空判通过；报「destination is not allowed」说明目标是内网地址（public_astream 只允许公网地址）。入库和解析链路由 KB-010 覆盖。待核实：现场无外网时该功能是否在交付范围内。",
+      "fix_hint": "请确认后端能访问自检使用的公网网页。知识库内网网页导入另受系统配置 allow_intranet_import 控制，默认关闭。",
+      "check": "后端直接调用 KnowledgeWebLinkImportService.fetch 抓取固定公网网页，正文非空即通过。此项只测抓取，不入库，也不验证内网导入开关。入库和解析由 KB-010 覆盖。",
       "writes": "",
       "reason": "",
       "code_refs": [
-        "src/backend/bisheng/knowledge/domain/services/web_link_import_service.py:153",
-        "src/backend/bisheng/knowledge/domain/services/knowledge_space_service.py:3929",
+        "src/backend/bisheng/knowledge/domain/services/web_link_import_service.py:162",
+        "src/backend/bisheng/knowledge/domain/services/knowledge_space_service.py:3930",
         "src/backend/bisheng/core/external/safe_download.py"
       ]
     },

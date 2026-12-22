@@ -39,6 +39,7 @@ async def api(monkeypatch):
     operator = AsyncMock(return_value=SimpleNamespace(user_id=12, tenant_id=9))
     monkeypatch.setattr(filelib, "get_open_api_operator_async", operator)
     monkeypatch.setattr(filelib.KnowledgeDao, "aquery_by_id", AsyncMock(return_value=SimpleNamespace(type=0)))
+    monkeypatch.setattr(filelib.KnowledgeService, "ajudge_knowledge_access", AsyncMock())
     save = Mock(return_value="/tmp/param-errors.txt")
     monkeypatch.setattr(filelib, "save_download_file", save)
     download = AsyncMock(return_value=("/tmp/param-errors.txt", "param-errors.txt"))
@@ -245,3 +246,41 @@ async def test_download_statistic_existing_file_is_returned(api, monkeypatch, tm
     )
     assert response.status_code == 200
     assert response.content == b"line\n"
+
+
+@pytest.mark.parametrize("allow", [False, True])
+async def test_file_url_reads_policy_only_for_url_uploads(api, monkeypatch, allow):
+    from bisheng.common.services.config_service import ConfigService
+
+    policy = AsyncMock(return_value=allow)
+    monkeypatch.setattr(ConfigService, "allow_intranet_import", policy)
+    response = await api.client.post("/api/v2/filelib/file/7", files=_form({}), headers=AUTH)
+    assert response.status_code == 200
+    policy.assert_not_awaited()
+    url = "https://wiki.example/doc.pdf"
+    response = await api.client.post(
+        "/api/v2/filelib/file/7", files=_form({"file_url": url}, with_file=False), headers=AUTH
+    )
+    assert response.status_code == 200
+    api.download.assert_awaited_once_with(url, allow_intranet=allow)
+
+
+async def test_file_url_policy_failure_is_actionable(api, monkeypatch):
+    monkeypatch.setattr(filelib.ConfigService, "allow_intranet_import", AsyncMock(return_value=False))
+    api.download.side_effect = filelib.IntranetImportDisabled()
+    form = _form({"file_url": "https://wiki.example/doc.pdf?secret=private"}, with_file=False)
+    response = await api.client.post("/api/v2/filelib/file/7", files=form, headers=AUTH)
+    _assert_400(response)
+    assert response.json()["status_message"] == "当前系统未开启内网地址访问，请联系管理员。"
+    api.process.assert_not_awaited()
+
+
+async def test_resource_permission_precedes_import_policy(api, monkeypatch):
+    policy = AsyncMock(return_value=True)
+    monkeypatch.setattr(filelib.ConfigService, "allow_intranet_import", policy)
+    filelib.KnowledgeService.ajudge_knowledge_access.side_effect = filelib.HTTPException(status_code=403)
+    form = _form({"file_url": "https://wiki.example/doc.pdf"}, with_file=False)
+    response = await api.client.post("/api/v2/filelib/file/7", files=form, headers=AUTH)
+    assert response.status_code == 403
+    policy.assert_not_awaited()
+    api.download.assert_not_awaited()

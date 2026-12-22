@@ -263,3 +263,11 @@ async def test_selected_super_web_dispatch_keeps_original_home_and_binds_actual_
     finally:
         context.current_tenant_id.reset(raw)
         reset_current_permission_actor(actor_token)
+
+
+@pytest.mark.parametrize("allow", [True, False])
+async def test_web_import_passes_current_policy(web, monkeypatch, allow):
+    monkeypatch.setattr(module.ConfigService, "allow_intranet_import", AsyncMock(return_value=allow))
+    url = "https://example.test/start"
+    await web.upload.service.import_web_link(40, url)
+    web.fetch.assert_awaited_once_with(url, allow_intranet=allow)

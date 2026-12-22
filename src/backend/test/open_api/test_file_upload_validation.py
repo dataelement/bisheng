@@ -30,6 +30,8 @@ async def upload_api(monkeypatch):
     monkeypatch.setattr(filelib, "get_open_api_operator_async", operator)
     lookup = AsyncMock(return_value=SimpleNamespace(type=0))
     monkeypatch.setattr(filelib.KnowledgeDao, "aquery_by_id", lookup)
+    monkeypatch.setattr(filelib.KnowledgeService, "ajudge_knowledge_access", AsyncMock())
+    monkeypatch.setattr(filelib.ConfigService, "allow_intranet_import", AsyncMock(return_value=False))
     save = Mock(return_value="/tmp/upload-validation.txt")
     download = AsyncMock(return_value=("/tmp/upload-validation.txt", "upload-validation.txt"))
     monkeypatch.setattr(filelib, "save_download_file", save)
@@ -37,7 +39,8 @@ async def upload_api(monkeypatch):
     process = AsyncMock(return_value=[{"id": 1421}])
     add_file = AsyncMock(return_value=[{"id": 1421}])
     monkeypatch.setattr(filelib.KnowledgeService, "aprocess_knowledge_file", process)
-    monkeypatch.setattr(filelib, "_build_space_service", Mock(return_value=SimpleNamespace(add_file=add_file)))
+    space = SimpleNamespace(add_file=add_file, _require_action=AsyncMock())
+    monkeypatch.setattr(filelib, "_build_space_service", Mock(return_value=space))
     monkeypatch.setattr(filelib.QuotaService, "get_knowledge_space_upload_limit_bytes", AsyncMock(return_value=1024))
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:

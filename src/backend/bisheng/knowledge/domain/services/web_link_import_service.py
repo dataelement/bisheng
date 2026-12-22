@@ -10,8 +10,17 @@ import httpx
 from bs4 import BeautifulSoup, Comment
 from markdownify import markdownify
 
-from bisheng.common.errcode.knowledge import KnowledgeWebLinkImportError
-from bisheng.core.external.safe_download import is_public_address, public_astream
+from bisheng.common.errcode.knowledge import (
+    KnowledgeImportDestinationDeniedError,
+    KnowledgeIntranetImportDisabledError,
+    KnowledgeWebLinkImportError,
+)
+from bisheng.core.external.safe_download import (
+    ImportDestinationDenied,
+    IntranetImportDisabled,
+    is_public_address,
+    public_astream,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -150,14 +159,14 @@ class KnowledgeWebLinkImportService:
     }
 
     @classmethod
-    async def fetch(cls, url: str) -> WebLinkImportResult:
+    async def fetch(cls, url: str, *, allow_intranet: bool | None = None) -> WebLinkImportResult:
         current_url = cls._normalize_url(url)
         content = b""
         content_type = ""
         response_url = current_url
 
         try:
-            async with public_astream(current_url, headers=cls.REQUEST_HEADERS) as response:
+            async with public_astream(current_url, headers=cls.REQUEST_HEADERS, allow_intranet=allow_intranet) as response:
                 if response.status_code >= 400:
                     raise KnowledgeWebLinkImportError(msg=cls._http_status_error_message(response.status_code))
                 content_type = response.headers.get("content-type", "").lower()
@@ -172,6 +181,10 @@ class KnowledgeWebLinkImportService:
                     chunks.append(chunk)
                 content = b"".join(chunks)
                 response_url = str(response.url)
+        except IntranetImportDisabled as exc:
+            raise KnowledgeIntranetImportDisabledError() from exc
+        except ImportDestinationDenied as exc:
+            raise KnowledgeImportDestinationDeniedError() from exc
         except (ValueError, httpx.HTTPError) as exc:
             raise KnowledgeWebLinkImportError(msg="Web link request failed or destination is not allowed") from exc
 

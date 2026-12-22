@@ -1,6 +1,6 @@
 """HTTP downloads with DNS-pinned connections on every hop.
 
-Intranet / RFC1918 destinations are permitted (product policy restored). Loopback
+Callers outside knowledge import retain their existing intranet access. Loopback
 and link-local remain denied by ``egress_policy``. No proxy environment,
 credentials, ambient cookies or automatic redirects. Keep Host/SNI on the
 original hostname while connecting to a validated numeric IP. Configured object
@@ -14,10 +14,68 @@ from urllib.parse import urljoin, urlsplit, urlunsplit
 
 import httpx
 
-from bisheng_langchain.utils.egress_policy import _allowed, parse_destination, resolve_destination
+from bisheng_langchain.utils.egress_policy import (
+    DestinationDenied,
+    ResolvedDestination,
+    _allowed,
+    parse_destination,
+    resolve_destination,
+)
 
 MAX_REDIRECTS = 5
 MAX_DOWNLOAD_BYTES = 100 * 1024 * 1024
+
+
+_INTRANET = tuple(ipaddress.ip_network(cidr) for cidr in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7"))
+# Cloud platform services outside the usual link-local range and IPv6 transition networks.
+_PROTECTED = tuple(
+    ipaddress.ip_network(cidr)
+    for cidr in (
+        "100.100.100.200",
+        "168.63.129.16",
+        "fd00:ec2::254",
+        "fd20:ce::254",
+        "64:ff9b::/96",
+        "64:ff9b:1::/48",
+        "2002::/16",
+        "2001::/32",
+    )
+)
+
+
+class ImportDestinationDenied(ValueError):
+    """The import policy rejects this address regardless of the setting."""
+
+
+class IntranetImportDisabled(ImportDestinationDenied):
+    """An administrator can enable access to this private destination."""
+
+
+def resolve_download(url: str, allow_intranet: bool | None) -> ResolvedDestination:
+    # None is reserved for existing non-import callers. Reuse the exact answers used for pinning.
+    try:
+        target = resolve_destination(url)
+    except DestinationDenied as exc:
+        if allow_intranet is None:
+            raise
+        raise ImportDestinationDenied() from exc
+    if allow_intranet is None:
+        return target
+
+    internal = False
+    for address in target.ips:
+        ip = ipaddress.ip_address(address)
+        if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped:
+            ip = ip.ipv4_mapped
+        if not _allowed(ip) or any(ip in network for network in _PROTECTED):
+            raise ImportDestinationDenied()
+        if any(ip in network for network in _INTRANET):
+            internal = True
+        elif not ip.is_global or ip.is_reserved or (ip.version == 6 and ip.is_site_local):
+            raise ImportDestinationDenied()
+    if internal and not allow_intranet:
+        raise IntranetImportDisabled()
+    return target
 
 
 def is_public_address(address: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
@@ -58,7 +116,7 @@ def _check_peer(response, target):
 
 
 @contextmanager
-def public_stream(url: str, *, headers=None):
+def public_stream(url: str, *, headers=None, allow_intranet: bool | None = None):
     current = url
     try:
         with httpx.Client(
@@ -69,7 +127,7 @@ def public_stream(url: str, *, headers=None):
             limits=httpx.Limits(max_keepalive_connections=0),
         ) as client:
             for _ in range(MAX_REDIRECTS + 1):
-                target = resolve_destination(current)
+                target = resolve_download(current, allow_intranet)
                 pinned, authority = _connection(target)
                 request_headers = dict(headers or {})
                 request_headers.update({"Host": authority, "Accept-Encoding": "identity"})
@@ -92,7 +150,7 @@ def public_stream(url: str, *, headers=None):
 
 
 @asynccontextmanager
-async def public_astream(url: str, *, headers=None):
+async def public_astream(url: str, *, headers=None, allow_intranet: bool | None = None):
     current = url
     try:
         async with asyncio.timeout(60):
@@ -104,7 +162,7 @@ async def public_astream(url: str, *, headers=None):
                 limits=httpx.Limits(max_keepalive_connections=0),
             ) as client:
                 for _ in range(MAX_REDIRECTS + 1):
-                    target = await asyncio.to_thread(resolve_destination, current)
+                    target = await asyncio.to_thread(resolve_download, current, allow_intranet)
                     pinned, authority = _connection(target)
                     request_headers = dict(headers or {})
                     request_headers.update({"Host": authority, "Accept-Encoding": "identity"})

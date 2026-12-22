@@ -21,7 +21,7 @@ from appdirs import user_cache_dir
 from fastapi import UploadFile
 from urllib3 import BaseHTTPResponse
 
-from bisheng.core.external.safe_download import BoundedDownload, public_stream, same_origin
+from bisheng.core.external.safe_download import BoundedDownload, public_stream, resolve_download, same_origin
 from bisheng.core.storage.minio.minio_manager import get_minio_storage, get_minio_storage_sync
 
 CACHE: dict[str, Any] = {}
@@ -433,7 +433,7 @@ def _minio_download_key(path: str, minio_client) -> tuple[str, str]:
     return reference.bucket, reference.object_name
 
 
-def file_download(file_path: str):
+def file_download(file_path: str, *, allow_intranet: bool | None = None):
     """download file and return path"""
 
     # Try processing as a local file first (extracted URL Parameters)
@@ -454,12 +454,14 @@ def file_download(file_path: str):
         filename = unquote(url_obj.path.split("/")[-1])
 
         if same_origin(file_path, minio_share_host):
+            if allow_intranet is not None:
+                resolve_download(file_path, allow_intranet)
             from bisheng.core.storage.minio.signed_reference import download_signed_reference
 
             file_response = download_signed_reference(file_path, minio_client)
         else:
             # Pin validated public DNS answers for every redirect; TLS stays verified.
-            with public_stream(file_path) as response:
+            with public_stream(file_path, allow_intranet=allow_intranet) as response:
                 if response.status_code != 200:
                     raise ValueError("Remote file returned a non-200 status")
                 content_disposition = response.headers.get("Content-Disposition")
@@ -503,9 +505,9 @@ def file_download(file_path: str):
     return file_path, file_name
 
 
-async def async_file_download(file_path: str):
+async def async_file_download(file_path: str, *, allow_intranet: bool | None = None):
     """Use the same pinned streaming transport off-loop, including MinIO SDK I/O."""
-    return await asyncio.to_thread(file_download, file_path)
+    return await asyncio.to_thread(file_download, file_path, allow_intranet=allow_intranet)
 
 
 def _is_valid_url(url: str):
