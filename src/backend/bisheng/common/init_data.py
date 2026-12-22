@@ -158,6 +158,11 @@ async def init_default_data(*, reference_bootstrap=None):
             # Initialize Databaseconfig while init bypass is still active.
             await settings.init_config()
 
+            # F001: the login-page trial-request link is a database-only
+            # setting — make sure its config row exists so operations can
+            # change the link with a single SQL UPDATE.
+            await settings.ensure_trial_request_form_url_row()
+
             # init dashboard data — dashboard is tenant-scoped since F048
             await init_dashboard_datasets()
 

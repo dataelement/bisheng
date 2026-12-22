@@ -127,8 +127,6 @@ env:
   enable_media_upload: true
   # 工作台「无菜单权限」占位页（/menu-unavailable）展示的纯文案，可在系统配置中修改；不配置则使用前端默认文案
   workbench_menu_unavailable_message: "暂无使用过的应用，可以前往应用广场探索更多应用"
-  # 登录页「申请试用」入口链接（外部申请表单地址），留空则不展示该入口
-  saas_tenant_request_form_url: ""
 
 workflow:
   # 节点运行最大步数

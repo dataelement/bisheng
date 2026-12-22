@@ -1,10 +1,12 @@
 import json
 import os
 import re
+from urllib.parse import urlsplit
 
 import yaml
 from cryptography.fernet import InvalidToken
 from loguru import logger
+from sqlalchemy.exc import IntegrityError
 
 from bisheng.common.models.config import Config, ConfigDao, ConfigKeyEnum
 from bisheng.common.repositories.implementations.config_repository_impl import ConfigRepositoryImpl
@@ -32,6 +34,33 @@ config_file = os.getenv("config", "config.yaml")
 SANDBOX_ENDPOINT_CACHE_KEY = "config:sandbox_endpoint"
 SANDBOX_ENDPOINT_CACHE_TTL = 60
 _SANDBOX_UNREADABLE = "sandbox endpoint config unreadable; using deployment config"
+
+
+def normalize_http_url(value: object) -> str:
+    """Return ``value`` when it is an absolute http(s) URL, otherwise an empty string.
+
+    The link ends up in an ``href`` on the public login page, so the server
+    validates it too and not only the frontend: a relative path, a malformed
+    URL, a ``javascript:`` payload or a value with control characters is
+    dropped instead of being handed out by ``GET /api/v1/env``.
+    """
+    if not isinstance(value, str):
+        return ""
+    candidate = value.strip()
+    if not candidate:
+        return ""
+    if any(ch.isspace() for ch in candidate) or any(ord(ch) < 0x20 for ch in candidate):
+        return ""
+    try:
+        parsed = urlsplit(candidate)
+        if parsed.scheme.lower() not in ("http", "https"):
+            return ""
+        if not parsed.netloc or not parsed.hostname:
+            return ""
+        parsed.port  # raises ValueError on a malformed port
+    except ValueError:
+        return ""
+    return candidate
 
 
 def sandbox_endpoint_payload_ok(value: object) -> bool:
@@ -635,6 +664,85 @@ class ConfigService(Settings):
             except Exception:
                 logger.error("sandbox endpoint cache fill failed")
         return merged
+
+    def get_trial_request_form_url(self) -> str:
+        """Login-page trial-request link, stored in its own ``config`` row.
+
+        Database-only setting: operations change it with one SQL UPDATE (no
+        admin GUI, no yaml editing inside the initdb_config blob). Read on every
+        call and deliberately uncached, so a database change applies to the next
+        page load.
+        """
+        try:
+            row = ConfigDao.get_config(ConfigKeyEnum.SAAS_TENANT_REQUEST_FORM_URL)
+        except Exception:
+            # Non-critical: the link is optional and GET /api/v1/env has to stay
+            # available even when the database is briefly unreachable. Logged
+            # without a stack trace: this path runs on every anonymous page
+            # load, so a database outage would otherwise flood the log.
+            logger.warning("trial request form url read failed; treating the link as unset")
+            return ""
+        if row is None:
+            return ""
+        value = (row.value or "").strip()
+        normalized = normalize_http_url(value)
+        if value and not normalized:
+            # Fail closed: only an absolute http(s) link may reach the login page.
+            # The frontend normalizes the value as well; doing it here keeps a
+            # mis-stored value from ever being handed out by the API.
+            logger.warning("trial request form url is not an absolute http(s) URL; the login-page entry stays hidden")
+        return normalized
+
+    async def ensure_trial_request_form_url_row(self) -> None:
+        """Create the trial-request config row when it is missing; never overwrite.
+
+        The link is a database-only setting, so the row has to exist for the
+        operations UPDATE to have a target. Runs on every boot; a value that is
+        already stored is left exactly as it is.
+        """
+        key = ConfigKeyEnum.SAAS_TENANT_REQUEST_FORM_URL.value
+        try:
+            if await ConfigDao.aget_config_by_key(key) is not None:
+                return
+            await ConfigDao.async_insert_config(
+                Config(
+                    key=key,
+                    value=await self._legacy_trial_request_form_url(),
+                    comment="登录页「申请试用」入口链接（外部申请表单地址）",
+                )
+            )
+            logger.info(f"trial request form url config row created: {key}")
+        except IntegrityError:
+            # Another replica created the row first — the expected race, the
+            # unique key makes it safe.
+            logger.info("trial request form url config row already exists (created by another replica)")
+        except Exception:
+            # A missing row only means "not configured" for the read path, but
+            # the operations UPDATE would silently affect 0 rows. Log it as an
+            # error so the gap is visible instead of looking like "not set up".
+            logger.opt(exception=True).error(
+                "trial request form url config row creation failed; an operations UPDATE would affect 0 rows"
+            )
+
+    async def _legacy_trial_request_form_url(self) -> str:
+        """Value of the retired yaml key, used to seed the new row exactly once.
+
+        An earlier build shipped the link as ``env.saas_tenant_request_form_url``
+        inside the initdb_config yaml blob. That key is no longer shipped, so
+        the stored value is moved into its own row and the link survives the
+        upgrade.
+        """
+        try:
+            row = await ConfigDao.aget_config(ConfigKeyEnum.INIT_DB)
+            if row is None or not row.value:
+                return ""
+            env = (yaml.safe_load(row.value) or {}).get("env") or {}
+            value = env.get("saas_tenant_request_form_url")
+        except Exception:
+            logger.warning("legacy trial request form url: stored config unreadable; starting empty")
+            return ""
+        # The migrated value is validated like any other stored link.
+        return normalize_http_url(value)
 
 
 settings = ConfigService.load_settings_from_yaml(config_file)

@@ -89,6 +89,9 @@ def get_env():
     env["dialog_tips"] = bisheng_settings.get_from_db("dialog_tips")
     # add env dict from settings
     env.update(bisheng_settings.get_from_db("env") or {})
+    # F001: the login-page trial-request link is a database-only setting — it
+    # lives in its own `config` row, so operators change it with one SQL UPDATE.
+    env["saas_tenant_request_form_url"] = bisheng_settings.get_trial_request_form_url()
     env["pro"] = bisheng_settings.get_system_login_method().bisheng_pro
     env["dashboard_pro"] = bisheng_settings.get_system_login_method().dashboard_pro
     env["version"] = __version__

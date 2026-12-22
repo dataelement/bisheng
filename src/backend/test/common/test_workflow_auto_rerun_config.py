@@ -63,6 +63,9 @@ def test_env_exposes_only_normalized_workflow_auto_rerun_switch(monkeypatch):
         open_api=OpenApiConf(),
         app_runtime=SimpleNamespace(enabled=False),
         get_workflow_conf=lambda: WorkflowConf(auto_rerun_on_open=True),
+        # F001: the login-page trial-request link is a database-only setting
+        # that ``get_env`` reads on this branch too.
+        get_trial_request_form_url=lambda: "",
     )
     monkeypatch.setattr(endpoints, "bisheng_settings", fake_settings)
 
@@ -87,6 +90,7 @@ def test_env_fails_closed_when_workflow_config_cannot_be_loaded(monkeypatch):
         open_api=OpenApiConf(),
         app_runtime=SimpleNamespace(enabled=False),
         get_workflow_conf=raise_invalid_config,
+        get_trial_request_form_url=lambda: "",
     )
     monkeypatch.setattr(endpoints, "bisheng_settings", fake_settings)
 

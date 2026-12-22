@@ -25,6 +25,7 @@ class ConfigKeyEnum(Enum):
     LINSIGHT_LLM = "linsight_llm"  # workstation Default Model Configuration
     JWT_SECRET = "jwt_secret"  # Generated JWT signing secret (F072); only used when config.yaml leaves it unset
     SANDBOX_ENDPOINT = "sandbox_endpoint"  # Page-configured sandbox addresses and token ciphertext
+    SAAS_TENANT_REQUEST_FORM_URL = "saas_tenant_request_form_url"  # F001 login-page trial-request form link; own row, changed by SQL
 
 
 class ConfigBase(SQLModelSerializable):
