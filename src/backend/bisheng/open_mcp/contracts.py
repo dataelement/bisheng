@@ -503,14 +503,18 @@ class FolderCreateInput(McpContract):
 
 
 class UploadTokenInput(McpContract):
-    """No arguments: the token is issued for the caller."""
+    knowledge_id: int = Field(gt=0, strict=True, description="目标知识空间 ID。")
+    parent_id: int | None = Field(default=None, gt=0, strict=True, description="目标文件夹 ID；空间根目录传 null。")
+    file_size: int = Field(ge=1, le=1024 * 1024 * 1024, strict=True, description="要上传的文件大小，单位字节，1 字节到 1024 MB；上传时再按知源网页的限制校验（系统配置，默认普通文件 50 MB、音视频 1024 MB）。")
 
 
 class UploadTokenData(McpContract):
-    token: str = Field(description="10 分钟内有效的上传令牌，只用于本次上传，不要展示给员工。")
+    token: str = Field(description="一次性上传令牌，10 分钟内有效，只能上传一次到指定空间和目录，不要展示给员工。")
     expires_at: datetime | None = Field(default=None, description="过期时间。")
     ttl_seconds: int = Field(description="有效秒数。")
-    upload_path: str = Field(description="上传接口路径，把 {knowledge_id} 换成目标空间 ID，主机用连接器的主机。")
+    upload_path: str = Field(description="上传接口路径，已换成目标空间 ID，主机用连接器的主机。")
+    parent_id: int | None = Field(default=None, description="令牌绑定的目标文件夹 ID；空间根目录为 null。")
+    max_bytes: int = Field(description="令牌允许上传的最大字节数。")
 
 
 class FolderCreateData(McpContract):

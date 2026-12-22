@@ -468,7 +468,7 @@ def _space_operation(args: argparse.Namespace, base: str, token: str, source: st
         return _call(f"{root}/recycle_bin?{urlencode(params)}", token, source=source)
 
     if not args.confirmed:
-        raise ValueError("Pass --confirmed only for an authorized operation and target.")
+        raise ValueError("Show the operation and its target to the user first. Pass --confirmed after their approval.")
     if args.apply_upload_tags is not None:
         tag_ids = list(dict.fromkeys(args.tag_id or []))
         if args.apply_upload_tags <= 0 or not 1 <= len(tag_ids) <= 10 or min(tag_ids) <= 0:

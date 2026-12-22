@@ -144,3 +144,64 @@ async def test_personal_skill_upload_requires_a_separate_decision(monkeypatch, u
     assert final.data["upload_outcome"] == ("cancelled" if choice == "cancel" else "replaced")
     assert service.retry_space_files.await_count == int(choice == "replace")
     changes.request_change.assert_awaited_once()
+
+
+def _patch_personal_upload(monkeypatch, upload):
+    from bisheng.open_endpoints.api.endpoints import filelib
+
+    service, _, staged, _ = upload
+    space = SimpleNamespace(type=filelib.KnowledgeTypeEnum.SPACE.value, tenant_id=1)
+    monkeypatch.setattr(filelib, "_require_resolved_tenant", lambda *args: None)
+    monkeypatch.setattr(filelib, "get_open_api_operator_async", AsyncMock(return_value=SimpleNamespace(user_id=3, tenant_id=1)))
+    monkeypatch.setattr(filelib.KnowledgeDao, "aquery_by_id", AsyncMock(return_value=space))
+    monkeypatch.setattr(filelib, "_build_space_service", lambda *args: service)
+    monkeypatch.setattr(filelib, "max_file_id", AsyncMock(return_value=7))
+    monkeypatch.setattr(filelib, "validate_knowledge_upload_file_size", lambda *args: None)
+    monkeypatch.setattr(filelib, "build_knowledge_space_upload_stage_service", AsyncMock())
+    monkeypatch.setattr(filelib, "get_approval_submission_port", lambda: None)
+    changes = AsyncMock()
+    changes.request_change.return_value = SimpleNamespace(decision="direct", resource=staged)
+    monkeypatch.setattr(filelib, "build_knowledge_space_file_change_service", lambda *args: changes)
+    monkeypatch.setattr(filelib.KnowledgeService, "save_upload_file_original_name", AsyncMock(return_value="a.txt"))
+    monkeypatch.setattr(filelib, "save_uploaded_file", AsyncMock())
+    return filelib
+
+
+async def test_one_time_credential_upload_returns_confirmation_the_employee_can_answer(monkeypatch, upload):
+    from io import BytesIO
+
+    from fastapi import UploadFile
+
+    filelib = _patch_personal_upload(monkeypatch, upload)
+    service, _, _, row = upload
+    file = UploadFile(file=BytesIO(b"a"), filename="a.txt", size=1)
+    first = await filelib._submit_personal_space_upload(None, 5, 9, file, None, None)
+    assert first.data["decision"] == "confirmation_required"
+    token = first.data["confirmation_token"]
+    # 上传凭证用完即作废；员工本人的另一个令牌（凭证 ID 不同）可以兑现同一个确认
+    other = SimpleNamespace(tenant_id=1, credential_id=99, actor_id=3, effective_user_id=3)
+    monkeypatch.setattr(confirmation, "get_current_open_api_principal", lambda: other)
+    final = await filelib._submit_personal_space_upload(None, 5, 9, None, None, None, token, "replace")
+    assert final.data["upload_outcome"] == "replaced"
+    service.retry_space_files.assert_awaited_once()
+
+
+async def test_confirmation_token_is_bound_to_the_same_person_space_and_folder(monkeypatch, upload):
+    service, command, staged, _ = upload
+    pending = await confirmation.request_confirmation(service, command, staged, "a.txt")
+    stranger = SimpleNamespace(tenant_id=1, credential_id=2, actor_id=4, effective_user_id=4)
+    monkeypatch.setattr(confirmation, "get_current_open_api_principal", lambda: stranger)
+    with pytest.raises(HTTPException) as caught:
+        await confirmation.resolve_confirmation(service, KnowledgeFileUploadInput(
+            knowledge_id=5, parent_id=9, decision="replace", confirmation_token=pending["confirmation_token"]))
+    assert caught.value.status_code == 409
+    service.retry_space_files.assert_not_awaited()
+
+
+def test_server_instructions_follow_the_confirmation_flow():
+    from bisheng.open_mcp.registry import SERVER_INSTRUCTIONS, _USAGE_NOTES
+
+    rule5 = next(line for line in SERVER_INSTRUCTIONS.splitlines() if line.startswith("5)"))
+    assert "confirmation_required" in rule5 and "confirmation_token" in rule5 and "replace" in rule5
+    assert "18023" not in SERVER_INSTRUCTIONS
+    assert "18023" not in _USAGE_NOTES["bisheng_knowledge_file_upload"]

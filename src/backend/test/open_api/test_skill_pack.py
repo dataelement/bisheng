@@ -491,8 +491,6 @@ def test_duplicate_decision_requires_confirmation_and_no_new_file(script, monkey
     assert _run(script, monkeypatch, *args, "--confirmed") == 0
     assert captured[0].full_url == "https://example.test/api/v2/filelib/file/9"
     assert captured[0].data.decode() == f"confirmation_token={'a' * 32}&decision={decision}&parent_id=4"
-
-
 def test_folder_plan_preserves_root_nested_empty_and_repeated_names(script, monkeypatch, tmp_path, capsys):
     root = tmp_path / "项目 甲"
     for branch in ("华北", "华南"):
