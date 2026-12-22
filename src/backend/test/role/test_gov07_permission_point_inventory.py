@@ -82,6 +82,7 @@ class TestPermissionPointRegistry:
             "subscription",
             "home",
             "linsight_task_mode",
+            "upload_personal_skill",
             "apps",
             # Deprecated, kept for backward compatibility (AD-07).
             "frontend",
@@ -98,7 +99,7 @@ class TestPermissionPointRegistry:
 
     def test_the_effective_menu_sets_did_not_grow(self):
         assert _ROLE_UI_WORKBENCH_CHILDREN == frozenset(
-            {"home", "linsight_task_mode", "apps", "subscription", "knowledge_space"}
+            {"home", "linsight_task_mode", "upload_personal_skill", "apps", "subscription", "knowledge_space"}
         )
         assert _ROLE_UI_ADMIN_CHILDREN == frozenset(
             {
@@ -138,7 +139,8 @@ class TestBothSidesAgree:
         workbench = set(_ts_string_list(source, "WORKBENCH_CHILD_MENUS"))
         admin = set(_ts_string_list(source, "ADMIN_CHILD_MENUS"))
         task_mode = re.search(r'export const TASK_MODE_MENU_ID\s*=\s*"([^"]+)"', source)
-        assert task_mode
+        upload = re.search(r'export const SKILL_UPLOAD_MENU_ID\s*=\s*"([^"]+)"', source)
+        assert task_mode and upload
 
-        assert workbench | {task_mode.group(1)} == set(_ROLE_UI_WORKBENCH_CHILDREN)
+        assert workbench | {task_mode.group(1), upload.group(1)} == set(_ROLE_UI_WORKBENCH_CHILDREN)
         assert admin == set(_ROLE_UI_ADMIN_CHILDREN)

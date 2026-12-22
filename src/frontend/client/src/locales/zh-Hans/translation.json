@@ -3116,6 +3116,8 @@
     "use_hint": "在对话输入框选择工具或技能，也可以复制下面的指令到桌面 Work。",
     "setup_title": "由企业统一开通",
     "setup_hint": "由企业管理员配置和授权。开放给 Work 后，当前账号即可沿用企业登录使用。",
+    "skill_file_read_only": "附属文件只读",
+    "skill_files_missing": "技能文件已丢失。",
     "skill_prompt": "请按这个技能完成一次示例任务，展示实际工具调用，并生成结果报告。",
     "tool_prompt": "请调用毕昇企业工具",
     "prompt_title": "在 Work 中继续",

@@ -15,14 +15,15 @@ const enterprise: SkillRecord = {
 };
 const mockNavigate = jest.fn();
 const mockRows = { current: [personal, enterprise] };
+let mockCanUpload = true;
 
 jest.mock('react-router-dom', () => ({ useNavigate: () => mockNavigate }));
 jest.mock('~/hooks', () => ({
   useLocalize: () => (key: string) => ({
     com_skill_center_from_me: 'Fixture264693325825105',
     com_skill_center_from_platform: 'Fixture26469332582022519994',
-    com_skill_center_upload: 'Fixture19978202562521633021',
-    com_skill_center_manage: 'Fixture31649297022521633021',
+    com_skill_center_upload: 'Upload skill',
+    com_skill_center_manage: 'Manage skills',
   }[key] ?? key),
 }));
 jest.mock('~/hooks/useIsClipped', () => ({ useIsClipped: () => [() => undefined, true] }));
@@ -33,16 +34,17 @@ jest.mock('bisheng-icons', () => {
 });
 jest.mock('../useSkillCenter', () => ({
   useSkillCenter: () => ({
+    canUpload: mockCanUpload,
     personal: { data: mockRows.current.filter((skill) => skill.source === 'personal' && skill.enabled), isLoading: false, isError: false, refetch: jest.fn() },
     platform: { data: mockRows.current.filter((skill) => skill.source === 'platform' && skill.enabled), isLoading: false, isError: false, refetch: jest.fn() },
   }),
 }));
 
-function Menu({ selected = [] as TaskModeSkill[], onChange = jest.fn() }) {
+function Menu({ selected = [] as TaskModeSkill[], onChange = jest.fn(), onUpload = jest.fn(), mobile = false }) {
   return (
     <DropdownMenu open>
       <DropdownMenuContent>
-        <SkillMenuPanel selected={selected} onChange={onChange} onUpload={jest.fn()} />
+        <SkillMenuPanel selected={selected} onChange={onChange} onUpload={onUpload} onBack={mobile ? jest.fn() : undefined} />
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -51,6 +53,25 @@ function Menu({ selected = [] as TaskModeSkill[], onChange = jest.fn() }) {
 beforeEach(() => {
   mockNavigate.mockReset();
   mockRows.current = [personal, enterprise];
+  mockCanUpload = true;
+});
+
+it.each([false, true])('keeps skill selection and management without upload permission (mobile: %s)', mobile => {
+  mockCanUpload = false;
+  mockRows.current = [personal, { ...enterprise, displayName: 'Enterprise' }];
+  const onChange = jest.fn();
+  render(<Menu mobile={mobile} onChange={onChange} />);
+  expect(screen.queryByRole('menuitem', { name: 'Upload skill' })).not.toBeInTheDocument();
+  expect(screen.getByRole('menuitem', { name: 'Manage skills' })).toBeVisible();
+  fireEvent.click(screen.getByRole('menuitem', { name: /Enterprise/ }));
+  expect(onChange).toHaveBeenCalledWith([expect.objectContaining({ id: enterprise.id })]);
+});
+
+it('opens upload from the mobile skill menu when allowed', () => {
+  const onUpload = jest.fn();
+  render(<Menu mobile onUpload={onUpload} />);
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Upload skill' }));
+  expect(onUpload).toHaveBeenCalledTimes(1);
 });
 
 it('checks a row without closing the menu or opening the skill center', () => {
@@ -112,8 +133,8 @@ it('keeps keyboard typing and clearing in the open menu', async () => {
   expect(input).toHaveValue('unmatched query');
   expect(input).toHaveFocus();
   expect(screen.getByRole('status')).toHaveTextContent('com_skill_center_no_results');
-  expect(screen.getByRole('menuitem', { name: 'Fixture19978202562521633021' })).toBeVisible();
-  expect(screen.getByRole('menuitem', { name: 'Fixture31649297022521633021' })).toBeVisible();
+  expect(screen.getByRole('menuitem', { name: 'Upload skill' })).toBeVisible();
+  expect(screen.getByRole('menuitem', { name: 'Manage skills' })).toBeVisible();
   await user.click(screen.getByRole('button', { name: 'com_ui_clear' }));
   expect(input).toHaveValue('');
   expect(input).toHaveFocus();

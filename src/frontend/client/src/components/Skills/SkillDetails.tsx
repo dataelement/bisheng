@@ -51,11 +51,16 @@ function preferredFile(files: string[] | undefined): string {
   return list[0] ?? SKILL_MD;
 }
 
+interface SkillReaderProps {
+  skill: SkillRecord;
+  canUpdate: boolean;
+}
+
 /**
  * Left file tree and right reader, the same split as the workbench skill drawer.
  * SKILL.md toggles between rendered preview and raw source; other files are read-only.
  */
-function SkillReader({ skill }: { skill: SkillRecord }) {
+function SkillReader({ skill, canUpdate }: SkillReaderProps) {
   const localize = useLocalize();
   const [selectedPath, setSelectedPath] = useState(() => preferredFile(skill.files));
   const [mode, setMode] = useState<'preview' | 'source'>('preview');
@@ -128,7 +133,7 @@ function SkillReader({ skill }: { skill: SkillRecord }) {
             </div>
           ) : (
             <span className="inline-flex shrink-0 items-center gap-1.5 text-caption text-text-4">
-              <Outlined.Info className="size-3.5" />{localize('com_skill_center_detail_readonly')}
+              <Outlined.Info className="size-3.5" />{localize(canUpdate ? 'com_skill_center_detail_readonly' : 'com_capability_center.skill_file_read_only')}
             </span>
           )}
         </div>
@@ -150,7 +155,7 @@ function SkillReader({ skill }: { skill: SkillRecord }) {
  */
 export function SkillDetails({ skill, toggling = false, onClose, onToggle, onUpdate }: SkillDetailsProps) {
   const localize = useLocalize();
-  const { mutation } = useSkillCenter();
+  const { canUpload, mutation } = useSkillCenter();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState('');
   const detail = useQuery(['skill-center', 'detail', skill.id], () => getSkillDetail(skill.id), { retry: false });
@@ -171,6 +176,7 @@ export function SkillDetails({ skill, toggling = false, onClose, onToggle, onUpd
   // for the session, but not replaced or deleted.
   const demoKey = personal ? String(skill.id) : skill.name;
   const stored = personal !== null && !isDemoId(demoKey);
+  const canUpdate = stored && canUpload;
   const switchLabel = localize('com_skill_center_enabled_setting');
 
   const handleDelete = async () => {
@@ -199,7 +205,7 @@ export function SkillDetails({ skill, toggling = false, onClose, onToggle, onUpd
               <DemoTag id={demoKey} className="shrink-0" />
             </div>
             <div className="flex shrink-0 items-center gap-1">
-              {stored && !shown.bundleMissing && (
+              {canUpdate && !shown.bundleMissing && (
                 <Button color="default" variant="text" size="medium" onClick={() => onUpdate(personal)}>
                   <Outlined.Edit />{localize('com_skill_center_update')}
                 </Button>
@@ -246,12 +252,12 @@ export function SkillDetails({ skill, toggling = false, onClose, onToggle, onUpd
           )}
           {!detail.isError && shown.bundleMissing && (
             <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-fill-1 p-4">
-              <p className="text-body-sm text-text-2">{localize('com_skill_center_bundle_missing')}</p>
-              {personal && <Button onClick={() => onUpdate(personal)}>{localize('com_skill_center_update')}</Button>}
+              <p className="text-body-sm text-text-2">{localize(canUpdate ? 'com_skill_center_bundle_missing' : 'com_capability_center.skill_files_missing')}</p>
+              {canUpdate && <Button onClick={() => onUpdate(personal)}>{localize('com_skill_center_update')}</Button>}
             </div>
           )}
           {!detail.isError && !shown.bundleMissing && (files.length > 0 || shown.preview || shown.sourceText) && (
-            <SkillReader key={shown.id} skill={{ ...shown, files }} />
+            <SkillReader key={shown.id} skill={{ ...shown, files }} canUpdate={canUpdate} />
           )}
           {!detail.isError && !personal && !shown.bundleMissing && !shown.preview && files.length === 0 && !detail.isLoading && (
             <p className="mt-4 rounded-xl bg-fill-1 p-4 text-body-sm text-text-3">{localize('com_skill_center_platform_note')}</p>

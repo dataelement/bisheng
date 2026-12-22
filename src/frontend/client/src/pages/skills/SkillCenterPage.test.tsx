@@ -1,7 +1,9 @@
 import { normalizeApiError } from '@bisheng/api-client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, within } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { useState } from 'react';
+import { SkillCenterPane } from './SkillCenterPane';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { getSkillDetail, getSkillFile } from '~/api/skillCenter';
 import { SkillCenterPage } from './SkillCenterPage';
 import { type SkillRecord } from '~/components/Skills/types';
@@ -19,6 +21,7 @@ const mutateAsync = jest.fn();
 const mockShowToast = jest.fn();
 const query = <T,>(data: T) => ({ data, isLoading: false, isFetching: false, isError: false, isSuccess: true, refetch: jest.fn() });
 let mockCenter = {
+  canUpload: true,
   personal: query([personalSkill]),
   platform: query([enterpriseSkill]),
   personalCount: 1,
@@ -32,6 +35,11 @@ const copy: Record<string, string> = {
   com_skill_center_group_platform: 'From enterprise',
   com_skill_center_delete_failed: 'Delete failed, please retry',
   com_skill_center_bundle_missing: 'The skill bundle is missing. Please update it.',
+  'com_capability_center.skill_files_missing': 'The skill files are missing.',
+  'com_capability_center.skill_file_read_only': 'This extra file is read-only.',
+  com_skill_center_detail_readonly: 'Upload the whole package to update it.',
+  com_skill_center_upload: 'Upload skill',
+  com_skill_center_empty_hint: 'Upload an existing skill file to get started.',
   com_skill_center_open_failed: 'This skill cannot be opened right now.',
   com_skill_center_unavailable: 'This skill was deleted or disabled.',
   com_skill_center_update: 'Update skill',
@@ -72,7 +80,7 @@ jest.mock('bisheng-icons', () => {
 });
 jest.mock('~/components/Skills/useSkillCenter', () => ({ useSkillCenter: () => mockCenter }));
 jest.mock('~/components/Skills/SkillUploadDialog', () => ({
-  SkillUploadDialog: () => null,
+  SkillUploadDialog: ({ target }: { target?: SkillRecord }) => <div role="dialog">{target?.displayName ?? 'New skill'}</div>,
 }));
 jest.mock('~/api/request', () => ({
   translateApiErrorMessage: (data: { status_code?: number }) => (
@@ -89,9 +97,10 @@ beforeAll(() => {
   };
 });
 beforeEach(() => {
-  mutateAsync.mockReset();
+  mutateAsync.mockReset().mockResolvedValue(undefined);
   mockShowToast.mockReset();
   mockCenter = {
+    canUpload: true,
     personal: query([personalSkill]),
     platform: query([enterpriseSkill]),
     personalCount: 1,
@@ -100,11 +109,25 @@ beforeEach(() => {
   };
 });
 
+function SkillsDestination() {
+  const [search, setSearch] = useState('');
+  const [uploadOpen, setUploadOpen] = useState(false);
+  return <>
+    <input type="search" aria-label="Search" value={search} onChange={(event) => setSearch(event.target.value)} />
+    <SkillCenterPane search={search} uploadOpen={uploadOpen} onUploadOpenChange={setUploadOpen} />
+  </>;
+}
+
 function openPage(path = '/skills') {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={[path]}><SkillCenterPage /></MemoryRouter>
+      <MemoryRouter initialEntries={[path]}>
+        <Routes>
+          <Route path="/skills" element={<SkillCenterPage />} />
+          <Route path="/capabilities" element={<SkillsDestination />} />
+        </Routes>
+      </MemoryRouter>
     </QueryClientProvider>,
   );
 }
@@ -118,7 +141,27 @@ it('splits my skills into the two groups and counts each source', () => {
   expect(screen.getByRole('button', { name: /My contract/ })).toBeVisible();
   expect(screen.getByRole('switch', { name: /My contract/ })).toBeVisible();
   expect(screen.getByRole('button', { name: /Enterprise contract/ })).toBeVisible();
-  expect(screen.queryByRole('switch', { name: /Enterprise contract/ })).not.toBeInTheDocument();
+  expect(screen.getByRole('switch', { name: /Enterprise contract/ })).toBeEnabled();
+});
+
+it('opens a new upload from an empty list when allowed', () => {
+  mockCenter.personal = query([]);
+  mockCenter.platform = query([]);
+  openPage();
+  expect(screen.getByText(copy.com_skill_center_empty_hint)).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Upload skill' }));
+  expect(screen.getByRole('dialog')).toHaveTextContent('New skill');
+});
+
+it.each(['empty', 'enterprise', 'failed'])('omits upload actions and prompts without permission: %s', state => {
+  mockCenter.canUpload = false;
+  mockCenter.personal = { ...query([]), isError: state === 'failed' };
+  if (state !== 'enterprise') mockCenter.platform = query([]);
+  openPage();
+  expect(screen.queryByText(copy.com_skill_center_empty_hint)).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Upload skill' })).not.toBeInTheDocument();
+  if (state === 'enterprise') expect(screen.getByRole('button', { name: /Enterprise contract/ })).toBeVisible();
+  if (state === 'failed') expect(screen.getByRole('button', { name: 'com_skill_center_retry' })).toBeEnabled();
 });
 
 it('searches within my skills', () => {
@@ -129,10 +172,10 @@ it('searches within my skills', () => {
   expect(screen.queryByRole('button', { name: /Enterprise contract/ })).not.toBeInTheDocument();
 });
 
-it('hides the enable switch on an enterprise skill', () => {
+it('keeps the enterprise skill switch available', () => {
   openPage();
   fireEvent.click(screen.getByRole('button', { name: /Enterprise contract/ }));
-  expect(within(screen.getByRole('dialog')).queryByRole('switch')).not.toBeInTheDocument();
+  expect(within(screen.getByRole('dialog')).getByRole('switch')).toBeEnabled();
 });
 
 it('shows the chosen skill file', async () => {
@@ -180,7 +223,7 @@ it('shows the enterprise skill body', async () => {
   const dialog = screen.getByRole('dialog');
   expect(await within(dialog).findByText('Enterprise skill instructions')).toBeVisible();
   expect(within(dialog).getAllByText('SKILL.md').length).toBeGreaterThan(0);
-  expect(within(dialog).queryByRole('switch')).not.toBeInTheDocument();
+  expect(within(dialog).getByRole('switch')).toBeEnabled();
 });
 
 it('keeps my skills when an old square link is opened', () => {
@@ -205,6 +248,40 @@ it('keeps the card and explains a failed delete', async () => {
   expect(screen.getByRole('button', { name: /My contract/, hidden: true })).toBeInTheDocument();
 });
 
+it('opens an update for the selected personal skill when allowed', () => {
+  openPage('/skills?skill=7');
+  fireEvent.click(screen.getByRole('button', { name: 'Update skill' }));
+  expect(screen.getByRole('dialog')).toHaveTextContent(/^My contract$/);
+});
+
+it('keeps viewing, toggling and deleting a personal skill without suggesting an upload', async () => {
+  mockCenter.canUpload = false;
+  mockCenter.personal = query([{ ...personalSkill, files: ['SKILL.md', 'notes.txt'] }]);
+  openPage('/skills?skill=7');
+  const details = within(screen.getByRole('dialog'));
+  expect(details.queryByRole('button', { name: 'Update skill' })).not.toBeInTheDocument();
+  fireEvent.click(details.getByRole('button', { name: 'notes.txt' }));
+  expect(details.getByText('This extra file is read-only.')).toBeVisible();
+  expect(details.queryByText(copy.com_skill_center_detail_readonly)).not.toBeInTheDocument();
+  fireEvent.click(details.getByRole('switch'));
+  expect(mutateAsync).toHaveBeenCalledWith(expect.objectContaining({ kind: 'toggle', enabled: false }));
+  fireEvent.click(details.getByRole('button', { name: 'Delete skill' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+  expect(mutateAsync).toHaveBeenCalledWith(expect.objectContaining({ kind: 'delete', target: expect.objectContaining({ id: 7 }) }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+});
+
+it('explains a missing bundle without an update prompt or button when denied', () => {
+  mockCenter.canUpload = false;
+  mockCenter.personal = query([missingSkill]);
+  openPage('/skills?skill=8');
+  const details = within(screen.getByRole('dialog'));
+  expect(details.getByText('The skill files are missing.')).toBeVisible();
+  expect(details.queryByText(copy.com_skill_center_bundle_missing)).not.toBeInTheDocument();
+  expect(details.queryByRole('button', { name: 'Update skill' })).not.toBeInTheDocument();
+  expect(details.getByRole('button', { name: 'Delete skill' })).toBeEnabled();
+});
+
 it('explains a missing bundle and offers an update', () => {
   mockCenter.personal = query([missingSkill]);
   openPage();
@@ -222,15 +299,13 @@ it('returns to the list when the open skill is gone and leaves the others', asyn
   expect(screen.getByRole('button', { name: /Enterprise contract/ })).toBeVisible();
 });
 
-it('explains a failed switch with the server reason and keeps the previous state', () => {
-  mockCenter.mutation.mutate = jest.fn((_change, options) => {
-    options.onError(normalizeApiError({ status_code: 11054 }, { message: 'unavailable' }));
-  });
+it('explains a failed switch with the server reason and keeps the previous state', async () => {
+  mutateAsync.mockRejectedValueOnce(normalizeApiError({ status_code: 11054 }, { message: 'unavailable' }));
   openPage();
   fireEvent.click(screen.getByRole('switch', { name: /My contract/ }));
-  expect(mockShowToast).toHaveBeenCalledWith(expect.objectContaining({
+  await waitFor(() => expect(mockShowToast).toHaveBeenCalledWith(expect.objectContaining({
     message: 'No permission for this skill. Contact an administrator.',
-  }));
+  })));
   expect(screen.getByRole('switch', { name: /My contract/ })).toBeChecked();
 });
 
