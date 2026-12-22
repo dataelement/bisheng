@@ -1,3 +1,4 @@
+import { ModuleCardSkeletons } from '~/components/ModuleHome/ModuleCardSkeletons';
 import { Outlined } from "bisheng-icons";
 import { useLocalize } from "~/hooks";
 import { MODULE_SQUARE_GRID } from "~/components/ModuleHome";
@@ -59,18 +60,6 @@ export function SkillGrid({ skills, onSelect }: SkillGridProps) {
   );
 }
 
-/** First-load placeholder, same footprint as the real cards. */
 export function SkillGridSkeleton() {
-  const localize = useLocalize();
-  return (
-    <div role="status" aria-label={localize("com_skill_center_loading")} className={MODULE_SQUARE_GRID}>
-      {Array.from({ length: 6 }, (_, item) => (
-        <div key={item} className="h-32 rounded-lg border border-border-base p-4 motion-safe:animate-pulse">
-          <div className="h-5 w-1/2 rounded bg-fill-2" />
-          <div className="mt-4 h-3 w-full rounded bg-fill-1" />
-          <div className="mt-2 h-3 w-3/4 rounded bg-fill-1" />
-        </div>
-      ))}
-    </div>
-  );
+  return <ModuleCardSkeletons kind="skill" />;
 }

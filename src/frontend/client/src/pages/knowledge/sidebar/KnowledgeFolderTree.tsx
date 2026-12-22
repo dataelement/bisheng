@@ -1,5 +1,7 @@
+import { TreeNavigationLoading } from "@bisheng/ui";
+import { useLocalize } from "~/hooks";
 import { Outlined } from "bisheng-icons";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { KnowledgeFolderNode, listKnowledgeFolders, getFolderParentPathApi } from "~/api/knowledge";
 import { cn } from "~/utils";
 import {
@@ -75,6 +77,11 @@ function findNode(nodes: TreeNode[], id: number): TreeNode | undefined {
 
 // ─── Single node row ──────────────────────────────────────────────────────────
 
+function FolderLoading({ depth }: { depth: number }) {
+    const localize = useLocalize();
+    return <TreeNavigationLoading as="div" label={localize("com_list_loading")} depth={depth} />;
+}
+
 interface TreeNodeRowProps {
     node: TreeNode;
     depth: number;
@@ -106,26 +113,20 @@ function TreeNodeRow({ node, depth, currentFolderId, onExpand, onSelect, compact
                 {/* Switcher slot: 20×20 wrapper, 16×16 chevron inside */}
                 <button
                     type="button"
-                    className={cn(
-                        "flex size-5 shrink-0 items-center justify-center rounded",
-                        node.loading && "animate-pulse"
-                    )}
+                    className="flex size-5 shrink-0 items-center justify-center rounded"
+                    aria-expanded={node.expanded}
                     onClick={(e) => {
                         e.stopPropagation();
                         onExpand(node);
                     }}
                     aria-label={node.expanded ? "Collapse folder" : "Expand folder"}
                 >
-                    {node.loading ? (
-                        <span className="size-3 rounded-full border-2 border-[#8D93A0] border-t-transparent inline-block animate-spin" />
-                    ) : (
-                        <Outlined.Right
-                            className={cn(
-                                "size-4 text-[#8D93A0] transition-transform duration-150",
-                                node.expanded && "rotate-90"
-                            )}
-                        />
-                    )}
+                    <Outlined.Right
+                        className={cn(
+                            "size-4 text-[#8D93A0] transition-transform duration-150",
+                            node.expanded && "rotate-90"
+                        )}
+                    />
                 </button>
 
                 {/* Icon wrapper: 20×20 wrapper, 16×16 folder icon inside.
@@ -145,6 +146,7 @@ function TreeNodeRow({ node, depth, currentFolderId, onExpand, onSelect, compact
                 <DynamicEllipsisName name={node.name} />
             </div>
 
+            {node.expanded && node.loading && <FolderLoading depth={depth + 2} />}
             {/* Recursively render children when expanded.
                 flex-col + gap-0.5 keeps the 2px gap between siblings at every nested level.
                 Don't add pt-0.5 here — the parent container's gap-0.5 already provides
@@ -178,6 +180,7 @@ export function KnowledgeFolderTree({
     compact = false,
 }: KnowledgeFolderTreeProps) {
     const [roots, setRoots] = useState<TreeNode[]>([]);
+    const treeVersion = useRef(0);
     const [rootLoading, setRootLoading] = useState(false);
     // True once the root list for the current (knowledgeId, fileStatus) has
     // finished loading. Gates the deep-link effect below — unlike rootLoading
@@ -196,7 +199,7 @@ export function KnowledgeFolderTree({
     // Deliberately independent of currentFolderId: selecting a folder (click or
     // route change) must never rebuild the tree. The deep-link effect below
     // handles the one case where the selected folder isn't in the tree yet.
-    useEffect(() => {
+    useLayoutEffect(() => {
         if (!knowledgeId) return;
         let cancelled = false;
         setRootLoading(true);
@@ -216,7 +219,10 @@ export function KnowledgeFolderTree({
                 }
             }
         })();
-        return () => { cancelled = true; };
+        return () => {
+            cancelled = true;
+            treeVersion.current += 1;
+        };
     }, [knowledgeId, fileStatus]);
 
     /** Immutably update a node anywhere in the tree by id. */
@@ -234,54 +240,23 @@ export function KnowledgeFolderTree({
         });
     }, []);
 
-    /**
-     * Expand a node without ever collapsing it. If its children were loaded
-     * before (even while collapsed) this is a pure state toggle — no request;
-     * only a never-loaded node fetches its own children (one level, same as
-     * the expand arrow). Shared by the arrow and by folder-row clicks.
-     */
-    const ensureExpanded = useCallback((node: TreeNode) => {
-        if (node.expanded) return;
+    const handleExpand = useCallback((node: TreeNode) => {
+        const fetchChildren = !node.expanded && !node.loading && !node.children;
+        setRoots(prev => updateNode(prev, node.id, n => ({
+            ...n, expanded: !n.expanded, loading: n.loading || fetchChildren,
+        })));
+        if (!fetchChildren) return;
 
-        // If children already loaded, just toggle open
-        if (Array.isArray(node.children)) {
-            setRoots((prev) => updateNode(prev, node.id, (n) => ({ ...n, expanded: true })));
-            return;
-        }
-
-        // Fetch children
-        setRoots((prev) => updateNode(prev, node.id, (n) => ({ ...n, loading: true })));
+        // Closing a pending branch keeps the request, but its result must never reopen it.
+        const version = treeVersion.current;
         listKnowledgeFolders({ space_id: knowledgeId, parent_id: node.id, file_status: fileStatus })
-            .then(({ items }) => {
-                setRoots((prev) =>
-                    updateNode(prev, node.id, (n) => ({
-                        ...n,
-                        expanded: true,
-                        loading: false,
-                        children: mapToTree(items),
-                    }))
-                );
-            })
-            .catch(() => {
-                setRoots((prev) =>
-                    updateNode(prev, node.id, (n) => ({
-                        ...n,
-                        expanded: true,
-                        loading: false,
-                        children: [],
-                    }))
-                );
+            .then(({ items }) => mapToTree(items))
+            .catch(() => [])
+            .then(children => {
+                if (version !== treeVersion.current) return;
+                setRoots(prev => updateNode(prev, node.id, n => ({ ...n, loading: false, children })));
             });
     }, [knowledgeId, fileStatus, updateNode]);
-
-    const handleExpand = useCallback((node: TreeNode) => {
-        // Arrow keeps toggle semantics: collapse if already expanded.
-        if (node.expanded) {
-            setRoots((prev) => updateNode(prev, node.id, (n) => ({ ...n, expanded: false })));
-            return;
-        }
-        ensureExpanded(node);
-    }, [ensureExpanded, updateNode]);
 
     // Clicking a folder row only selects it (route + highlight) — it never
     // expands/collapses children; that is exclusively the arrow's job. No tree
@@ -374,13 +349,14 @@ export function KnowledgeFolderTree({
     /** Full tree refresh that preserves which nodes were expanded. */
     const refreshTree = useCallback(async () => {
         if (!knowledgeId) return;
+        const version = treeVersion.current;
         const expandedIds = collectExpandedIds(rootsRef.current, new Set<number>());
         try {
             const { items } = await listKnowledgeFolders({
                 space_id: knowledgeId, parent_id: null, file_status: fileStatus,
             });
             const fresh = await rebuildWithExpansion(mapToTree(items), expandedIds);
-            setRoots(fresh);
+            if (version === treeVersion.current) setRoots(fresh);
         } catch {
             // Keep the current tree on failure — a stale tree beats an empty one.
         }
@@ -400,13 +376,7 @@ export function KnowledgeFolderTree({
         return () => window.removeEventListener(KNOWLEDGE_SPACE_FILES_REFRESH_EVENT, handler);
     }, [knowledgeId, refreshTree]);
 
-    if (rootLoading) {
-        return (
-            <div className="flex items-center justify-center py-3">
-                <span className="size-4 rounded-full border-2 border-[#8D93A0] border-t-transparent inline-block animate-spin" />
-            </div>
-        );
-    }
+    if (rootLoading) return <FolderLoading depth={1} />;
 
     if (roots.length === 0) {
         // Empty folder list — render nothing in sidebar context (no banner)
@@ -414,7 +384,7 @@ export function KnowledgeFolderTree({
     }
 
     return (
-        <div className="flex flex-col gap-0.5">
+        <div className={cn("flex flex-col gap-0.5", compact && "[--tree-row-height:2rem]")}>
             {roots.map((node) => (
                 <TreeNodeRow
                     key={node.id}

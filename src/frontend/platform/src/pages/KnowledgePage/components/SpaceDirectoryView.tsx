@@ -1,3 +1,5 @@
+import { TableSkeletonRows } from "@/components/bs-ui/table/TableSkeletonRows";
+import { SpaceDirectoryLoading } from "./SpaceDirectoryLoading";
 import { useCallback, useRef, type ComponentProps, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -16,6 +18,7 @@ export type { DirectorySortField, DirectoryViewMode } from "./SpaceDirectoryBrow
 
 interface SpaceDirectoryViewProps extends ComponentProps<typeof SpaceDirectoryBrowseToolbar> {
   workspace: boolean;
+  loading?: boolean;
   rows: KnowledgeSpaceChild[];
   footer?: ReactNode;
   renderRow: (item: KnowledgeSpaceChild, layout?: DirectoryViewMode) => ReactNode;
@@ -24,6 +27,7 @@ interface SpaceDirectoryViewProps extends ComponentProps<typeof SpaceDirectoryBr
 /** Presentation adapted from the former client FileListView and FileListToolbar. */
 export function SpaceDirectoryView({
   workspace,
+  loading,
   rows,
   renderRow,
   footer,
@@ -65,7 +69,10 @@ export function SpaceDirectoryView({
             <TableHead className="text-right">{t("operations")}</TableHead>
           </TableRow>
         </TableHeader>
-        <TableBody>{rows.map((item) => renderRow(item))}</TableBody>
+        <TableBody aria-busy={loading}>
+          {loading && <TableSkeletonRows widths={["64%", 112, 52, null]} />}
+          {rows.map((item) => renderRow(item))}
+        </TableBody>
       </Table>
     );
   const { viewMode } = toolbar;
@@ -81,6 +88,7 @@ export function SpaceDirectoryView({
           }
           data-view-mode={viewMode}
         >
+          {loading && <SpaceDirectoryLoading card={viewMode === "card"} />}
           {rows.map((item) => renderRow(item, viewMode))}
         </div>
         {footer}

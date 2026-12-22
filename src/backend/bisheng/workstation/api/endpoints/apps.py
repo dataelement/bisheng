@@ -1,3 +1,5 @@
+from typing import Literal
+
 from fastapi import APIRouter, Body
 from sqlmodel import select
 
@@ -121,7 +123,13 @@ async def get_uncategorized_chat(
 
 
 @router.get("/app/used")
-async def get_used_apps(login_user=LoginUserDep, page: int = 1, limit: int = 20, flow_type: int | None = None):
+async def get_used_apps(
+    login_user=LoginUserDep,
+    page: int = 1,
+    limit: int = 20,
+    flow_type: int | None = None,
+    tag_id: int | Literal["uncategorized"] | None = None,
+):
     """List the apps the user has recently used (pinned-first, then by last-used).
 
     The candidate set is the user's own used-app history — bounded per-user, so it
@@ -173,6 +181,18 @@ async def get_used_apps(login_user=LoginUserDep, page: int = 1, limit: int = 20,
         apps,
         "visible",
     )
+
+    if tag_id is not None:
+        with strict_tenant_filter():
+            tagged = await TagDao.aget_tagged_app_ids(
+                [app["id"] for app in apps],
+                WorkFlowService._tag_resource_types(),
+                None if tag_id == "uncategorized" else tag_id,
+            )
+        if tag_id == "uncategorized":
+            apps = [app for app in apps if app["id"] not in tagged]
+        else:
+            apps = [app for app in apps if app["id"] in tagged]
 
     def sort_key(app):
         app_id = app["id"]

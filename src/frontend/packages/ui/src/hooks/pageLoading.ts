@@ -3,7 +3,40 @@ import { createContext, useCallback, useContext, useLayoutEffect, useRef, useSta
 type Register = (label?: string) => () => void;
 export const PageLoadingContext = createContext<Register | null>(null);
 
-/** Only whole-page placeholders opt in. Panels, controls and skeletons stay local. */
+// Keep the route start through the commit that swaps Suspense for the data view.
+const pageStarts = new WeakMap<Register, number>();
+
+/** Delay only the placeholder, crediting any time already spent on the route. */
+export function useSkeletonVisible(pending: boolean, local = false, inherited?: boolean) {
+  const register = useContext(PageLoadingContext);
+  const [visible, setVisible] = useState(pending && inherited === true);
+
+  useLayoutEffect(() => {
+    // A branch can outlive the shared initial load. Keep its last visibility
+    // when another branch starts a separate wait.
+    if (!pending || inherited !== undefined) {
+      setVisible(pending && inherited === true);
+      return;
+    }
+    const now = performance.now();
+    const start = !local && register ? pageStarts.get(register) : undefined;
+    const remaining = 300 - (now - (start ?? now));
+    // A visible route indicator owns this whole wait. Re-register in the
+    // same layout phase so swapping out Suspense cannot restart its animation.
+    const startup = !local && register && document.getElementById('brand-startup-layer');
+    const startupVisible = startup && startup.hasAttribute('data-active') && getComputedStyle(startup).opacity === '1';
+    if (register && (remaining <= 0 || startupVisible)) {
+      setVisible(false);
+      return register();
+    }
+    const timer = window.setTimeout(() => setVisible(true), remaining);
+    return () => window.clearTimeout(timer);
+  }, [pending, register, local, inherited]);
+
+  return pending && visible;
+}
+
+/** Only whole-page placeholders opt in. Panels and controls stay local. */
 export function usePageLoading(active = true, label?: string) {
   const register = useContext(PageLoadingContext);
   useLayoutEffect(() => {
@@ -31,8 +64,13 @@ export function usePageLoadingScope(initialStartup: () => boolean) {
   }, []);
 
   useLayoutEffect(() => {
-    if (pending.current === 0) setStartup(false);
-  }, [busy]);
+    if (pending.current === 0) {
+      pageStarts.delete(register);
+      setStartup(false);
+    } else if (!pageStarts.has(register)) {
+      pageStarts.set(register, performance.now());
+    }
+  }, [busy, register]);
 
   return { register: parent ?? register, busy, startup, label };
 }

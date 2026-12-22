@@ -7,7 +7,7 @@ import FilterByApp from "@/components/bs-comp/filterTableDataComponent/FilterByA
 import FilterByUsergroup from "@/components/bs-comp/filterTableDataComponent/FilterByUsergroup";
 import { useSelectLabels } from "@/components/bs-comp/formFields/useSelectLabels";
 import { Loader2 } from "lucide-react";
-import { LoadingState } from "@/components/bs-icons/loading/LoadingState";
+import { TableSkeletonRows } from "@/components/bs-ui/table/TableSkeletonRows";
 import { Tag } from "@bisheng/ui";
 import { Outlined } from "bisheng-icons";
 
@@ -277,8 +277,8 @@ export default function AppUseLog() {
 
 
     return <div className="relative flex min-h-0 flex-1 flex-col">
-        {loading && <div className="absolute w-full h-full top-0 left-0 flex justify-center items-center z-10 bg-[rgba(255,255,255,0.6)] dark:bg-blur-shared">
-            {datalist?.length ? <span className="bs-loading-delay"><Loader2 className="size-4 animate-spin text-primary" /></span> : <LoadingState size="page" />}
+        {loading && !!datalist.length && <div className="absolute w-full h-full top-0 left-0 flex justify-center items-center z-10 bs-loading-delay">
+            <Loader2 className="size-4 animate-spin text-primary" />
         </div>}
         <div className={`${styles.filterContainer} flex min-h-0 flex-1 flex-col overflow-y-auto px-2 pt-2 pb-20`}>
             <div className={`${styles.filterGrid} shrink-0`}>
@@ -367,7 +367,8 @@ export default function AppUseLog() {
                     </TableRow>
                 </TableHeader>
 
-                <TableBody>
+                <TableBody aria-busy={loading}>
+                    {loading && !datalist.length && <TableSkeletonRows widths={[108, 56, 64, 72, 60, 116, 48, ...(appConfig.isPro ? [64] : [])]} />}
                     {processedData.map((el: any) => {
                         const appName = supportsAppFilter(el.usage_type) ? appNameOf(el, t) : '--'
                         const usageType = usageTypeOf(el, t)

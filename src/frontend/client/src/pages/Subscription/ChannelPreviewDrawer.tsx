@@ -5,7 +5,7 @@ import { refreshChannelState, useChannelStateRefresh } from "./hooks/useChannelS
 import { useLocalize, useScrollRevealRef } from "~/hooks";
 import { NoPermissionIllustration } from "~/components/illustrations";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { X } from "lucide-react";
 import {
@@ -17,7 +17,8 @@ import {
 import { NotificationSeverity } from "~/common";
 import { InfiniteScroll } from "~/components/InfiniteScroll";
 import { Button } from "~/components/ui/Button";
-import { LoadingIcon } from "~/components/ui/icon/Loading";
+import { Skeleton, SkeletonGroup } from "@bisheng/ui";
+import { ArticleSkeletons } from "./ArticleList/ArticleSkeletons";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "~/components/ui/Sheet";
 
 import { useAuthContext } from "~/hooks/AuthContext";
@@ -139,7 +140,7 @@ export function ChannelPreviewDrawer({
   // `isInitialLoading` is the disabled-aware form.
   const isLoading = isDetailLoading || isArticlesInitialLoading;
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!channelId) {
       setArticles([]);
       setCurrentPage(1);
@@ -254,9 +255,14 @@ export function ChannelPreviewDrawer({
         onCloseAutoFocus={(e) => e.preventDefault()}
       >
         {isLoading ? (
-          <div className="bs-loading-delay flex flex-col items-center justify-center h-full gap-3 text-text-3">
-            <LoadingIcon className="size-10 text-primary" />
-          </div>
+          <SkeletonGroup local label={localize("com_list_loading")} className="overflow-hidden">
+            <div className="mb-4 flex flex-col gap-4 border-b border-border-base py-6">
+              <Skeleton width="36%" height={20} />
+              <Skeleton width="72%" />
+              <Skeleton width="28%" height={10} />
+            </div>
+            <ArticleSkeletons />
+          </SkeletonGroup>
         ) : channelDetail ? (
           <>
             {/* Channel Info Header */}

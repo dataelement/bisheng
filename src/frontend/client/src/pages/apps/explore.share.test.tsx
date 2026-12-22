@@ -14,7 +14,7 @@ let mockMobile = false;
 let mockUserId = 'first';
 
 // Keep the real card, menu, share permission hook and both list API adapters.
-jest.mock('~/api/apps', () => ({ ...jest.requireActual('~/api/apps'), getHomeLabelApi: async () => ({ data: [] }) }));
+jest.mock('~/api/apps', () => ({ ...jest.requireActual('~/api/apps'), getHomeLabelApi: async () => ({ data: [{ id: 7, name: 'Finance' }] }) }));
 jest.mock('~/api/request', () => ({ __esModule: true, default: { get: jest.fn(), post: jest.fn() } }));
 jest.mock('react-router-dom', () => ({ useLocation: () => ({ pathname: '/square' }), useNavigate: () => mockNavigate }));
 jest.mock('~/Providers', () => ({ useToastContext: () => ({ showToast: mockShowToast }) }));
@@ -36,8 +36,8 @@ jest.mock('./components/AppSearchBar', () => ({ AppSearchBar: () => null }));
 jest.mock('./components/MarkLabel', () => ({ __esModule: true, default: () => null }));
 jest.mock('~/hooks/useAppRuntimeEnabled', () => ({ useAppRuntimeEnabled: () => true }));
 
-function selectHostedTab() {
-  fireEvent.mouseDown(screen.getByRole('tab', { name: 'com_app.type_hosted_app' }));
+function selectFinanceTab() {
+  fireEvent.mouseDown(screen.getByRole('tab', { name: 'Finance' }));
 }
 
 const hosted: AppItem = {
@@ -108,7 +108,7 @@ it('drops a prior allow on a same-ID list reload even when the new catalog check
   await screen.findByText(shareLabel);
   mockGet.mockResolvedValueOnce(page({ ...hosted, name: 'Reloaded' }));
   mockPost.mockResolvedValueOnce({ status_code: 25001, status_message: 'Unknown action' });
-  selectHostedTab();
+  selectFinanceTab();
   await screen.findByText('Reloaded');
   expect(screen.getByTestId('app-card')).toBe(card);
   expect(screen.queryByText(shareLabel)).not.toBeInTheDocument();
@@ -120,7 +120,7 @@ it('drops a prior allow on a same-ID list reload even when the new catalog check
   expect(mockShowToast).not.toHaveBeenCalled();
 });
 
-it('hides an old touch allow while the type filter reloads the same card', async () => {
+it('hides an old touch allow while the category filter reloads the same card', async () => {
   mockCanHover = false;
   let finish: (result: ReturnType<typeof page>) => void = () => {};
   mockGet.mockResolvedValueOnce(page({ ...hosted, can_share: true }))
@@ -128,7 +128,7 @@ it('hides an old touch allow while the type filter reloads the same card', async
   renderSquare();
   await screen.findByText(shareLabel);
   const card = screen.getByTestId('app-card');
-  selectHostedTab();
+  selectFinanceTab();
   expect(screen.getByTestId('app-card')).toBe(card);
   expect(screen.queryByText(shareLabel)).not.toBeInTheDocument();
   await act(async () => { finish(page({ ...hosted, can_share: false })); });
@@ -144,7 +144,7 @@ it('ignores a late allow from the previous list while the same ID is checked aga
   fireEvent.mouseEnter(await screen.findByTestId('app-card'));
   expect(mockPost).toHaveBeenCalledTimes(1);
   mockGet.mockResolvedValueOnce(page({ ...hosted, name: 'Reloaded' }));
-  selectHostedTab();
+  selectFinanceTab();
   await screen.findByText('Reloaded');
   fireEvent.mouseEnter(screen.getByTestId('app-card'));
   expect(mockPost).toHaveBeenCalledTimes(2);
@@ -178,7 +178,7 @@ it('reloads on pointer changes and ignores a late desktop page on wide touch scr
   expect(mockPost).not.toHaveBeenCalled();
 });
 
-it('loads touch permissions on all and hosted tabs and isolates portaled menu clicks', async () => {
+it('loads touch permissions on all and category tabs and isolates portaled menu clicks', async () => {
   mockMobile = true;
   mockCanHover = false;
   mockGet.mockResolvedValueOnce(page({ ...hosted, can_share: false }, { ...hosted, id: 'missing' }))
@@ -190,10 +190,10 @@ it('loads touch permissions on all and hosted tabs and isolates portaled menu cl
   }));
   for (const card of cards) fireEvent.mouseEnter(card);
   expect(screen.queryByRole('button', { name: 'com_workbench_sidebar.more' })).not.toBeInTheDocument();
-  selectHostedTab();
+  selectFinanceTab();
   const more = await screen.findByRole('button', { name: 'com_workbench_sidebar.more' });
   expect(mockGet).toHaveBeenLastCalledWith('/api/v1/chat/online', expect.objectContaining({
-    params: expect.objectContaining({ include_hosted_can_share: true, limit: 20, flow_type: 35 }),
+    params: expect.objectContaining({ include_hosted_can_share: true, limit: 20, tag_id: 7 }),
   }));
   const user = userEvent.setup();
   await user.pointer({ keys: '[TouchA]', target: more });

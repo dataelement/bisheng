@@ -1,10 +1,10 @@
-import { LoadingState } from "@/components/bs-icons/loading/LoadingState";
 import {
   Button,
   Dropdown,
   DropdownItem,
   SearchInput,
   Tooltip,
+  TreeNavigationLoadingScope,
   TreeNavigation,
   TreeNavigationGroup,
   TreeNavigationGroupAction,
@@ -19,6 +19,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -349,7 +350,7 @@ function SpaceSectionList({
         </>
       }
     >
-      <TreeNavigationList>
+      <TreeNavigationList loading={loading}>
         {rows.map((item) => (
           <SpaceItem
             key={item.id}
@@ -359,11 +360,6 @@ function SpaceSectionList({
             path={path}
           />
         ))}
-        {loading && (
-          <TreeNavigationStatus>
-            <LoadingState size="inline" label={t("sidebar.loading")} />
-          </TreeNavigationStatus>
-        )}
         {failed && (
           <TreeNavigationStatus>
             <span>{t("sidebar.load_failed")}</span>
@@ -437,6 +433,9 @@ function ScopedKnowledgeSpaceSidebar(props: KnowledgeSpaceSidebarProps) {
     props.scope.view === "admin" ? adminSections : ordinarySections;
   const { spaceId, parentId, scope } = props;
   const initialSpaceHandled = useRef(spaceId !== undefined);
+  // The initial route expands its space after the sections resolve. Keep the
+  // same 300ms threshold until the user starts a separate navigation.
+  const [initialExpansion, setInitialExpansion] = useState(true);
   const [expandedKeys, setExpandedKeys] = useState(
     () => new Set(spaceId === undefined ? [] : [knowledgeTreeNodeKey(spaceId)]),
   );
@@ -481,7 +480,7 @@ function ScopedKnowledgeSpaceSidebar(props: KnowledgeSpaceSidebarProps) {
     [client, prefix],
   );
   const parents = useSpaceFolderPath(scope, spaceId, parentId);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (
       spaceId === undefined ||
       (parentId == null && initialSpaceHandled.current)
@@ -515,56 +514,65 @@ function ScopedKnowledgeSpaceSidebar(props: KnowledgeSpaceSidebarProps) {
           aria-label={t("sidebar.search")}
           placeholder={t("sidebar.search")}
           value={search}
-          onChange={(event) => setSearch(event.target.value)}
+          onChange={(event) => {
+            setInitialExpansion(false);
+            setSearch(event.target.value);
+          }}
           onSearch={(value) => setKeyword(value.trim())}
         />
         {props.scope.view === "admin" && (
           <KnowledgeSpaceCatalogFilter
             hasAbnormal={hasAbnormal}
-            onChange={setHasAbnormal}
+            onChange={(value) => {
+              setInitialExpansion(false);
+              setHasAbnormal(value);
+            }}
           />
         )}
       </div>
-      <TreeNavigation
-        showLine={false}
-        className="min-h-0 flex-1 pb-5"
-        aria-label={t("sidebar.navigation")}
-      >
-        {sections.map((section) => (
-          <SpaceSectionList
-            key={section}
-            {...props}
-            section={section}
-            path={path}
-            onSelect={handleSelect}
-            keyword={keyword}
-            hasAbnormal={hasAbnormal}
-            catalog={catalog}
-            departmentIds={departmentIds}
-            createdIds={createdIds}
-            userId={user?.user_id}
-            expandedKeys={expandedKeys}
-            onExpansionChange={handleExpansionChange}
-            renderActions={actions.render}
-            onMenuOpen={actions.load}
-          />
-        ))}
-        {catalog.hasNextPage && (
-          <TreeNavigationList>
-            <TreeNavigationStatus>
-              <Button
-                variant="text"
-                loading={catalog.isFetchingNextPage}
-                onClick={() => {
-                  void catalog.fetchNextPage().catch(showApiError);
-                }}
-              >
-                {t("sidebar.more_spaces")}
-              </Button>
-            </TreeNavigationStatus>
-          </TreeNavigationList>
-        )}
-      </TreeNavigation>
+      <TreeNavigationLoadingScope label={t("sidebar.loading")} initialLoading={initialExpansion && !keyword}>
+        <TreeNavigation
+          showLine={false}
+          onClickCapture={() => setInitialExpansion(false)}
+          className="min-h-0 flex-1 pb-5"
+          aria-label={t("sidebar.navigation")}
+        >
+          {sections.map((section) => (
+            <SpaceSectionList
+              key={section}
+              {...props}
+              section={section}
+              path={path}
+              onSelect={handleSelect}
+              keyword={keyword}
+              hasAbnormal={hasAbnormal}
+              catalog={catalog}
+              departmentIds={departmentIds}
+              createdIds={createdIds}
+              userId={user?.user_id}
+              expandedKeys={expandedKeys}
+              onExpansionChange={handleExpansionChange}
+              renderActions={actions.render}
+              onMenuOpen={actions.load}
+            />
+          ))}
+          {catalog.hasNextPage && (
+            <TreeNavigationList>
+              <TreeNavigationStatus>
+                <Button
+                  variant="text"
+                  loading={catalog.isFetchingNextPage}
+                  onClick={() => {
+                    void catalog.fetchNextPage().catch(showApiError);
+                  }}
+                >
+                  {t("sidebar.more_spaces")}
+                </Button>
+              </TreeNavigationStatus>
+            </TreeNavigationList>
+          )}
+        </TreeNavigation>
+      </TreeNavigationLoadingScope>
       {actions.dialogs}
     </>
   );

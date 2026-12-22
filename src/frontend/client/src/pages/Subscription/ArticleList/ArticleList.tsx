@@ -5,7 +5,8 @@ import { useLocalize, usePrefersMobileLayout } from "~/hooks";
 import { EmptyStateIllustration } from "~/components/illustrations";
 import { Article, Channel } from "~/api/channels";
 import { InfiniteScroll } from "~/components/InfiniteScroll";
-import { PageLoading } from "~/components/ui/icon/Loading/PageLoading";
+import { SkeletonGroup } from "@bisheng/ui";
+import { ArticleSkeletons } from "./ArticleSkeletons";
 import { ArticleCard } from "./ArticleCard";
 import { ChannelActionsMenu } from "./ChannelActionsMenu";
 import { ChannelSwitcher, SERIF_FONT_STACK } from "./ChannelSwitcher";
@@ -395,9 +396,9 @@ export function ArticleList({
             />
           ) : null}
           {loading && articles.length === 0 ? (
-            <div className="flex flex-1 flex-col items-center justify-center gap-3 text-text-3">
-              <PageLoading />
-            </div>
+            <SkeletonGroup label={localize("com_list_loading")} className="overflow-hidden">
+              <ArticleSkeletons grid={isGridMode} />
+            </SkeletonGroup>
           ) : articles.length === 0 ? (
             !loadError && (
               <div className="flex flex-1 flex-col items-center justify-center py-8 text-center">

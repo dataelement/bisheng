@@ -408,12 +408,13 @@ export function getVariablesApi(params) {
         }) as any[]
     });
 }
-export async function getFrequently(page, limit, flowType?: number) {
+export async function getFrequently(page, limit, flowType?: number, tagId?: number | "uncategorized") {
     return await request.get('/api/v1/workstation/app/used', {
         params: {
             page,
             limit,
-            flow_type: flowType
+            flow_type: flowType,
+            tag_id: tagId
         }
     })
 }

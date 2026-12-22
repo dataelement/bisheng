@@ -6,7 +6,7 @@ import type { AppItem } from "~/@types/app";
 import { getFrequently, pinAppApi, recordUsedAppApi } from "~/api/apps";
 import { useToastContext } from "~/Providers";
 import { useLocalize } from "~/hooks";
-import { type AppTypeFilter, flowTypeForFilter } from "~/pages/apps/appTypes";
+import type { AppCategoryId } from "../components/AgentNavigation";
 import { getAppShareUrl, hasAppShareEntry } from "~/pages/apps/appUtils";
 import {
   appSearchQueryState,
@@ -79,20 +79,16 @@ export function useAppCenter() {
       requestSeqRef.current += 1;
     };
   }, []);
-  // Kind filter (F001). A ref feeds fetchApps so switching kinds does not rebuild it.
-  const [typeFilter, setTypeFilterState] = useState<AppTypeFilter>("all");
-  const typeFilterRef = useRef<AppTypeFilter>("all");
+  const [category, setCategoryState] = useState<AppCategoryId>("all");
+  const categoryRef = useRef<AppCategoryId>("all");
 
-  // Rows for the current kind. The server owns the kind filter, so this is a
-  // no-op once its page has arrived — it only covers the frames between a tab
-  // switch and its response: the previous kind's rows drop immediately, while
-  // rows that also belong to the new kind stay put, so the grid's layout
-  // animation can glide them to their new slots (the knowledge home's category
-  // switch, where the filter is client-side too).
+  // Keep matching cards in place during a switch; the server owns the final page.
   const apps = useMemo(() => {
-    const flowType = flowTypeForFilter(typeFilter);
-    return flowType === undefined ? searchedApps : searchedApps.filter((item) => Number(item.flow_type) === flowType);
-  }, [searchedApps, typeFilter]);
+    if (!loading || category === "all") return searchedApps;
+    return searchedApps.filter(({ tags }) => category === "uncategorized"
+      ? !tags?.length
+      : tags?.some((tag) => tag.id === category));
+  }, [searchedApps, category, loading]);
 
   /** Fetch apps with recent history */
   const fetchApps = useCallback(
@@ -110,7 +106,8 @@ export function useAppCenter() {
       }
 
       try {
-        const res: unknown = await getFrequently(nextPage, APP_CENTER_PAGE_SIZE, flowTypeForFilter(typeFilterRef.current));
+        const tag = categoryRef.current;
+        const res: unknown = await getFrequently(nextPage, APP_CENTER_PAGE_SIZE, undefined, tag === "all" ? undefined : tag);
         if (requestId !== requestSeqRef.current) return;
 
         const payload = ((res as { data?: { list?: AppItem[]; total?: number } })?.data ?? {}) as {
@@ -159,24 +156,23 @@ export function useAppCenter() {
     [setRecentApps],
   );
 
-  /** Show one kind of app; the list pages on the server, so the kind goes to the request. */
-  const setTypeFilter = useCallback(
-    (next: AppTypeFilter) => {
-      if (next === typeFilterRef.current) return;
-      typeFilterRef.current = next;
-      setTypeFilterState(next);
+  const setCategory = useCallback(
+    (next: AppCategoryId) => {
+      setSearchQuery("");
+      if (next === categoryRef.current) return;
+      categoryRef.current = next;
+      setCategoryState(next);
       fetchApps(1, false);
     },
-    [fetchApps],
+    [fetchApps, setSearchQuery],
   );
 
-  /** A keyword typed from an empty box searches every kind, as the knowledge home tabs do. */
   const handleSearchChange = useCallback(
     (value: string) => {
-      if (!searchQuery.trim() && value.trim()) setTypeFilter("all");
+      if (categoryRef.current !== "all" && value.trim()) setCategory("all");
       setSearchQuery(value);
     },
-    [searchQuery, setSearchQuery, setTypeFilter],
+    [setSearchQuery, setCategory],
   );
 
   const loadMore = useCallback(() => {
@@ -297,8 +293,8 @@ export function useAppCenter() {
     hasMore,
     searchQuery,
     setSearchQuery: handleSearchChange,
-    typeFilter,
-    setTypeFilter,
+    category,
+    setCategory,
     fetchApps,
     loadMore,
     togglePin,

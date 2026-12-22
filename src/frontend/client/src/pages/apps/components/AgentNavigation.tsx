@@ -15,6 +15,8 @@ interface Category {
 export type AppCategoryId = number | "all" | "uncategorized";
 
 interface AgentNavigationProps {
+  className?: string;
+  showSettings?: boolean;
   onCategoryChange: (categoryId: AppCategoryId) => void;
   activeCategory: AppCategoryId;
   /**
@@ -29,13 +31,15 @@ export function AgentNavigation({
   onCategoryChange,
   activeCategory,
   searchActive = false,
+  showSettings = false,
+  className,
 }: AgentNavigationProps) {
   const { user } = useAuthContext();
   const localize = useLocalize();
 
   const [isLabelModalOpen, setIsLabelModalOpen] = useState(false);
   const canManage =
-    user?.role === "admin" || user?.is_global_super || user?.is_child_admin;
+    showSettings && (user?.role === "admin" || user?.is_global_super || user?.is_child_admin);
   const [categories, setCategories] = useState<Category[] | null>(null);
 
   useEffect(() => {
@@ -61,6 +65,7 @@ export function AgentNavigation({
   return (
     <>
       <Tabs
+        className={className}
         aria-label={localize("com_nav_app_center")}
         activeKey={searchActive ? "" : String(activeCategory)}
         onChange={handleTabChange}

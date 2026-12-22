@@ -1,4 +1,5 @@
 // @ts-strict-ignore
+import { Skeleton, SkeletonGroup } from "@bisheng/ui";
 import { LoadingState } from "@/components/bs-icons/loading/LoadingState";
 import { toast } from '@bisheng/ui';
 import { Outlined } from "bisheng-icons";
@@ -165,11 +166,6 @@ function ManagementContent() {
     />
 
     return <div className="relative bg-background-login h-full px-2 py-4">
-        {loading && !data.length && (
-            <div className="absolute left-0 top-0 z-10 flex h-full w-full items-center justify-center bg-[rgba(255,255,255,0.6)] dark:bg-blur-shared">
-                <LoadingState size="page" />
-            </div>
-        )}
         <div className="h-full overflow-y-auto">
             {/* v2.5.1 F019: scope switcher lives here (LLM is the only page
                 whose data actually changes with scope). System-level config
@@ -193,6 +189,17 @@ function ManagementContent() {
                     <span className="mr-5">{t('model.actions')}</span>
                 </div>
                 <div className="pb-20">
+                    {loading && !data.length && (
+                        <SkeletonGroup label={t('bench.loading')} className="mx-2">
+                            {Array.from({ length: 5 }, (_, index) => (
+                                <div key={index} className="mt-1 flex h-[52px] items-center gap-3 px-4">
+                                    <Skeleton width={16} height={16} />
+                                    <Skeleton width={28} height={28} radius={6} />
+                                    <Skeleton width="18%" height={14} />
+                                </div>
+                            ))}
+                        </SkeletonGroup>
+                    )}
                     {
                         data.map(d => <ModelProviderRow
                             key={d.id}

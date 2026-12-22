@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { Article, getArticleDetailApi } from "~/api/channels";
 import { buildClientShareUrl } from "~/components/CopyShareLinkButton";
-import { PageLoading } from "~/components/ui/icon/Loading/PageLoading";
+import { ArticleBodySkeleton } from "./ArticleBodySkeleton";
 import { useLocalize, usePrefersMobileLayout } from "~/hooks";
 import { useToastContext } from "~/Providers";
 import { cn, copyText } from "~/utils";
@@ -123,7 +123,7 @@ export default function ArticlePage() {
     if (isLoading) {
         return (
             <div className="flex h-screen items-center justify-center bg-white">
-                <PageLoading />
+                <ArticleBodySkeleton standalone />
             </div>
         );
     }

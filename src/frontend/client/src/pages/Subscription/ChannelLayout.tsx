@@ -123,6 +123,7 @@ export function ChannelLayout({
         closeEmbeddedFullscreen();
       }
       if (!article) {
+        setDetailLoading(false);
         setSelectedArticle(null);
         setH5AiAssistantOpen(false);
         return;
@@ -143,7 +144,7 @@ export function ChannelLayout({
 
       try {
         const detail = await getArticleDetailApi(article.id, article.channelId);
-        if (usesEmbeddedReader && request !== detailRequest.current) return;
+        if (request !== detailRequest.current) return;
         if (usesEmbeddedReader) {
           const review = detail.sensitive_review ?? article.sensitiveReview;
           setEmbeddedDetailReady(review?.can_view !== false);
@@ -164,7 +165,7 @@ export function ChannelLayout({
         console.error("Failed to load article detail:", e);
         // Retain the list data if the detail request fails.
       } finally {
-        if (!usesEmbeddedReader || request === detailRequest.current) setDetailLoading(false);
+        if (request === detailRequest.current) setDetailLoading(false);
       }
     },
     [closeEmbeddedFullscreen, runtimeChannel, isNarrowViewport, navigate, usesEmbeddedReader],

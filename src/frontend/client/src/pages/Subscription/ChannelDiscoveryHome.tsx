@@ -12,7 +12,7 @@ import { useLocalize, useWorkbenchMenuNames } from "~/hooks";
 import { useToastContext } from "~/Providers";
 import { NotificationSeverity } from "~/common";
 import { getRecommendedChannelsApi, subscribeManagerChannelApi, type ChannelSourcePreview } from "~/api/channels";
-import { LoadingIcon } from "~/components/ui/icon/Loading";
+import { PageLoading } from "~/components/ui/icon/Loading/PageLoading";
 import { MODULE_HOME_BODY, MODULE_HOME_COLUMN, MODULE_HOME_FRAME, ModuleHomeHeader } from "~/components/ModuleHome";
 import { cn } from "~/utils";
 import { EmptyStateIllustration } from "~/components/illustrations";
@@ -299,7 +299,7 @@ export function ChannelDiscoveryContent({
     const renderCenter = () => {
         // Wait for the first fetch so neither the carousel nor the empty state flashes.
         if (!isH5 && !isFetched && isLoading) {
-            return <span className="bs-loading-delay"><LoadingIcon className="size-20 text-primary" /></span>;
+            return <PageLoading />;
         }
         return showCarousel ? renderCarousel() : renderEmptyIllustration();
     };

@@ -936,3 +936,34 @@ it.each(["running", "failed"])(
     });
   },
 );
+
+it("shows skeleton rows only under the open space and removes them on collapse", async () => {
+  let finish!: () => void;
+  mocks.children.mockImplementationOnce(() => new Promise(resolve => {
+    finish = () => resolve(page([folder(9, "Late folder")]));
+  }));
+  const f = setup();
+  render(f.draw());
+  const expand = await screen.findByRole("button", { name: "sidebar.expand My space" });
+  fireEvent.click(expand);
+  const status = await screen.findByRole("status", { name: "sidebar.loading" });
+  expect(status.closest("[data-tree-node]")).toBe(expand.closest("[data-tree-node]"));
+  expect(status.querySelectorAll('[data-slot="skeleton"]')).toHaveLength(6);
+  fireEvent.click(screen.getByRole("button", { name: "sidebar.collapse My space" }));
+  expect(status).not.toBeInTheDocument();
+  await act(async () => finish());
+  expect(screen.queryByRole("button", { name: "Late folder" })).toBeNull();
+});
+
+it("keeps the first space loading while a second space starts its own delay", async () => {
+  mocks.get.mockImplementation((url: string) => Promise.resolve(
+    url.endsWith("/mine") ? [{ id: 7, name: "First" }, { id: 8, name: "Second" }] : [],
+  ));
+  mocks.children.mockImplementation(() => new Promise(() => {}));
+  const f = setup({ spaceId: 7 });
+  render(f.draw());
+  const first = await screen.findByRole("status", { name: "sidebar.loading" });
+  fireEvent.click(screen.getByRole("button", { name: "sidebar.expand Second" }));
+  expect(screen.getByRole("status", { name: "sidebar.loading" })).toBe(first);
+  await waitFor(() => expect(screen.getAllByRole("status", { name: "sidebar.loading" })).toHaveLength(2));
+});

@@ -6,7 +6,7 @@ import LabelShow from "@/components/bs-comp/cardComponent/LabelShow";
 import { PermissionDialog } from "@/components/bs-comp/permission/PermissionDialog";
 import { useBuildAppActions } from "./useBuildAppActions";
 import AppTempSheet from "@/components/bs-comp/sheets/AppTempSheet";
-import { LoadingState } from "@/components/bs-icons/loading/LoadingState";
+import { Skeleton, SkeletonGroup } from "@bisheng/ui";
 import { Outlined } from "bisheng-icons";
 
 
@@ -400,13 +400,7 @@ export default function Apps() {
                     <Button variant="text" className="hover:bg-gray-50 flex gap-2 dark:hover:bg-[#34353A] ml-auto" onClick={() => navigate(`/build/temps/${tempTypeRef.current && tempTypeRef.current !== AppType.ALL && tempTypeRef.current !== AppType.HOSTED_APP ? tempTypeRef.current : AppType.FLOW}`)} color="default"><Outlined.MoveToFolder className="dark:text-slate-50" />{t('build.manageAppTemplates')}</Button>
                 )}
             </div>
-            {/* list */}
-            {
-                loading
-                    ? <div className="absolute w-full h-full top-0 left-0 flex justify-center items-center z-10 bg-[rgba(255,255,255,0.6)] dark:bg-blur-shared">
-                        <LoadingState size="page" />
-                    </div>
-                    : <div className="mt-6 flex gap-2 flex-wrap pb-20">
+            <div className="mt-6 flex gap-2 flex-wrap pb-20" aria-busy={loading}>
                         {canCreateApp && (
                             <AppTempSheet onSelect={handleCreateApp} onCustomCreate={handleCreateApp}>
                                 <CardComponent<FlowType>
@@ -419,6 +413,19 @@ export default function Apps() {
                                     </>)}
                                 ></CardComponent>
                             </AppTempSheet>
+                        )}
+                        {loading && !visibleApps.length && (
+                            <SkeletonGroup label={t('bench.loading')} className="contents">
+                                {Array.from({ length: canCreateApp ? 5 : 6 }, (_, index) => (
+                                    <div key={index} className="flex h-[316px] w-[320px] flex-col gap-4 rounded-md bg-card p-5">
+                                        <Skeleton width={24} height={24} radius={6} />
+                                        <Skeleton width="56%" height={16} />
+                                        <Skeleton width="90%" />
+                                        <Skeleton width="72%" />
+                                        <div className="mt-auto"><Skeleton width="40%" /></div>
+                                    </div>
+                                ))}
+                            </SkeletonGroup>
                         )}
                         {
                             visibleApps.map((item) => item.flow_type === AppNumType.HOSTED_APP ? (
@@ -503,8 +510,7 @@ export default function Apps() {
                                 ></CardComponent>
                             ))
                         }
-                    </div>
-            }
+            </div>
             {/* F027: infinite-scroll trigger lives INSIDE the scroll container
                 (the `overflow-y-scroll` div above). Placing it outside the
                 scroll parent makes IntersectionObserver miss in-container

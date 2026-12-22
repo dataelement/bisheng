@@ -63,7 +63,7 @@ export function SkillSquarePane() {
               <Button color="default" variant="outlined" size="small" loading={loading} onClick={handleRetry}>{localize('com_skill_center_retry')}</Button>
             </div>
           )}
-          {loading && skills.length === 0 ? <SkillGridSkeleton /> : filtered.length ? (
+          {platform.isLoading && skills.length === 0 ? <SkillGridSkeleton /> : filtered.length ? (
             <SkillGrid skills={filtered} onSelect={(skill) => handleSelect(String(skill.id))} />
           ) : (
             <div className="flex flex-1 items-center justify-center py-10">

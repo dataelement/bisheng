@@ -1,3 +1,4 @@
+import { ModuleCardSkeletons } from '~/components/ModuleHome/ModuleCardSkeletons';
 import { useConfirm } from "~/Providers";
 import { KnowledgeDeletionDialog } from "./SpaceDetail/KnowledgeDeletionDialog";
 import { useScrollRevealRef } from '~/hooks/useScrollRevealRef';
@@ -237,7 +238,7 @@ export function KnowledgeHomePage({ enabled = true, category: controlledCategory
               <p>{localize('com_knowledge.home_next.load_error')}</p>
               <button type="button" className={styles.secondaryButton} onClick={lists.retry}>{localize('com_ui_retry')}</button>
             </div>
-          ) : loading ? <p className={styles.status} role="status">{localize('com_knowledge.loading')}</p>
+          ) : loading ? <ModuleCardSkeletons kind="space" grid={styles.grid} />
             : empty ? (
               keyword ? <p className={styles.status} role="status">{localize('com_knowledge.no_matched_space')}</p>
                 : <KnowledgeHomeEmptyState category={category}

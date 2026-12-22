@@ -24,7 +24,7 @@ import {
   subscribeManagerChannelApi,
   type ChannelSourcePreview,
 } from "~/api/channels";
-import { PageLoading } from "~/components/ui/icon/Loading/PageLoading";
+import { ModuleCardSkeletons } from "~/components/ModuleHome/ModuleCardSkeletons";
 import { ListRefresh } from "~/components/ui/icon/Loading/ListRefresh";
 import { useLocalize } from "~/hooks";
 import { MODULE_SQUARE_GRID, MODULE_SQUARE_LIST, MODULE_SQUARE_SCROLL, MODULE_SQUARE_TOOLBAR } from "~/components/ModuleHome";
@@ -435,9 +435,7 @@ function ChannelSquare({
       <div ref={scrollRef} className={MODULE_SQUARE_SCROLL} onScroll={handleListScroll}>
         <div className={MODULE_SQUARE_LIST}>
           {initialLoading && visibleChannels.length === 0 ? (
-            <div className="flex-1 flex flex-col items-center justify-center gap-3 text-text-3">
-              <PageLoading label={localize("com_list_loading")} />
-            </div>
+            <ModuleCardSkeletons kind="channel" />
           ) : initialError ? (
             <div className="flex-1 flex flex-col items-center justify-center text-text-3">
               <p className="text-[14px] font-normal text-text-3">

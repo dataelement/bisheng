@@ -1,5 +1,5 @@
 import { LoadingState } from "@/components/bs-icons/loading/LoadingState";
-import { Button, TreeNavigationNode, TreeNavigationStatus } from "@bisheng/ui";
+import { Button, TreeNavigationLoading, TreeNavigationNode, TreeNavigationStatus } from "@bisheng/ui";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Outlined } from "bisheng-icons";
 import { useEffect, useMemo } from "react";
@@ -87,7 +87,7 @@ export function KnowledgeFolderTree(props: KnowledgeFolderTreeProps) {
   return (
     <>
       {rows.map((item) => <FolderNode key={item.id} {...nodeProps} scope={scope} spaceId={spaceId} path={path} depth={depth} item={item} />)}
-      {query.isInitialLoading && <TreeNavigationStatus depth={depth}><LoadingState size="inline" label={t("sidebar.loading")} /></TreeNavigationStatus>}
+      {query.isInitialLoading && !rows.length && <TreeNavigationLoading depth={depth} />}
       {isError && (
         <TreeNavigationStatus depth={depth}>
           <span>{t("sidebar.load_failed")}</span>

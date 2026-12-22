@@ -117,7 +117,7 @@ export function SkillCenterPane({ search, uploadOpen, onUploadOpenChange: setUpl
           <Button color="default" variant="outlined" size="small" loading={loading} onClick={handleRetry}>{localize('com_skill_center_retry')}</Button>
         </div>
       )}
-      {loading && skills.length === 0 ? <SkillListSkeleton /> : filtered.length ? (
+      {personal.isLoading && skills.length === 0 ? <SkillListSkeleton /> : filtered.length ? (
         <SkillList
           skills={filtered}
           sort={sort}

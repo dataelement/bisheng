@@ -1,9 +1,10 @@
 import { Outlined } from 'bisheng-icons';
-import { forwardRef, useId, useRef, type ComponentProps, type ComponentPropsWithoutRef, type CSSProperties, type ReactNode } from 'react';
+import { Children, forwardRef, useId, useRef, type ComponentProps, type ComponentPropsWithoutRef, type CSSProperties, type ReactNode } from 'react';
 import cn from '../../utils/cn';
 import { useLoadingIndicatorRenderer } from '../../providers/LoadingIndicatorProvider';
 import { Dropdown } from '../Dropdown';
 import styles from './TreeNavigation.module.css';
+import { TreeNavigationLoading } from './TreeNavigationLoading';
 import { useTreeViewport } from './useTreeViewport';
 
 export interface TreeNavigationProps extends Omit<ComponentProps<'nav'>, 'aria-label'> {
@@ -27,8 +28,22 @@ export function TreeNavigation({ children, className, size = 'small', showLine =
   );
 }
 
-export function TreeNavigationList({ className, ...props }: ComponentProps<'ul'>) {
-  return <ul {...props} className={cn(styles.list, className)} />;
+export interface TreeNavigationListProps extends ComponentProps<'ul'> {
+  loading?: boolean;
+  loadingLabel?: string;
+  expandedRoot?: boolean;
+  depth?: number;
+}
+
+export function TreeNavigationList({
+  className, children, loading, loadingLabel, expandedRoot, depth, ...props
+}: TreeNavigationListProps) {
+  const pending = loading && !props.hidden && Children.toArray(children).length === 0;
+  return (
+    <ul {...props} className={cn(styles.list, className)}>
+      {pending ? <TreeNavigationLoading label={loadingLabel} depth={depth} expandedRoot={expandedRoot} /> : children}
+    </ul>
+  );
 }
 
 export interface TreeNavigationGroupProps {
@@ -78,7 +93,9 @@ export interface TreeNavigationNodeProps {
   disclosure?: { expanded: boolean; label: string; onToggle: () => void };
   hideLeafArrow?: boolean;
   actions?: ReactNode;
-  /** Child list items, including any branch loading, error or pagination state. */
+  loading?: boolean;
+  loadingLabel?: string;
+  /** Child list items, including any branch error or pagination state. */
   children?: ReactNode;
   /** `data-testid` of the row's select target. */
   testId?: string;
@@ -86,6 +103,7 @@ export interface TreeNavigationNodeProps {
 
 export function TreeNavigationNode({
   name, depth = 0, icon, marker, current, disabled, href, onSelect, disclosure, hideLeafArrow, actions, children, testId,
+  loading, loadingLabel,
 }: TreeNavigationNodeProps) {
   const id = useId();
   const expanded = disclosure?.expanded ?? true;
@@ -127,8 +145,11 @@ export function TreeNavigationNode({
           : <button {...targetProps} type="button" disabled={disabled}>{targetContent}</button>}
         {actions && <div className={styles.rowActions}>{actions}</div>}
       </div>
-      {(disclosure || children) && (
-        <TreeNavigationList id={id} hidden={!expanded || !children}>{expanded && children}</TreeNavigationList>
+      {(disclosure || children || loading) && (
+        <TreeNavigationList id={id} hidden={!expanded || (!children && !loading)}
+          loading={loading} loadingLabel={loadingLabel} depth={depth + 1}>
+          {expanded && children}
+        </TreeNavigationList>
       )}
     </li>
   );

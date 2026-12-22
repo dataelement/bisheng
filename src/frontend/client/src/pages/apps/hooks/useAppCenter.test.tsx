@@ -131,52 +131,51 @@ it('reports a network failure and keeps the current list', async () => {
   expect(mockShowToast).toHaveBeenCalledWith({ message: 'com_app_pin_failed', severity: 'warning' });
 });
 
-it('asks the server for one kind and restarts from the first page (F001)', async () => {
+it('asks the server for uncategorized apps and restarts from the first page', async () => {
   const { result } = renderHook(() => useAppCenter(), { wrapper: RecoilRoot });
   await act(async () => { await result.current.fetchApps(); });
-  expect(mockList).toHaveBeenLastCalledWith(1, 20, undefined);
-  await act(async () => { result.current.setTypeFilter('hosted'); });
-  expect(result.current.typeFilter).toBe('hosted');
-  expect(mockList).toHaveBeenLastCalledWith(1, 20, 35);
-  await act(async () => { result.current.setTypeFilter('hosted'); });
+  expect(mockList).toHaveBeenLastCalledWith(1, 20, undefined, undefined);
+  await act(async () => { result.current.setCategory('uncategorized'); });
+  expect(result.current.category).toBe('uncategorized');
+  expect(mockList).toHaveBeenLastCalledWith(1, 20, undefined, 'uncategorized');
+  await act(async () => { result.current.setCategory('uncategorized'); });
   expect(mockList).toHaveBeenCalledTimes(2);
-  await act(async () => { result.current.setTypeFilter('all'); });
-  expect(mockList).toHaveBeenLastCalledWith(1, 20, undefined);
+  await act(async () => { result.current.setCategory('all'); });
+  expect(mockList).toHaveBeenLastCalledWith(1, 20, undefined, undefined);
 });
 
-it('starts a keyword search in all kinds and keeps it when narrowing by tab', async () => {
+it('starts a keyword search in all categories and clears it on tab selection', async () => {
   const { result } = renderHook(() => useAppCenter(), { wrapper: RecoilRoot });
   await act(async () => { await result.current.fetchApps(); });
-  await act(async () => { result.current.setTypeFilter('workflow'); });
-  expect(mockList).toHaveBeenLastCalledWith(1, 20, 10);
+  await act(async () => { result.current.setCategory(7); });
+  expect(mockList).toHaveBeenLastCalledWith(1, 20, undefined, 7);
 
   await act(async () => { result.current.setSearchQuery('  Exp  '); });
-  expect(result.current.typeFilter).toBe('all');
-  expect(mockList).toHaveBeenLastCalledWith(1, 20, undefined);
+  expect(result.current.category).toBe('all');
+  expect(mockList).toHaveBeenLastCalledWith(1, 20, undefined, undefined);
 
   // Further typing filters the loaded list; only the first keystroke refetches.
   await act(async () => { result.current.setSearchQuery('  Expe  '); });
   expect(mockList).toHaveBeenCalledTimes(3);
   expect(result.current.searchQuery).toBe('  Expe  ');
 
-  // Narrowing by tab afterwards keeps the keyword, as the knowledge home tabs do.
-  await act(async () => { result.current.setTypeFilter('workflow'); });
-  expect(mockList).toHaveBeenLastCalledWith(1, 20, 10);
-  expect(result.current.searchQuery).toBe('  Expe  ');
+  await act(async () => { result.current.setCategory(7); });
+  expect(mockList).toHaveBeenLastCalledWith(1, 20, undefined, 7);
+  expect(result.current.searchQuery).toBe('');
 });
 
-it('drops the previous kind rows the moment the tab changes', async () => {
+it('drops the previous category rows the moment the tab changes', async () => {
   const { result } = renderHook(() => useAppCenter(), { wrapper: RecoilRoot });
   await act(async () => { await result.current.fetchApps(); });
   expect(result.current.apps).toEqual([app]);
 
   let finish!: (value: { data: { list: AppItem[]; total: number } }) => void;
   mockList.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
-  act(() => { result.current.setTypeFilter('workflow'); });
+  act(() => { result.current.setCategory(7); });
 
-  // A kind switch asks for a different population: the previous kind's cards go
+  // A category switch asks for a different population: the previous category's cards go
   // at once and the region loading state carries the wait, so no stale card of
-  // another kind ever sits under the new tab.
+  // another category ever sits under the new tab.
   expect(result.current.apps).toEqual([]);
   expect(result.current.refreshing).toBe(false);
   expect(result.current.loading).toBe(true);
@@ -189,10 +188,10 @@ it('drops the previous kind rows the moment the tab changes', async () => {
   expect(result.current.loading).toBe(false);
 });
 
-it('keeps the rows the new kind owns so the grid can glide them', async () => {
+it('keeps the rows the new category owns so the grid can glide them', async () => {
   mockList.mockResolvedValueOnce({
     status_code: 200,
-    data: { list: [app, { ...app, id: 'wf-1', name: 'Workflow', flow_type: 10 }], total: 2 },
+    data: { list: [app, { ...app, tags: [{ id: 7, name: 'Finance' }], id: 'wf-1', name: 'Workflow', flow_type: 10 }], total: 2 },
   });
   const { result } = renderHook(() => useAppCenter(), { wrapper: RecoilRoot });
   await act(async () => { await result.current.fetchApps(); });
@@ -200,9 +199,9 @@ it('keeps the rows the new kind owns so the grid can glide them', async () => {
 
   let finish!: (value: { data: { list: AppItem[]; total: number } }) => void;
   mockList.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
-  act(() => { result.current.setTypeFilter('workflow'); });
+  act(() => { result.current.setCategory(7); });
 
-  // Only the kind being left goes; the row that also belongs to the new kind
+  // Only the category being left goes; the row that also belongs to the new category
   // stays on screen, so the grid's layout token stays meaningful and the card
   // glides to its new slot instead of remounting in place.
   expect(result.current.apps.map((item) => item.name)).toEqual(['Workflow']);

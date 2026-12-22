@@ -28,7 +28,7 @@ import { exportCsv, formatDate } from "@/util/utils";
 import { useContext, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Loader2 } from "lucide-react";
-import { LoadingState } from "@/components/bs-icons/loading/LoadingState";
+import { TableSkeletonRows } from "@/components/bs-ui/table/TableSkeletonRows";
 import { locationContext } from "@/contexts/locationContext";
 import { userContext } from "@/contexts/userContext";
 import {
@@ -201,9 +201,9 @@ export default function SystemLog() {
     }, [])
 
     return <div className="relative flex min-h-0 flex-1 flex-col">
-        {loading && (
-            <div className="absolute left-0 top-0 z-10 flex h-full w-full items-center justify-center bg-[rgba(255,255,255,0.6)] dark:bg-blur-shared">
-                {logs?.length ? <span className="bs-loading-delay"><Loader2 className="size-4 animate-spin text-primary" /></span> : <LoadingState size="page" />}
+        {loading && !!logs.length && (
+            <div className="absolute left-0 top-0 z-10 flex h-full w-full items-center justify-center bs-loading-delay">
+                <Loader2 className="size-4 animate-spin text-primary" />
             </div>
         )}
         <div className={`${styles.filterContainer} flex min-h-0 flex-1 flex-col overflow-y-auto px-2 pt-2 pb-20`}>
@@ -305,7 +305,8 @@ export default function SystemLog() {
                         <TableHead className="w-[200px] min-w-[150px]">{t('log.reason')}</TableHead>
                     </TableRow>
                 </TableHeader>
-                <TableBody>
+                <TableBody aria-busy={loading}>
+                    {loading && !logs.length && <TableSkeletonRows widths={[72, 56, 72, 96, 56, 64, 56, 72, ...(showTenant ? [60] : []), 76, 128, 80]} />}
                     {logs.map((log: any) => {
                         const operator = renderOperator(log, t)
                         return (

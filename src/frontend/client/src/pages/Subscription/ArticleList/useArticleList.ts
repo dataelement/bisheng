@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { isApiError } from '@bisheng/api-client';
 import { useDebounce, useLocalize } from '~/hooks';
@@ -202,7 +202,7 @@ export function useArticleList({ channel, onArticleSelect }: UseArticleListProps
     // Load on channel or filter changes.
     // Reset filters before loading a different channel.
     const prevChannelIdRef = useRef<string | undefined>(undefined);
-    useEffect(() => {
+    useLayoutEffect(() => {
         // Detect a channel change.
         const isChannelSwitch = channelId !== prevChannelIdRef.current;
         if (isChannelSwitch) {

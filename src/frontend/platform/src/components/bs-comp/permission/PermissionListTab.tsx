@@ -1,4 +1,5 @@
 // @ts-strict-ignore
+import { ListRowsSkeleton } from "@/components/bs-comp/ListRowsSkeleton"
 import { useSelectLabels } from '@/components/bs-comp/formFields/useSelectLabels';
 import { LoadingState } from "@/components/bs-icons/loading/LoadingState"
 import { Alert, Button, Select } from '@bisheng/ui';
@@ -189,7 +190,7 @@ export function PermissionListTab({
   }, [searchQuery, searchComposing])
   const [nextCursor, setNextCursor] = useState<string | null>(null)
   const [hasMore, setHasMore] = useState(false)
-  const [loading, setLoading] = useState(false)
+  const [loading, setLoading] = useState(true)
   const [loadingMore, setLoadingMore] = useState(false)
   const [pendingAssigneeId, setPendingAssigneeId] = useState<string | null>(null)
   const [failed, setFailed] = useState(false)
@@ -405,7 +406,7 @@ export function PermissionListTab({
       )}
 
       <div className="mt-3 min-h-0 flex-1 overflow-y-auto" aria-busy={loading || loadingMore}>
-        {loading && <LoadingState className="min-h-40" label={t("roster.loading")} />}
+        {loading && <ListRowsSkeleton avatar />}
         {!loading && visibleAssignees.map((assignee) => (
           <RosterRow
             key={assignee.assignee_id}

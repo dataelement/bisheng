@@ -12,7 +12,7 @@ jest.mock('~/common', () => ({ NotificationSeverity: { SUCCESS: 'success', WARNI
 jest.mock('~/components/illustrations', () => ({ EmptyStateIllustration: () => <div /> }));
 jest.mock('~/components/ui/icon/Loading', () => ({ LoadingIcon: () => <div /> }));
 jest.mock('bisheng-icons', () => ({ Outlined: { Plus: () => <div />, SidebarMenu: () => <div /> } }));
-jest.mock('@bisheng/ui', () => ({ SearchInput: () => <input /> }));
+jest.mock('@bisheng/ui', () => ({ ...jest.requireActual('../../../packages/ui/src/components/Skeleton'), SearchInput: () => <input /> }));
 jest.mock('~/utils', () => ({ cn: (...values: unknown[]) => values.filter(Boolean).join(' ') }));
 jest.mock('./ChannelSquareCard', () => ({ ChannelSquareCard: ({ title, status }: { title: string; status: string }) => <div>{title}:{status}</div> }));
 

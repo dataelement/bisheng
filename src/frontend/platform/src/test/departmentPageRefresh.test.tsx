@@ -70,6 +70,23 @@ describe("DepartmentPage tree and member refresh", () => {
     );
   });
 
+  it("keeps the tree placeholder visible when the root hands off to automatic expansion", async () => {
+    let resolveRoot!: (rows: DepartmentTreeNode[]) => void;
+    let resolveChildren!: (rows: DepartmentTreeNode[]) => void;
+    mockedChildren
+      .mockImplementationOnce(() => new Promise(resolve => { resolveRoot = resolve; }))
+      .mockImplementationOnce(() => new Promise(resolve => { resolveChildren = resolve; }));
+    render(<DepartmentPage />);
+    const tree = screen.getByTestId("org-dept-tree");
+    await waitFor(() => expect(tree.querySelectorAll('[data-slot="skeleton"]')).toHaveLength(9));
+    resolveRoot([{ ...dept, has_children: true }]);
+    await screen.findByRole("button", { name: "Root" });
+    expect(tree.querySelectorAll('[data-slot="skeleton"]')).toHaveLength(6);
+    resolveChildren([{ ...dept, id: 2, dept_id: "BS@team", parent_id: 1, name: "Team" }]);
+    await screen.findByRole("button", { name: "Team" });
+    expect(tree.querySelector('[data-slot="skeleton"]')).toBeNull();
+  });
+
   it("refreshes the member table after department settings change", async () => {
     render(<DepartmentPage />);
 

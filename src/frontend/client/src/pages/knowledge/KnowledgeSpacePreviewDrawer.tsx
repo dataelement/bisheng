@@ -22,7 +22,9 @@ import {
 } from "~/api/knowledge";
 import { checkResourceAction } from "~/api/permission";
 import { cn } from "~/utils";
-import { LoadingIcon } from "~/components/ui/icon/Loading";
+import { Skeleton } from "@bisheng/ui";
+import { useSkeletonVisible } from "@bisheng/ui/page-loading";
+import { FileSkeletons } from "./FileSkeletons";
 import { useLocalize, usePrefersMobileLayout, useScrollRevealRef } from "~/hooks";
 import { useEffectiveQuota } from "~/hooks/useEffectiveQuota";
 import { getPreviewFileStatusFilter, getSpaceJoinButton, resolveSpaceJoinStatus, type SpaceJoinStatus } from "./spaceSubscriptionState";
@@ -419,6 +421,7 @@ export function KnowledgeSpacePreviewDrawer({
     };
 
     const previewPending = !space ? loadingSpace : checkingApproval || (canViewFiles && loadingFiles);
+    const showSkeleton = useSkeletonVisible(open && previewPending, true);
     const btn = getSpaceJoinButton(status, isPublic, subscribing);
 
     return (
@@ -433,8 +436,8 @@ export function KnowledgeSpacePreviewDrawer({
             >
                 <KnowledgePreviewNavigation onClose={() => onOpenChange(false)} />
                 {previewPending && (
-                    <div role="status" aria-busy="true" className="bs-loading-delay pointer-events-none absolute inset-0 flex items-center justify-center">
-                        <LoadingIcon className="size-10 text-primary" />
+                    <div role="status" aria-busy="true" className="sr-only">
+                        {localize("com_list_loading")}
                     </div>
                 )}
                 {space ? (
@@ -481,9 +484,13 @@ export function KnowledgeSpacePreviewDrawer({
                                 }
                             }}
                         >
-                            {checkingApproval ? null : canViewFiles ? (
+                            {checkingApproval || canViewFiles ? (
                                 <div className="flex min-h-full flex-col space-y-2">
-                                    <div className="mb-1 text-sm text-text-2 flex items-center gap-2 flex-wrap">
+                                    {checkingApproval ? (
+                                        <div className="mb-1 flex h-5 items-center">
+                                            {showSkeleton && <Skeleton width="32%" />}
+                                        </div>
+                                    ) : <div className="mb-1 text-sm text-text-2 flex items-center gap-2 flex-wrap">
                                         <button
                                             type="button"
                                             className="text-blue-500 hover:underline"
@@ -506,8 +513,12 @@ export function KnowledgeSpacePreviewDrawer({
                                                 </span>
                                             );
                                         })}
-                                    </div>
-                                    {loadingFiles ? null : filesPreview.length === 0 ? (
+                                    </div>}
+                                    {previewPending ? showSkeleton && (
+                                        <div aria-hidden="true" className="grid grid-cols-2 gap-3 min-[768px]:grid-cols-3">
+                                            <FileSkeletons columns={3} />
+                                        </div>
+                                    ) : filesPreview.length === 0 ? (
                                         <div className="flex flex-1 flex-col items-center justify-center text-center">
                                             <EmptyStateIllustration className="size-[120px] mb-4" />
                                             <p className="text-[14px] font-normal text-text-3">
@@ -541,7 +552,7 @@ export function KnowledgeSpacePreviewDrawer({
                                         </div>
                                     )}
 
-                                    {loadingChildrenMore && (
+                                    {!previewPending && loadingChildrenMore && (
                                         <div className="py-3 text-center text-[12px] text-text-4">
                                             {localize("com_knowledge.loading")}</div>
                                     )}
@@ -568,9 +579,15 @@ export function KnowledgeSpacePreviewDrawer({
                             )}
                         </div>
                     </>
+                ) : loadingSpace ? showSkeleton && (
+                    <div className="flex flex-col gap-4 py-6">
+                        <Skeleton width="40%" height={20} />
+                        <Skeleton width="72%" />
+                        <Skeleton width="28%" height={10} />
+                    </div>
                 ) : (
                     <div className="flex flex-1 items-center justify-center py-4 text-sm text-text-3">
-                        {!loadingSpace && localize("com_knowledge.space_invalid_or_deleted")}
+                        {localize("com_knowledge.space_invalid_or_deleted")}
                     </div>
                 )}
                 {filePreview && (

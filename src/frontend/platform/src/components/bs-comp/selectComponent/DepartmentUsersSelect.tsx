@@ -1,3 +1,4 @@
+import { ListRowsSkeleton } from "@/components/bs-comp/ListRowsSkeleton"
 import { resolveUserAvatarUrl } from '@bisheng/identity';
 import { Button, Checkbox, SearchInput, UserAvatar } from '@bisheng/ui';
 import { LoadingState } from "@/components/bs-icons/loading/LoadingState"
@@ -357,7 +358,7 @@ export default function DepartmentUsersSelect({
               // Search mode: a flat list of matched users (by name), each labeled
               // with its resolved department path (lazy, no full tree to bucket into).
               searchingUsers ? (
-                <LoadingState branded={false} className="min-h-24 px-2 py-4" />
+                <ListRowsSkeleton />
               ) : searchedUsers.length === 0 ? (
                 <div className="py-4 text-center text-sm text-muted-foreground">
                   {emptyMessage || t("subjectSearch.emptyUsers")}
@@ -390,7 +391,7 @@ export default function DepartmentUsersSelect({
                 })
               )
             ) : tree.initialLoading ? (
-              <LoadingState branded={false} className="min-h-24 py-4" />
+              <ListRowsSkeleton />
             ) : browseRoots.length === 0 ? (
               <div className="py-4 text-center text-sm text-muted-foreground">
                 {emptyMessage || t("subjectSearch.emptyUsers")}

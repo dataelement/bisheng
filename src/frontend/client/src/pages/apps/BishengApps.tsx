@@ -1,4 +1,4 @@
-import { PageLoading } from "~/components/ui/icon/Loading/PageLoading";
+import { ModuleCardSkeletons } from '~/components/ModuleHome/ModuleCardSkeletons';
 import { ListRefresh } from '~/components/ui/icon/Loading/ListRefresh';
 import { useCallback, useEffect, useRef, useState, type UIEvent } from 'react';
 import { MODULE_HOME_BODY, MODULE_HOME_COLUMN } from '~/components/ModuleHome';
@@ -8,9 +8,8 @@ import { appCardLayoutDelay, useAppCardLayout } from './components/appCardMotion
 import { AppCenterIntro } from './components/AppCenterIntro';
 import { AppEmptyState } from './components/AppEmptyState';
 import { AppSearchBar } from './components/AppSearchBar';
-import { AppTypeTabs } from './components/AppTypeTabs';
+import { AgentNavigation } from './components/AgentNavigation';
 import { useAppCenter } from './hooks/useAppCenter';
-import { useAppTypeCounts } from './hooks/useAppTypeCounts';
 import { useLocalize, usePrefersMobileLayout } from '~/hooks';
 import { cn } from '~/utils';
 
@@ -26,8 +25,8 @@ export function BishengApps() {
         hasMore,
         searchQuery,
         setSearchQuery,
-        typeFilter,
-        setTypeFilter,
+        category,
+        setCategory,
         fetchApps,
         loadMore,
         togglePin,
@@ -35,10 +34,7 @@ export function BishengApps() {
         shareApp,
     } = useAppCenter();
 
-    // Each kind tab reports how many apps it holds, like the knowledge-space tabs.
-    const typeCounts = useAppTypeCounts();
-
-    // A type switch reflows the grid; the surviving cards glide to their new
+    // A category switch reflows the grid; the surviving cards glide to their new
     // slots (the knowledge-space card motion, see appCardMotion).
     const { animate: animateLayout, layoutOrder } = useAppCardLayout(apps.map((app) => app.id));
 
@@ -119,7 +115,12 @@ export function BishengApps() {
                 {isMobileLayout ? <AppCenterIntro className="text-body-sm" /> : null}
                 {/* Tabs yield width to the expanding search and scroll instead of pushing it out. */}
                 <div className={cn('min-w-0', isMobileLayout ? 'shrink-0' : 'flex-1')}>
-                    <AppTypeTabs className="dsh-home-tabs" value={typeFilter} onChange={setTypeFilter} counts={typeCounts} />
+                    <AgentNavigation
+                        className="dsh-home-tabs"
+                        activeCategory={category}
+                        searchActive={Boolean(searchQuery.trim())}
+                        onCategoryChange={setCategory}
+                    />
                 </div>
                 <div className="min-w-0 shrink-0">
                     <AppSearchBar query={searchQuery} onSearch={setSearchQuery} />
@@ -134,15 +135,13 @@ export function BishengApps() {
             >
                 <div className={cn(MODULE_HOME_COLUMN, 'flex flex-1 flex-col items-start gap-[14px]')}>
                     {loading && !refreshing ? (
-                        <div className="flex w-full flex-1 flex-col items-center justify-center gap-3 text-text-3">
-                            <PageLoading label={localize('com_list_loading')} />
-                        </div>
+                        <ModuleCardSkeletons kind="app" grid={appCardGridClassName} />
                     ) : loadError ? (
                         <div className="flex w-full flex-1 items-center justify-center text-text-3">
                             <p className="text-[14px] font-normal">{localize('com_list_load_failed')}</p>
                         </div>
                     ) : apps.length === 0 ? (
-                        <AppEmptyState searching={Boolean(searchQuery) || typeFilter !== 'all'} />
+                        <AppEmptyState searching={Boolean(searchQuery) || category !== 'all'} />
                     ) : (
                         <>
                             <div

@@ -10,6 +10,7 @@ export const SEARCH_RESULT_HIGHLIGHT_STYLE = {
   '--search-result-highlight-duration': `${SEARCH_RESULT_HIGHLIGHT_DURATION_MS}ms`,
 } as CSSProperties;
 export * from './components/Avatar';
+export * from './components/Skeleton';
 export { LoadingIndicatorProvider, useLoadingIndicatorRenderer } from './providers/LoadingIndicatorProvider';
 export type { LoadingIndicatorProps, LoadingIndicatorRenderer } from './providers/LoadingIndicatorProvider';
 export { Button, buttonVariants } from './components/Button/Button';

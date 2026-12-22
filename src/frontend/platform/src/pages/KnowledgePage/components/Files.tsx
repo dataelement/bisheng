@@ -17,7 +17,6 @@ import { knowledgeQueryKeys, type KnowledgeQueryScope } from "@/controllers/hook
 import { showApiError } from "@/controllers/request";
 import { isErrorEnvelope } from "@bisheng/api-client";
 import { SpaceDirectoryOverlays } from "./SpaceDirectoryOverlays";
-import { SpaceDirectoryLoading } from "./SpaceDirectoryLoading";
 import { SpaceDirectoryLoadMore } from "./SpaceDirectoryLoadMore";
 import { KnowledgeScopeUnavailable } from "./KnowledgeScopeUnavailable";
 import { KnowledgeDeletionDialog } from "./KnowledgeDeletionDialog";
@@ -456,7 +455,6 @@ function Directory({ scope, spaceId, parentId: initialParent, onOpenFolder, pres
   const directoryEmpty = !active.isInitialLoading && !active.error && !rows.length && !hasMore;
   const directoryStatus = (
     <>
-      {active.isInitialLoading && <SpaceDirectoryLoading fill={workspace} />}
       {directoryEmpty && (workspace ? (
         <StateView size="page" title={t("f118.directory_empty")} image={<EmptyStateIllustration />} />
       ) : <p>{t("f118.directory_empty")}</p>)}
@@ -525,6 +523,7 @@ function Directory({ scope, spaceId, parentId: initialParent, onOpenFolder, pres
         } : undefined}
       />
       <SpaceDirectoryView
+        loading={active.isInitialLoading && !rows.length}
         workspace={workspace}
         viewMode={viewMode}
         onViewModeChange={setViewMode}

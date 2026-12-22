@@ -333,3 +333,33 @@
     background: rgb(var(--fill-3));
   }
 }
+
+/* Keep placeholder widths out of the tree's max-content scroll measurement. */
+.loading {
+  contain: inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: 2px;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.loadingRow {
+  display: flex;
+  align-items: center;
+  block-size: var(--tree-row-height, 1.75rem);
+}
+
+.loadingSlot {
+  display: grid;
+  flex: none;
+  inline-size: var(--tree-slot, 1.25rem);
+  place-items: center;
+}
+
+.loadingName {
+  flex: 1;
+  min-inline-size: 0;
+  max-inline-size: 15rem;
+  margin-inline-start: 0.25rem;
+}

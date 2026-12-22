@@ -3,7 +3,7 @@ import { ArrowLeft } from "lucide-react";
 import { EmptyStateIllustration } from "~/components/illustrations";
 import { SearchInput } from "@bisheng/ui";
 import { Button } from "~/components/ui/Button";
-import { PageLoading } from "~/components/ui/icon/Loading/PageLoading";
+import { ModuleCardSkeletons } from "~/components/ModuleHome/ModuleCardSkeletons";
 import { ListRefresh } from "~/components/ui/icon/Loading/ListRefresh";
 import { useToastContext } from "~/Providers";
 import { NotificationSeverity } from "~/common";
@@ -346,9 +346,7 @@ export default function KnowledgeSquare({
             <div ref={scrollRef} className={MODULE_SQUARE_SCROLL}>
                 <div className={MODULE_SQUARE_LIST}>
                     {loading && spaces.length === 0 ? (
-                        <div className="flex-1 flex flex-col items-center justify-center gap-3 text-text-3">
-                            <PageLoading label={localize("com_list_loading")} />
-                        </div>
+                        <ModuleCardSkeletons kind="space" />
                     ) : initialError ? (
                         <div className="flex-1 flex items-center justify-center text-text-3">
                             <p className="text-[14px] font-normal text-text-3">{localize("com_list_load_failed")}</p>

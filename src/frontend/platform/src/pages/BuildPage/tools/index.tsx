@@ -1,6 +1,6 @@
 // @ts-strict-ignore
 import { Alert, Button, SearchInput, Tooltip, notification, toast } from '@bisheng/ui';
-import { LoadingState } from "@/components/bs-icons/loading/LoadingState";
+import { Skeleton, SkeletonGroup } from "@bisheng/ui";
 import { Outlined } from "bisheng-icons";
 
 
@@ -19,7 +19,7 @@ import { showApiError } from "@/controllers/request";
 import { useDshBrowserConfig } from "@/hooks/useDshBrowserConfig";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CpuIcon,Sparkles,Star,User } from "lucide-react";
-import { useCallback,useContext,useEffect,useMemo,useRef,useState } from "react";
+import { useCallback,useContext,useEffect,useLayoutEffect,useMemo,useRef,useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router-dom";
 import McpServerDialog from "./EditMcp";
@@ -113,7 +113,7 @@ const TabTools = ({ select = null, onSelect }: TabToolsProps) => {
             if (id === requestId.current) setLoading(false)
         }
     }, [queryClient])
-    useEffect(() => {
+    useLayoutEffect(() => {
         if (type === 'skill') { setLoading(false); return; }
         setAllData([])
         setLoading(true)
@@ -257,11 +257,6 @@ const TabTools = ({ select = null, onSelect }: TabToolsProps) => {
                 </div>
                 <div className="relative h-full min-w-0 flex-1 overflow-auto p-5 pb-20 pt-2 scrollbar-hide">
                     {type === 'skill' ? <SkillManagement /> : <>
-                    {
-                        loading && <div className="absolute inset-0 z-10 flex items-center justify-center">
-                            <LoadingState size="page" />
-                        </div>
-                    }
                     {showUsage && usageModesMigrating && (
                         <div className="mt-4"><Alert type="warning" description={String(t('capabilityUsage.migrating'))} /></div>
                     )}
@@ -281,7 +276,19 @@ const TabTools = ({ select = null, onSelect }: TabToolsProps) => {
                         </Button>}
                     </div>
                     {
-                        !loading && <Accordion type="single" collapsible className="w-full" data-testid="tool-list">
+                        loading ? (
+                            <SkeletonGroup label={t('bench.loading')}>
+                                {Array.from({ length: 5 }, (_, index) => (
+                                    <div key={index} className="flex items-center gap-2 border-b border-border-base py-4">
+                                        <Skeleton width={32} height={32} radius={8} />
+                                        <div className="flex flex-1 flex-col gap-2">
+                                            <Skeleton width="20%" height={14} />
+                                            <Skeleton width="50%" />
+                                        </div>
+                                    </div>
+                                ))}
+                            </SkeletonGroup>
+                        ) : <Accordion type="single" collapsible className="w-full" data-testid="tool-list">
                             {showUsage && options.length > 0 && (
                                 <div className="flex justify-end pr-4 pb-1 text-xs text-muted-foreground">
                                     <Tooltip content={<ToolUsageHelp kind="tool" />} contentClassName="max-w-[340px]">

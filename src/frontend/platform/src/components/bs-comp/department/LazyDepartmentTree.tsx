@@ -1,7 +1,7 @@
 import { departmentDisplayName } from "./departmentDisplayName";
-import { LoadingState } from "@/components/bs-icons/loading/LoadingState";
 import {
-  Button, SearchInput, Tag, TreeNavigation, TreeNavigationList, TreeNavigationNode, TreeNavigationStatus,
+  Button, SearchInput, Tag, TreeNavigation, TreeNavigationList, TreeNavigationLoading,
+  TreeNavigationLoadingScope, TreeNavigationNode, TreeNavigationStatus,
 } from "@bisheng/ui";
 
 import { DepartmentTreeNode } from "@/types/api/department";
@@ -77,6 +77,8 @@ function Row({ node, depth, searchMode, props }: RowProps) {
     <Row key={child.id} node={child} depth={depth + 1} searchMode={searchMode} props={props} />
   ))
 
+  const pendingChildren = !searchMode && isExpanded && isLoading && !children.length
+
   if (variant === "navigation") {
     const failed = !searchMode && controller.hasLayerError(node.id)
     const canExpand = !searchMode && node.has_children &&
@@ -85,6 +87,7 @@ function Row({ node, depth, searchMode, props }: RowProps) {
       <TreeNavigationNode
         name={label}
         depth={depth}
+        loading={pendingChildren}
         testId="dept-tree-row"
         current={isSelected}
         disabled={disabled}
@@ -99,13 +102,8 @@ function Row({ node, depth, searchMode, props }: RowProps) {
         onSelect={onSelect ? () => onSelect(node) : undefined}
         actions={rowSuffix}
       >
-        {isExpanded && (children.length > 0 || isLoading || failed) && (
-          <>
-            {children}
-            {isLoading && <TreeNavigationStatus depth={depth + 1}><LoadingState size="inline" /></TreeNavigationStatus>}
-            {failed && !isLoading && <DepartmentTreeRetry controller={controller} parentId={node.id} depth={depth + 1} />}
-          </>
-        )}
+        {children}
+        {failed && !isLoading && <DepartmentTreeRetry controller={controller} parentId={node.id} depth={depth + 1} />}
       </TreeNavigationNode>
     )
   }
@@ -137,9 +135,7 @@ function Row({ node, depth, searchMode, props }: RowProps) {
             if (!searchMode && node.has_children) controller.toggle(node)
           }}
         >
-          {isLoading ? (
-            <LoadingState size="inline" />
-          ) : node.has_children ? (
+          {node.has_children ? (
             isExpanded ? (
               <Outlined.Down className="h-3.5 w-3.5 text-muted-foreground" />
             ) : (
@@ -161,6 +157,7 @@ function Row({ node, depth, searchMode, props }: RowProps) {
         </span>
         {rowSuffix}
       </div>
+      {pendingChildren && <TreeNavigationLoading as="div" depth={depth + 1} />}
       {node.has_children && isExpanded && children.length > 0 && <div>{children}</div>}
     </div>
   )
@@ -197,6 +194,7 @@ export function LazyDepartmentTree(props: LazyDepartmentTreeProps) {
   const searchMode = controller.searchMode
   const roots = searchMode ? controller.searchRoots : browseRoots
   const busy = searchMode ? controller.searching : controller.initialLoading
+  const pendingRoots = busy && !roots.length
   const rows = roots.map((node) => (
     <Row key={node.id} node={node} depth={0} searchMode={searchMode} props={props} />
   ))
@@ -212,38 +210,34 @@ export function LazyDepartmentTree(props: LazyDepartmentTreeProps) {
       {showSearch && (
         <SearchInput placeholder={searchPlaceholder ?? t("bs:subjectSearch.departmentPlaceholder")} {...controller.searchInputProps} className="mb-2 shrink-0" />
       )}
-      {variant === "navigation" ? (
-        <TreeNavigation size="medium" showLine revealKey={revealKey} aria-label={t("bs:department.tree")} className="min-h-0 flex-1" onWheel={handleWheel}>
-          <TreeNavigationList>
-            {searchStatus ? <TreeNavigationStatus>{searchStatus}</TreeNavigationStatus> : (
-              <>
-                {rows}
-                {busy && roots.length === 0 && <TreeNavigationStatus><LoadingState size="inline" /></TreeNavigationStatus>}
-                {!busy && !searchMode && controller.hasLayerError(null) && <DepartmentTreeRetry controller={controller} parentId={null} />}
-                {!busy && roots.length === 0 && (searchMode || !controller.hasLayerError(null)) && (
-                  <TreeNavigationStatus>{emptyHint ?? t("bs:department.noResult")}</TreeNavigationStatus>
-                )}
-                {searchMode && controller.truncated && <TreeNavigationStatus>{t("bs:department.searchTruncated")}</TreeNavigationStatus>}
-              </>
+      <TreeNavigationLoadingScope label={t("bs:bench.loading")} initialLoading={busy} page={variant === "navigation" && !searchMode}>
+        {variant === "navigation" ? (
+          <TreeNavigation size="medium" showLine revealKey={revealKey} aria-label={t("bs:department.tree")} className="min-h-0 flex-1" onWheel={handleWheel}>
+            <TreeNavigationList loading={pendingRoots} expandedRoot={!searchMode}>
+              {searchStatus && <TreeNavigationStatus>{searchStatus}</TreeNavigationStatus>}
+              {!searchStatus && rows}
+              {!busy && !searchMode && controller.hasLayerError(null) && <DepartmentTreeRetry controller={controller} parentId={null} />}
+              {!searchStatus && !busy && roots.length === 0 && (searchMode || !controller.hasLayerError(null)) && (
+                <TreeNavigationStatus>{emptyHint ?? t("bs:department.noResult")}</TreeNavigationStatus>
+              )}
+              {!searchStatus && searchMode && controller.truncated && <TreeNavigationStatus>{t("bs:department.searchTruncated")}</TreeNavigationStatus>}
+            </TreeNavigationList>
+          </TreeNavigation>
+        ) : (
+          <div className="flex-1 overflow-y-auto [--tree-indent:22px] [--tree-row-height:2rem]" onWheel={handleWheel}>
+            {searchStatus ?? (pendingRoots ? <TreeNavigationLoading as="div" /> : roots.length === 0 ? (
+              <div className="py-6 text-center text-sm text-muted-foreground">
+                {emptyHint ?? t("bs:department.noResult")}
+              </div>
+            ) : rows)}
+            {searchMode && controller.truncated && (
+              <div className="px-2 py-1.5 text-center text-xs text-muted-foreground">
+                {t("bs:department.searchTruncated")}
+              </div>
             )}
-          </TreeNavigationList>
-        </TreeNavigation>
-      ) : (
-        <div className="flex-1 overflow-y-auto" onWheel={handleWheel}>
-          {searchStatus ?? (busy ? (
-            <LoadingState branded={false} className="py-6" />
-          ) : roots.length === 0 ? (
-            <div className="py-6 text-center text-sm text-muted-foreground">
-              {emptyHint ?? t("bs:department.noResult")}
-            </div>
-          ) : rows)}
-          {searchMode && controller.truncated && (
-            <div className="px-2 py-1.5 text-center text-xs text-muted-foreground">
-              {t("bs:department.searchTruncated")}
-            </div>
-          )}
-        </div>
-      )}
+          </div>
+        )}
+      </TreeNavigationLoadingScope>
     </div>
   )
 }

@@ -1,7 +1,7 @@
 import { ArrowLeft } from "lucide-react";
 import { Outlined } from "bisheng-icons";
 import { Button, StateView } from "@bisheng/ui";
-import { PageLoading } from "~/components/ui/icon/Loading/PageLoading";
+import { ModuleCardSkeletons } from "~/components/ModuleHome/ModuleCardSkeletons";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useToastContext } from "~/Providers";
@@ -13,9 +13,8 @@ import { useGetBsConfig } from "~/hooks/queries/data-provider";
 import { MODULE_SQUARE_GRID, MODULE_SQUARE_LIST, MODULE_SQUARE_SCROLL, MODULE_SQUARE_TOOLBAR } from "~/components/ModuleHome";
 import { SquareBanner } from "~/pages/square/SquareBanner";
 import { cn, copyText } from "~/utils";
-import { type AppTypeFilter, flowTypeForFilter, HOSTED_APP_FLOW_TYPE } from "./appTypes";
+import { HOSTED_APP_FLOW_TYPE } from "./appTypes";
 import { getAppShareUrl, hasAppShareEntry } from "./appUtils";
-import { AppTypeTabs } from "./components/AppTypeTabs";
 import { AgentCard } from "./components/AgentCard";
 import { appCardLayoutDelay, useAppCardLayout } from "./components/appCardMotion";
 import { AppSearchBar } from "./components/AppSearchBar";
@@ -30,7 +29,6 @@ const PAGE_SIZE = 20;
 export function ExplorePlaza() {
   const [searchQuery, setSearchQuery] = useState("");
   const [category, setCategory] = useState<AppCategoryId>("all");
-  const [typeFilter, setTypeFilter] = useState<AppTypeFilter>("all");
   const [agents, setAgents] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -44,12 +42,6 @@ export function ExplorePlaza() {
   // Bumped by every first-page request. A response whose ticket no longer
   // matches has been superseded by a newer tab/keyword and is discarded.
   const listSeqRef = useRef(0);
-
-  /** A keyword typed from an empty box searches every kind, as the knowledge home tabs do. */
-  const handleSearchChange = (value: string) => {
-    if (!searchQuery.trim() && value.trim()) setTypeFilter("all");
-    setSearchQuery(value);
-  };
 
   const navigate = useNavigate();
   const location = useLocation();
@@ -80,10 +72,9 @@ export function ExplorePlaza() {
       try {
         const keyword = query.trim();
         const tagId = !keyword && typeof tab === "number" ? tab : ALL_TAGS;
-        const flowType = flowTypeForFilter(typeFilter);
         const result = !keyword && tab === "uncategorized"
-          ? await getUncategorized(cursor, PAGE_SIZE, undefined, flowType, !canHover)
-          : await getChatOnlineApi(cursor, keyword, tagId, PAGE_SIZE, "visible", flowType, !canHover);
+          ? await getUncategorized(cursor, PAGE_SIZE, undefined, undefined, !canHover)
+          : await getChatOnlineApi(cursor, keyword, tagId, PAGE_SIZE, "visible", undefined, !canHover);
 
         if (seq !== listSeqRef.current) return;
         const pageData = result.list || [];
@@ -125,7 +116,7 @@ export function ExplorePlaza() {
         }
       }
     },
-    [canHover, typeFilter],
+    [canHover],
   );
 
   useEffect(() => {
@@ -249,19 +240,10 @@ export function ExplorePlaza() {
         )}
       </SquareBanner>
 
-      <div className={`${MODULE_SQUARE_TOOLBAR} z-10 flex-col gap-3`}>
-        <div className="flex w-full items-center justify-between gap-3 max-[576px]:flex-col max-[576px]:items-stretch">
-          <div className="order-2 shrink-0 max-[576px]:order-1">
-            <AppSearchBar square query={searchQuery} onSearch={handleSearchChange} />
-          </div>
-          <AppTypeTabs
-            className="order-1 min-w-0 max-[576px]:order-2"
-            value={typeFilter}
-            onChange={setTypeFilter}
-          />
-        </div>
-        <div className="w-full">
+      <div className={`${MODULE_SQUARE_TOOLBAR} z-10 gap-3 max-[576px]:flex-col max-[576px]:items-stretch`}>
+        <div className="min-w-0 flex-1">
           <AgentNavigation
+            showSettings
             activeCategory={category}
             searchActive={!!searchQuery.trim()}
             onCategoryChange={(id) => {
@@ -270,10 +252,14 @@ export function ExplorePlaza() {
             }}
           />
         </div>
+        <div className="shrink-0 max-[576px]:order-first">
+          <AppSearchBar square query={searchQuery} onSearch={setSearchQuery} />
+        </div>
       </div>
 
       <main className={MODULE_SQUARE_SCROLL}>
         <div className={MODULE_SQUARE_LIST}>
+          {loading && agents.length === 0 && <ModuleCardSkeletons kind="app" />}
           <div className={MODULE_SQUARE_GRID}>
             {agents.map((agent, idx) => (
               <AgentCard
@@ -299,11 +285,7 @@ export function ExplorePlaza() {
             )}
           >
             {agents.length === 0 && <div className="flex-1" aria-hidden />}
-            {loading && agents.length === 0 ? (
-              <div className="flex flex-col items-center gap-3">
-                <PageLoading label={localize("com_app_explore_loading_more")} />
-              </div>
-            ) : loading || loadingMore ? (
+            {(loading && agents.length > 0) || loadingMore ? (
               <div className="flex items-center gap-2">
                 <Outlined.Loading aria-hidden="true" size={16} className="shrink-0 animate-spin text-text-3" />
                 <span className="text-sm font-['PingFang_SC'] text-text-3">
@@ -339,7 +321,7 @@ export function ExplorePlaza() {
               <div className="flex flex-col items-center">
                 <EmptyStateIllustration className="size-[120px] mb-4" />
                 <p className="text-text-4 text-[14px] font-['PingFang_SC']">
-                  {localize(typeFilter !== "all" && !searchQuery.trim() ? "com_app.type_empty" : "com_app_explore_no_agents")}
+                  {localize("com_app_explore_no_agents")}
                 </p>
               </div>
             )}

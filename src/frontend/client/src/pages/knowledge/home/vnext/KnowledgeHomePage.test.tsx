@@ -11,6 +11,7 @@ import { KnowledgeHomePage } from '../../KnowledgeHomePage';
 
 jest.mock('./componentMode', () => ({ USE_PRODUCT_COMPONENTS: false }));
 jest.mock('@bisheng/ui', () => ({
+  ...jest.requireActual('../../../../../../packages/ui/src/components/Skeleton'),
   ...jest.requireActual('../../../../../../packages/ui/src/components/Avatar'),
   ...jest.requireActual('../../../../../../packages/ui/src/components/Tooltip/Tooltip.tsx'),
   ...jest.requireActual('../../../../../../packages/ui/src/components/Tabs/Tabs.tsx'),

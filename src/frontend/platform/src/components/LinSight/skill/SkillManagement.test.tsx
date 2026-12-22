@@ -1,5 +1,5 @@
 import { toast } from '@bisheng/ui';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, expect, it, vi } from 'vitest';
 import { skillApi } from '@/controllers/API/linsight';
@@ -41,6 +41,24 @@ async function chooseUsage(name: RegExp) {
   fireEvent.click(usageSelect());
   fireEvent.click(await screen.findByRole('option', { name }));
 }
+
+it('keeps the next scope pending when an older skill list resolves', async () => {
+  let stale!: () => void;
+  let current!: () => void;
+  vi.mocked(skillApi.getSkillList)
+    .mockImplementationOnce(() => new Promise(resolve => { stale = () => resolve({ total: 0, data: [] }); }))
+    .mockImplementationOnce(() => new Promise(resolve => { current = () => resolve({ total: 0, data: [] }); }));
+  const client = new QueryClient();
+  const page = (version: number) => (
+    <QueryClientProvider client={client}><SkillManagement scopeVersion={version} /></QueryClientProvider>
+  );
+  const { container, rerender } = render(page(1));
+  rerender(page(2));
+  await act(async () => stale());
+  expect(container.querySelector('tbody')).toHaveAttribute('aria-busy', 'true');
+  await act(async () => current());
+  expect(container.querySelector('tbody')).toHaveAttribute('aria-busy', 'false');
+});
 
 it('rolls back a failed recommendation', async () => {
   const error = new Error('save failed');

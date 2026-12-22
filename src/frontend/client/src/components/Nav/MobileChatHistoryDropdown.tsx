@@ -1,3 +1,4 @@
+import { SidebarRowsSkeleton } from '~/components/SidebarRowsSkeleton';
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useSearchContext } from '~/Providers';
@@ -45,7 +46,7 @@ export function MobileChatHistoryDropdown({
     const searchQueryRes = searchCtx?.searchQueryRes;
     const tags: string[] = [];
 
-    const { data, fetchNextPage, hasNextPage, isFetchingNextPage, refetch } =
+    const { data, fetchNextPage, hasNextPage, isFetchingNextPage, isInitialLoading, refetch } =
         useConversationsInfiniteQuery(
             {
                 pageNumber: pageNumber.toString(),
@@ -95,12 +96,13 @@ export function MobileChatHistoryDropdown({
                     'scrollbar-trigger scrollbar-os min-h-0 flex-1 overflow-y-auto px-3 py-2',
                 )}
             >
+                {!searchQuery && isInitialLoading && !conversations.length && <SidebarRowsSkeleton />}
                 <Conversations
                     conversations={conversations}
                     moveToTop={moveToTop}
                     toggleNav={onClose}
                 />
-                {(isFetchingNextPage || showLoading) && (
+                {!!conversations.length && (isFetchingNextPage || showLoading) && (
                     <Spinner className="m-1 mx-auto mb-4 h-4 w-4 text-text-primary" />
                 )}
             </div>

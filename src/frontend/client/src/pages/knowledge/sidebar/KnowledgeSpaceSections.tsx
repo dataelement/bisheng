@@ -1,4 +1,5 @@
-import { Button, Segmented, Tooltip } from "@bisheng/ui";
+import { Button, Segmented, Tooltip, TreeNavigationLoading } from "@bisheng/ui";
+import { SidebarRowsSkeleton } from "~/components/SidebarRowsSkeleton";
 import { Outlined } from "bisheng-icons";
 import type { ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
@@ -22,6 +23,7 @@ export type KnowledgeSpaceSection = {
     type: SpaceSectionType;
     title: string;
     spaces: KnowledgeSpace[];
+    loading?: boolean;
     collapsed: boolean;
     onToggle: () => void;
     sortValue: SpaceSortType;
@@ -135,7 +137,7 @@ export function KnowledgeSpaceSections({
                         />
                     )}
                     {section.spaces.map((space) => renderSpaceItem(space, section.type))}
-                    {section.type === "department" && section.spaces.length === 0 && renderEmptyState(false)}
+                    {section.type === "department" && !section.loading && section.spaces.length === 0 && renderEmptyState(false)}
                 </div>
             </section>
         );
@@ -169,7 +171,12 @@ export function KnowledgeSpaceSections({
                                 stretch && "flex flex-1 flex-col",
                             )}>
                                 {section.spaces.map((space) => renderSpaceItem(space, section.type))}
-                                {section.spaces.length === 0 && renderEmptyState(stretch)}
+                                {!section.spaces.length && section.loading && (
+                                    compactMode || mobilePageMode
+                                        ? <SidebarRowsSkeleton />
+                                        : <TreeNavigationLoading as="div" label={localize("com_list_loading")} />
+                                )}
+                                {!section.spaces.length && !section.loading && renderEmptyState(stretch)}
                             </div>
                         )}
                     </div>
