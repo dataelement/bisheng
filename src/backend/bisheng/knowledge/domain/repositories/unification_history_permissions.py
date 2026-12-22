@@ -115,6 +115,83 @@ def inspector(sessions, client):
     )
 
 
+def matches_original_file_create(item, sql, frozen, operation):
+    """Only finish a creator-only inherited file whose original grant still matches SQL."""
+    from bisheng.knowledge.domain.repositories.unification_history_repository import target_for
+    from bisheng.permission.application.migration_history import (
+        build_create_plan,
+        build_projection_operation,
+        finalization_effect,
+    )
+    from bisheng.permission.application.sql_runtime import stable_grant_key
+    from bisheng.permission.domain.services.projection_plan import normalize_projection_plan
+
+    mode, creator = item["mode"], item["file"]["user_id"]
+    if (
+        mode["resource_type"] != "knowledge_file"
+        or mode["mode"] != "INHERIT"
+        or mode["version"] != 0
+        or creator is None
+        or creator <= 0
+        or len(sql["permission_grant"]) != 1
+        or len(sql["permission_grant_assignee"]) != 1
+        or len(sql["permission_visible_source_projection"]) != 1
+    ):
+        return False
+    grant = sql["permission_grant"][0]
+    source = sql["permission_grant_assignee"][0]
+    visible = sql["permission_visible_source_projection"][0]
+    subject = f"user:{creator}"
+    if (
+        grant["model_key"] != "owner"
+        or grant["projection_state"] not in {"PROJECTING", "FAILED_CLOSED"}
+        or source["tenant_id"] != mode["tenant_id"]
+        or source["grant_id"] != grant["id"]
+        or not source["protected"]
+        or source["source_type"] != "CREATOR"
+        or source["source_ref"] != frozen.scope_key
+        or (source["subject_type"], source["subject_id"]) != ("user", str(creator))
+        or source["projected_subject"] != subject
+        or visible["source_kind"] != "GRANT_ASSIGNEE"
+        or visible["operation_id"] != mode["operation_id"]
+        or visible["projected_subject"] != subject
+        or visible["source_owner_key"] != f"grant_assignee:{source['id']}"
+        or any(row["state"] != "PENDING" for row in (grant, source, visible))
+    ):
+        return False
+    key = stable_grant_key(
+        tenant_id=mode["tenant_id"],
+        resource_type=mode["resource_type"],
+        resource_id=mode["resource_id"],
+        model_key="owner",
+    )
+    node = f"permission_grant:{key}"
+    owner = {
+        ("permission_model:owner", "model", node),
+        (node, "grant", frozen.scope_key),
+        (subject, "protected_assignee", node),
+        (subject, "visible", frozen.scope_key),
+    }
+    protected = tuple(delta for delta in frozen.deltas if delta.key in owner and delta.action == "WRITE")
+    if {delta.key for delta in protected} != owner:
+        return False
+    expected = build_create_plan(
+        target_for(mode),
+        store_id=frozen.store_id,
+        model_id=frozen.model_id,
+        operator_id=frozen.operator_id,
+        idempotency_key=frozen.idempotency_key,
+        protected_deltas=protected,
+    )
+    if frozen != normalize_projection_plan(expected):
+        return False
+    rebuilt, _ = build_projection_operation(frozen, request_checksum=operation.request_checksum)
+    if (rebuilt.before_checksum, rebuilt.after_checksum) != (operation.before_checksum, operation.after_checksum):
+        return False
+    after = finalization_effect(frozen, operation.id, sql)
+    return after["permission_visible_source_projection"][0]["state"] == "ACTIVE"
+
+
 async def capture_recoveries(sessions, client, candidates, pin):
     from bisheng.core.context.tenant import tenant_execution_scope
     from bisheng.knowledge.domain.repositories.unification_history_repository import global_session, mirrors
@@ -129,7 +206,7 @@ async def capture_recoveries(sessions, client, candidates, pin):
                 if (
                     operation is None
                     or operation.status != "FAILED_CLOSED"
-                    or operation.operation_type != "GRANT_MUTATION"
+                    or operation.operation_type not in {"GRANT_MUTATION", "RESOURCE_CREATE"}
                     or operation.scope_type != "resource"
                     or operation.scope_key != f"{mode['resource_type']}:{mode['resource_id']}"
                     or operation.tenant_id != mode["tenant_id"]
@@ -145,6 +222,11 @@ async def capture_recoveries(sessions, client, candidates, pin):
             # separately confirm that this same mode still owns its fence.
             preview = await service.inspect_failed_closed_recovery(operation.id)
             _, frozen = await service._load_operation_plan(operation.id)
+            if frozen.operation_type == "RESOURCE_CREATE" and not matches_original_file_create(
+                item, sql, frozen, operation
+            ):
+                rejected.append(item)
+                continue
             if not await service._scope_guard.is_failed_closed_recovery_scope(frozen, operation.id):
                 rejected.append(item)
                 continue

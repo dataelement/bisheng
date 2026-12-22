@@ -14,6 +14,17 @@ from loguru import logger
 from bisheng.core.context.tenant import get_current_tenant_id, tenant_execution_scope
 
 _maintenance = ContextVar("f048_explicit_maintenance_guards", default=None)
+_history_delete = ContextVar("f118_history_delete", default=None)
+
+
+@contextmanager
+def history_delete_markers(resource, present):
+    """Limit a guarded history purge to markers observed under its frozen inventory."""
+    token = _history_delete.set((resource, present))
+    try:
+        yield
+    finally:
+        _history_delete.reset(token)
 
 
 @contextmanager
@@ -43,6 +54,16 @@ async def guarded_fga_write(port, *, writes, deletes):
     if state is None or state[1] is None:
         return await port.write_atomic(writes=writes, deletes=deletes)
     _callback, external, _tenants, identity = state
+    purge = _history_delete.get()
+    if purge is not None and not writes and len(deletes) == 2:
+        resource, present = purge
+        markers = {(subject, "permission_enabled", resource) for subject in ("user:*", "service_account:*")}
+        if {row.key for row in deletes} == markers and all(row.phase == "COMMIT" for row in deletes):
+            # OpenFGA rejects a batch containing even one missing DELETE.
+            # Journal only the actual RPC. Native verification still checks both markers.
+            deletes = tuple(row for row in deletes if row.key in present)
+            if not deletes:
+                return sha256(b"").hexdigest()
     rows = [(row.phase, row.sequence, row.action, row.user, row.relation, row.object) for row in (*writes, *deletes)]
     digest = sha256(json.dumps(rows, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
     ticket = await external.begin(

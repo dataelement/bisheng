@@ -38,8 +38,8 @@ async def run(apply, verify, quota_recovery=False):
             return 0 if result["ready"] or not (apply or verify) else 1
         redis = await get_redis_client()
         checkpoints = await backfill_checkpoint_indexes(redis.async_connection, apply=apply)
-        usage = await backfill_usage_indexes(redis.async_connection, apply=apply) if settings.dsh.enabled else None
-        ready = checkpoints["ready"] and (usage is None or usage["ready"])
+        usage = await backfill_usage_indexes(redis.async_connection, apply=apply)
+        ready = checkpoints["ready"] and usage["ready"]
         print(json.dumps({"apply": apply, "ready": ready, "checkpoints": checkpoints, "usage": usage}))
         return 0 if ready or not (apply or verify) else 1
     finally:

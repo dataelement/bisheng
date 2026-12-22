@@ -3,7 +3,7 @@
 import asyncio
 import time
 import tracemalloc
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from copy import deepcopy
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -134,6 +134,55 @@ async def test_fresh_apply_and_replay_with_strict_fga_preserve_original_plan(
     assert len(strict_fga.attempts) == attempts
     assert path.read_bytes() == raw
     await assert_completed(history, plan)
+
+
+@pytest.mark.parametrize("absent", [(), ("user:*",), ("service_account:*",), ("user:*", "service_account:*")])
+async def test_guarded_run_journals_only_live_markers_and_replays_without_writes(history, strict_fga, absent):
+    from bisheng.knowledge.application.unification_history import apply_history
+    from bisheng.knowledge.application.unification_upgrade_executor import UpgradeExecutor
+    from bisheng.knowledge.domain.models.knowledge_unification_run import KnowledgeUnificationRun
+
+    for subject in absent:
+        history.fga.present.remove(marker(subject))
+    plan = await module.capture(history.sessions, history.fga)
+    runtime = SimpleNamespace(
+        sessions=history.sessions,
+        client=history.fga,
+        history_runtime=history.runtime,
+        executor_lock=lambda: nullcontext(AsyncMock()),
+    )
+
+    # The SQLite fixture has no production tenant insert hook.
+    async with module.global_session(history.sessions) as session:
+        session.add(
+            KnowledgeUnificationRun(
+                tenant_id=101, run_id="guarded-delete", writer_contract_version="f118-v1", origin="migration"
+            )
+        )
+
+    async def run():
+        async with UpgradeExecutor.acquire(
+            runtime, run_id="guarded-delete", writer_contract_version="f118-v1"
+        ) as executor:
+            await executor.start((101,))
+            await apply_history(
+                runtime,
+                history_plan=plan,
+                operator_id=7,
+                external_guard=executor,
+                transaction_guard=executor.permission_transaction_guard,
+            )
+            await executor.assert_settled()
+            await executor.finish_attempt()
+
+    await run()
+    await assert_completed(history, plan)
+    expected = {marker(subject) for subject in ("user:*", "service_account:*") if subject not in absent}
+    batches = [set(batch) for batch in strict_fga.attempts if any(row[1] == "permission_enabled" for row in batch)]
+    assert batches == ([expected] if expected else [])
+    attempts = len(strict_fga.attempts)
+    await run()
+    assert len(strict_fga.attempts) == attempts
 
 
 async def test_old_failed_operation_recovers_in_place_then_replays_without_writes(history, strict_fga, monkeypatch):
@@ -537,3 +586,69 @@ def test_cli_error_reports_safe_operation_details_without_provider_message(tmp_p
     assert '"operation_id": 123' in output
     assert '"reason": "history_prepare_delete_projection_failed"' in output
     assert "secret provider configuration" not in output
+
+
+@pytest.mark.parametrize("drift", [False, True])
+async def test_guarded_replay_accepts_only_its_own_delete_reservation(history, monkeypatch, drift):
+    from datetime import datetime
+
+    from bisheng.knowledge.application.unification_history import apply_history, apreview_history
+    from test.knowledge_unification.test_history_upgrade_defaults import seed
+
+    await seed(history)
+    history.fga.present.remove(marker("user:*"))
+    runtime = SimpleNamespace(sessions=history.sessions, history_client=history.fga, history_runtime=history.runtime)
+    args = {
+        "run_id": "interrupted",
+        "writer_contract_version": "f118-v1",
+        "environment": "test",
+        "artifacts": None,
+        "planned_at": datetime(2026, 11, 20, 10),
+    }
+    preview = await apreview_history(runtime, **args)
+    try:
+        external = AsyncMock()
+        external.tenant_ids = (101,)
+        apply_args = {"replay_plan": preview.replay_plan, "operator_id": 7, "external_guard": external}
+        write = history.runtime._projection._write
+
+        async def interrupt(deltas):
+            if any(delta.object == "knowledge_file:999" for delta in deltas):
+                raise asyncio.CancelledError()
+            return await write(deltas)
+
+        with monkeypatch.context() as patch:
+            patch.setattr(history.runtime._projection, "_write", interrupt)
+            with pytest.raises(asyncio.CancelledError):
+                await apply_history(runtime, **apply_args)
+        async with module.global_session(history.sessions) as session:
+            mode = await session.get(ResourcePermissionMode, 999)
+            operation = await session.get(PermissionProjectionOperation, mode.operation_id)
+            assert (mode.projection_state, operation.status) == ("PROJECTING", "STAGING")
+            if drift:
+                mode.version += 1
+
+        async def resume_preview():
+            return await apreview_history(
+                runtime,
+                **args,
+                replay_plan=preview.replay_plan,
+                expected_semantics=preview.semantic_manifest,
+                operator_id=7,
+            )
+
+        if drift:
+            with pytest.raises(KnowledgeOperationPlanConflictError):
+                await resume_preview()
+            return
+        recovered = await resume_preview()
+        try:
+            assert recovered.history_sha256 == preview.history_sha256
+        finally:
+            await recovered.aclose()
+        result = await apply_history(runtime, **apply_args)
+        assert result["preparation_complete"]
+        assert operation.id in result["permission_operation_ids"]
+        assert not any(obj == "knowledge_file:999" for _, _, obj in history.fga.present)
+    finally:
+        await preview.aclose()
