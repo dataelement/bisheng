@@ -1,11 +1,9 @@
 import json
-import os
 from typing import Literal
 
 from fastapi import APIRouter, BackgroundTasks, Body, Depends, File, Form, HTTPException, Query, Request, UploadFile
 from loguru import logger
 from starlette.concurrency import run_in_threadpool
-from starlette.responses import FileResponse
 
 from bisheng.api.services import knowledge_imp
 from bisheng.api.v1.schemas import (
@@ -711,23 +709,6 @@ async def post_string_chunks(request: Request, document: ChunkInput):
     res = await KnowledgeService.aingest_text_chunks(login_user, knowledge, process_files[0], document.documents)
 
     return resp_200(data=res)
-
-
-@router.get("/download_statistic")
-@open_api_scope("knowledge:read", modes=("S",))
-def download_statistic_file(
-    file_path: str = Query(
-        ...,
-        pattern=r"^/app/data/[^.]*\.log$",
-        description="Absolute path of a .log file under /app/data/; no '.' outside the extension",
-    ),
-):
-    # The pattern rejects any other directory, extension or a '..' segment (HTTP 400).
-    if not os.path.isfile(file_path):
-        raise NotFoundError.http_exception()
-
-    file_name = os.path.basename(file_path)
-    return FileResponse(file_path, filename=file_name)
 
 
 def _audit_open_qa(login_user, event_type: str, knowledge_id: int, note: str) -> None:

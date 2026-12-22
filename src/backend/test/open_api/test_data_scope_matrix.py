@@ -34,7 +34,6 @@ from test.permission.test_data_scope_enforcement import (
 # raise      → single-resource gate raises 26044 on a non-owned target
 # narrow     → list surface silently intersects with the holder-created set
 # per-item   → mixed-parent items resolve False in batch checks (then 404 path)
-# sa-only    → modes=("S",): personal tokens cannot reach it at all
 # unreachable→ F052: the unified retrieval facade decides in **batch**, and a
 #              batch check resolves a narrowed-out target to False instead of
 #              raising (permission_action_service "design decision 2"). The
@@ -46,7 +45,6 @@ KNOWLEDGE_READ_CLASSIFICATION = {
     ("GET", "/api/v2/filelib/"): "narrow",
     ("GET", "/api/v2/filelib/file/list"): "raise",
     ("POST", "/api/v2/filelib/retrieve"): "unreachable",
-    ("GET", "/api/v2/filelib/download_statistic"): "sa-only",
     ("GET", "/api/v2/filelib/detail_qa"): "raise",
     ("POST", "/api/v2/filelib/query_qa"): "raise",
     ("GET", "/api/v2/citation/{citation_id}"): "per-item",

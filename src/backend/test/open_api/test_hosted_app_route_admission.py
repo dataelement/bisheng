@@ -2,11 +2,7 @@
 
 The declaration buys scopes, and a scope is much coarser than the set of routes
 an application should get from it: declaring one knowledge base derives
-``knowledge:read``, which covers seven routes. Six of them build a *natural
-person* out of the credential — ``get_open_api_operator()`` resolves to the
-application's owner, with the owner's roles — or, in ``download_statistic``'s
-case, hand out any ``/app/data`` log file to whoever holds the scope. Only the
-seventh goes through the capability bus.
+``knowledge:read``. Only retrieval goes through the capability bus.
 
 So admission is decided per route and defaults to refusal. This file is the
 behavioural half; ``test_open_api_route_matrix`` holds the list of routes that
