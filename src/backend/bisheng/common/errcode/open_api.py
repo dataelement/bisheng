@@ -219,3 +219,80 @@ class PersonalTokenDataScopeError(OpenApiAuthError):
     def __init__(self, **kwargs):
         kwargs.setdefault("scope", "personal_only")
         super().__init__(**kwargs)
+
+
+class QwenworkSsoError(OpenApiAuthError):
+    """Base for the Qwen Office sign-in errors.
+
+    They all come out of one endpoint, so a caller can tell them apart from
+    the rest of the platform's errors without knowing their codes.
+    """
+
+    http_status = 403
+
+
+class QwenworkSsoDisabledError(QwenworkSsoError):
+    """The Qwen Office sign-in exchange is not turned on for this deployment."""
+
+    Code = 26060
+    Msg = "Qwen Office sign-in is not enabled"
+    http_status = 403
+
+
+class QwenworkSsoTokenInvalidError(QwenworkSsoError):
+    """The SSO did not vouch for the token: missing, expired or revoked."""
+
+    Code = 26061
+    Msg = "Qwen Office sign-in token is missing or no longer valid"
+    http_status = 401
+
+
+class QwenworkSsoUserNotFoundError(QwenworkSsoError):
+    """The SSO knows the employee, but no active account here carries that id.
+
+    The payload never echoes the id: an unknown caller must not learn which
+    employee ids exist here.
+    """
+
+    Code = 26062
+    Msg = "No active account matches this Qwen Office sign-in"
+    http_status = 403
+
+
+class QwenworkSsoNoActiveTenantError(QwenworkSsoUserNotFoundError):
+    """The account is here, but it belongs to no active tenant of ours.
+
+    Same code, same message and same HTTP status as its parent — the
+    caller learns no more than "no active account matches". It is a class
+    of its own so the refusal audit can file the two causes apart: an
+    employee missing from the library is fixed in ``user_source`` /
+    ``user_id_field``, an account without a tenant binding is fixed in the
+    org sync.
+    """
+
+
+class QwenworkSsoUnavailableError(QwenworkSsoError):
+    """The SSO userinfo endpoint could not be reached or answered garbage.
+
+    Also used when the answer is not something we can act on: an id we do
+    not know. Those are deployment faults rather than a caller's, so the
+    message says which one it was.
+    """
+
+    Code = 26063
+    Msg = "The sign-in service could not verify the token right now"
+    http_status = 503
+
+
+class QwenworkSsoAmbiguousAccountError(QwenworkSsoUnavailableError):
+    """The answer named more than one account here.
+
+    A class of its own for the same reason as
+    ``QwenworkSsoNoActiveTenantError``: this is the one refusal an
+    operator has to act on, and it must not be recognised by the wording
+    of its message — a rewording would silently stop the audit.
+    """
+
+    Code = 26063
+    Msg = "The unified sign-in answer names more than one account here"
+    http_status = 503

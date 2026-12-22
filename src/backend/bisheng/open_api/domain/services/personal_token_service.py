@@ -47,7 +47,7 @@ PERSONAL_TOKEN_WRITE_SCOPE = "knowledge:write"
 # only the previous token of that purpose, so the token the employee signs for
 # the AI assistant and the one an external service issues on their behalf can
 # coexist instead of overwriting each other.
-TokenPurpose = Literal["self", "mcp", "upload"]
+TokenPurpose = Literal["self", "mcp", "upload", "qwenwork"]
 
 TOKEN_PURPOSE_SELF: TokenPurpose = "self"
 TOKEN_PURPOSE_MCP: TokenPurpose = "mcp"
@@ -55,6 +55,9 @@ TOKEN_PURPOSE_MCP: TokenPurpose = "mcp"
 # the MCP tool and hands it to curl, so the file bytes never pass through the model.
 TOKEN_PURPOSE_UPLOAD: TokenPurpose = "upload"
 UPLOAD_TOKEN_TTL_MINUTES = 10
+# Issued by the Qwen Office sign-in exchange: short-lived, re-issued whenever
+# the employee's SSO session is presented again. Always read-only.
+TOKEN_PURPOSE_QWENWORK: TokenPurpose = "qwenwork"
 
 # The purpose travels in ``api_credential.name`` — no schema change, and no
 # new credential kind: both slots stay ``natural_person`` credentials with the
@@ -63,6 +66,7 @@ PURPOSE_TOKEN_NAMES: dict[TokenPurpose, str] = {
     TOKEN_PURPOSE_SELF: PERSONAL_TOKEN_NAME,
     TOKEN_PURPOSE_MCP: MCP_TOKEN_NAME,
     TOKEN_PURPOSE_UPLOAD: UPLOAD_TOKEN_NAME,
+    TOKEN_PURPOSE_QWENWORK: "Qwen Office sign-in token",
 }
 
 # Audit action prefixes per purpose. The self-signed slot keeps its historical
@@ -71,6 +75,7 @@ PURPOSE_AUDIT_PREFIXES: dict[TokenPurpose, str] = {
     TOKEN_PURPOSE_SELF: "open_api.pat",
     TOKEN_PURPOSE_MCP: "open_api.mcp_token",
     TOKEN_PURPOSE_UPLOAD: "open_api.upload_token",
+    TOKEN_PURPOSE_QWENWORK: "open_api.qwenwork_token",
 }
 
 # Reverse lookup: which purpose a stored credential belongs to. A credential
@@ -108,8 +113,16 @@ class PersonalTokenService:
         )
 
     @staticmethod
-    def _scopes_for(*, write_enabled: bool) -> list[str]:
-        """Both employee token slots can write only after the tenant opts in."""
+    def _scopes_for(*, write_enabled: bool, purpose: TokenPurpose | None = None) -> list[str]:
+        """Scopes a token in ``purpose`` gets.
+
+        The self-signed slot, the connector slot and the upload slot can write once
+        the tenant turns the write switch on. The Qwen Office sign-in slot stays
+        read-only whatever the switch says: that token is handed to a third-party
+        client, and the exchange only ever promises read access.
+        """
+        if purpose == TOKEN_PURPOSE_QWENWORK:
+            return [PERSONAL_TOKEN_SCOPE]
         if write_enabled:
             return [PERSONAL_TOKEN_SCOPE, PERSONAL_TOKEN_WRITE_SCOPE]
         return [PERSONAL_TOKEN_SCOPE]
@@ -122,7 +135,13 @@ class PersonalTokenService:
         user_id: int,
         operator,
         purpose: TokenPurpose = TOKEN_PURPOSE_SELF,
+        max_ttl: timedelta | None = None,
     ) -> PersonalTokenIssued:
+        """Issue a token in ``purpose``'s slot, revoking only that slot's old one.
+
+        ``max_ttl`` shortens the lifetime below the tenant's setting; it can
+        never lengthen it.
+        """
         setting = await TenantSettingService.get_response(tenant_id)
         if not setting.effective_enabled:
             raise PersonalTokenDisabledError()
@@ -131,6 +150,10 @@ class PersonalTokenService:
         ttl_days = setting.pat_ttl_days
         if holder_is_admin:
             ttl_days = min(ttl_days, settings.open_api.pat_admin_ttl_days)
+
+        lifetime = timedelta(days=ttl_days)
+        if max_ttl is not None:
+            lifetime = min(lifetime, max_ttl)
 
         audit_prefix = PURPOSE_AUDIT_PREFIXES[purpose]
         await cls._revoke_active(
@@ -147,8 +170,8 @@ class PersonalTokenService:
             subject_id=user_id,
             request=KeyIssueRequest(
                 name=PURPOSE_TOKEN_NAMES[purpose],
-                scopes=cls._scopes_for(write_enabled=setting.pat_write_enabled),
-                expires_at=datetime.now() + timedelta(days=ttl_days),
+                scopes=cls._scopes_for(write_enabled=setting.pat_write_enabled, purpose=purpose),
+                expires_at=datetime.now() + lifetime,
             ),
             created_by=operator.user_id,
         )

@@ -31,6 +31,11 @@ EXPECTED_CODES = {
     26043,
     26044,
     26050,
+    # Qwen Office seamless sign-in exchange.
+    26060,
+    26061,
+    26062,
+    26063,
 }
 
 
@@ -41,6 +46,9 @@ def test_only_designated_open_api_error_codes_are_implemented():
         if isinstance(value, type)
         and value is not open_api.OpenApiAuthError
         and issubclass(value, open_api.OpenApiAuthError)
+        # A base class carries no code of its own — it cannot be raised as an
+        # error, so there is nothing to designate.
+        and "Code" in value.__dict__
     }
     assert actual == EXPECTED_CODES
 
