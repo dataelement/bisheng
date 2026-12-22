@@ -1,4 +1,4 @@
-# Tasks: 登录页 SaaS「申请试用」入口
+# Tasks: 登录页 SaaS「申请试用完整功能」入口
 
 **关联规格**: [spec.md](./spec.md)
 **设计**: [design.md](./design.md)
@@ -57,7 +57,7 @@
 
 - [x] **T003**: i18n 三语言文案
   **文件**: `src/frontend/platform/public/locales/{zh-Hans,en-US,ja}/bs.json`（`login` 命名空间）
-  **逻辑**: 新增 `login.saasTrialRequest`：zh-Hans「申请试用」/ en-US「Request a Trial」/ ja「デモを申請」
+  **逻辑**: 新增 `login.saasTrialRequest`：zh-Hans「申请试用完整功能」/ en-US「Request a Full Trial」/ ja「全機能を試用申請」
   **覆盖 AC**: AC-06
   **依赖**: 无
 

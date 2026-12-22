@@ -1,4 +1,4 @@
-# Design: 登录页 SaaS「申请试用」入口
+# Design: 登录页 SaaS「申请试用完整功能」入口
 
 > **本文档定位 — 现状快照（Why this How）**
 
@@ -17,7 +17,7 @@
 
 ## 2. 关键约束
 
-- **单租户部署不得出现「租户」字样**（`src/frontend/AGENTS.md` 硬规则，与 INV-3 同源）。虽然对外文案已定为「申请试用」，入口仍以 `appConfig.multiTenantEnabled` 为显示门槛，双保险。
+- **单租户部署不得出现「租户」字样**（`src/frontend/AGENTS.md` 硬规则，与 INV-3 同源）。虽然对外文案已定为「申请试用完整功能」，入口仍以 `appConfig.multiTenantEnabled` 为显示门槛，双保险。
 - **无新增后端业务代码**：`GET /api/v1/env` 已经把 `env` 段整段合并进响应（`src/backend/bisheng/api/v1/endpoints.py` 的 `env.update(bisheng_settings.get_from_db("env") or {})`），在 `env` 段下新增键即自动下发。本 Feature 的两个键（`saas_tenant_request_enabled` / `saas_tenant_request_form_url`）因此不需要任何后端业务代码。
 - **入口默认关闭**：`env.saas_tenant_request_enabled` 默认 `false`、`env.saas_tenant_request_form_url` 默认空串；新装与升级后的部署都不会显示入口，管理员需显式开启开关并填写链接。
 - **无新增错误码 / 无新增模块**：本 Feature 不引入后端异常路径，不占 MMMEE 编码段。
@@ -65,7 +65,7 @@
 
 - **备选**：
   - A. 「定制租户申请」 — 优点：与内部对象一致；缺点：「租户」是内部架构词，外部访客不理解，承诺强度也高于本链路实际做的事（人工开通）。
-  - B. 「申请试用」 — 优点：访客零学习成本；承诺强度与「填表 → 人工开通 → 回访」的真实链路匹配；点击率更高。
+  - B. 「申请试用完整功能」 — 优点：访客零学习成本；承诺强度与「填表 → 人工开通 → 回访」的真实链路匹配；点击率更高。
 - **选定**：B
 - **原因**：本入口只收集申请并排队，不承诺自助开通；文案的承诺强度必须等于链路实际能做到的事。定制诉求不丢：表单保留「试用用途 / 定制需求」一列承接。
 - **何时该重新考虑**：若入口将来要直接跳到「自助开通」，文案改回与开通动作一致的说法。
@@ -145,7 +145,7 @@
 |---|---|---|
 | `GET /api/v1/env` 响应新增可选键 `saas_tenant_request_form_url`（string，可缺省，默认空串） | HTTP API（匿名可读） | platform 登录页；任何读 `/api/v1/env` 的脚本 |
 | `GET /api/v1/env` 响应新增可选键 `saas_tenant_request_enabled`（boolean，可缺省，默认 `false`） | HTTP API（匿名可读） | platform 登录页 |
-| 登录页「申请试用」外链 | DOM | 外部访客 → 飞书表单 |
+| 登录页「申请试用完整功能」外链 | DOM | 外部访客 → 飞书表单 |
 
 ### 6.2 我依赖别人的（Incoming）
 

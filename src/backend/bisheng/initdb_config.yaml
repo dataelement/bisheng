@@ -127,10 +127,10 @@ env:
   enable_media_upload: true
   # 工作台「无菜单权限」占位页（/menu-unavailable）展示的纯文案，可在系统配置中修改；不配置则使用前端默认文案
   workbench_menu_unavailable_message: "暂无使用过的应用，可以前往应用广场探索更多应用"
-  # 登录页「申请试用」入口开关，默认关闭；开启后需同时填写下方的表单链接
+  # 登录页「申请试用完整功能」入口开关，默认关闭；开启后需同时填写下方的表单链接
   # 注意：这里必须是布尔值 true / false，写成带引号的字符串会视为关闭
   saas_tenant_request_enabled: false
-  # 登录页「申请试用」入口链接（外部申请表单地址），留空则不展示该入口
+  # 登录页「申请试用完整功能」入口链接（外部申请表单地址），留空则不展示该入口
   saas_tenant_request_form_url: ""
 
 workflow:

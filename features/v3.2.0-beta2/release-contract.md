@@ -12,8 +12,8 @@
 
 | 领域对象 | Owner Feature | 说明 |
 |---------|--------------|------|
-| 登录页「申请试用」入口链接（系统配置 `env.saas_tenant_request_form_url`） | F001-saas-trial-request | 包括新增（默认值）、运行期改值、置空隐藏 |
-| 登录页「申请试用」入口开关（系统配置 `env.saas_tenant_request_enabled`） | F001-saas-trial-request | 默认 `false`；管理员在「系统 → 参数配置」显式开启 |
+| 登录页「申请试用完整功能」入口链接（系统配置 `env.saas_tenant_request_form_url`） | F001-saas-trial-request | 包括新增（默认值）、运行期改值、置空隐藏 |
+| 登录页「申请试用完整功能」入口开关（系统配置 `env.saas_tenant_request_enabled`） | F001-saas-trial-request | 默认 `false`；管理员在「系统 → 参数配置」显式开启 |
 | 飞书「SaaS 试用申请」多维表格与表单视图 | F001-saas-trial-request | 外部系统资产，本 Feature 负责创建与维护；毕昇侧只消费其公开链接 |
 | 试用申请记录的「处理状态」（待处理/跟进中/已开通/已关闭） | F001-saas-trial-request | 状态在飞书多维表格内维护，毕昇侧不持有 |
 | 租户开通动作 | 既有租户模块（管理端「部门与租户」） | 本 Feature 只引导申请，不新增任何开通写路径 |
