@@ -10,11 +10,11 @@ import pytest
 from sqlalchemy import event, text
 
 from bisheng.core.context.manager import ApplicationContextManager
-from bisheng.core.openfga.authorization_model_f048 import authorization_model_checksum, build_authorization_model_f048
+from bisheng.permission.application.migration_read import target_authorization_model_checksum
 
 
 @pytest.mark.parametrize("command", ["plan", "apply", "verify", "resume"])
-@pytest.mark.parametrize("failure", [None, "body", "business", "initialize", "cancel"])
+@pytest.mark.parametrize("failure", [None, "body", "business", "initialize", "cancel", "pre_f118"])
 async def test_native_pool_disposed_before_cli_loop_closes(monkeypatch, tmp_path, command, failure):
     entry = importlib.import_module("scripts.upgrade_knowledge_edit_scopes")
     catalog_api = importlib.import_module("bisheng.permission.application.catalog_api")
@@ -65,14 +65,20 @@ async def test_native_pool_disposed_before_cli_loop_closes(monkeypatch, tmp_path
         return result
 
     monkeypatch.setattr(app, "async_get_instance", get)
-    checksum = authorization_model_checksum(build_authorization_model_f048())
+    checksum = target_authorization_model_checksum()
     monkeypatch.setattr(
         catalog_api,
         "SqlCatalogState",
         lambda: SimpleNamespace(
             current_release=AsyncMock(return_value=SimpleNamespace(id=1)),
             authorization_release=AsyncMock(
-                return_value=SimpleNamespace(status="ACTIVE", model_checksum=checksum, store_id="s", model_id="m")
+                return_value=SimpleNamespace(
+                    status="ACTIVE",
+                    model_checksum="old" if failure == "pre_f118" else checksum,
+                    model_version="f048-v6-app" if failure == "pre_f118" else "f048-v6-app-f118",
+                    store_id="s",
+                    model_id="m",
+                )
             ),
         ),
     )
@@ -130,12 +136,18 @@ async def test_native_pool_disposed_before_cli_loop_closes(monkeypatch, tmp_path
         args += ["--operator-id", "7", "--idempotency-key", "runtime-test"]
         args += ["--plan-digest", "digest"] if command == "apply" else ["--draft-id", "2"]
     monkeypatch.setattr(sys, "argv", args)
-    if failure == "cancel":
+    if failure == "pre_f118":
+        with pytest.raises(ValueError, match=r"unify_knowledge_spaces[.]py.*ready=true"):
+            await asyncio.to_thread(asyncio.run, entry.run(entry.parser().parse_args(args[1:])))
+        discovery.discover_openfga_runtime.assert_not_awaited()
+    elif failure == "cancel":
         with pytest.raises(asyncio.CancelledError):
             await asyncio.to_thread(entry.main)
     else:
         assert await asyncio.to_thread(entry.main) == (2 if failure == "business" else 1 if failure else 0)
     assert loops == closed == disposed
     assert all(loop.is_closed() for loop in loops)
-    assert client_closed == ([] if failure == "initialize" else loops)
-    assert redis_closed == (loops if command in {"apply", "resume"} and failure != "initialize" else [])
+    assert client_closed == ([] if failure in {"initialize", "pre_f118"} else loops)
+    assert redis_closed == (
+        loops if command in {"apply", "resume"} and failure not in {"initialize", "pre_f118"} else []
+    )

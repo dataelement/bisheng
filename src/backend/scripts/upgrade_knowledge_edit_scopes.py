@@ -60,6 +60,11 @@ async def runtime(*, write=False):
         authorization = await state.authorization_release(current.id)
         expected = authorization_model_checksum(build_authorization_model_f048())
         if authorization.status != "ACTIVE" or authorization.model_checksum != expected:
+            if authorization.status == "ACTIVE" and authorization.model_version == "f048-v6-app":
+                raise ValueError(
+                    "Complete the beta1 knowledge migration with scripts/unify_knowledge_spaces.py "
+                    "until ready=true before running edit scope plan. Alembic alone does not upgrade OpenFGA."
+                )
             raise ValueError("Pinned authorization model differs from this code; complete its own upgrade first")
         actual = await discover_openfga_runtime(
             settings.openfga,

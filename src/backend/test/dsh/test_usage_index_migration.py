@@ -26,6 +26,7 @@ async def test_combined_command_verifies_coverage_and_closes_context(
 ):
     from bisheng.common.services import config_service
     from bisheng.core.cache import redis_manager
+    from bisheng.core.config.dsh import DshSettings
     from bisheng.core.context import manager
     from bisheng.dsh.infrastructure import usage_index_backfill
     from bisheng.linsight.domain.services import checkpoint_index_backfill
@@ -36,7 +37,7 @@ async def test_combined_command_verifies_coverage_and_closes_context(
     monkeypatch.setattr(
         redis_manager, "get_redis_client", AsyncMock(return_value=SimpleNamespace(async_connection=object()))
     )
-    monkeypatch.setattr(config_service, "settings", SimpleNamespace(dsh=SimpleNamespace(enabled=True)))
+    monkeypatch.setattr(config_service, "settings", SimpleNamespace(dsh=DshSettings()))
     checkpoints = AsyncMock(return_value={"ready": True})
     usage = AsyncMock(return_value={"ready": ready})
     monkeypatch.setattr(checkpoint_index_backfill, "backfill_checkpoint_indexes", checkpoints)

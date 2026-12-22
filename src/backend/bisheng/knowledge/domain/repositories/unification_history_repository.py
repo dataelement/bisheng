@@ -600,6 +600,7 @@ async def replay_preview_view(runtime, replay, semantics, operator_id):
         )
     }
     mappings, scopes, generated_actual = {}, set(), defaultdict(set)
+    verified_deletes = {}
     try:
         if sorted(view.graph_writes) != [tuple(row) for row in semantics["graph_writes"]] or sorted(
             view.graph_deletes
@@ -662,6 +663,8 @@ async def replay_preview_view(runtime, replay, semantics, operator_id):
                 ):
                     blocked("replay_preview_operation_changed")
                 scopes.add((expected.tenant_id, *expected.scope_key.split(":", 1)))
+                if expected.operation_type == "RESOURCE_DELETE":
+                    verified_deletes[expected.idempotency_key] = operation
                 mappings[item["preview_operation_id"]] = operation.id
                 generated_actual[operation.__tablename__].add(operation.id)
                 if operation.id != item["preview_operation_id"]:
@@ -721,6 +724,19 @@ async def replay_preview_view(runtime, replay, semantics, operator_id):
                         )[1]
                         if parent is not None:
                             scope = (parent["tenant_id"], parent["resource_type"], parent["resource_id"])
+                    # A purge removes the mode. Before cleanup the exact original
+                    # delete can still own its reservation or have just finalized.
+                    if family == "resource_permission_mode" and expected is None and original is not None:
+                        key = f"history-delete:{replay['history_sha256'][:32]}:{ident}"
+                        delete = verified_deletes.get(key)
+                        if delete and (delete.tenant_id, *delete.scope_key.split(":", 1)) == scope:
+                            reserved = dict(original, operation_id=delete.id, projection_state="PROJECTING")
+                            if delete.status == "FAILED_CLOSED":
+                                reserved.update(projection_state="FAILED_CLOSED")
+                            elif delete.status == "FINALIZED":
+                                reserved.update(projection_state="CURRENT", version=delete.target_version)
+                            if actual == reserved:
+                                continue
                     transient = {"projection_state", "status", "state", "version", "operation_id"}
                     stable = closed - transient - {"id"}
                     if (
@@ -1730,6 +1746,7 @@ async def apply(plan, *, sessions, client, runtime, operator_id, physical=None, 
     from bisheng.knowledge.domain.models.knowledge_file import KnowledgeFile
     from bisheng.knowledge.domain.repositories import unification_history_business as business
     from bisheng.permission.application.deleted_resource_cleanup import DeletedResourceCleanup
+    from bisheng.permission.application.migration_history import history_delete_markers
     from bisheng.permission.domain.repositories.deleted_resource_repository import DeletedResourceRepository
     from bisheng.permission.domain.services.permission_action_service import PermissionActor
     from bisheng.permission.domain.services.projection_plan import ProjectionTupleDelta
@@ -1957,19 +1974,21 @@ async def apply(plan, *, sessions, client, runtime, operator_id, physical=None, 
             def keys(rows):
                 return {(row["user"], row["relation"], row["object"]) for row in rows}
 
-            if keys(actual) - keys(item["tuples"]) or (existing is None and keys(actual) != keys(item["tuples"])):
+            present, recorded = keys(actual), keys(item["tuples"])
+            if present - recorded or (existing is None and present != recorded):
                 blocked("purge_graph_changed")
-            outcome = await project_history_delete(
-                plan=plan,
-                item=item,
-                sessions=sessions,
-                client=client,
-                runtime=runtime,
-                repository=repository,
-                actor=actor,
-                target=target,
-                key=key,
-            )
+            with history_delete_markers(f"{mode['resource_type']}:{mode['resource_id']}", present):
+                outcome = await project_history_delete(
+                    plan=plan,
+                    item=item,
+                    sessions=sessions,
+                    client=client,
+                    runtime=runtime,
+                    repository=repository,
+                    actor=actor,
+                    target=target,
+                    key=key,
+                )
             receipts.append(outcome.operation_id)
             await DeletedResourceCleanup(runtime, repository=repository).run(
                 actor=actor, target=target, delete_idempotency_key=key

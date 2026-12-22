@@ -286,3 +286,126 @@ async def test_global_absence_proofs_use_four_queries_per_bounded_batch(history,
         sa.event.remove(history.db.engine.sync_engine, "before_cursor_execute", observe)
     assert len(statements) == 4 * (count // 200)
     assert max(len(parameters) for _, parameters in statements) <= 401
+
+
+@pytest.mark.parametrize("drift", [None, "creator", "parent", "extra_grant", "source", "checksum"])
+async def test_original_file_create_only_recovers_matching_inherited_creator(history, drift):
+    from datetime import datetime
+    from types import SimpleNamespace
+
+    from bisheng.knowledge.application.unification_history import apply_history, apreview_history, assert_history_after
+    from bisheng.permission.application.sql_runtime import stable_grant_key
+    from bisheng.permission.domain.models import PermissionGrantAssignee, PermissionVisibleSourceProjection
+    from bisheng.permission.domain.services.resource_lifecycle_policy import build_create_plan
+
+    await seed(history)
+    scope = {"tenant_id": 101, "resource_type": "knowledge_file", "resource_id": "91"}
+    obj = "knowledge_file:91"
+    node = "permission_grant:" + stable_grant_key(**scope, model_key="owner")
+    keys = [
+        ("permission_model:owner", "model", node),
+        (node, "grant", obj),
+        ("user:7", "protected_assignee", node),
+        ("user:7", "visible", obj),
+    ]
+    if drift == "extra_grant":
+        keys.append(("user:8", "visible", obj))
+    async with script.global_session(history.sessions) as session:
+        pin = await script.read_pin(session)
+        mode = ResourcePermissionMode(
+            **scope,
+            id=91,
+            mode="INHERIT",
+            version=0,
+            projection_state="FAILED_CLOSED",
+            parent_type="knowledge_library",
+            parent_id="10",
+        )
+        if drift == "creator":
+            (await session.get(KnowledgeFile, 91)).user_id = 8
+    target = script.target_for({**mode.model_dump(), "parent_id": "11" if drift == "parent" else "10"})
+    plan = build_create_plan(
+        target,
+        store_id=pin["store_id"],
+        model_id=pin["model_id"],
+        operator_id=7,
+        idempotency_key="original-file-create",
+        protected_deltas=tuple(ProjectionTupleDelta("STAGE", i, "WRITE", *key) for i, key in enumerate(keys)),
+    )
+    with tenant_execution_scope(101):
+        operation = await history.runtime._projection.prepare(plan)
+        await history.runtime._projection._repository.aupdate_operation_status_cas(
+            operation_id=operation.id,
+            expected_status="PREPARED",
+            target_status="FAILED_CLOSED",
+            error_code=25009,
+            error_message="scope changed before projection",
+        )
+    mode.operation_id = operation.id
+    async with script.global_session(history.sessions) as session:
+        if drift == "checksum":
+            (await session.get(PermissionProjectionOperation, operation.id)).after_checksum = "0" * 64
+        session.add_all(
+            [
+                mode,
+                PermissionGrant(id=91, **scope, model_key="owner", projection_state="FAILED_CLOSED"),
+                PermissionGrantAssignee(
+                    id=91,
+                    tenant_id=101,
+                    grant_id=91,
+                    subject_type="user",
+                    subject_id="7",
+                    protected=True,
+                    source_type="CREATOR",
+                    source_ref=obj,
+                    source_locator=f"creator:{obj}",
+                    source_fingerprint="a" * 64,
+                    projected_subject="user:7",
+                ),
+                PermissionVisibleSourceProjection(
+                    id=91,
+                    **scope,
+                    visibility_class="protected",
+                    projected_subject="user:7",
+                    source_kind="GRANT_ASSIGNEE",
+                    source_owner_key="grant_assignee:91",
+                    source_locator=f"creator:{obj}",
+                    source_fingerprint="a" * 64,
+                    contribution_fingerprint="b" * 64,
+                    source_version=2 if drift == "source" else 1,
+                    model_key="owner",
+                    tuple_fingerprint="c" * 64,
+                    operation_id=operation.id,
+                ),
+            ]
+        )
+    writes = history.fga.writes
+    runtime = SimpleNamespace(sessions=history.sessions, history_client=history.fga, history_runtime=history.runtime)
+    preview = await apreview_history(
+        runtime,
+        run_id="recover-file",
+        writer_contract_version="f118-v1",
+        environment="test",
+        artifacts=None,
+        planned_at=datetime(2026, 11, 20, 10),
+    )
+    try:
+        assert history.fga.writes == writes
+        if drift:
+            assert preview.diagnostics and not preview.history_plan["recoveries"]
+            return
+        assert not preview.diagnostics
+        assert preview.history_plan["recoveries"][0]["preview"]["observed_state"] == "BEFORE"
+        result = await apply_history(runtime, replay_plan=preview.replay_plan, operator_id=7)
+        assert operation.id in result["permission_operation_ids"]
+        assert {delta.key for delta in plan.deltas} <= history.fga.present
+        async with script.global_session(history.sessions) as session:
+            assert (await session.get(PermissionVisibleSourceProjection, 91)).state == "ACTIVE"
+            assert (await session.get(PermissionProjectionOperation, operation.id)).status == "FINALIZED"
+        receipt = await assert_history_after(runtime, preview.replay_plan, preview.semantic_manifest, 7)
+        assert receipt["complete"]
+        writes = history.fga.writes
+        assert await apply_history(runtime, replay_plan=preview.replay_plan, operator_id=7) == result
+        assert history.fga.writes == writes
+    finally:
+        await preview.aclose()
