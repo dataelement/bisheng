@@ -50,7 +50,7 @@
 | `api/v1/chat.py::get_online_chat`、`workstation/api/endpoints/apps.py::get_uncategorized_chat` | 在现有严格租户范围内，仅对显式请求的游标结果调用服务补权。不改 `sort_by=update_time` 原有分支和分页结果。 |
 | `api/services/workflow.py::WorkFlowService` | `_scan_visible_apps_cursor` 保持 `additional_actions=()`；`_attach_hosted_app_entry_fields` 已为两条广场路径及最近使用提供 `slug` 和 `app_state`。在返回页上筛出可分享的托管应用，复用 `aenrich_apps_can_share`。最近使用不重复取权。 |
 | `permission/application/business_authorization.py::batch_check_business_actions` | 按类型和 ID 取当前用户的 `share`，不按其他动作补权。分享计算结果只写回同类型、同 ID 的行，避免合并混合类型时仅按 ID 互相覆盖。保留 `_legal_actions_for` 对其他非法动作的过滤。 |
-| `pages/apps/explore.tsx`、`api/apps.ts` | 复用与卡片一致的 `(hover: hover) and (pointer: fine)` 判断，非悬停设备在全部类型、类型筛选和搜索时逐页传参。beta2 广场按类型而非标签筛选，未分类接口保留兼容。设备能力切换时沿用请求序号丢弃过时响应，重新加载。 |
+| `pages/apps/explore.tsx`、`api/apps.ts` | 复用与卡片一致的 `(hover: hover) and (pointer: fine)` 判断，非悬停设备在类型筛选、标签筛选、未分类和搜索时逐页传参。广场可同时按类型和标签筛选。开始搜索时重置类型并忽略标签；搜索中切换类型保留关键词，选择标签则结束搜索。设备能力切换时沿用请求序号丢弃过时响应，重新加载。 |
 | `pages/apps/hooks/useLazyAppSharePermission.ts`、`api/permission.ts` | `HOSTED_APP_FLOW_TYPE` 映射为 `app`，只对提供分享回调、已上线且入口有效、没有预取结论的卡片按需查询。预取布尔值优先，明确拒绝不补查。托管应用单查用 `showError: false`，不改变其他调用的提示策略。 |
 | `pages/apps/components/AgentCard.tsx`、`pages/apps/appUtils.ts` | 共用可用入口判断和 `getAppShareUrl`。按钮与菜单仅在明确允许时展示，处理器再次检查并隔离点击事件。调用方 `explore.tsx`、`hooks/useAppCenter.ts` 传入 `slug`，沿用 `copyText` 和已有三语提示，不调用 `recordUsedAppApi`。`useAppSidebar.ts` 原两参调用仍适用。 |
 | `app_runtime/domain/services/entry_authz_service.py::authorize_entry` | 在每次访问时按接收人的登录、租户、`visible` 和状态决定是否进入；不查分享人身份，不要求接收人有分享权限。 |

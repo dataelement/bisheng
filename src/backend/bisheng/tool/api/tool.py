@@ -76,14 +76,35 @@ async def get_tool_list(
     *,
     is_preset: int | None = None,
     action: Literal["visible"] = "visible",
+    view: Literal["legacy", "summary"] = "legacy",
     login_user: UserPayload = Depends(UserPayload.get_login_user),
 ):
     """Query all visibletool Vertical"""
-    res = await ToolServices(login_user=login_user).get_tool_list(
+    services = ToolServices(login_user=login_user)
+    res = await services.get_tool_list(
         is_preset,
         action,
+        include_management=view == "legacy",
     )
-    return resp_200(data=res)
+    if view == "summary":
+        return resp_200(data=[row.model_dump(exclude={"actions", "write", "delete"}) for row in res])
+    return resp_200(data=await services.with_usage_modes(res))
+
+
+class ToolUsageModeUpdate(BaseModel):
+    usage_mode: Literal["optional", "default", "auto"]
+
+
+@router.patch("/{tool_type_id}/usage-mode")
+async def set_tool_usage_mode(
+    request: Request,
+    tool_type_id: int,
+    payload: ToolUsageModeUpdate,
+    login_user: UserPayload = Depends(UserPayload.get_tenant_admin_user),
+):
+    """F006: how users get this tool group in workbench chat; tenant admins only."""
+    services = ToolServices(request=request, login_user=login_user)
+    return resp_200(data=await services.set_usage_mode(tool_type_id, payload.usage_mode))
 
 
 @router.post("")

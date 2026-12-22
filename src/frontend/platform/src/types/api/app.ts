@@ -36,6 +36,8 @@ export type AppConfig = {
      * `open_platform_enabled`, which only gates the three dev-toolkit scopes.
      */
     open_api_management_enabled?: boolean;
+    /** Deep-research invite-code switch; gates the system page invite-code tab. */
+    linsight_invitation_code?: boolean;
     knowledges?: {
         version_management?: {
             enabled?: boolean;

@@ -121,6 +121,7 @@ export type TUser = {
   is_department_admin?: boolean;
   /** /user/info：系统超管（全局） */
   is_global_super?: boolean;
+  is_child_admin?: boolean;
   /** 旧全局键（兼容用），与 /user/info 的 menu_approval_mode 对齐 */
   menu_approval_mode?: boolean;
   /** 工作台未授权菜单显示+申请（menu_approval_mode_workbench，兜底旧键） */

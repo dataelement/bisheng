@@ -12,7 +12,16 @@ import pytest
 
 from bisheng.selfcheck.domain.checks import ws
 from bisheng.selfcheck.domain.checks.ws import _common as c
-from bisheng.selfcheck.domain.checks.ws import apps, channel, chat, knowledge, linsight, memory, probes
+from bisheng.selfcheck.domain.checks.ws import (
+    apps,
+    capability_usage_modes,
+    channel,
+    chat,
+    knowledge,
+    linsight,
+    memory,
+    probes,
+)
 from bisheng.selfcheck.domain.registry import Outcome
 
 BOT = SimpleNamespace(user_id=7, user_name="selfcheck_bot", tenant_id=1)
@@ -418,6 +427,7 @@ async def test_ws025_web_search(fake_chat, monkeypatch, ctx):
     monkeypatch.setattr(chat, "web_search_tool", returns(None))
     assert status(await chat.ws_025_web_search(ctx)) == "disabled"
 
+    monkeypatch.setattr(chat, "open_tool_for_bot", returns(None))
     monkeypatch.setattr(chat, "web_search_tool", returns(SimpleNamespace(id=9)))
     fake_chat.events = [{"type": "tool_call", "data": {}}, {"type": "text", "data": {"text": "新闻w1"}}]
     assert await chat.ws_025_web_search(ctx) is None
@@ -425,6 +435,96 @@ async def test_ws025_web_search(fake_chat, monkeypatch, ctx):
 
     fake_chat.events = [{"type": "text", "data": {"text": "新闻"}}]
     assert (await chat.ws_025_web_search(ctx)).failed_step == "工具调用"
+
+
+class FakeAvailability:
+    """The bot's personal switches, keyed by tool id."""
+
+    records: dict = {}
+
+    def __init__(self, user_id):
+        self.repository = SimpleNamespace(prefix=lambda user_id: f"user-tool-availability:1:{user_id}:")
+
+    async def explicit_states(self):
+        return dict(self.records)
+
+    async def save(self, tool_id, enabled):
+        self.records[tool_id] = enabled
+
+
+@pytest.fixture
+def web_search_group(monkeypatch):
+    """F006 T212: the web search group with a chosen usage mode, a migrated tenant, an in-memory switch store."""
+    from bisheng.tool.domain.models.gpts_tools import GptsToolsDao
+    from bisheng.tool.domain.services import user_availability
+
+    group = SimpleNamespace(default_checked=0, auto_enabled=0)
+    FakeAvailability.records = {}
+    monkeypatch.setattr(GptsToolsDao, "aget_one_tool_type", returns(group))
+    monkeypatch.setattr(user_availability, "UserToolAvailabilityService", FakeAvailability)
+    monkeypatch.setattr(user_availability, "ausage_modes_migrated", returns(True))
+    return group
+
+
+async def test_ws025_switches_a_user_selectable_web_search_on_for_the_run(
+    web_search_group, fake_chat, monkeypatch, ctx
+):
+    deleted = []
+
+    @asynccontextmanager
+    async def fake_session():
+        yield SimpleNamespace(execute=lambda statement: returns(deleted.append(statement))(), commit=anone)
+
+    monkeypatch.setattr("bisheng.core.database.get_async_db_session", fake_session)
+    monkeypatch.setattr(chat, "web_search_tool", returns(SimpleNamespace(id=9, type=16)))
+    fake_chat.events = [{"type": "tool_call", "data": {}}, {"type": "text", "data": {"text": "新闻w1"}}]
+
+    assert await chat.ws_025_web_search(ctx) is None
+    assert FakeAvailability.records == {9: True}
+    assert ctx.kinds()[0] == "tool_availability"
+    await ctx.cleanups[0][2]()
+    assert len(deleted) == 1  # the record the check wrote is removed, so the bot is back to "never switched"
+
+
+async def test_ws025_restores_a_switch_the_bot_had_turned_off(web_search_group, fake_chat, monkeypatch, ctx):
+    FakeAvailability.records = {9: False}
+    undo = await chat.open_tool_for_bot(ctx.bot, SimpleNamespace(id=9, type=16))
+    assert FakeAvailability.records == {9: True}
+    await undo()
+    assert FakeAvailability.records == {9: False}
+
+
+@pytest.mark.parametrize("flags", [{"default_checked": 1}, {"auto_enabled": 1}])
+async def test_ws025_writes_nothing_when_web_search_is_already_on(web_search_group, flags, ctx):
+    for name, value in flags.items():
+        setattr(web_search_group, name, value)
+    assert await chat.open_tool_for_bot(ctx.bot, SimpleNamespace(id=9, type=16)) is None
+    assert FakeAvailability.records == {}
+
+
+@pytest.mark.parametrize(
+    ("rows", "expected"),
+    [
+        ([{"tenant_id": 1, "phase": "done"}, {"tenant_id": 2, "phase": "done"}], "pass"),
+        ([{"tenant_id": 1, "phase": "done"}, {"tenant_id": 2, "phase": None}], "fail"),
+        ([{"tenant_id": 1, "phase": "cleaned"}], "fail"),
+    ],
+    ids=["all-done", "marker-missing", "unfinished"],
+)
+async def test_ws038_every_tenant_needs_a_done_marker(monkeypatch, ctx, rows, expected):
+    monkeypatch.setattr(capability_usage_modes, "migration_rows", returns(rows))
+    outcome = await capability_usage_modes.ws_038_capability_usage_modes_migrated(ctx)
+    assert status(outcome) == expected
+    if expected == "fail":
+        pending = next(row for row in rows if row["phase"] != "done")
+        assert f"租户 {pending['tenant_id']}" in outcome.reason and outcome.failed_step == "升级迁移"
+
+
+async def test_ws038_lists_ten_tenants_and_the_total(monkeypatch, ctx):
+    rows = [{"tenant_id": tid, "phase": None} for tid in range(1, 13)]
+    monkeypatch.setattr(capability_usage_modes, "migration_rows", returns(rows))
+    reason = (await capability_usage_modes.ws_038_capability_usage_modes_migrated(ctx)).reason
+    assert "租户 10" in reason and "租户 11" not in reason and "等 12 个租户" in reason
 
 
 async def test_ws032_project(fake_chat, monkeypatch, ctx):
@@ -941,3 +1041,38 @@ async def test_sweeper_removes_bot_conversations_skills_and_memory(monkeypatch, 
 
     monkeypatch.setattr(ws, "_bot_payload", returns(None))
     assert await ws.sweep() == []
+
+
+# ---- F006 T203: the self-check send no longer injects auto-enabled tools ---------------------
+
+
+async def test_send_message_forwards_the_bots_tools_unchanged(monkeypatch):
+    from bisheng.workstation.domain.services import chat_service
+
+    seen = []
+
+    async def fake_stream(request, data, login_user, memory_register=None):
+        seen.append(data)
+        return SimpleNamespace(data={"conversation_id": "conv1", "disposition": "started"})
+
+    monkeypatch.setattr(chat_service, "stream_chat_completion", fake_stream)
+    body = await c.send_message(BOT, "hi", "1", tools=[])
+    assert body["conversation_id"] == "conv1"
+    assert seen[0].tools == []  # plan_run_tools adds the auto-enabled tools when the run starts (decision 5)
+
+
+async def test_the_bots_workbench_run_pins_an_auto_enabled_tool(monkeypatch):
+    """The bot sends no ``session_subject``, so its run takes the workbench channel (decision 5)."""
+    from bisheng.linsight.domain.services import tool_assembly
+
+    if not hasattr(tool_assembly, "plan_run_tools"):
+        pytest.skip("plan_run_tools (S3 T303) is not merged yet")
+    code = SimpleNamespace(id=61, tool_key="bisheng_code_interpreter", name="code", desc="", is_delete=0, is_preset=1)
+    group = SimpleNamespace(id=6, name="code", description="", default_checked=0, auto_enabled=1, children=[code])
+    monkeypatch.setattr(tool_assembly, "_visible_groups", returns([group]))
+    monkeypatch.setattr(tool_assembly, "_opened_state", returns(({}, True)))
+    monkeypatch.setattr(tool_assembly, "_legacy_auto_refs", returns((set(), set())))
+
+    plan = await tool_assembly.plan_run_tools(BOT, channel="workbench", tool_payloads=[])
+
+    assert [item.tool_id for item in plan.pinned] == [61]

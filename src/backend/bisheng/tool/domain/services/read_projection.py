@@ -4,6 +4,7 @@ import json
 from copy import deepcopy
 
 from bisheng.tool.domain.const import ToolPresetType
+from bisheng_langchain.gpts.tools.code_interpreter.runtime_limit import runtime_limit
 
 MASK = "********"
 _SECRET_KEYS = frozenset(
@@ -75,6 +76,13 @@ def tool_read_view(model, *, include_configuration: bool):
     data["openapi_schema"] = mask_configuration(data.get("openapi_schema")) if include_configuration else ""
     for child in data.get("children") or []:
         if isinstance(child, dict):
+            if (
+                data.get("is_preset") == ToolPresetType.PRESET.value
+                and child.get("tool_key") == "bisheng_code_interpreter"
+            ):
+                config = json.loads(model.extra or "{}")
+                seconds = runtime_limit(config if isinstance(config, dict) else {})
+                child["desc"] = f"支持执行 Python 和 Shell 代码。单次最多运行 {seconds} 秒，脚本完成后立即返回。"
             child["extra"] = (
                 mask_configuration(child.get("extra")) if include_configuration else _child_identity_extra(child)
             )

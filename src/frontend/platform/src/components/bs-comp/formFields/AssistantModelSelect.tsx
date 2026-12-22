@@ -1,4 +1,4 @@
-import { Button, Select } from '@bisheng/ui';
+import { Button, Cascader, type CascaderOption, type CascaderPath } from '@bisheng/ui';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -22,13 +22,22 @@ export function AssistantModelSelect({ scope, value, onChange, defaultFirst = fa
         queryFn: () => getAssistantRuntimeModels(scope),
         onError: showApiError,
     });
-    const options = (data?.candidates ?? []).filter(row => row.id != null && String(row.id) !== '').map(row => ({
-        value: String(row.id), label: row.name,
-    }));
+    const groups = new Map<string, CascaderOption>();
+    const paths = new Map<string, CascaderPath>();
+    for (const row of data?.candidates ?? []) {
+        if (row.id == null || String(row.id) === '' || paths.has(String(row.id))) continue;
+        const provider = `provider:${row.provider_id ?? row.provider_name?.trim() ?? 'unknown'}`;
+        if (!groups.has(provider)) groups.set(provider, { value: provider, label: row.provider_name?.trim() || t('assistantRuntime.unknownProvider'), children: [] });
+        groups.get(provider)!.children!.push({ value: String(row.id), label: row.name });
+        paths.set(String(row.id), [provider, String(row.id)]);
+    }
     const selected = value == null || value === '' ? null : String(value);
     const current = data?.current;
-    if (selected && !options.some(row => row.value === selected)) {
-        options.push({ value: selected, label: current?.id === selected ? current.name : selected });
+    if (selected && !paths.has(selected)) {
+        groups.set('configured', { value: 'configured', label: t('assistantRuntime.configured'), children: [
+            { value: selected, label: current?.id === selected ? current.name : selected, disabled: true },
+        ] });
+        paths.set(selected, ['configured', selected]);
     }
     const initial = useRef<string | null>(null);
     const first = data?.candidates.find(row => row.id != null && String(row.id) !== '')?.id;
@@ -41,9 +50,10 @@ export function AssistantModelSelect({ scope, value, onChange, defaultFirst = fa
 
     return <div className="space-y-2">
         {error != null && <div role="alert">{t('flow:modelLoadFailed')} <Button variant="text" onClick={() => void refetch()}>{t('flow:retryModelLoad')}</Button></div>}
-        <Select {...labels} className="w-full" loading={isLoading} disabled={Boolean(error)} status={status}
-            options={options.map(row => ({ ...row, disabled: !data?.candidates.some(candidate => String(candidate.id) === row.value) }))}
-            value={selected} onChange={item => onChange(item == null ? null : String(item))}
+        <Cascader {...labels} className="nodrag w-full" loading={isLoading} disabled={Boolean(error)} status={status} showSearch
+            backLabel={t('back')} searchPlaceholder={t('build.selectModel')}
+            options={[...groups.values()]}
+            value={selected ? paths.get(selected) : null} onChange={path => { if (path?.length === 2) onChange(String(path[1])); }}
             placeholder={t('build.selectModel')} aria-label={t('build.selectModel')} />
         {current?.id === selected && !current.valid && <p role="alert" className="text-body-sm text-danger">{t('references.unavailable')}</p>}
     </div>;

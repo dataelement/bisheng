@@ -12,7 +12,12 @@ from pathlib import Path
 from types import SimpleNamespace
 from uuid import uuid4
 
-from bisheng.common.errcode.assistant import AssistantAttachmentInvalidError, AssistantAttachmentTypeError
+from bisheng.common.errcode.assistant import (
+    AssistantAttachmentInvalidError,
+    AssistantAttachmentTooLargeError,
+    AssistantAttachmentTypeError,
+)
+from bisheng.common.errcode.knowledge import KnowledgeFileNotSupportedError
 from bisheng.workstation.domain.services.direct_attachments import (
     AttachmentIntake,
     AttachmentView,
@@ -39,7 +44,7 @@ class AssistantAttachmentSource(WorkspaceAttachmentSource):
         self.service = service
         self.supports_vision = supports_vision is True
         self.parsed = {}
-        self.failed = []
+        self.warnings = []
 
     def plan_names(self, files, originals=()):
         return [
@@ -95,8 +100,13 @@ class AssistantAttachmentSource(WorkspaceAttachmentSource):
             }
         except asyncio.CancelledError:
             raise
-        except Exception:
-            self.failed.append(file["file_name"])
+        except Exception as error:
+            name = file["file_name"]
+            extension = Path(name).suffix.lower()
+            if isinstance(error, KnowledgeFileNotSupportedError) and extension in {".gif", ".webp"}:
+                self.warnings.append(f"{name}：当前解析器不支持提取 {extension[1:].upper()} 图片中的文字。")
+            else:
+                self.warnings.append(f"{name} 文件无法读取，已跳过")
             return {
                 "file_id": file["file_id"],
                 "original_filename": file["file_name"],
@@ -130,7 +140,9 @@ class AttachmentService:
         if not name or len(name) > 255 or name.rsplit(".", 1)[-1].lower() not in DOCUMENT_TYPES | IMAGE_TYPES:
             raise AssistantAttachmentTypeError()
         if len(data) > self.maximum_bytes:
-            raise AssistantAttachmentInvalidError(reason="file_too_large", maximum_bytes=self.maximum_bytes)
+            raise AssistantAttachmentTooLargeError(
+                maximum_bytes=self.maximum_bytes, limit_mb=f"{self.maximum_bytes / (1024 * 1024):g}"
+            )
         file_id = uuid4().hex
         path = f"uploads/{file_id}/{name}"
         record = self.backend.put_file(path, data, role="input", trusted=True)
@@ -178,8 +190,7 @@ class AttachmentService:
                 if text:
                     inline.append(text)
                     budget -= len(text)
-            warnings = [f"{name} 文件无法读取，已跳过" for name in source.failed]
-            return AssistantAttachmentView(view.listing, view.file_context, view.images, warnings, inline)
+            return AssistantAttachmentView(view.listing, view.file_context, view.images, source.warnings, inline)
         finally:
             await intake.close()
 

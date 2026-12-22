@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { createRef } from 'react';
 import AiChatInput from './AiChatInput';
 import type { ApplyChatWelcomeExample } from './ChatWelcomeExamples';
-import catalog from './chatWelcomeExamples.json';
+import { getDefaultWelcomeExamples } from '@bisheng/chat/welcome-examples';
 import { readComposerDocument } from './Input/ComposerEditor';
 
 // jsdom has no layout observer; behavior tests use deterministic geometry.
@@ -21,11 +21,13 @@ const mockToast = jest.fn();
 let mockImageSequence = 0;
 let mockUseRealUploader = false;
 const mockUpload = jest.fn();
-const mockSkills = [{ name: 'research' }];
+type MockSkill = { name: string; display_name?: string; description?: string; recommended?: boolean };
+const mockSkills: MockSkill[] = [{ name: 'research' }];
 let mockAvailableSkills = mockSkills;
 let mockSelectedTools: { id: number; name: string; auto?: boolean }[] = [];
 jest.mock('~/store', () => ({ __esModule: true, default: { selectedAgentTools: 'tools' } }));
-jest.mock('@tanstack/react-query', () => ({ useQuery: () => ({ data: mockAvailableSkills }) }));
+jest.mock('@tanstack/react-query', () => ({ useQuery: () => ({ data: mockAvailableSkills }), useQueryClient: () => ({}) }));
+jest.mock('~/api/skillCenter', () => ({ setSkillAvailability: jest.fn() }));
 jest.mock('~/api/linsight', () => ({ getSelectableSkills: jest.fn(), checkFileParseStatus: jest.fn() }));
 jest.mock('react-router-dom', () => ({ useNavigate: () => jest.fn() }));
 jest.mock('recoil', () => ({
@@ -61,7 +63,6 @@ jest.mock('~/components/ui', () => {
 });
 jest.mock('./Input/ChatSkillSelector', () => ({ ChatSkillSelector: ({ onChange }) => <button onClick={() => onChange(mockSkills)}>skills</button> }));
 jest.mock('./Input/AgentToolSelector', () => ({ labelForGroup: ({ name }) => name }));
-jest.mock('./Input/ChatFormTools', () => ({ ChatToolDown: () => <button>legacy tools</button> }));
 jest.mock('./Input/ChatResourceMenu', () => ({
   ChatResourceMenu: ({ showKnowledgeSelection, showFileUpload, fileUploadDisabled, fileUploadDisabledReason, onFileUploadClick, showTools, showResearch, researchActive, onResearchChange, children }) => (
     <div>
@@ -197,8 +198,8 @@ test('switching welcome examples replaces all text and preserves inline resource
     return command !== 'insertHTML';
   });
   document.execCommand = nativeEdit;
-  const researchExample = catalog.examples.find(example => example.deepResearch)!;
-  const chatExample = { ...catalog.examples.find(example => !example.deepResearch)!, prompt: 'New <example>\nSecond line' };
+  const researchExample = getDefaultWelcomeExamples('en').find(example => example.deepResearch)!;
+  const chatExample = { ...getDefaultWelcomeExamples('en').find(example => !example.deepResearch)!, prompt: 'New <example>\nSecond line' };
   const expectCaretAtEnd = () => {
     const selection = document.getSelection()!;
     expect(editor).toHaveFocus();
@@ -243,7 +244,7 @@ test('a welcome example preserves the draft with attachments when asked to exit 
   const welcomeExampleRef = createRef<ApplyChatWelcomeExample>();
   render(<AiChatInput {...input} welcomeExampleRef={welcomeExampleRef} value="Task draft" />);
   fireEvent.click(screen.getByRole('button', { name: 'upload' }));
-  const chatExample = catalog.examples.find(example => !example.deepResearch)!;
+  const chatExample = getDefaultWelcomeExamples('en').find(example => !example.deepResearch)!;
   expect(welcomeExampleRef.current!(chatExample)).toBe('keepAttachments');
   expect(readComposerDocument(screen.getByRole('textbox')).text).toBe('Task draft');
   expect(screen.getByTestId('attachments')).toHaveTextContent('notes.txt');
@@ -338,14 +339,9 @@ test('task mode skill selection keeps the mode active', () => {
   expect(onToggleTaskMode).not.toHaveBeenCalled();
 });
 
-test('account availability removes a selected skill while the picker stays closed', () => {
-  const input = props();
-  const view = render(<AiChatInput {...input} />);
-  expect(screen.getByRole('textbox')).toHaveTextContent('research');
-  mockAvailableSkills = [];
-  view.rerender(<AiChatInput {...input} allowConfiguration={false} />);
-  expect(mockSetSkills).toHaveBeenCalledWith([]);
-  expect(screen.getByRole('textbox')).not.toHaveTextContent('research');
+test('the tools entry stays when no tool is turned on (AC-27)', () => {
+  render(<AiChatInput {...props()} bsConfig={{ ...config, tools: [] }} />);
+  expect(screen.getByRole('button', { name: 'tools' })).toBeInTheDocument();
 });
 
 function pasteImage() {
@@ -595,9 +591,6 @@ test('landing recommendations share selection, ignore double clicks and preserve
   view.rerender(<AiChatInput {...input} recommendationSlot={slot} disabled />);
   expect(slot).toBeEmptyDOMElement();
   expect(mockSetSkills).toHaveBeenCalledTimes(1);
-  mockAvailableSkills = mockSkills;
-  view.rerender(<AiChatInput {...input} recommendationSlot={slot} />);
-  expect(mockSetSkills).toHaveBeenLastCalledWith(mockSkills);
 });
 
 test('recommendations are disabled with the composer and absent from existing chats', () => {
@@ -609,4 +602,42 @@ test('recommendations are disabled with the composer and absent from existing ch
   expect(within(slot).getByRole('button', { name: 'Read PDF' })).toBeDisabled();
   view.rerender(<AiChatInput {...input} />);
   expect(slot).toBeEmptyDOMElement();
+});
+
+test('dragging the recommendation row scrolls without selecting a skill', () => {
+  const slot = document.createElement('div');
+  mockAvailableSkills = [
+    ...mockSkills, { name: 'pdf', display_name: 'Read PDF', description: '', recommended: true },
+  ];
+  render(<AiChatInput {...props()} recommendationSlot={slot} />);
+  const row = within(slot).getByRole('group', { name: 'com_skill_recommended' });
+  const skill = within(row).getByRole('button', { name: 'Read PDF' });
+  Object.defineProperties(row, {
+    clientWidth: { value: 200 },
+    scrollWidth: { value: 500 },
+    setPointerCapture: { value: jest.fn() },
+  });
+  const pointer = (target: HTMLElement, type: string, clientX: number) => {
+    const event = new MouseEvent(type, { bubbles: true, button: 0, clientX });
+    Object.defineProperties(event, {
+      pointerId: { value: 1 },
+      pointerType: { value: 'mouse' },
+    });
+    fireEvent(target, event);
+  };
+
+  pointer(skill, 'pointerdown', 150);
+  pointer(skill, 'pointermove', 147);
+  expect(row.scrollLeft).toBe(0);
+  pointer(skill, 'pointermove', 80);
+  expect(row.scrollLeft).toBe(70);
+  expect(row.setPointerCapture).toHaveBeenCalledWith(1);
+  pointer(row, 'pointerup', 80);
+  fireEvent.click(skill, { detail: 1 });
+  expect(mockSetSkills).not.toHaveBeenCalled();
+
+  pointer(skill, 'pointerdown', 80);
+  pointer(skill, 'pointerup', 80);
+  fireEvent.click(skill, { detail: 1 });
+  expect(skill).toHaveAttribute('aria-pressed', 'true');
 });

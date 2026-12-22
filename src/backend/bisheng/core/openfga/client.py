@@ -275,6 +275,7 @@ class FGAClient:
         deletes: list[dict] | None = None,
         *,
         ignore_duplicate_writes: bool = False,
+        ignore_missing_deletes: bool = False,
     ) -> None:
         """Batch write and/or delete tuples.
 
@@ -285,6 +286,7 @@ class FGAClient:
             writes,
             deletes,
             ignore_duplicate_writes=ignore_duplicate_writes,
+            ignore_missing_deletes=ignore_missing_deletes,
         )
         if body is None:
             return
@@ -327,6 +329,7 @@ class FGAClient:
         deletes: list[dict] | None = None,
         *,
         ignore_duplicate_writes: bool = False,
+        ignore_missing_deletes: bool = False,
     ) -> dict | None:
         """Assemble the OpenFGA write request body, or None when nothing to do."""
         if any(
@@ -347,6 +350,8 @@ class FGAClient:
             body["writes"] = write_payload
         if deletes:
             body["deletes"] = {"tuple_keys": [self._tuple_key(t) for t in deletes]}
+            if ignore_missing_deletes:
+                body["deletes"]["on_missing"] = "ignore"
         return body if body else None
 
     @staticmethod

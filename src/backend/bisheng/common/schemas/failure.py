@@ -10,6 +10,7 @@ class FailureCategory(StrEnum):
     DATABASE = "database"
     NETWORK = "network"
     MODEL_SERVICE = "model_service"
+    PRIVACY = "privacy"
     SSO = "sso"
     OBJECT_STORAGE = "object_storage"
 
@@ -49,6 +50,7 @@ class FailureInfo(BaseModel):
     service_name: str | None = None
     operation: str | None = None
     trace_id: str | None = None
+    rule_kinds: str | None = None
 
 
 @dataclass(frozen=True)

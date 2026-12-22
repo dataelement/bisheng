@@ -50,9 +50,6 @@ class ApprovalScenarioPreset(BaseModel):
     handler_key: str
     condition_fields: list[str] = Field(default_factory=list)
     approver_source_types: list[str] = Field(default_factory=list)
-    #: A ``pass`` route must name who is exempt: a catch-all ``pass`` (or
-    #: ``applicant_role=regular_user``, which every user has) is refused.
-    #: Declared per scenario rather than hardcoded in the engine. Enforced twice:
-    #: the admin surface refuses to save such a route (18119), and the gate
-    #: treats one that reached the table anyway as "no usable route".
+    #: Require named apps, named applicants or an eligible applicant identity for auto-approval.
+    #: Admin saves (18119), gate matching and exception retries share this rule.
     pass_requires_condition: bool = False

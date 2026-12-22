@@ -40,7 +40,7 @@ async def submit_task_turn(
     session_subject: SessionSubject | None = None,
     api_meta: dict | None = None,
     telemetry_source: str = "platform",
-    session_name: str = "New Chat",
+    session_name: str = "",
     strict_enqueue: bool = False,
     on_session_created: Callable[[MessageSession, LinsightSessionVersion], Awaitable[None]] | None = None,
     run_id: str | None = None,

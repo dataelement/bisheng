@@ -31,7 +31,7 @@
     },
     "basis": "Detected from",
     "requiredTag": "Always included",
-    "requiredIntro": "Features that should work right after a fresh install: sign-in, models, knowledge, apps, workbench and the open API.",
+    "requiredIntro": "Features that should work right after a fresh install: sign-in, models, knowledge, apps, frontend and the open API.",
     "optionalTitle": "Optional checks",
     "optionalHint": "Groups detected as turned on are already selected. For groups marked \"Your call\", select them if you use them; a group you do not use only shows \"Not enabled\".",
     "state": {

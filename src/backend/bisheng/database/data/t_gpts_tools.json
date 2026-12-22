@@ -79,33 +79,9 @@
     ]
   },
   {
-    "name": "Bing web搜索",
-    "logo": null,
-    "desc": "使用 query 进行 Bing 搜索并返回返回结果。",
-    "tool_key": "bing_search",
-    "type": 5,
-    "is_preset": 1,
-    "is_delete": 0,
-    "user_id": null,
-    "create_time": "2024-03-29 14:41:16",
-    "update_time": "2024-03-29 14:41:16",
-    "id": 5,
-    "api_params": [
-      {
-        "name": "query",
-        "description": "query to look up in Bing search",
-        "in": "query",
-        "required": true,
-        "schema": {
-          "type": "string"
-        }
-      }
-    ]
-  },
-  {
     "name": "代码执行器",
     "logo": null,
-    "desc": "可以执行 Python  和 shell 代码，并在 600 秒内返回结果，适合处理数学、编程、图片和文件等问题场景。",
+    "desc": "执行 Python 和 Shell 代码，可用于计算、绘图和文件处理。单次运行时限由管理员设置。",
     "tool_key": "bisheng_code_interpreter",
     "type": 6,
     "is_preset": 1,

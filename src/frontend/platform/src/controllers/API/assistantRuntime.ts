@@ -1,5 +1,7 @@
 import request from '@/controllers/request';
 
+export const assistantRuntimeSkillsQueryKey = ['assistant-runtime-skills'] as const;
+
 export interface AssistantRuntimeScope {
     assistant_id?: string;
     workflow_id?: string;
@@ -16,7 +18,7 @@ export interface SkillBinding {
 }
 
 export interface AssistantModelChoices {
-    candidates: { id: string; name: string; provider_name?: string; visual?: boolean }[];
+    candidates: { id: string; name: string; provider_id?: number | string; provider_name?: string; visual?: boolean }[];
     current: { id: string; name: string; visible: boolean; valid: boolean; online: boolean } | null;
 }
 
@@ -64,9 +66,13 @@ export async function closeAssistantRuntimeContext(id: string): Promise<unknown>
 export async function uploadAssistantRuntimeFile(id: string, file: File): Promise<RuntimeFile> {
     const form = new FormData();
     form.append('file', file);
-    return await request.post(`/api/v1/assistant/runtime/contexts/${encodeURIComponent(id)}/attachments`, form);
+    return await request.post(`/api/v1/assistant/runtime/contexts/${encodeURIComponent(id)}/attachments`, form, { showError: false });
 }
 
 export async function getAssistantRuntimeFile(id: string): Promise<RuntimeFile> {
     return await request.get(`/api/v1/assistant/runtime/files/${encodeURIComponent(id)}/metadata`);
+}
+
+export async function getAssistantRuntimeFileContent(id: string, signal?: AbortSignal): Promise<Blob> {
+    return await request.get(`/api/v1/assistant/runtime/files/${encodeURIComponent(id)}`, { responseType: 'blob', signal });
 }

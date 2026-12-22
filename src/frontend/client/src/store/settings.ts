@@ -1,4 +1,4 @@
-import { atom } from 'recoil';
+import { atom, useRecoilValue } from 'recoil';
 import { SettingsViews, LocalStorageKeys } from '~/types/chat';
 import { atomWithLocalStorage } from '~/store/utils';
 import type { TOptionSettings } from '~/common';
@@ -76,3 +76,6 @@ const localStorageAtoms = {
 };
 
 export default { ...staticAtoms, ...localStorageAtoms };
+
+/** Read-only access to the LaTeX preference for components that may not import Recoil. */
+export const useLaTeXParsing = () => useRecoilValue(localStorageAtoms.LaTeXParsing);

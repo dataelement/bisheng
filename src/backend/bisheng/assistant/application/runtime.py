@@ -416,6 +416,7 @@ class AssistantRuntimeApplication:
                 selected_model = parameters.get("model_id", "")
             if skills:
                 from bisheng.assistant.domain.services.skill_binding_service import SkillBindingService
+                from bisheng.linsight.application.assistant_skill_contracts import SkillBindingSummary
                 from bisheng.linsight.application.assistant_skills import AssistantSkillsPort
 
                 selected = (
@@ -425,7 +426,13 @@ class AssistantRuntimeApplication:
                 )
                 return {
                     "candidates": [item.model_dump() for item in await AssistantSkillsPort().candidates(actor)],
-                    "selected": selected,
+                    "selected": [
+                        item.model_dump()
+                        for item in await AssistantSkillsPort().binding_states(
+                            [SkillBindingSummary.model_validate(item) for item in selected],
+                            source_tenant_id=target.tenant_id,
+                        )
+                    ],
                 }
             from bisheng.dsh.domain.services.model_catalog import visible_workbench_models
             from bisheng.llm.application.model_selection import read_models
@@ -437,6 +444,7 @@ class AssistantRuntimeApplication:
                     "id": item.id,
                     "name": item.displayName or item.name,
                     "provider_name": item.provider_name,
+                    "provider_id": item.provider_id,
                     "visual": item.visual,
                 }
                 for item in candidates

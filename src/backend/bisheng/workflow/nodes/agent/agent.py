@@ -108,6 +108,7 @@ class WorkflowCitationToolWrapper(BaseTool):
             description=tool.description,
             args_schema=tool.args_schema,
             tool=tool,
+            metadata={**(tool.metadata or {}), "knowledge_result": hasattr(tool, "knowledge_retriever_tool")},
             temp_source_by_document_id=getattr(tool, "temp_source_by_document_id", None) or {},
         )
 
@@ -196,7 +197,9 @@ class WorkflowCitationToolWrapper(BaseTool):
             kb_id = str(kb_id_raw) if kb_id_raw not in (None, "") else ""
             kb_name = self.kb_name_by_id.get(kb_id, "")
             results.append(KnowledgeUtils.format_retrieved_chunk(doc, kb_name))
-        return json.dumps(results, ensure_ascii=False)
+        from bisheng.linsight.domain.services.context_budget import json_array_lines
+
+        return json_array_lines(results)
 
     def _extend_citation_registry_items(self, items: list[CitationRegistryItemSchema]) -> None:
         cache_citation_registry_items_sync(items)
@@ -333,7 +336,10 @@ class AgentNode(BaseNode):
         messages = self._batch_chat_histories.get(output_key, []) if output_key else self._chat_history_messages
         if not self._chat_history_num:
             return list(messages)
-        return messages[-self._chat_history_num :]
+        # A message-count window must not split a provider tool-call exchange.
+        from bisheng.llm.domain.message_history import paired_tool_messages
+
+        return paired_tool_messages(messages[-self._chat_history_num :])
 
     def _append_chat_history_messages(self, messages: list[BaseMessage], output_key: str = "") -> None:
         if not messages:
@@ -518,6 +524,7 @@ class AgentNode(BaseNode):
         self._tool_invoke_list = []
         self._log_reasoning_content = []
         self._runtime_files = {}
+        self._runtime_warnings = {}
 
         for one in self._system_variables:
             variable_map[one] = self.get_other_node_variable(one)
@@ -545,6 +552,7 @@ class AgentNode(BaseNode):
                         output_key="output",
                         citation_registry_items=citation_items,
                         files=self._runtime_files.get("output", []),
+                        runtime_warnings=self._runtime_warnings.get("output", []),
                     )
                 )
         else:
@@ -570,6 +578,7 @@ class AgentNode(BaseNode):
                             output_key=output_key,
                             citation_registry_items=citation_items,
                             files=self._runtime_files.get(output_key, []),
+                            runtime_warnings=self._runtime_warnings.get(output_key, []),
                         )
                     )
 
@@ -608,6 +617,11 @@ class AgentNode(BaseNode):
             one_ret.append({"key": f"{self.id}.{k}", "value": v, "type": "variable"})
             if self._runtime_files.get(k):
                 one_ret.append({"key": "deliverables", "value": self._runtime_files[k], "type": "assistant_files"})
+            deliverables_key = f"{k}_deliverables"
+            if deliverables_key in result:
+                one_ret.append(
+                    {"key": f"{self.id}.{deliverables_key}", "value": result[deliverables_key], "type": "variable"}
+                )
             ret.append(one_ret)
             index += 1
         return ret
@@ -634,7 +648,7 @@ class AgentNode(BaseNode):
                 ret.append(
                     {
                         "key": one["name"],
-                        "value": f"Tool Input:\n {one['input']}, Tool Output:\n {one['output']}",
+                        "value": f"Tool Input:\n {one.get('input', '')}, Tool Output:\n {one.get('output', '')}",
                         "type": "tool",
                     }
                 )
@@ -714,6 +728,7 @@ class AgentNode(BaseNode):
 
         result = run_async_safe(self._invoke_runtime(chat_history, output_key, [llm_callback]), timeout=None)
         self._runtime_files[output_key or "output"] = [item.model_dump() for item in result.files]
+        self._runtime_warnings[output_key or "output"] = result.warnings
         result_messages = result.messages
         new_messages = [human_message]
         if len(result_messages) > len(chat_history):
@@ -727,6 +742,7 @@ class AgentNode(BaseNode):
         from bisheng.chat_session.application.assistant_runtime import workflow_runtime_subject
         from bisheng.core.context.tenant import get_current_tenant_id, tenant_execution_scope
         from bisheng.core.database import get_async_db_session
+        from bisheng.dsh.domain.services.vision import read_vision
         from bisheng.tool.application.assistant_executor import assistant_code_executor
         from bisheng.workflow.application.assistant_skills import WorkflowAssistantSkills
 
@@ -770,8 +786,7 @@ class AgentNode(BaseNode):
                 bindings = await WorkflowAssistantSkills().resolve(
                     session, self.workflow_id, self.node_params.get("skill_bindings", [])
                 )
-            config, _, _ = await LLMService.aget_workbench_llm_with_meta(context.source_tenant_id)
-        option = next((item for item in config.models or [] if str(item.id) == str(self.node_params["model_id"])), None)
+            supports_vision = (await read_vision(int(self.node_params["model_id"]))).vision
         upstream = []
         for variable in self.node_params.get("input_files") or []:
             value = self.get_other_node_variable(variable)
@@ -802,7 +817,7 @@ class AgentNode(BaseNode):
             messages=messages,
             bindings=bindings,
             upstream_files=upstream,
-            supports_vision=bool(option and option.visual),
+            supports_vision=supports_vision,
             batch_key=output_key or "output",
             callbacks=callbacks,
             code_executor_loader=code_loader,

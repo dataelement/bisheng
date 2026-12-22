@@ -810,9 +810,9 @@ async def test_kb002_tool_visibility(ctx, monkeypatch):
     async def hidden(self, key):
         raise HTTPException(403, "hidden")
 
-    monkeypatch.setattr(WorkCapabilitiesService, "ensure_tool_key_enabled", enabled)
+    monkeypatch.setattr(WorkCapabilitiesService, "ensure_tool_key_permitted", enabled)
     assert await run("KB-002", ctx) is None
-    monkeypatch.setattr(WorkCapabilitiesService, "ensure_tool_key_enabled", hidden)
+    monkeypatch.setattr(WorkCapabilitiesService, "ensure_tool_key_permitted", hidden)
     assert (await run("KB-002", ctx)).status == "fail"
 
 

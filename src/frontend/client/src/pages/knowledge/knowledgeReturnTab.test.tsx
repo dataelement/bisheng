@@ -19,7 +19,7 @@ jest.mock('~/api/knowledgeSpaceExit', () => ({
 jest.mock('~/components/Chat/desktopEmbedding', () => ({ isDesktopEmbedded: () => true }));
 jest.mock('~/hooks/queries/data-provider', () => ({ useGetBsConfig: () => ({ data: {} }) }));
 jest.mock('~/api/apps', () => ({ getBysConfigApi: async () => ({ data: {} }) }));
-jest.mock('~/components/Chat/Input/AgentToolSelector', () => ({ useAgentToolPreferences: () => undefined }));
+jest.mock('~/components/Chat/Input/AgentToolSelector', () => ({ useAgentToolPreferences: () => undefined, useDailySkillPreferences: () => undefined }));
 jest.mock('~/layouts/DesktopShellBridge', () => ({ DesktopShellBridge: () => null }));
 jest.mock('~/layouts/WorkbenchAccessGuard', () => ({ __esModule: true, default: () => null }));
 jest.mock('~/layouts/WorkbenchSidebar', () => ({ WorkbenchSidebar: () => null }));

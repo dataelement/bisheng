@@ -16,6 +16,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from bisheng.api.services import assistant_memory
 from bisheng.api.services.assistant_base import AssistantUtils
 from bisheng.assistant.application.execution_admission import AssistantExecutionAdmission
+from bisheng.assistant.domain.services.reference_extractor import assistant_uses_default_model
 from bisheng.citation.domain.schemas.citation_schema import CitationRegistryItemSchema
 from bisheng.citation.domain.services.citation_prompt_helper import (
     CitationRegistryCollector,
@@ -71,6 +72,7 @@ class AssistantCitationToolWrapper(BaseTool):
             description=tool.description,
             args_schema=tool.args_schema,
             tool=tool,
+            metadata={**(tool.metadata or {}), "knowledge_result": hasattr(tool, "knowledge_retriever_tool")},
             citation_collector=citation_collector,
         )
 
@@ -142,7 +144,9 @@ class AssistantCitationToolWrapper(BaseTool):
             kb_id = str(kb_id_raw) if kb_id_raw not in (None, "") else ""
             kb_name = self.kb_name_by_id.get(kb_id, "")
             results.append(KnowledgeUtils.format_retrieved_chunk(doc, kb_name))
-        return json.dumps(results, ensure_ascii=False)
+        from bisheng.linsight.domain.services.context_budget import json_array_lines
+
+        return json_array_lines(results)
 
     def _extend_citation_registry_items(self, items: list[CitationRegistryItemSchema]) -> None:
         cache_citation_registry_items_sync(items)
@@ -233,6 +237,7 @@ class AssistantAgent(AssistantUtils):
         self.runtime_context = None
         self.runtime_input_files = []
         self.runtime_files = []
+        self.runtime_warnings = []
         self._runtime_debug_id = uuid.uuid4().hex
 
     @staticmethod
@@ -245,6 +250,9 @@ class AssistantAgent(AssistantUtils):
 
     async def refresh_knowledge_authorization(self, callbacks: Callbacks = None):
         """Rebuild tools before each cached-agent round so revocations take effect."""
+        if assistant_uses_default_model(self.assistant.model_name):
+            await self._require_current_source()
+            await self.init_llm()
         await self.init_tools(callbacks)
         await self.init_agent()
 
@@ -273,13 +281,22 @@ class AssistantAgent(AssistantUtils):
         self._source_digest = snapshot.configuration_digest
 
     async def init_llm(self):
-        if not self.assistant.model_name or not str(self.assistant.model_name).isdigit():
+        model_name = self.assistant.model_name
+        if assistant_uses_default_model(model_name):
+            config = await LLMService.get_workbench_llm(
+                tenant_id=self.assistant.tenant_id,
+                login_user=self.login_user,
+                session=self.reference_session,
+                slots=("chat_default_model_id",),
+            )
+            model_name = config.chat_default_model_id
+        if not model_name or not str(model_name).isdigit():
             raise AssistantModelNotConfigError()
         # Source admission owns the retained reference; the editor's picker does not.
         self.llm_agent_executor = "function call"
         self.knowledge_retriever = {"max_content": None, "sort_by_source_and_index": False}
         self.llm = await LLMService.get_bisheng_llm(
-            model_id=int(self.assistant.model_name),
+            model_id=int(model_name),
             temperature=self.assistant.temperature,
             streaming=True,
             app_id=self.assistant.id,
@@ -551,6 +568,7 @@ class AssistantAgent(AssistantUtils):
         from bisheng.assistant.domain.services.skill_binding_service import SkillBindingService
         from bisheng.core.context.tenant import tenant_execution_scope
         from bisheng.core.database import get_async_db_session
+        from bisheng.dsh.domain.services.vision import read_vision
         from bisheng.tool.application.assistant_executor import assistant_code_executor
 
         if self.runtime_context is None:
@@ -558,9 +576,7 @@ class AssistantAgent(AssistantUtils):
         with tenant_execution_scope(self.runtime_context.source_tenant_id):
             async with get_async_db_session() as session:
                 bindings = await SkillBindingService().load(session, self.assistant.id)
-            config, _, _ = await LLMService.aget_workbench_llm_with_meta(self.assistant.tenant_id)
-        option = next((item for item in config.models or [] if str(item.id) == str(self.assistant.model_name)), None)
-        supports_vision = bool(option and option.visual)
+            supports_vision = (await read_vision(self.llm.model_id)).vision
 
         async def code_loader():
             return await assistant_code_executor(
@@ -568,6 +584,7 @@ class AssistantAgent(AssistantUtils):
             )
 
         self.runtime_files = []
+        self.runtime_warnings = []
         result = await AssistantRuntimeService().execute(
             context=self.runtime_context,
             model=self.llm,
@@ -582,6 +599,7 @@ class AssistantAgent(AssistantUtils):
             on_chunk=on_chunk,
         )
         self.runtime_files = [item.model_dump() for item in result.files]
+        self.runtime_warnings = result.warnings
         return result.messages
 
     async def optimize_assistant_prompt(self):
@@ -680,7 +698,8 @@ class AssistantAgent(AssistantUtils):
             if len(new_messages) == 1:
                 return new_messages
             total_count = 0
-            for one in new_messages:
+            # The current question has its own context cost, outside the history budget.
+            for one in new_messages[:-1]:
                 if isinstance(one, HumanMessage):
                     total_count += len(
                         enc.encode(
@@ -711,6 +730,7 @@ class AssistantAgent(AssistantUtils):
 
     @privacy_turn("assistant")
     async def run(self, query, chat_history=None, callback=None):
+        self.runtime_warnings = []
         identify_privacy_question(getattr(self, "chat_id", None), None, query)
         await self._require_current_source()
         await self.fake_callback(callback)
@@ -760,6 +780,7 @@ class AssistantAgent(AssistantUtils):
 
     @privacy_turn("assistant")
     async def astream(self, query, chat_history=None, callback=None):
+        self.runtime_warnings = []
         import asyncio
 
         identify_privacy_question(getattr(self, "chat_id", None), None, query)

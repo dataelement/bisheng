@@ -5,7 +5,7 @@ import { PageLoading } from "~/components/ui/icon/Loading/PageLoading";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useToastContext } from "~/Providers";
-import { getChatOnlineApi, recordUsedAppApi } from "~/api/apps";
+import { getChatOnlineApi, getUncategorized, recordUsedAppApi } from "~/api/apps";
 import { NotificationSeverity } from "~/common";
 import { EmptyStateIllustration } from "~/components/illustrations";
 import { useAuthContext, useFinePointer, useLocalize } from "~/hooks";
@@ -15,10 +15,11 @@ import { SquareBanner } from "~/pages/square/SquareBanner";
 import { cn, copyText } from "~/utils";
 import { type AppTypeFilter, flowTypeForFilter, HOSTED_APP_FLOW_TYPE } from "./appTypes";
 import { getAppShareUrl, hasAppShareEntry } from "./appUtils";
+import { AppTypeTabs } from "./components/AppTypeTabs";
 import { AgentCard } from "./components/AgentCard";
 import { appCardLayoutDelay, useAppCardLayout } from "./components/appCardMotion";
 import { AppSearchBar } from "./components/AppSearchBar";
-import { AppTypeTabs } from "./components/AppTypeTabs";
+import { AgentNavigation, type AppCategoryId } from "./components/AgentNavigation";
 import { squareTypePath } from "~/pages/square/squarePaths";
 
 const appFlowOriginKey = (flowId: string) => `app-flow-origin:${flowId}`;
@@ -28,6 +29,7 @@ const PAGE_SIZE = 20;
 
 export function ExplorePlaza() {
   const [searchQuery, setSearchQuery] = useState("");
+  const [category, setCategory] = useState<AppCategoryId>("all");
   const [typeFilter, setTypeFilter] = useState<AppTypeFilter>("all");
   const [agents, setAgents] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -67,7 +69,7 @@ export function ExplorePlaza() {
 
   // Fetch one cursor page. `cursor === null` starts a fresh list (first page).
   const fetchAgents = useCallback(
-    async (query: string, type: AppTypeFilter, cursor: string | null, isAppend: boolean) => {
+    async (query: string, tab: AppCategoryId, cursor: string | null, isAppend: boolean) => {
       const seq = isAppend ? listSeqRef.current : ++listSeqRef.current;
       setLoadError(false);
       if (isAppend) setLoadingMore(true);
@@ -76,9 +78,12 @@ export function ExplorePlaza() {
         setLoadingMore(false);
       }
       try {
-        const result = await getChatOnlineApi(
-          cursor, query.trim(), ALL_TAGS, PAGE_SIZE, "visible", flowTypeForFilter(type), !canHover,
-        );
+        const keyword = query.trim();
+        const tagId = !keyword && typeof tab === "number" ? tab : ALL_TAGS;
+        const flowType = flowTypeForFilter(typeFilter);
+        const result = !keyword && tab === "uncategorized"
+          ? await getUncategorized(cursor, PAGE_SIZE, undefined, flowType, !canHover)
+          : await getChatOnlineApi(cursor, keyword, tagId, PAGE_SIZE, "visible", flowType, !canHover);
 
         if (seq !== listSeqRef.current) return;
         const pageData = result.list || [];
@@ -120,15 +125,15 @@ export function ExplorePlaza() {
         }
       }
     },
-    [canHover],
+    [canHover, typeFilter],
   );
 
   useEffect(() => {
     cursorRef.current = null;
     setHasMore(true);
     loadMoreLockRef.current = false;
-    void fetchAgents(searchQuery, typeFilter, null, false);
-  }, [searchQuery, typeFilter, fetchAgents, user?.id, user?.tenant_id, user?.role]);
+    void fetchAgents(searchQuery, category, null, false);
+  }, [searchQuery, category, fetchAgents, user?.id, user?.tenant_id, user?.role]);
 
   useEffect(() => {
     if (!loadingMore) {
@@ -150,7 +155,7 @@ export function ExplorePlaza() {
           !loadMoreLockRef.current
         ) {
           loadMoreLockRef.current = true;
-          void fetchAgents(searchQuery, typeFilter, cursorRef.current, true);
+          void fetchAgents(searchQuery, category, cursorRef.current, true);
         }
       },
       { threshold: 0, rootMargin: "400px 0px" },
@@ -161,7 +166,7 @@ export function ExplorePlaza() {
     }
 
     return () => observer.disconnect();
-  }, [loading, loadingMore, loadError, hasMore, searchQuery, typeFilter, fetchAgents]);
+  }, [loading, loadingMore, loadError, hasMore, searchQuery, category, fetchAgents]);
 
   const handleCardClick = (agent: any) => {
     const flowId = agent.id;
@@ -244,15 +249,27 @@ export function ExplorePlaza() {
         )}
       </SquareBanner>
 
-      <div className={`${MODULE_SQUARE_TOOLBAR} z-10 justify-between gap-3 max-[576px]:flex-col max-[576px]:items-stretch`}>
-        <div className="order-2 shrink-0 max-[576px]:order-1">
-          <AppSearchBar square query={searchQuery} onSearch={handleSearchChange} />
+      <div className={`${MODULE_SQUARE_TOOLBAR} z-10 flex-col gap-3`}>
+        <div className="flex w-full items-center justify-between gap-3 max-[576px]:flex-col max-[576px]:items-stretch">
+          <div className="order-2 shrink-0 max-[576px]:order-1">
+            <AppSearchBar square query={searchQuery} onSearch={handleSearchChange} />
+          </div>
+          <AppTypeTabs
+            className="order-1 min-w-0 max-[576px]:order-2"
+            value={typeFilter}
+            onChange={setTypeFilter}
+          />
         </div>
-        <AppTypeTabs
-          className="order-1 min-w-0 max-[576px]:order-2"
-          value={typeFilter}
-          onChange={setTypeFilter}
-        />
+        <div className="w-full">
+          <AgentNavigation
+            activeCategory={category}
+            searchActive={!!searchQuery.trim()}
+            onCategoryChange={(id) => {
+              setCategory(id);
+              setSearchQuery("");
+            }}
+          />
+        </div>
       </div>
 
       <main className={MODULE_SQUARE_SCROLL}>
@@ -304,7 +321,7 @@ export function ExplorePlaza() {
                       color="default"
                       variant="outlined"
                       onClick={() => {
-                        void fetchAgents(searchQuery, typeFilter, cursorRef.current, cursorRef.current !== null);
+                        void fetchAgents(searchQuery, category, cursorRef.current, cursorRef.current !== null);
                       }}
                     >
                       {localize("com_ui_retry")}

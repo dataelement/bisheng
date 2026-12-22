@@ -88,7 +88,26 @@ class AssistantConversationReadOnlyError(BaseErrorCode):
     )
 
 
+class AssistantAttachmentTooLargeError(BaseErrorCode):
+    Code: int = 10432
+    Msg: str = "The attachment exceeds the {limit_mb} MiB upload limit"
+
+
 # Other errors
 class AssistantOtherError(BaseErrorCode):
     Code: int = 10499
-    Msg: str = "Assistant Service Exception"
+    Msg: str = "Assistant request failed. Reason: {reason}. Reference: {reference_id}"
+
+    def __init__(self, exception: Exception | None = None, msg: str | None = None, code: int | None = None, **kwargs):
+        from bisheng.common.services.failure_context import FailureContextAdapter
+
+        cause = exception if exception is not None else RuntimeError("Unknown assistant failure")
+        kwargs.update(
+            reason=FailureContextAdapter.public_detail(cause),
+            reference_id=FailureContextAdapter.reference(cause),
+        )
+        super().__init__(exception=exception, msg=msg, code=code, **kwargs)
+
+    def __str__(self):
+        # Keep the original exception for logs, while every wire format stays redacted.
+        return self.message

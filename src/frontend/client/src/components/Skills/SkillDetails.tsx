@@ -171,7 +171,7 @@ export function SkillDetails({ skill, toggling = false, onClose, onToggle, onUpd
   // for the session, but not replaced or deleted.
   const demoKey = personal ? String(skill.id) : skill.name;
   const stored = personal !== null && !isDemoId(demoKey);
-  const switchLabel = localize('com_skill_center_enabled_setting');
+  const switchLabel = localize('com_capability_center.allow_in_chat');
 
   const handleDelete = async () => {
     if (!personal || !stored || mutation.isLoading) return;
@@ -218,17 +218,12 @@ export function SkillDetails({ skill, toggling = false, onClose, onToggle, onUpd
             <span className="max-w-full truncate rounded-md border border-border-base px-[7px] py-[3px] font-mono text-caption font-medium text-text-3" title={shown.name}>
               {localize('com_skill_center_detail_id', { name: shown.name })}
             </span>
-            <span className={cn(
-              'shrink-0 whitespace-nowrap rounded-full px-[11px] py-1 text-caption font-medium',
-              shown.enabled ? 'bg-blue-500/10 text-blue-500' : 'bg-fill-2 text-text-3',
-            )}
-            >
-              {localize(shown.enabled ? 'com_skill_center_status_enabled' : 'com_skill_center_disabled_tag')}
-            </span>
             {onToggle && (
               <Tooltip disabled={!skill.shadowed} content={localize('com_skill_center_shadowed')}>
-                <span className="relative z-[1] inline-flex shrink-0">
+                <span className="relative z-[1] inline-flex shrink-0 items-center gap-2">
+                  <label htmlFor="skill-availability" className="text-body-sm text-text-1">{switchLabel}</label>
                   <Switch
+                    id="skill-availability"
                     checked={skill.enabled}
                     loading={toggling}
                     disabled={toggling || skill.shadowed}

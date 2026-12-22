@@ -2,7 +2,6 @@
 import {LinsightInfo} from "~/store/linsight";
 import request from "./request";
 import { getShareTokenFromPath } from "~/utils/shareToken";
-import { getClientEnvironment } from "~/utils/clientEnvironment";
 
 // 获取灵思会话信息
 export function getLinsightSessionVersionList(ConversationId: string, shareToken: string): Promise<any> {
@@ -85,29 +84,30 @@ export function getLinsightTools(): Promise<any> {
     return request.get('/api/v1/tool/linsight/preset');
 }
 
-/** F035 Track H: enabled skills for the end-user picker (plain login auth). */
+/**
+ * F035 Track H: skills for the end-user picker (plain login auth). The list
+ * holds the turned-on skills plus recommended enterprise skills the user may
+ * use but has not turned on (`enabled: false`, shown only as recommendations).
+ */
 export interface SelectableSkill {
+    id?: number;
     name: string;
     display_name: string;
     description: string;
-    /** Admin-preselected: starts out selected when the user enters task mode. */
+    /** Admin-preselected: selected once when the user first sees it (AC-29). */
     default_checked?: boolean;
     recommended?: boolean;
+    /** False only for a recommended skill the user has not turned on. */
+    enabled?: boolean;
 }
 
-/**
- * Skills the desktop client's Chat does not offer: the desktop makes PPT in its
- * local Work mode, which renders and reviews pages, so its Chat hides the server
- * PPT skill. Picker only — the task runtime still mounts every enabled skill.
- */
-export const DESKTOP_HIDDEN_SKILLS: ReadonlySet<string> = new Set(['bisheng-pptx']);
+/** Rows the skill picker, pruning and default preselection use (AC-28). */
+export function pickerSkills(rows: SelectableSkill[]): SelectableSkill[] {
+    return rows.filter((row) => row.enabled !== false);
+}
 
 export function getSelectableSkills(): Promise<SelectableSkill[]> {
-    return request.get('/api/v1/linsight/skill/selectable', { showError: false, skipMaintenance: true, skip403Redirect: true }).then((res: any) => {
-        const skills: SelectableSkill[] = res?.data || [];
-        if (getClientEnvironment().channel !== 'desktop') return skills;
-        return skills.filter((skill) => !DESKTOP_HIDDEN_SKILLS.has(skill.name));
-    });
+    return request.get('/api/v1/linsight/skill/selectable', { showError: false, skipMaintenance: true, skip403Redirect: true }).then((res: any) => res?.data || []);
 }
 
 /**

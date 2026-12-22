@@ -6,10 +6,11 @@ import hashlib
 import inspect
 import os
 import secrets
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 from contextvars import ContextVar, copy_context
 from dataclasses import dataclass
 from datetime import date
+from threading import Lock
 from time import monotonic
 from typing import Literal
 
@@ -18,6 +19,9 @@ from loguru import logger
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy.exc import SQLAlchemyError
 
+from bisheng.commercial_license.domain.mappers import compute_display_state
+from bisheng.commercial_license.domain.models.license_info import LicenseInfo
+from bisheng.commercial_license.domain.repositories.license_info_repository import LicenseInfoRepository
 from bisheng.common.errcode.llm import PrivacyRedactionUnavailableError
 from bisheng.core.config.secret_crypto import get_keyring
 from bisheng.core.context.tenant import get_current_tenant_id
@@ -129,6 +133,7 @@ class TurnScope:
     chat_id: str | None = None
     question_id: int | None = None
     question_text: str | None = None
+    gateway_license: Future[LicenseInfo | None] | None = None
 
 
 _active_turn: ContextVar[TurnScope | None] = ContextVar("privacy_redaction_turn", default=None)
@@ -218,7 +223,7 @@ async def save_settings(tenant_id: int, rules: PrivacySettings, add_exemptions=(
     if add_exemptions:
         raw_key = bytes.fromhex(get_keyring().decrypt(key))
         for value in add_exemptions:
-            exemptions[exemption_digest(raw_key, value)] = "*" * min(8, len(value))
+            exemptions[exemption_digest(raw_key, value)] = value
     await TenantSystemModelConfigDao.aupsert(
         tenant_id,
         SETTINGS_KEY,
@@ -327,19 +332,48 @@ async def pin_async_policy(chat_id, previous, resume):
     return _pin(scope, tenant, await _timed_read(tenant), previous, resume, deadline)
 
 
+_license_submit_lock = Lock()
+
+
+def _turn_license(scope):
+    # Sync and async model calls share the gateway report already stored by BiSheng.
+    with _license_submit_lock:
+        if scope.gateway_license is None:
+            scope.gateway_license = _policy_reads.submit(LicenseInfoRepository.get_gateway_snapshot)
+    return scope.gateway_license
+
+
+def _check_license(row):
+    if row is None:
+        return
+    if (
+        row.display_state == "expired"
+        or row.source_status == "expired"
+        or (row.extra or {}).get("expired") is True
+        or compute_display_state(row.expire_date, row.days_remaining, date.today()) == "expired"
+    ):
+        raise PrivacyRedactionUnavailableError()
+
+
 def model_privacy(server):
     selection = _scope(server)
     if selection is None:
         return None
     tenant_id, scope = selection
     deadline = monotonic() + 2
-    if not scope.loaded:
-        try:
+    try:
+        if not scope.loaded:
             data = _sync_settings(tenant_id)
             _load_state(scope, tenant_id, data)
-        except (ValueError, SQLAlchemyError) as error:
-            logger.warning("Unable to load privacy settings for tenant {} ({})", tenant_id, type(error).__name__)
-            raise PrivacyRedactionUnavailableError() from None
+        if scope.state:
+            remaining = max(0, deadline - monotonic())
+            row = _turn_license(scope).result(timeout=remaining)
+            _check_license(row)
+    except PrivacyRedactionUnavailableError:
+        raise
+    except Exception as error:
+        logger.warning("Unable to load privacy settings or license for tenant {} ({})", tenant_id, type(error).__name__)
+        raise PrivacyRedactionUnavailableError() from None
     check_deadline(deadline)
     return (
         (scope.state, tenant_id, scope.scene, scope.chat_id, scope.question_id, scope.question_text, deadline)
@@ -354,14 +388,20 @@ async def amodel_privacy(server):
         return None
     tenant_id, scope = selection
     deadline = monotonic() + 2
-    if not scope.loaded:
-        try:
+    try:
+        if not scope.loaded:
             data = await _timed_read(tenant_id)
             if not scope.loaded:
                 _load_state(scope, tenant_id, data)
-        except (ValueError, SQLAlchemyError) as error:
-            logger.warning("Unable to load privacy settings for tenant {} ({})", tenant_id, type(error).__name__)
-            raise PrivacyRedactionUnavailableError() from None
+        if scope.state:
+            remaining = max(0, deadline - monotonic())
+            row = await asyncio.wait_for(asyncio.shield(asyncio.wrap_future(_turn_license(scope))), remaining)
+            _check_license(row)
+    except PrivacyRedactionUnavailableError:
+        raise
+    except Exception as error:
+        logger.warning("Unable to load privacy settings or license for tenant {} ({})", tenant_id, type(error).__name__)
+        raise PrivacyRedactionUnavailableError() from None
     check_deadline(deadline)
     return (
         (scope.state, tenant_id, scope.scene, scope.chat_id, scope.question_id, scope.question_text, deadline)

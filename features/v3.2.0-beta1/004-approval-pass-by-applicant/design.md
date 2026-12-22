@@ -65,8 +65,7 @@ if field == "applicant_user":
 `approval/domain/schemas/approval_center_schema.py::ApprovalScenarioPreset`：删除 `mandatory_approval`，新增
 
 ```python
-#: A ``pass`` route must carry a condition that names who is exempt; a
-#: catch-all ``pass`` (or ``applicant_role=regular_user``) is refused.
+#: Require an applicant list or an eligible applicant identity for auto-approval.
 pass_requires_condition: bool = False
 ```
 
@@ -74,23 +73,20 @@ pass_requires_condition: bool = False
 
 ### 3.2 统一判据
 
-在 `approval_gate.py` 增加模块级函数，管理端和网关共用：
+管理端、网关和异常重试共用 `approval_gate.py` 的判据。`regular_user` 是每个人都有的身份，`role_2` 是内置普通用户角色（`database.constants.DefaultRole`）。前者匹配所有人，后者只匹配持有该角色的人；两者都不能作为应用发布免审条件。判断基于稳定的角色 ID，不依赖可改名、可翻译的显示名。正常审批分支和其它场景不改变匹配逻辑。
 
-```python
-def pass_route_is_unconditional(match_config: dict) -> bool:
-    field = (match_config or {}).get("field")
-    if not field:
-        return True
-    if field == "applicant_role" and str(match_config.get("value", "")) == "regular_user":
-        return True
-    if field == "applicant_user" and not (match_config.get("user_ids") or []):
-        return True
-    return False
-```
+`pass_route_is_unconditional()` 判断分支是否缺少合规的申请人条件。只接受两类条件：
+
+| 条件 | 允许值 |
+|---|---|
+| `applicant_user` | 非空账号名单。管理端另按 §2.3 校验账号资格，名单错误报 18121。 |
+| `applicant_role` | `admin`、`tenant_admin`、`dept_admin`，或 `role_` 加正整数 ID（排除 `DefaultRole`）。是否持有角色仍由网关按实际标签判断。 |
+
+空身份、未知身份及业务字段均不符合要求。即使业务字段能匹配申请快照，也不能用它决定应用发布免审。
 
 - 管理端 `_assert_route_type_allowed(scenario_id, route_type, match_config)`：`route_type == "pass"` 且 preset `pass_requires_condition` 且 `pass_route_is_unconditional(...)` → 18119。`update_route` 要用合并后的值判断（payload 里没传的字段取库里原值），否则「先改条件为空、类型不动」能绕过。
 - 网关 `_forbids_pass(scenario_code, route)`：同一判据；命中则按 `route_missing` 处理（AC-09），保留现有 warning 日志。
-- 管理员异常重试（`approval_exception_service.py` 重新匹配路由处）：原先用 `registry=None` 的网关匹配、不做任何免审检查。改为带默认 preset 的网关，命中无条件 pass 时按「无可用分支」答 18113。三处共用一条判据。
+- 管理员异常重试（`approval_exception_service.py` 重新匹配路由处）：使用带默认 preset 的网关，命中不符合申请人条件的 pass 时按「无可用分支」答 18113。三处共用一条判据。
 
 ### 3.3 错误码文案
 
@@ -99,7 +95,7 @@ def pass_route_is_unconditional(match_config: dict) -> bool:
 ### 3.4 前端
 
 - `useApprovalController.ts`：`allowPassRoute` 恒为 true；新增 `passRequiresCondition` 读 preset 新字段，传给 `RouteDialog`。
-- `RouteDialog.tsx`：`passRequiresCondition && type === "pass"` 且条件为空或 `regular_user` 时禁用保存，并显示提示（替换现有 `routeTypeMandatoryHint` 文案键为 `routeTypePassNeedsCondition`，三语）。
+- `RouteDialog.tsx`：`passRequiresCondition && type === "pass"` 时按 §3.2 判断。条件不合规就禁用保存，并显示 `routeTypePassNeedsCondition` 提示。固定身份复用 `FIXED_ROLE_VALUES`，内置普通用户按 ID 排除。
 
 ---
 
@@ -157,17 +153,18 @@ def dispatch_approved_outbox(outbox_id: int) -> None:
 | 文件 | 覆盖 |
 |---|---|
 | `test/approval/test_applicant_user_route.py`（新） | 名单命中 / 不命中 / 空名单不命中且不当 catch-all；管理端空名单、外租户用户报 18121；三场景配 `applicant_user` 均可保存 |
-| `test/approval/test_mandatory_approval_scenario.py`（改写，改名 `test_pass_route_condition.py`） | 应用发布：无条件 pass、`regular_user` pass 被 18119 拒（create 和 update 两处，update 含「只改条件」绕过）；账号 / 管理员身份 pass 可保存；网关兜底；其它三场景无条件 pass 仍可配、仍放行 |
+| `test/approval/test_pass_route_condition.py` | 应用发布拒绝无条件、`regular_user`、`role_2`、空身份、非法角色格式和非申请人字段；更新覆盖只改条件和只改分支类型。账号、三种管理员和 `role_20` 可保存。验证网关异常、通知与重试，以及菜单权限免审不变。 |
 | `test/approval/test_decision_security.py`（补） | 已通过但尚未投递的审批单被取消后，outbox 不再执行（AC-13 的执行侧） |
 | `test/app_publish/test_auto_approved_release.py`（新） | `record_version` 提交后才投递、写 `auto_approved` 审计、不写 `approval_created`；第二阶段失败 → 调用取消、不投递（取消后 outbox 不再被认领，沿用既有 `claim_outbox` 只认领 approved 实例的测试）；投递失败不回滚版本 |
 | `test/approval/test_pass_route_condition.py`（同上文件） | `defer_dispatch=True` 不投递并带回 `outbox_id`/`route_name`；`defer_dispatch=False` 时 PASS 仍立即投递（其它场景不变） |
 | `test/app_publish/test_publish_approval_service.py`（补） | `submit` 传 `defer_dispatch=True` |
-| 前端 `src/test/approvalRouteGuard.test.tsx`（改写，原「必审」用例） | 应用发布无条件 / 普通用户 pass 禁用保存；账号名单 pass 输出 `{field, user_ids, user_names}`；其它场景无条件 pass 可保存 |
+| 前端 `src/test/approvalRouteGuard.test.tsx`（改写，原「必审」用例） | 实际选择内置角色、编辑旧值和无条件免审均禁用保存；账号名单 pass 输出 `{field, user_ids, user_names}`；其它场景无条件 pass 可保存 |
 
 运行：后端在 116 用 `~/.claude/scripts/bisheng-remote-pytest.sh` 跑 `test/approval test/app_publish`，先取改动前基线再对比。E2E 用 `/e2e-test`，在 test 116 以非 admin 负责人账号验证白名单免审发布与名单外账号仍需审批。
 
 ## 7. 风险
 
+- **普通用户有两个不同的值。** 只检查通用身份 `regular_user`，会遗漏下拉框中的内置角色 `role_2`。`RouteDialog` 和 `approval_gate.py` 按 §3.2 判断免审资格；不要改动所有申请人的角色标签。
 - **白名单扩大了无人审批的发布面。** 由 18119「须带条件」+ 审计 `auto_approved` 控制；是否收紧由管理员配置决定（用户已拍板）。
 - **延后投递引入「审批已通过但 outbox 未投递」的窗口。** 该窗口只在进程于第二阶段提交与投递之间崩溃时残留，表现为 pending outbox，按现有运维重投口径处理，与其它场景投递失败的处理一致。
 
@@ -179,3 +176,4 @@ def dispatch_approved_outbox(outbox_id: int) -> None:
 |---|---|---|
 | 2026-12-11 | 初稿 | F004 立项 |
 | 2026-12-12 | 补：异常重试共用免审判据、投递经 ApprovalPort.dispatch、审计白名单、测试文件实际落点 | 实现与 /task-review |
+| 2026-12-14 | 只接受申请人名单、管理员身份或非默认系统角色 | 116 的下拉框返回 `role_2` 而非 `regular_user`。隔离接口复验还发现空身份可保存。非申请人字段即使命中快照也不符合 AC-08/09。 |

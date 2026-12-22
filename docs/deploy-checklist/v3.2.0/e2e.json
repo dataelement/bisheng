@@ -18,7 +18,7 @@
         "在新标签页打开 <访问地址>/workspace，确认也显示登录页",
         "回到第一个标签页，输入「账号」「密码」；如果出现验证码，输入图片中的字符",
         "点击「登 录」",
-        "如果进入了用户端工作台（地址以 /workspace 开头），点击左下角账号行右侧的「管理后台」图标（悬停提示「管理后台」），在新打开的标签页继续操作",
+        "如果进入了前台（地址以 /workspace 开头），点击左下角账号行右侧的「管理后台」图标（悬停提示「管理后台」），在新打开的标签页继续操作",
         "依次点击左侧菜单「构建」「知识」「模型」「审批」「系统」",
         "在「构建」页顶部切到「工具与技能」，查看「内置工具」列表",
         "在「系统」下依次打开「组织与成员」「用户组管理」「角色与权限」「系统配置」「外观设置」",
@@ -157,7 +157,7 @@
         "所有下拉框都显示具体的模型名，没有任何一项显示「当前不可选」",
         "刷新后各页签的内容与保存前一致"
       ],
-      "failure_hint": "下拉框显示「当前不可选」：引用的模型已被删除或下线，或者不属于当前租户，需要重新选择。保存时提示「日常模式默认模型必须是已配置的工作台对话模型，请重新选择。」：日常模式默认模型不在当前可选的对话模型里，重新选择后再保存。",
+      "failure_hint": "下拉框显示「当前不可选」：引用的模型已被删除或下线，或者不属于当前租户，需要重新选择。保存时提示「日常模式默认模型必须是已配置的前台对话模型，请重新选择。」：日常模式默认模型不在当前可选的对话模型里，重新选择后再保存。",
       "automation_hint": "GET /api/v1/llm/system-settings，断言 data.sections[].references[].status 全部为 'available'；GET /api/v1/llm/workbench/settings，取返回的 data.data 原样 POST /api/v1/llm/workbench，返回 200。开启多租户时，超管调用租户级配置接口要带 X-Management-Tenant 请求头（界面对应顶部「选择租户」），否则返回 19703",
       "covers": [
         "MDL-005",
@@ -218,21 +218,24 @@
       ],
       "steps": [
         "在管理后台点击「构建」，顶部切到「工具与技能」",
+        "查看「内置工具」列表上方有没有「升级迁移未完成」的提示",
         "在「内置工具」中找到「代码执行器」，点击右侧的设置图标",
         "查看「代码执行方式」选中的是哪一项：「本地隔离运行」「沙箱运行」还是「E2B沙箱运行」",
         "如果是「沙箱运行」：沙箱服务地址和访问令牌保持留空（即使用部署配置），点击「测试连接」",
         "如果是「本地隔离运行」：不需要测试连接，关闭弹窗，代码能否执行由第 10 个冒烟用例（深度研究）验证"
       ],
       "expected": [
+        "「工具与技能」页没有「升级迁移未完成。完成前，用户的工具与技能按升级前的规则生效。」提示",
         "「代码执行方式」与交付约定一致。3.1 全新安装默认是「沙箱运行」；从旧版本升级的环境保留原来的方式，可能是「本地隔离运行」",
         "沙箱运行时：「连接结果」列出部署配置中的每个副本（全新 Compose 为 code-runner-1、code-runner-2 两个地址），每个都显示「可连接」，没有「不可达」「令牌被拒绝」或「副本繁忙」，也没有「没有可测试的地址…」提示"
       ],
-      "failure_hint": "全新安装却显示「本地隔离运行」：安装包早于 2026-10-30 的修复（6b69ead96c），初始化数据里没有写入默认的沙箱运行方式，按交付约定手动切换并保存。「不可达」：代码执行沙箱容器没启动，或者宿主机上缺少 bisheng-runner 网络；SANDBOX_CPUS 大于机器的 CPU 数时 runner 也起不来。「令牌被拒绝」：.env 中的 SANDBOX_TOKEN 与平台配置不一致。「副本繁忙」：沙箱会话已满，稍后再试或扩容。配置页保存失败且后端没有日志：客户 WAF 拦截了路径含 config 的接口。",
+      "failure_hint": "全新安装却显示「本地隔离运行」：安装包早于 2026-10-30 的修复（6b69ead96c），初始化数据里没有写入默认的沙箱运行方式，按交付约定手动切换并保存。「不可达」：代码执行沙箱容器没启动，或者宿主机上缺少 bisheng-runner 网络；SANDBOX_CPUS 大于机器的 CPU 数时 runner 也起不来。「令牌被拒绝」：.env 中的 SANDBOX_TOKEN 与平台配置不一致。「副本繁忙」：沙箱会话已满，稍后再试或扩容。配置页保存失败且后端没有日志：客户 WAF 拦截了路径含 config 的接口。 显示「升级迁移未完成」：工具与技能使用方式的升级迁移没有跑完，请运维执行 python scripts/backfill_capability_usage_modes.py --apply，再用 --verify 确认。",
       "automation_hint": "超管 GET /api/v1/tool?is_preset=1，找到 children 含 tool_key=bisheng_code_interpreter 的类别（种子 id=6），读其 extra.type；为 container 时 POST /api/v1/tool/sandbox_conf/test，body {\"endpoints\":[],\"token\":\"\"}，断言 data.results 非空且每项 status==\"ok\"（其他取值 unreachable / token_rejected / busy）；为 local 时跳过探测，由 E2E-051 覆盖。按文字定位侧栏菜单时去掉空格（实际文案「构  建」）。",
       "covers": [
         "INF-014",
         "INF-028",
-        "INF-045"
+        "INF-045",
+        "WS-038"
       ],
       "smoke": true,
       "id": "E2E-006",
@@ -291,7 +294,7 @@
       "expected": [
         "「QA测试部」出现在组织架构树中",
         "选中「QA测试部」时，成员列表中出现 qa_user1 和 qa_user2",
-        "qa_user1 能登录用户端并进入工作台，左侧导航有「新建对话」「知识空间」「订阅」「应用」，「工具与技能」在「更多」中",
+        "qa_user1 能登录用户端并进入前台，左侧导航有「新建对话」「知识空间」「订阅」「应用」，「工具与技能」在「更多」中",
         "qa_user1 能成功创建知识空间，提示「知识空间创建成功」，没有「已达上限」之类的提示",
         "「账号信息」中显示的账号是 qa_user1"
       ],
@@ -406,7 +409,7 @@
     },
     {
       "journey": "模型配置",
-      "title": "超级管理员修改工作台欢迎语，普通用户在首页看到新文案",
+      "title": "超级管理员修改前台欢迎语，普通用户在首页看到新文案",
       "role": "超级管理员",
       "level": "必备",
       "condition": "",
@@ -414,7 +417,7 @@
         "已完成「超级管理员新建部门和本地人员，新人员首次登录用户端」"
       ],
       "steps": [
-        "在管理后台点击左侧菜单「构建」，选择「工作台」页签",
+        "在管理后台点击左侧菜单「构建」，选择「前台」页签",
         "在「首页」页签的「欢迎语设置」中填入「验收测试欢迎语-<当天日期>」",
         "在「输入框提示语」中填入「请输入验收问题」",
         "点击「保存」",
@@ -485,11 +488,11 @@
       "steps": [
         "在浏览器打开客户的正式访问域名",
         "用 qa_user1 输入用户名和密码，点击「登 录」",
-        "进入工作台后刷新页面",
+        "进入前台后刷新页面",
         "关闭标签页，再重新打开该域名"
       ],
       "expected": [
-        "登录成功并进入 /workspace 工作台，没有「安全校验失败，请刷新后重试」提示",
+        "登录成功并进入 /workspace 前台，没有「安全校验失败，请刷新后重试」提示",
         "刷新后仍是登录状态，不会跳回登录页",
         "在登录有效期内重新打开域名，仍保持登录"
       ],
@@ -557,7 +560,7 @@
       "expected": [
         "提示「挂载成功」；「租户」列表中出现名称为 qa_t1 的租户，租户编码为系统生成的 t<部门ID>，状态为「正常」，管理员为 qa_user3",
         "qa_user3 在管理端只能看到本租户的组织和成员，「审批管理」中自带预置审批场景",
-        "qa_user3 能进入用户端工作台；如果挂载时没有共享模型提供方，界面会提示需要配置模型"
+        "qa_user3 能进入前台；如果挂载时没有共享模型提供方，界面会提示需要配置模型"
       ],
       "failure_hint": "没有「标记为子租户」按钮：多租户开关没开，或者当前账号不是全局超级管理员。挂载后子租户用户没有可用模型：需要在模型管理中把模型共享给子租户，或者为子租户配置模型。",
       "automation_hint": "GET /api/v1/env 查看 data.multi_tenant_enabled；POST /api/v1/departments/{部门整数 id}/mount-tenant，body {\"tenant_name\":\"qa_t1\",\"shared_server_ids\":[...]}；GET /api/v1/tenants/?keyword=qa_t1；GET /api/v1/tenants/{id}/admins；用 qa_user3 调 GET /api/v1/user/tenants",
@@ -589,8 +592,8 @@
       ],
       "expected": [
         "登录页显示交付约定的第三方登录入口",
-        "测试账号能完成登录并进入工作台",
-        "开启 2FA 时会进入二次验证页，验证通过后进入工作台",
+        "测试账号能完成登录并进入前台",
+        "开启 2FA 时会进入二次验证页，验证通过后进入前台",
         "组织中能找到该账号，所属部门正确"
       ],
       "failure_hint": "点击 SSO 后回到登录页或者报签名错误：网关与后端配置的登录同步密钥（HMAC）不一致。没有第三方登录入口：网关没有部署，或者 /api/oauth2 没有转发到网关。",
@@ -639,7 +642,7 @@
     },
     {
       "journey": "模型配置",
-      "title": "管理员限定模型可见范围，只有授权用户能在工作台使用该模型",
+      "title": "管理员限定模型可见范围，只有授权用户能在前台使用该模型",
       "role": "超级管理员",
       "level": "必备",
       "condition": "",
@@ -1023,7 +1026,7 @@
       "title": "上传文件后自动生成全文摘要和标签",
       "role": "普通用户",
       "level": "可选",
-      "condition": "客户需要文件摘要或自动标签，并且：①「模型」→「系统模型设置」→「知识模型」页签已选择「文件摘要/标签生成模型」并打开「摘要生成」「自动标签生成」；②管理端「构建」→「工作台」→「知识空间」页签已打开「自动生成标签」（默认关闭），已创建一个非空标签库，并已保存",
+      "condition": "客户需要文件摘要或自动标签，并且：①「模型」→「系统模型设置」→「知识模型」页签已选择「文件摘要/标签生成模型」并打开「摘要生成」「自动标签生成」；②管理端「构建」→「前台」→「知识空间」页签已打开「自动生成标签」（默认关闭），已创建一个非空标签库，并已保存",
       "preconditions": [
         "已完成「普通用户创建知识空间并上传 Word，解析成功、预览正常」"
       ],
@@ -1039,7 +1042,7 @@
         "文件解析成功后，文件名下方自动出现 1 个或多个来自所选标签库的标签",
         "children 响应中该文件的 abstract 字段有内容，并且与文件正文相关（当前版本界面上没有展示全文摘要的位置）"
       ],
-      "failure_hint": "「空间设置」页没有「高级设置」或「自动标签生成」：管理端「构建」→「工作台」→「知识空间」页签的「自动生成标签」没有打开（默认关闭）。摘要和标签一直为空，也没有任何报错：没有配置「文件摘要/标签生成模型」，或者「摘要生成」「自动标签生成」开关没开，系统会直接跳过这一步；也可能是空间没开启自动标签，或者标签库为空。开关都开了仍为空：该模型服务不通。",
+      "failure_hint": "「空间设置」页没有「高级设置」或「自动标签生成」：管理端「构建」→「前台」→「知识空间」页签的「自动生成标签」没有打开（默认关闭）。摘要和标签一直为空，也没有任何报错：没有配置「文件摘要/标签生成模型」，或者「摘要生成」「自动标签生成」开关没开，系统会直接跳过这一步；也可能是空间没开启自动标签，或者标签库为空。开关都开了仍为空：该模型服务不通。",
       "automation_hint": "GET /api/v1/knowledge/space/auto-tag-visibility，断言 data.visible==true；GET /api/v1/llm/knowledge，断言 data.data.extract_title_model_id 非空、abstract_enabled 和 auto_tag_enabled 为 true，并对该模型调 POST /api/v1/llm/verify；GET /api/v1/knowledge/space/{space_id}/children?file_ids={file_id}，断言 data.data[0].abstract 非空且 tags 非空",
       "covers": [
         "MDL-014",
@@ -1358,7 +1361,7 @@
         "超管在「审批」→「流程管理」中点击「审批场景」右侧的「新增」，选择「菜单权限申请」并点击「确认添加」（新增场景默认「未启用」，也不会自动生成流程和分支）",
         "选中「菜单权限申请」，在「审批流程」区域点击「新建流程」并保存；点击「编辑节点」→「新增节点」，填写节点名称、点击「添加审批人」选人后「保存」，再点击「保存更改」",
         "在「条件分支」区域点击「新增分支」，「绑定审批流程」选择上一步的流程并「保存」；最后打开该场景的「启用」开关",
-        "超管在「系统」→「角色与权限」→「角色配置」中点击「新建角色」，创建「QA无知识空间」：在「工作台菜单」区域取消勾选「知识空间」（新建角色默认勾选），并打开该区域的「显示未授权菜单（支持申请）」",
+        "超管在「系统」→「角色与权限」→「角色配置」中点击「新建角色」，创建「QA无知识空间」：在「前台菜单」区域取消勾选「知识空间」（新建角色默认勾选），并打开该区域的「显示未授权菜单（支持申请）」",
         "qa_user2 只绑定「QA无知识空间」角色，不绑定「普通用户」（「普通用户」默认含「知识空间」，用户菜单取所有角色的并集）"
       ],
       "steps": [
@@ -1373,7 +1376,7 @@
         "审批人在「我的审批」的「待我处理」中能看到 qa_user2 的菜单权限申请",
         "通过后 qa_user2 能正常打开知识空间首页"
       ],
-      "failure_hint": "点击「申请菜单权限」报错：没有新增「菜单权限申请」场景，或者场景没有启用、没有绑定流程的分支。点击「知识空间」直接进了首页：qa_user2 还绑定了含「知识空间」的角色（例如「普通用户」）。左侧没有「知识空间」入口：角色没有打开「工作台菜单」区域的「显示未授权菜单（支持申请）」。审批通过后菜单仍不可用：celery default worker 没运行。",
+      "failure_hint": "点击「申请菜单权限」报错：没有新增「菜单权限申请」场景，或者场景没有启用、没有绑定流程的分支。点击「知识空间」直接进了首页：qa_user2 还绑定了含「知识空间」的角色（例如「普通用户」）。左侧没有「知识空间」入口：角色没有打开「前台菜单」区域的「显示未授权菜单（支持申请）」。审批通过后菜单仍不可用：celery default worker 没运行。",
       "automation_hint": "qa_user2 GET /api/v1/approval/menu-access/pending-check?menu_key=knowledge_space；POST /api/v1/approval/menu-access/apply {\"menu_key\":\"knowledge_space\",\"menu_name\":\"知识空间\",\"reason\":\"验收\"}；审批人 POST /api/v1/approval/tasks/{task_id}/decision {\"action\":\"approve\"}；之后 qa_user2 GET /api/v1/user/info，断言 web_menu 含 knowledge_space。按文字定位侧栏时去掉空格（实际文案「审  批」「系  统」）。",
       "covers": [
         "IAM-025"
@@ -1436,7 +1439,7 @@
         "点击角标后，来源面板显示来源文档 test.docx 和高亮的来源段落",
         "来源文档可以预览或下载"
       ],
-      "failure_hint": "答不中：先确认工作台配置中的「知识库」开关没有被关闭；其次是文件没解析完，或者 Milvus/ES 不可用（如果知识空间内的 AI 助手也答不中，则是检索链路问题）。显示「检索知识失败」：检索服务异常，记下时间点交给研发查后端日志。角标提示「来源已失效」或「暂无权限查看该来源」：文件被删除，或者用户对该空间没有阅读权限。预览打不开：MinIO 对外访问地址配置错误。",
+      "failure_hint": "答不中：先确认前台配置中的「知识库」开关没有被关闭；其次是文件没解析完，或者 Milvus/ES 不可用（如果知识空间内的 AI 助手也答不中，则是检索链路问题）。显示「检索知识失败」：检索服务异常，记下时间点交给研发查后端日志。角标提示「来源已失效」或「暂无权限查看该来源」：文件被删除，或者用户对该空间没有阅读权限。预览打不开：MinIO 对外访问地址配置错误。",
       "automation_hint": "POST /api/v1/workstation/chat/completions，body 带 use_knowledge_base:{knowledge_space_ids:[space_id]}，SSE 中断言出现 search_knowledge_bases 工具调用且答案含「青松-7421」；从答案中提取 citation id → POST /api/v1/citations/resolve {citationIds:[...]}。注意：不要用 /api/v1/knowledge/space/retrieve 代替，它是桌面端 Work 的接口，受隐藏工具「知识库检索」开关控制，与日常对话无关。界面自动化关闭知识空间选择弹层时，点击弹层外空白处，不要按 Esc：按 Esc 关闭后输入框上方的空间标签会消失，发出的消息不带知识空间",
       "covers": [
         "WS-023"
@@ -1544,7 +1547,7 @@
       "condition": "客户环境能访问外网，并且管理端已配置联网搜索工具时",
       "preconditions": [
         "管理端「构建」→「工具与技能」→「内置工具」中「联网搜索」已填写搜索服务商和 API key",
-        "管理端「构建」→「工作台」→「首页」页签的「可用工具」中包含「联网搜索」（全新部署默认包含）"
+        "管理端「构建」→「工具与技能」中联网搜索的使用方式为默认勾选（全新部署默认如此）"
       ],
       "steps": [
         "点击左侧侧栏顶部的「新建对话」",
@@ -1556,8 +1559,8 @@
         "回答过程中显示「正在联网搜索」，完成后显示「已联网搜索」",
         "回答带有引用角标，点开后能看到对应网页的标题和链接"
       ],
-      "failure_hint": "显示「联网搜索失败」：搜索服务的 API key 没配置或已过期，或者服务器出不了外网。「工具」子菜单里没有「联网搜索」：管理员在工作台「首页」页签的「可用工具」中移除了它，或者该用户没有这个工具的使用权限。",
-      "automation_hint": "GET /api/v1/workstation/config，在 tools[].children 中找到 tool_key='web_search' 的 id；POST /api/v1/workstation/chat/completions 带 tools:[{id:<该 id>, tool_key:'web_search', type:'tool'}]，SSE 中断言出现 web_search 工具调用",
+      "failure_hint": "显示「联网搜索失败」：搜索服务的 API key 没配置或已过期，或者服务器出不了外网。「工具」子菜单里没有「联网搜索」：它的使用方式是「用户自选」而用户没有在「工具与技能」页打开它，或者使用方式是「自动启用」（不在输入框展示，每次对话都能使用），或者该用户没有这个工具的使用权限。",
+      "automation_hint": "GET /api/v1/dsh/capabilities，在 tools 中找到 tool_key='web_search' 的 id（只列出已开启的工具）；POST /api/v1/workstation/chat/completions 带 tools:[{id:<该 id>, tool_key:'web_search', type:'tool'}]，SSE 中断言出现 web_search 工具调用",
       "covers": [
         "WS-025"
       ],
@@ -1568,10 +1571,10 @@
     },
     {
       "journey": "日常对话",
-      "title": "普通用户在工作台用语音输入提问",
+      "title": "普通用户在前台用语音输入提问",
       "role": "普通用户",
       "level": "可选",
-      "condition": "客户需要语音输入，并且管理员已在「系统模型设置」→「用户可选模型」→「其他模型配置」→「工作台及知识空间语音模型」中选择了「语音转文字（ASR）模型」",
+      "condition": "客户需要语音输入，并且管理员已在「系统模型设置」→「用户可选模型」→「其他模型配置」→「前台及知识空间语音模型」中选择了「语音转文字（ASR）模型」",
       "preconditions": [
         "电脑有可用的麦克风，浏览器已允许使用麦克风",
         "用户端通过 https 或 localhost 访问（浏览器只在安全来源下允许录音）"
@@ -1598,7 +1601,7 @@
     },
     {
       "journey": "日常对话",
-      "title": "普通用户让工作台朗读模型回复",
+      "title": "普通用户让前台朗读模型回复",
       "role": "普通用户",
       "level": "可选",
       "condition": "客户需要朗读回复，并且管理员已选择「文字转语音（TTS）模型」",
@@ -1626,7 +1629,7 @@
     },
     {
       "journey": "日常对话",
-      "title": "管理员开启工作台敏感词拦截，用户发送敏感词时收到自动回复",
+      "title": "管理员开启前台敏感词拦截，用户发送敏感词时收到自动回复",
       "role": "超级管理员",
       "level": "可选",
       "condition": "客户要求内容合规审核时（只有商业版显示「内容安全审查」配置）",
@@ -1634,7 +1637,7 @@
         "已完成「超级管理员新建部门和本地人员，新人员首次登录用户端」"
       ],
       "steps": [
-        "在管理后台进入「构建」→「工作台」→「首页」页签",
+        "在管理后台进入「构建」→「前台」→「首页」页签",
         "在「内容安全审查」区域打开开关",
         "勾选「自定义词表」，填入「验收敏感测试词」",
         "在「自动回复内容」中填入「命中敏感词，已拦截」，点击「保存」",
@@ -1752,16 +1755,16 @@
       ],
       "steps": [
         "在左侧侧栏点击「更多」→「工具与技能」（页面地址 /workspace/capabilities），切到「技能」页签",
-        "在「企业提供」分组中确认能看到「Word 文档制作」「PPT 制作」「Excel 表格制作」「网页报告」四个技能",
-        "点击左侧「新建对话」，点击「+」勾选「深度研究」，再点击「+」→「添加技能」，选择「Word 文档制作」",
+        "在「企业提供」分组中确认能看到「Word 文档制作」「PPT 制作」「Excel 表格制作」「网页报告」四个技能，并且都显示「默认开启」",
+        "点击左侧「新建对话」，点击「+」勾选「深度研究」，在「添加技能」中只保留「Word 文档制作」（取消其他已勾选的技能）",
         "输入「生成一份介绍毕昇平台的 Word 文档，约两页」并发送，等待「任务完成」",
-        "点击「新建对话」，勾选「深度研究」，在「添加技能」中选择「PPT 制作」，输入「生成一份 3 页的毕昇平台介绍 PPT」并发送，等待「任务完成」",
+        "点击「新建对话」，勾选「深度研究」，在「添加技能」中只保留「PPT 制作」，输入「生成一份 3 页的毕昇平台介绍 PPT」并发送，等待「任务完成」",
         "在「工作区」中点击生成的 .pptx 文件，等待预览",
-        "点击「新建对话」，勾选「深度研究」，在「添加技能」中确认「网页报告」已选中（未选中则选中它），输入「生成一页毕昇平台介绍的 HTML 报告」并发送，等待「任务完成」后在「工作区」中点击 .html 文件，它会在新标签页中打开（文件名后有「在新标签页打开」↗ 图标）",
+        "点击「新建对话」，勾选「深度研究」，在「添加技能」中确认「网页报告」已勾选，输入「生成一页毕昇平台介绍的 HTML 报告」并发送，等待「任务完成」后在「工作区」中点击 .html 文件，它会在新标签页中打开（文件名后有「在新标签页打开」↗ 图标）",
         "分别对 .docx、.pptx 和 .html 文件点击「另存为」→「下载到本地」，用本机软件打开"
       ],
       "expected": [
-        "「工具与技能」的「技能」页签「企业提供」分组中能看到四个内置技能",
+        "「工具与技能」的「技能」页签「企业提供」分组中能看到四个内置技能，全新部署时都显示「默认开启」",
         "三个任务分别产出 .docx、.pptx 和 .html 文件，工作区不显示「暂无产物文件」",
         "PPT 先显示「正在生成预览…」，约 1 分钟内出现幻灯片预览",
         "HTML 报告可以在新标签页中正常显示",
@@ -2635,7 +2638,7 @@
       "steps": [
         "在「系统」→「服务账号」→ 该账号的「资源授权」中点击「授权资源」，「资源类型」选「工作流」，勾选「验收工作流」，选择「权限级别」，点击「授权」",
         "再次点击「授权资源」，「资源类型」选「助手」，勾选「验收助手」，选择「权限级别」，点击「授权」",
-        "在终端用密钥读取工作台配置，选一个可用模型，发起一次流式日常对话「你好」",
+        "在终端用密钥读取前台配置，选一个可用模型，发起一次流式日常对话「你好」",
         "在终端用密钥调用「验收工作流」：第一次调用返回 input 事件（带「输入」节点的 node_id 和字段 key）；第二次带上返回的 session_id，并把输入写成 {<输入节点 node_id>:{user_input:'…'}} 再调一次，拿到输出",
         "在终端用密钥读取助手列表，并对「验收助手」发起一次对话"
       ],
@@ -2753,7 +2756,7 @@
     },
     {
       "journey": "运营与审计",
-      "title": "普通用户对话后，在工作台看到本月积分已用发生变化",
+      "title": "普通用户对话后，在前台看到本月积分已用发生变化",
       "role": "普通用户",
       "level": "必备",
       "condition": "",
@@ -2792,10 +2795,10 @@
       "level": "必备",
       "condition": "",
       "preconditions": [
-        "已完成「普通用户对话后，在工作台看到本月积分已用发生变化」"
+        "已完成「普通用户对话后，在前台看到本月积分已用发生变化」"
       ],
       "steps": [
-        "在管理后台进入「模型」→「系统模型设置」→「用户可选模型」，点击「只看缺价格的」，为工作台默认模型点击价格，填写输入和输出价格并保存",
+        "在管理后台进入「模型」→「系统模型设置」→「用户可选模型」，点击「只看缺价格的」，为前台默认模型点击价格，填写输入和输出价格并保存",
         "进入「客户端」→「积分设置」，在「积分换算」中确认「计价币种」和「积分单价」，点击「保存」",
         "在积分分配表上方确认选中「按用户」，点击「新增分配」",
         "在新增的行中选择 qa_user2，「每人每月积分额度」填 0.1，确认「启用此积分分配」已勾选，点击「保存」",
@@ -2852,7 +2855,7 @@
     },
     {
       "journey": "运营与审计",
-      "title": "管理员在审计中查看普通用户的工作台对话详情并导出",
+      "title": "管理员在审计中查看普通用户的前台对话详情并导出",
       "role": "超级管理员",
       "level": "必备",
       "condition": "",
@@ -3047,7 +3050,7 @@
     },
     {
       "journey": "运营与审计",
-      "title": "管理员上传客户 Logo，登录页和工作台显示新品牌",
+      "title": "管理员上传客户 Logo，登录页和前台显示新品牌",
       "role": "超级管理员",
       "level": "必备",
       "condition": "",
@@ -3107,7 +3110,7 @@
     },
     {
       "journey": "通知、记忆与客户端",
-      "title": "普通用户从工作台下载并登录桌面客户端，完成一次对话",
+      "title": "普通用户从前台下载并登录桌面客户端，完成一次对话",
       "role": "普通用户",
       "level": "可选",
       "condition": "客户使用 BS Client 桌面客户端时",
@@ -3127,7 +3130,7 @@
         "「客户端」页显示「打开客户端」和「下载客户端」按钮，没有「暂时无法读取数据。」",
         "浏览器授权后，客户端显示已登录",
         "客户端的模型列表非空，对话正常返回",
-        "工作台中的本月积分已用相应变化（模型有价格时）"
+        "前台中的本月积分已用相应变化（模型有价格时）"
       ],
       "failure_hint": "授权页报配置读取失败：后端读取客户端设置失败；客户自建反向代理时，需要把代理加入 bs_client.trusted_proxy_hosts，有固定公网地址时需要配置 bs_client.platform_public_url。客户端提示席位不足：商业授权的席位用完了。对话提示积分状态暂不可用：Redis 版本低于 7。",
       "automation_hint": "匿名 GET /api/v1/dsh/config、/api/v1/dsh/browser-config；登录后 GET /api/v1/dsh/models、POST /api/v1/dsh/chat/completions（PKCE 登录，建议人工冒烟）",
@@ -3148,7 +3151,7 @@
       "level": "可选",
       "condition": "客户要求审计桌面客户端的模型调用；需要保存对话原文时，运维还要配置审计加密密钥",
       "preconditions": [
-        "已完成「普通用户从工作台下载并登录桌面客户端，完成一次对话」"
+        "已完成「普通用户从前台下载并登录桌面客户端，完成一次对话」"
       ],
       "steps": [
         "登录管理后台，进入「客户端」→「审计」",
@@ -3179,7 +3182,7 @@
       "condition": "客户通过桌面客户端向员工分发企业插件或工作台时",
       "preconditions": [
         "一个测试插件离线包（ZIP 或 npm tgz）",
-        "已完成「普通用户从工作台下载并登录桌面客户端，完成一次对话」"
+        "已完成「普通用户从前台下载并登录桌面客户端，完成一次对话」"
       ],
       "steps": [
         "登录管理后台，进入「客户端」→「企业插件」",
@@ -3790,7 +3793,7 @@
         "entrypoint linsight 参数：--worker_num、--max_concurrency（compose 默认 1/5；helm linsight.workerCount/maxConcurrency）"
       ],
       "method": "Shell",
-      "steps": "1) docker exec bisheng-backend-worker ps -ef | grep -c '[b]isheng/linsight/worker.py' ≥1；2) Redis db1 --scan --pattern 'linsight:node:heartbeat:*' 至少 1 个 key，5s 后 TTL 被刷新；3) Redis db1 LLEN linsight:queue 采样不持续增长；4) 端到端：在工作台发起一次深度研究任务（深度研究领域用例），queue 长度回落且任务进入执行态。",
+      "steps": "1) docker exec bisheng-backend-worker ps -ef | grep -c '[b]isheng/linsight/worker.py' ≥1；2) Redis db1 --scan --pattern 'linsight:node:heartbeat:*' 至少 1 个 key，5s 后 TTL 被刷新；3) Redis db1 LLEN linsight:queue 采样不持续增长；4) 端到端：在前台发起一次深度研究任务（深度研究领域用例），queue 长度回落且任务进入执行态。",
       "expected": "进程存在；心跳 key 持续刷新；队列可被消费",
       "symptom": "深度研究任务一直排队/无进度；任务卡在开始阶段；worker 因内存不足被杀（进程消失但容器仍 running）",
       "evidence": "docker/bisheng/entrypoint.sh:28-31、:91；src/backend/bisheng/linsight/worker.py:144-156(NodeManager 心跳 key、TTL 15s)、:211-215(队列 key linsight:queue)、:900-925；docker/helm/bisheng/templates/_deployment.tpl:50",
@@ -4245,7 +4248,7 @@
       "id": "INF-028",
       "domain": "基础设施与部署",
       "module": "入口/WAF 与外层安全设备",
-      "feature": "客户 WAF 不拦截路径含 config 的存量接口（登录页品牌、工作台配置、频道/桌面端配置）",
+      "feature": "客户 WAF 不拦截路径含 config 的存量接口（登录页品牌、前台配置、频道/桌面端配置）",
       "level": "必备",
       "condition": "",
       "layer": "配置完备",
@@ -4260,7 +4263,7 @@
       "method": "Shell",
       "steps": "从客户终端网络（经过 WAF 的真实访问入口）逐个请求冻结清单中含 config 的路由，确认请求到达 backend，没有被 WAF 拦下：\n1) curl -s -o /dev/null -w '%{http_code}' https://<入口>/api/v1/brand/runtime-config （匿名，期望 200）\n2) curl -s https://<入口>/api/v1/web/config （匿名，期望 200 且返回 JSON）\n3) 带登录 token：GET /api/v1/workstation/config、/api/v1/workstation/config/daily、/workstation/config/linsight、/workstation/config/subscription、/workstation/config/knowledge_space（期望 JSON 中 status_code=200）\n4) 管理员 token：POST /api/v1/tool/config、GET /api/v1/org-sync/configs、GET /api/v1/dsh/config（期望返回 JSON，不出现 WAF 拦截页）\n5) 对照 docker logs bisheng-backend 中是否有对应访问日志。完整路由清单以 src/backend/test/api/test_route_path_naming.py 为准",
       "expected": "所有请求返回 backend 的 JSON 响应（HTTP 200 或业务码），没有 WAF 拦截页/403/重置连接，backend 日志能看到请求",
-      "symptom": "登录页 Logo/名称加载失败，工作台配置读不到（前端走默认兜底或空白），工具配置保存失败；backend 没有任何访问日志和错误，前端只看到请求失败或 WAF 返回的 HTML 拦截页",
+      "symptom": "登录页 Logo/名称加载失败，前台配置读不到（前端走默认兜底或空白），工具配置保存失败；backend 没有任何访问日志和错误，前端只看到请求失败或 WAF 返回的 HTML 拦截页",
       "evidence": "src/backend/test/api/test_route_path_naming.py:1-39（冻结的含 config 路由清单及 WAF 原因说明）；src/backend/AGENTS.md「Route paths never contain config」",
       "note": "",
       "source": "完整性评审补充",
@@ -4527,7 +4530,7 @@
         "外层代理透传 Upgrade/Connection、X-Forwarded-Proto/Host"
       ],
       "method": "Shell",
-      "steps": "1) 经客户入口上传一个 60MB 的文件到知识空间或工作台附件（POST /api/v1/knowledge/upload 或客户端附件上传接口，路径以知识库领域清单为准），期望不返回 413\n2) 经客户入口发起日常对话 SSE（工作台对话接口，入参见用户端工作台清单），用 curl -N 观察 token 是否逐段到达，不是在结束时一次性到达\n3) 让模型执行一个超过 60s 的长回答或深度研究任务，确认连接在 300s 内不被外层代理断开\n4) 对比：同样请求直连 http://<宿主>:3001 结果是否一致，用来定位问题在外层还是平台内",
+      "steps": "1) 经客户入口上传一个 60MB 的文件到知识空间或前台附件（POST /api/v1/knowledge/upload 或客户端附件上传接口，路径以知识库领域清单为准），期望不返回 413\n2) 经客户入口发起日常对话 SSE（前台对话接口，入参见前台清单），用 curl -N 观察 token 是否逐段到达，不是在结束时一次性到达\n3) 让模型执行一个超过 60s 的长回答或深度研究任务，确认连接在 300s 内不被外层代理断开\n4) 对比：同样请求直连 http://<宿主>:3001 结果是否一致，用来定位问题在外层还是平台内",
       "expected": "60MB 上传成功；SSE 逐段返回；长连接在 300s 内不断开；经外层与直连 3001 结果一致",
       "symptom": "上传大文件报 413 Request Entity Too Large（外层返回的 HTML，不是 backend JSON）；对话回答一次性出现或中途断流（前端提示网络错误）；直连 3001 正常而经域名访问失败",
       "evidence": "docker/nginx/conf.d/default.conf:182-198（/api 的 proxy_read_timeout 300s、client_max_body_size 1024m、Upgrade 头）；default.conf:60-62 gzip_types 刻意不含 text/event-stream；src/backend/bisheng/initdb_config.yaml:120-123（uploaded_files_maximum_size=50、uploaded_media_maximum_size=1024）",
@@ -5211,8 +5214,8 @@
         "password_conf（新密码需满足强度策略）"
       ],
       "method": "API",
-      "steps": "1) 管理员调用 POST /api/v1/user/create，Body {\"user_name\":\"qa_user1\",\"external_id\":\"qa_user1\",\"password\":\"<RSA 加密的强密码>\",\"group_roles\":[]}（不传角色时默认为 DefaultRole=2）→ 200，拿到 user_id；2) 用 qa_user1 按登录用例登录；3) GET /api/v1/user/info → web_menu 包含 workstation、home、apps 等默认菜单；4) 浏览器打开 http://<host>:3001/workspace 能进入工作台。",
-      "expected": "创建成功；新用户能登录，并且有默认工作台菜单",
+      "steps": "1) 管理员调用 POST /api/v1/user/create，Body {\"user_name\":\"qa_user1\",\"external_id\":\"qa_user1\",\"password\":\"<RSA 加密的强密码>\",\"group_roles\":[]}（不传角色时默认为 DefaultRole=2）→ 200，拿到 user_id；2) 用 qa_user1 按登录用例登录；3) GET /api/v1/user/info → web_menu 包含 workstation、home、apps 等默认菜单；4) 浏览器打开 http://<host>:3001/workspace 能进入前台。",
+      "expected": "创建成功；新用户能登录，并且有默认前台菜单",
       "symptom": "创建时报 10622（密码强度不足）或 10613（账号已存在）；新用户登录报 10609（没有角色）或 10611（没有菜单权限），或进入 /workspace/menu-unavailable 占位页",
       "evidence": "src/backend/bisheng/user/api/user.py:1128-1150; src/backend/bisheng/api/v1/schemas.py:384-391; src/backend/bisheng/common/init_data.py:49-76; src/backend/bisheng/common/errcode/user.py:51-57",
       "note": "",
@@ -5417,7 +5420,7 @@
       "id": "IAM-024",
       "domain": "账号·组织·权限·审批",
       "module": "品牌定制",
-      "feature": "品牌运行时配置可匿名读取（登录页与工作台的 Logo、名称）",
+      "feature": "品牌运行时配置可匿名读取（登录页与前台的 Logo、名称）",
       "level": "必备",
       "condition": "",
       "layer": "功能冒烟",
@@ -5444,7 +5447,7 @@
       "id": "IAM-025",
       "domain": "账号·组织·权限·审批",
       "module": "审批中心",
-      "feature": "菜单权限申请审批（无菜单用户在工作台申请开通）",
+      "feature": "菜单权限申请审批（无菜单用户在前台申请开通）",
       "level": "可选",
       "condition": "管理员在角色或菜单设置中开启菜单审批模式，并手工配置 menu_access_request 场景时才需要；该场景不会自动 seed",
       "layer": "功能冒烟",
@@ -5546,7 +5549,7 @@
         "BISHENG_PRO=true"
       ],
       "method": "UI",
-      "steps": "1) GET http://<host>:3001/api/oauth2/list → 200，返回 sso、wx、ldap、ldapCheckboxLabel、redirect_login_url 等字段（字段由网关定义，待确认）；2) Playwright 打开登录页，确认显示 SSO 或企业微信按钮，或 LDAP 勾选项；3) 如果配置了 LDAP：POST /api/oauth2/ldap，Body {username, password(RSA)}，用测试域账号登录 → 进入工作台；4) SSO 用测试账号走完整跳转，登录后 GET /api/v1/user/info 中 user 的 source 为 sso 或 wecom。",
+      "steps": "1) GET http://<host>:3001/api/oauth2/list → 200，返回 sso、wx、ldap、ldapCheckboxLabel、redirect_login_url 等字段（字段由网关定义，待确认）；2) Playwright 打开登录页，确认显示 SSO 或企业微信按钮，或 LDAP 勾选项；3) 如果配置了 LDAP：POST /api/oauth2/ldap，Body {username, password(RSA)}，用测试域账号登录 → 进入前台；4) SSO 用测试账号走完整跳转，登录后 GET /api/v1/user/info 中 user 的 source 为 sso 或 wecom。",
       "expected": "入口显示正确，测试账号能完成登录",
       "symptom": "登录页没有 SSO 按钮（isPro=false 或 /api/oauth2/list 404，网关未部署或 nginx 未转发）；LDAP 登录报账号或密码错误；SSO 回跳后停在空白页",
       "evidence": "src/frontend/platform/src/pages/LoginPage/login.tsx:150-180,391; src/frontend/platform/src/pages/LoginPage/loginBridge.tsx:14-41; src/frontend/platform/src/controllers/API/pro.ts:66-79; src/backend/bisheng/user/api/user.py:62-73（旧 /user/sso 已固定返回 410）",
@@ -5690,8 +5693,8 @@
         "BISHENG_PRO=true"
       ],
       "method": "UI",
-      "steps": "1) 用开启 2FA 的账号在 /workspace/login 登录，期望跳转到 /workspace/login/2fa\n2) 输入验证码完成登录，期望进入工作台\n3) 接口为网关处理的 /api/auth/2fa*（backend 无此路由，具体路径与入参待确认）",
-      "expected": "2FA 页面出现，验证通过后进入工作台",
+      "steps": "1) 用开启 2FA 的账号在 /workspace/login 登录，期望跳转到 /workspace/login/2fa\n2) 输入验证码完成登录，期望进入前台\n3) 接口为网关处理的 /api/auth/2fa*（backend 无此路由，具体路径与入参待确认）",
+      "expected": "2FA 页面出现，验证通过后进入前台",
       "symptom": "登录后停在 2FA 页面或循环跳转登录页；/api/auth/2fa 返回 404（网关未部署或 nginx 未转发到网关）",
       "evidence": "src/frontend/client/src/routes/index.tsx:200（login/2fa → TwoFactorScreen）；src/frontend/client/src/api/request.ts:448（/api/auth/2fa）",
       "note": "",
@@ -5856,7 +5859,7 @@
       "method": "API",
       "steps": "1) 以超管登录拿到 cookie/token（登录接口归账号域）。2) GET /api/v1/llm → data 为服务商数组，每项 models[] 含 id/model_type/online/status/remark。3) 过滤 model_type=='llm' && online==true；若 status!=0，对其逐个调用 POST /api/v1/llm/verify body {\"model_id\":<id>}，读取返回 data.status 与 data.remark。",
       "expected": "存在 ≥1 个 model_type=llm、online=true 且 verify 后 status==0 的模型；remark 为空",
-      "symptom": "模型管理页空白或模型显示“异常”并带 remark（如 Connection refused / 401 / Timeout after 30s）；下游工作台对话、助手、工作流节点报 10008/10009/10012/10013",
+      "symptom": "模型管理页空白或模型显示“异常”并带 remark（如 Connection refused / 401 / Timeout after 30s）；下游前台对话、助手、工作流节点报 10008/10009/10012/10013",
       "evidence": "src/backend/bisheng/llm/api/router.py:178 (GET /api/v1/llm), :301 (POST /verify); llm/domain/services/llm.py:848 test_model_status, :882 _invoke_model_probe (llm 发 ainvoke('hello')), :1128 verify_model_status; llm/domain/models/llm_server.py:65 status 0正常/1异常/2未知",
       "note": "",
       "source": "领域梳理",
@@ -5906,7 +5909,7 @@
         "mysql"
       ],
       "config": [
-        "系统模型设置：工作台/知识库/助手/评测/工作流各分区"
+        "系统模型设置：前台/知识库/助手/评测/工作流各分区"
       ],
       "method": "API",
       "steps": "GET /api/v1/llm/system-settings（需租户管理员）→ data.sections[]，每个 section 有 key(knowledge_llm/assistant_llm/evaluation_llm/workflow_llm/linsight_llm) 与 references[]{slot_key,model_id,model_name,status}。",
@@ -5963,7 +5966,7 @@
       ],
       "config": [
         "系统设置 YAML knowledges.loader_provider",
-        "knowledges.etl4lm.url（或 mineru.url / mineru_v4.api_url + MINERU_V4_API_KEY 环境变量 / paddle_ocr.url+auth_token / minicpm_ocr.base_url）"
+        "knowledges.etl4lm.url（或 mineru.url / mineru_v4.api_url+api_key / paddle_ocr.url+auth_token / minicpm_ocr.base_url）"
       ],
       "method": "API",
       "steps": "1) GET /api/v1/env（匿名）→ 断言 data.enable_etl4lm==true 且 data.uns_support 包含 png/jpg/jpeg/bmp。2) GET /api/v1/settings（超管）→ YAML 解析，读 knowledges.loader_provider 及对应 url 非空。",
@@ -5983,8 +5986,8 @@
     {
       "id": "MDL-008",
       "domain": "模型与系统配置",
-      "module": "模型与系统配置/工作台默认模型",
-      "feature": "工作台（日常对话）可选模型列表与默认对话模型",
+      "module": "模型与系统配置/前台默认模型",
+      "feature": "前台（日常对话）可选模型列表与默认对话模型",
       "level": "必备",
       "condition": "",
       "layer": "配置完备",
@@ -6004,7 +6007,7 @@
       "note": "",
       "source": "领域梳理",
       "merged": [
-        "工作台模型已配置（日常对话可选模型列表 + 日常默认模型）"
+        "前台模型已配置（日常对话可选模型列表 + 日常默认模型）"
       ],
       "covered_by": [
         "E2E-004",
@@ -6014,7 +6017,7 @@
     {
       "id": "MDL-009",
       "domain": "模型与系统配置",
-      "module": "模型与系统配置/工作台默认模型",
+      "module": "模型与系统配置/前台默认模型",
       "feature": "深度研究（Linsight）默认执行模型",
       "level": "必备",
       "condition": "若客户不开放深度研究入口（workstation/config/linsight 的 linsight_entry=false）则降为可选",
@@ -6025,7 +6028,7 @@
         "redis"
       ],
       "config": [
-        "系统模型设置→工作台→linsight_default_model_id（必须在 models 内）"
+        "系统模型设置→用户可选模型→linsight_default_model_id（必须在 models 内）"
       ],
       "method": "API",
       "steps": "GET /api/v1/llm/workbench/settings → linsight_default_model_id 非空且 ∈ models[].id；verify 该模型。GET /api/v1/workstation/config/linsight → data.data.linsight_entry。端到端任务冒烟归深度研究域。",
@@ -6133,8 +6136,8 @@
     {
       "id": "MDL-013",
       "domain": "模型与系统配置",
-      "module": "模型与系统配置/工作台配置",
-      "feature": "工作台各页配置可读（日常/深度研究/订阅/知识空间）且非内置兜底",
+      "module": "模型与系统配置/前台配置",
+      "feature": "前台各页配置可读（日常/深度研究/订阅/知识空间）且非内置兜底",
       "level": "必备",
       "condition": "",
       "layer": "配置完备",
@@ -6143,12 +6146,12 @@
         "mysql"
       ],
       "config": [
-        "工作台配置：daily、linsight、subscription、knowledge_space"
+        "前台配置：daily、linsight、subscription、knowledge_space"
       ],
       "method": "API",
       "steps": "GET /api/v1/workstation/config/daily、/config/linsight、/config/subscription、/config/knowledge_space；GET /api/v1/workstation/config（用户视角聚合，含 models/tools/linsightConfig/enable_etl4lm）。",
       "expected": "均 200；daily 的 is_fallback=false（管理员已保存过）；聚合 config 中 models 非空",
-      "symptom": "用户端欢迎语/输入框占位为默认值；daily is_fallback=true 表示从未保存过工作台配置；models 为空则无法对话",
+      "symptom": "用户端欢迎语/输入框占位为默认值；daily is_fallback=true 表示从未保存过前台配置；models 为空则无法对话",
       "evidence": "workstation/api/endpoints/config.py:24-92, :95-125, :139-212; api/v1/schemas.py:493-605",
       "note": "",
       "source": "领域梳理",
@@ -6215,7 +6218,7 @@
     {
       "id": "MDL-016",
       "domain": "模型与系统配置",
-      "module": "模型与系统配置/工作台默认模型",
+      "module": "模型与系统配置/前台默认模型",
       "feature": "读图模型（多模态 image_read_model）",
       "level": "可选",
       "condition": "知识问答/频道问答/日常对话需要读取文档内图片时；无自动回填，需管理员手动选择支持视觉的模型",
@@ -6224,7 +6227,7 @@
         "backend"
       ],
       "config": [
-        "系统模型设置→工作台→image_read_model（需支持图片输入的 LLM，WSModel.visual）"
+        "系统模型设置→用户可选模型→image_read_model（需支持图片输入的 LLM，WSModel.visual）"
       ],
       "method": "API",
       "steps": "GET /api/v1/llm/workbench/settings → image_read_model.id 非空且为整数；verify 该模型（verify 只发纯文本 hello，多模态能力需用含图片的对话冒烟，待确认接口）。",
@@ -6241,7 +6244,7 @@
     {
       "id": "MDL-017",
       "domain": "模型与系统配置",
-      "module": "模型与系统配置/工作台默认模型",
+      "module": "模型与系统配置/前台默认模型",
       "feature": "长期记忆整理模型",
       "level": "可选",
       "condition": "memory.auto_consolidation_enabled=true（默认）时使用；未配置回退到第一个日常对话模型",
@@ -6252,7 +6255,7 @@
         "beat"
       ],
       "config": [
-        "工作台 memory_llm",
+        "前台 memory_llm",
         "系统设置 YAML memory.*"
       ],
       "method": "API",
@@ -6325,8 +6328,8 @@
     {
       "id": "MDL-020",
       "domain": "模型与系统配置",
-      "module": "模型与系统配置/工作台默认模型",
-      "feature": "工作台日常对话端到端调通（默认模型真实回复）",
+      "module": "模型与系统配置/前台默认模型",
+      "feature": "前台日常对话端到端调通（默认模型真实回复）",
       "level": "必备",
       "condition": "",
       "layer": "功能冒烟",
@@ -6337,10 +6340,10 @@
         "celery-default"
       ],
       "config": [
-        "工作台 models / chat_default_model_id"
+        "前台 models / chat_default_model_id"
       ],
       "method": "API",
-      "steps": "普通用户 POST /api/v1/workstation/chat/completions body {\"clientTimestamp\":\"<iso>\",\"model\":\"<chat_default_model_id>\",\"text\":\"你好，回复OK\",\"isCreatedByUser\":true}，读取 SSE 流（其余字段/事件格式归工作台对话域，待确认）。",
+      "steps": "普通用户 POST /api/v1/workstation/chat/completions body {\"clientTimestamp\":\"<iso>\",\"model\":\"<chat_default_model_id>\",\"text\":\"你好，回复OK\",\"isCreatedByUser\":true}，读取 SSE 流（其余字段/事件格式归前台对话域，待确认）。",
       "expected": "SSE 流收到非空模型回复并正常结束，无 error 事件",
       "symptom": "对话报 10008/10009/10010/10012/10013；12046 LLM 服务繁忙；前端一直转圈",
       "evidence": "workstation/api/endpoints/chat.py:100-118; workstation/domain/schemas/chat.py:60-80; common/errcode/server.py:47-82",
@@ -6354,8 +6357,8 @@
     {
       "id": "MDL-021",
       "domain": "模型与系统配置",
-      "module": "模型与系统配置/工作台配置",
-      "feature": "工作台配置保存",
+      "module": "模型与系统配置/前台配置",
+      "feature": "前台配置保存",
       "level": "必备",
       "condition": "",
       "layer": "功能冒烟",
@@ -6461,7 +6464,7 @@
     {
       "id": "MDL-025",
       "domain": "模型与系统配置",
-      "module": "模型与系统配置/工作台默认模型",
+      "module": "模型与系统配置/前台默认模型",
       "feature": "会话标题生成模型",
       "level": "可选",
       "condition": "未配置 chat_title_llm 时回退用对话模型命名，不阻断；推荐配置快速非思考模型",
@@ -6471,7 +6474,7 @@
         "celery-default"
       ],
       "config": [
-        "系统模型设置→工作台→chat_title_llm"
+        "系统模型设置→用户可选模型→chat_title_llm"
       ],
       "method": "API",
       "steps": "先完成一次日常对话拿到 conversationId；POST /api/v1/workstation/gen_title body {\"conversationId\":\"<id>\"}（服务端最多轮询 30s）。",
@@ -6490,8 +6493,8 @@
     {
       "id": "MDL-026",
       "domain": "模型与系统配置",
-      "module": "模型与系统配置/工作台默认模型",
-      "feature": "工作台语音输入 ASR（文件转写）",
+      "module": "模型与系统配置/前台默认模型",
+      "feature": "前台语音输入 ASR（文件转写）",
       "level": "可选",
       "condition": "客户需要语音输入时",
       "layer": "功能冒烟",
@@ -6499,7 +6502,7 @@
         "backend"
       ],
       "config": [
-        "系统模型设置→工作台→asr_model（model_type=asr）"
+        "系统模型设置→用户可选模型→asr_model（model_type=asr）"
       ],
       "method": "API",
       "steps": "POST /api/v1/llm/workbench/asr multipart file=<短 wav>；（v2 同等接口 POST /api/v2/llm/workbench/asr）",
@@ -6518,8 +6521,8 @@
     {
       "id": "MDL-027",
       "domain": "模型与系统配置",
-      "module": "模型与系统配置/工作台默认模型",
-      "feature": "工作台实时语音识别（ASR 流式 WebSocket）",
+      "module": "模型与系统配置/前台默认模型",
+      "feature": "前台实时语音识别（ASR 流式 WebSocket）",
       "level": "可选",
       "condition": "配置了 model_type=asr_rt 的实时 ASR 模型且前端启用实时语音",
       "layer": "功能冒烟",
@@ -6528,7 +6531,7 @@
         "nginx"
       ],
       "config": [
-        "工作台 asr_model 选 asr_rt 实时模型（WSModel.realtime=true）",
+        "前台 asr_model 选 asr_rt 实时模型（WSModel.realtime=true）",
         "env.websocket_url（网关不能同端口转发 ws 时）"
       ],
       "method": "API",
@@ -6546,8 +6549,8 @@
     {
       "id": "MDL-028",
       "domain": "模型与系统配置",
-      "module": "模型与系统配置/工作台默认模型",
-      "feature": "工作台语音朗读 TTS",
+      "module": "模型与系统配置/前台默认模型",
+      "feature": "前台语音朗读 TTS",
       "level": "可选",
       "condition": "客户需要朗读回复时",
       "layer": "功能冒烟",
@@ -6557,7 +6560,7 @@
         "minio"
       ],
       "config": [
-        "系统模型设置→工作台→tts_model（model_type=tts）"
+        "系统模型设置→用户可选模型→tts_model（model_type=tts）"
       ],
       "method": "API",
       "steps": "POST /api/v1/llm/workbench/tts body {\"text\":\"你好\"}；再 GET 返回的音频 URL。",
@@ -6600,7 +6603,7 @@
       "id": "MDL-030",
       "domain": "模型与系统配置",
       "module": "模型与系统配置/敏感词",
-      "feature": "敏感词策略读写（知识空间文件解析/频道文章/工作台对话）",
+      "feature": "敏感词策略读写（知识空间文件解析/频道文章/前台对话）",
       "level": "可选",
       "condition": "客户要求内容合规审核时启用（默认 enabled=false）；词库为本地 words.txt+自定义词，不依赖外部服务",
       "layer": "功能冒烟",
@@ -6612,7 +6615,7 @@
         "每租户 3 种 business_type 策略：enabled、words_types(builtin/custom)、custom_words、auto_reply"
       ],
       "method": "API",
-      "steps": "对 business_type ∈ {knowledge_space_file_parse, channel_article, workbench_chat}：GET /api/v1/sensitive-word-policies/{type}；PUT 同路径 body {\"enabled\":true,\"words_types\":[\"custom\"],\"custom_words\":\"qa敏感测试词\",\"auto_reply\":\"命中敏感词\"}。冒烟：工作台对话发送含该词的消息，断言回复为 auto_reply（对话接口见工作台项）。测试后恢复原策略。",
+      "steps": "对 business_type ∈ {knowledge_space_file_parse, channel_article, workbench_chat}：GET /api/v1/sensitive-word-policies/{type}；PUT 同路径 body {\"enabled\":true,\"words_types\":[\"custom\"],\"custom_words\":\"qa敏感测试词\",\"auto_reply\":\"命中敏感词\"}。冒烟：前台对话发送含该词的消息，断言回复为 auto_reply（对话接口见前台项）。测试后恢复原策略。",
       "expected": "读写 200；命中时返回 auto_reply",
       "symptom": "PUT 返回 500 + 校验信息；启用后对话未拦截",
       "evidence": "sensitive_word/api/endpoints/policies.py:13-35; sensitive_word/domain/schemas.py:9-52; sensitive_word/domain/services/sensitive_word_policy_service.py:72 (内置词库路径)",
@@ -6727,7 +6730,7 @@
       "id": "KB-002",
       "domain": "知识库与文件处理",
       "module": "知识空间/检索问答",
-      "feature": "桌面端 Work 知识检索接口 /knowledge/space/retrieve（受隐藏工具「知识库检索」开关控制）",
+      "feature": "桌面端 Work 知识检索接口 /knowledge/space/retrieve（按「知识库检索」工具的使用权限判定）",
       "level": "可选",
       "condition": "交付桌面端 Work 并使用其知识检索时",
       "layer": "配置完备",
@@ -6737,13 +6740,13 @@
         "es"
       ],
       "config": [
-        "工具与技能中启用「bisheng_knowledge_search」并设置为可见"
+        "工具与技能中「bisheng_knowledge_search」对需要的用户有使用权限"
       ],
       "method": "API",
       "steps": "POST /api/v1/knowledge/space/retrieve，body {\"query\":\"测试\",\"space_ids\":[space_id]}",
       "expected": "返回 200，data.chunks 是数组",
-      "symptom": "HTTP 403「Enable this tool in Tools & Skills and verify its visibility」：工具目录中没有启用这个工具",
-      "evidence": "src/backend/bisheng/knowledge/api/endpoints/knowledge_space.py:67-78；src/backend/bisheng/dsh/domain/services/work_capabilities.py:41-45；src/backend/bisheng/knowledge/domain/services/work_retrieval.py:7-25",
+      "symptom": "HTTP 403「This tool is not available to your account」：用户没有这个工具的使用权限",
+      "evidence": "src/backend/bisheng/knowledge/api/endpoints/knowledge_space.py:76；src/backend/bisheng/dsh/domain/services/work_capabilities.py:108-113；src/backend/bisheng/knowledge/domain/services/work_retrieval.py:7-25",
       "note": "",
       "source": "领域梳理",
       "merged": [],
@@ -7679,7 +7682,7 @@
       "id": "APP-008",
       "domain": "应用构建与发布",
       "module": "技能中心/工具",
-      "feature": "第三方 key 型预置工具配置（天眼查/Bing/Firecrawl/Jina/SiliconFlow/钉钉/飞书/企业微信/邮件）",
+      "feature": "第三方 key 型预置工具配置（天眼查/Firecrawl/Jina/SiliconFlow/钉钉/飞书/企业微信/邮件）",
       "level": "可选",
       "condition": "客户启用对应工具时；需外网或对应服务可达",
       "layer": "配置完备",
@@ -7687,13 +7690,13 @@
         "backend"
       ],
       "config": [
-        "各分类 extra 中的 api_key/webhook/SMTP 等（Bing: bing_subscription_key+bing_search_url）"
+        "各分类 extra 中的 api_key/webhook/SMTP 等"
       ],
       "method": "API",
       "steps": "GET /api/v1/tool?is_preset=1，对清单中客户要求启用的分类检查 extra 必填项非空；冒烟：助手挂载该工具执行一次调用",
       "expected": "必填项已配置；调用成功",
       "symptom": "工具调用报 401/鉴权失败或 15038 Tool request failed；15040 超时",
-      "evidence": "src/backend/bisheng/database/data/t_gpts_tools.json(ids 5,7-17,28-37)；src/backend/bisheng_langchain/gpts/load_tools.py:94-113；src/backend/bisheng/tool/api/tool.py:126-137",
+      "evidence": "src/backend/bisheng/database/data/t_gpts_tools.json(ids 7-17,28-37)；src/backend/bisheng_langchain/gpts/load_tools.py:94-113；src/backend/bisheng/tool/api/tool.py:126-137",
       "note": "",
       "source": "领域梳理",
       "merged": [],
@@ -8475,7 +8478,7 @@
     },
     {
       "id": "WS-001",
-      "domain": "用户端工作台",
+      "domain": "前台",
       "module": "深度研究/Worker",
       "feature": "深度研究任务队列无积压（linsight:queue）",
       "level": "必备",
@@ -8500,7 +8503,7 @@
     },
     {
       "id": "WS-002",
-      "domain": "用户端工作台",
+      "domain": "前台",
       "module": "深度研究/实时流",
       "feature": "任务步骤 WebSocket 推送（task-message-stream）可经 nginx 建立",
       "level": "必备",
@@ -8527,7 +8530,7 @@
     },
     {
       "id": "WS-003",
-      "domain": "用户端工作台",
+      "domain": "前台",
       "module": "深度研究/代码执行沙箱",
       "feature": "代码执行器（bisheng_code_interpreter）与执行沙箱 runner 可达",
       "level": "必备",
@@ -8559,7 +8562,7 @@
     },
     {
       "id": "WS-004",
-      "domain": "用户端工作台",
+      "domain": "前台",
       "module": "深度研究/技能包",
       "feature": "内置技能包（bisheng-docx / bisheng-pptx / bisheng-xlsx / html-report）已播种到租户",
       "level": "必备",
@@ -8587,8 +8590,8 @@
     },
     {
       "id": "WS-005",
-      "domain": "用户端工作台",
-      "module": "用户端工作台/文件下载",
+      "domain": "前台",
+      "module": "前台/文件下载",
       "feature": "对话/任务文件下载链接在浏览器可用（MinIO 经 nginx /object 代理）",
       "level": "必备",
       "condition": "",
@@ -8616,7 +8619,7 @@
     },
     {
       "id": "WS-006",
-      "domain": "用户端工作台",
+      "domain": "前台",
       "module": "频道订阅/配置",
       "feature": "情报订阅服务地址与 API key（information_conf）已配置",
       "level": "必备",
@@ -8644,7 +8647,7 @@
     },
     {
       "id": "WS-007",
-      "domain": "用户端工作台",
+      "domain": "前台",
       "module": "日常对话/文件附件",
       "feature": "附件图片读取（图片理解模型）",
       "level": "可选",
@@ -8654,7 +8657,7 @@
         "backend"
       ],
       "config": [
-        "系统模型设置 → 工作台 image_read_model",
+        "系统模型设置 → 用户可选模型 image_read_model",
         "WSModel.visual 标记"
       ],
       "method": "API",
@@ -8671,7 +8674,7 @@
     },
     {
       "id": "WS-008",
-      "domain": "用户端工作台",
+      "domain": "前台",
       "module": "长期记忆/配置",
       "feature": "记忆整理模型与 embedding 模型可用（记忆写入 ES+Milvus）",
       "level": "必备",
@@ -8685,7 +8688,7 @@
         "redis"
       ],
       "config": [
-        "系统模型设置 → 工作台 memory_llm（为空时用第一个日常模型）",
+        "系统模型设置 → 用户可选模型 memory_llm（为空时用第一个日常模型）",
         "知识库默认 embedding 模型（memory 索引按 embedding_model_id 建 collection）",
         "系统配置 memory.auto_consolidation_enabled / quiet_minutes(默认 480)"
       ],
@@ -8703,7 +8706,7 @@
     },
     {
       "id": "WS-009",
-      "domain": "用户端工作台",
+      "domain": "前台",
       "module": "消息通知/外部转发",
       "feature": "站内信转发到客户 IM（中粮 E+ 等）",
       "level": "可选",
@@ -8731,9 +8734,9 @@
     },
     {
       "id": "WS-010",
-      "domain": "用户端工作台",
+      "domain": "前台",
       "module": "计费/额度",
-      "feature": "DSH 积分额度未阻断工作台对话",
+      "feature": "DSH 积分额度未阻断前台对话",
       "level": "可选",
       "condition": "开启 dsh.enabled / credit_billing.enabled 的部署",
       "layer": "配置完备",
@@ -8759,7 +8762,7 @@
     },
     {
       "id": "WS-011",
-      "domain": "用户端工作台",
+      "domain": "前台",
       "module": "日常对话/对话",
       "feature": "日常对话发送消息并流式返回答案（在 API 进程内 direct 运行）",
       "level": "必备",
@@ -8771,7 +8774,7 @@
         "mysql"
       ],
       "config": [
-        "工作台模型已配置且模型服务可达"
+        "前台模型已配置且模型服务可达"
       ],
       "method": "API",
       "steps": "POST /api/v1/workstation/chat/completions，header Authorization: Bearer <token>，body {\"clientTimestamp\":\"<now>\",\"model\":\"<GET /llm/workbench 返回的 chat_default_model_id>\",\"text\":\"你好，回复OK\",\"task_mode\":false}；不带 X-BS-Run-Protocol 头时响应为 SSE，读取到结束帧；或带 X-BS-Run-Protocol: 2 拿 JSON {run_id, disposition, conversation_id}，再 GET /api/v1/workstation/conversations/{conversation_id}/events 读 SSE 直到流结束。最后 GET /api/v1/workstation/messages/{conversation_id} 确认存在答案消息。",
@@ -8787,7 +8790,7 @@
     },
     {
       "id": "WS-012",
-      "domain": "用户端工作台",
+      "domain": "前台",
       "module": "日常对话/会话管理",
       "feature": "会话列表、历史消息读取、重命名、删除",
       "level": "必备",
@@ -8812,7 +8815,7 @@
     },
     {
       "id": "WS-013",
-      "domain": "用户端工作台",
+      "domain": "前台",
       "module": "日常对话/文件附件",
       "feature": "日常对话上传附件（docx/pdf）并基于附件回答（依赖文档解析）",
       "level": "必备",
@@ -8842,7 +8845,7 @@
     },
     {
       "id": "WS-014",
-      "domain": "用户端工作台",
+      "domain": "前台",
       "module": "日常对话/导出",
       "feature": "对话导出 docx/pdf/md/txt",
       "level": "必备",
@@ -8868,7 +8871,7 @@
     },
     {
       "id": "WS-015",
-      "domain": "用户端工作台",
+      "domain": "前台",
       "module": "深度研究/执行",
       "feature": "深度研究提交、排队、worker 执行到完成（端到端）",
       "level": "必备",
@@ -8902,7 +8905,7 @@
     },
     {
       "id": "WS-016",
-      "domain": "用户端工作台",
+      "domain": "前台",
       "module": "深度研究/执行",
       "feature": "终止运行中的深度研究",
       "level": "必备",
@@ -8928,7 +8931,7 @@
     },
     {
       "id": "WS-017",
-      "domain": "用户端工作台",
+      "domain": "前台",
       "module": "深度研究/文件",
       "feature": "深度研究上传附件并解析（含文件夹上传）",
       "level": "必备",
@@ -8956,7 +8959,7 @@
     },
     {
       "id": "WS-018",
-      "domain": "用户端工作台",
+      "domain": "前台",
       "module": "深度研究/交付物",
       "feature": "Word/PPT/HTML 报告生成（技能驱动，代码执行器产出文件）",
       "level": "必备",
@@ -8985,7 +8988,7 @@
     },
     {
       "id": "WS-019",
-      "domain": "用户端工作台",
+      "domain": "前台",
       "module": "深度研究/交付物",
       "feature": "Markdown 交付物导出为 docx / pdf",
       "level": "必备",
@@ -9012,7 +9015,7 @@
     },
     {
       "id": "WS-020",
-      "domain": "用户端工作台",
+      "domain": "前台",
       "module": "深度研究/文件预览",
       "feature": "PPT 交付物预览（pptx→pdf 转换）",
       "level": "必备",
@@ -9039,7 +9042,7 @@
     },
     {
       "id": "WS-021",
-      "domain": "用户端工作台",
+      "domain": "前台",
       "module": "频道订阅/新建频道",
       "feature": "搜索/添加信息源并新建频道",
       "level": "必备",
@@ -9068,7 +9071,7 @@
     },
     {
       "id": "WS-022",
-      "domain": "用户端工作台",
+      "domain": "前台",
       "module": "消息通知/站内信",
       "feature": "站内信列表与未读数",
       "level": "必备",
@@ -9093,7 +9096,7 @@
     },
     {
       "id": "WS-023",
-      "domain": "用户端工作台",
+      "domain": "前台",
       "module": "引用角标",
       "feature": "答案引用角标解析（知识库/联网来源）",
       "level": "必备",
@@ -9121,7 +9124,7 @@
     },
     {
       "id": "WS-024",
-      "domain": "用户端工作台",
+      "domain": "前台",
       "module": "应用广场",
       "feature": "应用广场/推荐应用列表与常用应用",
       "level": "必备",
@@ -9133,7 +9136,7 @@
         "openfga"
       ],
       "config": [
-        "工作台配置 recommendedApps（可选）"
+        "前台配置 recommendedApps（可选）"
       ],
       "method": "API",
       "steps": "1) GET /api/v1/chat/app/list（分页参数待确认）期望 200；2) GET /api/v1/workstation/app/recommended；3) GET /api/v1/workstation/app/frequently_used；4) GET /api/v1/workstation/app/used。全新部署可能为空，需先在管理端发布一个助手/工作流并授权给测试用户后验证可见。",
@@ -9149,7 +9152,7 @@
     },
     {
       "id": "WS-025",
-      "domain": "用户端工作台",
+      "domain": "前台",
       "module": "日常对话/联网搜索",
       "feature": "开启联网后对话能引用网页来源",
       "level": "可选",
@@ -9175,7 +9178,7 @@
     },
     {
       "id": "WS-026",
-      "domain": "用户端工作台",
+      "domain": "前台",
       "module": "日常对话/导出",
       "feature": "对话导入知识空间",
       "level": "必备",
@@ -9205,7 +9208,7 @@
     },
     {
       "id": "WS-027",
-      "domain": "用户端工作台",
+      "domain": "前台",
       "module": "深度研究/个人技能",
       "feature": "个人技能上传与启用",
       "level": "必备",
@@ -9233,7 +9236,7 @@
     },
     {
       "id": "WS-028",
-      "domain": "用户端工作台",
+      "domain": "前台",
       "module": "频道订阅/文章同步",
       "feature": "Beat 定时拉取信息源文章并写入 ES（文章出现在频道中）",
       "level": "可选",
@@ -9264,7 +9267,7 @@
     },
     {
       "id": "WS-029",
-      "domain": "用户端工作台",
+      "domain": "前台",
       "module": "频道订阅/文章问答",
       "feature": "频道文章 AI 助手问答",
       "level": "可选",
@@ -9275,11 +9278,11 @@
         "es"
       ],
       "config": [
-        "工作台模型（请求中选择的 model_id）",
-        "工作台配置 subscription（system_prompt / max_chunk_size）"
+        "前台模型（请求中选择的 model_id）",
+        "前台配置 subscription（system_prompt / max_chunk_size）"
       ],
       "method": "API",
-      "steps": "POST /api/v1/channel/chat/completions body {article_doc_id:<文章 ES doc id>, model_id:<工作台模型 id>, 问题文本字段待确认（见 ChannelArticleChatRequest）}，读取 SSE；再 GET /api/v1/channel/chat/messages/{article_doc_id} 确认历史。",
+      "steps": "POST /api/v1/channel/chat/completions body {article_doc_id:<文章 ES doc id>, model_id:<前台模型 id>, 问题文本字段待确认（见 ChannelArticleChatRequest）}，读取 SSE；再 GET /api/v1/channel/chat/messages/{article_doc_id} 确认历史。",
       "expected": "SSE 返回针对文章的回答。",
       "symptom": "助手面板无响应或报模型错误。",
       "evidence": "src/backend/bisheng/channel/api/endpoints/channel_chat.py:114-135,270,282; src/backend/bisheng/channel/domain/services/channel_chat_service.py:97-107",
@@ -9292,7 +9295,7 @@
     },
     {
       "id": "WS-030",
-      "domain": "用户端工作台",
+      "domain": "前台",
       "module": "频道订阅/知识同步",
       "feature": "频道文章同步到知识空间",
       "level": "可选",
@@ -9323,7 +9326,7 @@
     },
     {
       "id": "WS-031",
-      "domain": "用户端工作台",
+      "domain": "前台",
       "module": "长期记忆/自动整理",
       "feature": "Beat 扫描安静会话并自动整理记忆",
       "level": "必备",
@@ -9352,9 +9355,9 @@
     },
     {
       "id": "WS-032",
-      "domain": "用户端工作台",
-      "module": "工作台项目",
-      "feature": "工作台项目快照与项目内会话",
+      "domain": "前台",
+      "module": "前台项目",
+      "feature": "前台项目快照与项目内会话",
       "level": "必备",
       "condition": "",
       "layer": "功能冒烟",
@@ -9377,7 +9380,7 @@
     },
     {
       "id": "WS-033",
-      "domain": "用户端工作台",
+      "domain": "前台",
       "module": "应用广场",
       "feature": "在用户端打开应用并对话（助手/工作流）",
       "level": "必备",
@@ -9405,8 +9408,8 @@
     },
     {
       "id": "WS-034",
-      "domain": "用户端工作台",
-      "module": "用户端工作台/会话分享",
+      "domain": "前台",
+      "module": "前台/会话分享",
       "feature": "会话/深度研究结果分享链接",
       "level": "必备",
       "condition": "",
@@ -9430,7 +9433,7 @@
     },
     {
       "id": "WS-035",
-      "domain": "用户端工作台",
+      "domain": "前台",
       "module": "会话",
       "feature": "界面冒烟：用户端新建对话、发送消息、等待流式回答结束，重命名会话后删除，刷新后不再出现",
       "level": "必备",
@@ -9455,7 +9458,7 @@
     },
     {
       "id": "WS-036",
-      "domain": "用户端工作台",
+      "domain": "前台",
       "module": "深度研究",
       "feature": "界面冒烟：用户端开启深度研究、上传 sample.xlsx、发送任务（澄清时跳过）、等待完成，在工作区和输出文件中下载 Markdown、PDF、Word 和其他文件",
       "level": "必备",
@@ -9480,7 +9483,7 @@
     },
     {
       "id": "WS-037",
-      "domain": "用户端工作台",
+      "domain": "前台",
       "module": "应用",
       "feature": "界面冒烟：用户端从「应用」进入应用广场，搜索 APP-013 的助手和 APP-015 的工作流并各对话一次，常用应用列表出现两者",
       "level": "必备",
@@ -9504,6 +9507,31 @@
       ]
     },
     {
+      "id": "WS-038",
+      "domain": "前台",
+      "module": "工具与技能/使用方式",
+      "feature": "工具与技能使用方式的升级迁移在全部租户上已完成（F006）",
+      "level": "必备",
+      "condition": "",
+      "layer": "配置完备",
+      "components": [
+        "backend",
+        "mysql"
+      ],
+      "config": [],
+      "method": "API",
+      "steps": "后端容器内执行 python scripts/backfill_capability_usage_modes.py --verify；或查询 config 表 key 以 capability-usage-modes: 开头的行，与 tenant 表全部租户逐个比对 phase。",
+      "expected": "每个租户都有标记且 phase=done；脚本退出码 0",
+      "symptom": "「构建」→「工具与技能」顶部显示「升级迁移未完成」，管理员改使用方式报 15042；用户的工具与技能按升级前的规则生效",
+      "evidence": "src/backend/bisheng/workstation/domain/services/capability_usage_mode_backfill.py:612-683；src/backend/bisheng/selfcheck/domain/checks/ws/capability_usage_modes.py",
+      "note": "编号由 QA 复核",
+      "source": "F006 工具与技能的使用方式",
+      "merged": [],
+      "covered_by": [
+        "E2E-006"
+      ]
+    },
+    {
       "id": "OPN-001",
       "domain": "开放能力与运营治理",
       "module": "积分/额度",
@@ -9523,8 +9551,8 @@
         "Redis ≥7"
       ],
       "method": "API",
-      "steps": "1) docker compose ps 确认 backend-worker 中 beat 与 default(celery) 队列 worker 在跑（entrypoint 中 -Q celery 或 min_worker）；2) 普通用户 GET /api/v1/dsh/me/credits；3) 发一轮工作台对话后 10 秒内再查",
-      "expected": "返回 limit/used/remaining/unlimited；used 非 null（null 表示 quota_state 未 ready）；对话后 used 增加（unlimited=true 时也应记账）",
+      "steps": "1) 完成离线 DSH 额度历史索引回填并核对 backend-worker 中 Beat 与 default(celery) 队列 Worker；2) 普通用户 GET /api/v1/dsh/me/credits；3) 发起有限额度和不限额的有价调用，再查个人额度及管理侧成本。",
+      "expected": "可信账本返回 limit/used/remaining/unlimited。有价有限额度调用完成后个人 used 增加。已不限额的有价调用保留实际用量，个人 used 不增加。",
       "symptom": "used/remaining 一直为 null；配置了积分规则的用户对话报 26126 DSH quota state is temporarily unavailable 或 26121 Monthly token limit reached（实为积分不足而非模型故障）",
       "evidence": "src/backend/bisheng/dsh/api/endpoints/unified_policy.py:155-160；src/backend/bisheng/dsh/domain/schemas/unified_policy.py:98-108；src/backend/bisheng/dsh/domain/services/chat_credits.py:65-78,228-243；src/backend/bisheng/worker/config.py:52-54；src/backend/bisheng/core/config/dsh.py:217-232",
       "note": "",
@@ -9782,7 +9810,7 @@
         "dsh 模型可见性设置"
       ],
       "method": "API",
-      "steps": "管理员 GET /api/v1/dsh/admin/models/{model_id}/visibility；以普通用户在工作台选择该模型发一句话",
+      "steps": "管理员 GET /api/v1/dsh/admin/models/{model_id}/visibility；以普通用户在前台选择该模型发一句话",
       "expected": "可见性与客户要求一致；普通用户可正常对话",
       "symptom": "普通用户对话报 26119 Model is not authorized or unavailable",
       "evidence": "src/backend/bisheng/dsh/api/endpoints/unified_policy.py:58-90；src/backend/bisheng/dsh/domain/services/chat_credits.py:127-130；src/backend/bisheng/dsh/domain/repositories/unified_policy.py（effective，未建行=全员可见）",
@@ -9891,7 +9919,7 @@
       ],
       "config": [],
       "method": "API",
-      "steps": "前置：普通用户完成一次工作台对话。管理员 GET /api/v1/audit/session?page=1&page_size=10&usage_type=daily；GET /api/v1/audit/session/users；GET /api/v1/audit/session/export/data?usage_type=daily",
+      "steps": "前置：普通用户完成一次前台对话。管理员 GET /api/v1/audit/session?page=1&page_size=10&usage_type=daily；GET /api/v1/audit/session/users；GET /api/v1/audit/session/export/data?usage_type=daily",
       "expected": "data.total>0 且含前置会话；导出 200",
       "symptom": "日志页「应用使用」为空；点击导出报 404（前端另有 GET /api/v1/audit/session/export 调用，后端未找到该路由，待确认）",
       "evidence": "src/backend/bisheng/api/v1/audit.py:183-219,221,271；src/frontend/platform/src/controllers/API/log.ts:631-668",
@@ -10047,7 +10075,7 @@
     {
       "id": "OPN-020",
       "domain": "开放能力与运营治理",
-      "module": "开放 API/工作台",
+      "module": "开放 API/前台",
       "feature": "开放 API 日常对话：POST /api/v2/workstation/chat/completions（流式）",
       "level": "必备",
       "condition": "",
@@ -10058,8 +10086,8 @@
         "redis"
       ],
       "config": [
-        "工作台默认 LLM 已配置",
-        "工作台配置已保存"
+        "前台默认 LLM 已配置",
+        "前台配置已保存"
       ],
       "method": "API",
       "steps": "1) Bearer <key>（含 chat:invoke）GET /api/v2/workstation/config 取可用模型；2) POST /api/v2/workstation/chat/completions body {model:'<模型 id>', text:'你好'}（run_mode 省略=daily；字段全集待确认，以 /openapi.json 中注入的 schema 为准），读取 SSE 流",

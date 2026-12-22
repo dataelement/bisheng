@@ -44,9 +44,6 @@ interface Props {
   disabled?: boolean;
   availableTools?: AvailableToolGroup[];
   showTools?: boolean;
-  showWebSearch?: boolean;
-  webSearchActive?: boolean;
-  onWebSearchChange?: (active: boolean) => void;
   showResearch?: boolean;
   researchActive?: boolean;
   onResearchChange?: () => void;
@@ -66,11 +63,11 @@ interface Props {
 /** Chat context sources: local files and authorized knowledge spaces. */
 export function ChatResourceMenu({ disabled, showKnowledgeSelection, showFileUpload,
   fileUploadDisabled, fileUploadDisabledReason, value, onChange, onFileUploadClick, onFolderUploadClick, onReturnEditorFocus,
-  availableTools = EMPTY_TOOLS, showTools, showWebSearch, webSearchActive, onWebSearchChange,
+  availableTools = EMPTY_TOOLS, showTools,
   showResearch, researchActive, onResearchChange, children }: Props) {
   const localize = useLocalize();
   const uploadLockReason = fileUploadDisabled ? fileUploadDisabledReason : undefined;
-  const toolSelection = useAgentToolSelection(showTools ? availableTools : undefined);
+  const toolSelection = useAgentToolSelection();
   const trigger = useRef<HTMLButtonElement>(null);
   const pointerOpened = useRef(false);
   const returnFocus = () => {
@@ -118,11 +115,9 @@ export function ChatResourceMenu({ disabled, showKnowledgeSelection, showFileUpl
         </DropdownMenuCheckboxItem>}
         </>}
         {children}
-        {(showTools || showWebSearch) && <ComposerSubmenu label={localize('com_ui_tools')}
+        {showTools && <ComposerSubmenu label={localize('com_ui_tools')}
           icon={<Outlined.Hammer size={16} />} disabled={disabled}>
-          <ComposerToolPicker availableTools={showTools ? availableTools : EMPTY_TOOLS}
-            selection={toolSelection} disabled={disabled} showWebSearch={showWebSearch}
-            webSearchActive={webSearchActive} onWebSearchChange={onWebSearchChange} />
+          <ComposerToolPicker availableTools={availableTools} selection={toolSelection} disabled={disabled} />
         </ComposerSubmenu>}
         {!page && <>
         {showFileUpload && <DropdownMenuItem data-testid="chat-add-upload-file" aria-label={localize('com_ui_upload_files')} disabled={fileUploadDisabled} onSelect={onFileUploadClick} className="gap-2">

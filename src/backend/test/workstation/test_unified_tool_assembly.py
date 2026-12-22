@@ -14,9 +14,13 @@ import pytest
 from langchain_core.tools import StructuredTool
 
 from bisheng.citation.domain.services.citation_prompt_helper import CitationRegistryCollector
-from bisheng.linsight.domain.models.linsight_session_version import LinsightSessionVersion
-from bisheng.linsight.domain.services.tool_assembly import ToolAssemblyRequest, assemble_tools
-from bisheng.linsight.domain.services.workbench_impl import LinsightWorkbenchImpl
+from bisheng.common.constants.enums.telemetry import ApplicationTypeEnum
+from bisheng.linsight.domain.services.tool_assembly import (
+    PinnedTool,
+    RunToolPlan,
+    ToolAssemblyRequest,
+    assemble_tools,
+)
 from bisheng.tool.domain.models.gpts_tools import GptsTools, GptsToolsDao
 from bisheng.tool.domain.services.executor import ToolExecutor
 from bisheng.workstation.domain.services import chat_service
@@ -102,23 +106,12 @@ async def test_assembly_superset_of_both_paths(tool_runtime, tmp_path):
         citation_collector=CitationRegistryCollector(),
         knowledge_bases_info=_KB_INFO,
     )
-    session = LinsightSessionVersion(
-        id="SV-1",
-        session_id="chat-1",
-        user_id=user.user_id,
-        question="q",
-        tenant_id=7,
-        tools=[{"children": [{"id": CALC_ID}, {"id": WEB_ID}, {"id": CODE_ID}]}],
-    )
-    planned_tools = await LinsightWorkbenchImpl.init_linsight_config_tools(
-        session_version=session, llm=object(), need_upload=True, file_dir=str(tmp_path)
-    )
+    # F006: the legacy deep-research path (``assemble_planned_tools``) is gone;
+    # what it bound for this selection is kept here as the expectation.
+    planned_names = {"calculator", "web_search", CODE_KEY}
     assert daily_failures == []
     daily_names = {t.name for t in daily_tools}
-    planned_names = {t.name for t in planned_tools}
-    # Guard the premise: each legacy path contributes something of its own.
     assert daily_names == {"calculator", "web_search", CODE_KEY, "search_knowledge_bases"}
-    assert planned_names == {"calculator", "web_search", CODE_KEY}
 
     tool_runtime.init_one.reset_mock()
     assembly = await assemble_tools(
@@ -160,6 +153,37 @@ async def test_assembly_accepts_the_planned_selection_shape(tool_runtime, tmp_pa
 
     assert sorted(t.name for t in assembly.tools) == sorted(["calculator", "web_search", CODE_KEY])
     assert assembly.failures == []
+
+
+@pytest.mark.parametrize(
+    ("app_type", "pinned_flag", "expected"),
+    [
+        # AC-41: a daily run that pins the interpreter checks the switch on each call.
+        (ApplicationTypeEnum.DAILY_CHAT, True, True),
+        # A skill dependency is exempt from the switch (decision 4).
+        (ApplicationTypeEnum.DAILY_CHAT, False, False),
+        # AC-35: the deep-research workspace interpreter uses permission only.
+        (ApplicationTypeEnum.LINSIGHT, True, False),
+    ],
+)
+async def test_workspace_interpreter_keeps_the_pin_switch_check(
+    tool_runtime, tmp_path, app_type, pinned_flag, expected
+):
+    plan = RunToolPlan(pinned=[PinnedTool(tool_id=CODE_ID, tool_key=CODE_KEY, require_personal_switch=pinned_flag)])
+    assembly = await assemble_tools(
+        ToolAssemblyRequest(
+            user_id=42,
+            login_user=_login_user(),
+            plan=plan,
+            file_dir=str(tmp_path),
+            session_version_id="SV-1",
+            app_type=app_type,
+        )
+    )
+
+    assert [t.name for t in assembly.tools] == [CODE_KEY]
+    bound = [c.kwargs for c in tool_runtime.init_one.await_args_list if c.kwargs.get("tool")]
+    assert [c["require_personal_switch"] for c in bound] == [expected]
 
 
 async def test_kb_scope_limited_to_permitted(tool_runtime, monkeypatch):

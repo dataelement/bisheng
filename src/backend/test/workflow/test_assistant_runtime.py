@@ -184,4 +184,11 @@ async def test_real_node_batches_keep_file_outputs_separate(runtime_db, runtime_
         emitted = [call.args[0].files for call in callback.on_stream_over.call_args_list]
         assert len(emitted[0]) == len(emitted[1]) == 1
         assert emitted[0][0]["file_id"] != emitted[1][0]["file_id"]
-    assert len(node.parse_log("run", result)) == 2
+    logs = node.parse_log("run", result)
+    for key, batch_log in zip(("first", "second"), logs, strict=True):
+        assert batch_log[-2]["type"] == "assistant_files"
+        assert batch_log[-1] == {
+            "key": f"agent1.{key}_deliverables",
+            "value": result[f"{key}_deliverables"],
+            "type": "variable",
+        }

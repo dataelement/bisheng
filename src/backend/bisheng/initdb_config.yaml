@@ -19,7 +19,7 @@ knowledges: # 知识库相关配置
   mineru_v4:
     # V1 API root; keep empty until the administrator explicitly selects mineru_v4.
     api_url: ""
-    api_key_env: "MINERU_V4_API_KEY"
+    api_key: ""
     tier: "standard"
     ocr_mode: "auto"
     request_kwargs: {}
@@ -65,11 +65,6 @@ knowledges: # 知识库相关配置
     enabled: false
     simhash_similarity_threshold: 0.85
 
-llm_request:
-  # 控制技能 LLM 组件模型访问的超时配置, 以下是默认值
-  request_timeout: 600
-  max_retries: 1
-
 default_operator:
   # 免登录链接的执行身份。访客没有账号，平台以这里配置的用户身份执行他们的请求。
   # 重要：这个账号的权限范围 = 访客能触达的范围。它是超级管理员，访客就拥有超级管理员的视野。
@@ -98,9 +93,6 @@ system_login_method:
   # 未设置或不为 true 时默认为 false，不在系统配置中填写。
   # 是否允许多点登录
   allow_multi_login: true
-  # sso系统登录配置（毕昇商业扩展套件功能，开源版无需配置）
-  gateway_login: false # 是否开启sso登录
-  admin_username: admin # 从 SSO/LDAP 注册的管理员用户名
 
 # 登陆页面是否需要输入验证码，可设置为True或False
 use_captcha: True
@@ -146,19 +138,6 @@ workflow:
   # 等于让所有能创建或编辑工作流的用户都可以在后端主机上执行代码。
   # 请先把代码执行器改为沙箱，再开启本项。
   code_node_enabled: true
-
-# 日常聊天（Agent 模式）相关配置
-daily_chat:
-  # Agent function-calling 循环最大迭代次数（LangGraph recursion_limit）。
-  # 默认 50；配置缺失 / 类型错误 / <= 0 时也使用 50。
-  agent_max_iterations: 50
-  # 送入模型的历史消息合计 token 上限；超出会从最旧一条开始丢弃，直到总量不超过。
-  # 需要按目标模型的 context window 调整：
-  #   - 200k 长上下文模型（GPT-5.1 / Claude 4.x）：可放大到 20000~30000
-  #   - 32k context 模型（GPT-4 Turbo 等）：建议 6000~10000
-  #   - 8k context 小模型：建议 2000~4000
-  # 默认 8000；配置缺失 / 类型错误 / <= 0 时也使用 8000。
-  history_max_tokens: 8000
 
 # 灵思任务是否需要邀请码，默认关闭。
 linsight_invitation_code: false
@@ -223,11 +202,6 @@ linsight:
   # 历史技能迁移／恢复脚本使用的旧本地目录，运行时不读取。
   # skills_root: "data/linsight_skills"
 
-# 旧版默认模型 getter 的系统配置入口；默认 {}，当前未发现业务调用，保持注释。
-# default_llm: {}
-# 旧聊天客户端读取的兼容系统配置，默认 {}，当前未消费其字段，保持注释。
-# gpts: {}
-
 # 首钢模块可选系统配置。prefix 默认为 null，填写非空前缀后启用文件编码。
 # 其余两项为预留字段，不参与文件编码流程；按需整体取消注释。
 # shougang:
@@ -264,10 +238,6 @@ information_conf:
 #     enable_duplicate_check: 0
 #     duplicate_check_interval: 1800  # 去重窗口（秒）
 #     user_sources: [cofco_eplus, wecom]
-
-mcp:
-  # 兼容字段，校验器强制为 false，不能启用 STDIO MCP。
-  enable_stdio: false
 
 knowledge_space:
   # 知识空间左侧目录树展示开关（仅前端读取，后端 API 不变）

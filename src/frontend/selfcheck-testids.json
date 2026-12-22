@@ -215,7 +215,7 @@
         {
           "id": "system-model-assistant-optimization",
           "app": "platform",
-          "file": "platform/src/pages/ModelPage/manage/tabs/AssistantOptimizationModel.tsx"
+          "file": "platform/src/pages/ModelPage/manage/tabs/WorkbenchModel.tsx"
         },
         {
           "id": "system-model-save-workflow",

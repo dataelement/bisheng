@@ -659,6 +659,7 @@
   "referencePreflight": {
     "changed": "The workflow changed. Click Run again to validate it.",
     "failed": "Reference validation failed. Please retry. The workflow was not started.",
+    "permissionUnavailable": "The permission service is temporarily unavailable. The workflow did not start. Please retry.",
     "issue": "{{node}}: {{label}} (ID: {{id}}) {{state}}. Remove it or select another resource.",
     "missing": "does not exist",
     "unavailable": "is unavailable or you do not have access",

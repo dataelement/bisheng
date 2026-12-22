@@ -11,15 +11,14 @@ import {
   setDailyConfigApi,
   setLinsiConfigApi,
 } from "@/controllers/API";
-import { getToolsApi } from "@/controllers/API/tools";
 import { showApiError } from "@/controllers/request";
+import type { WelcomeExamplesSettings } from "@bisheng/chat/welcome-examples";
 import { useContext, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { resolveConfigEnvelope } from "./ConfigInheritanceBanner";
 import { isMenuNameTooLong, toStoredMenuName } from "./menuDisplayName";
 import { Model } from "./ModelManagement";
 import { OrgKbConfig as OrgKbConfigType } from "./OrgKbConfig";
-import { ToolConfig as ToolConfigType } from "./ToolsConfig";
 
 export interface FormErrors {
   homeMenuDisplayName: string;
@@ -75,10 +74,9 @@ export interface ChatConfigForm {
     enabled: boolean;
   };
   recommendedApps: string[];
+  welcomeExamples: WelcomeExamplesSettings;
 
   tabDisplayName?: string;
-  // v2.5 Agent-mode additions
-  tools: ToolConfigType[];
   orgKbs: OrgKbConfigType[];
 
   linsightConfig: {
@@ -139,9 +137,9 @@ export const useChatConfig = (
     },
 
     tabDisplayName: t("dailyFullName"),
-    tools: [],
     orgKbs: [],
     recommendedApps: [],
+    welcomeExamples: { enabled: true, items: null },
     linsightConfig: {
       linsight_entry: true,
       input_placeholder: "",
@@ -160,13 +158,11 @@ export const useChatConfig = (
   };
 
   useEffect(() => {
-    // Preset-tool list is fetched alongside config so fresh deployments can
-
-    // is authoritative (t_gpts_tools* tables), so tool_key is looked up at
-    // runtime rather than hardcoded.
+    // Tool usage now lives on each tool group (Build > Tools); the stored
+    // `tools` list is kept by the server and no longer edited here.
     setConfigMeta(null);
-    Promise.all([getDailyConfigApi(), getToolsApi("default"), getLinsiConfigApi()])
-      .then(([res, toolsRes, linsightRes]) => {
+    Promise.all([getDailyConfigApi(), getLinsiConfigApi()])
+      .then(([res, linsightRes]) => {
         const { data: cfg, meta } = resolveConfigEnvelope<any>(res);
         setConfigMeta(meta);
         const linsightCfg = linsightRes ? resolveConfigEnvelope<any>(linsightRes).data || {} : {};
@@ -182,55 +178,18 @@ export const useChatConfig = (
                 : prev.linsightConfig.tab_display_name,
           },
         }));
-        const presetTools: any[] = Array.isArray(toolsRes) ? toolsRes : [];
-
-        const buildDefaultTools = (): ToolConfigType[] => {
-          for (const parent of presetTools) {
-            const child = (parent.children || []).find((c: any) => c.tool_key === "web_search");
-            if (child) {
-              return [
-                {
-                  id: parent.id,
-                  name: parent.name,
-                  is_preset: parent.is_preset,
-                  description: parent.description,
-                  default_checked: true,
-                  children: [
-                    {
-                      id: child.id,
-                      name: child.name,
-                      tool_key: child.tool_key,
-                      desc: child.desc,
-                    },
-                  ],
-                },
-              ];
-            }
-          }
-          return [];
-        };
-
         setFormData((prev) => {
           const mergeObj = (a: any, b: any) => (b != null && typeof b === "object" ? { ...a, ...b } : a);
 
-          // Fresh deployment: no WORKSTATION config row yet. Seed both
-          // customSystemPrompt and web_search from defaults; leave other fields
-          // at their initial-state values.
+          // Fresh deployment: no WORKSTATION config row yet. Seed
+          // customSystemPrompt from defaults; leave other fields at their
+          // initial-state values.
           if (!cfg) {
             return {
               ...prev,
               customSystemPrompt: t("chatConfig.customSystemPromptDefault"),
-              tools: buildDefaultTools(),
             };
           }
-
-          // Legacy upgrade path: missing `tools` field → seed web_search.
-          // Explicit [] (admin cleared) is preserved.
-          const toolsFromCfg: ToolConfigType[] = Array.isArray(cfg.tools)
-            ? cfg.tools
-            : cfg.tools === undefined
-              ? buildDefaultTools()
-              : prev.tools;
 
           // Treat empty string as "not configured" so the default prompt
           // fills in instead of an empty textarea.
@@ -266,9 +225,9 @@ export const useChatConfig = (
               const trimmed = raw.trim();
               return trimmed ? trimmed : prev.tabDisplayName;
             })(),
-            tools: toolsFromCfg,
             orgKbs: Array.isArray(cfg.orgKbs) ? cfg.orgKbs : prev.orgKbs,
             recommendedApps: Array.isArray(cfg.recommendedApps) ? cfg.recommendedApps : prev.recommendedApps,
+            welcomeExamples: mergeObj(prev.welcomeExamples, cfg.welcomeExamples),
           };
         });
       })
@@ -464,10 +423,9 @@ export const useChatConfig = (
       fileUpload: formData.fileUpload,
       skillEntry: formData.skillEntry,
       tabDisplayName: formData.tabDisplayName ?? "",
-      // v2.5 Agent-mode fields
-      tools: formData.tools,
       orgKbs: formData.orgKbs,
       recommendedApps: formData.recommendedApps || [],
+      welcomeExamples: formData.welcomeExamples,
     };
 
     // F035: the merged task-mode fields persist to the legacy linsight

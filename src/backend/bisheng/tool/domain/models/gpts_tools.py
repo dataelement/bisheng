@@ -125,6 +125,15 @@ class GptsToolsTypeBase(SQLModelSerializable):
             comment="F017: Root tool type shared to all children (mirrors FGA shared_with tuples)",
         ),
     )
+    # F006: usage mode of the tool group. Both 1 reads as auto-enabled; writers keep them exclusive.
+    default_checked: int = Field(
+        default=0,
+        sa_column=Column(Integer, nullable=False, server_default=text("0"), comment="Usage mode: on by default"),
+    )
+    auto_enabled: int = Field(
+        default=0,
+        sa_column=Column(Integer, nullable=False, server_default=text("0"), comment="Usage mode: always on"),
+    )
     tenant_id: int | None = Field(
         default=None,
         sa_column=Column(Integer, nullable=False, server_default=text("1"), index=True, comment="Tenant ID"),

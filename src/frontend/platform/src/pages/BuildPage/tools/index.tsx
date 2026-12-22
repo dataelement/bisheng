@@ -1,5 +1,5 @@
 // @ts-strict-ignore
-import { Button, SearchInput, notification, toast } from '@bisheng/ui';
+import { Alert, Button, SearchInput, Tooltip, notification, toast } from '@bisheng/ui';
 import { LoadingState } from "@/components/bs-icons/loading/LoadingState";
 import { Outlined } from "bisheng-icons";
 
@@ -13,7 +13,8 @@ import { Accordion } from "@/components/bs-ui/accordion";
 import { userContext } from "@/contexts/userContext";
 import { refreshMcpApi } from "@/controllers/API/assistant";
 import { getToolPricingApi } from "@/controllers/API/toolPricing";
-import { getToolsApi } from "@/controllers/API/tools";
+import { getToolsApi, getUsageModesMigratingApi, setToolUsageModeApi } from "@/controllers/API/tools";
+import { ToolUsageHelp, ToolUsageSelect, toolUsageOf, type ToolUsage } from "@/components/LinSight/ToolUsageSelect";
 import { showApiError } from "@/controllers/request";
 import { useDshBrowserConfig } from "@/hooks/useDshBrowserConfig";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -31,7 +32,7 @@ import { canManageWorkbenchConfig } from "@/pages/ModelPage/manage/permissions";
 import { canConfigureBuiltinTool } from './builtinConfigPolicy';
 
 const MANAGED_TOOLS = [
-    'Bing web搜索', '天眼查',
+    '天眼查',
     'Firecrawl', 'Jina AI', 'SiliconFlow',
     '发送邮件', '飞书消息', '联网搜索', '代码执行器', '经济金融数据'
 ];
@@ -149,6 +150,63 @@ const TabTools = ({ select = null, onSelect }: TabToolsProps) => {
     const toolsetRef = useRef(null)
     const { loading: btnLoading, refresh } = useMcpRefrensh(t)
 
+    // Usage mode (how end users meet each tool group) is managed on this page only,
+    // never in the assistant's tool picker (select !== null).
+    const showUsage = select === null
+    const isManager = canManageWorkbenchConfig(user)
+    const { data: usageModesMigrating } = useQuery({
+        queryKey: ['tool-usage-modes-migrating', user?.user_id],
+        queryFn: getUsageModesMigratingApi,
+        enabled: showUsage && isManager,
+        retry: false,
+        refetchOnWindowFocus: false,
+    })
+    const [savingUsage, setSavingUsage] = useState<Set<string>>(new Set())
+    const patchUsageRow = (id, changes) => setAllData((rows) => rows.map((row) => (
+        String(row.id) === String(id) ? { ...row, ...changes } : row
+    )))
+    const handleUsageChange = async (tool, usage: ToolUsage) => {
+        const id = String(tool.id)
+        if (savingUsage.has(id)) return
+        const previous = { usage_mode: tool.usage_mode, default_checked: tool.default_checked, auto_enabled: tool.auto_enabled }
+        setSavingUsage((prev) => new Set(prev).add(id))
+        patchUsageRow(id, { usage_mode: usage })
+        try {
+            const result = await setToolUsageModeApi(tool.id, usage)
+            patchUsageRow(id, {
+                usage_mode: result?.usage_mode ?? usage,
+                default_checked: result?.default_checked,
+                auto_enabled: result?.auto_enabled,
+            })
+            toast.show({ type: 'success', message: String(t('capabilityUsage.saved', { mode: t(`capabilityUsage.${result?.usage_mode ?? usage}`) })) })
+        } catch (error) {
+            patchUsageRow(id, previous)
+            showApiError(error)
+        } finally {
+            setSavingUsage((prev) => {
+                const next = new Set(prev)
+                next.delete(id)
+                return next
+            })
+        }
+    }
+    const renderUsage = (el) => {
+        const saving = savingUsage.has(String(el.id))
+        const editable = el.usage_mode_editable === true
+        const name = type ? el.name : t(`categories.${el.name}.name`, { ns: 'tool', defaultValue: el.name })
+        return (
+            <div aria-busy={saving || undefined}>
+                <ToolUsageSelect
+                    value={el.usage_mode ?? toolUsageOf(el)}
+                    toolName={name}
+                    readOnly={!editable || saving}
+                    reason={editable ? undefined : t(isManager ? 'capabilityUsage.readOnlyShared' : 'capabilityUsage.readOnlyNoPermission')}
+                    onChange={(usage) => handleUsageChange(el, usage)}
+                />
+            </div>
+        )
+    }
+
     return (
         <div className="flex h-full relative">
             <div className="relative flex h-full w-full overflow-hidden bg-background-main-content">
@@ -204,6 +262,9 @@ const TabTools = ({ select = null, onSelect }: TabToolsProps) => {
                             <LoadingState size="page" />
                         </div>
                     }
+                    {showUsage && usageModesMigrating && (
+                        <div className="mt-4"><Alert type="warning" description={String(t('capabilityUsage.migrating'))} /></div>
+                    )}
                     <div className="mb-4">
                         {type === 'edit' && <Button id="create-apitool" className="mt-4" onClick={() => editRef.current.open()}>
                             {t('create')}{t("tools.createCustomTool")}
@@ -221,6 +282,15 @@ const TabTools = ({ select = null, onSelect }: TabToolsProps) => {
                     </div>
                     {
                         !loading && <Accordion type="single" collapsible className="w-full" data-testid="tool-list">
+                            {showUsage && options.length > 0 && (
+                                <div className="flex justify-end pr-4 pb-1 text-xs text-muted-foreground">
+                                    <Tooltip content={<ToolUsageHelp kind="tool" />} contentClassName="max-w-[340px]">
+                                        <span className="w-[128px] cursor-help">
+                                            <span className="border-b border-dashed border-current">{t('capabilityUsage.title')}</span>
+                                        </span>
+                                    </Tooltip>
+                                </div>
+                            )}
                             {options.length ? (
                                 options.map((el) => (
                                     <ToolItem
@@ -242,6 +312,7 @@ const TabTools = ({ select = null, onSelect }: TabToolsProps) => {
                                         showPricing={showToolPricing}
                                         pricingMap={toolPricing?.items ?? null}
                                         onSetPrice={canEditToolPricing ? setPriceTarget : null}
+                                        headerAction={showUsage ? renderUsage(el) : null}
                                     ></ToolItem>
                                 ))
                             ) : (

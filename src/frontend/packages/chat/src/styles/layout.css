@@ -13,8 +13,9 @@
     overflow-x: auto;
     table-layout: auto;
     text-align: left;
-    margin-top: 2em;
-    margin-bottom: 2em;
+    /* Vertical spacing lives on the .bs-md-table wrapper (see below). */
+    margin-top: 0;
+    margin-bottom: 0;
     font-size: 14px;
     line-height: 1.7142857;
     /* separate (not collapse) so border-radius on the outer frame is honored;
@@ -222,10 +223,6 @@
     margin-top: 0;
 }
 
-/* Tables need breathing room below a heading; keep it after the hX + * resets above so it wins */
-.bs-mkdown.bisheng-chat-markdown :where(h1 + table, h2 + table, h3 + table, h4 + table, h5 + table, h6 + table):not(:where([class~="not-prose"], [class~="not-prose"] *)) {
-    margin-top: 0.875em;
-}
 
 .bs-mkdown.bisheng-chat-markdown :where(tbody td, tfoot td):not(:where([class~="not-prose"], [class~="not-prose"] *)) {
     padding-top: 0.5714286em;
@@ -285,4 +282,45 @@
 .bisheng-chat-markdown .anwser-souce span {
     color: #347ef9;
     cursor: pointer;
+}
+
+/* Table copy (F031). The table itself is the horizontal scroll container, so the copy
+   button sits on this wrapper instead: it stays at the visible top-right corner while
+   the table scrolls. fit-content keeps the corner aligned with the table frame.
+   font-size matches the table so the 2em margins keep their previous 28px. */
+.bs-mkdown.bisheng-chat-markdown :where(.bs-md-table) {
+    position: relative;
+    width: fit-content;
+    max-width: 100%;
+    margin-top: 2em;
+    margin-bottom: 2em;
+    font-size: 14px;
+}
+.bs-mkdown.bisheng-chat-markdown :where(.bs-md-table__actions) {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    z-index: 1;
+    border: 1px solid var(--mk-table-border, #E0E0E0);
+    border-radius: 6px;
+    background: hsl(0 0% 100% / 0.92);
+    opacity: 0;
+    transition: opacity 150ms ease;
+}
+.dark .bs-mkdown.bisheng-chat-markdown :where(.bs-md-table__actions) {
+    border-color: hsl(0 0% 100% / 0.12);
+    background: hsl(0 0% 12% / 0.92);
+}
+.bs-mkdown.bisheng-chat-markdown :where(.bs-md-table:hover, .bs-md-table:focus-within, .bs-md-table--touch) > :where(.bs-md-table__actions) {
+    opacity: 1;
+}
+/* Tables need breathing room below a heading; keep it after the hX + * resets and the wrapper margins above so it wins */
+.bs-mkdown.bisheng-chat-markdown :where(h1, h2, h3, h4, h5, h6) + :where(.bs-md-table):not(:where([class~="not-prose"], [class~="not-prose"] *)) {
+    margin-top: 0.875em;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .bs-mkdown.bisheng-chat-markdown :where(.bs-md-table__actions) {
+        transition: none;
+    }
 }

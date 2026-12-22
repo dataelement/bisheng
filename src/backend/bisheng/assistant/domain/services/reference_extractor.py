@@ -23,7 +23,7 @@ def legacy_assistant_name_version(model_name):
 
 
 def unresolved_assistant_model_name(model_name):
-    """Old non-ID values stay editable; their model cannot execute until repaired."""
+    """Preserve old non-ID values without interpreting them as model references."""
     if not isinstance(model_name, str) or not model_name:
         return False
     try:
@@ -31,6 +31,13 @@ def unresolved_assistant_model_name(model_name):
     except ValueError:
         return True
     return False
+
+
+def assistant_uses_default_model(model_name: str | None) -> bool:
+    return model_name is None or (
+        isinstance(model_name, str)
+        and (not model_name.strip() or legacy_assistant_name_version(model_name) is not None)
+    )
 
 
 def extract_legacy_assistant_knowledge_references(*, model_name, knowledge_ids):

@@ -1,5 +1,6 @@
 """Preserve unresolved old model names, knowledge guards and explicit repair."""
 
+import json
 from unittest.mock import AsyncMock
 
 import pytest
@@ -67,7 +68,7 @@ class Identity:
 
 
 @pytest.mark.parametrize("published_input", [{"reference_seed": seed_legacy}], indirect=True)
-async def test_real_m4_retains_name_and_knowledge_guard_and_runtime_inspects_but_cannot_execute(
+async def test_real_m4_retains_name_and_knowledge_guard_and_admits_default_model_execution(
     published_input, monkeypatch
 ):
     value = published_input
@@ -111,9 +112,10 @@ async def test_real_m4_retains_name_and_knowledge_guard_and_runtime_inspects_but
         assert inspected.snapshot.invalid_reason == "assistant_legacy_model_name_unresolved"
         assert len(inspected.target_states) == 1 and inspected.target_states[0].is_valid
         scope = await verifier.aissue_scope(session, SourceReadRequest("assistant", "legacy-name"), user)
-        with pytest.raises(ResourceReferenceInvalidError) as error:
-            await runtime.arequire_source_valid(session, scope, user)
-        assert error.value.kwargs["reason"] == "assistant_legacy_model_name_unresolved"
+        admitted = await runtime.arequire_source_valid(session, scope, user)
+        assert admitted.snapshot.invalid_reason is None
+        assert admitted.snapshot.references == inspected.snapshot.references
+        assert json.loads(admitted.snapshot.payload_json)["assistant"]["model_name"] == NAME
     assert await app(value).arun_references(**value.input, operator_id=7) == result
 
 
@@ -132,7 +134,7 @@ async def convert_seed_to_retained(context):
         )
 
 
-async def test_existing_marker_allows_same_name_edits_and_explicit_id_repair_but_not_publish_or_name_guess(
+async def test_legacy_name_can_publish_with_runtime_validation_and_keeps_explicit_repair(
     assistant_business,
 ):
     ctx = assistant_business
@@ -145,6 +147,22 @@ async def test_existing_marker_allows_same_name_edits_and_explicit_id_repair_but
         await AssistantService._persist_assistant_changes(
             "assistant-a", ctx.user, changes={"status": 2}, action="publish", require_valid=True
         )
+    validate_runtime = AsyncMock()
+    await AssistantService._persist_assistant_changes(
+        "assistant-a",
+        ctx.user,
+        changes={"status": 2},
+        action="publish",
+        require_valid=True,
+        before_save=validate_runtime,
+    )
+    validate_runtime.assert_awaited_once()
+    row, _links, refs, _source = await bindings.inspect_business(ctx)
+    assert row.model_name == NAME and row.status == 2
+    assert {ref.target_id for ref in refs} == {"10"}
+    await AssistantService._persist_assistant_changes(
+        "assistant-a", ctx.user, changes={"status": 1}, action="unpublish"
+    )
     with pytest.raises(ResourceReferenceInvalidError):
         await AssistantService._persist_assistant_changes(
             "assistant-a", ctx.user, changes={"model_name": "another-name"}

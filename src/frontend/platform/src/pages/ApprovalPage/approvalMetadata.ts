@@ -1,3 +1,5 @@
+import type { ApprovalMatchConfig } from "@/controllers/API/approval";
+
 export function formatDateTime(isoStr?: string): string {
   if (!isoStr) return "--";
   try {
@@ -55,6 +57,9 @@ export const CONDITION_FIELD_META: Record<string, ConditionFieldMeta> = {
   applicant_user: {
     label: "approvalPage.condition.applicant_user",
   },
+  publish_app: {
+    label: "approvalPage.condition.publish_app",
+  },
   menu_key: {
     label: "approvalPage.condition.menu_key",
     values: MENU_KEY_VALUES,
@@ -81,19 +86,46 @@ export const APPROVER_SOURCE_LABEL_KEYS: Record<string, string> = {
 
 export type TFn = (key: string, opts?: Record<string, string>) => string;
 
+/** The branch's conditions as a flat list; a branch without conditions gives []. */
+export function splitConditions(matchConfig: ApprovalMatchConfig | null | undefined): ApprovalMatchConfig[] {
+  if (!matchConfig?.field) return [];
+  return matchConfig.field === "all_of" ? (matchConfig.conditions ?? []) : [matchConfig];
+}
+
+export function isConditionComplete(condition: ApprovalMatchConfig): boolean {
+  if (condition.field === "applicant_user") return !!condition.user_ids?.length;
+  if (condition.field === "publish_app") return !!condition.app_ids?.length;
+  return !!condition.value;
+}
+
+/** Whether a condition limits an exemption; mirrors the backend's pass_route_is_unconditional. */
+export function limitsExemption(condition: ApprovalMatchConfig): boolean {
+  if (condition.field === "applicant_user" || condition.field === "publish_app") return isConditionComplete(condition);
+  if (condition.field !== "applicant_role") return false;
+  const role = condition.value ?? "";
+  // The picker emits role_2 for DefaultRole, not the universal regular_user label.
+  return FIXED_ROLE_VALUES.some((item) => item.value === role) || (role !== "role_2" && /^role_[1-9][0-9]*$/.test(role));
+}
+
 export function conditionLabel(
-  matchConfig: { field?: string; value?: string; user_names?: string[] } | null | undefined,
+  matchConfig: ApprovalMatchConfig | null | undefined,
   t: TFn,
   roleNameMap: Record<string, string> = {},
 ): string {
   if (!matchConfig?.field) return "";
+  if (matchConfig.field === "all_of") {
+    return splitConditions(matchConfig)
+      .map((condition) => conditionLabel(condition, t, roleNameMap))
+      .join(` ${t("approvalPage.conditionAnd")} `);
+  }
   const meta = CONDITION_FIELD_META[matchConfig.field];
   const fieldLabel = meta ? t(meta.label, { defaultValue: matchConfig.field }) : matchConfig.field;
-  if (matchConfig.field === "applicant_user") {
-    const names = matchConfig.user_names ?? [];
+  if (matchConfig.field === "applicant_user" || matchConfig.field === "publish_app") {
+    const byApp = matchConfig.field === "publish_app";
+    const names = (byApp ? matchConfig.app_names : matchConfig.user_names) ?? [];
     const shown = names.slice(0, 3).join(", ");
     return names.length > 3
-      ? `${fieldLabel} = ${shown} ${t("approvalPage.andMoreUsers", { count: String(names.length) })}`
+      ? `${fieldLabel} = ${shown} ${t(byApp ? "approvalPage.andMoreApps" : "approvalPage.andMoreUsers", { count: String(names.length) })}`
       : `${fieldLabel} = ${shown}`;
   }
   const value = matchConfig.value ?? "";

@@ -1,9 +1,9 @@
-"""On app publish a ``pass`` route must name who is exempt (v3.2 F004, revising INV-34).
+"""On app publish a ``pass`` route must name what or who is exempt (v3.2 F004 / F009, revising INV-34).
 
 The admin surface refuses an unconditional ``pass`` route on such a scenario
 (18119), and the gate treats one that reached the table by other means as no
-usable route. "Unconditional" means no condition, ``applicant_role=regular_user``
-(every user has it), or an ``applicant_user`` condition without users. Other
+usable route. Neither the shared regular_user identity nor the built-in default
+role qualifies. An empty applicant account list cannot qualify either. Other
 scenarios keep their unconditional ``pass`` routes.
 """
 
@@ -24,10 +24,11 @@ from bisheng.approval.domain.models.approval_instance import ApprovalInstanceSta
 from bisheng.approval.domain.models.approval_scenario import ApprovalRouteRule, ApprovalScenario
 from bisheng.approval.domain.repositories.approval_scenario_repository import ApprovalScenarioRepository
 from bisheng.approval.domain.schemas.approval_center_schema import ApprovalGateRequest
+from bisheng.approval.domain.services.approval_exception_service import ApprovalExceptionService
 from bisheng.approval.domain.services.approval_gate import ApprovalGate
 from bisheng.approval.domain.services.approval_registry import ApprovalRegistry
 from bisheng.approval.domain.services.approval_scenario_admin_service import ApprovalScenarioAdminService
-from bisheng.common.errcode.approval import ApprovalScenarioForbidsPassRouteError
+from bisheng.common.errcode.approval import ApprovalRetryNoFlowRouteError, ApprovalScenarioForbidsPassRouteError
 from bisheng.core.context.tenant import get_current_tenant_id, set_current_tenant_id
 
 MANDATORY = "app_publish_request"  # pass_requires_condition=True
@@ -80,6 +81,7 @@ def _route_payload(route_type: str, match_config: dict | None = None) -> dict:
 
 ADMINS = {"field": "applicant_role", "value": "admin"}
 EVERYONE = {"field": "applicant_role", "value": "regular_user"}
+DEFAULT_ROLE = {"field": "applicant_role", "value": "role_2"}
 
 
 @pytest.fixture
@@ -104,19 +106,31 @@ class TestTheAdminSurfaceRefuses:
 
         assert await ApprovalScenarioRepository.list_route_rules(1, scenario.id) == []
 
-    async def test_a_pass_route_for_every_regular_user_is_refused(self, scenario_db):
+    @pytest.mark.parametrize(
+        "condition",
+        [
+            EVERYONE,
+            DEFAULT_ROLE,
+            {"field": "applicant_role", "value": "role_x"},
+            {"field": "menu_key", "value": "board"},
+        ],
+    )
+    async def test_pass_requires_an_eligible_applicant_condition(self, scenario_db, condition):
         scenario = await _scenario(MANDATORY)
 
         with pytest.raises(ApprovalScenarioForbidsPassRouteError):
             await ApprovalScenarioAdminService.create_route(
-                tenant_id=1, scenario_id=scenario.id, payload=_route_payload("pass", EVERYONE)
+                tenant_id=1, scenario_id=scenario.id, payload=_route_payload("pass", condition)
             )
 
-    async def test_a_pass_route_naming_a_role_or_accounts_is_saved(self, scenario_db, eligible):
+    @pytest.mark.parametrize("role", ["admin", "tenant_admin", "dept_admin", "role_20"])
+    async def test_a_pass_route_naming_a_role_or_accounts_is_saved(self, scenario_db, eligible, role):
         scenario = await _scenario(MANDATORY)
 
         by_role = await ApprovalScenarioAdminService.create_route(
-            tenant_id=1, scenario_id=scenario.id, payload=_route_payload("pass", ADMINS)
+            tenant_id=1,
+            scenario_id=scenario.id,
+            payload=_route_payload("pass", {"field": "applicant_role", "value": role}),
         )
         by_account = await ApprovalScenarioAdminService.create_route(
             tenant_id=1,
@@ -127,7 +141,8 @@ class TestTheAdminSurfaceRefuses:
         assert by_role["route_type"] == "pass"
         assert by_account["match_config"]["user_ids"] == [7]
 
-    async def test_clearing_the_condition_of_a_pass_route_is_refused(self, scenario_db):
+    @pytest.mark.parametrize("condition", [{}, DEFAULT_ROLE])
+    async def test_replacing_a_pass_condition_with_a_forbidden_one_is_refused(self, scenario_db, condition):
         """An update that sends only the condition is checked against the row's route type."""
         scenario = await _scenario(MANDATORY)
         created = await ApprovalScenarioAdminService.create_route(
@@ -136,7 +151,7 @@ class TestTheAdminSurfaceRefuses:
 
         with pytest.raises(ApprovalScenarioForbidsPassRouteError):
             await ApprovalScenarioAdminService.update_route(
-                tenant_id=1, route_rule_id=created["id"], payload={"match_config": {}}
+                tenant_id=1, route_rule_id=created["id"], payload={"match_config": condition}
             )
 
         still = await ApprovalScenarioRepository.get_route_rule(created["id"])
@@ -151,11 +166,12 @@ class TestTheAdminSurfaceRefuses:
 
         assert created["route_type"] == "flow"
 
-    async def test_an_existing_flow_route_cannot_be_switched_to_pass(self, scenario_db):
+    @pytest.mark.parametrize("condition", [{}, DEFAULT_ROLE])
+    async def test_an_existing_flow_route_cannot_be_switched_to_pass(self, scenario_db, condition):
         """The create-side refusal buys nothing if the update side lets it through."""
         scenario = await _scenario(MANDATORY)
         created = await ApprovalScenarioAdminService.create_route(
-            tenant_id=1, scenario_id=scenario.id, payload=_route_payload("flow")
+            tenant_id=1, scenario_id=scenario.id, payload=_route_payload("flow", condition)
         )
 
         with pytest.raises(ApprovalScenarioForbidsPassRouteError):
@@ -232,34 +248,56 @@ class TestTheGateRefusesToHonourOne:
             **extra,
         )
 
-    async def test_a_pass_route_does_not_auto_approve_a_release(self, monkeypatch):
+    @pytest.mark.parametrize("condition", [{}, EVERYONE, DEFAULT_ROLE, {"field": "menu_key", "value": "board"}])
+    async def test_a_pass_route_does_not_auto_approve_a_release(self, monkeypatch, condition):
         monkeypatch.setattr(
             "bisheng.approval.domain.services.approval_gate.AuditLogDao.ainsert_v2",
             AsyncMock(),
         )
-        gate, instance_repository = self._gate(MANDATORY, "pass")
+        gate, instance_repository = self._gate(MANDATORY, "pass", condition)
         gate._notify_admins_of_exception = AsyncMock()
 
-        await gate.request_or_pass(self._request(MANDATORY))
+        result = await gate.request_or_pass(self._request(MANDATORY))
 
+        assert result.exception_type == "route_missing"
+        gate._notify_admins_of_exception.assert_awaited_once()
         created = instance_repository.create_instance.await_args.args[0]
         assert created.status == ApprovalInstanceStatus.EXCEPTION, (
             "an unconditional pass route on app publish must land in the exception queue, never come back approved"
         )
         instance_repository.create_outbox.assert_not_awaited()
 
-    async def test_a_pass_route_still_works_for_a_scenario_that_allows_it(self, monkeypatch):
+    @pytest.mark.parametrize("condition", [{}, DEFAULT_ROLE])
+    async def test_a_pass_route_still_works_for_a_scenario_that_allows_it(self, monkeypatch, condition):
         monkeypatch.setattr(
             "bisheng.approval.domain.services.approval_gate.AuditLogDao.ainsert_v2",
             AsyncMock(),
         )
-        gate, instance_repository = self._gate(EXEMPTABLE, "pass")
+        gate, instance_repository = self._gate(EXEMPTABLE, "pass", condition)
 
         await gate.request_or_pass(self._request(EXEMPTABLE))
 
         created = instance_repository.create_instance.await_args.args[0]
         assert created.status == ApprovalInstanceStatus.APPROVED
         instance_repository.create_outbox.assert_awaited()
+
+    async def test_retry_rejects_an_existing_default_role_exemption(self, scenario_db, monkeypatch):
+        scenario = await _scenario(MANDATORY)
+        await ApprovalScenarioRepository.create_route_rule(
+            ApprovalRouteRule(tenant_id=1, scenario_id=scenario.id, **_route_payload("pass", DEFAULT_ROLE))
+        )
+        monkeypatch.setattr(
+            "bisheng.approval.domain.services.approval_gate._get_user_role_labels",
+            AsyncMock(return_value=frozenset({"regular_user", "role_2"})),
+        )
+        repo = AsyncMock()
+        instance = SimpleNamespace(id=11, **self._request(MANDATORY).model_dump())
+        with pytest.raises(ApprovalRetryNoFlowRouteError):
+            await ApprovalExceptionService(instance_repository=repo)._retry_route_missing(
+                SimpleNamespace(id=12), instance, operator_user_id=1
+            )
+        repo.update_instance.assert_not_awaited()
+        repo.create_outbox.assert_not_awaited()
 
     async def test_a_named_pass_route_approves_a_release_and_holds_the_outbox_when_asked(self, monkeypatch):
         monkeypatch.setattr(

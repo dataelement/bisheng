@@ -53,14 +53,16 @@ class SkillBrief(BaseModel):
 
 
 class SkillSelectable(BaseModel):
-    """End-user picker item (enabled tenant custom skills only)."""
+    """End-user picker item: an opened skill, or a recommended one the user has not opened (``enabled=False``)."""
 
+    id: int | None = None
     name: str
     display_name: str
     description: str
-    # Admin-preselected: the picker starts every new conversation with it selected.
+    # Usage mode "on by default": the picker preselects it the first time the user sees it.
     default_checked: bool = False
     recommended: bool = False
+    enabled: bool = True
 
 
 class SkillRuntimeEntry(SkillSelectable):
@@ -109,6 +111,10 @@ class SkillRecommendationUpdate(BaseModel):
 
 class SkillAutoEnabledUpdate(BaseModel):
     auto_enabled: bool
+
+
+class SkillUsageModeUpdate(BaseModel):
+    usage_mode: Literal["optional", "default", "auto"]
 
 
 class SkillCreateForm(BaseModel):

@@ -27,7 +27,10 @@ def preset_child_identity_boundary(monkeypatch):
 @pytest.mark.parametrize("action", ["use", "visible"])
 @pytest.mark.parametrize("editable", [False, True])
 @pytest.mark.parametrize("kind,identity_key", [(ToolPresetType.API, "operationId"), (ToolPresetType.MCP, "name")])
-async def test_tool_list_masks_api_key_on_response_copy(monkeypatch, editable, action, kind, identity_key):
+@pytest.mark.parametrize("include_management", [False, True])
+async def test_tool_list_masks_api_key_on_response_copy(
+    monkeypatch, editable, action, kind, identity_key, include_management
+):
     from bisheng.dsh.domain.services.work_capabilities import WorkCapabilitiesService
 
     row = GptsToolsType(
@@ -53,6 +56,8 @@ async def test_tool_list_masks_api_key_on_response_copy(monkeypatch, editable, a
     monkeypatch.setattr(tool.GptsToolsDao, "aget_list_by_type", AsyncMock(return_value=[child]))
 
     async def permissions(*_args, actions, **_kwargs):
+        if not include_management:
+            assert actions == (action,)
         return {"11": frozenset(actions if editable else set(actions) - {"edit"})}
 
     monkeypatch.setattr(tool, "batch_check_business_actions", permissions)
@@ -70,13 +75,13 @@ async def test_tool_list_masks_api_key_on_response_copy(monkeypatch, editable, a
     )
     result = await tool.ToolServices(
         login_user=UserPayload(user_id=4, user_name="reader", tenant_id=1, user_role=[])
-    ).get_tool_list(action=action)
+    ).get_tool_list(action=action, include_management=include_management)
     assert CANARY not in json.dumps([x.model_dump() for x in result], default=str)
     assert WorkCapabilitiesService._named_tools({12: result[0].children[0]}) == {"lookuprecord": [12]}
     assert result[0].api_key == "********"
     assert row.model_dump() == before[0]
     assert child.model_dump() == before[1]
-    if action == "visible" and editable:
+    if include_management and action == "visible" and editable:
         assert "mcpServers" in result[0].openapi_schema
         assert "********" in result[0].openapi_schema
     else:
@@ -210,3 +215,15 @@ async def test_malformed_stored_preset_config_rejects_before_write(monkeypatch, 
     with pytest.raises(ValueError):
         await service.update_tool_config(11, {"config": {"api_key": "********"}})
     write.assert_not_awaited()
+
+
+@pytest.mark.parametrize("config,seconds", [({}, 1800), ({"max_runtime_s": 10}, 10)])
+def test_executor_description_uses_limit_without_exposing_config(config, seconds):
+    child = GptsTools(id=12, name="代码执行器", tool_key="bisheng_code_interpreter", desc="600 秒")
+    row = GptsToolsTypeRead(
+        id=11, name="代码执行器", is_preset=ToolPresetType.PRESET.value, extra=json.dumps(config), children=[child]
+    )
+    view = tool.tool_read_view(row, include_configuration=False)
+    assert f"最多运行 {seconds} 秒" in view.children[0].desc
+    assert view.extra == "{}"
+    assert child.desc == "600 秒"

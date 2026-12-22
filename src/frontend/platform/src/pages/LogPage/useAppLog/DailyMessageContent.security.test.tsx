@@ -12,7 +12,7 @@ vi.mock('@/components/voiceFunction/audioPlayButton', () => ({ AudioPlayComponen
 vi.mock('@/modals/formModal/chatMessage/codeBlock', () => ({ CodeBlock: () => null }));
 vi.mock('@/hooks/useWorkbenchRuntimeConfig', () => ({ useWorkbenchRuntimeConfig: () => ({ data: null }) }));
 vi.mock('@/workspace/markdown/Echarts', () => ({ default: () => null }));
-vi.mock('@/workspace/markdown/Mermaid', () => ({ default: () => null }));
+vi.mock('@/workspace/markdown/Mermaid', () => ({ default: () => null, loadScript: vi.fn(() => new Promise(() => {})) }));
 vi.mock('@bisheng/ui', () => ({ Button: 'button' }));
 afterEach(cleanup);
 

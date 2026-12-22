@@ -51,3 +51,16 @@ it('cycles the desktop batches in order and reports a failed draft selection', a
   expect(titles()).toEqual(firstBatch);
   expect(onSelect).toHaveBeenCalledTimes(2);
 });
+
+it('shows the configured list, without the next-set button when it fits in one set', async () => {
+  await i18n.changeLanguage('en');
+  const items = [{ id: 'a', title: 'Our own case', prompt: 'Do it', deepResearch: false }];
+  const onSelect = jest.fn();
+  const view = render(<ChatWelcomeExamples settings={{ enabled: true, items }} onSelect={onSelect} />);
+  expect(screen.getAllByRole('button')).toHaveLength(1);
+  fireEvent.click(screen.getByRole('button', { name: 'Our own case' }));
+  expect(onSelect).toHaveBeenCalledWith(items[0]);
+
+  view.rerender(<ChatWelcomeExamples settings={{ enabled: false, items }} onSelect={onSelect} />);
+  expect(view.container).toBeEmptyDOMElement();
+});

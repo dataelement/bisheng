@@ -11,7 +11,7 @@ from bisheng.permission.application.business_authorization import require_busine
 
 class AssistantBoundaryService:
     @classmethod
-    async def authorize_knowledge_bindings(cls, user, knowledge_ids):
+    async def authorize_knowledge_bindings(cls, user, knowledge_ids, *, retained_ids=()):
         ids = list(dict.fromkeys(knowledge_ids))
         if not ids:
             return
@@ -28,6 +28,8 @@ class AssistantBoundaryService:
             if row is None or row.type not in {0, 1, 2, 3} or not cls._visible_resource(row, tenant_id):
                 raise NotFoundError.http_exception()
         for item in ids:
+            if item in retained_ids:
+                continue
             row = by_id[item]
             await require_business_action(
                 user,

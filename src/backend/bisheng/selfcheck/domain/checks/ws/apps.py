@@ -157,7 +157,7 @@ async def ws_024_app_center(ctx):
     except Exception as e:
         return Outcome(
             "fail",
-            f"自检助手上线失败: {c.first_line(str(e))}。请到「模型 → 系统模型设置 → 工作台模型」确认所选模型能调通。",
+            f"自检助手上线失败: {c.first_line(str(e))}。请到「模型 → 系统模型设置 → 用户可选模型」确认所选模型能调通。",
             "上线助手",
         )
     if assistant_id not in await visible_app_ids(ctx.bot, name):

@@ -30,7 +30,6 @@ from bisheng.common.errcode.knowledge import KnowledgeOperationPlanConflictError
 from bisheng.common.errcode.workstation import DepartmentDailyChatConcurrentLimitError
 from bisheng.common.schemas.telemetry.event_data_schema import ApplicationProcessEventData, NewMessageSessionEventData
 from bisheng.common.services import telemetry_service
-from bisheng.common.services.config_service import settings
 from bisheng.common.utils.title_generator import generate_conversation_title_async
 from bisheng.core.logger import trace_id_var
 from bisheng.database.models.assistant import AssistantDao, AssistantStatus
@@ -88,7 +87,6 @@ class ChatClient:
         self.new_session = None
         # Incoming when talking to the model Full Historical Dialogue Round Count
         self.latest_history_num = 10
-        self.gpts_conf = settings.get_from_db("gpts")
         # Each connection owns the generation tasks that its stop request settles.
         self.message_tasks: set[asyncio.Task] = set()
         self.finalizing_tasks: set[asyncio.Task] = set()
@@ -177,7 +175,7 @@ class ChatClient:
             message=message,
             category=category,
             type=msg_type,
-            extra=json.dumps({"client_key": self.client_key}, ensure_ascii=False),
+            extra=json.dumps({"client_key": self.client_key, **self._runtime_notices(category)}, ensure_ascii=False),
             flow_id=self.client_id,
             chat_id=self.chat_id,
             user_id=self.user_id,
@@ -246,13 +244,21 @@ class ChatClient:
                 user_id=self.user_id,
                 flow_id=self.client_id,
                 chat_id=self.chat_id,
-                extra=json.dumps({"client_key": self.client_key}, ensure_ascii=False),
+                extra=json.dumps(
+                    {"client_key": self.client_key, **self._runtime_notices(category)}, ensure_ascii=False
+                ),
                 intermediate_steps=intermediate_steps,
                 citations=citations,
                 citation_registry_items=citation_registry_items,
                 files=files or [],
             )
         )
+
+    def _runtime_notices(self, category):
+        if category != "answer":
+            return {}
+        warnings = getattr(getattr(self, "gpts_agent", None), "runtime_warnings", [])
+        return {"answer_format": "text", **({"runtime_warnings": warnings} if warnings else {})}
 
     async def init_gpts_agent(self):
         await AssistantAgent.authorize_chat_target(
@@ -331,9 +337,31 @@ class ChatClient:
             return
         # Load Historical Sessions from Database
         if self.chat_id:
-            res = ChatMessageDao.get_messages_by_chat_id(
-                self.chat_id, ["question", "answer", "tool_call", "tool_result"], self.latest_history_num * 4
-            )
+            res = []
+            before = None
+            complete_rounds, awaiting_question = 0, False
+            # Tool-rich rounds may occupy more than an entire page of rows.
+            while complete_rounds < self.latest_history_num:
+                page = ChatMessageDao.get_messages_by_chat_id(
+                    self.chat_id,
+                    ["question", "answer", "tool_call", "tool_result"],
+                    max(40, self.latest_history_num * 4),
+                    **({"before": before} if before is not None else {}),
+                )
+                if not page:
+                    break
+                for row in page:
+                    res.append(row)
+                    if row.category == "answer" and row.remark != "break_answer":
+                        awaiting_question = True
+                    elif row.category == "question" and awaiting_question:
+                        complete_rounds += 1
+                        awaiting_question = False
+                        if complete_rounds >= self.latest_history_num:
+                            break
+                before = page[-1]
+                if len(page) < max(40, self.latest_history_num * 4):
+                    break
             res.reverse()
             for one in res:
                 self.chat_history.append({"message": one.message, "category": one.category, "remark": one.remark})
@@ -353,19 +381,9 @@ class ChatClient:
 
         Model APIs (e.g. DeepSeek) reject a tool result without its tool_calls message, and tool_calls without results.
         """
-        answered = {one.tool_call_id for one in messages if isinstance(one, ToolMessage)}
-        complete = {
-            call["id"]
-            for one in messages
-            if isinstance(one, AIMessage) and one.tool_calls and all(c["id"] in answered for c in one.tool_calls)
-            for call in one.tool_calls
-        }
-        return [
-            one
-            for one in messages
-            if not (isinstance(one, ToolMessage) and one.tool_call_id not in complete)
-            and not (isinstance(one, AIMessage) and one.tool_calls and one.tool_calls[0]["id"] not in complete)
-        ]
+        from bisheng.llm.domain.message_history import paired_tool_messages
+
+        return paired_tool_messages(messages)
 
     async def get_latest_history(self) -> list[BaseMessage]:
         # Invalid historical messages need to be culled and only complete Q&A sessions are included

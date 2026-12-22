@@ -39,7 +39,7 @@
       "title": "Default models",
       "desc": "Which model each feature uses",
       "heading": "Confirm the default models",
-      "lead": "These are the same tabs as Models → System model settings. Empty slots were filled in when you saved the provider. Check them and change any you need. Each tab saves separately. Then save the daily chat settings once under Workbench."
+      "lead": "These are the same tabs as Models → System model settings. Empty slots were filled in when you saved the provider. Check them and change any you need. Each tab saves separately. Then save the daily chat settings once under Frontend."
     },
     "file_parsing": {
       "title": "File parsing",
@@ -97,7 +97,6 @@
     "builtinHint": "Needs no extra deployment. Supports Word, text PDF, Excel and PowerPoint. It cannot read text in scanned files or images.",
     "externalHint": "Deploy the parsing service separately and enter an address the server can reach.",
     "service": "Parsing service",
-    "mineruV4Key": "The MinerU V4 API key is set by operations in the MINERU_V4_API_KEY environment variable, not here.",
     "fields": {
       "url": "Service address",
       "ocr_sdk_url": "Text recognition address (optional)",
@@ -141,7 +140,7 @@
     "toDefaultModels": "Choose in Default models",
     "toModels": "Add a model",
     "infoGuide": "Read the setup guide",
-    "toWorkbench": "Set it in Build → Workbench",
+    "toWorkbench": "Set it in Build → Frontend",
     "fields": {
       "env_office_url": "OnlyOffice address (the browser must reach it)",
       "office_jwt_secret": "OnlyOffice JWT secret",
@@ -187,7 +186,7 @@
       "sensitive": {
         "title": "Sensitive words",
         "desc": "Sensitive-word review of chats, subscribed articles and knowledge files",
-        "how": "Set it in Content safety review on each page under Build → Workbench."
+        "how": "Set it in Content safety review on each page under Build → Frontend."
       }
     }
   },
@@ -205,7 +204,7 @@
   },
   "defaults": {
     "models": "System models",
-    "workbench": "Workbench",
+    "workbench": "Frontend",
     "workbenchHint": "Settings of the Daily chat home page in the user app: welcome text, models, tools and more. Review them and click Save at the bottom. They count as configured only after the first save. On a new install, the first save warns that no saved settings were found. This is expected; choose Save anyway."
   }
 }

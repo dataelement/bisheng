@@ -1,3 +1,4 @@
+import { dailyFailureMetadata } from '~/utils/failureInfo';
 import type { ChatMessage } from '~/api/chatApi';
 import { emptyConversationRunState, reduceRunEvent, type RunEvent, type RunState } from '~/store/runStore';
 import {
@@ -142,6 +143,21 @@ describe('live row', () => {
         });
         // No row carries the mark any more, so nothing mirrors the store.
         expect(withLiveRun(frozen, failed)).toBe(frozen);
+    });
+
+    it('keeps the same privacy rule names and identifiers on the live and stored rows', () => {
+        const info = {
+            version: 1, failure_id: 'f-2', trace_id: 'trace-2', category: 'privacy',
+            rule_kinds: 'EMAIL, TEAM_2', occurred_at: '2026-11-18T08:00:00Z',
+        };
+        const failed = runOf([
+            { type: 'run_started' },
+            { type: 'run_failed', data: { code: 10816, reason: 'unknown', detail: '', failure_info: info } },
+        ]);
+        const frozen = freezeLiveRun([user('q'), bot('run:r1', { liveRunId: 'r1' })], failed, '');
+        const history = dailyFailureMetadata({ error_code: 10816, failure_info: info });
+        expect(history.failureInfo).toEqual(info);
+        expect(frozen[1]).toMatchObject({ error: true, errorCode: 10816, failureInfo: history.failureInfo });
     });
 
     // 114, 2026-11-18: the live failure and the reloaded one must carry the same

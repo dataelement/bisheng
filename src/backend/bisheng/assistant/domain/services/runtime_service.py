@@ -2,10 +2,12 @@
 """The one assistant graph execution path for applications and workflow nodes."""
 
 import asyncio
+import inspect
+import json
 from dataclasses import dataclass
 from uuid import uuid4
 
-from langchain_core.messages import AIMessage, AIMessageChunk, HumanMessage
+from langchain_core.messages import AIMessage, HumanMessage
 from loguru import logger
 
 from bisheng.assistant.domain.schemas.runtime import AssistantFile
@@ -79,11 +81,22 @@ class AssistantRuntimeService:
         try:
             backend = await self.workspace.backend(run)
             await self.skills.materialize_bindings(snapshots, backend)
+            if snapshots:
+                await self._runtime_log(
+                    "assistant_skills",
+                    json.dumps(
+                        [{"skill_id": item.skill_id, "name": item.display_name} for item in snapshots],
+                        ensure_ascii=False,
+                    ),
+                    callbacks,
+                )
             bound_tools = list(tools)
+            auto_bound = False
             if snapshots and not any(item.name == "bisheng_code_interpreter" for item in bound_tools):
                 code_tool = await code_executor_loader() if code_executor_loader else None
                 if code_tool is not None:
                     bound_tools.append(code_tool)
+                    auto_bound = True
                 else:
                     warnings.append(NO_EXECUTOR_NOTICE)
                     bound_tools.append(AssistantCodeTool(executor=None, bridge=ExecutorBridge(backend)))
@@ -93,6 +106,8 @@ class AssistantRuntimeService:
                 else item
                 for item in bound_tools
             ]
+            if auto_bound:
+                await self._runtime_log("assistant_runtime", "已自动绑定代码执行器。", callbacks)
             has_attachments = (
                 input_files
                 or upstream_files
@@ -161,7 +176,6 @@ class AssistantRuntimeService:
                     blocks.extend({"type": "image_url", "image_url": {"url": item}} for item in images)
                     inputs[-1] = last.model_copy(update={"content": blocks})
             if warnings:
-                system_prompt += "\n\n" + "\n".join(warnings)
                 await self._warning_logs(warnings, callbacks)
             graph = await create_assistant_agent(
                 model=model,
@@ -213,18 +227,6 @@ class AssistantRuntimeService:
                 else []
             )
             final_messages = list(result["messages"])
-            if warnings and final_messages and isinstance(final_messages[-1], AIMessage):
-                last = final_messages[-1]
-                missing = [warning for warning in warnings if warning not in str(last.content)]
-                if missing:
-                    content = (
-                        last.content + "\n\n" + "\n".join(missing)
-                        if isinstance(last.content, str)
-                        else [*last.content, {"type": "text", "text": "\n".join(missing)}]
-                    )
-                    final_messages[-1] = last.model_copy(update={"content": content})
-                    if on_chunk is not None:
-                        await on_chunk(AIMessageChunk(content="\n\n" + "\n".join(missing)))
             outcome, delivered = "completed", len(artifacts)
             return AssistantRuntimeResult(final_messages, artifacts, warnings, run.workspace_id)
         except asyncio.CancelledError:
@@ -328,10 +330,19 @@ class AssistantRuntimeService:
     @staticmethod
     async def _warning_logs(warnings, callbacks):
         for warning in warnings:
-            for callback in callbacks or []:
-                try:
-                    run_id = uuid4()
-                    await callback.on_tool_start({"name": "assistant_runtime"}, input_str="", run_id=run_id)
-                    await callback.on_tool_end(output=warning, name="assistant_runtime", run_id=run_id)
-                except Exception:
-                    logger.exception("assistant runtime warning callback failed")
+            await AssistantRuntimeService._runtime_log("assistant_runtime", warning, callbacks)
+
+    @staticmethod
+    async def _runtime_log(name, output, callbacks):
+        for callback in getattr(callbacks, "handlers", callbacks) or []:
+            try:
+                run_id = uuid4()
+                started = callback.on_tool_start({"name": name}, input_str="", run_id=run_id)
+                if inspect.isawaitable(started):
+                    await started
+                ended = callback.on_tool_end(output=output, name=name, run_id=run_id)
+                if inspect.isawaitable(ended):
+                    await ended
+            except Exception:
+                # Diagnostic callbacks must never abort the application turn.
+                logger.exception("assistant runtime diagnostic callback failed")

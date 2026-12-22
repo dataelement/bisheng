@@ -259,7 +259,7 @@ async def _network_entry(page_origin: str) -> dict:
 def _search_configured(extra: dict) -> bool:
     if extra.get("enabled", True) is False:
         return False
-    kind = extra.get("type") or "bing"
+    kind = extra.get("type") or "deepseek"
     config = extra.get("config") if isinstance(extra.get("config"), dict) else {}
     if kind == "custom":
         return bool(config.get("custom") or extra.get("custom"))

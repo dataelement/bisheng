@@ -1,6 +1,8 @@
 // @ts-strict-ignore
 
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
+import { isApiError } from "@bisheng/api-client";
+import { Button } from "@bisheng/ui";
 import { uploadChatFile } from "~/api/apps";
 import { checkFileParseStatus } from "~/api/linsight";
 import { isFileNameAccepted } from "~/common/chatAccept";
@@ -109,6 +111,7 @@ const InputFiles = forwardRef(({ v, showVoice, accepts, disabled = false, size, 
     const [files, setFiles] = useState([]);
     const filesRef = useRef([]);
     const remainingUploadsRef = useRef(0);
+    const uploadQueueRef = useRef(Promise.resolve());
     // Attachments removed while their upload was still running. An in-flight
     // upload's progress/success callbacks close over a snapshot taken before the
     // removal, so without this they write the file straight back into the list
@@ -332,7 +335,11 @@ const InputFiles = forwardRef(({ v, showVoice, accepts, disabled = false, size, 
         // Keep track of the number of remaining uploads across concurrent batches.
         remainingUploadsRef.current += validFiles.length;
 
-        const uploadOne = ({ file, id }: { file: File; id: string }) => {
+        const uploadOne = async ({ file, id }: { file: File; id: string }) => {
+            if (uploadFile && !filesRef.current.some(item => item.id === id)) {
+                removedIdsRef.current.delete(id);
+                return;
+            }
             const uploadStartedAt = performance.now();
             const uploadPayload = createUploadPayload(file);
             logUploadStage(file.name, 'queue', uploadStartedAt, { size: file.size, type: file.type });
@@ -418,7 +425,7 @@ const InputFiles = forwardRef(({ v, showVoice, accepts, disabled = false, size, 
                 // selection handler above.
 
                 remainingUploadsRef.current -= 1; // Decrease the remaining uploads count
-                notifyUploadedFiles(getUploadedFileIds, onChange);
+                if (!uploadFile || remainingUploadsRef.current === 0) notifyUploadedFiles(getUploadedFileIds, onChange);
                 logUploadStage(file.name, 'state_committed', uploadStartedAt);
             }).catch((e) => {
                 if (removedIdsRef.current.has(id)) {
@@ -429,17 +436,38 @@ const InputFiles = forwardRef(({ v, showVoice, accepts, disabled = false, size, 
                     logUploadStage(file.name, 'aborted_by_remove', uploadStartedAt);
                     return;
                 }
-                logUploadStage(file.name, 'failed', uploadStartedAt, { error: String(e) });
-                console.log('e :>> ', e);
-                showToast({ message: t('com_inputfiles_upload_failed', { 0: file.name }), status: 'warning' })
+                logUploadStage(file.name, 'failed', uploadStartedAt);
+                const fallback = t('com_inputfiles_upload_failed', { 0: file.name });
+                if (uploadFile) {
+                    const reason = isApiError(e)
+                        ? e.httpStatus === 413 ? t('api_errors.assistantAttachmentTooLarge') : e.message
+                        : fallback;
+                    const next = filesRef.current.map(item => item.id === id
+                        ? { ...item, isUploading: false, uploadError: reason }
+                        : item);
+                    filesRef.current = next;
+                    setFiles(next);
+                    onFilesStateChange?.(next);
+                    remainingUploadsRef.current -= 1;
+                    if (remainingUploadsRef.current === 0) notifyUploadedFiles(getUploadedFileIds, onChange);
+                    return;
+                }
+                showToast({ message: fallback, status: 'warning' });
                 handleFileRemove(id);
-                remainingUploadsRef.current -= 1; // Decrease the remaining uploads count
                 notifyUploadedFiles(getUploadedFileIds, onChange);
             }).finally(() => {
                 uploadControllersRef.current.delete(id);
                 removedIdsRef.current.delete(id);
             });
         };
+
+        // The assistant workspace allows one writer, including across selections.
+        if (uploadFile) {
+            for (const item of validFiles) {
+                uploadQueueRef.current = uploadQueueRef.current.then(() => uploadOne(item));
+            }
+            return;
+        }
 
         // Video uploads are serialized so the XHR body is not starved by parallel work.
         const hasVideo = validFiles.some(({ file }) => getMediaKind(file.name) === 'video');
@@ -562,11 +590,16 @@ const InputFiles = forwardRef(({ v, showVoice, accepts, disabled = false, size, 
     // Release any live object URLs when the component unmounts so pinned image
     // previews don't leak blobs.
     useEffect(() => () => {
+        for (const [id, controller] of uploadControllersRef.current) {
+            removedIdsRef.current.add(id);
+            controller.abort();
+        }
         filesRef.current.forEach(f => {
             if (f.previewUrl) URL.revokeObjectURL(f.previewUrl);
             if (f.mediaPreviewUrl) URL.revokeObjectURL(f.mediaPreviewUrl);
             if (f.mediaCoverUrl?.startsWith('blob:')) URL.revokeObjectURL(f.mediaCoverUrl);
         });
+        filesRef.current = [];
     }, []);
 
     const mergeParseStatusUpdates = useCallback((updates: Map<string, { parsing_status?: string; cover_filepath?: string }>) => {
@@ -658,7 +691,7 @@ const InputFiles = forwardRef(({ v, showVoice, accepts, disabled = false, size, 
         onFilesStateChange?.(res);
 
         // If we manually remove a file during upload, we decrease the remaining upload counter
-        remainingUploadsRef.current = Math.max(remainingUploadsRef.current - 1, 0);
+        if (removed?.isUploading) remainingUploadsRef.current = Math.max(remainingUploadsRef.current - 1, 0);
 
         if (remainingUploadsRef.current === 0) {
             // If no files remain, trigger onChange immediately
@@ -670,6 +703,20 @@ const InputFiles = forwardRef(({ v, showVoice, accepts, disabled = false, size, 
     const renderInlineFileChip = (file, index) => {
         const isMedia = isMediaAttachmentFile({ name: file.name });
         const isParsing = isMediaFileParsing(file);
+
+        if (file.uploadError) return (
+            <div key={file.id} className="flex w-44 shrink-0 flex-col gap-1 rounded-md border border-border p-2 text-sm">
+                <span className="truncate" title={file.name}>{file.name}</span>
+                <span className="text-destructive">{file.uploadError}</span>
+                <div className="flex gap-1">
+                    <Button size="small" variant="text" disabled={disabled} onClick={() => {
+                        handleFileRemove(file.id);
+                        handleFileChange([file.file]);
+                    }}>{t('com_ui_retry')}</Button>
+                    <Button size="small" variant="text" onClick={() => handleFileRemove(file.id)}>{t('com_ui_delete')}</Button>
+                </div>
+            </div>
+        );
 
         if (isMedia) {
             return (

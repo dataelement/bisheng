@@ -55,3 +55,57 @@ async def backfill_usage_indexes(redis, *, prefix="dsh_quota", apply=False):
             counts["unscheduled_streams"] += 1
     counts["ready"] = not (counts["unindexed_partitions"] or counts["unscheduled_streams"])
     return counts
+
+
+async def backfill_quota_recovery_inventory(redis, *, prefix="dsh_quota", apply=False):
+    """Discover historical partitions and build their inventory with writers stopped."""
+    if not prefix or any(character in prefix for character in "{}*?[]"):
+        raise ValueError("Invalid quota index prefix")
+    version = prefix + ":recovery_inventory_version"
+    partitions = prefix + ":recovery_partitions"
+    if apply:
+        await redis.delete(version)
+    match = re.compile(rf"({re.escape(prefix)}:\{{[1-9][0-9]*:[1-9][0-9]*\}}):(.+)")
+    inventory: dict[str, set[str]] = {}
+    async for raw in redis.scan_iter(match=prefix + ":{*}:*", count=500):
+        key = _text(raw)
+        parsed = match.fullmatch(key)
+        if parsed is None:
+            raise ValueError("Malformed quota ledger partition")
+        base, suffix = parsed.groups()
+        if suffix in {"gate", "events", "running", "unknown_usage", "tool_settlements", "recovery_inventory"}:
+            inventory.setdefault(base, set())
+            continue
+        kind, _, member = suffix.partition(":")
+        if kind == "request" and member:
+            if _text(await redis.type(key)) != "hash":
+                raise ValueError("Quota request snapshot must be a hash")
+            inventory.setdefault(base, set()).add(suffix)
+        elif kind in {"month", "models", "tools"} and re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", member):
+            if _text(await redis.type(key)) != "hash":
+                raise ValueError("Quota month counter must be a hash")
+            inventory.setdefault(base, set()).add("month:" + member)
+
+    async for raw in redis.sscan_iter(partitions, count=200):
+        base = _text(raw)
+        if match.fullmatch(base + ":gate") is None:
+            raise ValueError("Malformed indexed quota partition")
+        inventory.setdefault(base, set())
+
+    mismatches = 0
+    for base, entries in inventory.items():
+        key = base + ":recovery_inventory"
+        fields = dict.fromkeys(entries, "1")
+        fields["_count"] = str(len(entries))
+        if apply:
+            async with redis.pipeline(transaction=True) as pipe:
+                pipe.delete(key)
+                pipe.hset(key, mapping=fields)
+                pipe.sadd(partitions, base)
+                await pipe.execute()
+        indexed = {_text(field): _text(value) for field, value in (await redis.hgetall(key)).items()}
+        mismatches += int(indexed != fields or not await redis.sismember(partitions, base))
+    if apply and not mismatches:
+        await redis.set(version, "1")
+    ready = not mismatches and _text(await redis.get(version)) == "1"
+    return {"ready": ready, "partitions": len(inventory), "mismatches": mismatches}

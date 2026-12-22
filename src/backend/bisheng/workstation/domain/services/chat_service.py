@@ -1189,7 +1189,7 @@ async def _agent_initialize_chat(
         conversation_id = uuid4().hex
         new_session = MessageSession(
             chat_id=conversation_id,
-            name="New Chat",
+            name="",  # empty = title pending
             flow_type=FlowType.WORKSTATION.value,
             user_id=login_user.user_id,
         )
@@ -1365,7 +1365,7 @@ def _to_linsight_submit(data: APIChatCompletion):
 
     - **Tools**: daily ``ToolPayload`` ids live in the SAME ``GptsTools`` table as
       linsight (both resolve via ``ToolExecutor``); the linsight per-app config
-      whitelist is dropped (see ``init_linsight_config_tools``), so the user's
+      whitelist is dropped (see ``tool_assembly.plan_run_tools``), so the user's
       daily tool selection binds directly. We wrap the flat ids into the grouped
       linsight tool shape (``_extract_tool_ids`` reads ``children[].id``).
     - **Files**: threaded as linsight-resolvable refs (see below).

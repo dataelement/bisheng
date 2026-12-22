@@ -108,7 +108,11 @@ class SessionSubject:
         return str(self.subject_id)
 
     def matches(self, session: MessageSession) -> bool:
-        if session.is_delete or session.tenant_id != self.tenant_id:
+        return not session.is_delete and self.owns(session)
+
+    def owns(self, session: MessageSession) -> bool:
+        """Ownership alone; a soft-deleted session still has its owner."""
+        if session.tenant_id != self.tenant_id:
             return False
         if self.subject_type == "service_account":
             return (

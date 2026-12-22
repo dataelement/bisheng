@@ -1,4 +1,5 @@
 import asyncio
+import json
 from collections.abc import Sequence
 from contextlib import nullcontext
 from datetime import datetime
@@ -1409,6 +1410,10 @@ class WorkFlowService(BaseService):
     def handle_source(cls, chat_response: ChatResponse, workflow_event: WorkflowEvent):
         if chat_response.source in [SourceType.LINK.value, SourceType.QA.value]:
             workflow_event.output_schema.extra = chat_response.extra
+        warnings = chat_response.message.get("runtime_warnings") if isinstance(chat_response.message, dict) else None
+        if warnings:
+            extra = json.loads(workflow_event.output_schema.extra or "{}")
+            workflow_event.output_schema.extra = json.dumps({**extra, "runtime_warnings": warnings}, ensure_ascii=False)
 
     @classmethod
     def convert_user_input_event(cls, chat_response: ChatResponse, workflow_event: WorkflowEvent) -> WorkflowEvent:

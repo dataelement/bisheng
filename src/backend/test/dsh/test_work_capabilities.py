@@ -1,7 +1,8 @@
 """AC-02..05: publication, live permission checks and immutable skill downloads."""
 
 import json
-from types import SimpleNamespace
+import sys
+from types import ModuleType, SimpleNamespace
 from unittest.mock import AsyncMock
 
 import httpx
@@ -14,6 +15,7 @@ from starlette.applications import Starlette
 from starlette.requests import Request
 from starlette.routing import Route
 
+from bisheng.dsh.domain.services import work_capabilities
 from bisheng.dsh.domain.services.work_capabilities import WorkCapabilitiesService
 from bisheng.dsh.work_mcp import WorkMcpResponse, create_work_mcp_runtime
 
@@ -94,6 +96,9 @@ def service():
         args_schema=Query, get_input_schema=lambda: Query, ainvoke=AsyncMock(return_value={"customer": "Allowed"})
     )
     value._executor = AsyncMock(return_value=executor)
+    # Listing and calling read the same tool set; tests swap ``_tools.return_value`` to revoke.
+    value._tool_access = AsyncMock(side_effect=lambda: (value._tools.return_value, set()))
+    value._visible_tools = AsyncMock(side_effect=lambda: ([], value._tools.return_value))
     return value
 
 
@@ -324,3 +329,80 @@ def test_desktop_bundle_never_carries_credentials(tmp_path, monkeypatch):
     monkeypatch.setattr("bisheng.linsight.domain.services.skill_store.SkillStore", lambda: store)
     row = SimpleNamespace(name="db", content_hash=bundle.content_hash, owner_user_id=0)
     assert [entry["path"] for entry in service()._read_bundle(row)["files"]] == ["SKILL.md"]
+
+
+async def test_server_only_builtin_skill_is_not_served_to_the_desktop(monkeypatch):
+    from bisheng.linsight.domain.services.user_skills import UserSkillsService
+
+    rows = [
+        SimpleNamespace(id=1, name="bisheng-pptx", source="builtin"),
+        SimpleNamespace(id=2, name="bisheng-docx", source="builtin"),
+        SimpleNamespace(id=3, name="bisheng-pptx", source="personal"),
+    ]
+
+    async def records(self, available_only=True, **kwargs):
+        return [(row, True) for row in rows]
+
+    monkeypatch.setattr(UserSkillsService, "records", records)
+    service = WorkCapabilitiesService(SimpleNamespace(user_id=7, tenant_id=2), publications=SimpleNamespace())
+    assert set(await service._skills()) == {2, 3}
+
+
+def _visible(monkeypatch, tools):
+    group = SimpleNamespace(id=12, default_checked=0, auto_enabled=0, children=tools)
+    module = ModuleType("bisheng.tool.domain.services.tool")
+    module.ToolServices = lambda **kwargs: SimpleNamespace(get_tool_list=AsyncMock(return_value=[group]))
+    module.DEDICATED_ENTRY_TOOL_KEY = "bisheng_knowledge_search"
+    monkeypatch.setitem(sys.modules, module.__name__, module)
+
+
+def _row(id, key):
+    return SimpleNamespace(id=id, tool_key=key, is_delete=0, is_preset=1, name=key, desc="")
+
+
+async def test_work_tools_are_opened_plus_knowledge_and_skill_dependencies(monkeypatch):
+    """F006 AC-45 / AC-49: dependencies and knowledge retrieval need only use permission."""
+    from bisheng.linsight.domain.services.user_skills import UserSkillsService
+    from bisheng.tool.domain.services import user_availability
+    from bisheng.tool.domain.services.user_availability import UserToolAvailabilityService
+
+    async def done(tenant_id):
+        return "done"
+
+    monkeypatch.setattr(user_availability, "_aread_marker", done)
+    monkeypatch.setattr("bisheng.core.context.tenant.get_current_tenant_id", lambda: 2)
+    _visible(
+        monkeypatch,
+        [_row(1, "opened"), _row(2, "closed"), _row(3, "bisheng_knowledge_search"), _row(4, "dep"), _row(5, "ppt")],
+    )
+    monkeypatch.setattr(UserToolAvailabilityService, "explicit_states", AsyncMock(return_value={1: True}))
+    report = SimpleNamespace(id=9, name="report", source="builtin", content_hash="a" * 64, owner_user_id=0)
+    pptx = SimpleNamespace(id=10, name="bisheng-pptx", source="builtin", content_hash="b" * 64, owner_user_id=0)
+
+    async def records(self, available_only=True, **kwargs):
+        return [(report, True), (pptx, True)]
+
+    monkeypatch.setattr(UserSkillsService, "records", records)
+    work_capabilities._SKILL_TOOL_IDS.clear()
+    reads = []
+
+    def read_ids(self, skill):
+        reads.append(skill.name)
+        return {"report": [4, 99], "bisheng-pptx": [5]}[skill.name]
+
+    monkeypatch.setattr(WorkCapabilitiesService, "_read_tool_ids", read_ids)
+    work = WorkCapabilitiesService(SimpleNamespace(tenant_id=2, user_id=7), publications=SimpleNamespace())
+    tools, exempt = await work._tool_access()
+    # 99 has no use permission; the PPT skill is server-only, so its dependency is not computed.
+    assert set(tools) == {1, 3, 4}
+    assert exempt == {3, 4}
+    assert reads == ["report"]
+    await work._tool_access()
+    assert reads == ["report"]  # cached by content hash
+
+
+async def test_exempt_tools_are_executed_without_the_personal_switch():
+    app = service()
+    app._tool_access = AsyncMock(return_value=(app._tools.return_value, {7}))
+    await app.call_tool("customer_search", {"query": "x"})
+    app._executor.assert_awaited_once_with(7, False)

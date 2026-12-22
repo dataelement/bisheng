@@ -13,7 +13,8 @@ let mockCanHover = true;
 let mockMobile = false;
 let mockUserId = 'first';
 
-// Keep the real card, menu, share permission hook and both API adapters.
+// Keep the real card, menu, share permission hook and both list API adapters.
+jest.mock('~/api/apps', () => ({ ...jest.requireActual('~/api/apps'), getHomeLabelApi: async () => ({ data: [] }) }));
 jest.mock('~/api/request', () => ({ __esModule: true, default: { get: jest.fn(), post: jest.fn() } }));
 jest.mock('react-router-dom', () => ({ useLocation: () => ({ pathname: '/square' }), useNavigate: () => mockNavigate }));
 jest.mock('~/Providers', () => ({ useToastContext: () => ({ showToast: mockShowToast }) }));
@@ -32,6 +33,7 @@ jest.mock('~/components/ui/icon/Loading', () => ({ LoadingIcon: () => null }));
 jest.mock('~/components/illustrations', () => ({ EmptyStateIllustration: () => null }));
 jest.mock('~/components/Avator', () => () => null);
 jest.mock('./components/AppSearchBar', () => ({ AppSearchBar: () => null }));
+jest.mock('./components/MarkLabel', () => ({ __esModule: true, default: () => null }));
 jest.mock('~/hooks/useAppRuntimeEnabled', () => ({ useAppRuntimeEnabled: () => true }));
 
 function selectHostedTab() {
@@ -212,6 +214,21 @@ it.each([
     expect(screen.getByText('com_app_state_stopped')).toBeInTheDocument();
   }
   expect(screen.getByText('com_app_enter_app')).toBeInTheDocument();
+  expect(screen.queryByText(shareLabel)).not.toBeInTheDocument();
+  expect(mockPost).not.toHaveBeenCalled();
+});
+
+it('refreshes touch share permission for the same hosted app under Uncategorized', async () => {
+  mockCanHover = false;
+  mockGet.mockResolvedValueOnce(page({ ...hosted, can_share: true }))
+    .mockResolvedValueOnce(page({ ...hosted, name: 'Untagged', can_share: false }));
+  renderSquare();
+  await screen.findByText(shareLabel);
+  fireEvent.mouseDown(screen.getByRole('tab', { name: 'com_app_uncategorized' }));
+  await screen.findByText('Untagged');
+  expect(mockGet).toHaveBeenLastCalledWith('/api/v1/workstation/app/uncategorized', expect.objectContaining({
+    params: expect.objectContaining({ include_hosted_can_share: true, limit: 20 }),
+  }));
   expect(screen.queryByText(shareLabel)).not.toBeInTheDocument();
   expect(mockPost).not.toHaveBeenCalled();
 });

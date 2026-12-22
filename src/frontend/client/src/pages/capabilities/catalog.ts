@@ -33,3 +33,7 @@ export function filterCapabilities(items: SearchableCapability[], tab: Capabilit
 export function capabilityCounts(items: Capability[]) {
   return Object.fromEntries(CAPABILITY_TABS.map(tab => [tab, items.filter(item => tab === 'all' || (tab === 'tool' ? item.kind !== 'skill' : item.kind === 'skill')).length]));
 }
+/** "On by default" shows only while the user has not flipped the switch (AC-17). */
+export function showsDefaultOn(usageMode: string | undefined, explicit: boolean | undefined) {
+  return usageMode === 'default' && !explicit;
+}

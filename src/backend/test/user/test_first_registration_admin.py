@@ -73,7 +73,7 @@ async def test_startup_never_creates_a_user_even_if_legacy_configuration_is_pres
         "_backfill_guest_department_membership",
         "_init_default_approval_scenarios",
         "_init_resource_tiers",
-        "_retire_image_view_tool",
+        "_retire_preset_tools",
         "_ensure_web_fetch_tool",
         "_sync_web_fetch_tool",
         "init_dashboard_datasets",

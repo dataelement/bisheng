@@ -659,6 +659,7 @@
   "referencePreflight": {
     "changed": "画布已变化，请重新点击运行进行校验。",
     "failed": "引用校验失败，请重试。本次未启动工作流。",
+    "permissionUnavailable": "权限服务暂不可用，本次未启动工作流，请重试。",
     "issue": "{{node}}：{{label}}（ID：{{id}}）{{state}}，请移除或重新选择。",
     "missing": "不存在",
     "unavailable": "当前不可用或无权使用",
