@@ -1,5 +1,6 @@
 import { Button, Tooltip } from '@bisheng/ui';
 import { useQueryClient } from '@tanstack/react-query';
+import { Outlined } from 'bisheng-icons';
 import { useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
 import type { SelectableSkill } from '~/api/linsight';
 import { setSkillAvailability } from '~/api/skillCenter';
@@ -26,13 +27,19 @@ export function RecommendedSkills({ skills, selected, disabled, onChange }: Prop
   const drag = useRef<{ id: number; x: number; scrollLeft: number } | null>(null);
   const suppressClick = useRef(false);
   const [dragging, setDragging] = useState(false);
-  const [more, setMore] = useState(false);
+  const [maskImage, setMaskImage] = useState<string>();
   const recommended = skills.filter((skill) => skill.recommended);
 
   useLayoutEffect(() => {
     const el = row.current;
     if (!el) return;
-    const update = () => setMore(el.scrollWidth - el.scrollLeft > el.clientWidth + 1);
+    const update = () => {
+      const left = el.scrollLeft > 1;
+      const right = el.scrollWidth - el.scrollLeft > el.clientWidth + 1;
+      const start = left ? 'transparent, black 32px' : 'black';
+      const end = right ? 'black calc(100% - 32px), transparent' : 'black';
+      setMaskImage(left || right ? `linear-gradient(to right, ${start}, ${end})` : undefined);
+    };
     update();
     const observer = new ResizeObserver(update);
     observer.observe(el);
@@ -101,14 +108,14 @@ export function RecommendedSkills({ skills, selected, disabled, onChange }: Prop
 
   if (!recommended.length) return null;
   return (
-    <div className="dsh-recommended-skills mx-auto mt-3 px-4">
+    <div className="dsh-recommended-skills mx-auto mt-3 w-full px-4">
       <div
         role="group"
         aria-label={localize('com_skill_recommended')}
         ref={row}
         data-dragging={dragging}
-        className="group flex select-none gap-2 overflow-x-auto px-4 py-1 [scrollbar-width:none] data-[dragging=true]:cursor-grabbing"
-        style={more ? { maskImage: 'linear-gradient(to right, black calc(100% - 32px), transparent)' } : undefined}
+        className="group flex select-none gap-3 overflow-x-auto py-1 [scrollbar-width:none] data-[dragging=true]:cursor-grabbing"
+        style={{ maskImage }}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={endDrag}
@@ -129,10 +136,10 @@ export function RecommendedSkills({ skills, selected, disabled, onChange }: Prop
               content={<span className="line-clamp-2 max-w-64 whitespace-normal">{skill.description}</span>}>
               <Button
                 type="button"
-                variant={active ? 'filled' : 'outlined'}
+                variant="filled"
                 color={active ? 'primary' : 'default'}
                 size="small"
-                className="max-w-full shrink-0 border px-3 aria-pressed:border-transparent group-data-[dragging=true]:cursor-grabbing"
+                className="max-w-full shrink-0 h-auto rounded-full px-4 py-1 group-data-[dragging=true]:cursor-grabbing"
                 aria-pressed={active}
                 disabled={disabled}
                 onClick={() => {
@@ -144,6 +151,7 @@ export function RecommendedSkills({ skills, selected, disabled, onChange }: Prop
                   else onChange(toggleSkill(selected, skill));
                 }}
               >
+                <Outlined.Skill size={14} className="shrink-0" aria-hidden="true" focusable="false" />
                 <span className="truncate">{skill.display_name || skill.name}</span>
               </Button>
             </Tooltip>
