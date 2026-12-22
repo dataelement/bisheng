@@ -21,7 +21,7 @@ import { changeAssistantStatusApi, deleteAssistantApi } from "@/controllers/API/
 import { createAssistantsApi, getAssistantDetailApi, saveAssistanttApi } from "@/controllers/API/assistant";
 import { deleteFlowFromDatabase, getAppsApi, getFlowApi } from "@/controllers/API/flow";
 import type { HostedAppActionResult } from "@/controllers/API/hostedApp";
-import { copyReportTemplate, createWorkflowApi, onlineWorkflow } from "@/controllers/API/workflow";
+import { copyReportTemplate, createWorkflowApi, getWorkflowCopySource, onlineWorkflow } from "@/controllers/API/workflow";
 import { handleUiRequest } from "@/controllers/request";
 import { AppNumType, AppType } from "@/types/app";
 import { locationContext } from "@/contexts/locationContext";
@@ -84,7 +84,7 @@ export const SelectAppStatus = ({ defaultValue = 'all', hosted = false, onChange
  * manager's type picker (`appTemps.tsx`), and templates have no hosted-app
  * flavour — an unconditional third option would navigate that page to a 404.
  */
-export const SelectType = ({ all = false, includeHosted = false, defaultValue = 'all', onChange }) => {
+export const SelectType = ({ all = false, includeHosted = false, includeCopy = false, defaultValue = 'all', onChange }) => {
     const [value, setValue] = useState<string>(defaultValue)
     const { t } = useTranslation();
     const selectLabels = useSelectLabels()
@@ -93,6 +93,10 @@ export const SelectType = ({ all = false, includeHosted = false, defaultValue = 
         { label: t('build.workflow'), value: AppType.FLOW },
         { label: t('build.assistant'), value: AppType.ASSISTANT },
     ];
+
+    if (includeCopy) {
+        options.push({ label: t('build.copyableWorkflows'), value: 'copyable' });
+    }
 
     if (includeHosted) {
         options.push({ label: t('hostedApp.typeName'), value: AppType.HOSTED_APP });
@@ -176,6 +180,7 @@ export default function Apps() {
     // deployed. Deployment-level flag, read from /api/v1/env.
     const hostedAppEnabled = !!appConfig.appRuntimeEnabled
     const [typeFilter, setTypeFilter] = useState<string>(AppType.ALL)
+    const copyView = typeFilter === 'copyable'
     const hostedSelected = hostedAppEnabled && typeFilter === AppType.HOSTED_APP
 
     // Build page lists apps the user can manage. Backend treats managed=true
@@ -219,10 +224,14 @@ export default function Apps() {
         user.role === 'admin' ||
         (user.web_menu || []).includes('create_app');
 
+    // The separate copy view always reads a credential-free source.
+    const canCopy = (item: AppListRow) => canCreateApp && canRead(item.id)
+        && (item.flow_type !== AppNumType.FLOW || copyView || canEdit(item));
+
     const [copyingId, setCopyingId] = useState<string | number | null>(null);
 
     const handleCopyApp = async (item: any) => {
-        if (!canCreateApp || !canRead(item.id) || copyingId) return;
+        if (!canCopy(item) || copyingId) return;
         setCopyingId(item.id);
         try {
             if (item.flow_type === AppNumType.ASSISTANT) {
@@ -244,7 +253,9 @@ export default function Apps() {
                 reload();
                 return;
             }
-            const flow = await getFlowApi(String(item.id));
+            const flow = copyView
+                ? await getWorkflowCopySource(String(item.id))
+                : await getFlowApi(String(item.id));
             if (!flow) return;
             if (item.flow_type === AppNumType.FLOW) {
                 const payload = JSON.parse(JSON.stringify(flow)) as typeof flow;
@@ -342,6 +353,19 @@ export default function Apps() {
     }
 
 
+    const confirmCopy = (item: AppListRow) => {
+        bsConfirm({
+            title: t('build.copyWorkflowTitle', { name: item.name }),
+            desc: t('build.copyWorkflowNotice'),
+            okTxt: t('flow:copy'),
+            variant: 'default',
+            async onOk(next) {
+                await handleCopyApp(item);
+                next();
+            }
+        });
+    };
+
     const handleSetting = async (data) => {
         const result = await appActions.load(data);
         if (result.hasError) return;
@@ -374,16 +398,17 @@ export default function Apps() {
         <div className="px-10 py-10 h-full overflow-y-scroll scrollbar-hide relative bg-[#f8f8f8] dark:bg-background-main border-t">
             <div className="flex gap-4">
                 <SearchInput className="w-64" data-testid="build-app-search" placeholder={t('build.searchApp')} onChange={(e) => search(e.target.value)}></SearchInput>
-                <SelectType all includeHosted={hostedAppEnabled} onChange={(v) => {
-                    tempTypeRef.current = v
+                <SelectType all includeHosted={hostedAppEnabled} includeCopy={canCreateApp} onChange={(v) => {
+                    const type = v === 'copyable' ? AppType.FLOW : v
+                    tempTypeRef.current = type
                     setTypeFilter(v)
                     // Switching type resets the state filter: `status` and
                     // `app_state` are two different columns and leaving the
                     // previous one set would silently narrow the new list.
-                    filterData({ type: v, status: undefined, app_state: undefined })
+                    filterData({ type, managed: v !== 'copyable', status: undefined, app_state: undefined })
                 }} />
                 <SelectAppStatus
-                    key={hostedSelected ? 'hosted' : 'default'}
+                    key={typeFilter}
                     hosted={hostedSelected}
                     onChange={(v) => {
                         filterData(hostedSelected
@@ -428,7 +453,24 @@ export default function Apps() {
                             </SkeletonGroup>
                         )}
                         {
-                            visibleApps.map((item) => item.flow_type === AppNumType.HOSTED_APP ? (
+                            visibleApps.map((item) => copyView ? (
+                                canCreateApp && item.flow_type === AppNumType.FLOW && (
+                                    <CardComponent<FlowType>
+                                        key={item.id}
+                                        id={item.id}
+                                        data={item}
+                                        type={AppType.FLOW}
+                                        title={item.name}
+                                        logo={<AppAvator id={item.name} flowType={item.flow_type} url={item.logo} />}
+                                        description={item.description}
+                                        user={item.user_name}
+                                        showSwitch={false}
+                                        onClick={() => confirmCopy(item)}
+                                        showCopy
+                                        onCopy={() => confirmCopy(item)}
+                                    />
+                                )
+                            ) : item.flow_type === AppNumType.HOSTED_APP ? (
                                 <HostedAppCard
                                     key={item.id}
                                     item={item}
@@ -485,8 +527,8 @@ export default function Apps() {
                                     onPermission={canManage(item) ? handleOpenPermission : undefined}
                                     showSwitch={item.write || (item.status === 2 ? canUnpublish(item) : canPublish(item))}
                                     canSwitch={true}
-                                    showCopy={canCreateApp && canRead(item.id)}
-                                    onCopy={canCreateApp && canRead(item.id) ? handleUiRequest(handleCopyApp) : undefined}
+                                    showCopy={canCopy(item)}
+                                    onCopy={canCopy(item) ? handleUiRequest(handleCopyApp) : undefined}
                                     headSelecter={(
                                         item.flow_type === AppNumType.FLOW ? <CardSelectVersion
                                             showPop={item.status !== 2}

@@ -148,3 +148,18 @@ async def test_real_open_endpoint_passes_original_user_object_to_service(monkeyp
     )
     assert prepare.await_args.kwargs.get("operator") is user
     assert "operator_user_id" not in prepare.await_args.kwargs
+
+
+async def test_chat_read_view_uses_validated_saved_graph_without_preview(admission):
+    from bisheng.workflow.domain.services.read_projection import workflow_graph_view
+
+    graph = await seed_model_graph(admission)
+    view = workflow_graph_view(graph)
+    assert "original" not in str(view)
+    result = await facade.prepare_initial(admission.identity, "wf", view)
+    assert result.graph == graph
+    assert len(admission.required) == 1 and not admission.transient
+    assert all(call.kwargs["action"] != "edit" for call in admission.authorize.await_args_list)
+    view["nodes"][0]["data"]["name"] = "changed"
+    with pytest.raises(ResourceReferenceInvalidError):
+        await facade.prepare_initial(admission.identity, "wf", view, allow_preview=False)

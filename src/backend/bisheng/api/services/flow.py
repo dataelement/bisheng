@@ -57,6 +57,7 @@ from bisheng.resource_reference.application.source_sync import notify_reference_
 from bisheng.share_link.domain.models.share_link import ShareLink
 from bisheng.utils import get_request_ip
 from bisheng.workflow.domain.repositories.workflow_version_repository import WorkflowVersionRepository
+from bisheng.workflow.domain.services.read_projection import workflow_copy_graph, workflow_graph_view
 from bisheng.workflow.domain.services.reference_extractor import (
     extract_workflow_version_references,
 )
@@ -157,6 +158,10 @@ class FlowService(BaseService):
             resource_id=data.flow_id,
             action="visible",
         )
+        if data.data is not None and not await check_business_action(
+            user, resource_type="workflow", resource_id=data.flow_id, action="edit"
+        ):
+            data = data.model_copy(update={"data": workflow_graph_view(data.data)})
         return resp_200(data=data)
 
     @classmethod
@@ -478,8 +483,30 @@ class FlowService(BaseService):
         return (copy.deepcopy(version.data), version.name, version.description, version.is_current, version.is_delete)
 
     @classmethod
+    async def get_copy_source(cls, user: UserPayload, flow_id: str) -> UnifiedResponseModel[dict]:
+        """Only the current workflow is copyable. A chat share grants no copy rights."""
+        flow = await FlowDao.aget_flow_by_id(flow_id)
+        if not flow or flow.flow_type != FlowType.WORKFLOW.value:
+            raise NotFoundError()
+        await require_business_action(user, resource_type="workflow", resource_id=flow.id, action="visible")
+        return resp_200(
+            data={
+                "name": flow.name,
+                "description": flow.description,
+                "logo": await cls.get_logo_share_link_async(flow.logo),
+                "guide_word": flow.guide_word,
+                "data": workflow_copy_graph(flow.data),
+            }
+        )
+
+    @classmethod
     async def get_one_flow(
-        cls, login_user: UserPayload, flow_id: str, share_link: Union["ShareLink", None] = None
+        cls,
+        login_user: UserPayload,
+        flow_id: str,
+        share_link: Union["ShareLink", None] = None,
+        *,
+        read_only: bool = False,
     ) -> UnifiedResponseModel[Flow]:
         flow_info = await FlowDao.aget_flow_by_id(flow_id)
         if not flow_info or flow_info.flow_type != FlowType.WORKFLOW.value:
@@ -500,23 +527,22 @@ class FlowService(BaseService):
         # role. The builder still opens an app the caller may edit: that
         # decision already rejects a different tenant, so a tenant admin does
         # not gain every application on the platform.
-        if not has_share_grant and not await check_business_action(
-            login_user,
-            resource_type="workflow",
-            resource_id=flow_info.id,
-            action="visible",
-        ):
-            if not await check_business_action(
-                login_user,
-                resource_type="workflow",
-                resource_id=flow_info.id,
-                action="edit",
-            ):
-                raise UnAuthorizedError()
+        visible = has_share_grant or await check_business_action(
+            login_user, resource_type="workflow", resource_id=flow_info.id, action="visible"
+        )
+        editable = not has_share_grant and await check_business_action(
+            login_user, resource_type="workflow", resource_id=flow_info.id, action="edit"
+        )
+        if not visible and not editable:
+            raise UnAuthorizedError()
 
-        flow_info.logo = await cls.get_logo_share_link_async(flow_info.logo)
-
-        payload = jsonable_encoder(flow_info, exclude={"is_delete"})
+        graph = flow_info.data
+        if graph is not None and (read_only or not editable):
+            graph = workflow_graph_view(graph)
+        detail = flow_info.model_copy(
+            update={"data": graph, "logo": await cls.get_logo_share_link_async(flow_info.logo)}
+        )
+        payload = jsonable_encoder(detail, exclude={"is_delete"})
         payload["can_share"] = await check_business_action(
             login_user,
             resource_type="workflow",

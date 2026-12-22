@@ -1398,6 +1398,9 @@
     "autoTagGenerationDesc": "有効にすると、ナレッジスペースの作成・編集時にタグライブラリを選択できます。ファイル解析後にライブラリから適切なタグを付けます。",
     "searchTagLibrary": "タグライブラリ名を検索",
     "tagLibraryEmpty": "タグライブラリはありません",
+    "copyableWorkflows": "コピー可能なワークフロー",
+    "copyWorkflowTitle": "「{{name}}」をコピーしますか？",
+    "copyWorkflowNotice": "コードとプロンプトは引き継がれます。データベース接続情報と認証情報はクリアされるため、実行前に再入力してください。",
     "appTypeFilter": "アプリの種類",
     "clearDebugConversation": "クリア"
   },

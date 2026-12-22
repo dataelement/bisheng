@@ -1,19 +1,24 @@
-import { render, screen, waitFor } from "@testing-library/react"
+import { act, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { MemoryRouter } from "react-router-dom"
 import { beforeEach, expect, it, vi } from "vitest"
+import { userContext } from "@/contexts/userContext"
 import Apps from "@/pages/BuildPage/apps"
 
 const mocks = vi.hoisted(() => ({
   get: vi.fn(),
-  i18n: { loadNamespaces: vi.fn() },
+  post: vi.fn(),
+  confirm: vi.fn(),
+  i18n: { t: (key: string) => key, loadNamespaces: vi.fn() },
 }))
 
 vi.mock("@/controllers/request", () => ({
-  default: { get: mocks.get },
+  default: { get: mocks.get, post: mocks.post },
   handleUiRequest: (handler: unknown) => handler,
   showApiError: vi.fn(),
 }))
+vi.mock("@/components/bs-ui/alertDialog/useConfirm", () => ({ bsConfirm: mocks.confirm }))
+vi.mock("@/components/bs-comp/sheets/AppTempSheet", () => ({ default: () => null }))
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key, i18n: mocks.i18n }),
 }))
@@ -101,4 +106,35 @@ it("clears the previous state when switching between hosted and workflow types",
   expect(latestQuery().has("status")).toBe(false)
   expect(latestQuery().has("app_state")).toBe(false)
   expect(screen.getByRole("combobox", { name: "tenant.statusFilter" })).toHaveTextContent("build.allAppStatus")
+})
+
+it("keeps the copy view out of the menu without creation permission", async () => {
+  const user = userEvent.setup()
+  render(<MemoryRouter><Apps /></MemoryRouter>)
+  await user.click(screen.getByRole("combobox", { name: "build.appTypeFilter" }))
+  expect(screen.queryByRole("option", { name: "build.copyableWorkflows" })).not.toBeInTheDocument()
+})
+
+it("copies a visible workflow from the sanitized source and restores the managed list", async () => {
+  const user = userEvent.setup()
+  const data = { nodes: [{ data: { type: "code", code: "print(1)" } }], edges: [] }
+  mocks.get.mockImplementation(async (url: string) => {
+    if (url === "/api/v1/workflow/copy_source/wf") return { name: "Source", data }
+    const rows = url.includes("managed=false") ? [{ id: "wf", flow_type: 10, name: "Source", tags: [], write: false }] : []
+    return { data: rows, page_size: 14, has_more: false, next_cursor: null }
+  })
+  mocks.post.mockResolvedValue({ id: "new" })
+  render(<MemoryRouter><userContext.Provider value={{ user: { role: "user", web_menu: ["create_app"] } } as never}>
+    <Apps />
+  </userContext.Provider></MemoryRouter>)
+  await selectOption(user, "build.appTypeFilter", "build.copyableWorkflows")
+  await user.click(await screen.findByText("Source"))
+  expect(latestQuery().get("flow_type")).toBe("10")
+  expect(mocks.post).not.toHaveBeenCalled()
+  expect(mocks.confirm).toHaveBeenCalledWith(expect.objectContaining({ desc: "build.copyWorkflowNotice" }))
+  await act(async () => { await mocks.confirm.mock.calls[0][0].onOk(vi.fn()) })
+  expect(mocks.post).toHaveBeenCalledWith("/api/v1/workflow/create", expect.objectContaining({ data }))
+  expect(mocks.get).not.toHaveBeenCalledWith("/api/v1/flows/wf")
+  await selectOption(user, "build.appTypeFilter", "build.workflow")
+  await waitFor(() => expect(latestQuery().get("managed")).toBe("true"))
 })

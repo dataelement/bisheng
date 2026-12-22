@@ -1,5 +1,5 @@
 // @ts-strict-ignore
-import { WorkFlow } from "@/types/flow";
+import { FlowType, WorkFlow } from "@/types/flow";
 import { createMemoryStartGroup } from "@/util/workflowMemory";
 import axios from "../request";
 
@@ -17,6 +17,10 @@ export const getWorkflowNodeTemplate = async (): Promise<any[]> => {
  */
 export const getWorkflowReportTemplate = async (key: string, flowId: string): Promise<any> => {
     return await axios.get(`/api/v1/workflow/report/file?version_key=${key}&workflow_id=${flowId}`);
+}
+
+export async function getWorkflowCopySource(flowId: string): Promise<Pick<FlowType, 'name' | 'description' | 'logo' | 'data' | 'guide_word'>> {
+    return await axios.get(`/api/v1/workflow/copy_source/${encodeURIComponent(flowId)}`);
 }
 
 /**

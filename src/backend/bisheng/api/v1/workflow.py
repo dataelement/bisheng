@@ -550,6 +550,11 @@ async def change_version(
     return await FlowService.change_current_version(request, login_user, flow_id, version_id)
 
 
+@router.get("/copy_source/{flow_id}")
+async def get_copy_source(*, flow_id: str, login_user: UserPayload = Depends(UserPayload.get_app_creator_user)):
+    return await FlowService.get_copy_source(login_user, flow_id)
+
+
 @router.get("/get_one_flow/{flow_id}")
 async def read_flow(
     *,

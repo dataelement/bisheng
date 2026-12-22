@@ -15,6 +15,7 @@ from bisheng.resource_reference.application.source_contracts import (
     canonical_payload_json,
 )
 from bisheng.workflow.application.reference_source_owner import _references, normalize_execution_graph
+from bisheng.workflow.domain.services.read_projection import workflow_graph_view
 
 
 @dataclass(frozen=True, slots=True)
@@ -222,8 +223,13 @@ async def prepare_initial(
                 raise ResourceReferenceInvalidError(reason="public_workflow_current_version_required")
             return await _saved(session, runtime, identity, workflow_id, None, None, None, scope=scope)
         candidate = json.loads(scope.snapshot.payload_json)["graph"]
-        if graph is None or normalize_execution_graph(graph) == candidate:
+        supplied = normalize_execution_graph(graph) if graph is not None else None
+        if supplied is None or supplied == candidate:
             return await _saved(session, runtime, identity, workflow_id, version, graph, None, scope=scope)
+        # Chat echoes the display graph. Only a matching view can select the
+        # saved path, and the server always revalidates the full saved graph.
+        if supplied == normalize_execution_graph(workflow_graph_view(candidate)):
+            return await _saved(session, runtime, identity, workflow_id, version, None, None, scope=scope)
         if execution_mode == "saved" or not allow_preview:
             raise ResourceReferenceInvalidError(reason="workflow_saved_graph_mismatch")
         return await _preview(session, runtime, identity, workflow_id, graph)
