@@ -8,9 +8,14 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+from e2b.api import ApiClient, handle_api_exception
+from e2b.api.client.api.sandboxes import post_sandboxes
+from e2b.api.client.models import NewSandbox
+from e2b.connection_config import ConnectionConfig
 from e2b.exceptions import NotFoundException, TimeoutException
 from e2b.sandbox.filesystem.filesystem import EntryInfo, FileType, WriteEntry
 from e2b_code_interpreter import Result, Sandbox
+from httpx import Client as HttpxClient
 from loguru import logger
 
 from bisheng.common.errcode.sandbox import SandboxExecTimeoutError, SandboxTerminationUnknownError
@@ -73,6 +78,51 @@ def _clip_log_lines(lines):
     if sum(len(str(x)) for x in lines) <= MAX_SUCCESS_LOG_CHARS:
         return lines
     return [clip_middle("".join(str(x) for x in lines))]
+
+
+_DEFAULT_SANDBOX_CLS = Sandbox
+
+
+class _TrafficTokenSandbox(Sandbox):
+    """Capture ``trafficAccessToken`` from ``POST /sandboxes`` for ``e2b-code-interpreter==1.5.2``.
+
+    E2B-compatible services with private sandbox ports enabled (including LumiCage)
+    return ``trafficAccessToken`` on sandbox creation and require the
+    ``e2b-traffic-access-token`` header on requests to the code-interpreter port.
+    ``e2b==1.11.1`` discards this field and constructs ``_client`` without headers;
+    forwarding it here preserves port authentication without upgrading the SDK.
+    """
+
+    def __init__(self, *, domain=None, api_key=None, timeout=None, template=None, **kwargs):
+        config = ConnectionConfig(api_key=api_key, domain=domain)
+        with ApiClient(config, limits=self._limits) as api_client:
+            res = post_sandboxes.sync_detailed(
+                body=NewSandbox(
+                    template_id=template or self.default_template,
+                    timeout=timeout or self.default_sandbox_timeout,
+                    secure=False,
+                ),
+                client=api_client,
+            )
+            if res.status_code >= 300:
+                raise handle_api_exception(res)
+            created = res.parsed
+            if created is None:
+                raise RuntimeError("Empty response body from sandbox creation")
+        self._traffic_access_token = (getattr(created, "additional_properties", None) or {}).get("trafficAccessToken")
+        try:
+            super().__init__(sandbox_id=created.sandbox_id, domain=domain, api_key=api_key, **kwargs)
+        except Exception:
+            try:
+                self._cls_kill(created.sandbox_id, api_key=api_key, domain=domain)
+            except Exception:
+                pass
+            raise
+
+    @property
+    def _client(self) -> HttpxClient:
+        headers = {"e2b-traffic-access-token": self._traffic_access_token} if self._traffic_access_token else None
+        return HttpxClient(transport=self._transport, headers=headers)
 
 
 class E2bCodeExecutor(BaseExecutor):
@@ -146,7 +196,8 @@ class E2bCodeExecutor(BaseExecutor):
         if not self.sandbox:
             lifetime = self.max_runtime_s + _LIFETIME_MARGIN_S if self.max_runtime_s else self.timeout
             started = time.monotonic()
-            self.sandbox = Sandbox(domain=self.domain, api_key=self.api_key, timeout=lifetime)
+            sandbox_cls = _TrafficTokenSandbox if Sandbox is _DEFAULT_SANDBOX_CLS else Sandbox
+            self.sandbox = sandbox_cls(domain=self.domain, api_key=self.api_key, timeout=lifetime)
             self._expires_at = started + lifetime
             self.sandbox.files.make_dir("output")  # 确保output目录存在
             if self.file_list:

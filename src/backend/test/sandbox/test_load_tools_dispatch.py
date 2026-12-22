@@ -38,6 +38,30 @@ def test_type_e2b_builds_e2b_executor():
     assert isinstance(tool.executor, E2bCodeExecutor)
 
 
+def test_type_lumicage_builds_e2b_executor_with_default_domain():
+    tool = _get_native_code_interpreter(minio={}, type="lumicage", config={"lumicage": {"api_key": "k"}})
+    assert isinstance(tool.executor, E2bCodeExecutor)
+    assert tool.executor.api_key == "k"
+    assert tool.executor.domain == "lumicage.dev"
+
+
+def test_type_lumicage_accepts_custom_domain_and_strips_scheme():
+    tool = _get_native_code_interpreter(
+        minio={},
+        type="lumicage",
+        config={"lumicage": {"api_key": "k", "domain": "https://custom.lumicage.dev/"}},
+    )
+    assert isinstance(tool.executor, E2bCodeExecutor)
+    assert tool.executor.domain == "custom.lumicage.dev"
+
+    blank = _get_native_code_interpreter(
+        minio={},
+        type="lumicage",
+        config={"lumicage": {"api_key": "k", "domain": "   "}},
+    )
+    assert blank.executor.domain == "lumicage.dev"
+
+
 def test_missing_type_defaults_to_local_not_container():
     tool = _get_native_code_interpreter(minio={})
     assert isinstance(tool.executor, LocalExecutor)

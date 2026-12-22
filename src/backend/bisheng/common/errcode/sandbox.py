@@ -51,7 +51,7 @@ class SandboxEndpointInvalidError(BaseErrorCode):
 
 class SandboxConfigurationError(BaseErrorCode):
     Code: int = 28010
-    Msg: str = "请为深度研究配置有效的代码执行器 (local、container 或 e2b) 后重试"
+    Msg: str = "请为深度研究配置有效的代码执行器 (local、container、e2b 或 lumicage) 后重试"
 
 
 class SandboxRuntimeLimitError(BaseErrorCode):

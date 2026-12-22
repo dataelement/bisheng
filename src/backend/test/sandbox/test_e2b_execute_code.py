@@ -87,3 +87,13 @@ def test_wall_clock_timeout_destroys_sandbox_and_rebuilds_on_next_call(monkeypat
     assert executor.execute_code("fast", timeout=1) == (0, "done", "")
     assert len(sandboxes) == 2
     executor.close()
+
+
+def test_traffic_token_sandbox_attaches_header_when_present():
+    sbx = object.__new__(e2b_executor._TrafficTokenSandbox)
+    sbx._transport = None
+    sbx._traffic_access_token = "tok-123"
+    assert sbx._client.headers.get("e2b-traffic-access-token") == "tok-123"
+
+    sbx._traffic_access_token = None
+    assert "e2b-traffic-access-token" not in sbx._client.headers

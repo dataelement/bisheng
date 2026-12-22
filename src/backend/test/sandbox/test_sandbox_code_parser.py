@@ -524,6 +524,54 @@ def test_e2b_backend_forwards_only_credentials(monkeypatch: pytest.MonkeyPatch):
     assert "file_list" not in seen["kwargs"]
 
 
+def test_lumicage_backend_forwards_only_credentials(monkeypatch: pytest.MonkeyPatch):
+    seen: dict = {}
+
+    class _Executor:
+        def execute_code(self, code=None, timeout=None, filename=None, work_dir=None, lang="python"):
+            seen["called_execute"] = True
+            return 0, _OK_LINE, ""
+
+        def run(self, code):
+            raise AssertionError("code node must not call executor.run")
+
+        def close(self):
+            return None
+
+    def _build(kind, **kwargs):
+        seen["kind"] = kind
+        seen["kwargs"] = kwargs
+        return _Executor()
+
+    monkeypatch.setattr(
+        "bisheng.workflow.nodes.code.code_parse.load_code_interpreter_extra",
+        lambda: {
+            "type": "lumicage",
+            "config": {
+                "lumicage": {
+                    "api_key": "lc-key",
+                    "domain": "",
+                    "local_sync_path": "/tmp/session",
+                    "file_list": ["a"],
+                }
+            },
+        },
+    )
+    monkeypatch.setattr(
+        "bisheng_langchain.gpts.tools.code_interpreter.factory.build_code_executor",
+        _build,
+    )
+    parser = SandboxCodeParser(_MAIN)
+    assert parser.exec_method("main", x=1, y=2) == {"sum": 3, "x": 1}
+    assert seen["called_execute"] is True
+    assert seen["kind"] == "lumicage"
+    assert seen["kwargs"]["api_key"] == "lc-key"
+    assert "domain" not in seen["kwargs"]
+    assert seen["kwargs"]["keep_sandbox"] is False
+    assert "local_sync_path" not in seen["kwargs"]
+    assert "file_list" not in seen["kwargs"]
+
+
 def test_missing_type_defaults_to_local(monkeypatch: pytest.MonkeyPatch):
     seen: dict = {}
 
