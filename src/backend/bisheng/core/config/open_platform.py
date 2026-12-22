@@ -4,9 +4,128 @@ from urllib.parse import urlsplit
 
 from pydantic import BaseModel, Field, field_validator
 
+# How many id fields the exchange reads at most. Every candidate is looked up
+# in one query, and a long list only widens the net of ids that may match.
+MAX_USER_ID_FIELDS = 8
+
 
 class OpenPlatformConf(BaseModel):
     enabled: bool = Field(default=False, description="Whether Open Platform extensions are deployed")
+
+
+class QwenworkSsoConf(BaseModel):
+    """Seamless sign-in from Qwen Office (千问办公) for enterprises sharing one SSO.
+
+    Qwen Office keeps the access token its enterprise SSO issued at login and
+    hands it to embedded pages (jsBridge ``auth.getToken``) and to the agent
+    runtime (environment variable ``QWENWORK_SSO_TOKEN``). The exchange
+    endpoint asks that same SSO who the token belongs to, finds the employee
+    by the stable id the org sync already stored, and issues a credential of
+    our own. Off by default: turning it on means trusting the SSO's userinfo
+    answer as proof of identity.
+    """
+
+    enabled: bool = Field(default=False, description="Whether the exchange endpoint accepts requests")
+    userinfo_url: str = Field(
+        default="",
+        description=(
+            "The SSO userinfo endpoint, called with ``Authorization: Bearer <token>``. "
+            "A 2xx JSON answer is taken as proof the token is live."
+        ),
+    )
+    user_id_field: str = Field(
+        default="sub",
+        description=(
+            "Dotted path(s) to the employee id in the userinfo JSON, e.g. ``sub`` or "
+            "``data.userId``. Several candidates may be listed comma separated, and "
+            "every one of them is looked up. The answer has to name exactly one "
+            "account here: an answer naming two accounts is refused rather than "
+            "resolved by guessing. Every candidate must be an id the org sync stored "
+            "as ``external_id``."
+        ),
+    )
+    user_source: str = Field(
+        default="wecom",
+        description=(
+            "The ``user.source`` the org sync writes for these employees. The platform's "
+            "own SSO sync writes ``wecom`` (``DEFAULT_SSO_SYNC_SOURCE``) unless the "
+            "gateway names another source, and the gateway's org sync writes the same "
+            "value; set it to whatever your sync writes. Leave it empty to accept any "
+            "source, which needs the external id to be unique across sources."
+        ),
+    )
+    timeout_seconds: float = Field(default=5.0, gt=0, le=30)
+    cache_seconds: int = Field(
+        default=60,
+        ge=0,
+        le=300,
+        description="How long a userinfo answer is reused for the same token. 0 disables the cache.",
+    )
+    pat_ttl_hours: int = Field(
+        default=12,
+        ge=1,
+        le=24 * 7,
+        description="Lifetime of a token issued by the exchange; also capped by the tenant's own TTL.",
+    )
+    allow_session: bool = Field(
+        default=False,
+        description=(
+            "Whether ``grant=session`` may sign the employee in to the web UI. Off by "
+            "default: userinfo proves the token is live at the SSO, not that it was "
+            "minted for Qwen Office, so a full web session is an explicit opt-in."
+        ),
+    )
+    session_ttl_minutes: int = Field(
+        default=120,
+        ge=5,
+        le=24 * 60,
+        description=(
+            "Lifetime of a web session from the exchange, kept short because it is "
+            "not tied to the SSO token's own expiry; the embedded page renews it. "
+            "Never longer than the platform's own JWT lifetime."
+        ),
+    )
+
+    @field_validator("userinfo_url")
+    @classmethod
+    def normalise_userinfo_url(cls, value: str) -> str:
+        text = (value or "").strip()
+        if not text:
+            return ""
+        parts = urlsplit(text)
+        loopback = parts.hostname in {"localhost", "127.0.0.1", "::1"}
+        # The employee's SSO bearer travels to this URL: cleartext only on loopback.
+        if not parts.netloc or not (parts.scheme == "https" or (parts.scheme == "http" and loopback)):
+            raise ValueError("open_api.qwenwork_sso.userinfo_url must be an absolute https URL")
+        return text
+
+    @field_validator("user_id_field")
+    @classmethod
+    def normalise_user_id_field(cls, value: str) -> str:
+        """Keep the candidate paths in order, without blanks or repeats."""
+
+        fields: list[str] = []
+        for part in (value or "").split(","):
+            candidate = part.strip()
+            if candidate and candidate not in fields:
+                fields.append(candidate)
+        if not fields:
+            # An empty list would turn every exchange into "the answer names no
+            # employee". That is a deployment mistake, so it fails at boot.
+            raise ValueError("open_api.qwenwork_sso.user_id_field must name at least one field")
+        if len(fields) > MAX_USER_ID_FIELDS:
+            # Every candidate is looked up in one query; a long list is a
+            # configuration mistake, not a way to widen the net.
+            raise ValueError(
+                f"open_api.qwenwork_sso.user_id_field names {len(fields)} fields; at most {MAX_USER_ID_FIELDS} are read"
+            )
+        return ",".join(fields)
+
+    @property
+    def candidate_fields(self) -> list[str]:
+        """The configured id fields, in the order they are looked up."""
+
+        return [part.strip() for part in self.user_id_field.split(",") if part.strip()]
 
 
 class OpenApiConf(BaseModel):
@@ -43,6 +162,8 @@ class OpenApiConf(BaseModel):
             "path prefix, or any proxy that does not forward those headers."
         ),
     )
+
+    qwenwork_sso: QwenworkSsoConf = Field(default_factory=QwenworkSsoConf)
 
     @field_validator("credential_cache_ttl_seconds")
     @classmethod

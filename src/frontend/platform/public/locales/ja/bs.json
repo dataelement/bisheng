@@ -1341,7 +1341,8 @@
       "knowledge_space": "ナレッジスペース",
       "tenant": "テナント管理",
       "llm": "モデル管理",
-      "approval": "承認管理"
+      "approval": "承認管理",
+      "open_api": "オープンAPI"
     },
     "eventTypeEnum": {
       "createChat": "新規チャット作成",
@@ -1418,7 +1419,9 @@
       "approvalFlowUpdate": "承認フロー更新",
       "approvalScenarioToggle": "承認シナリオの有効化/無効化",
       "approvalScenarioCreate": "承認シナリオを作成",
-      "approvalMenuAccessRevokeGrant": "メニュー権限付与を取り消し"
+      "approvalMenuAccessRevokeGrant": "メニュー権限付与を取り消し",
+      "openApiQwenworkExchange": "千問オフィスによるサインイン",
+      "openApiQwenworkExchangeRefused": "千問オフィスによるサインイン（拒否）"
     },
     "objectTypeEnum": {
       "none": "なし",
@@ -2629,6 +2632,7 @@
       "purpose": "用途",
       "purposeSelf": "従業員が自署",
       "purposeMcp": "コネクタが代署",
+      "purposeQwenwork": "Qwen Office サインイン",
       "purposeUnknown": "その他",
       "scopeModeLabel": "AI アシスタントが検索できる範囲",
       "scopeModeAll": "従業員がプラットフォームで閲覧できるすべてのナレッジ（デフォルト）",
