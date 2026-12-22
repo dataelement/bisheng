@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { CreditRulesView } from './CreditRulesView'
 import { CreditSettingsPanel } from './CreditSettingsPanel'
 import { AuditHistory } from './AuditHistory'
+import { UpdatesPanel } from './UpdatesPanel'
 import { SettingsPanel } from './SettingsPanel'
 import { ModelAuditPanel } from './ModelAuditPanel'
 
@@ -18,6 +19,7 @@ export function DshManagement({ section = 'credits' }: DshManagementProps) {
     const { t } = useTranslation()
     const { user } = useContext(userContext)
     const { config, failed } = useDshBrowserConfig()
+    const canEdit = user?.is_global_super === true
     if (!config) return failed ? <div role="alert">{t('dsh.unavailable')}</div> : <LoadingState size="page" label={t('dsh.loading')} className="h-full" />
     if (!config.management_enabled) return <p>{t('dsh.managementUnavailable')}</p>
     const billingEnabled = config.credit_billing_enabled ?? config.enabled
@@ -30,7 +32,10 @@ export function DshManagement({ section = 'credits' }: DshManagementProps) {
             </div>}
             {activeSection === 'model-audit' && <ModelAuditPanel />}
             {activeSection === 'operations' && <AuditHistory revision={0} />}
-            {activeSection === 'access' && <SettingsPanel settings={config} canEdit={user?.role === 'admin' || !!user?.is_global_super} />}
+            {activeSection === 'access' && <>
+                <SettingsPanel settings={config} canEdit={canEdit} />
+                {canEdit && <UpdatesPanel />}
+            </>}
         </div>
     </div>
 }

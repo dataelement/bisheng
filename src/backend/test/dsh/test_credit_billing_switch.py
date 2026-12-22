@@ -60,6 +60,9 @@ async def test_browser_config_exposes_credit_billing_switch_while_desktop_stays_
     app = FastAPI(openapi_url=None, docs_url=None, redoc_url=None)
     app.include_router(router, prefix="/api/v1")
     app.dependency_overrides[get_settings] = lambda: DshSettings(platform_public_url="http://test")
+    from bisheng.dsh.domain.services.updates import UpdateService
+
+    app.dependency_overrides[UpdateService] = lambda: AsyncMock(browser=AsyncMock(return_value={}))
     app.dependency_overrides[settings_service] = lambda: service
     request_admission.install_request_admission(app)
 

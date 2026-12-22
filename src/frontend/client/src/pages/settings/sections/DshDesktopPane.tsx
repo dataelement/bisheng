@@ -9,7 +9,7 @@ import { useDshDesktop } from "~/hooks/useDshDesktop";
  * than an entry that cannot launch.
  */
 export function DshDesktopPane() {
-  const { enabled, creditBillingEnabled, downloadUrl, launchUrl } = useDshDesktop();
+  const { enabled, creditBillingEnabled, downloadUrl, updateSource, launchUrl } = useDshDesktop();
   if (!enabled) {
     return null;
   }
@@ -17,6 +17,7 @@ export function DshDesktopPane() {
     <div className="flex flex-col gap-4">
       <DshDesktopPanel
         downloadUrl={downloadUrl}
+        updateSource={updateSource}
         launchUrl={launchUrl}
         creditBillingEnabled={creditBillingEnabled ?? enabled}
       />

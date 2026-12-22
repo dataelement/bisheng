@@ -1,3 +1,4 @@
+import { DownloadButton } from './DownloadButton';
 import { Button } from '@bisheng/ui';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -8,6 +9,7 @@ import { DshCreditsCard } from './DshCreditsCard';
 import { DshUsageCalendar } from './DshUsageCalendar';
 
 interface DshDesktopPanelProps {
+  updateSource?: import('@bisheng/api-client').DshSource | null;
   downloadUrl: string | null;
   launchUrl: string;
   creditBillingEnabled?: boolean;
@@ -15,6 +17,7 @@ interface DshDesktopPanelProps {
 
 export function DshDesktopPanel({
   downloadUrl,
+  updateSource,
   launchUrl,
   creditBillingEnabled = true,
 }: DshDesktopPanelProps) {
@@ -38,10 +41,10 @@ export function DshDesktopPanel({
   return <>
     <div className="flex flex-wrap gap-2">
       <Button onClick={handleOpenDesktop}>{t('dsh_open')}</Button>
-      {downloadUrl && <Button color="secondary" variant="outline" onClick={() => window.open(downloadUrl, '_blank', 'noopener,noreferrer')}>{t('dsh_download')}</Button>}
+      {(updateSource || downloadUrl) && <DownloadButton />}
     </div>
     {launchAttempted && <p role="status" className="text-body-sm text-text-2">
-      {t(downloadUrl ? 'dsh.launchHelp' : 'dsh.launchHelpNoDownload')}
+      {t(updateSource || downloadUrl ? 'dsh.launchHelp' : 'dsh.launchHelpNoDownload')}
     </p>}
     {/* Credits fail independently of the usage chart; a gap here never hides the chart. */}
     {creditBillingEnabled && (credits.isError ? <p role="alert">{t('dsh_load_error')} <Button variant="link" onClick={() => void credits.refetch()}>{t('dsh_retry')}</Button></p> :

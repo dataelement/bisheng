@@ -1,9 +1,9 @@
 import request from '@/controllers/request'
 import { parseDshLaunchBase } from '@/utils/dshLaunch'
-import { notifyDshBrowserConfigChanged } from '@bisheng/api-client'
+import { notifyDshBrowserConfigChanged, type DshDownloadPolicy } from '@bisheng/api-client'
 
 export type DshManagementSettings = { enabled: boolean; download_url: string | null; launch_url: string }
-export type DshBrowserConfig = DshManagementSettings & {
+export type DshBrowserConfig = DshDownloadPolicy & DshManagementSettings & {
     management_enabled: boolean
     credit_billing_enabled?: boolean
 }
@@ -33,12 +33,17 @@ export async function getDshBrowserConfig(signal?: AbortSignal): Promise<DshBrow
         : settings.enabled
     return {
         ...settings,
+        ...('update_source' in raw && raw.update_source != null ? {
+            update_source: raw.update_source === 'official' || raw.update_source === 'local' ? raw.update_source : null,
+            update_targets: 'update_targets' in raw && Array.isArray(raw.update_targets) ? raw.update_targets : [],
+            download_url: null,
+        } : {}),
         management_enabled: raw.management_enabled,
         credit_billing_enabled: creditBillingEnabled,
     }
 }
 
-export async function saveDshManagementSettings(value: DshManagementSettings): Promise<DshManagementSettings> {
+export async function saveDshManagementSettings(value: Omit<DshManagementSettings, "download_url"> & Partial<Pick<DshManagementSettings, "download_url">>): Promise<DshManagementSettings> {
     const result = parseDshManagementSettings(await request.put('/api/v1/dsh/admin/settings', value))
     notifyDshBrowserConfigChanged()
     return result
