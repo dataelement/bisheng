@@ -20,6 +20,7 @@ interface FileChangeApprovalDetailProps {
     loading?: boolean;
     approving?: boolean;
     batchResult?: BatchFileChangeApprovalResult;
+    onReject?: (requestId: number) => void;
     onApprove?: (requestId: number) => void;
     onPreview?: (requestId: number) => void;
     onRetry?: (requestId: number) => void;
@@ -51,6 +52,7 @@ export function FileChangeApprovalDetail({
     approving = false,
     batchResult,
     onApprove,
+    onReject,
     onPreview,
     onRetry,
     onCleanup,
@@ -142,6 +144,11 @@ export function FileChangeApprovalDetail({
                         {canRetry(detail) && onRetry && (
                             <Button variant="outline" onClick={() => onRetry(detail.requestId)}>
                                 {localize("com_knowledge.retry")}
+                            </Button>
+                        )}
+                        {detail.canApprove && detail.approvalStatus === "pending" && onReject && (
+                            <Button color="danger" variant="outlined" disabled={approving} onClick={() => onReject(detail.requestId)}>
+                                {localize("com_approval_action_reject")}
                             </Button>
                         )}
                         {detail.canApprove && detail.approvalStatus === "pending" && onApprove && (

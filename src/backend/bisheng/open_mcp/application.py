@@ -310,6 +310,7 @@ async def upload_knowledge_file(
             knowledge_id=command.knowledge_id,
             file_path=[path],
             parent_id=command.parent_id,
+            open_api_upload=True,
         )
         from bisheng.knowledge.domain.schemas.knowledge_space_schema import KnowledgeSpaceFileResponse
         from bisheng.open_api.domain.services.upload_confirmation import request_confirmation

@@ -7,7 +7,7 @@ import {
 } from "~/api/approval";
 import {
     cleanupUploadFileChangeApi,
-    decidePendingUploadFileChangeApi,
+    decideFileChangeApi,
     getFileChangeDetailApi,
     listPendingUploadFileChangesApi,
     retryFileChangeIngestApi,
@@ -203,6 +203,7 @@ interface UseFileChangeApprovalOptions {
     spaceId?: string;
     parentId?: string;
     enabled?: boolean;
+    loadPendingUploads?: boolean;
     onFormalFilesRefresh?: () => void | Promise<void>;
 }
 
@@ -210,6 +211,7 @@ export function useFileChangeApproval({
     spaceId,
     parentId,
     enabled = true,
+    loadPendingUploads = true,
     onFormalFilesRefresh,
 }: UseFileChangeApprovalOptions) {
     const queryClient = useQueryClient();
@@ -224,7 +226,7 @@ export function useFileChangeApproval({
             pageSize: 100,
         }),
         getNextPageParam: (lastPage) => lastPage.hasMore ? lastPage.nextCursor : undefined,
-        enabled: enabled && Boolean(spaceId),
+        enabled: enabled && loadPendingUploads && Boolean(spaceId),
         // Auto-refresh while any decided upload is still executing (等待执行 /
         // 处理中). The backend advances these states asynchronously with no push
         // channel, so without polling the row would freeze until a manual
@@ -306,7 +308,7 @@ export function useFileChangeApproval({
     });
     const decisionMutation = useMutation({
         mutationFn: ({ requestId, action }: { requestId: number; action: "approve" | "reject" }) =>
-            decidePendingUploadFileChangeApi(spaceId!, requestId, action),
+            decideFileChangeApi(spaceId!, requestId, action),
         onSettled: refreshAll,
     });
 

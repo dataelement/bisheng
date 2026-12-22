@@ -103,6 +103,7 @@ async def test_space_purge_removes_live_and_recycled_document_versions(monkeypat
     from functools import partial
     from unittest.mock import AsyncMock
 
+    from sqlalchemy import event
     from sqlalchemy.ext.asyncio import create_async_engine
     from sqlmodel import select
     from sqlmodel.ext.asyncio.session import AsyncSession
@@ -131,6 +132,12 @@ async def test_space_purge_removes_live_and_recycled_document_versions(monkeypat
     from bisheng.knowledge.domain.services.knowledge_space_service import KnowledgeSpaceService
 
     engine = create_async_engine("sqlite+aiosqlite://")
+    document_deletes = []
+
+    @event.listens_for(engine.sync_engine, "before_cursor_execute")
+    def capture_document_delete(conn, cursor, statement, parameters, context, executemany):
+        if statement.upper().startswith("DELETE FROM KNOWLEDGE_DOCUMENT "):
+            document_deletes.append(statement.upper())
 
     @asynccontextmanager
     async def session_factory():
@@ -168,6 +175,8 @@ async def test_space_purge_removes_live_and_recycled_document_versions(monkeypat
                                                      version_no=1, is_primary=True))
 
         await worker._purge_space(1, space, 1)
+        # DM8 cannot bind multiple deleted IDs to a scalar RETURNING INTO parameter.
+        assert document_deletes and all("RETURNING" not in sql for sql in document_deletes)
 
         async with session_factory() as session:
             for model in (KnowledgeFile, KnowledgeDocument, KnowledgeDocumentVersion):
@@ -371,5 +380,76 @@ async def test_upload_dedup_ignores_recycled_files_only(monkeypatch, name, diges
             session.add(files.KnowledgeFile(id=43, tenant_id=1, knowledge_id=8, file_name=name, md5=digest))
             await check([43])
             assert await recycle.restore_name_conflicts(session, 1, entry, None) == (name == "old.txt")
+    finally:
+        await engine.dispose()
+
+
+async def test_restore_review_entry_only_for_other_applicants_pending_requests(monkeypatch):
+    from unittest.mock import AsyncMock
+
+    from bisheng.knowledge.domain.services import knowledge_space_recycle_service as recycle
+    from bisheng.knowledge.domain.services.knowledge_space_file_change_approver_resolver import (
+        KnowledgeSpaceFileChangeApproverResolver,
+    )
+
+    owner = SimpleNamespace(login_user=SimpleNamespace(user_id=7),
+                            _file_change_visibility_service=lambda: SimpleNamespace(require_explicit_tenant=lambda: 1))
+    port = SimpleNamespace(get_statuses=AsyncMock(return_value={
+        101: SimpleNamespace(status="pending"), 102: SimpleNamespace(status="approved"),
+    }))
+    checker = AsyncMock(return_value=True)
+    monkeypatch.setattr(KnowledgeSpaceFileChangeApproverResolver, "is_current_approver", checker)
+    service = recycle.KnowledgeSpaceRecycleService(owner, approval_status_port=port)
+    requests = [
+        SimpleNamespace(id=i, resource_id=i+10, approval_instance_id=i+100, applicant_user_id=applicant,
+                        execution_state=state)
+        for i, applicant, state in [(1, 9, "not_started"), (2, 9, "not_started"), (3, 7, "not_started"),
+                                    (4, 9, "queued"), (5, 9, "applying")]
+    ]
+    entries = [
+        recycle.Entry(id=row.id, resource_id=row.resource_id, file_type=1, file_name="test.txt",
+                      file_size=1, state="trashed", deleter_id=9, space_id=8, tenant_id=1)
+        for row in requests
+    ]
+    monkeypatch.setattr(recycle.repo, "pending_restores", AsyncMock(return_value=requests))
+    monkeypatch.setattr(service, "_parent_blocks", AsyncMock(return_value={row.id: None for row in requests}))
+    rows = await service._render_items(None, 8, entries, now=datetime.now(UTC))
+    assert [row.get("restore_approval_request_id") for row in rows] == [1, None, None, None, None]
+    assert all(row["status"] == "restore_pending" and not row["can_restore"] and not row["can_purge"] for row in rows)
+    port.get_statuses.assert_awaited_once_with(tenant_id=1, approval_instance_ids=(101, 102))
+    checker.return_value = False
+    assert await service._reviewable_restores(8, requests) == {}
+    checker.side_effect = recycle.SpaceFileChangeApproverUnavailableError()
+    assert await service._reviewable_restores(8, requests) == {}
+
+
+async def test_pending_restores_scope_and_lock_set_match():
+    from sqlalchemy.ext.asyncio import create_async_engine
+    from sqlmodel.ext.asyncio.session import AsyncSession
+
+    from bisheng.knowledge.domain.models.knowledge_space_file_change_request import KnowledgeSpaceFileChangeRequest
+    from bisheng.knowledge.domain.repositories import knowledge_space_recycle_repository as repo
+
+    engine = create_async_engine("sqlite+aiosqlite://")
+    try:
+        async with engine.begin() as connection:
+            await connection.run_sync(KnowledgeSpaceFileChangeRequest.__table__.create)
+        async with AsyncSession(engine) as session, session.begin():
+            for i, (tenant, space, action, state) in enumerate([
+                (1, 8, "restore", "not_started"), (1, 8, "restore", "applying"),
+                (1, 8, "restore", "closed"), (2, 8, "restore", "not_started"),
+                (1, 9, "restore", "not_started"), (1, 8, "delete", "not_started"),
+                (1, 8, "restore", "queued"),
+            ], start=1):
+                session.add(KnowledgeSpaceFileChangeRequest(
+                    id=i, tenant_id=tenant, space_id=space, resource_id=i, resource_type="knowledge_file",
+                    action=action, execution_state=state, approval_instance_id=100+i, applicant_user_id=9,
+                    business_key=str(i), request_fingerprint=str(i),
+                ))
+            await session.flush()
+            ids = list(range(1, 7))
+            rows = await repo.pending_restores(session, 1, 8, ids)
+            assert {row.resource_id: row.approval_instance_id for row in rows} == {1: 101, 2: 102}
+            assert await repo.restore_pending_ids(session, 1, 8, ids, lock=True) == {1, 2}
     finally:
         await engine.dispose()

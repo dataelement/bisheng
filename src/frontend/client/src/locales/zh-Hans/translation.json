@@ -2304,6 +2304,9 @@
       "affected_assignees": "预计影响 {{count}} 个授权对象",
       "cancel": "取消",
       "confirm": "确认切换",
+      "check_mode": "请刷新页面确认当前权限模式。",
+      "inherited_model_unavailable": "上级授权的权限模型不可用，请联系管理员检查上级授权。",
+      "preview_changed": "权限已变化或预览已过期，请重新选择权限模式并确认。",
       "conflict": "权限版本已变化，请刷新后重试",
       "expired": "模式影响分析已过期"
     },
@@ -2499,6 +2502,13 @@
     "status_revoked": "已吊销",
     "supported_note": "发给装在你电脑上的 AI 助手，比如 WorkBuddy 桌面版。",
     "title": "AI 助手接入"
+  },
+  "com_qwenwork_sso": {
+    "signing_in": "正在用千问办公的登录身份进入…",
+    "failed": "自动登录没有成功，可以重试，或改用账号密码登录。",
+    "not_in_qwenwork": "这个页面需要在千问办公里打开。",
+    "retry": "重试",
+    "manual_login": "账号密码登录"
   },
   "com_tools": {
     "web_fallback": "网页",

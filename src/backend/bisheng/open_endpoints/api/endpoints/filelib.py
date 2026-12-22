@@ -530,6 +530,7 @@ async def _submit_personal_space_upload(
         await file.close()
     command = await svc.build_file_change_command(
         action="upload", space_id=knowledge_id, upload_id=stage.upload_id, parent_id=parent_id,
+        open_api_upload=True,
     )
     result = await change_service.request_change(command)
     resource = result.resource
@@ -653,6 +654,7 @@ async def upload_file(
             knowledge_id=knowledge_id,
             file_path=[file_path],
             parent_id=parent_id,
+            open_api_upload=True,
         )
         return resp_200(data=res[0])
 

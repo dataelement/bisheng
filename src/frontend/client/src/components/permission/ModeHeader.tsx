@@ -35,6 +35,16 @@ interface ModeHeaderProps {
 
 const MODES: ResourcePermissionMode[] = ["INHERIT", "CUSTOM"];
 
+function modeErrorKey(error: unknown, target: ResourcePermissionMode) {
+  const code = (error as { status_code?: number } | null)?.status_code;
+  if (code === 25012) return "f048_permission.mode.preview_changed";
+  if (code === 25002) return "f048_permission.mode.conflict";
+  if (code === 25004 && target === "CUSTOM") {
+    return "f048_permission.mode.inherited_model_unavailable";
+  }
+  return "f048_permission.mode.check_mode";
+}
+
 function createIdempotencyKey(): string {
   return `mode-apply-${Date.now()}-${Math.random()
     .toString(36)
@@ -53,7 +63,9 @@ export function ModeHeader({
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [creating, setCreating] = useState(false);
   const [applying, setApplying] = useState(false);
-  const [conflict, setConflict] = useState(false);
+  const [errorKey, setErrorKey] = useState<ReturnType<typeof modeErrorKey> | null>(
+    null,
+  );
   const hasParent = Boolean(context.parent_type && context.parent_id);
   const expired =
     draft !== null && new Date(draft.expires_at).getTime() <= now.getTime();
@@ -65,7 +77,7 @@ export function ModeHeader({
   const handleCreateDraft = async (targetMode: ResourcePermissionMode) => {
     if (!canSwitch || targetMode === context.mode) return;
     setCreating(true);
-    setConflict(false);
+    setErrorKey(null);
     try {
       const result = await createResourcePermissionModeDraft(
         resourceType,
@@ -78,8 +90,8 @@ export function ModeHeader({
       );
       setDraft(result);
       setConfirmOpen(true);
-    } catch {
-      setConflict(true);
+    } catch (error) {
+      setErrorKey(modeErrorKey(error, targetMode));
     } finally {
       setCreating(false);
     }
@@ -88,7 +100,7 @@ export function ModeHeader({
   const handleApply = async () => {
     if (!draft || applying || expired) return;
     setApplying(true);
-    setConflict(false);
+    setErrorKey(null);
     try {
       const result = await applyResourcePermissionModeDraft(
         resourceType,
@@ -104,8 +116,13 @@ export function ModeHeader({
       setConfirmOpen(false);
       setDraft(null);
       await onApplied(result);
-    } catch {
-      setConflict(true);
+    } catch (error) {
+      const key = modeErrorKey(error, draft.target_mode);
+      if (key === "f048_permission.mode.preview_changed") {
+        setConfirmOpen(false);
+        setDraft(null);
+      }
+      setErrorKey(key);
     } finally {
       setApplying(false);
     }
@@ -172,13 +189,13 @@ export function ModeHeader({
               : "f048_permission.mode.custom_helper",
           )}
         </p>
-        {conflict && !confirmOpen && (
+        {errorKey && !confirmOpen && (
           <p
             className="mt-2 flex items-center gap-2 text-sm text-red-600"
             role="alert"
           >
             <Outlined.Attention aria-hidden="true" className="size-4" />
-            {localize("f048_permission.mode.conflict")}
+            {localize(errorKey)}
           </p>
         )}
       </section>
@@ -216,9 +233,9 @@ export function ModeHeader({
                   {localize("f048_permission.mode.expired")}
                 </p>
               )}
-              {conflict && (
+              {errorKey && (
                 <p className="text-sm text-red-600" role="alert">
-                  {localize("f048_permission.mode.conflict")}
+                  {localize(errorKey)}
                 </p>
               )}
             </div>

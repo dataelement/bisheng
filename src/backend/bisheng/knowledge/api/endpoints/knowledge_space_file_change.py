@@ -5,7 +5,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 
-from bisheng.approval.api.dependencies import (
+from bisheng.approval.dependencies import (
     get_approval_decision_application_service,
     get_approval_status_read_port,
 )
@@ -246,7 +246,7 @@ async def list_pending_uploads(
     "/{request_id}/decision",
     response_model=UnifiedResponseModel[KnowledgeSpaceFileChangeDetailResp],
 )
-async def decide_file_change_upload(
+async def decide_file_change(
     space_id: int,
     request_id: int,
     body: KnowledgeSpaceFileChangeDecisionReq,
@@ -255,7 +255,7 @@ async def decide_file_change_upload(
     service: KnowledgeSpaceFileChangeApplicationService = Depends(get_file_change_application_service),
 ) -> Any:
     return resp_200(
-        await service.decide_upload(
+        await service.decide_file_change(
             space_id=space_id,
             request_id=request_id,
             action=body.action,

@@ -111,7 +111,7 @@ class LoginSyncService:
         async with _acquire_user_lock(lock_key, ttl=ttl) as acquired:
             if not acquired:
                 raise SsoUserLockBusyError.http_exception(
-                    f"another SSO login for {payload.external_user_id} is in progress"
+                    "another SSO login for this account is in progress"
                 )
             return await cls._execute_locked(
                 payload,
@@ -129,62 +129,13 @@ class LoginSyncService:
         with bypass_tenant_filter():
             token = set_current_tenant_id(ROOT_TENANT_ID)
             try:
-                # --- parent chain (enabled + disabled WeCom users share binding) ---
-                if payload.primary_dept_external_id:
-                    all_exts = [payload.primary_dept_external_id] + list(payload.secondary_dept_external_ids or [])
-                    ext_to_dept = await DeptUpsertService.assert_parent_chain_exists(
-                        all_exts,
-                        source=row_source,
-                    )
-                    primary_dept = ext_to_dept[payload.primary_dept_external_id]
-                    secondary_depts = [
-                        ext_to_dept[e] for e in (payload.secondary_dept_external_ids or []) if e in ext_to_dept
-                    ]
+                if payload.auto_register:
+                    user = await cls._sync_profile(payload, request_ip, row_source)
                 else:
-                    primary_dept = None
-                    secondary_depts = []
-
-                await TenantMappingHandler.process(
-                    payload.tenant_mapping or [],
-                    request_ip=request_ip,
-                    dept_source=row_source,
-                )
-
-                user, full_department_override = await cls._upsert_user(
-                    payload,
-                    request_ip=request_ip,
-                    row_source=row_source,
-                )
-
-                if full_department_override:
-                    await cls._replace_departments_full(
-                        user.user_id,
-                        primary_dept.id if primary_dept is not None else None,
-                        [d.id for d in secondary_depts],
-                        row_source=row_source,
-                    )
-                elif primary_dept is not None:
-                    await cls._ensure_primary(
-                        user.user_id,
-                        primary_dept.id,
-                        row_source=row_source,
-                    )
-                    reconcile_secondary = "secondary_dept_external_ids" in payload.model_fields_set
-                    await cls._ensure_secondaries(
-                        user.user_id,
-                        [d.id for d in secondary_depts],
-                        row_source=row_source,
-                        reconcile_remove=reconcile_secondary,
-                    )
-
-                await cls._sync_department_admin_tuples(
-                    user.user_id,
-                    payload.department_admin_external_ids,
-                    row_source=row_source,
-                )
+                    user = await cls._existing_user(payload.external_user_id, row_source)
 
                 # WeCom-style disable: keep department rows for org-tree placeholder (PRD 8b).
-                if payload.account_disabled is True:
+                if payload.auto_register and payload.account_disabled is True:
                     await UserService.ainvalidate_jwt_after_account_disabled(
                         int(user.user_id or 0),
                     )
@@ -194,16 +145,6 @@ class LoginSyncService:
                         token="",
                     )
 
-                # Guest fallback: an SSO user with no HR department (payload
-                # carried none and no membership survived above) joins the guest
-                # department, mirroring self-registration so the account is never
-                # left department-less. Runs after the disable short-circuit so
-                # disabled placeholder users are not given a guest membership.
-                await cls._reconcile_guest_membership(
-                    user.user_id,
-                    row_source=row_source,
-                )
-
                 leaf_tenant = await UserTenantSyncService.sync_user(
                     user.user_id,
                     trigger=UserTenantSyncTrigger.LOGIN,
@@ -211,7 +152,7 @@ class LoginSyncService:
 
                 if leaf_tenant.status != "active":
                     logger.warning(
-                        "F014 login blocked: user %s leaf tenant %s status=%s",
+                        "F014 login blocked: user {} leaf tenant {} status={}",
                         user.user_id,
                         leaf_tenant.id,
                         leaf_tenant.status,
@@ -245,6 +186,96 @@ class LoginSyncService:
             leaf_tenant_id=leaf_tenant.id,
             token=access_token,
         )
+
+    @staticmethod
+    async def _existing_user(external_id: str, source: str) -> User:
+        # Recheck exact values even under a case-insensitive DB collation.
+        user = await UserDao.aget_by_source_external_id(source, external_id)
+        if (
+            not external_id.strip()
+            or user is None
+            or user.source != source
+            or user.external_id != external_id
+            or user.delete != 0
+        ):
+            logger.warning(
+                "SSO existing-only login denied source={} reason={}",
+                source,
+                "disabled" if user and user.delete else "no_exact_match",
+            )
+            raise UserForbiddenError.http_exception()
+        return user
+
+    @classmethod
+    async def _sync_profile(cls, payload: LoginSyncRequest, request_ip: str, row_source: str) -> User:
+        # --- parent chain (enabled + disabled WeCom users share binding) ---
+        if payload.primary_dept_external_id:
+            all_exts = [payload.primary_dept_external_id] + list(payload.secondary_dept_external_ids or [])
+            ext_to_dept = await DeptUpsertService.assert_parent_chain_exists(
+                all_exts,
+                source=row_source,
+            )
+            primary_dept = ext_to_dept[payload.primary_dept_external_id]
+            secondary_depts = [
+                ext_to_dept[e] for e in (payload.secondary_dept_external_ids or []) if e in ext_to_dept
+            ]
+        else:
+            primary_dept = None
+            secondary_depts = []
+
+        await TenantMappingHandler.process(
+            payload.tenant_mapping or [],
+            request_ip=request_ip,
+            dept_source=row_source,
+        )
+
+        user, full_department_override = await cls._upsert_user(
+            payload,
+            request_ip=request_ip,
+            row_source=row_source,
+        )
+
+        if full_department_override:
+            await cls._replace_departments_full(
+                user.user_id,
+                primary_dept.id if primary_dept is not None else None,
+                [d.id for d in secondary_depts],
+                row_source=row_source,
+            )
+        elif primary_dept is not None:
+            await cls._ensure_primary(
+                user.user_id,
+                primary_dept.id,
+                row_source=row_source,
+            )
+            reconcile_secondary = "secondary_dept_external_ids" in payload.model_fields_set
+            await cls._ensure_secondaries(
+                user.user_id,
+                [d.id for d in secondary_depts],
+                row_source=row_source,
+                reconcile_remove=reconcile_secondary,
+            )
+
+        await cls._sync_department_admin_tuples(
+            user.user_id,
+            payload.department_admin_external_ids,
+            row_source=row_source,
+        )
+
+        if payload.account_disabled is True:
+            return user
+
+        # Guest fallback: an SSO user with no HR department (payload
+        # carried none and no membership survived above) joins the guest
+        # department, mirroring self-registration so the account is never
+        # left department-less. Runs after the disable check so
+        # disabled placeholder users are not given a guest membership.
+        await cls._reconcile_guest_membership(
+            user.user_id,
+            row_source=row_source,
+        )
+
+        return user
 
     # -----------------------------------------------------------------------
     # Helper: user upsert with cross-source fallback.

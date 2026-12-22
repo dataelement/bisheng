@@ -87,6 +87,7 @@ from bisheng.knowledge.domain.models.knowledge_document_version import (
     KnowledgeDocumentVersion,
 )
 from bisheng.knowledge.domain.models.knowledge_file import (
+    OPEN_API_UPLOAD_KEY,
     FileSource,
     FileType,
     KnowledgeFile,
@@ -4283,6 +4284,8 @@ class KnowledgeSpaceService(KnowledgeUtils):
         file_source: FileSource = None,
         skip_approval: bool = False,
         skip_dedup: bool = False,
+        *,
+        open_api_upload: bool = False,
     ) -> list[KnowledgeSpaceFileResponse]:
         await self._require_recycle_open_space(knowledge_id, parent_id)
         if file_source is None:
@@ -4375,7 +4378,10 @@ class KnowledgeSpaceService(KnowledgeUtils):
                     self.login_user,
                     knowledge=db_knowledge,
                     file_info=KnowledgeFileOne(file_path=one, excel_rule=ExcelRule()),
-                    split_rule=file_split_rule.model_dump(),
+                    split_rule={
+                        **file_split_rule.model_dump(),
+                        **({OPEN_API_UPLOAD_KEY: True} if open_api_upload else {}),
+                    },
                     file_kwargs={
                         "level": level,
                         "file_level_path": file_level_path,
@@ -5212,6 +5218,62 @@ class KnowledgeSpaceService(KnowledgeUtils):
             )
         await KnowledgeDao.async_update_knowledge_update_time_by_id(space_id)
 
+    async def _replace_file_across_folders(self, file: KnowledgeFile, payload: dict) -> None:
+        """Keep the original row visible until its new permission parent is ready."""
+        from bisheng.core.storage.minio.minio_manager import get_minio_storage
+        from bisheng.worker.knowledge.file_worker import retry_knowledge_file_celery
+
+        space_id = file.knowledge_id
+        path = payload["file_level_path"] or ""
+        old_parent = self._parent_ref_from_level_path(file.file_level_path, space_id)
+        new_parent = self._parent_ref_from_level_path(path, space_id)
+        folder_id = new_parent[1] if new_parent[0] == "folder" else None
+        await self.authorize_upload_stage(space_id, folder_id)
+        if folder_id is not None:
+            folder = await self._get_folder_for_action(space_id, folder_id)
+            if path != f"{folder.file_level_path or ''}/{folder.id}":
+                raise SpaceFileChangeConflictError(msg="The destination folder changed. Retry the upload.")
+        elif path:
+            raise SpaceFileChangeConflictError(msg="Invalid root folder path.")
+
+        adapter = await self._resource_adapter("knowledge_file")
+        ancestors = tuple(part for part in path.split("/") if part)
+        move = {
+            "resource_type": "knowledge_file",
+            "resource_id": str(file.id),
+            "actor": await self._permission_actor(),
+            "old_parent": (old_parent[0], str(old_parent[1])),
+            "new_parent": (new_parent[0], str(new_parent[1])),
+            "new_ancestors": ancestors,
+        }
+        storage = await get_minio_storage()
+        async with get_async_db_session() as session:
+            current = await session.get(KnowledgeFile, file.id, with_for_update=True)
+            if (
+                current is None
+                or current.knowledge_id != space_id
+                or current.file_type != FileType.FILE.value
+                or current.file_level_path != file.file_level_path
+                or current.update_time != file.update_time
+            ):
+                raise SpaceFileChangeConflictError(msg="The file changed. Retry the upload.")
+
+            # Reuse the same reversible parent switch as approved moves. The adapter
+            # reads the committed source row and verifies the current permission version.
+            try:
+                await adapter.project_approved_move(**move, revert=False)
+                cache_key = await self.prepare_retry_file(current, payload, self.login_user, storage)
+                current.level = len(ancestors)
+                await session.commit()
+            except (Exception, asyncio.CancelledError):
+                try:
+                    await adapter.project_approved_move(**move, revert=True)
+                except Exception:
+                    logger.exception("Failed to restore permission parent for replacement file {}", file.id)
+                raise
+
+        retry_knowledge_file_celery.delay(file.id, cache_key, None)
+
     async def retry_space_files(self, space_id: int, req_data: dict) -> list:
         """
         Retry logic for multiple files in a knowledge space with potentially new split rules.
@@ -5242,9 +5304,21 @@ class KnowledgeSpaceService(KnowledgeUtils):
                 db_file.id,
             )
 
-        _tmp, file_level_path = await self.process_retry_files(db_files, id2input, self.login_user)
+        same_folder = []
+        folder_paths = set()
+        for file in db_files:
+            payload = id2input[file.id]
+            if (file.file_level_path or "") == (payload["file_level_path"] or ""):
+                same_folder.append(file)
+                continue
+            await self._replace_file_across_folders(file, payload)
+            folder_paths.update(path for path in (file.file_level_path, payload["file_level_path"]) if path)
 
-        for folder_path in file_level_path:
+        if same_folder:
+            _, updated_paths = await self.process_retry_files(same_folder, id2input, self.login_user)
+            folder_paths.update(updated_paths)
+
+        for folder_path in folder_paths:
             await self.update_folder_update_time(folder_path)
 
         await KnowledgeDao.async_update_knowledge_update_time_by_id(space_id)
@@ -6032,6 +6106,7 @@ class KnowledgeSpaceService(KnowledgeUtils):
         name: str | None = None,
         target_space_id: int | None = None,
         target_folder_id: int | None = None,
+        open_api_upload: bool = False,
         **_ignored,
     ):
         """Build the immutable F046 command without accepting storage metadata."""
@@ -6136,6 +6211,8 @@ class KnowledgeSpaceService(KnowledgeUtils):
             "target_display_path": target_display_path,
             "relative_path": relative_path,
         }
+        if action == "upload" and open_api_upload:
+            snapshot[OPEN_API_UPLOAD_KEY] = True
         return FileChangeRequestCommand(
             action=action,
             space_id=int(space_id),
@@ -6388,7 +6465,10 @@ class KnowledgeSpaceService(KnowledgeUtils):
             parent_id = int(folder.id)
             child_path = f"{folder.file_level_path or ''}/{int(folder.id)}"
         try:
-            resources = await self.add_file(command.space_id, [source_url], parent_id=parent_id)
+            resources = await self.add_file(
+                command.space_id, [source_url], parent_id=parent_id,
+                open_api_upload=command.action_snapshot.get(OPEN_API_UPLOAD_KEY) is True,
+            )
         finally:
             try:
                 await stage_service.storage.remove_object(stage_service.storage.tmp_bucket, temporary_object)
@@ -6531,6 +6611,8 @@ class KnowledgeSpaceService(KnowledgeUtils):
             file_level_path = f"{folder.file_level_path or ''}/{int(folder.id)}"
 
         split_rule = FileProcessBase(knowledge_id=int(request.space_id)).model_dump()
+        if (request.action_snapshot or {}).get(OPEN_API_UPLOAD_KEY) is True:
+            split_rule[OPEN_API_UPLOAD_KEY] = True
         db_file = KnowledgeFile(
             tenant_id=int(request.tenant_id),
             knowledge_id=int(request.space_id),

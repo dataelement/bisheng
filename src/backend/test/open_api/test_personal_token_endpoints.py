@@ -15,7 +15,9 @@ from bisheng.common.dependencies.user_deps import UserPayload
 from bisheng.database.models.tenant import UserTenant
 from bisheng.open_api.api.endpoints.personal_token_self import mcp_router, router
 from bisheng.open_api.domain.models.open_api_tenant_setting import OpenApiTenantSetting
+from bisheng.open_api.domain.schemas.personal_token import PersonalTokenSettingUpdate
 from bisheng.open_api.domain.services.personal_token_service import PersonalTokenService
+from bisheng.open_api.domain.services.tenant_setting_service import TenantSettingService
 from bisheng.user.domain.models.user import User
 
 
@@ -117,3 +119,24 @@ async def test_token_responses_are_not_cacheable(token_client):
         status = await token_client.get(path)
         assert status.status_code == 200
         assert status.headers.get("cache-control") == "no-store"
+
+
+async def test_scope_sync_is_authenticated_by_the_connector_token_not_the_session(token_client):
+    """网关转发时手里没有登录态：这个接口只认请求头里的连接器令牌。"""
+    issued = (await token_client.post("/api/v1/me/mcp-token")).json()["data"]
+    assert issued["scopes"] == ["knowledge:read"]
+    await TenantSettingService.update(
+        1, PersonalTokenSettingUpdate(pat_enabled=True, pat_ttl_days=30, write_enabled=True)
+    )
+
+    token_client._transport.app.dependency_overrides.clear()  # 没有登录态
+    synced = await token_client.post(
+        "/api/v1/me/mcp-token/scopes", headers={"Authorization": f"Bearer {issued['plaintext']}"}
+    )
+
+    assert synced.status_code == 200
+    assert synced.headers["cache-control"] == "no-store"
+    body = synced.json()
+    assert body["status_code"] == 200
+    assert body["data"] == {"scopes": ["knowledge:read", "knowledge:write"], "changed": True}
+    assert "plaintext" not in synced.text

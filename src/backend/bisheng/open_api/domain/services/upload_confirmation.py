@@ -28,7 +28,7 @@ def _prefix(space_id, parent_id):
     if principal is None:
         raise HTTPException(401, "缺少上传身份")
     return (
-        f"open:upload:{{{principal.tenant_id}:"
+        f"open:upload:{{{principal.tenant_id}:{principal.credential_id}:"
         f"{principal.actor_id}:{principal.effective_user_id}:{space_id}:{parent_id or 0}}}:"
     )
 

@@ -66,12 +66,11 @@ async def knowledge_file_upload(arguments: KnowledgeFileUploadInput):
                 doc_repo=repos.document,
                 file_repo=repos.file,
             )
+            record = map_file_record_to_mcp(result)
+            if record.confirmation_token:
+                return record
             content_hash = await asyncio.to_thread(_file_sha256, path)
-            if not map_file_record_to_mcp(result).confirmation_token:
-                await reject_name_conflict(getattr(result, "id", None), max_id_before, content_hash)
-    record = map_file_record_to_mcp(result)
-    if record.confirmation_token:
-        return record
+            await reject_name_conflict(getattr(result, "id", None), max_id_before, content_hash)
     record.already_exists = mark_existing_upload({}, getattr(result, "id", None), max_id_before)["already_exists"]
     return record
 
@@ -156,10 +155,7 @@ async def move_items(arguments: OpenFileMove):
 async def issue_upload_token(arguments: UploadTokenInput):
     from bisheng.bootstrap.open_api_knowledge import issue_upload_token as _issue
 
-    return UploadTokenData.model_validate(await _issue(
-        application.current_request(),
-        knowledge_id=arguments.knowledge_id, parent_id=arguments.parent_id, file_size=arguments.file_size,
-    ))
+    return UploadTokenData.model_validate(await _issue())
 
 
 FILE_HANDLERS = {
@@ -180,4 +176,3 @@ FILE_HANDLERS = {
 
 
 __all__ = ["FILE_HANDLERS"]
-

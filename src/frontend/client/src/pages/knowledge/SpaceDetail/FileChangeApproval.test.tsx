@@ -193,6 +193,30 @@ describe("F046 file change approval projection", () => {
         expect(apiSource).toContain("approvalStatus: raw.approval_status");
     });
 
+    it("allows only a pending restore approver to agree or reject", () => {
+        const onApprove = jest.fn();
+        const onReject = jest.fn();
+        const drawer = (canApprove: boolean, approvalStatus: string) => (
+            <FileChangeApprovalDetail
+                open
+                onOpenChange={jest.fn()}
+                detail={businessDetail("queued", { action: "restore", canApprove, approvalStatus })}
+                onApprove={onApprove}
+                onReject={onReject}
+            />
+        );
+        const { rerender } = render(drawer(true, "pending"));
+        fireEvent.click(screen.getByText("com_approval_action_approve"));
+        fireEvent.click(screen.getByText("com_approval_action_reject"));
+        expect(onApprove).toHaveBeenCalledWith(41);
+        expect(onReject).toHaveBeenCalledWith(41);
+        for (const view of [drawer(false, "pending"), drawer(true, "approved")]) {
+            rerender(view);
+            expect(screen.queryByText("com_approval_action_approve")).toBeNull();
+            expect(screen.queryByText("com_approval_action_reject")).toBeNull();
+        }
+    });
+
     it("stops projecting applied and closed uploads", () => {
         const queued = pendingBusinessItem("queued", 1);
         const applying = pendingBusinessItem("applying", 2);

@@ -28,12 +28,15 @@ def service():
 
 
 @pytest.mark.asyncio
-async def test_department_space_upload_does_not_create_approval_request(service):
+@pytest.mark.parametrize("open_api_upload", [False, True])
+async def test_department_space_upload_does_not_create_approval_request(service, open_api_upload):
     space = _make_space(auth_type=AuthTypeEnum.PUBLIC)
     added_file = _make_file(file_id=101, knowledge_id=1, file_name="doc.txt")
     added_file.file_size = 1
 
     with (
+        patch.object(service, "preview_cache_key_for_split_rule", return_value="key", create=True),
+        patch("bisheng.worker.knowledge.scheduler.enqueue_or_dispatch"),
         patch.object(
             service,
             "_require_action",
@@ -85,8 +88,9 @@ async def test_department_space_upload_does_not_create_approval_request(service)
             new_callable=AsyncMock,
         ) as mock_create_request,
     ):
-        result = await service.add_file(1, ["/tmp/doc.txt"])
+        result = await service.add_file(1, ["/tmp/doc.txt"], open_api_upload=open_api_upload)
 
     assert result[0].id == 101
     mock_process_one_file.assert_called_once()
+    assert ("_open_api_upload" in mock_process_one_file.call_args.kwargs["split_rule"]) is open_api_upload
     mock_create_request.assert_not_called()

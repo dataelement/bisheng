@@ -426,6 +426,10 @@ class KnowledgeSpaceFileChangeService:
                 "applicant_user_name": command.applicant_user_name,
             }
         )
+        if command.action == KnowledgeSpaceFileChangeAction.MOVE:
+            names = {int(space.id): space.name for space in locked_spaces}
+            action_snapshot["space_name"] = names[command.space_id]
+            action_snapshot["target_space_name"] = names[command.target_space_id]
         request_fingerprint = self._request_fingerprint(
             tenant_id=tenant_id,
             business_key=business_key,

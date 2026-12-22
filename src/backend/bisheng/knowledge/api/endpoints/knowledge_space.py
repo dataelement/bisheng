@@ -6,6 +6,8 @@ from loguru import logger
 from pydantic import BaseModel
 from starlette.responses import StreamingResponse
 
+from bisheng.approval.dependencies import get_approval_status_read_port
+from bisheng.approval.domain.ports.approval_status_reader import ApprovalStatusReadPort
 from bisheng.common.dependencies.user_deps import UserPayload
 from bisheng.common.errcode import BaseErrorCode
 from bisheng.common.errcode.http_error import ServerError
@@ -403,9 +405,10 @@ async def list_space_recycle_bin(
     sort_by: RecycleSort = "delete_time",
     sort_order: RecycleSortOrder = "desc",
     access_only: bool = False,
+    approval_status_port: ApprovalStatusReadPort = Depends(get_approval_status_read_port),
     svc: KnowledgeSpaceService = Depends(get_knowledge_space_service),
 ):
-    return resp_200(await KnowledgeSpaceRecycleService(svc).list_items(
+    return resp_200(await KnowledgeSpaceRecycleService(svc, approval_status_port=approval_status_port).list_items(
         space_id, keyword=keyword, page_size=page_size, cursor=cursor,
         deleter_id=deleter_id, file_type=file_type, sort_by=sort_by,
         sort_order=sort_order, access_only=access_only,

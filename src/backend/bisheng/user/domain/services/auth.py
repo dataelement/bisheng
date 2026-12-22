@@ -136,13 +136,16 @@ class AuthJwt:
         self._encode_algorithm = "HS256"
         self._decode_algorithms = [self._encode_algorithm]
 
-    def create_access_token(self, subject: dict) -> str:
-        """create jwt token"""
+    def create_access_token(self, subject: dict, expires_in: int | None = None) -> str:
+        """create jwt token; ``expires_in`` (seconds) may only shorten the configured lifetime"""
         if isinstance(subject, dict):
             subject = json.dumps(subject)
+        lifetime = self.cookie_conf.jwt_token_expire_time
+        if expires_in is not None:
+            lifetime = max(1, min(lifetime, int(expires_in)))
         payload = {
             "sub": subject,
-            "exp": int(datetime.now(UTC).timestamp()) + self.cookie_conf.jwt_token_expire_time,
+            "exp": int(datetime.now(UTC).timestamp()) + lifetime,
             "iss": self.cookie_conf.jwt_iss,
         }
         token = jwt.encode(payload, self.jwt_secret, algorithm=self._encode_algorithm)
@@ -490,6 +493,7 @@ class LoginUser(BaseModel):
         auth_jwt: AuthJwt,
         tenant_id: int = None,
         token_version: int = None,
+        expires_in: int | None = None,
     ) -> str:
         """Create access token for user with tenant_id + token_version.
 
@@ -506,7 +510,7 @@ class LoginUser(BaseModel):
             "tenant_id": tenant_id or DEFAULT_TENANT_ID,
             "token_version": token_version,
         }
-        token = auth_jwt.create_access_token(subject=payload)
+        token = auth_jwt.create_access_token(subject=payload, expires_in=expires_in)
         return token
 
     @classmethod

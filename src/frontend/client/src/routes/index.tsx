@@ -54,6 +54,7 @@ const FileChangePreviewPage = lazy(() =>
 );
 const ArticlePage = lazy(() => import('~/pages/Subscription/Article/ArticlePage'));
 const DevLogin = lazy(() => import('~/pages/DevLogin'));
+const QwenworkSso = lazy(() => import('~/pages/QwenworkSso'));
 const StandaloneChatPage = lazy(() => import('~/pages/standaloneChat/StandaloneChatPage'));
 const MediaPlaybackPage = lazy(() => import('~/pages/media/MediaPlaybackPage'));
 const SettingsPage = lazy(() => import('~/pages/settings/SettingsPage'));
@@ -286,6 +287,8 @@ export const router = createBrowserRouter([
   { path: 'chat/assistant/:flowId', element: suspended(<StandaloneChatPage mode="guest" flowType="assistant" />), errorElement: <RouteErrorBoundary /> },
   { path: '/html', element: suspended(<WebView />) },
   { path: '/__dev/login', element: suspended(<DevLogin />) },
+  // Qwen Office embedded app: sign in with the employee's SSO session (outside AuthLayout, which would bounce to /login first)
+  { path: '/qwenwork/sso', element: suspended(<QwenworkSso />) },
   { path: '/404', element: <Page404 /> },
   { path: '/403', element: <Page403 /> },
   { path: "*", element: <Navigate to="/404" replace /> }

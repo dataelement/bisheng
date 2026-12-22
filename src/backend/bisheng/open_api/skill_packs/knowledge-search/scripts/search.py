@@ -170,6 +170,7 @@ def _resolve_key(base_url: str) -> tuple[str, str]:
 def _call(
     url: str, token: str, body: bytes | Iterable[bytes] | None = None, *,
     source: str = "", content_type: str = "application/json", content_length: int | None = None,
+    output=print, handle_tag_errors=False,
 ) -> int:
     headers = {"Content-Type": content_type}
     if content_length is not None:
@@ -178,12 +179,20 @@ def _call(
     request.add_unredirected_header("Authorization", f"Bearer {token}")
     try:
         with urlopen(request, timeout=REQUEST_TIMEOUT_SECONDS) as response:
-            print(response.read().decode("utf-8"))
+            output(response.read().decode("utf-8"))
     except HTTPError as exc:
         # Surface the API's business error body: its status_code (e.g. 26044
         # data-scope restricted, 26040 capability off) tells the agent which
         # action to take — see references/api.md.
         detail = exc.read().decode("utf-8", "replace")
+        if handle_tag_errors and exc.code in (400, 409, 422):
+            try:
+                error = json.loads(detail)
+            except ValueError:
+                error = None
+            if isinstance(error, dict) and error.get("status_code") in (18074, 18077):
+                output(detail)
+                return 0
         print(f"knowledge search failed: HTTP {exc.code}", file=sys.stderr)
         if detail:
             print(detail, file=sys.stderr)
@@ -328,6 +337,36 @@ def _configure(base_url: str, explicit_key: str | None) -> int:
 # ── entry point ──────────────────────────────────────────────────────────────
 
 
+def _plan_folder(root: Path) -> dict:
+    """List source-relative paths, including the selected root, without following links."""
+    if root.is_symlink() or getattr(root, "is_junction", lambda: False)() or not root.is_dir():
+        raise ValueError("Select a local directory, not a link or file.")
+    root = root.resolve(strict=True)
+    if not root.name:
+        raise ValueError("Select a named folder.")
+    folders, files, skipped = [], [], []
+    pending = [root]
+    while pending:
+        folder = pending.pop()
+        relative = folder.relative_to(root.parent)
+        folders.append(relative.as_posix())
+        children = []
+        for entry in sorted(folder.iterdir(), key=lambda item: item.name):
+            path = (relative / entry.name).as_posix()
+            if entry.is_symlink() or getattr(entry, "is_junction", lambda: False)():
+                skipped.append({"path": path, "reason": "link"})
+            elif entry.is_dir():
+                children.append(entry)
+            elif not entry.is_file():
+                skipped.append({"path": path, "reason": "special_file"})
+            elif not entry.stat().st_size:
+                skipped.append({"path": path, "reason": "empty_file"})
+            else:
+                files.append(path)
+        pending.extend(reversed(children))
+    return {"folders": folders, "files": files, "skipped": skipped}
+
+
 def _multipart_file(path: Path, parent_id: int | None):
     boundary = uuid.uuid4().hex
     filename = path.name.replace('"', "%22")
@@ -354,12 +393,59 @@ def _multipart_file(path: Path, parent_id: int | None):
     return chunks(), f"multipart/form-data; boundary={boundary}", len(prefix) + path.stat().st_size + len(suffix)
 
 
+def _append_upload_tags(root, token, source, space_id, file_id, tag_ids, only_if_untagged=False):
+    def request(path, payload=None):
+        raw = []
+        body = json.dumps(payload).encode() if payload is not None else None
+        if _call(f"{root}/{path}", token, body, source=source, output=raw.append,
+                 handle_tag_errors=payload is not None):
+            raise ValueError("Tag request failed")
+        result = json.loads(raw[0])
+        if result["status_code"] != 200 and not (payload and result["status_code"] in (18074, 18077)):
+            raise ValueError(f"Tag request rejected ({result['status_code']})")
+        return result
+
+    for attempt in range(2):
+        rows = request(f"file/list?knowledge_id={space_id}&file_ids={file_id}")["data"]["data"]
+        if len(rows) != 1 or rows[0]["id"] != file_id or rows[0]["knowledge_id"] != space_id:
+            raise ValueError("Uploaded file is unavailable")
+        row = rows[0]
+        if row["status"] != 2:
+            state = "processing" if row["status"] in (1, 4, 5) else "not_parsed"
+            return {"state": state, "status": row["status"]}
+
+        current = [tag["id"] for tag in row["tags"]]
+        final = list(dict.fromkeys(current + tag_ids))
+        if final == current or (only_if_untagged and current):
+            return {"state": "unchanged", "tag_ids": current}
+        if len(final) > 10:
+            return {"state": "over_limit", "tag_ids": current, "excess": len(final) - 10}
+        response = request("file/tags", {
+            "knowledge_id": space_id, "file_id": file_id, "tag_ids": final, "expected_tag_ids": current,
+        })
+        if response["status_code"] == 18074:
+            return {"state": "processing"}
+        if response["status_code"] == 18077:
+            if attempt:
+                return {"state": "conflict"}
+            continue
+        saved = response["data"]
+        if saved["file_id"] != file_id or set(saved["tag_ids"]) != set(final):
+            raise ValueError("Could not verify saved tags")
+        return {"state": "saved", "tag_ids": final}
+
+
 def _space_operation(args: argparse.Namespace, base: str, token: str, source: str) -> int:
     if args.space_id is None or args.space_id <= 0:
         raise ValueError("--space-id must be a positive knowledge space ID.")
     if args.parent_id is not None and args.parent_id <= 0:
         raise ValueError("--parent-id must be a positive folder ID.")
     root = f"{base}/api/v2/filelib"
+    if args.find_files:
+        params = {"knowledge_id": args.space_id, "keyword": args.find_files, "page_size": 100}
+        if args.cursor:
+            params["cursor"] = args.cursor
+        return _call(f"{root}/file/list?{urlencode(params)}", token, source=source)
     if args.list_folders or args.file_status:
         params = [("knowledge_id", args.space_id), ("page_size", 100)]
         if args.parent_id is not None:
@@ -383,6 +469,18 @@ def _space_operation(args: argparse.Namespace, base: str, token: str, source: st
 
     if not args.confirmed:
         raise ValueError("Show the operation and its target to the user first. Pass --confirmed after their approval.")
+    if args.apply_upload_tags is not None:
+        tag_ids = list(dict.fromkeys(args.tag_id or []))
+        if args.apply_upload_tags <= 0 or not 1 <= len(tag_ids) <= 10 or min(tag_ids) <= 0:
+            raise ValueError("Supply a positive file ID and one to ten positive tag IDs.")
+        try:
+            result = _append_upload_tags(
+                root, token, source, args.space_id, args.apply_upload_tags, tag_ids, args.only_if_untagged,
+            )
+        except (KeyError, TypeError) as exc:
+            raise ValueError("Unexpected file or tag response. Check the current tags before retrying.") from exc
+        print(json.dumps(result))
+        return 0
     if args.replace_upload or args.cancel_upload:
         fields = {"confirmation_token": args.replace_upload or args.cancel_upload,
                   "decision": "replace" if args.replace_upload else "cancel"}
@@ -442,6 +540,8 @@ def _arguments() -> argparse.Namespace | None:
     parser.add_argument("--name", help="Filter the knowledge space or library list by name.")
     parser.add_argument("--uploadable-only", action="store_true", help="List spaces that accept uploads.")
     actions = parser.add_mutually_exclusive_group()
+    actions.add_argument("--plan-folder", metavar="LOCAL_DIR", help="List the local upload tree without sending files.")
+    actions.add_argument("--find-files", metavar="KEYWORD", help="Search a space for existing files and folders.")
     actions.add_argument("--list-folders", action="store_true")
     actions.add_argument("--file-status", action="append", type=int, metavar="FILE_ID")
     actions.add_argument("--list-tags", action="store_true")
@@ -453,13 +553,18 @@ def _arguments() -> argparse.Namespace | None:
     actions.add_argument("--replace-upload", metavar="TOKEN", help="Only after explicit replacement approval.")
     actions.add_argument("--cancel-upload", metavar="TOKEN", help="Cancel this pending duplicate upload.")
     actions.add_argument("--create-tag", metavar="NAME")
+    actions.add_argument("--apply-upload-tags", type=int, metavar="FILE_ID",
+                         help="Check parsing once and merge prepared tags for a confirmed direct upload.")
     actions.add_argument("--set-tags", type=int, metavar="FILE_ID")
     parser.add_argument("--space-id", type=int)
     parser.add_argument("--parent-id", type=int)
+    parser.add_argument("--only-if-untagged", action="store_true", help="Skip an existing duplicate with tags.")
     parser.add_argument("--tag-id", action="append", type=int)
     parser.add_argument("--expected-tag-ids", help="Comma-separated current tag IDs. An empty string means no tags.")
-    parser.add_argument("--confirmed", action="store_true", help="Use only after the user confirms this write.")
+    parser.add_argument("--confirmed", action="store_true", help="Use only when authorized under the skill confirmation rules.")
     args, unknown = parser.parse_known_args()
+    if args.only_if_untagged and args.apply_upload_tags is None:
+        parser.error("--only-if-untagged requires --apply-upload-tags")
     if unknown:
         # Do not echo unknown tokens: a mistyped --api-key flag would leak the key.
         flags = ", ".join(token for token in unknown if token.startswith("-")) or "(values hidden)"
@@ -472,6 +577,15 @@ def main() -> int:
     args = _arguments()
     if args is None:
         return 2
+    if args.plan_folder is not None:
+        try:
+            if not args.plan_folder:
+                raise ValueError("A local folder path is required.")
+            print(json.dumps(_plan_folder(Path(args.plan_folder)), ensure_ascii=False))
+            return 0
+        except (ValueError, OSError, RuntimeError) as exc:
+            print(exc, file=sys.stderr)
+            return 2
     raw_base = args.base_url or _saved_default_base_url() or _default_base_url()
     if not raw_base:
         print(
@@ -494,8 +608,8 @@ def main() -> int:
         print(exc, file=sys.stderr)
         return 2
 
-    space_action = args.list_folders or args.file_status or args.list_tags or args.list_recycle_bin or any(
-        value is not None for value in (args.create_folder, args.upload, args.create_tag, args.set_tags,
+    space_action = args.find_files or args.list_folders or args.file_status or args.list_tags or args.list_recycle_bin or any(
+        value is not None for value in (args.create_folder, args.upload, args.create_tag, args.set_tags, args.apply_upload_tags,
                                        args.trash, args.restore, args.replace_upload, args.cancel_upload)
     )
     if space_action:

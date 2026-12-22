@@ -69,6 +69,10 @@ class ParseType(Enum):
     PADDLE_OCR = "paddle_ocr"
 
 
+# Internal upload origin carried by the approval snapshot and persisted parse options.
+OPEN_API_UPLOAD_KEY = "_open_api_upload"
+
+
 class FileSource(Enum):
     UPLOAD = "upload"  # user upload
     CHANNEL = "channel"

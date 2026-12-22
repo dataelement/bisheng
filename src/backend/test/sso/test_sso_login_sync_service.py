@@ -642,12 +642,14 @@ class TestDepartmentAdminFgaReconcile:
             await LoginSyncService.execute(payload, request_ip="")
 
         ops = [op for call in exec_mock.await_args_list for op in call.args[0]]
-        admin_ops = [op for op in ops if op.relation == "admin"]
+        admin_ops = [op for op in ops if op.relation.relation == "admin"]
         assert len(admin_ops) == 1
         op = admin_ops[0]
-        assert op.action == "delete"
-        assert op.user == "user:7"
-        assert op.object == "department:11"
+        assert op.action == "revoke"
+        from bisheng.permission.application import PermissionObject, PermissionSubject
+
+        assert op.relation.subject == PermissionSubject("user", "7")
+        assert op.relation.resource == PermissionObject("department", "11")
         adelete.assert_awaited_once_with(7, 11)
 
     async def test_manual_admin_marker_skips_fga_on_empty_leader_list(
@@ -699,7 +701,7 @@ class TestDepartmentAdminFgaReconcile:
             await LoginSyncService.execute(payload, request_ip="")
 
         ops = [op for call in exec_mock.await_args_list for op in call.args[0]]
-        assert [op for op in ops if op.relation == "admin"] == []
+        assert [op for op in ops if op.relation.relation == "admin"] == []
 
     async def test_leader_dept_grants_admin_tuple(self, patches, monkeypatch):
         from bisheng.department.domain.services import (
@@ -744,10 +746,10 @@ class TestDepartmentAdminFgaReconcile:
             await LoginSyncService.execute(payload, request_ip="")
 
         ops = [op for call in exec_mock.await_args_list for op in call.args[0]]
-        admin_ops = [op for op in ops if op.relation == "admin"]
+        admin_ops = [op for op in ops if op.relation.relation == "admin"]
         assert len(admin_ops) == 1
         op = admin_ops[0]
-        assert op.action == "write"
+        assert op.action == "grant"
         from bisheng.database.models.department_admin_grant import (
             DEPARTMENT_ADMIN_GRANT_SOURCE_SSO,
         )
@@ -820,6 +822,9 @@ def _wire_reconcile(monkeypatch, *, memberships, guest_status="active", guest=Tr
     """
     from bisheng.sso_sync.domain.services import login_sync_service as mod
 
+    from bisheng.knowledge.domain.services.department_knowledge_space_service import DepartmentKnowledgeSpaceService
+
+    monkeypatch.setattr(DepartmentKnowledgeSpaceService, "cleanup_removed_department_admins", AsyncMock())
     guest_dept = _dept("BS@guest", id=_GUEST_ID, source="local", status=guest_status) if guest else None
     monkeypatch.setattr(mod.DepartmentDao, "aget_by_dept_id", AsyncMock(return_value=guest_dept))
     dept_lookup = AsyncMock(return_value=memberships)
@@ -948,7 +953,9 @@ class TestGuestFallbackPlacement:
         )
 
         m = patches.module
-        # Existing user → _upsert_user existing branch avoids new-user DB writes.
+        from bisheng.knowledge.domain.services.department_knowledge_space_service import DepartmentKnowledgeSpaceService
+
+        monkeypatch.setattr(DepartmentKnowledgeSpaceService, "handle_admin_invalidated", AsyncMock())
         existing = _user(user_id=7, source="sso", external_id="u1")
         m.UserDao.aget_by_source_external_id = AsyncMock(return_value=existing)
         aget_by_dept_id = AsyncMock(return_value=_dept("BS@guest", id=_GUEST_ID, source="local"))
@@ -968,3 +975,38 @@ class TestGuestFallbackPlacement:
         aget_by_dept_id.assert_not_awaited()
         patches.membership_add.assert_not_awaited()
         assert resp.token == ""
+
+
+@pytest.mark.asyncio
+async def test_existing_only_uses_exact_wecom_without_sync(patches):
+    m = patches.module
+    m.UserDao.aget_by_source_external_id.return_value = _user(source="wecom")
+    payload = _payload().model_copy(update={"auto_register": False})
+    response = await m.LoginSyncService.execute(payload, row_source="wecom")
+    assert response.user_id == 7 and response.token
+    m.UserDao.aget_by_source_external_id.assert_awaited_once_with("wecom", "u1")
+    m.UserDao.aget_by_external_id.assert_not_awaited()
+    m.UserDao.add_user_and_default_role.assert_not_awaited()
+    patches.assert_chain.assert_not_awaited()
+    patches.tmh_process.assert_not_awaited()
+    patches.membership_add.assert_not_awaited()
+    m.UserService._reject_login_if_user_has_no_usable_access.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("candidate", [
+    None, _user(source="local"), _user(source="wecom", delete=1),
+    _user(source="wecom", external_id="U1"),
+])
+async def test_existing_only_refuses_fallback_or_reactivation(patches, candidate):
+    m = patches.module
+    m.UserDao.aget_by_source_external_id.return_value = candidate
+    m.UserDao.aget_by_external_id.return_value = _user(source="local")
+    payload = _payload(account_disabled=False).model_copy(update={"auto_register": False})
+    with pytest.raises(Exception) as exc:
+        await m.LoginSyncService.execute(payload, row_source="wecom")
+    assert exc.value.status_code == m.UserForbiddenError.Code
+    m.UserDao.aget_by_external_id.assert_not_awaited()
+    m.UserDao.add_user_and_default_role.assert_not_awaited()
+    patches.sync_user.assert_not_awaited()
+    m.LoginUser.create_access_token.assert_not_called()

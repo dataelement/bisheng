@@ -97,7 +97,11 @@ These calls use the configured personal token and the same Bearer header. Write 
 | Resolve duplicate | `POST /api/v2/filelib/file/{knowledge_id}` | Form fields: same `parent_id`, single-use `confirmation_token` (15 min), `decision=cancel` or `replace`, no file. Cancel keeps the original. Replacement updates the original in the upload destination. |
 | List space tags | `GET /api/v2/filelib/tag/{knowledge_id}` | Returns tag `id` and `name` pairs. |
 | Create a space tag | `POST /api/v2/filelib/tag/{knowledge_id}` | JSON `tag_name`. Error 18050 means the tag already exists. |
-| Set file tags | `POST /api/v2/filelib/file/tags` | JSON `knowledge_id`, `file_id`, up to 10 distinct `tag_ids` and optional `expected_tag_ids`. An empty `tag_ids` list clears labels. If expected IDs differ, read and confirm the current list again. |
+| Set file tags | `POST /api/v2/filelib/file/tags` | JSON `knowledge_id`, `file_id`, up to 10 distinct `tag_ids` and optional `expected_tag_ids`. An empty `tag_ids` list clears labels. On 18077 refresh and recompute once. Treat 18074 as still parsing. |
+
+After a direct upload, list space tags and create missing names before calling `--apply-upload-tags FILE_ID` with the prepared IDs. Use `--only-if-untagged` for standalone duplicates. It reads the file once (one extra read on conflict) and merges tags only on status 2. Local states are `processing`, `not_parsed`, `saved`, `unchanged`, `conflict` and `over_limit`. A tag error does not undo the upload. Space tags created before parsing remain available even if parsing fails.
+
+Knowledge-space uploads through Open API and MCP skip platform-generated tags, including after approval. The client selects tags. Web uploads still follow the space settings.
 
 ## Knowledge space recycle bin
 

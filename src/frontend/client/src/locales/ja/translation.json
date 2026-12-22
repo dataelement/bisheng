@@ -2298,6 +2298,9 @@
       "affected_assignees": "{{count}} 件の付与対象に影響する見込みです",
       "cancel": "キャンセル",
       "confirm": "変更を確認",
+      "check_mode": "ページを更新して現在の権限モードを確認してください。",
+      "inherited_model_unavailable": "継承元の権限モデルが利用できません。管理者に上位の権限設定の確認を依頼してください。",
+      "preview_changed": "権限が変更されたか、プレビューの有効期限が切れました。権限モードを選び直して確認してください。",
       "conflict": "権限バージョンが変更されました。再読み込みしてください。",
       "expired": "モード影響分析の有効期限が切れました。"
     },
@@ -2493,6 +2496,13 @@
     "status_revoked": "失効済み",
     "supported_note": "WorkBuddy デスクトップ版など、PC にインストールした AI アシスタントに送ってください。",
     "title": "AI アシスタント連携"
+  },
+  "com_qwenwork_sso": {
+    "signing_in": "Qwen Office のアカウントでサインインしています…",
+    "failed": "自動サインインできませんでした。再試行するか、パスワードでサインインしてください。",
+    "not_in_qwenwork": "このページは Qwen Office から開いてください。",
+    "retry": "再試行",
+    "manual_login": "パスワードでサインイン"
   },
   "com_tools": {
     "web_fallback": "ウェブページ",

@@ -19,7 +19,7 @@ See spec.md §5.1 / §5.2. Field semantics:
   department is a direct child of Root (top-level).
 """
 
-from typing import List, Optional, Union
+from typing import List, Literal, Optional, Union
 
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator
 
@@ -86,6 +86,10 @@ class TenantMappingItem(BaseModel):
 
 
 class LoginSyncRequest(BaseModel):
+    auto_register: bool = Field(
+        default=True, strict=True,
+        description="False requires an enabled exact source and external ID match and skips profile synchronization.",
+    )
     source: Optional[str] = Field(
         default=None,
         description=(
@@ -164,6 +168,11 @@ class LoginSyncRequest(BaseModel):
     @classmethod
     def _validate_source(cls, v: Optional[str]) -> Optional[str]:
         return _normalize_sync_source(v)
+
+
+class WorkBuddyLoginRequest(LoginSyncRequest):
+    source: Literal['wecom']
+    auto_register: Literal[False]
 
 
 class LoginSyncResponse(BaseModel):

@@ -14,6 +14,7 @@ import pytest
 from bisheng.common.errcode.permission import (
     InvalidPermissionModeError,
     PermissionImpactExpiredError,
+    PermissionModelStateConflictError,
     PermissionProjectionFailedError,
 )
 from bisheng.permission.domain.schemas import VerifiedPermissionTarget
@@ -262,6 +263,91 @@ async def test_inherit_to_custom_snapshots_ordinary_and_dedups_protected() -> No
     assert snapshot.protected is False
     assert all(delta.phase == "STAGE" for delta in draft.staging_deltas)
     assert state.saved == [draft]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("resource_type", ["folder", "knowledge_file"])
+async def test_inactive_model_continues_only_existing_inherited_access(resource_type: str) -> None:
+    service, sources, projection, _, _ = _service()
+    local = replace(_grant("legacy"), resource_type=resource_type)
+    local = replace(local, model=replace(local.model, active=False))
+    user = sources.canonicalize_source(source_id=7, subject_type="user", subject_id="150033", source_type="DIRECT")
+    parent = replace(local, resource_type="knowledge_space", resource_id="10", active=True, sources=(user,))
+    context = _context(target=_target(resource_type), local_grants=(local,), inherited_grants=(parent,))
+    draft = await service.create_draft(context, target_mode="CUSTOM")
+    result = await service.apply(
+        context,
+        draft,
+        expected_resource_version=3,
+        expected_catalog_release_id=12,
+        confirmed=True,
+        idempotency_key="retain-inactive",
+    )
+    assert result.applied and result.mode == "CUSTOM"
+    (grant,) = result.grants
+    (snapshot,) = grant.sources
+    assert grant.active and grant.model == local.model
+    assert snapshot.projected_subject == user.projected_subject
+    assert snapshot.source_type == "SNAPSHOT_FROM_PARENT"
+    assert snapshot.source_ref == "knowledge_space:10:assignee:7"
+    assert any(delta.relation == "visible" for delta in projection.plans[0].deltas)
+    with pytest.raises(PermissionModelStateConflictError):
+        sources.add_source(local, snapshot)
+
+
+def test_snapshot_cannot_change_tenant_model_or_assignee_or_restore_invalid_access() -> None:
+    sources = GrantSourceService()
+    source = sources.canonicalize_source(source_id=4, subject_type="user", subject_id="8", source_type="DIRECT")
+    local = _grant("editor")
+    parent = replace(local, active=True, sources=(source,))
+    empty = replace(local.model, active=False, action_codes=())
+    for target, inherited, candidate in (
+        (replace(local, tenant_id=8), parent, source),
+        (_grant("owner"), parent, source),
+        (local, parent, replace(source, subject_id="9")),
+        (local, parent, replace(source, active=False)),
+        (replace(local, model=empty), replace(parent, model=empty), source),
+    ):
+        with pytest.raises(PermissionModelStateConflictError):
+            sources.snapshot_inherited_source(
+                target,
+                inherited,
+                candidate,
+                source_id=12,
+                parent_ref="knowledge_space:10",
+            )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("change", ["revoke", "subject", "scope", "grant"])
+async def test_changed_inherited_grants_invalidate_confirmation(change: str) -> None:
+    service, sources, projection, state, _ = _service()
+    source = sources.canonicalize_source(
+        source_id=8,
+        subject_type="department",
+        subject_id="17",
+        source_type="DEPARTMENT",
+        include_children=True,
+    )
+    parent = sources.add_source(_grant("editor"), source).grant
+    context = _context(inherited_grants=(parent,))
+    draft = await service.create_draft(context, target_mode="CUSTOM")
+    changed = {
+        "revoke": replace(parent, sources=()),
+        "subject": replace(parent, sources=(replace(source, subject_id="18"),)),
+        "scope": replace(parent, sources=(replace(source, include_children=False),)),
+        "grant": replace(parent, active=False),
+    }[change]
+    with pytest.raises(PermissionImpactExpiredError):
+        await service.apply(
+            replace(context, inherited_grants=(changed,)),
+            draft,
+            expected_resource_version=3,
+            expected_catalog_release_id=12,
+            confirmed=True,
+            idempotency_key="changed-parent",
+        )
+    assert not projection.plans and not state.prepared
 
 
 @pytest.mark.asyncio

@@ -51,4 +51,37 @@ describe("audit log actions", () => {
       ]),
     );
   });
+
+  it("keeps the Qwen Office sign-in actions in the list and under the open_api module", async () => {
+    // The exchange refuses with HTTP 200, so the audit page is the only place
+    // a refusal shows up. Keep in sync with backend `_UI_VISIBLE_V2_ACTIONS`.
+    const actions = await getActionsApi();
+    expect(actions).toEqual(
+      expect.arrayContaining([
+        {
+          name: "log.eventTypeEnum.openApiQwenworkExchange",
+          value: "open_api.qwenwork.exchange",
+        },
+        {
+          name: "log.eventTypeEnum.openApiQwenworkExchangeRefused",
+          value: "open_api.qwenwork.exchange_refused",
+        },
+      ]),
+    );
+    const byModule = await getActionsByModuleApi("open_api");
+    expect(byModule).toEqual(
+      expect.arrayContaining([
+        {
+          name: "log.eventTypeEnum.openApiQwenworkExchangeRefused",
+          value: "open_api.qwenwork.exchange_refused",
+        },
+      ]),
+    );
+  });
+
+  it("folds the Qwen Office action into a camelCase i18n key", () => {
+    expect(actionToI18nKey("open_api.qwenwork.exchange_refused")).toBe(
+      "openApiQwenworkExchangeRefused",
+    );
+  });
 });

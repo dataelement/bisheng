@@ -289,12 +289,13 @@ async def _clean_formal_rows(session, tenant_id, space_id, ids):
             *document_scope, col(KnowledgeDocument.primary_version_id).in_(version_ids),
         ).values(primary_version_id=None))
         await session.exec(delete(KnowledgeDocumentVersion).where(col(KnowledgeDocumentVersion.id).in_(version_ids)))
+        # No document instances are reused here. Avoid implicit multi-row RETURNING INTO on DM8.
         await session.exec(delete(KnowledgeDocument).where(
             *document_scope,
             ~exists(select(KnowledgeDocumentVersion.id).where(
                 KnowledgeDocumentVersion.document_id == KnowledgeDocument.id,
             )).correlate(KnowledgeDocument),
-        ))
+        ).execution_options(synchronize_session=False))
     await session.exec(delete(TagLink).where(
         TagLink.tenant_id == tenant_id, TagLink.resource_type == ResourceTypeEnum.SPACE_FILE.value,
         col(TagLink.resource_id).in_([str(resource_id) for resource_id in file_ids]),
