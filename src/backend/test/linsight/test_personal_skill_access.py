@@ -227,17 +227,32 @@ class TestPersonalSkillAccess:
             assert detail.skill.id == skill.id
             assert _authorized(gate, action="edit", skill_id=skill.id)
 
-    async def test_a_disabled_enterprise_skill_stays_distinct_from_a_deleted_one(self, env):
+    async def test_disabled_and_deleted_enterprise_skills_are_hidden_before_storage_access(self, env):
         skill = await _save(env, "he-tong", 0, "企业正文", "合同审阅", enabled=False)
-        with patch(GATE, new_callable=AsyncMock) as gate:
-            detail = await env.service.get(user_id=USER, skill_id=skill.id)
-            assert bool(detail.skill.enabled) is False
-            assert detail.bundle_missing is False
-            assert "企业正文" in detail.source_text
-            gate.assert_not_called()
 
-            await env.dao.delete_by_name("he-tong")
+        async def assert_hidden():
             with pytest.raises(SkillNotFoundError) as caught:
                 await env.service.get(user_id=USER, skill_id=skill.id)
             _assert_hidden(caught.value, "合同审阅", "企业正文", skill.object_path)
-            gate.assert_not_called()
+            with pytest.raises(SkillNotFoundError) as caught:
+                await env.service.read_file(user_id=USER, skill_id=skill.id, path=SKILL_MD)
+            _assert_hidden(caught.value, "合同审阅", "企业正文", skill.object_path)
+
+        with (
+            patch.object(env.store, "read_text", wraps=env.store.read_text) as read,
+            patch.object(env.store, "list_files", wraps=env.store.list_files) as files,
+        ):
+            await assert_hidden()
+            await env.dao.delete_by_name("he-tong")
+            await assert_hidden()
+            read.assert_not_called()
+            files.assert_not_called()
+
+    async def test_personal_switch_does_not_hide_an_enabled_enterprise_skill(self, env):
+        skill = await _save(env, "he-tong", 0, "企业正文", "合同审阅")
+        with patch(
+            "bisheng.linsight.domain.services.user_skills.SkillAvailabilityRepository.explicit_states",
+            AsyncMock(return_value={skill.id: False}),
+        ):
+            detail = await env.service.get(user_id=USER, skill_id=skill.id)
+            assert "企业正文" in detail.source_text

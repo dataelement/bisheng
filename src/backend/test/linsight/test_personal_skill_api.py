@@ -1,6 +1,8 @@
 """Personal skill HTTP routes, beside the unchanged management routes."""
 
+import io
 import json
+import zipfile
 from contextlib import asynccontextmanager
 from pathlib import Path
 from types import SimpleNamespace
@@ -163,6 +165,31 @@ def _upload(client: TestClient, name: str, import_id: str, body: str = "个人�
 
 
 class TestPersonalSkillApi:
+    def test_tenant_disable_blocks_member_reads_but_admin_can_manage_and_reenable(self, api):
+        bundle = io.BytesIO()
+        with zipfile.ZipFile(bundle, "w") as archive:
+            archive.writestr("SKILL.md", _md("review", "企业正文", "合同审阅"))
+            archive.writestr("references/rules.txt", "附件内容")
+        created = api.client.post(BASE, files={"file": ("review.zip", bundle.getvalue(), "application/zip")})
+        skill_id = created.json()["data"]["id"]
+        member = f"{BASE}/personal/{skill_id}"
+        admin = f"{BASE}/review"
+        params = {"path": "references/rules.txt"}
+        assert "企业正文" in api.client.get(member).json()["data"]["source_text"]
+        assert api.client.patch(f"{admin}/status", json={"enabled": False}).json()["status_code"] == 200
+        for response in (api.client.get(member), api.client.get(f"{member}/file", params=params)):
+            assert response.json()["status_code"] == 11053
+            assert "企业正文" not in response.text and "附件内容" not in response.text
+
+        assert "企业正文" in api.client.get(admin).json()["data"]["source_text"]
+        assert api.client.get(f"{admin}/file", params=params).json()["data"]["content"] == "附件内容"
+        edit = {"display_name": "合同审阅", "description": "审阅合同", "content": "# 更新正文"}
+        assert api.client.put(admin, data=edit).json()["status_code"] == 200
+        assert api.client.get(member).json()["status_code"] == 11053
+        assert api.client.patch(f"{admin}/status", json={"enabled": True}).json()["status_code"] == 200
+        assert "更新正文" in api.client.get(member).json()["data"]["source_text"]
+        assert api.client.get(f"{member}/file", params=params).json()["data"]["content"] == "附件内容"
+
     def test_revoke_after_preview_blocks_all_uploads_but_not_existing_skills(self, api, monkeypatch):
         saved = _upload(api.client, "pdf", "initial")
         url = f"{BASE}/personal/{saved['id']}"
@@ -324,6 +351,9 @@ class TestPersonalSkillApi:
 
         paused = api.client.patch(f"{BASE}/personal/{saved['id']}/status", json={"enabled": False}).json()["data"]
         assert paused["enabled"] is False
+        url = f"{BASE}/personal/{saved['id']}"
+        assert "第二版" in api.client.get(url).json()["data"]["source_text"]
+        assert "第二版" in api.client.get(f"{url}/file", params={"path": "SKILL.md"}).json()["data"]["content"]
         assert api.client.get(f"{BASE}/candidates").json()["data"] == []
         center = api.client.get(f"{BASE}/center").json()["data"]
         assert center["personal"][0]["enabled"] is False
