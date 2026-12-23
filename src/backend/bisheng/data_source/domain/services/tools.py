@@ -111,6 +111,9 @@ def build_data_source_tools(
                     filter(None, [_text(facts.get("description")), "内容已脱敏，不能还原" if column.masked else ""])
                 )
                 lines.append(f"{column.name} | {_text(facts.get('type'))} | {_text(facts.get('label'))} | {note}")
+            if item.view.conditions or item.view.no_rows:
+                # Without this the model reports the visible rows as all the data there is.
+                lines.append("注意：这张表只提供当前有权查看的部分数据。回答时说明这一点，不要说成全部数据。")
             parts.append("\n".join(lines))
         return "\n\n".join(parts)
 
