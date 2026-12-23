@@ -223,6 +223,24 @@ async def test_same_context_malformed_cursor_keys_are_rejected(catalog):
     assert decode_cursor(first.next_cursor, expected_key_len=2, expected_context=payload["s"])
 
 
+async def test_admin_space_kind_filters_before_count_and_paging(catalog):
+    async with catalog.repository._session_factory() as session:
+        await session.exec(
+            sa.text(
+                "CREATE TABLE department_knowledge_space (id INTEGER PRIMARY KEY, tenant_id INTEGER, space_id INTEGER)"
+            )
+        )
+        await session.exec(sa.text("INSERT INTO department_knowledge_space VALUES (1, 101, 2)"))
+        await session.commit()
+    await catalog.seed([row(1, name="B"), row(2), row(3, name="A"), row(4, tenant=202)])
+    catalog.service._permission_actor.return_value = PermissionActor(user_id=7, current_tenant_id=101, super_admin=True)
+    with management_tenant_scope(101):
+        departments = await catalog.service.list_admin_spaces(space_kind="department", page_size=1)
+        personal = await catalog.service.list_admin_spaces(space_kind="normal", page_size=1, page=2, order_by="name")
+    assert departments.total == 1 and [(r.id, r.space_kind) for r in departments.data] == [(2, "department")]
+    assert personal.total == 2 and [(r.id, r.space_kind) for r in personal.data] == [(1, "normal")]
+
+
 async def test_admin_total_is_sql_filtered_and_is_not_a_visible_or_pinned_subset(catalog):
     await catalog.seed(
         [row(ident, name="matched") for ident in range(1, 6)]

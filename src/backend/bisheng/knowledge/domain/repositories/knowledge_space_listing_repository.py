@@ -10,6 +10,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from bisheng.core.context.tenant import get_current_tenant_id, strict_tenant_filter
 from bisheng.core.database import get_async_db_session
+from bisheng.knowledge.domain.models.department_knowledge_space import DepartmentKnowledgeSpace
 from bisheng.knowledge.domain.models.knowledge import Knowledge, KnowledgeTypeEnum
 from bisheng.knowledge.domain.models.knowledge_file import ABNORMAL_FILE_STATUSES, FileType, KnowledgeFile
 
@@ -88,17 +89,38 @@ class KnowledgeSpaceListingRepository:
                 return list((await session.exec(self._ordered(statement).limit(limit))).all())
 
     async def alist_admin(
-        self, *, keyword: str | None = None, page: int = 1, page_size: int = 20, has_abnormal: bool | None = None
+        self,
+        *,
+        keyword: str | None = None,
+        page: int = 1,
+        page_size: int = 20,
+        has_abnormal: bool | None = None,
+        space_kind: str | None = None,
+        order_by: str = "update_time",
     ) -> tuple[list[Knowledge], int]:
         if type(page) is not int or page < 1 or type(page_size) is not int or not 1 <= page_size <= 200:
             raise ValueError("invalid admin pagination")
         statement = self._statement(keyword, has_abnormal)
+        if space_kind is not None:
+            bound = (
+                select(DepartmentKnowledgeSpace.id)
+                .where(
+                    DepartmentKnowledgeSpace.space_id == Knowledge.id,
+                    DepartmentKnowledgeSpace.tenant_id == Knowledge.tenant_id,
+                )
+                .exists()
+            )
+            statement = statement.where(bound if space_kind == "department" else ~bound)
+        if order_by == "name":
+            ordered = statement.order_by(Knowledge.name.asc(), Knowledge.id.asc())
+        elif order_by == "create_time":
+            ordered = statement.order_by(Knowledge.create_time.desc(), Knowledge.id.desc())
+        else:
+            ordered = self._ordered(statement)
         with strict_tenant_filter():
             async with self._session_factory() as session:
                 total = (await session.exec(statement.with_only_columns(func.count(Knowledge.id)))).one()
-                rows = (
-                    await session.exec(self._ordered(statement).offset((page - 1) * page_size).limit(page_size))
-                ).all()
+                rows = (await session.exec(ordered.offset((page - 1) * page_size).limit(page_size))).all()
                 return list(rows), int(total)
 
     async def aexists_abnormal_files(self, *, space_ids: list[int]) -> set[int]:

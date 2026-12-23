@@ -2129,7 +2129,14 @@ class KnowledgeSpaceService(KnowledgeUtils):
         )
 
     async def list_admin_spaces(
-        self, *, keyword: str | None = None, page: int = 1, page_size: int = 20, has_abnormal: bool | None = None
+        self,
+        *,
+        keyword: str | None = None,
+        page: int = 1,
+        page_size: int = 20,
+        has_abnormal: bool | None = None,
+        space_kind: str | None = None,
+        order_by: str = "update_time",
     ) -> "PageData[KnowledgeSpaceAdminListItemResp]":
         """List one trusted management tenant without ordinary visibility filters."""
         from bisheng.common.schemas.api import PageData
@@ -2149,12 +2156,21 @@ class KnowledgeSpaceService(KnowledgeUtils):
         ):
             raise PermissionDeniedError()
         rows, total = await self.space_listing_repository.alist_admin(
-            keyword=keyword, page=page, page_size=page_size, has_abnormal=has_abnormal is True
+            keyword=keyword,
+            page=page,
+            page_size=page_size,
+            has_abnormal=has_abnormal is True,
+            space_kind=space_kind,
+            order_by=order_by,
         )
         if any(row.tenant_id != tenant_id or row.type != KnowledgeTypeEnum.SPACE.value for row in rows):
             raise SpaceNotFoundError()
         abnormal = await self.space_listing_repository.aexists_abnormal_files(space_ids=[row.id for row in rows])
-        bindings = await DepartmentKnowledgeSpaceDao.aget_by_space_ids([row.id for row in rows]) if rows else []
+        bindings = (
+            await DepartmentKnowledgeSpaceDao.aget_by_space_ids([row.id for row in rows])
+            if rows and space_kind is None
+            else []
+        )
         department_ids = {binding.space_id for binding in bindings}
         creator_ids = sorted({row.user_id for row in rows if row.user_id is not None})
         creators = await UserDao.aget_user_by_ids(creator_ids) if creator_ids else []
@@ -2165,7 +2181,7 @@ class KnowledgeSpaceService(KnowledgeUtils):
                     update={
                         "user_name": creator_names.get(row.user_id, ""),
                         "has_abnormal_files": row.id in abnormal,
-                        "space_kind": "department" if row.id in department_ids else "normal",
+                        "space_kind": space_kind or ("department" if row.id in department_ids else "normal"),
                     }
                 )
                 for row in rows

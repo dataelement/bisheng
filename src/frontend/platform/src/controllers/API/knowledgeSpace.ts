@@ -181,6 +181,8 @@ export interface KnowledgePageQuery {
   page_size: number;
 }
 export interface KnowledgeAdminQuery extends KnowledgePageQuery {
+  space_kind?: KnowledgeSpaceInfo["space_kind"];
+  order_by?: "update_time" | "create_time" | "name";
   keyword?: string;
   has_abnormal?: boolean;
 }

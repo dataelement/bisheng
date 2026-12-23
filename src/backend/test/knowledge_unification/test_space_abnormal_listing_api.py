@@ -48,9 +48,23 @@ async def test_static_route_forwards_bool_and_original_page_contract(admin, flag
     assert response.status_code == 200
     assert response.json()["status_code"] == 200 and response.json()["data"] == payload
     expected = {"keyword": "matched", "page_size": 17, "has_abnormal": flag}
-    expected.update({"page": 3} if admin else {"cursor": "original-cursor"})
+    expected.update(
+        {"page": 3, "space_kind": None, "order_by": "update_time"} if admin else {"cursor": "original-cursor"}
+    )
     (service.list_admin_spaces if admin else service.list_visible_spaces).assert_awaited_once_with(**expected)
     (service.list_visible_spaces if admin else service.list_admin_spaces).assert_not_awaited()
+
+
+async def test_admin_kind_and_order_are_validated_before_listing():
+    service = SimpleNamespace(list_admin_spaces=AsyncMock(return_value={"data": [], "total": 0}))
+    path = "/api/v1/knowledge/space/admin/list"
+    async with AsyncClient(transport=ASGITransport(app=app_for(service)), base_url="http://test") as client:
+        for params in ({"space_kind": "unknown"}, {"order_by": "unknown"}):
+            assert (await client.get(path, params=params)).status_code == 422
+        service.list_admin_spaces.assert_not_awaited()
+        params = {"space_kind": "department", "order_by": "name", "page_size": 200}
+        assert (await client.get(path, params=params)).status_code == 200
+    service.list_admin_spaces.assert_awaited_once_with(keyword=None, page=1, has_abnormal=None, **params)
 
 
 @pytest.mark.parametrize("path", ["list", "admin/list"])

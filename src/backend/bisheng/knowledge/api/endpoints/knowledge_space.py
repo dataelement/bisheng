@@ -1,4 +1,4 @@
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Body, Depends, Query, Request
 from loguru import logger
@@ -148,10 +148,19 @@ async def list_admin_spaces(
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=200),
     has_abnormal: bool | None = None,
+    space_kind: Literal["department", "normal"] | None = None,
+    order_by: Literal["update_time", "create_time", "name"] = "update_time",
     svc: KnowledgeSpaceService = Depends(get_knowledge_space_service),
 ) -> Any:
     return resp_200(
-        await svc.list_admin_spaces(keyword=keyword, page=page, page_size=page_size, has_abnormal=has_abnormal)
+        await svc.list_admin_spaces(
+            keyword=keyword,
+            page=page,
+            page_size=page_size,
+            has_abnormal=has_abnormal,
+            space_kind=space_kind,
+            order_by=order_by,
+        )
     )
 
 

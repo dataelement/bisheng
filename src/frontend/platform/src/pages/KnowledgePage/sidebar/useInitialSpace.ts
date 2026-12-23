@@ -71,7 +71,12 @@ export function useInitialSpace(
 ) {
   const retired = useRetiredSpaces(scope);
   const blocked = new Set<number>([...excluded, ...retired]);
-  const admin = useSpaceCatalog(scope, "", enabled && scope.view === "admin");
+  const managed = enabled && scope.view === "admin";
+  const department = useSpaceCatalog(scope, "", managed, false, "department");
+  const firstDepartment = available(department.data?.pages[0]?.data ?? [], scope, blocked);
+  const personal = useSpaceCatalog(
+    scope, "", managed && department.isSuccess && !firstDepartment, false, "normal",
+  );
   const groups = useQueries({
     queries: sections.map((section) => ({
       queryKey: [
@@ -119,14 +124,9 @@ export function useInitialSpace(
     cacheTime: 0,
   });
   if (scope.view === "admin") {
-    const rows = admin.data?.pages.flatMap((page) => page.data) ?? [];
+    const admin = department.isSuccess && !firstDepartment ? personal : department;
     return {
-      space:
-        available(
-          rows.filter((row) => row.space_kind === "department"),
-          scope,
-          blocked,
-        ) ?? available(rows, scope, blocked),
+      space: firstDepartment ?? available(personal.data?.pages[0]?.data ?? [], scope, blocked),
       loading: enabled && admin.isInitialLoading,
       error: admin.isError,
       retry: () => admin.refetch(),

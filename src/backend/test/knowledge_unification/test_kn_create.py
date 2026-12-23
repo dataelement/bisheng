@@ -50,7 +50,9 @@ async def test_only_actual_admins_list_all_selected_tenant_rows_without_visible_
     with management_tenant_scope(101):
         result = await service.list_admin_spaces(keyword="Not", page=2, page_size=10)
     assert result.total == 17 and [row.id for row in result.data] == [3]
-    repository.alist_admin.assert_awaited_once_with(keyword="Not", page=2, page_size=10, has_abnormal=False)
+    repository.alist_admin.assert_awaited_once_with(
+        keyword="Not", page=2, page_size=10, has_abnormal=False, space_kind=None, order_by="update_time"
+    )
     service._check_action.assert_not_awaited()
     assert service.login_user.tenant_id == 101
 

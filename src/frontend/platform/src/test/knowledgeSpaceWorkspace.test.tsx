@@ -401,19 +401,15 @@ it("cancels a direct creation link back to the ordinary workspace", async () => 
   expect(screen.getByTestId("location")).toHaveTextContent(/^\/filelib\/7$/);
 });
 
-it("pages and searches all managed spaces within department and personal groups", async () => {
+it("opens the first department and searches managed spaces within department and personal groups", async () => {
   const fallback = mock.get.getMockImplementation()!;
-  mock.get.mockImplementation(async (url: string, options?: { params?: { page?: number; keyword?: string } }) => {
+  mock.get.mockImplementation(async (url: string, options?: { params?: { space_kind?: string; keyword?: string } }) => {
     if (!url.endsWith("/admin/list")) return fallback(url, options);
+    if (options?.params?.space_kind === "department") return options.params.keyword
+      ? { data: [], total: 0 }
+      : { data: [{ id: 8, name: "Department reports", tenant_id: 60, space_kind: "department" }], total: 1 };
     if (options?.params?.keyword) return { data: [{ id: 12, name: "Later personal", tenant_id: 60, space_kind: "normal" }], total: 1 };
-    if (options?.params?.page === 2) return { data: [{ id: 12, name: "Later personal", tenant_id: 60, space_kind: "normal" }], total: 201 };
-    return {
-      data: [
-        { id: 7, name: "Personal reports", tenant_id: 60, space_kind: "normal" },
-        { id: 8, name: "Department reports", tenant_id: 60, space_kind: "department" },
-      ],
-      total: 201,
-    };
+    return { data: [{ id: 7, name: "Personal reports", tenant_id: 60, space_kind: "normal" }], total: 1 };
   });
   mount("/filelib?view=admin", { is_child_admin: true });
   const files = await screen.findByTestId("files");
@@ -422,20 +418,16 @@ it("pages and searches all managed spaces within department and personal groups"
   expect(screen.getByTestId("location").textContent).toBe("/filelib/8?view=admin");
   const sidebar = within(screen.getByRole("complementary"));
   expect(sidebar.getByRole("region", { name: "sidebar.department" })).toHaveTextContent("Department reports");
+  await sidebar.findByRole("button", { name: "Personal reports" });
   expect(sidebar.getByRole("region", { name: "sidebar.personal" })).toHaveTextContent("Personal reports");
   expect(sidebar.queryByRole("region", { name: "sidebar.created" })).toBeNull();
   expect(sidebar.queryByRole("region", { name: "sidebar.joined" })).toBeNull();
   expect(sidebar.queryByRole("button", { name: "f118.create_space" })).toBeNull();
-  fireEvent.click(sidebar.getByRole("button", { name: "sidebar.more_spaces" }));
-  expect(await sidebar.findByRole("button", { name: "Later personal" })).toBeVisible();
-  expect(mock.get).toHaveBeenCalledWith("/api/v1/knowledge/space/admin/list", {
-    params: { page: 2, page_size: 200 },
-  });
-
+  expect(sidebar.queryByRole("button", { name: "sidebar.more_spaces" })).toBeNull();
   const search = sidebar.getByRole("searchbox", { name: "sidebar.search" });
   fireEvent.change(search, { target: { value: "Later" } });
   await waitFor(() => expect(mock.get).toHaveBeenCalledWith("/api/v1/knowledge/space/admin/list", {
-    params: { page: 1, page_size: 200, keyword: "Later" },
+    params: { page: 1, page_size: 200, space_kind: "normal", keyword: "Later" },
   }));
   await waitFor(() => expect(sidebar.queryByRole("button", { name: "Department reports" })).toBeNull());
   expect(await sidebar.findByRole("button", { name: "Later personal" })).toBeVisible();

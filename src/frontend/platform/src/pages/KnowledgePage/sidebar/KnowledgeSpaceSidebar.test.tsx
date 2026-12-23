@@ -129,6 +129,7 @@ beforeEach(() => {
   mocks.parents.mockResolvedValue([]);
 });
 afterEach(() => {
+  vi.unstubAllGlobals();
   cleanup();
   clients.splice(0).forEach((client) => client.clear());
 });
@@ -545,46 +546,121 @@ it("stops automatic deep-link paging after a failure and retries the same opaque
   });
 });
 
-it("pages management spaces into department and personal groups without ordinary navigation or creation", async () => {
-  mocks.get.mockImplementation(
-    async (
-      _url: string,
-      options: { params: { page?: number; keyword?: string } },
-    ) =>
-      options.params.page === 2
-        ? {
-            data: [{ id: 9, name: "Later personal", space_kind: "normal" }],
-            total: 201,
-          }
-        : {
-            data: [
-              { id: 7, name: "Department", space_kind: "department" },
-              { id: 8, name: "Personal", space_kind: "normal" },
-            ],
-            total: 201,
-          },
-  );
+function observeSpaceEnd() {
+  let intersect: () => void;
+  vi.stubGlobal("IntersectionObserver", class {
+    constructor(private callback: IntersectionObserverCallback) {}
+    observe(target: Element) {
+      if (target.parentElement?.tagName === "LI") intersect = () => this.callback(
+        [{ isIntersecting: true, target } as IntersectionObserverEntry],
+        this as unknown as IntersectionObserver,
+      );
+    }
+    disconnect() {}
+    unobserve() {}
+  });
+  return () => act(() => intersect());
+}
+
+it("loads 201 department and 200 personal spaces without extra pages or moving the loading row", async () => {
+  const intersect = observeSpaceEnd();
+  let finish!: () => void;
+  const pending = new Promise<void>((resolve) => { finish = resolve; });
+  mocks.get.mockImplementation(async (_url, { params }) => {
+    const { space_kind, page, page_size } = params;
+    const total = space_kind === "department" ? 201 : 200;
+    if (page === 2) await pending;
+    const offset = (page - 1) * page_size;
+    const data = Array.from({ length: Math.min(page_size, total - offset) }, (_, i) => ({
+      id: offset + i + (space_kind === "department" ? 1 : 202),
+      name: `${space_kind} ${offset + i + 1}`,
+      space_kind,
+    }));
+    return { data, total };
+  });
+  const { container } = render(setup({ scope: { ...scope, view: "admin" } }).draw());
+  await screen.findByTitle("department 200");
+  const end = container.querySelector("[data-tree-group] ul > li:last-child");
+  intersect();
+  expect(screen.queryByLabelText("sidebar.loading")).toBeNull();
+  const skeleton = await screen.findByLabelText("sidebar.loading");
+  expect(skeleton.closest("li")).toBe(end);
+  expect(skeleton.children).toHaveLength(3);
+  expect(container.querySelectorAll("[data-tree-row]")).toHaveLength(200);
+  expect(mocks.get).toHaveBeenCalledTimes(2);
+  finish();
+  await screen.findByTitle("normal 200", {}, { timeout: 4000 });
+  expect(container.querySelectorAll("[data-tree-row]")).toHaveLength(401);
+  expect(screen.queryByLabelText("sidebar.loading")).toBeNull();
+  expect(mocks.get.mock.calls.map(([, { params }]) => [params.space_kind, params.page])).toEqual([
+    ["department", 1], ["department", 2], ["normal", 1],
+  ]);
+}, 10000);
+
+it("pauses department paging when collapsed and resumes before showing personal", async () => {
+  const intersect = observeSpaceEnd();
+  mocks.get.mockImplementation(async (_url, { params }) => {
+    if (params.space_kind === "normal") return {
+      data: [{ id: 8, name: "Personal", space_kind: "normal" }], total: 1,
+    };
+    return {
+      data: [{ id: params.page, name: `Department ${params.page}`, space_kind: "department" }],
+      total: 201,
+    };
+  });
   const f = setup({ scope: { ...scope, view: "admin" as const } });
   render(f.draw());
-  await screen.findByRole("button", { name: "Department" });
-  expect(
-    screen.getByRole("region", { name: "sidebar.department" }),
-  ).toHaveTextContent("Department");
-  expect(
-    screen.getByRole("region", { name: "sidebar.personal" }),
-  ).toHaveTextContent("Personal");
-  expect(screen.queryByRole("region", { name: "sidebar.created" })).toBeNull();
-  expect(
-    screen.queryByRole("button", { name: "f118.create_space" }),
-  ).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "sidebar.more_spaces" }));
-  await screen.findByRole("button", { name: "Later personal" });
-  expect(
-    mocks.get.mock.calls.every(([url]) => String(url).endsWith("/admin/list")),
-  ).toBe(true);
+  await screen.findByRole("button", { name: "Department 1" });
+  expect(screen.queryByRole("region", { name: "sidebar.personal" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "sidebar.more_spaces" })).toBeNull();
+  expect(mocks.get).toHaveBeenCalledTimes(1);
+  const toggle = screen.getByRole("button", { name: "sidebar.department" });
+  fireEvent.click(toggle);
+  await screen.findByRole("button", { name: "Personal" });
+  intersect();
+  expect(mocks.get).toHaveBeenCalledTimes(2);
+  fireEvent.click(toggle);
+  expect(screen.queryByRole("region", { name: "sidebar.personal" })).toBeNull();
+  intersect();
+  await screen.findByRole("button", { name: "Department 2" });
+  expect(screen.getByRole("button", { name: "Personal" })).toBeVisible();
+  expect(mocks.get).toHaveBeenCalledTimes(3);
   expect(mocks.get).toHaveBeenLastCalledWith(
     "/api/v1/knowledge/space/admin/list",
-    { params: { page: 2, page_size: 200 } },
+    { params: { page: 2, page_size: 200, space_kind: "department" } },
+  );
+});
+
+it("stops when both groups are folded and retries just the failed personal page", async () => {
+  const intersect = observeSpaceEnd();
+  let attempts = 0;
+  mocks.get.mockImplementation(async (_url, { params }) => {
+    if (params.space_kind === "department") return { data: [], total: 0 };
+    if (params.page === 2 && ++attempts === 1) throw new Error("offline");
+    return {
+      data: [{ id: params.page, name: `Personal ${params.page}`, space_kind: "normal" }],
+      total: 201,
+    };
+  });
+  render(setup({ scope: { ...scope, view: "admin" } }).draw());
+  await screen.findByRole("button", { name: "Personal 1" });
+  fireEvent.click(screen.getByRole("button", { name: "sidebar.department" }));
+  const personal = screen.getByRole("button", { name: "sidebar.personal" });
+  fireEvent.click(personal);
+  intersect();
+  expect(mocks.get).toHaveBeenCalledTimes(2);
+  fireEvent.click(personal);
+  intersect();
+  const retry = await screen.findByRole("button", { name: "retry" });
+  expect(screen.getByRole("button", { name: "Personal 1" })).toBeVisible();
+  intersect();
+  expect(attempts).toBe(1);
+  fireEvent.click(retry);
+  await screen.findByRole("button", { name: "Personal 2" });
+  expect(mocks.get).toHaveBeenCalledTimes(4);
+  expect(mocks.get).toHaveBeenLastCalledWith(
+    "/api/v1/knowledge/space/admin/list",
+    { params: { page: 2, page_size: 200, space_kind: "normal" } },
   );
 });
 
@@ -625,7 +701,7 @@ it.each(["ordinary", "admin"] as const)(
         params: {
           page_size: 200,
           keyword: "Search",
-          ...(view === "admin" ? { page: 1 } : {}),
+          ...(view === "admin" ? { page: 1, space_kind: "normal" } : {}),
         },
       },
     );
@@ -637,6 +713,7 @@ it.each(["ordinary", "admin"] as const)(
 );
 
 it("filters abnormal management spaces across search and paging, then restores all matching spaces", async () => {
+  const intersect = observeSpaceEnd();
   mocks.copies.mockResolvedValue([
     {
       id: 88,
@@ -655,7 +732,7 @@ it("filters abnormal management spaces across search and paging, then restores a
     async (
       _url: string,
       options: {
-        params: { page: number; keyword?: string; has_abnormal?: boolean };
+        params: { page: number; keyword?: string; has_abnormal?: boolean; space_kind: string };
       },
     ) => {
       const query = options.params;
@@ -672,6 +749,8 @@ it("filters abnormal management spaces across search and paging, then restores a
           ],
           total: 2,
         };
+      if (query.space_kind === "department" && query.page === 1)
+        return { data: [{ id: 9, name: "Broken department", space_kind: "department" }], total: 201 };
       return query.page === 2
         ? {
             data: [
@@ -693,7 +772,7 @@ it("filters abnormal management spaces across search and paging, then restores a
                 has_abnormal_files: true,
               },
             ],
-            total: 201,
+            total: 1,
           };
     },
   );
@@ -714,7 +793,7 @@ it("filters abnormal management spaces across search and paging, then restores a
   await waitFor(() =>
     expect(mocks.get).toHaveBeenCalledWith(
       "/api/v1/knowledge/space/admin/list",
-      { params: { page: 1, page_size: 200, keyword: "matching" } },
+      { params: { page: 1, page_size: 200, space_kind: "department", keyword: "matching" } },
     ),
   );
   fireEvent.click(
@@ -734,12 +813,12 @@ it("filters abnormal management spaces across search and paging, then restores a
       page: 1,
       page_size: 200,
       keyword: "matching",
+      space_kind: "department",
       has_abnormal: true,
     },
   });
-  fireEvent.click(
-    await screen.findByRole("button", { name: "sidebar.more_spaces" }),
-  );
+  await screen.findByRole("button", { name: "Broken department" });
+  intersect();
   await screen.findByRole("button", { name: /^Later broken department/ });
   expect(mocks.get).toHaveBeenLastCalledWith(
     "/api/v1/knowledge/space/admin/list",
@@ -748,6 +827,7 @@ it("filters abnormal management spaces across search and paging, then restores a
         page: 2,
         page_size: 200,
         keyword: "matching",
+        space_kind: "department",
         has_abnormal: true,
       },
     },
@@ -804,7 +884,7 @@ it("resets the management abnormal filter on tenant change and retires its delay
   await waitFor(() =>
     expect(mocks.get).toHaveBeenCalledWith(
       "/api/v1/knowledge/space/admin/list",
-      { params: { page: 1, page_size: 200, has_abnormal: true } },
+      { params: { page: 1, page_size: 200, space_kind: "department", has_abnormal: true } },
     ),
   );
   mocks.get.mockResolvedValue({
@@ -825,9 +905,9 @@ it("resets the management abnormal filter on tenant change and retires its delay
     }),
   );
   expect(await screen.findByRole("button", { name: "Tenant B" })).toBeVisible();
-  expect(mocks.get).toHaveBeenLastCalledWith(
+  expect(mocks.get).toHaveBeenCalledWith(
     "/api/v1/knowledge/space/admin/list",
-    { params: { page: 1, page_size: 200 } },
+    { params: { page: 1, page_size: 200, space_kind: "department" } },
   );
   await act(async () =>
     finish({

@@ -2,6 +2,7 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import {
   knowledgeSpaceApi,
   type KnowledgeSpaceInfo,
+  type KnowledgeAdminQuery,
 } from "@/controllers/API/knowledgeSpace";
 import {
   knowledgeQueryKeys,
@@ -14,6 +15,8 @@ export function useSpaceCatalog(
   keyword: string,
   enabled: boolean,
   hasAbnormal = false,
+  spaceKind?: KnowledgeAdminQuery["space_kind"],
+  orderBy: KnowledgeAdminQuery["order_by"] = "update_time",
 ) {
   return useInfiniteQuery({
     queryKey: [
@@ -21,6 +24,8 @@ export function useSpaceCatalog(
       "navigation-catalog",
       keyword,
       hasAbnormal,
+      spaceKind,
+      orderBy,
     ],
     queryFn: async ({
       pageParam,
@@ -32,6 +37,8 @@ export function useSpaceCatalog(
         const page = typeof pageParam === "number" ? pageParam : 1;
         const result = await knowledgeSpaceApi.listAdminSpaces({
           page,
+          ...(spaceKind ? { space_kind: spaceKind } : {}),
+          ...(orderBy !== "update_time" ? { order_by: orderBy } : {}),
           page_size: 200,
           ...(keyword ? { keyword } : {}),
           ...(hasAbnormal ? { has_abnormal: true } : {}),
