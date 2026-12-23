@@ -242,7 +242,7 @@ steps:
       command_timeout: 45m
       script:
         - for i in $(seq 60); do curl -fsS -o /dev/null http://127.0.0.1:7861/health && break; sleep 5; done
-        - docker exec bisheng-test-backend python scripts/run_selfcheck.py --report-only
+        - docker exec bisheng-test-backend python scripts/run_selfcheck.py --report-only --base-url http://192.168.106.116:3001
 
 trigger:
   branch:
