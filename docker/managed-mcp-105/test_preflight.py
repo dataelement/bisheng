@@ -7,6 +7,7 @@ from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
+import preflight
 from preflight import (
     DEPENDENCY_IMAGE_KEYS,
     DIR_KEYS,
@@ -16,6 +17,9 @@ from preflight import (
     main,
     validate,
 )
+
+
+VALID_BACKEND_COPY = "open_api:\n  qwenwork_sso:\n    userinfo_url: https://127.0.0.1:19102/auth/oauth2/userinfo\n    mcp_enabled: true\n"
 
 
 class InputShapeTest(unittest.TestCase):
@@ -147,6 +151,9 @@ class InputShapeTest(unittest.TestCase):
         for content in (
             "protected-mode yes\nrequirepass synthetic-redis-secret\n",
             "bind 127.0.0.1\nrequirepass synthetic-redis-secret\n",
+            "bind 10.0.0.0\nrequirepass synthetic-redis-secret\n",
+            "bind 0.0.0.0\nbind 127.0.0.1\nrequirepass synthetic-redis-secret\n",
+            "bind 0.0.0.0\nrequirepass synthetic-redis-secret\nrequirepass synthetic-other-secret\n",
             "bind 0.0.0.0\nrequirepass synthetic-other-secret\n",
         ):
             with self.subTest(redis=content):
@@ -154,14 +161,21 @@ class InputShapeTest(unittest.TestCase):
                 errors = "\n".join(validate(self.env))
                 self.assertIn("MCP_TEST_REDIS_CONFIG:", errors)
                 self.assertNotIn("synthetic-other-secret", errors)
-        redis.write_text(
+        for content in (
             'bind 0.0.0.0 -::0\nrequirepass "synthetic-redis-secret"\n',
-            encoding="utf-8",
-        )
+            "bind\t0.0.0.0 -::0\nrequirepass\tsynthetic-redis-secret\n",
+            "bind 0.0.0.0\nrequirepass 'synthetic-redis-secret'\n",
+        ):
+            with self.subTest(redis=content):
+                redis.write_text(content, encoding="utf-8")
+                self.assertEqual(validate(self.env), [])
         for content in (
             "open_api:\n  qwenwork_sso:\n    userinfo_url: https://127.0.0.1:19102/auth/oauth2/userinfo\n    mcp_enabled: false\n",
             "open_api:\n  qwenwork_sso:\n    userinfo_url: http://127.0.0.1:9102/auth/oauth2/userinfo\n    mcp_enabled: true\n",
+            "open_api:\n  qwenwork_sso:\n    userinfo_url: https://127.0.0.1:9102/auth/oauth2/userinfo\n    mcp_enabled: true\n",
             "open_api:\n  qwenwork_sso:\n    userinfo_url: https://iam.example.invalid/auth/oauth2/userinfo\n    mcp_enabled: true\n",
+            "open_api:\n  mcp_enabled: true\n  qwenwork_sso:\n    userinfo_url: https://127.0.0.1:19102/auth/oauth2/userinfo\n",
+            "open_api:\n  qwenwork_sso:\n    userinfo_url: https://127.0.0.1:19102/auth/oauth2/userinfo\n",
         ):
             with self.subTest(backend=content):
                 backend.write_text(content, encoding="utf-8")
@@ -171,6 +185,38 @@ class InputShapeTest(unittest.TestCase):
                         for error in validate(self.env)
                     )
                 )
+        backend.write_text(VALID_BACKEND_COPY, encoding="utf-8")
+        # Hosts without PyYAML get the weaker textual check.
+        with patch.object(preflight, "yaml", None):
+            self.assertEqual(validate(self.env), [])
+            backend.write_text(
+                "open_api:\n  qwenwork_sso:\n    userinfo_url: https://127.0.0.1:9102/auth/oauth2/userinfo\n    mcp_enabled: true\n",
+                encoding="utf-8",
+            )
+            self.assertTrue(
+                any(
+                    error.startswith("MCP_BACKEND_TEST_CONFIG:")
+                    for error in validate(self.env)
+                )
+            )
+
+    def test_strip_paths_and_non_utf8_password(self):
+        existing = self.env["MCP_GATEWAY_BASE_CONFIG"]
+        for key in ("MCP_ORDINARY_GATEWAY_STRIP_FRAGMENT", "MCP_FRONTEND_STRIP_CONF"):
+            for value in ("relative.yml", str(Path(existing).parent / "missing")):
+                with self.subTest(key=key, value=value):
+                    errors = validate({**self.env, key: value})
+                    self.assertTrue(
+                        any(error.startswith(key + ":") for error in errors)
+                    )
+            with self.subTest(key=key, value="existing"):
+                self.assertEqual(validate({**self.env, key: existing}), [])
+        errors = validate(
+            {**self.env, "MCP_TEST_DATASOURCE_PASSWORD": "synthetic-\udcff"}
+        )
+        self.assertTrue(
+            any(error.startswith("MCP_TEST_DATASOURCE_PASSWORD:") for error in errors)
+        )
 
     def test_invalid_fields(self):
         for key, value in (

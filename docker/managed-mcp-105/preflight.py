@@ -8,6 +8,14 @@ import re
 import sys
 from pathlib import Path, PurePosixPath
 
+try:
+    import yaml
+except ImportError:  # the backend config check then falls back to a textual one
+    yaml = None
+
+# The only UserInfo address the enable window may use: the loopback TLS proxy.
+EXPECTED_USERINFO_URL = "https://127.0.0.1:19102/auth/oauth2/userinfo"
+
 IMAGE_KEYS = ("MCP_TLS_PROXY_IMAGE", "MCP_GATEWAY_IMAGE")
 DEPENDENCY_IMAGE_KEYS = ("MCP_TEST_REDIS_IMAGE", "MCP_TEST_MYSQL_IMAGE")
 # 105 cannot query Docker Hub. These two official images are transferred offline
@@ -89,12 +97,17 @@ def database_secret_errors(env):
         and secrets["MCP_TEST_MYSQL_USER_FILE"] == secrets["MCP_TEST_MYSQL_ROOT_FILE"]
     ):
         errors.append("MCP_TEST_MYSQL_USER_FILE: must differ from the root secret")
-    if "MCP_TEST_MYSQL_USER_FILE" in secrets and secrets[
-        "MCP_TEST_MYSQL_USER_FILE"
-    ] != env["MCP_TEST_DATASOURCE_PASSWORD"].encode("utf-8"):
-        errors.append(
-            "MCP_TEST_DATASOURCE_PASSWORD: must match the database user secret file"
-        )
+    if "MCP_TEST_MYSQL_USER_FILE" in secrets:
+        try:
+            expected = env["MCP_TEST_DATASOURCE_PASSWORD"].encode("utf-8")
+        except UnicodeError:
+            # A traceback here would print the offending character.
+            errors.append("MCP_TEST_DATASOURCE_PASSWORD: not valid UTF-8")
+        else:
+            if secrets["MCP_TEST_MYSQL_USER_FILE"] != expected:
+                errors.append(
+                    "MCP_TEST_DATASOURCE_PASSWORD: must match the database user secret file"
+                )
     return errors
 
 
@@ -105,19 +118,29 @@ def redis_config_errors(env):
         )
     except (OSError, UnicodeError):
         return ["MCP_TEST_REDIS_CONFIG: unreadable Redis config"]
+    # Redis rebuilds its address list from every bind line and keeps the last
+    # password directive, so only the last occurrence of each is what it uses.
     directives = {}
     for line in lines:
         stripped = line.strip()
         if not stripped or stripped.startswith("#"):
             continue
-        name, _, value = stripped.partition(" ")
-        directives.setdefault(name.lower(), []).append(value.strip().strip('"'))
+        parts = stripped.split(None, 1)
+        directives[parts[0].lower()] = parts[1].strip() if len(parts) > 1 else ""
     errors = []
     # Redis 7 listens on loopback only unless told otherwise, and the gateway
     # reaches this instance from another container on the internal network.
-    if not any("0.0.0.0" in value for value in directives.get("bind", [])):
+    if "0.0.0.0" not in directives.get("bind", "").split():
         errors.append("MCP_TEST_REDIS_CONFIG: bind must allow the gateway network")
-    if env["MCP_TEST_REDIS_PASSWORD"] not in directives.get("requirepass", []):
+    requirepass = directives.get("requirepass")
+    if (
+        requirepass
+        and len(requirepass) >= 2
+        and requirepass[0] == requirepass[-1]
+        and requirepass[0] in "\"'"
+    ):
+        requirepass = requirepass[1:-1]
+    if requirepass != env["MCP_TEST_REDIS_PASSWORD"]:
         errors.append(
             "MCP_TEST_REDIS_CONFIG: requirepass must match MCP_TEST_REDIS_PASSWORD"
         )
@@ -129,16 +152,40 @@ def backend_copy_errors(env):
         text = Path(env["MCP_BACKEND_TEST_CONFIG"]).read_text(encoding="utf-8")
     except (OSError, UnicodeError):
         return ["MCP_BACKEND_TEST_CONFIG: unreadable backend config copy"]
+    if yaml is not None:
+        try:
+            sso = yaml.safe_load(text)["open_api"]["qwenwork_sso"]
+            enabled = sso["mcp_enabled"] is True
+            url = sso["userinfo_url"]
+        except (AttributeError, KeyError, TypeError, yaml.YAMLError):
+            return [
+                "MCP_BACKEND_TEST_CONFIG: open_api.qwenwork_sso.mcp_enabled and userinfo_url are required"
+            ]
+        errors = []
+        if not enabled:
+            errors.append(
+                "MCP_BACKEND_TEST_CONFIG: open_api.qwenwork_sso.mcp_enabled must be true"
+            )
+        # Any other address, including the plain relay on 9102 or a shared SSO
+        # endpoint, would make the backend's host port an entry for real tokens.
+        if url != EXPECTED_USERINFO_URL:
+            errors.append(
+                "MCP_BACKEND_TEST_CONFIG: open_api.qwenwork_sso.userinfo_url must be the loopback TLS proxy URL"
+            )
+        return errors
+    # Without PyYAML the check is textual and cannot prove where the keys sit.
     errors = []
     if not re.search(r"^\s*mcp_enabled:\s*true\s*(#.*)?$", text, re.M):
         errors.append(
             "MCP_BACKEND_TEST_CONFIG: mcp_enabled must be true in the protected copy"
         )
-    # A copy that still points at a shared or real SSO address would turn the
-    # backend's host port into an entry for real tokens.
-    if not re.search(r"^\s*userinfo_url:\s*https://127\.0\.0\.1:\d+/", text, re.M):
+    if not re.search(
+        r"^\s*userinfo_url:\s*" + re.escape(EXPECTED_USERINFO_URL) + r"\s*(#.*)?$",
+        text,
+        re.M,
+    ):
         errors.append(
-            "MCP_BACKEND_TEST_CONFIG: userinfo_url must be a loopback HTTPS URL"
+            "MCP_BACKEND_TEST_CONFIG: userinfo_url must be the loopback TLS proxy URL"
         )
     return errors
 
@@ -170,6 +217,16 @@ def validate(env):
             exists = False
         if not exists:
             errors.append(f"{key}: required absolute runtime path not found")
+    for key in ("MCP_ORDINARY_GATEWAY_STRIP_FRAGMENT", "MCP_FRONTEND_STRIP_CONF"):
+        value = env.get(key, "").strip()
+        if not value:
+            continue
+        try:
+            exists = Path(value).is_absolute() and Path(value).is_file()
+        except (OSError, ValueError):
+            exists = False
+        if not exists:
+            errors.append(f"{key}: absolute runtime path not found")
     try:
         if not 1 <= int(env["MCP_TEST_REDIS_PORT"]) <= 65535:
             raise ValueError

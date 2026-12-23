@@ -4,12 +4,17 @@
 #
 # The shared application.yml is not edited. Spring loads the fragment as an
 # additional config location, so its default-filters entry applies to every
-# route of this gateway. Only use it after confirming the gateway config has no
-# default-filters list of its own that this file would replace.
+# route of this gateway. Spring binds lists by index, so an existing
+# default-filters list would lose its first entry: confirm there is none (in the
+# config, the environment and any other additional location) before using this,
+# and merge the filter into the existing list instead if there is one.
+#
+# The path has no `optional:` prefix on purpose: a missing fragment must fail
+# the recreate instead of leaving the header in place.
 services:
   gateway:
     environment:
-      SPRING_CONFIG_ADDITIONAL_LOCATION: optional:file:/managed/ordinary-gateway-strip.yml
+      SPRING_CONFIG_ADDITIONAL_LOCATION: file:/managed/ordinary-gateway-strip.yml
     volumes:
       - type: bind
         source: ${MCP_ORDINARY_GATEWAY_STRIP_FRAGMENT:?absolute protected fragment path required}

@@ -4,9 +4,11 @@ services:
     mem_limit: 832m
     pids_limit: 192
     environment:
-      # The image sets JAVA_OPTS only, so this is not replacing a built-in value.
-      # Code cache and thread stacks are capped as well so the JVM stays inside mem_limit.
-      JAVA_TOOL_OPTIONS: '-Xms128m -Xmx256m -XX:MaxMetaspaceSize=192m -XX:MaxDirectMemorySize=128m -XX:ReservedCodeCacheSize=96m -Xss512k -XX:ActiveProcessorCount=2 -XX:+UseSerialGC'
+      # The image entrypoint runs `java $JAVA_OPTS ...`, and command-line flags
+      # override JAVA_TOOL_OPTIONS, so the limits are set here. The image leaves
+      # JAVA_OPTS empty. Code cache and thread stacks are capped as well so the
+      # JVM stays inside mem_limit.
+      JAVA_OPTS: '-Xms128m -Xmx256m -XX:MaxMetaspaceSize=192m -XX:MaxDirectMemorySize=128m -XX:ReservedCodeCacheSize=96m -Xss512k -XX:ActiveProcessorCount=2 -XX:+UseSerialGC'
       MCP_TEST_GATEWAY_LICENSE: ${MCP_TEST_GATEWAY_LICENSE:?authorized existing test license required}
     networks: [dependencies]
     depends_on:
