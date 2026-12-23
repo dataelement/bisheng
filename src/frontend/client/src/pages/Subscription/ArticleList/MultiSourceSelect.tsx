@@ -146,7 +146,7 @@ export function MultiSourceSelect({
                     >
                         <Checkbox
                             id="source-all"
-                            className="peer border-[#D9D9D9] data-[state=checked]:border-primary data-[state=indeterminate]:border-primary"
+                            className="peer"
                             checked={selectAllState}
                             onCheckedChange={handleSelectAll}
                             onClick={(e) => e.stopPropagation()}
@@ -168,7 +168,7 @@ export function MultiSourceSelect({
                             >
                                 <Checkbox
                                     id={`source-${option.id}`}
-                                    className="peer border-[#D9D9D9] data-[state=checked]:border-primary data-[state=indeterminate]:border-primary"
+                                    className="peer"
                                     checked={value.includes(option.id)}
                                     onCheckedChange={() => handleToggleItem(option.id)}
                                     onClick={(e) => e.stopPropagation()}

@@ -198,7 +198,7 @@ export const KnowledgeListPanel = ({
                     <Checkbox
                       checked={isChecked}
                       tabIndex={-1}
-                      className="peer pointer-events-none shrink-0 border-[#D9D9D9] data-[state=checked]:border-primary data-[state=indeterminate]:border-primary"
+                      className="peer pointer-events-none shrink-0"
                     />
                     <span className="truncate flex-1 text-[14px] text-slate-700 leading-[22px]">
                       {item.name}

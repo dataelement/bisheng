@@ -13,7 +13,6 @@ import {
 import { useLocalize } from "~/hooks";
 import { cn } from "~/utils";
 import {
-  INCLUDE_CHILDREN_CHECKBOX_CLASS,
   INCLUDE_CHILDREN_LABEL_CLASS,
   PERMISSION_DIALOG_CONTENT_CLASS,
   PERMISSION_FOOTER_ACTIONS_CLASS,
@@ -143,7 +142,7 @@ export function PermissionDraftPickerDialog({
             {subjectType === "department" && (
               <label className={INCLUDE_CHILDREN_LABEL_CLASS}>
                 <Checkbox
-                  className={`peer ${(INCLUDE_CHILDREN_CHECKBOX_CLASS) || ''}`}
+                  className="peer"
                   checked={includeChildren}
                   onCheckedChange={(checked) => setIncludeChildren(checked === true)}
                 />
