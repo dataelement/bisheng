@@ -168,7 +168,7 @@
 | `domain/services/data_query_service.py` | 执行 4.1 的全部步骤 | 不生成 SQL |
 | `domain/services/sql_guard.py` | 检查 SQL、替换表名、生成子查询 | 不访问数据库 |
 | `domain/services/identity.py` | 按 4.4 确定生效身份 | 不判断使用权限 |
-| `infrastructure/connectors.py` | 建立连接、读取表结构、设置超时 | 不判断权限 |
+| `infrastructure/connectors.py` | 建立连接、读取表结构和注释、设置超时 | 不判断权限 |
 | `tools.py` | 把查询服务包装为三个工具 | 不包含权限逻辑 |
 
 ## 5. 已知坑 / 反直觉事实
@@ -237,3 +237,4 @@
 |---|---|---|
 | 2026-12-23 | 初版 | 规格确认 |
 | 2026-12-23 | 编号由 F016 改为 F017；同步实现调整和真实环境验证结果 | 发版线先登记了 F016 外部应用；端到端验证 |
+| 2026-12-24 | 同步时用表注释和字段注释填写空的说明（AC-80） | 用户确认 |

@@ -181,6 +181,7 @@
   "time": "Time",
   "askedBy": "Asked by",
   "queriedAs": "Queried as",
+  "usedIn": "App",
   "app": {
     "source": "Data source",
     "choose": "Choose a data source",
@@ -220,7 +221,8 @@
     "preview": "Preview",
     "workflow": "Workflow",
     "assistant": "Assistant",
-    "workbench": "Workbench"
+    "daily_chat": "Daily mode",
+    "linsight": "Deep research"
   },
   "logStatus": {
     "success": "Success",

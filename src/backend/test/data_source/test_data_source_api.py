@@ -38,6 +38,7 @@ def column(name, kind="text"):
 class FakeDatabase:
     def __init__(self):
         self.tables = {"orders": [column("id", "number"), column("region")], "salary": [column("id", "number")]}
+        self.comments = {}
         self.error, self.write, self.used, self.ran = None, False, [], []
 
     def connector(self, source, password=None):
@@ -53,7 +54,10 @@ class FakeDatabase:
 
     def structure(self):
         self.ping()
-        return {"schema": "app", "tables": [{"name": k, "columns": v} for k, v in self.tables.items()]}
+        return {
+            "schema": "app",
+            "tables": [{"name": k, "comment": self.comments.get(k, ""), "columns": v} for k, v in self.tables.items()],
+        }
 
     def run(self, sql, max_rows):
         self.ran.append((sql, max_rows))
@@ -258,6 +262,30 @@ async def test_sync_keeps_descriptions_and_hides_new_columns(web):
     assert "cost" not in rule["body"]["columns"]
     result = await web.call("POST", f"/{source_id}/preview", user_id=7, table_id=table_id)
     assert [item["name"] for item in result["columns"]] == ["region"]
+
+
+async def test_sync_fills_only_empty_descriptions_from_comments(web):
+    web.db.tables = {"orders": [{**column("id"), "comment": ""}, column("region")], "salary": [column("id")]}
+    web.db.comments = {"salary": "x" * 3000}
+    source_id, table_id = await opened(web)
+
+    async def sync():
+        tables = {item["name"]: item for item in await web.call("POST", f"/{source_id}/sync")}
+        orders = tables["orders"]
+        return orders["description"], [item["description"] for item in orders["columns"]], tables["salary"]
+
+    description, columns, salary = await sync()
+    assert (description, columns) == ("", ["", "region comment"])
+    # A long comment must still fit the form, or the table could no longer be saved.
+    await web.call("PUT", f"/{source_id}/tables/{salary['id']}", description=salary["description"])
+
+    web.db.comments["orders"] = "all orders"
+    web.db.tables["orders"] = [column("id"), {**column("region"), "comment": "changed"}]
+    assert (await sync())[:2] == ("all orders", ["id comment", "region comment"])
+
+    await web.call("PUT", f"/{source_id}/tables/{table_id}", description="mine")
+    web.db.comments["orders"] = "changed"
+    assert (await sync())[0] == "mine"
 
 
 async def test_rules_are_saved_in_order_and_checked(web):

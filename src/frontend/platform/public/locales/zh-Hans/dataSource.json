@@ -181,6 +181,7 @@
   "time": "时间",
   "askedBy": "提问人",
   "queriedAs": "查询身份",
+  "usedIn": "应用",
   "app": {
     "source": "数据源",
     "choose": "请选择数据源",
@@ -220,7 +221,8 @@
     "preview": "试查",
     "workflow": "工作流",
     "assistant": "助手",
-    "workbench": "工作台"
+    "daily_chat": "日常模式",
+    "linsight": "深度研究"
   },
   "logStatus": {
     "success": "成功",

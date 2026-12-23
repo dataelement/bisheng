@@ -181,6 +181,7 @@
   "time": "日時",
   "askedBy": "質問者",
   "queriedAs": "照会時の身元",
+  "usedIn": "アプリ",
   "app": {
     "source": "データソース",
     "choose": "データソースを選択",
@@ -220,7 +221,8 @@
     "preview": "試行",
     "workflow": "ワークフロー",
     "assistant": "アシスタント",
-    "workbench": "ワークベンチ"
+    "daily_chat": "日常モード",
+    "linsight": "詳細リサーチ"
   },
   "logStatus": {
     "success": "成功",

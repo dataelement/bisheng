@@ -19,6 +19,8 @@ from bisheng.core.context.tenant import get_current_tenant_id
 from bisheng.data_source.domain.models.data_source import DataSource, DataSourceRule, DataSourceTable
 from bisheng.data_source.domain.repositories.data_source import DataSourceRepository
 from bisheng.data_source.domain.schemas.data_source import (
+    COLUMN_TEXT_MAX,
+    TABLE_TEXT_MAX,
     ConnectionForm,
     ConnectionTest,
     DataSourceForm,
@@ -107,7 +109,7 @@ def _broken(rule: DataSourceRule, present: set[str]) -> bool:
 
 
 def merge_columns(old: Sequence[dict], found: Sequence[dict], first_sync: bool) -> list[dict]:
-    """Keep what a manager wrote, mark what is new and what is gone (AC-11)."""
+    """Keep what a manager wrote, fill empty descriptions from comments, mark what is new or gone (AC-11, AC-80)."""
     known = {item["name"]: item for item in old}
     merged = []
     for column in found:
@@ -118,7 +120,7 @@ def merge_columns(old: Sequence[dict], found: Sequence[dict], first_sync: bool) 
                 "type": column["type"],
                 "kind": column["kind"],
                 "label": previous.get("label", "") if previous else "",
-                "description": previous.get("description", "") if previous else column.get("comment", ""),
+                "description": (previous or {}).get("description") or column.get("comment", "")[:COLUMN_TEXT_MAX],
                 "missing": False,
                 "is_new": bool(previous.get("is_new")) if previous else not first_sync,
             }
@@ -308,6 +310,7 @@ class DataSourceService:
             else:
                 table.columns = merge_columns(table.columns or [], item["columns"], False)
                 table.missing = 0
+            table.description = table.description or item.get("comment", "")[:TABLE_TEXT_MAX]
         for table in known.values():
             table.missing = 1
         await self.repo.save(source, *tables)
