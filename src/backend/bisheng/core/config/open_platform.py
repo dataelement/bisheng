@@ -26,6 +26,7 @@ class QwenworkSsoConf(BaseModel):
     """
 
     enabled: bool = Field(default=False, description="Whether the exchange endpoint accepts requests")
+    mcp_enabled: bool = Field(default=False, description="Also allow request-scoped read-only SSO on MCP")
     userinfo_url: str = Field(
         default="",
         description=(

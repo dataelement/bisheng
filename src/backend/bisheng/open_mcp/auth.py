@@ -7,10 +7,10 @@ from contextvars import ContextVar
 from typing import Any
 
 from fastapi.encoders import jsonable_encoder
-from starlette.datastructures import Headers
+from starlette.datastructures import Headers, MutableHeaders
 from starlette.responses import JSONResponse
 
-from bisheng.common.errcode.open_api import OpenApiAuthError
+from bisheng.common.errcode.open_api import OpenApiAuthError, OpenApiCredentialInvalidError
 from bisheng.common.services.config_service import settings
 from bisheng.core.logger import trace_id_var
 from bisheng.database.models.audit_log import AuditLog
@@ -22,6 +22,32 @@ from bisheng.open_api.domain.services.access_context import (
     open_api_access_context,
 )
 from bisheng.open_api.domain.services.call_audit_service import open_api_call_audit_service
+from bisheng.open_api.domain.services.credential_validator import validate_bearer
+
+_SSO_HEADER = b"x-qwenwork-sso-token"
+
+
+def _managed_token(values: list[bytes], headers: Headers, method: str) -> str:
+    if (
+        method != "POST"
+        or len(values) != 1
+        or any(name in headers for name in ("authorization", "x-on-behalf-of", "x-end-user"))
+    ):
+        raise OpenApiCredentialInvalidError()
+    raw = values[0]
+    if not 0 < len(raw) <= 8192 or b"," in raw or any(c < 33 or c > 126 for c in raw):
+        raise OpenApiCredentialInvalidError()
+    return raw.decode("ascii")
+
+
+def _no_store(send):
+    async def wrapped(message):
+        if message["type"] == "http.response.start":
+            MutableHeaders(scope=message)["cache-control"] = "no-store"
+        await send(message)
+
+    return wrapped
+
 
 MCP_PATH = "/api/v2/mcp"
 # Personal keys may reach the MCP endpoint; which tools they see is decided by the tool registry (allow_pat).
@@ -39,10 +65,28 @@ class OpenMcpTransportAuth:
 
     async def __call__(self, scope, receive, send) -> None:
         started_at = time.perf_counter()
+        tickets = [v for k, v in scope["headers"] if k.lower() == _SSO_HEADER]
+        if tickets:
+            # Tool implementations can access the ASGI scope. Never expose the enterprise credential there.
+            scope["headers"] = [
+                (k.lower(), v) for k, v in scope["headers"] if k.lower() not in {_SSO_HEADER, b"cookie"}
+            ]
+            send = _no_store(send)
         headers = Headers(scope=scope)
         try:
+            if tickets:
+                from bisheng.open_api.domain.services.qwenwork_exchange_service import QwenworkExchangeService
+
+                credential = _managed_token(tickets, headers, scope["method"])
+                validator = QwenworkExchangeService.validate_mcp
+            else:
+                if len(headers.getlist("authorization")) > 1:
+                    raise OpenApiCredentialInvalidError()
+                credential = headers.get("Authorization")
+                validator = validate_bearer
             async with open_api_access_context(
-                authorization=headers.get("Authorization"),
+                authorization=credential,
+                credential_validator=validator,
                 headers=headers.items(),
                 marker=_MCP_MARKER,
                 on_behalf_of=headers.get("X-On-Behalf-Of"),
