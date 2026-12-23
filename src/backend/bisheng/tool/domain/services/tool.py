@@ -14,6 +14,7 @@ from bisheng.common.errcode import BaseErrorCode
 from bisheng.common.errcode.http_error import NotFoundError, UnAuthorizedError
 from bisheng.common.errcode.permission import PermissionEnumerationIncompleteError
 from bisheng.common.errcode.tool import (
+    ToolDestinationDeniedError,
     ToolImageConfigError,
     ToolMcpSchemaError,
     ToolMcpStdioError,
@@ -605,16 +606,27 @@ class ToolServices(BaseModel):
     async def _update_gpts_tools(
         cls, exist_tool_type: GptsToolsType, req: GptsToolsTypeRead, login_user=None
     ) -> GptsToolsTypeRead:
+        same_target = (req.server_host or "") == (exist_tool_type.server_host or "")
+        api_key = preserved_api_key(req.api_key, exist_tool_type.api_key, same_target=same_target)
+        if api_key and exist_tool_type.is_preset == ToolPresetType.API.value:
+            # The executor appends each operation path directly to server_host.
+            for child in req.children:
+                try:
+                    operation = json.loads(child.extra) if isinstance(child.extra, str) else child.extra
+                except ValueError:
+                    raise ToolDestinationDeniedError() from None
+                path = operation.get("path") if isinstance(operation, dict) else None
+                if not isinstance(path, str) or not path.startswith("/"):
+                    raise ToolDestinationDeniedError()
+
         exist_tool_type.name = req.name
         exist_tool_type.logo = req.logo
         exist_tool_type.description = req.description
         exist_tool_type.server_host = req.server_host
         exist_tool_type.auth_method = req.auth_method
-        exist_tool_type.api_key = preserved_api_key(req.api_key, exist_tool_type.api_key)
+        exist_tool_type.api_key = api_key
         exist_tool_type.auth_type = req.auth_type
-        exist_tool_type.openapi_schema = restore_masked_configuration(
-            req.openapi_schema, exist_tool_type.openapi_schema
-        )
+        exist_tool_type.openapi_schema = req.openapi_schema
         tool_extra = {"api_location": req.api_location, "parameter_name": req.parameter_name}
         exist_tool_type.extra = json.dumps(tool_extra, ensure_ascii=False)
 
@@ -640,7 +652,7 @@ class ToolServices(BaseModel):
                 new_tool_info = children_map.pop(one.name)
                 one.name = new_tool_info.name
                 one.desc = new_tool_info.desc
-                one.extra = restore_masked_configuration(new_tool_info.extra, one.extra)
+                one.extra = restore_masked_configuration(new_tool_info.extra, one.extra, same_target=same_target)
                 one.api_params = new_tool_info.api_params
                 update_tool_list.append(one)
 
@@ -711,7 +723,11 @@ class ToolServices(BaseModel):
         # Restore response masks only after authorizing the saved resource, and
         # before discovery so a masked MCP header is never sent as a credential.
         req = req.model_copy(deep=True)
-        req.openapi_schema = restore_masked_configuration(req.openapi_schema, exist_tool_type.openapi_schema)
+        req.openapi_schema = restore_masked_configuration(
+            req.openapi_schema,
+            exist_tool_type.openapi_schema,
+            same_target=(req.server_host or "") == (exist_tool_type.server_host or ""),
+        )
         if req.is_preset == ToolPresetType.API.value:
             await self.parse_openapi_schema("", req.openapi_schema)
         elif req.is_preset == ToolPresetType.MCP.value:

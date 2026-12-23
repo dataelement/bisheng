@@ -1,10 +1,10 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { createRef, type ComponentRef } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { TestDialog } from './EditTool';
+import EditTool, { TestDialog } from './EditTool';
 
-const mocks = vi.hoisted(() => ({ saved: vi.fn(), temporary: vi.fn(), toast: vi.fn() }));
-vi.mock('@/controllers/API/tools', () => ({ testSavedToolApi: mocks.saved, testToolApi: mocks.temporary }));
+const mocks = vi.hoisted(() => ({ parse: vi.fn(), update: vi.fn(), saved: vi.fn(), temporary: vi.fn(), toast: vi.fn() }));
+vi.mock('@/controllers/API/tools', () => ({ downloadToolSchema: mocks.parse, updateTool: mocks.update, testSavedToolApi: mocks.saved, testToolApi: mocks.temporary }));
 vi.mock('@/controllers/request', () => ({ showApiError: vi.fn() }));
 vi.mock('@bisheng/ui', async () => ({
     ...await vi.importActual<typeof import('@bisheng/ui')>('@bisheng/ui'),
@@ -45,4 +45,28 @@ it('tests with a newly entered key through the existing temporary endpoint', asy
     expect(await screen.findByDisplayValue('temporary response')).toBeInTheDocument();
     expect(mocks.temporary).toHaveBeenCalledWith(expect.objectContaining({ api_key: 'new-key' }));
     expect(mocks.saved).not.toHaveBeenCalled();
+});
+
+it.each([true, false])('clears the saved key only when the parsed address changes (%s)', async changed => {
+    const ref = createRef<{ edit: (value: unknown) => void }>();
+    const saved = { ...tool, name: 'Lookup', api_key: '********', server_host: 'https://one.invalid', children: [] };
+    mocks.parse.mockResolvedValueOnce({ ...saved, openapi_schema: 'updated', server_host: changed ? 'https://two.invalid' : saved.server_host });
+    mocks.update.mockResolvedValueOnce(null);
+    render(<EditTool ref={ref} onReload={vi.fn()} />);
+    act(() => ref.current?.edit(saved));
+    const schema = screen.getByPlaceholderText('tools.enterOpenAPISchema');
+    fireEvent.change(schema, { target: { value: 'updated' } });
+    fireEvent.blur(schema);
+    await waitFor(() => expect(schema).not.toBeDisabled());
+    const key = screen.getByLabelText('tools.apiKeyLabel');
+    expect(key).toHaveValue(changed ? '' : '********');
+    if (changed) {
+        fireEvent.click(screen.getByText('tools.save'));
+        expect(mocks.update).not.toHaveBeenCalled();
+        fireEvent.change(key, { target: { value: 'replacement' } });
+    }
+    fireEvent.click(screen.getByText('tools.save'));
+    await waitFor(() => expect(mocks.update).toHaveBeenCalledWith(expect.objectContaining({
+        api_key: changed ? 'replacement' : '********',
+    })));
 });

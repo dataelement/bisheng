@@ -184,7 +184,8 @@ const McpServerEditorDialog = forwardRef<{ open: (...args: unknown[]) => void },
                 originalName.current = serverData.name;
                 setIsEditMode(true);
                 setAvailableTools((serverData.children ?? []).map(tool => JSON.parse(tool.extra)));
-                parseBeforeSaveRef.current = true;
+                // The saved-tool endpoint can resolve masks. Standalone discovery cannot.
+                parseBeforeSaveRef.current = !serverData.openapi_schema?.includes('********');
             } else {
                 resetFormState();
                 setIsEditMode(false);
@@ -216,7 +217,18 @@ const McpServerEditorDialog = forwardRef<{ open: (...args: unknown[]) => void },
             return false;
         }
 
-        // setIsLoading(true);
+        const saved = latestFormData.current.openapi_schema;
+        if (isEditMode && saved && isValidJSON(saved)) {
+            const original = JSON.parse(saved)?.mcpServers;
+            const servers = JSON.parse(schemaContent)?.mcpServers ?? {};
+            for (const [name, server] of Object.entries(servers)) {
+                if (original?.[name]?.url !== (server as { url?: string } | null)?.url &&
+                    JSON.stringify(server).includes('"********"')) {
+                    toast.show({ type: "warning", message: t("api_errors:15043") });
+                    return false;
+                }
+            }
+        }
         try {
             const tools = await getMcpServeByConfig({ file_content: schemaContent });
 
@@ -229,6 +241,7 @@ const McpServerEditorDialog = forwardRef<{ open: (...args: unknown[]) => void },
                 // Update form data and ref
                 const newFormData = {
                     ...latestFormData.current,
+                    server_host: tools.server_host,
                     children: tools.children
                 };
                 setFormData(newFormData);

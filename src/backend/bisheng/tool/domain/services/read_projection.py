@@ -3,6 +3,7 @@
 import json
 from copy import deepcopy
 
+from bisheng.common.errcode.tool import ToolCredentialTargetChangedError
 from bisheng.tool.domain.const import ToolPresetType
 from bisheng_langchain.gpts.tools.code_interpreter.runtime_limit import runtime_limit
 
@@ -89,7 +90,7 @@ def tool_read_view(model, *, include_configuration: bool):
     return type(model).model_validate(data)
 
 
-def restore_masked_configuration(submitted, original):
+def restore_masked_configuration(submitted, original, *, same_target=True):
     """Restore masks by exact field/list position, only for recognized secrets."""
     if isinstance(submitted, str) and isinstance(original, str):
         try:
@@ -97,17 +98,25 @@ def restore_masked_configuration(submitted, original):
         except (ValueError, TypeError):
             return submitted
         if isinstance(new_data, dict | list) and isinstance(old_data, type(new_data)):
-            return json.dumps(restore_masked_configuration(new_data, old_data), ensure_ascii=False)
+            return json.dumps(
+                restore_masked_configuration(new_data, old_data, same_target=same_target), ensure_ascii=False
+            )
     if isinstance(submitted, dict) and isinstance(original, dict):
-        return {
-            key: original.get(key)
-            if _secret_key(key) and value == MASK and key in original
-            else restore_masked_configuration(value, original.get(key))
-            for key, value in submitted.items()
-        }
+        # MCP connects during discovery. Bind nested headers to this server's
+        # actual URL, even if the parent tool's server_host did not change.
+        same_target = same_target and submitted.get("url") == original.get("url")
+        result = {}
+        for key, value in submitted.items():
+            if _secret_key(key) and value == MASK and key in original:
+                if not same_target:
+                    raise ToolCredentialTargetChangedError()
+                result[key] = original[key]
+            else:
+                result[key] = restore_masked_configuration(value, original.get(key), same_target=same_target)
+        return result
     if isinstance(submitted, list) and isinstance(original, list):
         return [
-            restore_masked_configuration(value, original[i] if i < len(original) else None)
+            restore_masked_configuration(value, original[i] if i < len(original) else None, same_target=same_target)
             for i, value in enumerate(submitted)
         ]
     return submitted
@@ -129,6 +138,10 @@ def merge_masked_configuration(original: dict, submitted: dict) -> dict:
     return result
 
 
-def preserved_api_key(submitted, original):
-    """An unchanged masked editor value is not a new credential; empty clears."""
-    return original if submitted == MASK else submitted
+def preserved_api_key(submitted, original, *, same_target):
+    """A mask only authorizes reuse at the saved service address."""
+    if submitted != MASK:
+        return submitted
+    if not same_target and original:
+        raise ToolCredentialTargetChangedError()
+    return original

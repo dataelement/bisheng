@@ -273,6 +273,7 @@
   "15040": "Tool request timed out. Try again later.",
   "15041": "This tool's usage cannot be changed here.",
   "15042": "Upgrade migration in progress. Try again later.",
+  "15043": "The tool service address changed. Re-enter credentials for the new address before saving.",
   "16000": "Dataset name already exists",
   "16100": "App factory error",
   "16101": "Application does not exist",
