@@ -36,6 +36,17 @@ async def test_model_can_find_describe_and_query(fake):  # noqa: F811
     assert list(csv.reader(io.StringIO(body))) == [["a", "b"], ["x,y", ""], ['"', "2"]]
 
 
+async def test_model_learns_that_rows_are_limited(fake):  # noqa: F811
+    describe = tools_of(fake, scope())["describe_data_table"]
+    assert "部分数据" not in await describe.ainvoke({"table_names": ["orders"]})
+    fake.rules[0].body = {
+        **fake.rules[0].body,
+        "all_rows": False,
+        "conditions": [{"column": "id", "operator": "eq", "source": "fixed", "values": [1]}],
+    }
+    assert "部分数据" in await describe.ainvoke({"table_names": ["orders"]})
+
+
 async def test_refusal_is_an_error_answer_not_an_exception(fake):  # noqa: F811
     tools = tools_of(fake, scope(user_id=99))
     message = await tools["query_data"].ainvoke(

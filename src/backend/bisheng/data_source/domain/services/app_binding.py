@@ -6,7 +6,7 @@ from copy import deepcopy
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field, ValidationError
-from sqlmodel import col, delete
+from sqlmodel import col, delete, select
 
 from bisheng.common.errcode.data_source import (
     DataSourceIdentityForbiddenError,
@@ -172,10 +172,24 @@ async def sync_workflow_usage(session, root) -> None:
 
 
 async def replace_usage(session, app_type: str, app_id: str, data_source_ids) -> None:
-    """Runs in the transaction that saves the application, so the two never disagree."""
-    await session.exec(
-        delete(DataSourceUsage).where(col(DataSourceUsage.app_type) == app_type, col(DataSourceUsage.app_id) == app_id)
-    )
+    """Runs in the transaction that saves the application, so the two never disagree.
+
+    The caller holds the row lock of the application, so its earlier saves are committed.
+    """
+    wanted = set(data_source_ids)
+    # A session of its own: the snapshot of ``session`` may be older than that lock.
+    async with type(session)(session.bind) as reader:
+        saved = await reader.exec(
+            select(DataSourceUsage.id, DataSourceUsage.data_source_id).where(
+                col(DataSourceUsage.app_type) == app_type, col(DataSourceUsage.app_id) == app_id
+            )
+        )
+        current = {data_source_id: row_id for row_id, data_source_id in saved.all()}
+    # Delete by primary key, and only what exists: a DELETE that finds no row locks an index gap
+    # in MySQL, and two applications saved at once then deadlock on their INSERTs.
+    stale = [row_id for data_source_id, row_id in current.items() if data_source_id not in wanted]
+    if stale:
+        await session.exec(delete(DataSourceUsage).where(col(DataSourceUsage.id).in_(stale)))
     session.add_all(
-        DataSourceUsage(data_source_id=item, app_type=app_type, app_id=app_id) for item in sorted(set(data_source_ids))
+        DataSourceUsage(data_source_id=item, app_type=app_type, app_id=app_id) for item in sorted(wanted - set(current))
     )

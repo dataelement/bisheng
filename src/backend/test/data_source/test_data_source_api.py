@@ -314,6 +314,21 @@ async def test_disabled_source_cannot_be_selected(web):
     await web.call("GET", f"/{source_id}/my-tables", code=28305)
 
 
+async def test_usage_rewrite_touches_only_what_changed(web):
+    async def rewrite(*ids):
+        async with repository.get_async_db_session() as session:
+            await replace_usage(session, "workflow", "w1", ids)
+            await session.commit()
+        repo = repository.DataSourceRepository()
+        return {item: [row.id for row in await repo.list_usages(item)] for item in ("s1", "s2", "s3")}
+
+    first = await rewrite("s1", "s2")
+    second = await rewrite("s2", "s3")
+    assert second["s1"] == [] and second["s2"] == first["s2"] and len(second["s3"]) == 1
+    assert await rewrite("s2", "s3") == second
+    assert not any((await rewrite()).values())
+
+
 async def test_delete_removes_everything_but_the_log(web):
     source_id, table_id = await opened(web)
     await web.call("POST", f"/{source_id}/preview", user_id=7, table_id=table_id)
