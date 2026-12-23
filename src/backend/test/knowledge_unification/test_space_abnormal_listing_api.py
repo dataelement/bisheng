@@ -10,6 +10,7 @@ from starlette.responses import JSONResponse
 
 from bisheng.common.errcode import BaseErrorCode
 from bisheng.common.errcode.permission import PermissionDeniedError
+from bisheng.common.schemas.api import PageData, PageInfiniteCursorData
 from bisheng.core.context.tenant import management_tenant_scope
 from bisheng.knowledge.api.dependencies import get_knowledge_space_service
 from bisheng.knowledge.api.endpoints import knowledge_space as api
@@ -37,7 +38,8 @@ async def test_static_route_forwards_bool_and_original_page_contract(admin, flag
         {"data": [], "total": 0} if admin else {"data": [], "page_size": 17, "has_more": False, "next_cursor": None}
     )
     service = SimpleNamespace(
-        list_visible_spaces=AsyncMock(return_value=payload), list_admin_spaces=AsyncMock(return_value=payload)
+        list_visible_spaces=AsyncMock(return_value=PageInfiniteCursorData(**payload) if not admin else None),
+        list_admin_spaces=AsyncMock(return_value=PageData(**payload) if admin else None),
     )
     path = "/api/v1/knowledge/space/admin/list" if admin else "/api/v1/knowledge/space/list"
     params = {"keyword": "matched", "page_size": 17, **({"page": 3} if admin else {"cursor": "original-cursor"})}
@@ -56,7 +58,7 @@ async def test_static_route_forwards_bool_and_original_page_contract(admin, flag
 
 
 async def test_admin_kind_and_order_are_validated_before_listing():
-    service = SimpleNamespace(list_admin_spaces=AsyncMock(return_value={"data": [], "total": 0}))
+    service = SimpleNamespace(list_admin_spaces=AsyncMock(return_value=PageData(data=[], total=0)))
     path = "/api/v1/knowledge/space/admin/list"
     async with AsyncClient(transport=ASGITransport(app=app_for(service)), base_url="http://test") as client:
         for params in ({"space_kind": "unknown"}, {"order_by": "unknown"}):

@@ -570,6 +570,55 @@ class KnowledgeSpaceService(KnowledgeUtils):
             if space.tenant_id is not None and space.user_id is not None
         )
 
+    async def add_child_folder_flags(self, items: list[dict], *, space_id: int | None = None) -> None:
+        """Mark Web roots by space ID, or folders within one space by exact child path."""
+        if space_id is None:
+            nodes = [(item["id"], item) for item in items]
+        else:
+            nodes = [
+                (f"{item['file_level_path'] or ''}/{item['id']}", item)
+                for item in items
+                if item["file_type"] == FileType.DIR.value
+            ]
+        if not nodes:
+            return
+
+        found = set()
+        limit = _CHILD_PERMISSION_SCAN_BATCH_SIZE
+        for offset in range(0, len(nodes), limit):
+            pending = {key for key, _ in nodes[offset : offset + limit]} - found
+            after_id = 0
+            while pending:
+                batch = await self.space_listing_repository.alist_direct_folders(
+                    space_ids=list(pending) if space_id is None else [space_id],
+                    paths=None if space_id is None else list(pending),
+                    after_id=after_id,
+                    limit=limit,
+                )
+                if not batch:
+                    break
+                folders = [folder for folder, _ in batch]
+                system_scope = self.login_user.is_global_super and not _f066_data_scope_narrowed()
+                if not system_scope:
+                    folders = await self._filter_visible_child_items(
+                        folders, space_id=space_id, context={"verified_space": [space for _, space in batch]}
+                    )
+                for folder in folders:
+                    key = folder.knowledge_id if space_id is None else folder.file_level_path
+                    found.add(key)
+                    pending.discard(key)
+                if len(batch) < limit:
+                    break
+                after_id = batch[-1][0].id
+
+        for key, item in nodes:
+            item["has_child_folders"] = key in found
+
+    async def decorate_web_space_list(self, spaces: Sequence[KnowledgeRead | KnowledgeSpaceListItemResp]) -> list[dict]:
+        items = await self.decorate_web_space_list_creators(spaces)
+        await self.add_child_folder_flags(items)
+        return items
+
     @classmethod
     async def decorate_web_space_list_creators(
         cls, spaces: Sequence[KnowledgeRead | KnowledgeSpaceListItemResp]
@@ -3023,7 +3072,7 @@ class KnowledgeSpaceService(KnowledgeUtils):
         self,
         items: list[KnowledgeFile],
         *,
-        space_id: int,
+        space_id: int | None,
         context: dict | None = None,
     ) -> list[KnowledgeFile]:
         if not items:
@@ -3101,6 +3150,11 @@ class KnowledgeSpaceService(KnowledgeUtils):
             )
             in visible_keys
         ]
+        if space_id is None:
+            # Root markers span multiple spaces. File failure visibility needs a single owner scope.
+            if by_type["knowledge_file"]:
+                raise ValueError("File visibility requires a space ID")
+            return visible
         return await self._hide_others_failed_files(visible, space_id=space_id)
 
     async def _can_manage_space_cached(self, space_id: int) -> bool:
