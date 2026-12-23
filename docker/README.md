@@ -1,6 +1,6 @@
 # BiSheng 全新部署
 
-> 3.2.0-beta1 配套镜像内置 Vibe 默认环境，install.sh 自动准备当前架构镜像，后端迁移后自动登记环境。无需 catalog 文件、宿主隔离工具、descriptor 或证明。该行为需使用包含本次改动的成套镜像；旧 tag 不会因更新脚本自动获得能力。
+> 3.2.0-alpha2 配套镜像内置 Vibe 默认环境，install.sh 自动准备当前架构镜像，后端迁移后自动登记环境。无需 catalog 文件、宿主隔离工具、descriptor 或证明。该行为需使用包含本次改动的成套镜像；旧 tag 不会因更新脚本自动获得能力。
 
 既有部署保留应用、密钥和默认环境，需成套更新镜像；曾安装宿主 timer 的节点须由运维先停用。具体步骤和回退要求见 [F003 升级手册](../features/v3.2.0-beta1/003-vibe-deployment/deployment.md)。
 
@@ -206,9 +206,9 @@ docker compose logs gateway
 
 首次运行 install.sh 为各运行时身份生成不同随机密钥，重跑不会轮换。关闭 Vibe 时将实际 YAML 的 `app_runtime.enabled` 改为 false，并从 `.env` 的 `COMPOSE_PROFILES` 移除 app-runtime；保留数据。仅修改 profile 不会修改用户自管 YAML。沙箱按现有 endpoints/执行器配置关闭，已有会话的停用需要单独安排。
 
-模板服务 tag 跟随 v3.2.0-beta1，实际安装需使用包含本次变更的后端/运行时发行镜像。源码验证不表示镜像已构建、已推送或线上已更新。
+模板服务 tag 跟随 v3.2.0-alpha2，实际安装需使用包含本次变更的后端/运行时发行镜像。源码验证不表示镜像已构建、已推送或线上已更新。
 
-## 中间件凭据配置（v3.2.0-beta1）
+## 中间件凭据配置（v3.2.0-alpha2）
 
 仍使用本文开头的原命令。首次在同一安装过程中输入并确认密码；密钥、加密配置、组件凭据文件和版本参数由安装器自动管理。再次执行逐项选择是否改密，直接回车保留；选中项按提示隐藏输入并确认维护。失败修复后仍用原命令续跑，无需手动执行 keygen/prepare 或填写 bundle/key/revision。
 
