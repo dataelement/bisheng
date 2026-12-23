@@ -1,6 +1,6 @@
 # Admin space paging: test-cases
 
-1. Use 201 spaces per group. Verify department page 2 precedes personal page 1. At exactly 200 there is no next page.
+1. Use 51 spaces per group. Verify department page 2 precedes personal page 1. At exactly 50 there is no next page.
 2. Collapse departments before page 2. Verify personal opens immediately. Close both, then reopen; no duplicate first page.
 3. Fail personal page 2. Keep page 1, then retry only page 2.
 4. Search, sort and filter abnormal spaces. Switch tenant and verify rows from the previous tenant disappear.
@@ -12,3 +12,8 @@ Navigation performance cases
 1. Read 501 department rows plus a missing ID, wrong type and foreign tenant. Verify 500 + 1 snapshot keys, bounded F048 checks, restricted and unrestricted administrators, copy readiness and denial propagation.
 2. Read joined pages with pins. Revoke a page-two item, grant it back and request an empty page. Verify exact order and total. Change actor, tenant, transient departments, consistency marker, data scope and expiry independently.
 3. Load three department pages and one each for created and joined. Create a root folder in a created space and pin a department space. Verify one and three page reads respectively. Check stable sorts, a nested deletion, search, legacy arrays and filtered management catalogs separately.
+4. Load 51 joined spaces in Client. Check the full badge count, 24 initial cards and no page two until needed. Search for a name on page two. Check duplicate IDs, timestamp ties, legacy arrays and both successful and organization-denied exits.
+5. Load 600 Platform roots. Keep a distant selection and focused block mounted, then blur the block offscreen. In Chromium scroll 1,200 roots to the end and select root 600.
+6. Seed 1,000 direct folders. Check front, middle, last and denied cases. Revoke the last item across two parents. Assert no duplicate permission targets, at most 100 decisions per batch and a complete scan on denial.
+7. With 100 Client rows, fire the grid's 300px observer twice. Expect exactly one second page and no third page. On Platform, move from 370px to 250px to 100px above the group end. Check that only the approaching group loads one page.
+8. Compare all 201 joined IDs across 50- and 200-item pages. Preserve pin priority and exclude foreign tenants, creator-owned and department spaces. Revoke the first item on page two at page size 50 and verify replacement, regrant and total.

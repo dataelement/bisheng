@@ -590,28 +590,44 @@ class KnowledgeSpaceService(KnowledgeUtils):
         for offset in range(0, len(nodes), limit):
             pending = {key for key, _ in nodes[offset : offset + limit]} - found
             after_id = 0
+            before_id = None
+            probes = 0
             while pending:
-                batch = await self.space_listing_repository.alist_direct_folders(
+                # Keep the first two short reads, probe the tail once, then exhaust the open interval.
+                # One lookahead row avoids an extra query at exact batch boundaries.
+                from_tail = probes == 2
+                size = limit if probes < 3 else 4 * limit
+                candidates = await self.space_listing_repository.alist_direct_folders(
                     space_ids=list(pending) if space_id is None else [space_id],
                     paths=None if space_id is None else list(pending),
                     after_id=after_id,
-                    limit=limit,
+                    before_id=before_id,
+                    from_tail=from_tail,
+                    limit=size + 1,
                 )
+                batch = candidates[:size]
                 if not batch:
                     break
                 folders = [folder for folder, _ in batch]
                 system_scope = self.login_user.is_global_super and not _f066_data_scope_narrowed()
                 if not system_scope:
                     folders = await self._filter_visible_child_items(
-                        folders, space_id=space_id, context={"verified_space": [space for _, space in batch]}
+                        folders,
+                        space_id=space_id,
+                        context={"verified_space": [space for _, space in batch]},
+                        first_visible_folder=len(pending) == 1,
                     )
                 for folder in folders:
                     key = folder.knowledge_id if space_id is None else folder.file_level_path
                     found.add(key)
                     pending.discard(key)
-                if len(batch) < limit:
+                if len(candidates) <= size:
                     break
-                after_id = batch[-1][0].id
+                probes += 1
+                if from_tail:
+                    before_id = batch[-1][0].id
+                else:
+                    after_id = batch[-1][0].id
 
         for key, item in nodes:
             item["has_child_folders"] = key in found
@@ -3190,6 +3206,7 @@ class KnowledgeSpaceService(KnowledgeUtils):
         *,
         space_id: int | None,
         context: dict | None = None,
+        first_visible_folder: bool = False,
     ) -> list[KnowledgeFile]:
         if not items:
             return []
@@ -3224,11 +3241,19 @@ class KnowledgeSpaceService(KnowledgeUtils):
             ) + len(targets)
 
             decision_started_at = perf_counter()
-            action_map = await batch_check_verified_business_actions(
-                actor=actor,
-                targets=targets,
-                actions=("visible",),
-            )
+            if first_visible_folder and len(targets) > _CHILD_PERMISSION_SCAN_BATCH_SIZE:
+                # Only a single parent's existence probe can stop at the first positive decision.
+                size = _CHILD_PERMISSION_SCAN_BATCH_SIZE
+                for offset in range(0, len(targets), size):
+                    action_map = await batch_check_verified_business_actions(
+                        actor=actor, targets=targets[offset : offset + size], actions=("visible",)
+                    )
+                    if any("visible" in actions for actions in action_map.values()):
+                        break
+            else:
+                action_map = await batch_check_verified_business_actions(
+                    actor=actor, targets=targets, actions=("visible",)
+                )
             performance["decision_elapsed_ms"] = (
                 performance.get(
                     "decision_elapsed_ms",

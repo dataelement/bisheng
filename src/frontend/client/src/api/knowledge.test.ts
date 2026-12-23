@@ -1,6 +1,7 @@
 import request from "~/api/request";
 import {
     getDepartmentSpacesApi,
+    getKnowledgeSpacePage,
     getJoinedSpacesApi,
     getMineSpacesApi,
     getSpaceInfoApi,
@@ -68,4 +69,25 @@ describe("knowledge space list entry mapping", () => {
             creatorAvatar: `/workspace${picture}`,
         });
     });
+});
+
+it("requests bounded navigation pages and preserves visibility flags", async () => {
+    mockedRequest.get.mockResolvedValueOnce({ data: { total: 101, data: [
+        { id: 2, name: "Two", has_child_folders: false },
+    ] } });
+    const page = await getKnowledgeSpacePage("department", "create_time", 2);
+    expect(mockedRequest.get).toHaveBeenCalledWith("/api/v1/knowledge/space/department", {
+        params: { page: 2, page_size: 50, order_by: "create_time" },
+    });
+    expect(page).toMatchObject({
+        rows: [{ id: "2", spaceKind: "department", hasChildFolders: false }], total: 101, next: 3,
+    });
+});
+
+it("does not re-request full arrays returned by a legacy server", async () => {
+    mockedRequest.get.mockResolvedValueOnce({ data: Array.from({ length: 210 }, (_, id) => ({ id })) });
+    const page = await getKnowledgeSpacePage("joined", "name", 1);
+    expect(page.rows).toHaveLength(210);
+    expect(page.total).toBe(210);
+    expect(page.next).toBeUndefined();
 });

@@ -203,10 +203,10 @@ it("preserves the three groups and only loads folders when their space is expand
   render(f.draw());
   await screen.findByRole("button", { name: "My space" });
   expect(mocks.get).toHaveBeenCalledWith("/api/v1/knowledge/space/department", {
-    params: { order_by: "update_time", page: 1, page_size: 200 },
+    params: { order_by: "update_time", page: 1, page_size: 50 },
   });
   expect(mocks.get).toHaveBeenCalledWith("/api/v1/knowledge/space/joined", {
-    params: { order_by: "update_time", page: 1, page_size: 200 },
+    params: { order_by: "update_time", page: 1, page_size: 50 },
   });
   expect(mocks.children).not.toHaveBeenCalled();
   fireEvent.click(
@@ -412,11 +412,11 @@ it("sorts only the selected group and pins through the existing API contract", a
   );
   await waitFor(() =>
     expect(mocks.get).toHaveBeenCalledWith("/api/v1/knowledge/space/mine", {
-      params: { order_by: "name", page: 1, page_size: 200 },
+      params: { order_by: "name", page: 1, page_size: 50 },
     }),
   );
   expect(mocks.get).not.toHaveBeenCalledWith("/api/v1/knowledge/space/joined", {
-    params: { order_by: "name", page: 1, page_size: 200 },
+    params: { order_by: "name", page: 1, page_size: 50 },
   });
   fireEvent.keyDown(
     await screen.findByRole("button", { name: "more My space" }),
@@ -592,54 +592,54 @@ it("shows three immediate skeletons and shortcuts to joined without losing the e
   expect(mocks.get).toHaveBeenCalledTimes(3);
 });
 
-it.each([true, false])("appends joined in 200-row batches (legacy=%s)", async (legacy) => {
+it.each([true, false])("appends joined in 50-row batches (legacy=%s)", async (legacy) => {
   const intersect = observeSpaceEnd();
-  const rows = Array.from({ length: 201 }, (_, i) => ({ id: i + 1, name: `Joined ${i + 1}` }));
+  const rows = Array.from({ length: 51 }, (_, i) => ({ id: i + 1, name: `Joined ${i + 1}` }));
   mocks.get.mockImplementation(async (url, { params }) => {
     if (!url.endsWith("/joined")) return { data: [], total: 0 };
     const offset = (params.page - 1) * params.page_size;
     return legacy ? rows : { data: rows.slice(offset, offset + params.page_size), total: rows.length };
   });
   render(setup().draw());
-  await screen.findByTitle("Joined 200", {}, { timeout: 4000 });
-  expect(screen.queryByTitle("Joined 201")).toBeNull();
+  await screen.findByTitle("Joined 50", {}, { timeout: 4000 });
+  expect(screen.queryByTitle("Joined 51")).toBeNull();
   intersect();
-  await screen.findByTitle("Joined 201", {}, { timeout: 4000 });
+  await screen.findByTitle("Joined 51", {}, { timeout: 4000 });
   expect(mocks.get).toHaveBeenCalledTimes(legacy ? 3 : 4);
   if (!legacy) expect(mocks.get).toHaveBeenLastCalledWith("/api/v1/knowledge/space/joined", {
-    params: { page: 2, page_size: 200, order_by: "update_time" },
+    params: { page: 2, page_size: 50, order_by: "update_time" },
   });
 }, 10000);
 
-it("loads 201 department and 200 personal spaces without extra pages or moving the loading row", async () => {
+it("loads 51 department and 50 personal spaces without extra pages or moving the loading row", async () => {
   const intersect = observeSpaceEnd();
   let finish!: () => void;
   const pending = new Promise<void>((resolve) => { finish = resolve; });
   mocks.get.mockImplementation(async (_url, { params }) => {
     const { space_kind, page, page_size } = params;
-    const total = space_kind === "department" ? 201 : 200;
+    const total = space_kind === "department" ? 51 : 50;
     if (page === 2) await pending;
     const offset = (page - 1) * page_size;
     const data = Array.from({ length: Math.min(page_size, total - offset) }, (_, i) => ({
-      id: offset + i + (space_kind === "department" ? 1 : 202),
+      id: offset + i + (space_kind === "department" ? 1 : 52),
       name: `${space_kind} ${offset + i + 1}`,
       space_kind,
     }));
     return { data, total };
   });
   const { container } = render(setup({ scope: { ...scope, view: "admin" } }).draw());
-  await screen.findByTitle("department 200");
-  const end = container.querySelector("[data-tree-group] ul > li:last-child");
+  await screen.findByTitle("department 50");
+  const end = container.querySelector("[data-tree-group] ul > li:last-child > span.h-px")?.parentElement;
   intersect();
   expect(screen.queryByLabelText("sidebar.loading")).toBeNull();
   const skeleton = await screen.findByLabelText("sidebar.loading");
   expect(skeleton.closest("li")).toBe(end);
   expect(skeleton.children).toHaveLength(3);
-  expect(container.querySelectorAll("[data-tree-row]")).toHaveLength(200);
+  expect(container.querySelectorAll("[data-tree-row]")).toHaveLength(50);
   expect(mocks.get).toHaveBeenCalledTimes(2);
   finish();
-  await screen.findByTitle("normal 200", {}, { timeout: 4000 });
-  expect(container.querySelectorAll("[data-tree-row]")).toHaveLength(401);
+  await screen.findByTitle("normal 50", {}, { timeout: 4000 });
+  expect(container.querySelectorAll("[data-tree-row]")).toHaveLength(101);
   expect(screen.queryByLabelText("sidebar.loading")).toBeNull();
   expect(mocks.get.mock.calls.map(([, { params }]) => [params.space_kind, params.page])).toEqual([
     ["department", 1], ["department", 2], ["normal", 1],
@@ -670,7 +670,7 @@ it("pauses department paging when collapsed and resumes before showing personal"
     };
     return {
       data: [{ id: params.page, name: `Department ${params.page}`, space_kind: "department" }],
-      total: 201,
+      total: 51,
     };
   });
   const f = setup({ scope: { ...scope, view: "admin" as const } });
@@ -695,7 +695,7 @@ it("pauses department paging when collapsed and resumes before showing personal"
   expect(mocks.get).toHaveBeenCalledTimes(3);
   expect(mocks.get).toHaveBeenLastCalledWith(
     "/api/v1/knowledge/space/admin/list",
-    { params: { page: 2, page_size: 200, space_kind: "department" } },
+    { params: { page: 2, page_size: 50, space_kind: "department" } },
   );
 });
 
@@ -736,7 +736,7 @@ it("stops when both groups are folded and retries just the failed personal page"
     if (params.page === 2 && ++attempts === 1) throw new Error("offline");
     return {
       data: [{ id: params.page, name: `Personal ${params.page}`, space_kind: "normal" }],
-      total: 201,
+      total: 51,
     };
   });
   render(setup({ scope: { ...scope, view: "admin" } }).draw());
@@ -757,7 +757,7 @@ it("stops when both groups are folded and retries just the failed personal page"
   expect(mocks.get).toHaveBeenCalledTimes(4);
   expect(mocks.get).toHaveBeenLastCalledWith(
     "/api/v1/knowledge/space/admin/list",
-    { params: { page: 2, page_size: 200, space_kind: "normal" } },
+    { params: { page: 2, page_size: 50, space_kind: "normal" } },
   );
 });
 
@@ -818,7 +818,7 @@ it.each(["ordinary", "admin"] as const)(
       `/api/v1/knowledge/space/${view === "admin" ? "admin/" : ""}list`,
       {
         params: {
-          page_size: 200,
+          page_size: 50,
           keyword: "Search",
           ...(view === "admin" ? { page: 1, space_kind: "normal" } : { navigation: true }),
         },
@@ -869,7 +869,7 @@ it("filters abnormal management spaces across search and paging, then restores a
           total: 2,
         };
       if (query.space_kind === "department" && query.page === 1)
-        return { data: [{ id: 9, name: "Broken department", space_kind: "department" }], total: 201 };
+        return { data: [{ id: 9, name: "Broken department", space_kind: "department" }], total: 51 };
       return query.page === 2
         ? {
             data: [
@@ -880,7 +880,7 @@ it("filters abnormal management spaces across search and paging, then restores a
                 has_abnormal_files: true,
               },
             ],
-            total: 201,
+            total: 51,
           }
         : {
             data: [
@@ -913,7 +913,7 @@ it("filters abnormal management spaces across search and paging, then restores a
   await waitFor(() =>
     expect(mocks.get).toHaveBeenCalledWith(
       "/api/v1/knowledge/space/admin/list",
-      { params: { page: 1, page_size: 200, space_kind: "department", keyword: "matching" } },
+      { params: { page: 1, page_size: 50, space_kind: "department", keyword: "matching" } },
     ),
   );
   fireEvent.click(
@@ -931,7 +931,7 @@ it("filters abnormal management spaces across search and paging, then restores a
   expect(mocks.get).toHaveBeenCalledWith("/api/v1/knowledge/space/admin/list", {
     params: {
       page: 1,
-      page_size: 200,
+      page_size: 50,
       keyword: "matching",
       space_kind: "department",
       has_abnormal: true,
@@ -945,7 +945,7 @@ it("filters abnormal management spaces across search and paging, then restores a
     {
       params: {
         page: 2,
-        page_size: 200,
+        page_size: 50,
         keyword: "matching",
         space_kind: "department",
         has_abnormal: true,
@@ -1004,7 +1004,7 @@ it("resets the management abnormal filter on tenant change and retires its delay
   await waitFor(() =>
     expect(mocks.get).toHaveBeenCalledWith(
       "/api/v1/knowledge/space/admin/list",
-      { params: { page: 1, page_size: 200, space_kind: "department", has_abnormal: true } },
+      { params: { page: 1, page_size: 50, space_kind: "department", has_abnormal: true } },
     ),
   );
   mocks.get.mockResolvedValue({
@@ -1027,7 +1027,7 @@ it("resets the management abnormal filter on tenant change and retires its delay
   expect(await screen.findByRole("button", { name: "Tenant B" })).toBeVisible();
   expect(mocks.get).toHaveBeenCalledWith(
     "/api/v1/knowledge/space/admin/list",
-    { params: { page: 1, page_size: 200, space_kind: "department" } },
+    { params: { page: 1, page_size: 50, space_kind: "department" } },
   );
   await act(async () =>
     finish({
@@ -1079,12 +1079,12 @@ it("ignores retired search results and advances sparse ordinary visible cursors"
   fireEvent.change(search, { target: { value: "Old" } });
   await waitFor(() =>
     expect(mocks.get).toHaveBeenCalledWith("/api/v1/knowledge/space/list", {
-      params: { navigation: true, page_size: 200, keyword: "Old" },
+      params: { navigation: true, page_size: 50, keyword: "Old" },
     }),
   );
   fireEvent.change(search, { target: { value: "New" } });
   await waitFor(() => expect(mocks.get).toHaveBeenCalledWith("/api/v1/knowledge/space/list", {
-    params: { navigation: true, page_size: 200, keyword: "New" },
+    params: { navigation: true, page_size: 50, keyword: "New" },
   }));
   await waitFor(() => expect(screen.getAllByText("sidebar.empty")).toHaveLength(3));
   intersect();
@@ -1094,7 +1094,7 @@ it("ignores retired search results and advances sparse ordinary visible cursors"
   );
   expect(screen.queryByText("Retired result")).toBeNull();
   expect(mocks.get).toHaveBeenLastCalledWith("/api/v1/knowledge/space/list", {
-    params: { navigation: true, page_size: 200, keyword: "New", cursor: "opaque/+==" },
+    params: { navigation: true, page_size: 50, keyword: "New", cursor: "opaque/+==" },
   });
 });
 
@@ -1262,4 +1262,34 @@ it("refreshes legacy arrays, current search and abnormal catalogs without crossi
   expect([legacy, search, abnormal, other].map(stale)).toEqual([true, true, false, false]);
   await refreshNavigation(client, admin, 7, { root: false });
   expect([abnormal, other].map(stale)).toEqual([true, false]);
+});
+
+it("windows long space lists without removing the selection or a focused block", async () => {
+  const blocks = new Map<Element, (visible: boolean) => void>();
+  vi.stubGlobal("IntersectionObserver", class {
+    constructor(private callback: IntersectionObserverCallback) {}
+    observe(target: Element) {
+      if (target.tagName === "LI") blocks.set(target, (isIntersecting) => this.callback(
+        [{ isIntersecting, target } as IntersectionObserverEntry], this as unknown as IntersectionObserver,
+      ));
+    }
+    disconnect() {}
+    unobserve() {}
+  });
+  const data = Array.from({ length: 600 }, (_, i) => ({ id: i + 1, name: `Root ${i + 1}`, has_child_folders: false }));
+  mocks.get.mockImplementation(async (url) =>
+    url.endsWith("/mine") ? { data, total: data.length } : { data: [], total: 0 });
+  const { container } = render(setup({ spaceId: 300 }).draw());
+  await screen.findByTitle("Root 300");
+  expect(container.querySelectorAll("[data-tree-row]").length).toBeLessThan(100);
+  expect(screen.queryByTitle("Root 600")).toBeNull();
+  const reveal = [...blocks.values()].pop()!;
+  act(() => reveal(true));
+  const last = screen.getByTitle("Root 600");
+  fireEvent.focus(last);
+  act(() => reveal(false));
+  expect(screen.getByTitle("Root 600")).toBe(last);
+  fireEvent.blur(last);
+  expect(screen.queryByTitle("Root 600")).toBeNull();
+  expect(screen.getByTitle("Root 300")).toBeTruthy();
 });

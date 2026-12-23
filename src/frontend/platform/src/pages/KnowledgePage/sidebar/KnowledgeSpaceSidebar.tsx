@@ -215,6 +215,41 @@ interface SectionProps
   path: readonly number[];
 }
 
+const ROOT_BLOCK_SIZE = 32;
+
+// Only collapsed roots have a fixed height. Keep interactive branches mounted.
+function SpaceBlock({ count, keep, children }: {
+  count: number;
+  keep: boolean;
+  children: (menu: (open: boolean) => void) => ReactNode;
+}) {
+  const ref = useRef<HTMLLIElement>(null);
+  const [near, setNear] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const [menu, setMenu] = useState(false);
+  const mounted = keep || near || focused || menu || typeof IntersectionObserver === "undefined";
+  useEffect(() => {
+    const element = ref.current;
+    if (keep || !element || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(([entry]) => setNear(entry.isIntersecting), {
+      root: element.closest("nav"), rootMargin: "600px 0px",
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [keep]);
+  return (
+    <li ref={ref} role="presentation"
+      onFocusCapture={() => setFocused(true)}
+      onBlurCapture={(event) => {
+        if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setFocused(false);
+      }}
+      style={mounted ? undefined : { height: `calc((var(--tree-row-height) + 2px) * ${count} - 2px)` }}
+    >
+      {mounted && <TreeNavigationList role="presentation">{children(setMenu)}</TreeNavigationList>}
+    </li>
+  );
+}
+
 function SpaceSectionList({
   section,
   path,
@@ -235,61 +270,69 @@ function SpaceSectionList({
 }: SectionProps) {
   const { t } = useTranslation("knowledge");
   const copies = useSpaceCopyTasks(props.scope);
-  const copyById = new Map(copies.data?.map((task) => [task.id, task]));
   const ordinary = props.scope.view === "ordinary";
   const searching = ordinary && !!keyword;
-  const pageRows = listing.data?.pages.flatMap((page) => page.data) ?? [];
-  const source = ordinary && !searching ? pageRows : pageRows.filter((row) => {
-    if (!ordinary) return (row.space_kind === "department") === (section === "department");
-    const legacy = !row.space_kind && legacyGroups.get(row.id);
-    if (legacy) return legacy.section === section;
-    if (row.space_kind === "department") return section === "department";
-    return section === (userId != null && row.user_id === userId ? "created" : "joined");
-  });
-  const pending =
-    !hasAbnormal && (section === "created" || section === "personal")
-      ? (copies.data ?? []).filter((task) =>
-          task.name.toLocaleLowerCase().includes(keyword.toLocaleLowerCase()),
-        )
-      : [];
-  const rows = [
-    ...new Map(
-      [...source, ...pending]
-        .filter(
-          (item) =>
-            Number.isSafeInteger(item.id) &&
-            item.id > 0 &&
-            (item.tenant_id == null || item.tenant_id === props.scope.tenantId),
-        )
-        .map((item) => [
-          item.id,
-          {
-            ...item,
-            copyTask: copyById.get(item.id),
-            ...(searching
-              ? {
-                  is_pinned:
-                    legacyGroups.get(item.id)?.pinned ?? item.is_pinned,
-                }
-              : {}),
-          },
-        ]),
-    ).values(),
-  ];
-  if (searching || pending.length > 0)
-    rows.sort((a, b) => {
-      const pinned =
-        props.scope.view === "ordinary"
-          ? Number(b.is_pinned === true) - Number(a.is_pinned === true)
-          : 0;
-      return (
-        pinned ||
-        (sort === "name"
-          ? a.name.localeCompare(b.name)
-          : String(b[sort] ?? "").localeCompare(String(a[sort] ?? ""))) ||
-        b.id - a.id
-      );
+  const rows = useMemo(() => {
+    const copyById = new Map(copies.data?.map((task) => [task.id, task]));
+    const pageRows = listing.data?.pages.flatMap((page) => page.data) ?? [];
+    const source = ordinary && !searching ? pageRows : pageRows.filter((row) => {
+      if (!ordinary) return (row.space_kind === "department") === (section === "department");
+      const legacy = !row.space_kind && legacyGroups.get(row.id);
+      if (legacy) return legacy.section === section;
+      if (row.space_kind === "department") return section === "department";
+      return section === (userId != null && row.user_id === userId ? "created" : "joined");
     });
+    const pending =
+      !hasAbnormal && (section === "created" || section === "personal")
+        ? (copies.data ?? []).filter((task) =>
+            task.name.toLocaleLowerCase().includes(keyword.toLocaleLowerCase()),
+          )
+        : [];
+    const rows = [
+      ...new Map(
+        [...source, ...pending]
+          .filter(
+            (item) =>
+              Number.isSafeInteger(item.id) &&
+              item.id > 0 &&
+              (item.tenant_id == null || item.tenant_id === props.scope.tenantId),
+          )
+          .map((item) => [
+            item.id,
+            {
+              ...item,
+              copyTask: copyById.get(item.id),
+              ...(searching
+                ? {
+                    is_pinned:
+                      legacyGroups.get(item.id)?.pinned ?? item.is_pinned,
+                  }
+                : {}),
+            },
+          ]),
+      ).values(),
+    ];
+    if (searching || pending.length > 0)
+      rows.sort((a, b) => {
+        const pinned =
+          ordinary
+            ? Number(b.is_pinned === true) - Number(a.is_pinned === true)
+            : 0;
+        return (
+          pinned ||
+          (sort === "name"
+            ? a.name.localeCompare(b.name)
+            : String(b[sort] ?? "").localeCompare(String(a[sort] ?? ""))) ||
+          b.id - a.id
+        );
+      });
+    return rows;
+  }, [copies.data, hasAbnormal, keyword, legacyGroups, listing.data, ordinary, props.scope.tenantId, searching, section, sort, userId]);
+  const blocks = useMemo(() => {
+    const result: (typeof rows)[] = [];
+    for (let i = 0; i < rows.length; i += ROOT_BLOCK_SIZE) result.push(rows.slice(i, i + ROOT_BLOCK_SIZE));
+    return result;
+  }, [rows]);
   const loading = awaitingDepartment || listing.isInitialLoading;
   const failed = listing.isError;
   const retry = listing.data && listing.hasNextPage ? listing.fetchNextPage : listing.refetch;
@@ -316,7 +359,7 @@ function SpaceSectionList({
     const observer = new IntersectionObserver((entries) => {
       if (active && entries.some((entry) => entry.isIntersecting))
         void fetchNextPage({ cancelRefetch: false }).catch(showApiError);
-    }, { root: target.closest("nav"), rootMargin: "0px 0px 200px" });
+    }, { root: target.closest("nav"), rootMargin: "0px 0px 300px" });
     observer.observe(target);
     return () => {
       active = false;
@@ -368,14 +411,27 @@ function SpaceSectionList({
       }
     >
       <TreeNavigationList loading={loading}>
-        {rows.map((item) => (
-          <SpaceItem
-            key={item.id}
-            {...props}
-            section={section}
-            item={item}
-            path={path}
-          />
+        {blocks.map((block, index) => (
+          <SpaceBlock
+            key={block[0].id}
+            count={block.length}
+            keep={rows.length <= 400 || index === 0 || block.some((item) =>
+              item.id === props.spaceId || props.expandedKeys.has(knowledgeTreeNodeKey(item.id)))}
+          >
+            {(setMenu) => block.map((item) => (
+              <SpaceItem
+                key={item.id}
+                {...props}
+                section={section}
+                item={item}
+                path={path}
+                onMenuOpen={(row, open) => {
+                  setMenu(open);
+                  props.onMenuOpen(row, open);
+                }}
+              />
+            ))}
+          </SpaceBlock>
         ))}
         {autoLoad && !failed && (
           <li>
@@ -439,14 +495,19 @@ function ScopedKnowledgeSpaceSidebar(props: KnowledgeSpaceSidebarProps) {
     joined: useNavigationPages(props.scope, "joined", !collapsed.joined, sort.joined),
   };
   // Legacy /list lacks kind and pin metadata. Use its matching full navigation arrays only during search.
-  const legacyGroups = new Map<number, { section: SpaceSection; pinned?: boolean }>();
-  if (!admin && keyword) {
-    for (const section of ordinarySections) {
-      for (const row of groups[section].data?.pages[0]?.legacy ?? []) {
-        legacyGroups.set(row.id, { section, pinned: row.is_pinned });
+  const legacyDepartment = groups.department.data?.pages[0]?.legacy;
+  const legacyCreated = groups.created.data?.pages[0]?.legacy;
+  const legacyJoined = groups.joined.data?.pages[0]?.legacy;
+  const legacyGroups = useMemo(() => {
+    const result = new Map<number, { section: SpaceSection; pinned?: boolean }>();
+    if (!admin && keyword) {
+      const legacy = { department: legacyDepartment, created: legacyCreated, joined: legacyJoined };
+      for (const section of ordinarySections) {
+        for (const row of legacy[section] ?? []) result.set(row.id, { section, pinned: row.is_pinned });
       }
     }
-  }
+    return result;
+  }, [admin, keyword, legacyDepartment, legacyCreated, legacyJoined]);
   const catalog = useSpaceCatalog(
     props.scope, keyword, admin ? !collapsed.department : !!keyword,
     hasAbnormal, admin ? "department" : undefined, admin ? sort.department : undefined,

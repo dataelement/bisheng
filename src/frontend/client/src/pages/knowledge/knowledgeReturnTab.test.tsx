@@ -31,6 +31,9 @@ const mockSpaces: KnowledgeSpace[] = ['department', 'created', 'joined'].map((id
 } as KnowledgeSpace));
 jest.mock('~/api/knowledge', () => ({
   ...jest.requireActual('~/api/knowledge'),
+  getKnowledgeSpacePage: jest.fn(async (section: string) => ({
+    rows: [mockSpaces[['department', 'mine', 'joined'].indexOf(section)]], total: 1,
+  })),
   getMineSpacesApi: jest.fn(async () => [mockSpaces[1]]),
   getJoinedSpacesApi: jest.fn(async () => [mockSpaces[2]]),
   getDepartmentSpacesApi: jest.fn(async () => [mockSpaces[0]]),

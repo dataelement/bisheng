@@ -10,7 +10,7 @@ const sectionPath: Record<SpaceSection, string> = {
   joined: "joined",
 };
 
-export const NAVIGATION_PAGE_SIZE = 200;
+export const NAVIGATION_PAGE_SIZE = 50;
 
 export async function listNavigationSpaces(section: SpaceSection, orderBy: SpaceSort, page: number) {
   return request.get<unknown, PageData<KnowledgeSpaceInfo> | KnowledgeSpaceInfo[]>(

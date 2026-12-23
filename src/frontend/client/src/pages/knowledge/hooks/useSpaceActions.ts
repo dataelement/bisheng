@@ -1,8 +1,8 @@
+import type { SpaceListCache } from "./useKnowledgeSpaceLists";
 import { useKnowledgeDeletion } from "./useKnowledgeDeletion";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   KnowledgeSpace,
-  SpaceSortType,
   updateSpaceApi,
   unsubscribeSpaceApi,
   pinSpaceApi,
@@ -20,9 +20,6 @@ const ORGANIZATION_GRANT_EXIT_DENIED_CODE = 18080;
 
 interface UseSpaceActionsOptions {
   activeSpaceId?: string;
-  createdSortBy: SpaceSortType;
-  joinedSortBy: SpaceSortType;
-  departmentSortBy: SpaceSortType;
   createdSpaces: KnowledgeSpace[];
   joinedSpaces: KnowledgeSpace[];
   departmentSpaces: KnowledgeSpace[];
@@ -38,9 +35,6 @@ interface UseSpaceActionsOptions {
  */
 export function useSpaceActions({
   activeSpaceId,
-  createdSortBy,
-  joinedSortBy,
-  departmentSortBy,
   createdSpaces,
   joinedSpaces,
   departmentSpaces,
@@ -51,33 +45,16 @@ export function useSpaceActions({
   const { showToast } = useToastContext();
   const queryClient = useQueryClient();
 
-  // ── Cache updaters scoped to current sort keys ──
-
-  const updateCreatedCache = (updater: (list: KnowledgeSpace[]) => KnowledgeSpace[]) => {
-    queryClient.setQueryData(
-      ["knowledgeSpaces", "mine", createdSortBy],
-      (old: KnowledgeSpace[] = []) => updater(old),
-    );
-  };
-
-  const updateJoinedCache = (updater: (list: KnowledgeSpace[]) => KnowledgeSpace[]) => {
-    queryClient.setQueryData(
-      ["knowledgeSpaces", "joined", joinedSortBy],
-      (old: KnowledgeSpace[] = []) => updater(old),
-    );
-  };
-
-  const updateDepartmentCache = (updater: (list: KnowledgeSpace[]) => KnowledgeSpace[]) => {
-    queryClient.setQueryData(
-      ["knowledgeSpaces", "department", departmentSortBy],
-      (old: KnowledgeSpace[] = []) => updater(old),
-    );
-  };
-
   const updateAllCaches = (updater: (list: KnowledgeSpace[]) => KnowledgeSpace[]) => {
-    updateCreatedCache(updater);
-    updateJoinedCache(updater);
-    updateDepartmentCache(updater);
+    queryClient.setQueriesData<SpaceListCache>({ queryKey: ["knowledgeSpaces"] }, (old) => {
+      if (!old) return old;
+      const rows = old.pages.map((page) => updater(page.rows));
+      const removed = old.pages.reduce((n, page, i) => n + page.rows.length - rows[i].length, 0);
+      return {
+        ...old,
+        pages: old.pages.map((page, i) => ({ ...page, rows: rows[i], total: page.total - removed })),
+      };
+    });
   };
 
   // ── Rename space (double-click inline edit) ──
@@ -130,15 +107,8 @@ export function useSpaceActions({
   // ── Leave (unsubscribe from) space ──
 
   const handleLeaveSpace = async (spaceId: string) => {
-    const previousJoined =
-      queryClient.getQueryData<KnowledgeSpace[]>(["knowledgeSpaces", "joined", joinedSortBy]) ??
-      joinedSpaces;
-    const previousActive =
-      previousJoined.find((s) => s.id === spaceId) ??
-      joinedSpaces.find((s) => s.id === spaceId) ??
-      null;
-    const nextJoined = previousJoined.filter((s) => s.id !== spaceId);
-    const nextActive = nextJoined[0] ?? createdSpaces[0] ?? null;
+    const previousActive = joinedSpaces.find((space) => space.id === spaceId);
+    const nextActive = joinedSpaces.find((space) => space.id !== spaceId) ?? createdSpaces[0] ?? null;
 
     try {
       const response = await unsubscribeSpaceApi(spaceId);
@@ -157,7 +127,6 @@ export function useSpaceActions({
       });
     } catch (e) {
       const errorCode = extractApiStatusCode(e);
-      queryClient.setQueryData(["knowledgeSpaces", "joined", joinedSortBy], previousJoined);
       if (activeSpaceId === spaceId && previousActive) {
         onSpaceSelect(previousActive);
       }

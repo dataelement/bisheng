@@ -38,11 +38,11 @@ v3.2.0-beta2 · [验收标准](spec.md) · [开发任务](tasks.md)
 
 | 路径 | 字段所在位置 |
 |---|---|
-| `/mine`、`/joined`、`/department` | `data[]` 的空间节点 |
+| `/mine`、`/joined`、`/department` | 未分页时为 `data[]`，传入 `page` 时为 `data.data[]` 的空间节点 |
 | `/list`、`/admin/list` | `data.data[]` 的空间节点 |
 | `/{space_id}/children` | `data.data[]` 中的文件夹，涵盖混排和仅文件夹查询 |
 
-`KnowledgeSpaceService.add_child_folder_flags(items, space_id=None)` 在现有响应字典上补充标志。省略 space_id 表示空间列表，传入时只处理该空间的文件夹。每批最多 100 个父节点，每次至多读取 100 个候选。调用 `_filter_visible_child_items` 与原目录展开共用权限判定，跨空间批次只允许文件夹。依赖知识空间路径格式、文件夹类型 0、F048 快照与可见动作。上述规则变动时须与 children 同步回归。无新增外部服务、错误码或二进制依赖。
+`KnowledgeSpaceService.add_child_folder_flags(items, space_id=None)` 在现有响应字典上补充标志。省略 space_id 表示空间列表，传入时只处理该空间的文件夹。每批最多 100 个父节点。先按 ID 升序查两批各 100 条，再倒序探测末尾 100 条。未决父节点在两端之间的开区间内按 ID 升序继续，每批最多 400 条。每次多读 1 条判断是否结束，游标只推进到已处理的记录。F048 仍按至多 100 条分批决策。仅剩一个父节点时，首个可见批次即可结束。调用 `_filter_visible_child_items` 与原目录展开共用权限判定，跨空间批次只允许文件夹。依赖知识空间路径格式、文件夹类型 0、F048 快照与可见动作。上述规则变动时须与 children 同步回归。无新增外部服务、错误码或二进制依赖。
 
 ## 7. 验证与观测
 
