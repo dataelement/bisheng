@@ -1,0 +1,49 @@
+# Minimal base for the separate managed gateway only. Copy to a protected runtime
+# file and inject an existing authorized test license; never copy old integrations.
+spring:
+  main:
+    allow-bean-definition-overriding: true
+  application:
+    name: managed-mcp-105-gateway
+  codec:
+    max-in-memory-size: 2MB
+  cloud:
+    gateway:
+      routes: []
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      minimum-idle: 1
+      maximum-pool-size: 4
+  web:
+    resources:
+      add-mappings: false
+mybatis-plus:
+  db-type: MYSQL
+logging:
+  level:
+    root: INFO
+    org.springframework.web.reactive.function.client: WARN
+    org.springframework.cloud.gateway: INFO
+    com.dataelem.gateway: INFO
+bisheng:
+  license: ${MCP_TEST_GATEWAY_LICENSE}
+  filter-url: []
+  home-url: https://localhost:18444
+  web-home-url: https://localhost:18444
+  enable-sync: false
+  time: '1'
+  iam:
+    enable-scheduled: false
+  mcp-oauth:
+    trust-forwarded: false
+    tool-rename-max-body-bytes: 1048576
+    scopes: [knowledge:read]
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never

@@ -1,0 +1,14 @@
+# Append to the existing complete backend Compose file list together with
+# backend-trust.override.yml; never run alone. Only the backend service changes.
+#
+# The shared host config file is not edited. This mounts a protected copy that
+# differs from it only in open_api.qwenwork_sso.mcp_enabled and userinfo_url, so
+# rollback is removing this override and recreating the backend.
+services:
+  backend:
+    volumes:
+      - type: bind
+        source: ${MCP_BACKEND_TEST_CONFIG:?protected backend test config copy required}
+        target: ${MCP_BACKEND_CONFIG_TARGET:?absolute in-container backend config path required}
+        read_only: true
+        bind: {create_host_path: false}

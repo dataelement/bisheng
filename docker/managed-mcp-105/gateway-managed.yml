@@ -1,0 +1,4 @@
+# Loaded after gateway-closed.yml. Only the managed switch; nothing else changes.
+bisheng:
+  mcp-oauth:
+    managed-sso-enabled: true

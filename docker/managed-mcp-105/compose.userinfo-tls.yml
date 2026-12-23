@@ -1,0 +1,38 @@
+# 105 topology variant of the UserInfo TLS proxy.
+#
+# On 105 the mock IAM is on another Docker network and the existing relay already
+# forwards backend loopback 9102 to it. Terminating TLS inside the backend network
+# namespace needs no change to any shared container network and publishes no host
+# port. It does not replace compose.tls.yml's iam-tls service: start only
+# backend-tls from that file and userinfo-tls from this one.
+services:
+  userinfo-tls:
+    image: ${MCP_TLS_PROXY_IMAGE:?use an approved nginx image pinned by digest}
+    pull_policy: never
+    entrypoint: [nginx]
+    command: [-e, stderr, -c, /etc/nginx/managed.conf, -g, 'daemon off;']
+    user: '101:101'
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs: ['/tmp:uid=101,gid=101,mode=0700']
+    mem_limit: 64m
+    pids_limit: 32
+    restart: 'no'
+    network_mode: container:${MCP_BACKEND_CONTAINER:?exact approved backend container required}
+    volumes:
+      - type: bind
+        source: ./userinfo-tls.conf
+        target: /etc/nginx/managed.conf
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${MCP_IAM_PROXY_PKI:?absolute protected PKI directory required}
+        target: /pki
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${MCP_IAM_ALLOW_FILE:?approved exact backend source allowlist required}
+        target: /etc/nginx/iam-allow.conf
+        read_only: true
+        bind: {create_host_path: false}
