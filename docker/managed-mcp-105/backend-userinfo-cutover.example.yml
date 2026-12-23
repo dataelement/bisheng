@@ -1,0 +1,6 @@
+# Optional cutover, not part of closed-state preparation. Merge only after separate approval and legacy regression.
+open_api:
+  qwenwork_sso:
+    mcp_enabled: false
+    # Replace the example DNS name with the approved private alias and matching certificate SAN.
+    userinfo_url: https://managed-iam.test.invalid:19102/auth/oauth2/userinfo

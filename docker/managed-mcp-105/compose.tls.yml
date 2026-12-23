@@ -1,0 +1,50 @@
+name: managed-mcp-105-tls
+
+x-proxy: &proxy
+  image: ${MCP_TLS_PROXY_IMAGE:?use an approved nginx image pinned by digest}
+  pull_policy: never
+  entrypoint: [nginx]
+  command: [-e, stderr, -c, /etc/nginx/managed.conf, -g, 'daemon off;']
+  user: '101:101'
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  tmpfs: ['/tmp:uid=101,gid=101,mode=0700']
+  mem_limit: 64m
+  pids_limit: 32
+  restart: 'no'
+
+services:
+  backend-tls:
+    <<: *proxy
+    network_mode: container:${MCP_BACKEND_CONTAINER:?exact approved backend container required}
+    volumes:
+      - type: bind
+        source: ./backend-tls.conf
+        target: /etc/nginx/managed.conf
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${MCP_BACKEND_PROXY_PKI:?absolute protected PKI directory required}
+        target: /pki
+        read_only: true
+        bind: {create_host_path: false}
+  iam-tls:
+    <<: *proxy
+    network_mode: container:${MCP_IAM_CONTAINER:?exact approved synthetic IAM container required}
+    volumes:
+      - type: bind
+        source: ./iam-tls.conf
+        target: /etc/nginx/managed.conf
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${MCP_IAM_PROXY_PKI:?absolute protected PKI directory required}
+        target: /pki
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${MCP_IAM_ALLOW_FILE:?approved exact backend source allowlist required}
+        target: /etc/nginx/iam-allow.conf
+        read_only: true
+        bind: {create_host_path: false}

@@ -1,0 +1,7 @@
+# Merge into the ordinary gateway's existing default-filters list, keeping all other entries.
+# Do not apply to the dedicated managed MCP gateway.
+spring:
+  cloud:
+    gateway:
+      default-filters:
+        - RemoveRequestHeader=X-Qwenwork-SSO-Token
