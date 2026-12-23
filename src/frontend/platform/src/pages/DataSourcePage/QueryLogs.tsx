@@ -31,7 +31,7 @@ export function QueryLogs({ sourceId }: { sourceId: string }) {
         [t("time"), detail.create_time.replace("T", " ")],
         [t("askedBy"), asker(detail)],
         [t("queriedAs"), detail.effective_user_name || "--"],
-        [t("app"), app(detail)],
+        [t("usedIn"), app(detail)],
         [t("usedRules"), detail.rules.map((rule) => `${rule.table}: ${rule.name || t("unnamedRule")}`).join("; ") || "--"],
         [t("rowCount"), detail.row_count],
         [t("duration"), detail.duration_ms],
@@ -46,7 +46,7 @@ export function QueryLogs({ sourceId }: { sourceId: string }) {
             <TableHead className="w-44">{t("time")}</TableHead>
             <TableHead className="w-32">{t("askedBy")}</TableHead>
             <TableHead className="w-32">{t("queriedAs")}</TableHead>
-            <TableHead className="w-40">{t("app")}</TableHead>
+            <TableHead className="w-40">{t("usedIn")}</TableHead>
             <TableHead>{t("sql")}</TableHead>
             <TableHead className="w-20 text-right">{t("rowCount")}</TableHead>
             <TableHead className="w-28 text-right">{t("duration")}</TableHead>
