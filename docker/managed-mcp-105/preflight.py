@@ -147,6 +147,23 @@ def redis_config_errors(env):
     return errors
 
 
+def tolerant_load(text):
+    """Parse YAML without constructing objects from unknown tags such as !env."""
+
+    class Loader(yaml.SafeLoader):
+        pass
+
+    def unknown(loader, tag_suffix, node):
+        if isinstance(node, yaml.ScalarNode):
+            return loader.construct_scalar(node)
+        if isinstance(node, yaml.SequenceNode):
+            return loader.construct_sequence(node)
+        return loader.construct_mapping(node)
+
+    Loader.add_multi_constructor(None, unknown)
+    return yaml.load(text, Loader=Loader)
+
+
 def backend_copy_errors(env):
     try:
         text = Path(env["MCP_BACKEND_TEST_CONFIG"]).read_text(encoding="utf-8")
@@ -154,7 +171,7 @@ def backend_copy_errors(env):
         return ["MCP_BACKEND_TEST_CONFIG: unreadable backend config copy"]
     if yaml is not None:
         try:
-            sso = yaml.safe_load(text)["open_api"]["qwenwork_sso"]
+            sso = tolerant_load(text)["open_api"]["qwenwork_sso"]
             enabled = sso["mcp_enabled"] is True
             url = sso["userinfo_url"]
         except (AttributeError, KeyError, TypeError, yaml.YAMLError):

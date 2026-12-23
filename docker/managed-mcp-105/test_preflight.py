@@ -19,7 +19,15 @@ from preflight import (
 )
 
 
-VALID_BACKEND_COPY = "open_api:\n  qwenwork_sso:\n    userinfo_url: https://127.0.0.1:19102/auth/oauth2/userinfo\n    mcp_enabled: true\n"
+VALID_BACKEND_COPY = (
+    "open_api:\n"
+    "  qwenwork_sso:\n"
+    "    userinfo_url: https://127.0.0.1:19102/auth/oauth2/userinfo\n"
+    "    mcp_enabled: true\n"
+    # The backend config uses custom tags; they must not break the check.
+    "database:\n"
+    "  connection_args: !env ${SYNTHETIC_VAR}\n"
+)
 
 
 class InputShapeTest(unittest.TestCase):
