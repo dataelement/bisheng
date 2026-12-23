@@ -3,6 +3,8 @@
 import sqlalchemy as sa
 from alembic import op
 
+from bisheng.core.database.dialect_helpers import table_exists
+
 revision = "v320b2_f016_external_app"
 down_revision = "v320_merge_alpha2_main"
 branch_labels = None
@@ -10,6 +12,9 @@ depends_on = None
 
 
 def upgrade():
+    # create_all runs before Alembic and has normally created the table and its index already.
+    if table_exists(op.get_bind(), "external_app_link"):
+        return
     op.create_table(
         "external_app_link",
         sa.Column("app_id", sa.String(64), primary_key=True),
