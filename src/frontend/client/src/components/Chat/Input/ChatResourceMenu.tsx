@@ -6,7 +6,7 @@ import type { ConversationDataSource } from '~/hooks/useConversationDataSource';
 import { Database } from 'lucide-react';
 import { ComposerMenuContext, ComposerSubmenu } from './ComposerSubmenu';
 import { ComposerToolPicker } from './ComposerToolPicker';
-import { ComposerDataSource } from './ComposerDataSource';
+import { ComposerDataSource, DATA_SOURCE_PAGE } from './ComposerDataSource';
 import { KnowledgeSpaceDialog } from './KnowledgeSpaceDialog';
 import { useComposerMenuAnchor } from './useComposerMenuAnchor';
 import type { KnowledgeItem } from './knowledgeTypes';
@@ -153,11 +153,20 @@ export function ChatResourceMenu({ disabled, showKnowledgeSelection, showFileUpl
         onClick={onResearchChange}>
         <Outlined.ListSuccess size={14} /><span>{localize('com_linsight_task_mode')}</span><Outlined.Close size={12} />
       </button>}
-      {dataSource && onDataSourceChange && <button type="button" className="dsh-composer-control dsh-active-capability"
-        disabled={disabled} data-testid="chat-data-source-active" title={dataSource.name}
-        aria-label={localize('dshChat.removeDataSource', { name: dataSource.name })} onClick={() => onDataSourceChange(null)}>
-        <Database size={14} /><span className="max-w-40 truncate">{dataSource.name}</span><Outlined.Close size={12} />
-      </button>}
+      {dataSource && onDataSourceChange && <span className="inline-flex items-center">
+        <button type="button" className="dsh-composer-control dsh-active-capability dsh-capability-main"
+          disabled={disabled} data-testid="chat-data-source-active" title={dataSource.name} aria-haspopup="menu"
+          aria-label={localize('dshChat.changeDataSource', { name: dataSource.name })}
+          onClick={() => { pointerOpened.current = true; setPage(DATA_SOURCE_PAGE); setOpen(true); }}>
+          <Database size={14} /><span className="max-w-40 truncate">{dataSource.name}</span>
+        </button>
+        <button type="button" className="dsh-composer-control dsh-active-capability dsh-capability-remove"
+          disabled={disabled} data-testid="chat-data-source-remove"
+          title={localize('dshChat.removeDataSource', { name: dataSource.name })}
+          aria-label={localize('dshChat.removeDataSource', { name: dataSource.name })} onClick={() => onDataSourceChange(null)}>
+          <Outlined.Close size={12} />
+        </button>
+      </span>}
     </div>
   </>;
 }

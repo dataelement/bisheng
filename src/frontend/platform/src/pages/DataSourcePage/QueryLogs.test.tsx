@@ -9,9 +9,10 @@ import ja from "../../../public/locales/ja/dataSource.json";
 import zh from "../../../public/locales/zh-Hans/dataSource.json";
 import { QueryLogs } from "./QueryLogs";
 
-const api = vi.hoisted(() => ({ logs: vi.fn() }));
+const api = vi.hoisted(() => ({ logs: vi.fn(), askers: vi.fn() }));
 vi.unmock("react-i18next"); // the shared setup returns keys instead of texts
-vi.mock("@/controllers/API/dataSource", () => ({ getDataQueryLogsApi: api.logs }));
+vi.mock("@/controllers/API/dataSource", () => ({ getDataQueryLogsApi: api.logs, getDataQueryAskersApi: api.askers }));
+vi.mock("@/hooks/useDatePickerLocale", () => ({ useDatePickerLocale: () => ({ calendar: {}, errors: {}, calendarLabels: {} }) }));
 vi.mock("@/hooks/usePaginationLocale", () => ({ usePaginationLocale: () => undefined }));
 afterEach(cleanup);
 
@@ -22,8 +23,9 @@ const log = (id: string, patch: Partial<DataQueryLog>): DataQueryLog => ({
 
 // Real locale files: a key that names a group of texts renders an i18next error instead of a label.
 it.each([["zh-Hans", zh], ["en-US", en], ["ja", ja]])("names the app column and the workbench modes in %s", async (lng, dataSource) => {
+  api.askers.mockResolvedValue([]);
   api.logs.mockResolvedValue({
-    data: [log("1", { app_type: "daily_chat" }), log("2", { app_type: "linsight" }), log("3", { app_type: "workflow", app_name: "Sales flow" })],
+    data: [log("1", { app_type: "daily_chat" }), log("2", { app_type: "linsight" }), log("3", { app_type: "workflow", app_name: "Sales flow", status: "rejected", reason: "creator_unavailable", duration_ms: 2430 })],
     total: 3,
   });
   const i18n = i18next.createInstance();
@@ -37,6 +39,8 @@ it.each([["zh-Hans", zh], ["en-US", en], ["ja", ja]])("names the app column and 
   expect(screen.getByText(dataSource.appType.daily_chat)).toBeInTheDocument();
   expect(screen.getByText(dataSource.appType.linsight)).toBeInTheDocument();
   expect(screen.getByText("Sales flow")).toBeInTheDocument();
+  expect(screen.getByText(dataSource.queryReason.creator_unavailable)).toBeInTheDocument();
+  expect(screen.getByText(dataSource.seconds.replace("{{value}}", "2.4"))).toBeInTheDocument();
   fireEvent.click(screen.getByText("SELECT 1"));
   expect(await screen.findByText(dataSource.usedIn, { selector: "dt" })).toBeInTheDocument();
   expect(document.body.textContent).not.toContain("returned an object");

@@ -449,6 +449,9 @@ class AsyncGptsDebugCallbackHandler(AsyncGptsLLMCallbackHandler):
             raw_input = kwargs.get("inputs")
             input_str = redact_text(raw_name, raw_input if isinstance(raw_input, dict) else input_str)
             serialized = {"name": raw_name}
+        elif raw_name == "query_data" and isinstance(kwargs.get("inputs"), dict):
+            # F017: the chat page reads the SQL and display hints; str(dict) is not JSON.
+            input_str = json.dumps(kwargs["inputs"], ensure_ascii=False, default=str)
         tool_name, tool_category = self.parse_tool_category(raw_name)
         input_info = {"tool_key": tool_name, "serialized": serialized, "input_str": input_str}
         self.tool_cache[kwargs.get("run_id").hex] = {

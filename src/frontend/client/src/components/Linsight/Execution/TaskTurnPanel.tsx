@@ -35,6 +35,7 @@ import { useLinsightQueuePolling } from '~/hooks/useLinsightQueuePolling';
 import { SopStatus } from '~/store/linsight';
 import { selectIsRunning, useRunStore } from '~/store/runStore';
 import { useTaskTurnRetry } from '~/components/Chat/runPageContext';
+import { collectDataCalls } from './dataCalls';
 import { AnswerFallback } from './AnswerFallback';
 import { BreathingRow } from './BreathingRow';
 import { ClarifyCard } from './ClarifyCard';
@@ -253,6 +254,10 @@ export function TaskTurnPanel({ versionId, liked, allowFeedback = true, conversa
         releaseOnScrollUp: true,
     });
 
+    const dataCalls = useMemo(
+        () => collectDataCalls(sessionSteps, ...tasks.map((task) => task.history)),
+        [sessionSteps, tasks],
+    );
     // Not hydrated yet — show the answer text fallback (or a thin loading hint).
     if (!linsight) {
         if (answer) return <AnswerFallback answer={answer} />;
@@ -360,6 +365,7 @@ export function TaskTurnPanel({ versionId, liked, allowFeedback = true, conversa
                         answer={linsight.output_result?.answer}
                         files={fileList}
                         versionId={versionId}
+                        dataCalls={dataCalls}
                         citations={linsight.output_result?.citations}
                         citationAudit={linsight.output_result?.citation_audit}
                         messageId={linsight.message_id ?? undefined}

@@ -7,7 +7,7 @@ import io
 from typing import Any
 
 from langchain_core.tools import BaseTool, StructuredTool, ToolException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from bisheng.core.context.tenant import tenant_execution_scope
 from bisheng.data_source.domain.services.data_query_service import DataQueryError, DataQueryService, QueryScope
@@ -39,6 +39,25 @@ class QueryDataInput(BaseModel):
     sql: str = Field(description="一条只读的 SELECT 语句，表名不带模式名")
 
 
+class QueryAndShowInput(QueryDataInput):
+    """``query_data`` where the page draws the result: the model says how, never sends the data back."""
+
+    display: str = Field(
+        default="",
+        description="结果在回答下方的展示方式：bars 比较各类别；line 一项数值随时间变化；lines 多个系列随时间变化；"
+        "share 各部分占整体的比例；table 表格。留空则按结果自动选择",
+    )
+    x_column: str = Field(default="", description="作为类别或时间的结果列名；仅在指定 display 时填写")
+    value_column: str = Field(default="", description="作为数值的结果列名；仅在指定 display 时填写")
+    series_column: str = Field(default="", description="display 为 lines 时，区分各条线的结果列名")
+
+    @field_validator("display", "x_column", "value_column", "series_column", mode="before")
+    @classmethod
+    def _hint_or_blank(cls, value: Any) -> str:
+        # The chat page reads these hints. A malformed one must not cost the user the query.
+        return value if isinstance(value, str) else ""
+
+
 def _text(value: Any) -> str:
     return " ".join(str(value or "").split())
 
@@ -58,9 +77,13 @@ def _csv(columns: list[str], rows: list) -> str:
 
 
 def build_data_source_tools(
-    scope: QueryScope, tenant_id: int, service: DataQueryService | None = None
+    scope: QueryScope, tenant_id: int, service: DataQueryService | None = None, *, page_shows_result: bool = False
 ) -> list[BaseTool]:
-    """Every call goes through ``DataQueryService``, so rights are read again each time (AC-30)."""
+    """Every call goes through ``DataQueryService``, so rights are read again each time (AC-30).
+
+    ``page_shows_result``: the chat page draws query results under the answer (AC-81). A workflow
+    chat never receives them, so there the model must write the figures out itself.
+    """
     if service is None:
         from bisheng.data_source.domain.repositories.data_source import DataSourceRepository
         from bisheng.data_source.domain.services.gate import PlatformGate
@@ -117,9 +140,12 @@ def build_data_source_tools(
             parts.append("\n".join(lines))
         return "\n\n".join(parts)
 
-    async def query(sql: str) -> str:
+    async def query(
+        sql: str, display: str = "", x_column: str = "", value_column: str = "", series_column: str = ""
+    ) -> str:
         result = await _call(service.execute, sql)
-        head = f"返回 {len(result.rows)} 行。"
+        head = f"返回 {len(result.rows)} 行"
+        head += f"，来自数据源「{_text(result.source_name)}」。" if result.source_name else "。"
         if result.truncated:
             head += "已达到行数上限，结果不完整；请缩小范围，或在 SQL 中先聚合。"
         return f"{head}第 2 行起为 CSV。\n{_csv(result.columns, result.rows)}"
@@ -146,8 +172,14 @@ def build_data_source_tools(
         tool(
             QUERY_DATA,
             "在当前数据源上执行一条只读 SELECT，返回 CSV。语法使用 list_data_tables 给出的数据库类型。"
-            "结果只包含有权查看的数据。查询被拒绝或出错时，按返回的原因修改后重试。",
-            QueryDataInput,
+            "用 AS 给每个结果列起简短的中文名，不加引号，不含空格和符号，例如 AS 销售额；用户使用其他语言提问时改用该语言。"
+            + (
+                "页面会按 display 把结果画成图或表，放在回答中。回答写结论和关键数字，不要为同一份结果再写图表代码。"
+                if page_shows_result
+                else ""
+            )
+            + "结果只包含有权查看的数据。查询被拒绝或出错时，按返回的原因修改后重试。",
+            QueryAndShowInput if page_shows_result else QueryDataInput,
             query,
         ),
     ]

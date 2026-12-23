@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useContext, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Database } from 'lucide-react';
 import { Outlined } from 'bisheng-icons';
@@ -7,7 +7,9 @@ import { ComposerMenuText } from '~/components/ui/ComposerMenuText';
 import { DropdownMenuItem } from '~/components/ui/DropdownMenu';
 import { useLocalize } from '~/hooks';
 import type { ConversationDataSource } from '~/hooks/useConversationDataSource';
-import { ComposerSubmenu } from './ComposerSubmenu';
+import { ComposerMenuContext, ComposerSubmenu } from './ComposerSubmenu';
+
+export const DATA_SOURCE_PAGE = 'data-source';
 
 interface ComposerDataSourceProps {
   value: ConversationDataSource | null;
@@ -18,11 +20,17 @@ interface ComposerDataSourceProps {
 /** The "Data source" row of the add menu. People without any usable data source never see it (AC-69). */
 export function ComposerDataSource({ value, onChange, disabled }: ComposerDataSourceProps) {
   const localize = useLocalize();
-  const { data = [] } = useQuery({ queryKey: ['selectableDataSources'], queryFn: getSelectableDataSources });
-  if (!data.length) return null;
+  const { page } = useContext(ComposerMenuContext);
+  const { data = [], isLoading } = useQuery({ queryKey: ['selectableDataSources'], queryFn: getSelectableDataSources });
+  if (!data.length) {
+    // The chip of a chosen source opens this page directly, also after the right to use it was taken away.
+    return page === DATA_SOURCE_PAGE ? (
+      <p role="status" className="px-2 py-1.5 text-body-sm text-text-3">{localize(isLoading ? 'com_ui_loading' : 'com_list_no_results')}</p>
+    ) : null;
+  }
   return (
     <ComposerSubmenu label={localize('dshChat.dataSource')} icon={<Database size={16} />}
-      description={localize('dshChat.dataSourceDescription')} disabled={disabled}>
+      description={localize('dshChat.dataSourceDescription')} disabled={disabled} pageId={DATA_SOURCE_PAGE}>
       <DataSourcePicker sources={data} value={value} onChange={onChange} />
     </ComposerSubmenu>
   );

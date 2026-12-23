@@ -21,6 +21,8 @@ export interface DataSource {
   timeout_seconds?: number;
   max_rows?: number;
   update_time?: string;
+  open_table_count?: number;
+  usage_count?: number;
 }
 
 export type SelectableDataSource = Pick<DataSource, "id" | "name" | "description" | "db_type">;
@@ -210,10 +212,29 @@ export async function previewDataRuleApi(id: string, tableId: string, userId: nu
   return await axios.post(`${BASE}/${id}/preview`, { table_id: tableId, user_id: userId });
 }
 
+export interface DataQueryAsker {
+  type: DataQueryLog["asker_type"];
+  id: number | null;
+  name: string;
+}
+
+export interface DataQueryLogFilter {
+  status?: DataQueryLog["status"];
+  asker_type?: DataQueryAsker["type"];
+  asker_id?: number;
+  start_time?: string;
+  end_time?: string;
+}
+
+export async function getDataQueryAskersApi(id: string): Promise<DataQueryAsker[]> {
+  return await axios.get(`${BASE}/${id}/query-logs/askers`);
+}
+
 export async function getDataQueryLogsApi(
   id: string,
   page: number,
   pageSize: number,
+  filter: DataQueryLogFilter = {},
 ): Promise<{ data: DataQueryLog[]; total: number }> {
-  return await axios.get(`${BASE}/${id}/query-logs`, { params: { page, page_size: pageSize } });
+  return await axios.get(`${BASE}/${id}/query-logs`, { params: { page, page_size: pageSize, ...filter } });
 }

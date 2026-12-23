@@ -3099,6 +3099,7 @@
     "dataSourceDescription": "Query business data in plain language",
     "searchDataSource": "Search data sources",
     "removeDataSource": "Remove data source {{name}}",
+    "changeDataSource": "Data source {{name}}, click to change",
     "loadMoreKnowledge": "Load more",
     "uploadDescription": "Add local files to this conversation",
     "knowledgeDescription": "Choose knowledge spaces for context",
@@ -3396,5 +3397,23 @@
   "com_notifications_action_request_market_import": "submitted an import request for '{{target}}' (enterprise plugin / workbench)",
   "com_skill_recommended_enabled": "\"{{0}}\" is now allowed in chat",
   "com_skill_recommended_enable_failed": "Could not turn on this skill. Try again.",
-  "com_tools_search_tools": "Find tools"
+  "com_tools_search_tools": "Find tools",
+  "dataAnswer": {
+    "share": "Share",
+    "trace": "{{value}}, show source",
+    "from": "Data from {{name}}",
+    "viewSql": "View SQL",
+    "sqlRows": "SQL, {{count}} rows returned",
+    "copySql": "Copy SQL",
+    "copied": "Copied",
+    "incomplete": "The result exceeds the row limit. This answer uses only the first {{count}} rows.",
+    "trend": "Trend of {{name}}",
+    "separator": ", ",
+    "listing": "Finding related tables",
+    "listed": "Found related tables",
+    "describing": "Reading table details",
+    "described": "Read table details",
+    "querying": "Querying data",
+    "queried": "Queried data"
+  }
 }

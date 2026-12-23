@@ -56,6 +56,7 @@ class QueryResult:
     columns: list[str]
     rows: list[tuple[Any, ...]]
     truncated: bool
+    source_name: str = ""
 
 
 def check_address(host: str, port: int, blocked: Iterable[tuple[str, int]] = ()) -> str:

@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
@@ -74,3 +75,13 @@ class RulesForm(BaseModel):
 class PreviewForm(BaseModel):
     user_id: int
     table_id: str
+
+
+class LogFilter(BaseModel):
+    """What to keep of the query log. Everything left out keeps everything."""
+
+    status: Literal["success", "rejected", "failed"] | None = None
+    asker_type: Literal["user", "service_account", "guest"] | None = None
+    asker_id: int | None = None
+    start_time: datetime | None = None
+    end_time: datetime | None = None

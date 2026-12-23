@@ -7,6 +7,7 @@ import {
   displayText,
   describeRun,
   createRunLabels,
+  type ChatMessage,
 } from "@bisheng/chat/core";
 import { ClientChatMarkdown } from "./components/ClientChatMarkdown";
 import { MessageCheckbox } from "~/components/Chat/MessageSelection";
@@ -28,6 +29,9 @@ import InputFormSkill from "./components/InputFormSkill";
 import { bishengConfState, currentChatState, currentRunningState } from "./store/atoms";
 import { memoryStepLabel } from "~/components/Memory/memoryStep";
 import { MemorySearchHits } from "~/components/Memory/MemorySearchHits";
+import { dataCallOf, useStableDataCalls } from "./appDataCalls";
+import { DataAnswer, parseQueryResult, QueryDetail } from "~/components/Chat/DataAnswer";
+import { DATA_SOURCE_STEP_I18N } from "~/utils/toolCallName";
 import { isMemoryRun, maskMemoryRuns, memoryRunItemIds } from "./appMemory";
 import { useMessage } from "./useMessages";
 
@@ -36,6 +40,9 @@ import { useMessage } from "./useMessages";
 // selection model so the pair-group walk (question → adjacent answers)
 // finds the right neighbors. Order preserved so adjacency works.
 const _SELECTABLE_CATEGORIES = new Set(["question", "answer", "agent_answer", "output_msg", "stream_msg"]);
+
+const dataStepOf = (message: ChatMessage) =>
+  message.raw.interrupted ? undefined : DATA_SOURCE_STEP_I18N[String(asRecord(message.payload).tool_key)];
 
 type ChatMessagesProps = {
   readOnly: any;
@@ -84,6 +91,17 @@ export default function ChatMessages({
   const remark = chatState?.flow?.guide_word;
   const alignActionsRight = Number(chatState?.flow?.flow_type) === 5 && !readOnly && !isGuestMode;
 
+  const presented = maskMemoryRuns(
+    messagesForPresentation(
+      remark
+        ? [{ category: "guide_word", message: remark, chat_ui_key: `${chatId}:greeting` }, ...messages]
+        : messages,
+      { mode: chatState?.flow.flow_type === 10 ? "workflow" : "assistant", sessionKey: chatId ?? "" },
+    ),
+    (step) => memoryStepLabel(step, localize),
+  );
+  const answerCalls = useStableDataCalls(presented);
+
   return (
     <div
       id="messageScrollPanne"
@@ -94,15 +112,7 @@ export default function ChatMessages({
       <SelectionMessagesProvider messages={selectableMessages}>
         {selectionActive && messages.length > 0 && <SelectAllBelowBanner scrollRef={messageScrollRef} />}
         <ConversationMessages
-          messages={maskMemoryRuns(
-            messagesForPresentation(
-              remark
-                ? [{ category: "guide_word", message: remark, chat_ui_key: `${chatId}:greeting` }, ...messages]
-                : messages,
-              { mode: chatState?.flow.flow_type === 10 ? "workflow" : "assistant", sessionKey: chatId ?? "" },
-            ),
-            (step) => memoryStepLabel(step, localize),
-          )}
+          messages={presented}
           canExecute={!readOnly}
           labels={{
             confirm: localize("com_bschoose_confirm"),
@@ -127,9 +137,14 @@ export default function ChatMessages({
             runPresentation: (message) =>
               isMemoryRun(message)
                 ? { title: message.text || localize("memory.tool_operation"), unavailable: false }
-                : describeRun(message, chatState?.flow, createRunLabels(localize)),
+                : dataStepOf(message)
+                  ? { title: localize(dataStepOf(message)![message.final ? "done" : "running"]), unavailable: false }
+                  : describeRun(message, chatState?.flow, createRunLabels(localize)),
             // F132: a memory search run opens to the items it returned (owner's own list).
             runDetail: (message) => {
+              const call = dataCallOf(message);
+              const result = call && parseQueryResult(call);
+              if (result) return <QueryDetail query={result} />;
               if (!isMemoryRun(message)) return undefined;
               const ids = memoryRunItemIds(message);
               return ids.length ? <MemorySearchHits itemIds={ids} /> : undefined;
@@ -148,13 +163,18 @@ export default function ChatMessages({
               ) : ["divider", "separator"].includes(message.category) ? (
                 localize(text)
               ) : (
-                <ClientChatMarkdown
-                  content={text}
-                  readOnly={Boolean(readOnly)}
-                  citations={message.raw.citations as import("@bisheng/chat").ChatCitation[] | undefined}
-                  messageId={message.sourceMessageId}
-                  onOpenCitationPanel={onOpenCitationPanel}
-                />
+                <DataAnswer content={text} calls={answerCalls(message.key)} streaming={!message.final}>
+                  {(extras) => (
+                    <ClientChatMarkdown
+                      content={text}
+                      readOnly={Boolean(readOnly)}
+                      citations={message.raw.citations as import("@bisheng/chat").ChatCitation[] | undefined}
+                      messageId={message.sourceMessageId}
+                      onOpenCitationPanel={onOpenCitationPanel}
+                      {...extras}
+                    />
+                  )}
+                </DataAnswer>
               ),
             attachments: (message) => (
               <ClientMessageAttachments message={message} conversationId={chatId ?? ""} isGuestMode={isGuestMode} />

@@ -3023,6 +3023,7 @@
     "dataSourceDescription": "業務データを自然な言葉で照会",
     "searchDataSource": "データソースを検索",
     "removeDataSource": "データソース {{name}} を解除",
+    "changeDataSource": "データソース {{name}}（クリックして変更）",
     "loadMoreKnowledge": "さらに読み込む",
     "uploadDescription": "ローカルファイルを会話に追加",
     "knowledgeDescription": "コンテキストに使うナレッジスペースを選択",
@@ -3320,5 +3321,23 @@
   "com_notifications_action_request_market_import": "「{{target}}」の企業プラグイン / ワークベンチのインポート申請を提出しました",
   "com_skill_recommended_enabled": "「{{0}}」をチャットで選択できるようにしました",
   "com_skill_recommended_enable_failed": "このスキルをオンにできませんでした。もう一度お試しください。",
-  "com_tools_search_tools": "ツールを検索"
+  "com_tools_search_tools": "ツールを検索",
+  "dataAnswer": {
+    "share": "割合",
+    "trace": "{{value}}、出典を表示",
+    "from": "データ元：{{name}}",
+    "viewSql": "SQL を表示",
+    "sqlRows": "SQL（{{count}} 行を取得）",
+    "copySql": "SQL をコピー",
+    "copied": "コピーしました",
+    "incomplete": "結果が行数の上限を超えています。先頭の {{count}} 行だけを使用しています。",
+    "trend": "{{name}} の推移",
+    "separator": "、",
+    "listing": "関連するテーブルを検索中",
+    "listed": "関連するテーブルを検索しました",
+    "describing": "テーブルの説明を確認中",
+    "described": "テーブルの説明を確認しました",
+    "querying": "データを照会中",
+    "queried": "データを照会しました"
+  }
 }

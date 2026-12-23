@@ -1,0 +1,102 @@
+/* F017 query results. The brand color means one thing here: "this comes from a query result". */
+/* The host breaks words anywhere, which would split a number across lines. */
+.data-answer { position: relative; word-break: normal; overflow-wrap: anywhere; }
+.data-answer.is-linked { padding-right: 20px; }
+.data-answer, .data-detail {
+  --data-brand: rgb(var(--brand-500));
+  --data-line: rgb(var(--border-base));
+  --data-bg: rgb(var(--bg-page));
+}
+.data-number {
+  display: inline; margin: 0; padding: 0; border: 0; border-bottom: 1px solid rgb(var(--brand-500) / 0.55);
+  background: none; color: inherit; font: inherit; font-variant-numeric: tabular-nums; cursor: pointer;
+}
+/* In a table every number would be underlined; there the pointer is enough. */
+td .data-number { border-bottom-color: transparent; }
+.data-number.is-on { border-bottom-color: var(--data-brand); color: var(--data-brand); }
+.data-number:focus-visible, .data-source button:focus-visible, .data-series-name:focus-visible {
+  outline: 2px solid var(--data-brand); outline-offset: 2px; border-radius: 2px;
+}
+
+.data-result { margin: 16px 0; color: rgb(var(--text-1)); font-variant-numeric: tabular-nums; }
+.data-caption { display: flex; justify-content: space-between; gap: 16px; color: rgb(var(--text-3)); font-size: var(--text-caption); line-height: var(--leading-caption); }
+.data-name { min-width: 0; }
+.data-value { font-weight: 500; white-space: nowrap; }
+
+.data-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 16px; align-items: baseline; padding-top: 10px; font-size: var(--text-body); line-height: var(--leading-body); }
+.data-bar { position: relative; grid-column: 1 / -1; height: 2px; margin-top: 6px; background: linear-gradient(var(--data-line), var(--data-line)) 0 100% / 100% 1px no-repeat; }
+.data-bar i { position: absolute; bottom: 0; height: 2px; background: var(--data-brand); transform-origin: var(--origin) 0; }
+.data-bar.has-zero::after { content: ''; position: absolute; bottom: -3px; left: var(--zero); width: 1px; height: 8px; background: rgb(var(--text-3)); }
+
+.data-share { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto minmax(120px, auto); gap: 0 10px; align-items: center; }
+.data-share > :last-child { text-align: right; }
+.data-share-row { padding: 8px 0; border-bottom: 1px solid var(--data-line); font-size: var(--text-body); line-height: var(--leading-body); }
+.data-share-row:last-child { border-bottom: 0; }
+.data-share-row > i { width: 10px; height: 10px; border-radius: 2px; }
+.data-share-row > i, .data-strip i { background: color-mix(in srgb, var(--data-brand) var(--tone), var(--data-bg)); }
+.data-amount { color: rgb(var(--text-2)); }
+.data-strip { display: flex; gap: 2px; height: 12px; margin: 8px 0 6px; overflow: hidden; border-radius: 3px; }
+.data-strip i { flex: 0 0 3px; transform-origin: 0 0; }
+
+.data-figures { display: flex; flex-wrap: wrap; gap: 16px 48px; }
+.data-figure strong { display: block; font-size: var(--text-display); line-height: var(--leading-display); font-weight: 500; letter-spacing: -0.01em; }
+.data-figure span { color: rgb(var(--text-3)); font-size: var(--text-caption); line-height: var(--leading-caption); }
+
+.data-trend svg { display: block; overflow: visible; }
+.data-trend text { fill: rgb(var(--text-3)); font-size: var(--text-caption); }
+.data-axis { stroke: var(--data-line); }
+.data-line { fill: none; stroke: rgb(var(--border-deep)); stroke-width: 1.5; stroke-linejoin: round; }
+.data-line.is-front { stroke: var(--data-brand); stroke-width: 2.25; }
+.data-dot { fill: var(--data-bg); stroke: var(--data-brand); stroke-width: 2; }
+.data-trend .data-point-value { fill: rgb(var(--text-1)); font-weight: 500; paint-order: stroke; stroke: var(--data-bg); stroke-width: 4px; pointer-events: none; }
+.data-trend .data-series-name { cursor: pointer; }
+.data-trend .data-series-name.is-front { fill: var(--data-brand); font-weight: 500; }
+
+.data-table-frame { max-height: 440px; overflow: auto; }
+.data-answer .data-table, .data-detail .data-table { display: table; width: 100%; border-radius: 0; margin: 0; border: 0; border-collapse: separate; border-spacing: 0; white-space: nowrap; color: rgb(var(--text-1)); font-size: var(--text-body); line-height: var(--leading-body); font-variant-numeric: tabular-nums; }
+.data-answer .data-table th, .data-answer .data-table td, .data-detail .data-table th, .data-detail .data-table td { padding: 8px 0 8px 24px; border: 0; border-bottom: 1px solid var(--data-line); background: var(--data-bg); }
+.data-answer .data-table th, .data-detail .data-table th { position: sticky; top: 0; z-index: 1; padding-top: 4px; color: rgb(var(--text-3)); font-size: var(--text-caption); font-weight: 400; }
+.data-answer .data-table :is(th, td):not(.text-right), .data-detail .data-table :is(th, td):not(.text-right) { text-align: left; }
+.data-answer .data-table :is(th, td):first-child, .data-detail .data-table :is(th, td):first-child { position: sticky; left: 0; padding-left: 0; }
+.data-answer .data-table th:first-child, .data-detail .data-table th:first-child { z-index: 2; }
+
+.data-answer .data-table tr:last-child td, .data-detail .data-table tr:last-child td { border-bottom: 0; }
+
+/* Pointing at a value quiets the rest. */
+.data-result :is(.data-row, .data-share-row, .data-figure, .data-strip i, td) { transition: opacity 0.15s; }
+.data-result.is-lit :is(.data-row, .data-share-row, .data-figure, .data-strip i, tr:not(.is-on) td):not(.is-on) { opacity: 0.4; }
+.is-on > .data-value:not([data-k]), .data-value.is-on, .data-figure.is-on strong, .data-answer .data-table td.is-on { color: var(--data-brand); }
+
+.data-source { margin-top: 12px; border-top: 1px solid var(--data-line); }
+.data-cut { margin: 10px 0 0; color: rgb(var(--text-2)); font-size: var(--text-body-sm); line-height: var(--leading-body-sm); }
+.data-source-toggle { display: flex; width: 100%; min-height: 40px; align-items: center; gap: 8px; color: rgb(var(--text-3)); font-size: var(--text-body-sm); line-height: var(--leading-body-sm); text-align: left; }
+.data-source-toggle:hover { color: rgb(var(--text-1)); }
+.data-source-more { flex-shrink: 0; margin-left: auto; }
+
+.data-detail { padding-bottom: 8px; }
+.data-detail-head { display: flex; justify-content: space-between; gap: 12px; margin: 10px 0 4px; color: rgb(var(--text-3)); font-size: var(--text-caption); line-height: var(--leading-caption); }
+.data-detail-head button { color: rgb(var(--text-2)); }
+.data-detail-head button:hover { color: var(--data-brand); }
+.data-detail pre { max-height: 320px; margin: 0; padding: 10px 12px; overflow: auto; border-radius: 6px; background: rgb(var(--fill-1)); color: rgb(var(--text-2)); font-size: var(--text-body-sm); line-height: var(--leading-body-sm); white-space: pre-wrap; word-break: break-word; }
+/* The answer styles inline code as a chip; this block is plain. */
+.data-detail pre code { padding: 0 !important; border: 0 !important; background: none !important; color: inherit !important; font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; font-size: inherit; white-space: inherit; }
+.data-detail mark { padding: 1px 2px; border-radius: 3px; background: rgb(var(--brand-500) / 0.1); color: var(--data-brand); }
+
+.data-lead { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.data-lead path { fill: none; stroke: var(--data-brand); stroke-width: 1; stroke-dasharray: 1; animation: data-draw 0.22s ease-out; }
+.data-lead circle { fill: var(--data-brand); }
+
+.data-result.is-new :is(.data-bar i, .data-strip i) { animation: data-grow 0.42s cubic-bezier(0.2, 0.7, 0.2, 1) backwards; animation-delay: calc(var(--i) * 40ms); }
+.data-result.is-new .data-line { stroke-dasharray: 1; animation: data-draw 0.7s ease-out; }
+@keyframes data-grow { from { transform: scaleX(0); } }
+@keyframes data-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+
+@media (max-width: 768px) {
+  .data-answer.is-linked { padding-right: 14px; }
+  .data-figure strong { font-size: var(--text-h1); line-height: var(--leading-h1); }
+  .data-share { grid-template-columns: 10px minmax(0, 1fr) auto minmax(96px, auto); }
+  .data-source-toggle { min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .data-answer *, .data-lead path { animation: none !important; transition: none !important; }
+}

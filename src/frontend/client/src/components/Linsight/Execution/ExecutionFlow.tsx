@@ -23,6 +23,7 @@ import { useLinsightWebSocket } from '~/hooks/Websocket';
 import { useLinsightQueuePolling } from '~/hooks/useLinsightQueuePolling';
 import { useAutoScroll } from '~/hooks/useAutoScroll';
 import { useLocalize } from '~/hooks';
+import { collectDataCalls } from './dataCalls';
 import { BreathingRow } from './BreathingRow';
 import { ClarifyCard } from './ClarifyCard';
 import { ConversationRound } from './ConversationRound';
@@ -92,6 +93,10 @@ export function ExecutionFlow({ versionId, isSharePage = false, artifactsPanel }
     // steps; exclude it so it doesn't count as a "real" planned todo in the
     // loading-state flags (on reload it arrives inside `tasks`; live it lives in
     // sessionSteps).
+    const dataCalls = useMemo(
+        () => collectDataCalls(sessionSteps, ...tasks.map((task) => task.history)),
+        [sessionSteps, tasks],
+    );
     const realTasks = useMemo(() => tasks.filter((t: any) => t.id !== versionId), [tasks, versionId]);
 
     // Does the session timeline already have content to render? Once deep-thinking
@@ -249,6 +254,7 @@ export function ExecutionFlow({ versionId, isSharePage = false, artifactsPanel }
                                 answer={linsight?.output_result?.answer}
                                 files={fileList}
                                 versionId={versionId}
+                                dataCalls={dataCalls}
                                 citations={linsight?.output_result?.citations}
                                 citationAudit={linsight?.output_result?.citation_audit}
                                 messageId={linsight?.message_id ?? undefined}

@@ -2,7 +2,7 @@ import { useSelectLabels } from "@/components/bs-comp/formFields/useSelectLabels
 import { userContext } from "@/contexts/userContext";
 import { getMyDataTablesApi, getSelectableDataSourcesApi } from "@/controllers/API/dataSource";
 import { getGuestLinkApi, type GuestLinkKind } from "@/controllers/API/guestLink";
-import { Alert, Radio, RadioGroup, Select } from "@bisheng/ui";
+import { Radio, RadioGroup, Select } from "@bisheng/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useContext, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -31,7 +31,8 @@ export function DataSourceField({ value, onChange, app, invalid }: DataSourceFie
   const isCreator = app.creatorId != null && String(user?.user_id) === String(app.creatorId);
   const asCreator = value?.identity === "creator";
   const sources = useQuery(["data-sources-selectable"], getSelectableDataSourcesApi);
-  const usable = !!value && !!sources.data?.some((item) => item.id === value.data_source_id);
+  const source = sources.data?.find((item) => item.id === value?.data_source_id);
+  const usable = !!source;
   const tables = useQuery(["data-source-my-tables", value?.data_source_id], () => getMyDataTablesApi(value!.data_source_id), {
     enabled: usable,
   });
@@ -89,6 +90,13 @@ export function DataSourceField({ value, onChange, app, invalid }: DataSourceFie
             }}
           />
           {value && sources.data && !usable && <p className="text-xs text-text-3">{t("app.notUsable")}</p>}
+          {source?.description && <p className="line-clamp-2 text-xs text-text-3">{source.description}</p>}
+          {sources.data && !options.length && (
+            <p className="text-xs text-text-3">
+              {t("app.noSourcesHint")}{" "}
+              <a className="text-primary hover:underline" href={`${__APP_ENV__.BASE_URL}/filelib?view=source`} target="_blank" rel="noreferrer">{t("app.openSources")}</a>
+            </p>
+          )}
         </>,
       )}
       {value &&
@@ -101,7 +109,7 @@ export function DataSourceField({ value, onChange, app, invalid }: DataSourceFie
                 onChange({ ...value, table_ids: next === "all" ? null : (tables.data ?? []).map((item) => item.id) })
               }
             >
-              <Radio value="all" disabled={locked && !!value.table_ids}>{t("app.allTables")}</Radio>
+              <Radio value="all" disabled={locked && !!value.table_ids}>{tables.data ? t("app.allTablesCount", { count: tables.data.length }) : t("app.allTables")}</Radio>
               <Radio value="some" disabled={!value.table_ids && !tables.data?.length}>{t("app.someTables")}</Radio>
             </RadioGroup>
             {value.table_ids && (
@@ -125,24 +133,20 @@ export function DataSourceField({ value, onChange, app, invalid }: DataSourceFie
       {value &&
         field(
           t("app.identity"),
-          <>
             <RadioGroup
               direction="vertical"
               value={value.identity}
               onValueChange={(next) => onChange({ ...value, identity: next as DataSourceBinding["identity"] })}
             >
               <Radio value="user" description={t("app.asUserHint")}>{t("app.asUser")}</Radio>
-              <Radio value="creator" disabled={!isCreator && !asCreator} description={isCreator ? undefined : t("app.creatorOnly")}>
+              <Radio
+                value="creator"
+                disabled={!isCreator && !asCreator}
+                description={asCreator ? t(guestOpen ? "app.asCreatorGuestHint" : "app.asCreatorHint") : t(isCreator ? "app.asCreatorHint" : "app.creatorOnly")}
+              >
                 {t("app.asCreator")}
               </Radio>
-            </RadioGroup>
-            {asCreator && (
-              <>
-                <Alert type="warning" description={t("app.creatorWarning")} />
-                {guestOpen && <Alert type="warning" description={t("app.guestWarning")} />}
-              </>
-            )}
-          </>,
+            </RadioGroup>,
         )}
     </div>
   );

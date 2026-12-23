@@ -147,7 +147,7 @@ def test_assistant_never_uses_the_compatibility_user(monkeypatch, asker, expecte
 
     built = []
     monkeypatch.setattr(
-        module, "build_data_source_tools", lambda query_scope, tenant: built.append((query_scope, tenant))
+        module, "build_data_source_tools", lambda query_scope, tenant, **_: built.append((query_scope, tenant))
     )
     agent = object.__new__(AssistantAgent)
     agent.assistant = SimpleNamespace(
@@ -210,3 +210,27 @@ async def test_workflow_node_adds_the_tools_and_opens_no_connection_of_its_own(m
     node._data_source = None
     await node._invoke_runtime([], "output", [])
     assert execute.await_args.kwargs["tools"] == ["own"]
+
+
+# ------------------------------------------------------------------ what the chat page reads
+async def test_display_hints_never_cost_the_query(fake):  # noqa: F811
+    """AC-81: hints are for the page. A malformed one is dropped, and none reaches the database."""
+    query = {
+        item.name: item
+        for item in build_data_source_tools(scope(), 3, DataQueryService(fake, fake), page_shows_result=True)
+    }["query_data"]
+    text = await query.ainvoke({"sql": "select id from orders", "display": ["pie"], "x_column": None})
+    assert text.startswith("返回 ") and "来自数据源「" in text.partition("\n")[0]
+    assert "display" in query.args
+
+
+async def test_workflow_model_is_not_told_that_the_page_draws(fake):  # noqa: F811
+    query = tools_of(fake, scope())["query_data"]
+    assert set(query.args) == {"sql"} and "页面" not in query.description
+
+
+@pytest.mark.parametrize("db_type", ["mysql", "postgresql", "oracle", "dm"])
+async def test_unquoted_chinese_alias_passes_the_guard(fake, db_type):  # noqa: F811
+    fake.source.db_type = db_type
+    sql = "select id as 订单编号, count(*) as 订单数 from orders group by id order by 订单数 desc"
+    assert "返回" in await tools_of(fake, scope())["query_data"].ainvoke({"sql": sql})

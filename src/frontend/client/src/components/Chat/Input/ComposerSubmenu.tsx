@@ -7,11 +7,14 @@ export const ComposerMenuContext = createContext<{
 }>({ page: null, setPage: () => {} });
 
 /** A clicked category opens its own page within the composer-anchored menu. */
-export function ComposerSubmenu({ label, icon, description, disabled, children }: {
+export function ComposerSubmenu({ label, icon, description, disabled, pageId, children }: {
   label: string; icon: ReactNode; description?: string; disabled?: boolean; children: ReactNode;
+  /** Fixed name, for a control outside the menu that opens this page directly. */
+  pageId?: string;
 }) {
   const { page, setPage } = useContext(ComposerMenuContext);
-  const id = useId();
+  const ownId = useId();
+  const id = pageId ?? ownId;
   const active = page === id;
   const panel = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
