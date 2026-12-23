@@ -57,6 +57,7 @@ import { useSpaceDeletionActive } from "@/store/knowledgeSpaceDeletion";
 import type { SpaceCopyTask } from "@/controllers/API/knowledgeCopy";
 
 export interface KnowledgeSpaceSidebarProps {
+  onBackToKnowledge?: () => void;
   scope: KnowledgeQueryScope;
   spaceId?: number;
   parentId?: number | null;
@@ -201,6 +202,7 @@ interface SectionProps
   extends KnowledgeSpaceSidebarProps, SpaceMenuProps, KnowledgeTreeExpansion {
   keyword: string;
   hasAbnormal: boolean;
+  awaitingDepartment: boolean;
   collapsed: boolean;
   setCollapsed: (section: SidebarSection, value: boolean) => void;
   sort: SpaceSort;
@@ -219,6 +221,7 @@ function SpaceSectionList({
   keyword,
   hasAbnormal,
   catalog,
+  awaitingDepartment,
   collapsed,
   setCollapsed,
   sort,
@@ -310,7 +313,7 @@ function SpaceSectionList({
       );
     });
   const loading = catalogMode
-    ? catalog.isInitialLoading
+    ? awaitingDepartment || catalog.isInitialLoading
     : query.isInitialLoading;
   const failed = catalogMode ? catalog.isError : query.isError;
   const retry = !catalogMode ? query.refetch
@@ -436,6 +439,11 @@ function SpaceSectionList({
 function ScopedKnowledgeSpaceSidebar(props: KnowledgeSpaceSidebarProps) {
   const { t } = useTranslation("knowledge");
   const [search, setSearch] = useState("");
+  const [searchOpen, setSearchOpen] = useState(false);
+  const searchRef = useRef<HTMLInputElement>(null);
+  useLayoutEffect(() => {
+    if (searchOpen) searchRef.current?.focus({ preventScroll: true });
+  }, [searchOpen]);
   const [keyword, setKeyword] = useState("");
   const [hasAbnormal, setHasAbnormal] = useState(false);
   useEffect(() => {
@@ -487,14 +495,16 @@ function ScopedKnowledgeSpaceSidebar(props: KnowledgeSpaceSidebarProps) {
     props.scope, keyword, admin && showPersonal && !collapsed.personal,
     hasAbnormal, "normal", sort.personal,
   );
-  const sections = admin
-    ? adminSections.filter((section) => section !== "personal" || showPersonal)
-    : ordinarySections;
   const { spaceId, parentId, scope } = props;
   const initialSpaceHandled = useRef(spaceId !== undefined);
   // The initial route expands its space after the sections resolve. Keep the
   // same 300ms threshold until the user starts a separate navigation.
   const [initialExpansion, setInitialExpansion] = useState(true);
+  // Preview both groups without starting personal pagination before departments finish.
+  const previewGroups = admin && initialExpansion && !keyword && catalog.isInitialLoading;
+  const sections = admin
+    ? adminSections.filter((section) => section !== "personal" || showPersonal || previewGroups)
+    : ordinarySections;
   const [expandedKeys, setExpandedKeys] = useState(
     () => new Set(spaceId === undefined ? [] : [knowledgeTreeNodeKey(spaceId)]),
   );
@@ -566,30 +576,77 @@ function ScopedKnowledgeSpaceSidebar(props: KnowledgeSpaceSidebarProps) {
   };
   return (
     <>
-      <div className="flex min-h-16 shrink-0 items-center gap-1 px-2">
-        <SearchInput
-          size="medium"
-          className="min-w-0 flex-1"
-          aria-label={t("sidebar.search")}
-          placeholder={t("sidebar.search")}
-          value={search}
-          onChange={(event) => {
-            setInitialExpansion(false);
-            setSearch(event.target.value);
-          }}
-          onSearch={(value) => setKeyword(value.trim())}
-        />
-        {props.scope.view === "admin" && (
-          <KnowledgeSpaceCatalogFilter
-            hasAbnormal={hasAbnormal}
-            onChange={(value) => {
-              setInitialExpansion(false);
-              setHasAbnormal(value);
-            }}
-          />
+      <div className={`flex min-h-16 shrink-0 items-center px-2 ${admin ? "justify-end gap-2" : "gap-1"}`}>
+        {admin && props.onBackToKnowledge && (
+          <Tooltip content={t("backToKnowledge")}>
+            <Button variant="text" color="default" iconOnly aria-label={t("backToKnowledge")} onClick={props.onBackToKnowledge}>
+              <Outlined.ArrowLeft aria-hidden />
+            </Button>
+          </Tooltip>
+        )}
+        <div className="relative flex min-w-0 flex-1 items-center justify-end">
+          {admin && props.onBackToKnowledge && (
+            <div className="absolute inset-y-0 left-0 right-8 flex items-center gap-2 overflow-hidden">
+              <span aria-hidden className="h-3 w-px shrink-0 bg-border-base" />
+              <h1 title={t("f118.manage_spaces")} className="truncate text-body font-medium text-text-1">
+                {t("f118.manage_spaces")}
+              </h1>
+            </div>
+          )}
+          <div className={admin
+            ? `relative shrink-0 bg-bg-page transition-[width] duration-300 ease-out motion-reduce:transition-none ${searchOpen ? "w-full" : "w-8"}`
+            : "w-full"}>
+            <SearchInput
+              ref={searchRef}
+              size="medium"
+              className={admin ? "duration-300 ease-out motion-reduce:transition-none [&>div]:pl-[7px]" : undefined}
+              inputClassName={admin ? `transition-opacity duration-200 ease-out motion-reduce:transition-none ${searchOpen ? "opacity-100" : "opacity-0"}` : undefined}
+              borderless={admin && !searchOpen}
+              aria-hidden={admin && !searchOpen ? true : undefined}
+              tabIndex={admin && !searchOpen ? -1 : undefined}
+              aria-label={t("sidebar.search")}
+              placeholder={t("sidebar.search")}
+              value={search}
+              onBlur={() => {
+                if (admin && !search.trim()) {
+                  setSearch("");
+                  setSearchOpen(false);
+                }
+              }}
+              onChange={(event) => {
+                setInitialExpansion(false);
+                setSearch(event.target.value);
+              }}
+              onSearch={(value) => setKeyword(value.trim())}
+            />
+            {admin && !searchOpen && (
+              <button
+                type="button"
+                className="absolute inset-y-0 left-0 w-8 rounded-md hover:bg-fill-1/50 focus-visible:shadow-focus"
+                aria-label={t("sidebar.search")}
+                onClick={() => setSearchOpen(true)}
+              />
+            )}
+          </div>
+        </div>
+        {admin && (
+          <>
+            <span aria-hidden className="h-3 w-px shrink-0 bg-fill-3" />
+            <KnowledgeSpaceCatalogFilter
+              hasAbnormal={hasAbnormal}
+              onChange={(value) => {
+                setInitialExpansion(false);
+                setHasAbnormal(value);
+              }}
+            />
+          </>
         )}
       </div>
-      <TreeNavigationLoadingScope label={t("sidebar.loading")} initialLoading={initialExpansion && !keyword}>
+      <TreeNavigationLoadingScope
+        label={t("sidebar.loading")}
+        initialLoading={initialExpansion && !keyword}
+        immediate={admin && (previewGroups || personal.isInitialLoading)}
+      >
         <TreeNavigation
           showLine={false}
           onClickCapture={() => setInitialExpansion(false)}
@@ -606,6 +663,7 @@ function ScopedKnowledgeSpaceSidebar(props: KnowledgeSpaceSidebarProps) {
               keyword={keyword}
               hasAbnormal={hasAbnormal}
               catalog={section === "personal" ? personal : catalog}
+              awaitingDepartment={section === "personal" && previewGroups && !showPersonal}
               collapsed={!!collapsed[section]}
               setCollapsed={setSectionCollapsed}
               sort={sort[section] ?? "update_time"}

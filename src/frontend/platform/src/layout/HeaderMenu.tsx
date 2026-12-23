@@ -76,6 +76,10 @@ export function HeaderMenu() {
         );
     }
 
+    if (location.pathname.replace(__APP_ENV__.BASE_URL, "").startsWith("/filelib")) {
+        return <div id="knowledge-header-menu" className="flex h-16 items-center justify-center" />;
+    }
+
     if (location.pathname.replace(__APP_ENV__.BASE_URL, "") === "/approval") {
         return <div id="approval-header-menu" className="flex h-16 items-center justify-center" />;
     }

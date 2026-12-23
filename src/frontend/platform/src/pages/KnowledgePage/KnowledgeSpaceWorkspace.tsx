@@ -1,6 +1,6 @@
 import { Button } from "@bisheng/ui";
 import { useQueryClient } from "@tanstack/react-query";
-import { useCallback, useContext, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useContext, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { userContext } from "@/contexts/userContext";
@@ -14,6 +14,8 @@ import { rememberRetiredKnowledgeSpace, useInitialSpace } from "./sidebar/useIni
 
 interface KnowledgeSpaceWorkspaceProps {
   scope: KnowledgeQueryScope;
+  manageAction?: ReactNode;
+  onBackToKnowledge?: () => void;
   routeId?: string;
   active?: boolean;
 }
@@ -21,6 +23,8 @@ interface KnowledgeSpaceWorkspaceProps {
 /** Restore the pre-homepage client layout without importing client state or APIs. */
 export function KnowledgeSpaceWorkspace({
   scope,
+  manageAction,
+  onBackToKnowledge,
   routeId,
   active = true,
 }: KnowledgeSpaceWorkspaceProps) {
@@ -91,6 +95,7 @@ export function KnowledgeSpaceWorkspace({
   return (
     <div className="flex h-full min-h-0 min-w-0 bg-bg-page">
       <KnowledgeSpaceSidebar
+        onBackToKnowledge={onBackToKnowledge}
         scope={scope}
         spaceId={invalid ? undefined : selectedSpaceId}
         parentId={invalid ? null : parentId}
@@ -103,6 +108,9 @@ export function KnowledgeSpaceWorkspace({
         className="min-w-0 flex-1 overflow-auto"
         aria-label={t("workspace.files")}
       >
+        {manageAction && (invalid || spaceId === null) && (
+          <div className="flex min-h-16 items-center justify-end px-4">{manageAction}</div>
+        )}
         {invalid ? (
           <KnowledgeScopeUnavailable />
         ) : spaceId !== null ? (
@@ -111,6 +119,7 @@ export function KnowledgeSpaceWorkspace({
             scope={scope}
             spaceId={spaceId}
             parentId={parentId}
+            manageAction={manageAction}
             presentation="workspace"
             onOpenFolder={(id) => handleSelect(spaceId, id)}
             onDeleted={leaveDeletedSpace}

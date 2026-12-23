@@ -597,6 +597,22 @@ it("loads 201 department and 200 personal spaces without extra pages or moving t
   ]);
 }, 10000);
 
+it("shows both three-row skeletons immediately without prefetching personal spaces", async () => {
+  let finish!: (value: object) => void;
+  mocks.get.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+  mocks.get.mockResolvedValue({ data: [{ id: 2, name: "Personal", space_kind: "normal" }], total: 1 });
+  render(setup({ scope: { ...scope, view: "admin" } }).draw());
+  const placeholders = screen.getAllByRole("status", { name: "sidebar.loading" });
+  expect(placeholders).toHaveLength(2);
+  for (const placeholder of placeholders) expect(placeholder.children).toHaveLength(3);
+  expect(mocks.get).toHaveBeenCalledTimes(1);
+  finish({ data: [{ id: 1, name: "Department", space_kind: "department" }], total: 1 });
+  await screen.findByTitle("Personal");
+  expect(screen.getByTitle("Department")).toBeVisible();
+  expect(screen.queryByRole("status", { name: "sidebar.loading" })).toBeNull();
+  expect(mocks.get).toHaveBeenCalledTimes(2);
+});
+
 it("pauses department paging when collapsed and resumes before showing personal", async () => {
   const intersect = observeSpaceEnd();
   mocks.get.mockImplementation(async (_url, { params }) => {
@@ -664,6 +680,23 @@ it("stops when both groups are folded and retries just the failed personal page"
   );
 });
 
+it("collapses the management search on empty blur but keeps a query visible", () => {
+  render(setup({ scope: { ...scope, view: "admin" } }).draw());
+  fireEvent.click(screen.getByRole("button", { name: "sidebar.search" }));
+  const input = screen.getByRole("searchbox");
+  fireEvent.change(input, { target: { value: "Report" } });
+  fireEvent.blur(input);
+  expect(input).toBeVisible();
+  fireEvent.change(input, { target: { value: "" } });
+  fireEvent.blur(input);
+  expect(screen.getByRole("button", { name: "sidebar.search" })).toBeVisible();
+  expect(screen.queryByRole("searchbox")).toBeNull();
+  expect(input).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "sidebar.search" }));
+  expect(screen.getByRole("searchbox")).toBe(input);
+  expect(input).toHaveFocus();
+});
+
 it.each(["ordinary", "admin"] as const)(
   "searches %s in its own scope and restores groups after clearing",
   async (view) => {
@@ -691,7 +724,12 @@ it.each(["ordinary", "admin"] as const)(
     const f = setup({ scope: { ...scope, view } });
     render(f.draw());
     await screen.findByRole("button", { name: "My space" });
+    if (view === "admin") {
+      expect(screen.queryByRole("searchbox")).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "sidebar.search" }));
+    }
     const search = screen.getByRole("searchbox", { name: "sidebar.search" });
+    if (view === "admin") expect(search).toHaveFocus();
     fireEvent.change(search, { target: { value: "Search" } });
     await screen.findByRole("button", { name: "Search result" });
     expect(screen.queryByRole("button", { name: "My space" })).toBeNull();
@@ -787,6 +825,7 @@ it("filters abnormal management spaces across search and paging, then restores a
       .getAllByText("fileStatusAbnormal")
       .some((item) => item.closest("[data-tree-row]")),
   ).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "sidebar.search" }));
   fireEvent.change(screen.getByRole("searchbox", { name: "sidebar.search" }), {
     target: { value: "matching" },
   });

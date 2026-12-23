@@ -1,7 +1,7 @@
 import { Breadcrumb, Button } from "@bisheng/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { isErrorEnvelope } from "@bisheng/api-client";
-import { useEffect, useId, useState } from "react";
+import { type ReactNode, useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
@@ -35,6 +35,7 @@ export const parseKnowledgeId = (
 
 interface SpaceDetailProps {
   scope: KnowledgeQueryScope;
+  manageAction?: ReactNode;
   spaceId: number;
   parentId: number | null;
   onOpenFolder: (id: number | null) => void;
@@ -44,6 +45,7 @@ interface SpaceDetailProps {
 
 export function SpaceDetail({
   scope,
+  manageAction,
   spaceId,
   parentId,
   onOpenFolder,
@@ -280,6 +282,7 @@ export function SpaceDetail({
   if (presentation === "workspace")
     return (
       <SpaceManagementView
+        manageAction={manageAction}
         scope={scope}
         spaceId={spaceId}
         parentId={parentId}

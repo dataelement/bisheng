@@ -136,6 +136,7 @@ function mount(path = "/filelib/7") {
       <QueryClientProvider client={client}>
         <MemoryRouter initialEntries={[path]}>
           <Navigation />
+          <div id="knowledge-header-menu" />
           <Routes>
             <Route path="/filelib/:id" element={<KnowledgePage />} />
             <Route path="/filelib" element={<p>space-list</p>} />
@@ -837,9 +838,9 @@ it.each([false, true])(
       .map((query) => query.queryKey[4]);
     expect(views).toContain("ordinary");
     expect(views).not.toContain("admin");
-    expect(screen.getByRole("tab", { name: "f118.spaces" })).toHaveAttribute(
-      "data-state",
-      "active",
+    expect(screen.getByRole("radio", { name: "f118.spaces" })).toHaveAttribute(
+      "aria-checked",
+      "true",
     );
   },
 );

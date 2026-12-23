@@ -61,6 +61,7 @@ function SpaceFolderBreadcrumb({ items, spaceInfo }: SpaceFolderBreadcrumbProps)
 
 interface SpaceManagementViewProps {
   scope: KnowledgeQueryScope;
+  manageAction?: ReactNode;
   spaceId: number;
   title?: string;
   description?: string;
@@ -76,6 +77,7 @@ interface SpaceManagementViewProps {
 
 export function SpaceManagementView({
   scope,
+  manageAction,
   spaceId,
   title = "",
   description,
@@ -356,6 +358,7 @@ export function SpaceManagementView({
             </Dropdown>
           )}
           {children && <div ref={setToolbarTarget} />}
+          {manageAction}
         </div>
       </header>
       {permission.isError && (

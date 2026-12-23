@@ -8,15 +8,16 @@ interface TreeNavigationLoadingScopeProps {
   label: string;
   /** Keep one deadline across root loading and automatic expansion. */
   initialLoading?: boolean;
+  immediate?: boolean;
   page?: boolean;
 }
 
 const LoadingContext = createContext<{ label?: string; visible?: boolean }>({});
 
-export function TreeNavigationLoadingScope({ children, label, initialLoading = false, page }: TreeNavigationLoadingScopeProps) {
-  const visible = useSkeletonVisible(initialLoading, !page);
+export function TreeNavigationLoadingScope({ children, label, initialLoading = false, immediate = false, page }: TreeNavigationLoadingScopeProps) {
+  const visible = useSkeletonVisible(initialLoading && !immediate, !page);
   return (
-    <LoadingContext.Provider value={{ label, visible: initialLoading ? visible : undefined }}>
+    <LoadingContext.Provider value={{ label, visible: initialLoading ? immediate || visible : undefined }}>
       {children}
     </LoadingContext.Provider>
   );
