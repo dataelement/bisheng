@@ -2,7 +2,7 @@ import { act, renderHook } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { useSpaceActions } from './useSpaceActions';
-import { SpaceSortType, unsubscribeSpaceApi } from '~/api/knowledge';
+import { type KnowledgeSpace, SpaceSortType, unsubscribeSpaceApi } from '~/api/knowledge';
 
 const mockToast = jest.fn();
 jest.mock('~/Providers', () => ({ useToastContext: () => ({ showToast: mockToast }) }));
@@ -23,9 +23,6 @@ it.each(['success', 'organization-denied', 'failure'])('refreshes only the affec
     return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
   }
   const { result } = renderHook(() => useSpaceActions({
-    createdSortBy: SpaceSortType.UPDATE_TIME,
-    joinedSortBy: SpaceSortType.UPDATE_TIME,
-    departmentSortBy: SpaceSortType.UPDATE_TIME,
     createdSpaces: [], joinedSpaces: [], departmentSpaces: [],
     onSpaceSelect: jest.fn(), onActiveSpaceUpdate: jest.fn(),
   }), { wrapper });
@@ -41,20 +38,37 @@ it('removes an exited personal space from department and joined list caches', as
   const other = { id: '4' };
   const joined = ['knowledgeSpaces', 'joined', SpaceSortType.UPDATE_TIME];
   const department = ['knowledgeSpaces', 'department', SpaceSortType.UPDATE_TIME];
-  client.setQueryData(joined, [row, other]);
-  client.setQueryData(department, [row, other]);
+  const pages = { pages: [{ rows: [other], total: 2 }, { rows: [row], total: 2 }], pageParams: [1, 2] };
+  client.setQueryData(joined, pages);
+  client.setQueryData(department, pages);
   function wrapper({ children }: { children: ReactNode }) {
     return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
   }
   const { result } = renderHook(() => useSpaceActions({
-    createdSortBy: SpaceSortType.UPDATE_TIME,
-    joinedSortBy: SpaceSortType.UPDATE_TIME,
-    departmentSortBy: SpaceSortType.UPDATE_TIME,
     createdSpaces: [], joinedSpaces: [], departmentSpaces: [],
     onSpaceSelect: jest.fn(), onActiveSpaceUpdate: jest.fn(),
   }), { wrapper });
   await act(async () => { await result.current.handleLeaveSpace('3'); });
-  expect(client.getQueryData(joined)).toEqual([other]);
-  expect(client.getQueryData(department)).toEqual([other]);
+  const remaining = { pages: [{ rows: [other], total: 1 }, { rows: [], total: 1 }], pageParams: [1, 2] };
+  expect(client.getQueryData(joined)).toEqual(remaining);
+  expect(client.getQueryData(department)).toEqual(remaining);
   expect(client.getQueryState(department)?.isInvalidated).toBe(true);
+});
+
+it('keeps every page and the active space when an organization grant blocks exit', async () => {
+  jest.mocked(unsubscribeSpaceApi).mockRejectedValueOnce({ status_code: 18080 });
+  const client = new QueryClient();
+  const key = ['knowledgeSpaces', 'joined', 'create_time'];
+  const pages = { pages: [{ rows: [{ id: '4' }], total: 2 }, { rows: [{ id: '3' }], total: 2 }], pageParams: [1, 2] };
+  client.setQueryData(key, pages);
+  const select = jest.fn();
+  const { result } = renderHook(() => useSpaceActions({
+    activeSpaceId: '3', createdSpaces: [], departmentSpaces: [],
+    joinedSpaces: pages.pages.flatMap((page) => page.rows) as KnowledgeSpace[],
+    onSpaceSelect: select, onActiveSpaceUpdate: jest.fn(),
+  }), { wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider> });
+  await act(async () => { await result.current.handleLeaveSpace('3'); });
+  expect(client.getQueryData(key)).toBe(pages);
+  expect(client.getQueryState(key)?.isInvalidated).toBe(false);
+  expect(select).toHaveBeenCalledWith({ id: '3' });
 });

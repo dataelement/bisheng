@@ -9,3 +9,9 @@ Pin the first heading at the top. The second follows its natural position betwee
 - Department candidates and permission versions use bounded reads. Preserve tenant fences, copy readiness, administrator shortcuts, personal grants and server-side ordering before pagination.
 - Scope mutations to the affected sidebar group or root. Keep search, legacy arrays, collapsed groups and abnormal filters consistent.
 - Reduce repeated joined enumeration without trusting cached grants. Revocation, new grants, capacity errors, ordering and exact totals must survive paging.
+
+## Large navigation lists
+
+- Client requests the existing paged department, mine and joined lists. Keep legacy arrays, complete search, counts, local ordering, optimistic updates and permission checks.
+- Platform bounds the number of mounted root rows as pages accumulate. Preserve selection, open branches, keyboard focus, menus, sticky groups and end-of-list paging.
+- A root or folder with only hidden children stays a leaf. Continue until an authorized direct child is found or every candidate is ruled out.

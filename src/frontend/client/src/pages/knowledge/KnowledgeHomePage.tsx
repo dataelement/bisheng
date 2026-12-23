@@ -10,7 +10,7 @@ import { ExpandableSearchField } from '~/components/ui/ExpandableSearchField';
 import cn from '~/utils/cn';
 import { USE_PRODUCT_COMPONENTS } from './home/vnext/componentMode';
 import { Filled, Outlined } from 'bisheng-icons';
-import { SpaceSortType, type KnowledgeSpace } from '~/api/knowledge';
+import type { KnowledgeSpace } from '~/api/knowledge';
 import { showApiError } from '~/api/request';
 import { useLocalize, useWorkbenchMenuNames } from '~/hooks';
 import { useKnowledgeSpaceLists } from './hooks/useKnowledgeSpaceLists';
@@ -21,7 +21,7 @@ import { KnowledgeHomeCard } from './home/vnext/KnowledgeHomeCard';
 import { KnowledgeHomeEmptyState } from './home/vnext/KnowledgeHomeEmptyState';
 import { KNOWLEDGE_HOME_BATCH_SIZE, KnowledgeHomeGrid } from './home/vnext/KnowledgeHomeGrid';
 import { useKnowledgeHomeSort } from './home/vnext/useKnowledgeHomeSort';
-import { groupHomeSpaces, mergePinnedOrder, sortHomeSpaces, type HomeCategory, type HomeSpace } from './home/vnext/homeSpaces';
+import { groupHomeSpaces, homeTimestamp, mergePinnedOrder, sortHomeSpaces, type HomeCategory, type HomeSpace } from './home/vnext/homeSpaces';
 import tokens from './home/vnext/tokens.module.css';
 import styles from './home/vnext/KnowledgeHomeNext.module.css';
 
@@ -82,9 +82,7 @@ export function KnowledgeHomePage({ enabled = true, category: controlledCategory
     }
   }, [category]);
   const [sort, setSort] = useKnowledgeHomeSort();
-  // Retain the canonical query keys used by the existing action hook. Complete
-  // lists are sorted locally, including the merged category and creation dates.
-  const lists = useKnowledgeSpaceLists({ enabled });
+  const lists = useKnowledgeSpaceLists({ enabled, mineOrder: sort, joinedOrder: sort, departmentOrder: sort });
   const groups = useMemo(() => groupHomeSpaces(
     lists.mine.data ?? [], lists.joined.data ?? [], lists.department.data ?? [],
   ), [lists.mine.data, lists.joined.data, lists.department.data]);
@@ -99,11 +97,51 @@ export function KnowledgeHomePage({ enabled = true, category: controlledCategory
     }
     return matches;
   }, [groups, keyword]);
-  const pinnedIds = useMemo(() => groups.all.filter(({ space }) => space.isPinned).map(({ space }) => space.id), [groups]);
+  // The old initial lists used update_time, including when cards were sorted by creation date.
+  const pinnedIds = useMemo(() => [groups.department, groups.created, groups.joined].flatMap((group) =>
+    group.filter(({ space }) => space.isPinned)
+      .sort((a, b) => homeTimestamp(b.space.updatedAt) - homeTimestamp(a.space.updatedAt) || Number(b.space.id) - Number(a.space.id))
+      .map(({ space }) => space.id)), [groups]);
   const [pinOrder, setPinOrder] = useState<readonly string[]>([]);
   const stablePinOrder = useMemo(() => mergePinnedOrder(pinOrder, pinnedIds), [pinOrder, pinnedIds]);
   useEffect(() => { setPinOrder((previous) => mergePinnedOrder(previous, pinnedIds)); }, [pinnedIds]);
-  const visible = useMemo(() => sortHomeSpaces(results[category], sort, stablePinOrder), [results, category, sort, stablePinOrder]);
+  const sources = useMemo(() => ({ department: lists.department, created: lists.mine, joined: lists.joined }),
+    [lists.department, lists.mine, lists.joined]);
+  const remaining = Object.values(sources).filter((list) => list.hasNextPage);
+  // Local substring search and Intl.Collator cannot be reproduced by database collation.
+  const needAll = !!keyword || sort === 'name';
+  const { cutoff, loadMore } = useMemo(() => {
+    const active = keyword || category === 'all' ? Object.values(sources) : [sources[category]];
+    const pending = active.filter((list) => list.hasNextPage).map((list) => {
+      const last = list.data?.[list.data.length - 1];
+      const time = last && !last.isPinned ? homeTimestamp(sort === 'create_time' ? last.createdAt : last.updatedAt) : Infinity;
+      return { list, time };
+    });
+    // SQL uses descending IDs on ties. Withhold the boundary timestamp until all
+    // its rows are available for the home page's ascending numeric ID tie-break.
+    const cutoff = Math.max(...pending.map(({ time }) => time));
+    const loadMore = pending.length && !lists.error ? () => {
+      for (const { list, time } of pending) {
+        if (needAll || time === cutoff) void list.loadMore?.();
+      }
+    } : undefined;
+    return { cutoff, loadMore };
+  }, [sources, keyword, category, sort, lists.error, needAll]);
+  const visible = useMemo(() => {
+    if (needAll && cutoff !== -Infinity) return [];
+    const sorted = sortHomeSpaces(results[category], sort, stablePinOrder);
+    return cutoff === -Infinity ? sorted : sorted.filter(({ space }) =>
+      space.isPinned || homeTimestamp(sort === 'create_time' ? space.createdAt : space.updatedAt) > cutoff);
+  }, [results, category, sort, stablePinOrder, cutoff, needAll]);
+  useEffect(() => {
+    if (!visible.length) loadMore?.();
+  }, [visible.length, loadMore]);
+  const count = (key: HomeCategory) => {
+    if (keyword || !remaining.length) return results[key].length;
+    if (key !== 'all') return sources[key].total ?? results[key].length;
+    return results.all.length + remaining.reduce((sum, list) =>
+      sum + Math.max(0, (list.total ?? 0) - (list.data?.length ?? 0)), 0);
+  };
   useLayoutEffect(() => {
     if (scrollRef.current) scrollRef.current.scrollTop = 0;
   }, [category, keyword]);
@@ -126,14 +164,13 @@ export function KnowledgeHomePage({ enabled = true, category: controlledCategory
   const [pending, setPending] = useState<Set<string>>(new Set());
   const pendingRef = useRef(new Set<string>());
   const actions = useSpaceActions({
-    createdSortBy: SpaceSortType.UPDATE_TIME, joinedSortBy: SpaceSortType.UPDATE_TIME,
-    departmentSortBy: SpaceSortType.UPDATE_TIME,
     createdSpaces: groups.created.map(({ space }) => space),
     joinedSpaces: groups.joined.map(({ space }) => space),
     departmentSpaces: groups.department.map(({ space }) => space),
     onSpaceSelect, onActiveSpaceUpdate: () => undefined,
   });
-  const loading = lists.mine.isLoading || lists.joined.isLoading || lists.department.isLoading;
+  const loading = lists.mine.isLoading || lists.joined.isLoading || lists.department.isLoading ||
+    (!!loadMore && !visible.length);
   const resolved = !loading && !lists.error;
   const empty = resolved && visible.length === 0;
   const refreshing = lists.mine.isFetching || lists.joined.isFetching || lists.department.isFetching;
@@ -209,7 +246,7 @@ export function KnowledgeHomePage({ enabled = true, category: controlledCategory
                 testId: KNOWLEDGE_HOME_TAB_TEST_IDS[key],
                 icon: Icon ? <Icon aria-hidden /> : undefined,
                 label: localize(`com_knowledge.home_next.${key}`),
-                badge: resolved ? results[key].length : undefined,
+                badge: resolved ? count(key) : undefined,
               };
             })} />
         </div>
@@ -244,8 +281,8 @@ export function KnowledgeHomePage({ enabled = true, category: controlledCategory
                 : <KnowledgeHomeEmptyState category={category}
                   onCreate={enabled ? onCreateSpace : undefined}
                   onOpenSquare={enabled ? onKnowledgeSquare : undefined} />
-            ) : groups.all.length > KNOWLEDGE_HOME_BATCH_SIZE
-              ? <KnowledgeHomeGrid key={`${category}:${sort}:${keyword}`} items={visible} renderCard={renderCard} scrollRef={scrollRef} />
+            ) : loadMore || groups.all.length > KNOWLEDGE_HOME_BATCH_SIZE
+              ? <KnowledgeHomeGrid key={`${category}:${sort}:${keyword}`} items={visible} loadMore={loadMore} renderCard={renderCard} scrollRef={scrollRef} />
               : <TooltipProvider><div className={styles.grid}>{visible.map(renderCard)}</div></TooltipProvider>}
         </div>
       </div>

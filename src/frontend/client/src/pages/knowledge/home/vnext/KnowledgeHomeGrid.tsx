@@ -7,14 +7,19 @@ export const KNOWLEDGE_HOME_BATCH_SIZE = 48;
 
 interface KnowledgeHomeGridProps {
   items: HomeSpace[];
+  loadMore?: () => void;
   renderCard: (item: HomeSpace, index: number) => ReactNode;
   scrollRef: RefObject<HTMLDivElement>;
 }
 
-export function KnowledgeHomeGrid({ items, renderCard, scrollRef }: KnowledgeHomeGridProps) {
+export function KnowledgeHomeGrid({ items, loadMore: fetchMore, renderCard, scrollRef }: KnowledgeHomeGridProps) {
   const [limit, setLimit] = useState(KNOWLEDGE_HOME_BATCH_SIZE);
   const sentinelRef = useRef<HTMLDivElement>(null);
   const hasMore = items.length > limit;
+
+  useEffect(() => {
+    if (limit + KNOWLEDGE_HOME_BATCH_SIZE >= items.length) fetchMore?.();
+  }, [limit, items.length, fetchMore]);
 
   useLayoutEffect(() => {
     const scroller = scrollRef.current;

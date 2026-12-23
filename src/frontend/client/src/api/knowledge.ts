@@ -755,6 +755,30 @@ function mapRawFile(raw: RawKnowledgeFile): KnowledgeFile {
 // API functions — Space management
 // ─────────────────────────────────────────────
 
+export type SpaceSection = "mine" | "joined" | "department";
+export type SpaceListOrder = "create_time" | "update_time" | "name";
+export interface SpacePage {
+    rows: KnowledgeSpace[];
+    total: number;
+    next?: number;
+}
+
+export async function getKnowledgeSpacePage(section: SpaceSection, order: SpaceListOrder, page: number): Promise<SpacePage> {
+    const pageSize = 200;
+    const res = await request.get<ApiResponse<RawKnowledgeSpace[] | { data: RawKnowledgeSpace[]; total: number }>>(
+        `/api/v1/knowledge/space/${section}`,
+        { params: { order_by: order, page, page_size: pageSize } },
+    );
+    const rows = extractKnowledgeSpaceList(res).map((raw): KnowledgeSpace => ({
+        ...mapSpace(raw),
+        spaceKind: section === "department" ? "department" : "normal",
+    }));
+    // Legacy servers ignore page and return the complete array.
+    if (Array.isArray(res.data) || res.data?.total == null) return { rows, total: rows.length };
+    const total = res.data.total;
+    return { rows, total, next: rows.length && page * pageSize < total ? page + 1 : undefined };
+}
+
 /**
  * Get spaces created by the current user
  */

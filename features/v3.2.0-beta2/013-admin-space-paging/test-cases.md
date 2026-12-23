@@ -12,3 +12,7 @@ Navigation performance cases
 1. Read 501 department rows plus a missing ID, wrong type and foreign tenant. Verify 500 + 1 snapshot keys, bounded F048 checks, restricted and unrestricted administrators, copy readiness and denial propagation.
 2. Read joined pages with pins. Revoke a page-two item, grant it back and request an empty page. Verify exact order and total. Change actor, tenant, transient departments, consistency marker, data scope and expiry independently.
 3. Load three department pages and one each for created and joined. Create a root folder in a created space and pin a department space. Verify one and three page reads respectively. Check stable sorts, a nested deletion, search, legacy arrays and filtered management catalogs separately.
+
+4. Load 201 joined spaces in Client. Check the full badge count, 48 initial cards and no page two until needed. Search for a name on page two. Check duplicate IDs, timestamp ties, legacy arrays and both successful and organization-denied exits.
+5. Load 600 Platform roots. Keep a distant selection and focused block mounted, then blur the block offscreen. In Chromium scroll 1,200 roots to the end and select root 600.
+6. Seed 1,000 direct folders. Check front, middle, last and denied cases. Revoke the last item across two parents. Assert no duplicate permission targets, at most 100 decisions per batch and a complete scan on denial.

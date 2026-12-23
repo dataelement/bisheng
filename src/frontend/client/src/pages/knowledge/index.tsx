@@ -1,7 +1,7 @@
 import { useKnowledgeDeletion } from "./hooks/useKnowledgeDeletion";
 // @ts-strict-ignore
 import { knowledgePathWithTab } from "./knowledgeListNavigation";
-import { useKnowledgeSpaceLists } from "./hooks/useKnowledgeSpaceLists";
+import { useKnowledgeSpaceLists, type SpaceListCache } from "./hooks/useKnowledgeSpaceLists";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSetRecoilState, useRecoilValue } from "recoil";
 import { useQueryClient } from "@tanstack/react-query";
@@ -11,9 +11,8 @@ import { useActivate, useUnactivate } from "react-activation";
 import {
   KnowledgeSpace,
   SpaceRole,
-  SpaceSortType,
   getSpaceInfoApi,
-  getMineSpacesApi,
+  getKnowledgeSpacePage,
   unsubscribeSpaceApi,
 } from "~/api/knowledge";
 import { NotificationSeverity } from "~/common";
@@ -123,11 +122,8 @@ function useKnowledgePage({
   }, [user, isUserLoading]);
   const knowledgePluginEnabled = knowledgePluginGate === "enabled";
 
-  // Mirror the sidebar's space-list queries (same keys → react-query dedupes,
-  // no extra requests) purely to know when the first fetch has settled. The
-  // sidebar owns auto-select, so activeSpace stays null until those lists load;
-  // this lets the PC view show a loading state instead of flashing the "no
-  // space, create one" empty state before auto-select can land.
+  // The desktop home owns its sort-specific queries. Only mobile and detail
+  // routes use the default lists to resolve their empty/error states.
   const {
     mine: { isFetched: mineSpacesFetched, data: mineSpaces = [] },
     joined: { isFetched: joinedSpacesFetched, data: joinedSpaces = [] },
@@ -137,7 +133,7 @@ function useKnowledgePage({
     },
     error: spacesError,
     retry: retrySpaces,
-  } = useKnowledgeSpaceLists({ enabled: knowledgePluginEnabled });
+  } = useKnowledgeSpaceLists({ enabled: knowledgePluginEnabled && (isH5 || !!detailSpaceId) });
 
   // True while we still can't tell whether the user has any space: the plugin
   // gate is resolving, or the space lists haven't finished their first fetch.
@@ -336,62 +332,22 @@ function useKnowledgePage({
 
   const handleCreateSpace = () => {
     (async () => {
+      // Use the authorized total, even when only the first page has loaded.
+      const cached = queryClient.getQueriesData<SpaceListCache>({ queryKey: ["knowledgeSpaces", "mine"] });
+      let count = Math.max(0, ...cached.map(([, data]) => data?.pages[0]?.total ?? 0));
       try {
-        // Prefer cached "mine created" count (sidebar uses react-query) to avoid backend eventual consistency
-        // causing an off-by-one where the 31st is allowed and only the 32nd is blocked.
-        const cachedUpdate = queryClient.getQueryData<KnowledgeSpace[]>([
-          "knowledgeSpaces",
-          "mine",
-          SpaceSortType.UPDATE_TIME,
-        ]);
-        const cachedName = queryClient.getQueryData<KnowledgeSpace[]>([
-          "knowledgeSpaces",
-          "mine",
-          SpaceSortType.NAME,
-        ]);
-        const cachedCountMax = Math.max(
-          cachedUpdate?.length ?? 0,
-          cachedName?.length ?? 0,
-        );
-
-        const mineSpaces = await getMineSpacesApi();
-        const effectiveCount = Math.max(mineSpaces.length, cachedCountMax);
-
-        if (isOverQuota("knowledge_space", effectiveCount)) {
-          showToast({
-            message: localize("com_knowledge.create_space_limit_reached"),
-            severity: NotificationSeverity.WARNING,
-          });
-          return;
-        }
-        navigate("/knowledge/create", { state: settingsEntryState() });
+        count = Math.max(count, (await getKnowledgeSpacePage("mine", "update_time", 1)).total);
       } catch {
-        // Fall back to cached count when possible; otherwise keep the original behavior.
-        const cachedUpdate = queryClient.getQueryData<KnowledgeSpace[]>([
-          "knowledgeSpaces",
-          "mine",
-          SpaceSortType.UPDATE_TIME,
-        ]);
-        const cachedName = queryClient.getQueryData<KnowledgeSpace[]>([
-          "knowledgeSpaces",
-          "mine",
-          SpaceSortType.NAME,
-        ]);
-        const cachedCountMax = Math.max(
-          cachedUpdate?.length ?? 0,
-          cachedName?.length ?? 0,
-        );
-
-        if (isOverQuota("knowledge_space", cachedCountMax)) {
-          showToast({
-            message: localize("com_knowledge.create_space_limit_reached"),
-            severity: NotificationSeverity.WARNING,
-          });
-          return;
-        }
-
-        navigate("/knowledge/create", { state: settingsEntryState() });
+        // Preserve the cached quota fallback when the live check fails.
       }
+      if (isOverQuota("knowledge_space", count)) {
+        showToast({
+          message: localize("com_knowledge.create_space_limit_reached"),
+          severity: NotificationSeverity.WARNING,
+        });
+        return;
+      }
+      navigate("/knowledge/create", { state: settingsEntryState() });
     })();
   };
 

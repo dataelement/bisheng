@@ -23,6 +23,8 @@ jest.mock('@bisheng/ui', () => ({
 }));
 
 const mockCreatorInfo = jest.fn();
+const mockPage = jest.fn();
+let mockUsePages = false;
 const mockExitStatus = jest.fn();
 jest.mock('~/api/knowledgeSpaceExit', () => ({ resolveSpaceExitScope: async () => '42', getSpaceExitStatus: (...args: unknown[]) => mockExitStatus(...args) }));
 const mockPin = jest.fn();
@@ -39,7 +41,7 @@ let mockPermissionLoading = false;
 let mockData: { mine: KnowledgeSpace[]; joined: KnowledgeSpace[]; department: KnowledgeSpace[] };
 let mockUser: Pick<TUser, 'id' | 'username' | 'avatar'>;
 
-jest.mock('~/api/knowledge', () => ({ SpaceSortType: { UPDATE_TIME: 'update_time' }, getSpaceInfoApi: (...args: unknown[]) => mockCreatorInfo(...args) }));
+jest.mock('~/api/knowledge', () => ({ getKnowledgeSpacePage: (...args: unknown[]) => mockPage(...args), SpaceSortType: { UPDATE_TIME: 'update_time' }, getSpaceInfoApi: (...args: unknown[]) => mockCreatorInfo(...args) }));
 jest.mock('~/api/request', () => ({ showApiError: jest.fn() }));
 jest.mock('~/hooks', () => ({
   useAuthContext: () => ({ user: mockUser }),
@@ -51,7 +53,9 @@ jest.mock('bisheng-icons', () => ({ ...jest.requireActual('bisheng-icons'), Outl
   ...jest.requireActual('bisheng-icons').Outlined,
   Edit: () => <svg />, Delete: () => <svg />, Plus: () => <svg />, More: () => <svg />, Pin: () => <svg />, People: () => <svg />,
 } }));
-jest.mock('../../hooks/useKnowledgeSpaceLists', () => ({ useKnowledgeSpaceLists: () => ({
+jest.mock('../../hooks/useKnowledgeSpaceLists', () => ({ useKnowledgeSpaceLists: (options: unknown) => mockUsePages
+  ? jest.requireActual('../../hooks/useKnowledgeSpaceLists').useKnowledgeSpaceLists(options)
+  : ({
   mine: { data: mockData.mine, isLoading: mockLoading },
   joined: { data: mockData.joined, isLoading: mockLoading },
   department: { data: mockData.department, isLoading: mockLoading },
@@ -85,6 +89,8 @@ function mount(path = '/knowledge') {
 
 beforeEach(() => {
   window.localStorage.clear();
+  mockUsePages = false;
+  mockPage.mockReset();
   mockExitStatus.mockReset();
   mockExitStatus.mockImplementation(async (id: string) => ({ can_exit: id === '2', reason: id === '2' ? null : 'creator' }));
   mockData = { mine: [row('1', 'Alpha')], joined: [row('2', 'Beta', '2026-02-01'), row('3', 'Department')], department: [row('3', 'Department')] };
@@ -552,4 +558,43 @@ it('executes server-authorized personal exit independently of the department cat
   fireEvent.keyDown(within(card).getByRole('button', { name: 'com_knowledge.home_next.more' }), { key: 'Enter' });
   fireEvent.click(await screen.findByRole('menuitem', { name: 'com_knowledge.exit_space_short' }));
   await waitFor(() => expect(mockLeave).toHaveBeenCalledWith('3'));
+});
+
+it('defers later pages, shows full counts and searches across all groups', async () => {
+  mockUsePages = true;
+  mockPage.mockImplementation(async (section, _order, page) => {
+    if (section !== 'joined') return { rows: [], total: 0 };
+    if (page === 2) return { rows: [row('201', 'Last match', '2025-01-01')], total: 201 };
+    return {
+      rows: Array.from({ length: 200 }, (_, i) => row(String(i + 1), `Space ${i}`, i < 150 ? '2026-02-01' : '2026-01-01')),
+      total: 201, next: 2,
+    };
+  });
+  mount();
+  await screen.findByRole('tab', { name: 'com_knowledge.home_next.all 201' });
+  expect(screen.getAllByRole('article')).toHaveLength(48);
+  expect(mockPage).toHaveBeenCalledTimes(3);
+  expect(mockEnsurePermissions).not.toHaveBeenCalled();
+  const name = 'com_knowledge.home_next.search_by_name';
+  await userEvent.click(screen.getByRole('button', { name }));
+  fireEvent.change(screen.getByRole('textbox', { name }), { target: { value: 'Last match' } });
+  await screen.findByRole('link', { name: 'Last match' });
+  expect(screen.getByRole('tab', { name: 'com_knowledge.home_next.all 1' })).toBeInTheDocument();
+  expect(mockPage).toHaveBeenLastCalledWith('joined', 'create_time', 2);
+  expect(mockPage).toHaveBeenCalledTimes(4);
+});
+
+it('finishes timestamp ties across pages before merging groups and removes duplicates', async () => {
+  mockUsePages = true;
+  mockPage.mockImplementation(async (section, _order, page) => {
+    if (section === 'department') return { rows: [row('4', 'Old', '2025-01-01')], total: 1 };
+    if (section === 'joined') return { rows: [row('2', 'Second')], total: 1 };
+    if (page === 1) return { rows: [row('3', 'Third')], total: 2, next: 2 };
+    return { rows: [row('3', 'Third'), row('1', 'First')], total: 2 };
+  });
+  mount();
+  await screen.findByRole('link', { name: 'First' });
+  expect(screen.getAllByRole('article').map((card) => within(card).getByRole('heading').textContent))
+    .toEqual(['First', 'Second', 'Third', 'Old']);
+  expect(mockPage).toHaveBeenCalledTimes(4);
 });

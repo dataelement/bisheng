@@ -190,3 +190,39 @@ async def test_permission_failure_does_not_fall_back_to_existence(client, listin
     listing.snapshots.side_effect = RuntimeError("permission snapshot unavailable")
     with pytest.raises(RuntimeError, match="permission snapshot unavailable"):
         await client.get(BASE + "list")
+
+
+@pytest.mark.parametrize("visible, reads", [(100, 1), (1099, 3), (250, 2), (300, 4), (999, 5), (None, 5)])
+async def test_wide_hidden_folder_probes_are_bounded_and_complete(client, listing, visible, reads):
+    await listing.store.seed(space(1), *(folder(i) for i in range(100, 1100)))
+    if visible:
+        listing.allowed.add(visible)
+    listing.store.facts.selects.clear()
+    items = [{"id": 1}]
+    await listing.service.add_child_folder_flags(items)
+    assert items[0]["has_child_folders"] is (visible is not None)
+    assert len(listing.store.facts.selects) == reads
+    assert all(len(call.args[0]) <= 500 for call in listing.snapshots.await_args_list)
+    assert all(len(batch) <= 100 for batch in listing.checked)
+    checked = [ident for batch in listing.checked for ident in batch]
+    assert len(checked) == len(set(checked))
+    if visible == 300:
+        assert len(checked) == 400
+    if visible is None:
+        assert set(checked) == set(range(100, 1100))
+
+
+async def test_tail_hit_does_not_skip_other_parents_or_reuse_revoked_access(client, listing):
+    await listing.store.seed(
+        space(1),
+        space(2),
+        *(folder(i) for i in range(100, 1099)),
+        folder(1099, 2),
+    )
+    listing.allowed.update({400, 1099})
+    items = [{"id": 1}, {"id": 2}]
+    await listing.service.add_child_folder_flags(items)
+    assert [item["has_child_folders"] for item in items] == [True, True]
+    listing.allowed.remove(1099)
+    await listing.service.add_child_folder_flags(items)
+    assert [item["has_child_folders"] for item in items] == [True, False]

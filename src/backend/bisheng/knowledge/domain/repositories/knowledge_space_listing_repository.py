@@ -188,7 +188,14 @@ class KnowledgeSpaceListingRepository:
                 return list(rows), int(total)
 
     async def alist_direct_folders(
-        self, *, space_ids: list[int], paths: list[str] | None, after_id: int, limit: int
+        self,
+        *,
+        space_ids: list[int],
+        paths: list[str] | None,
+        after_id: int,
+        before_id: int | None,
+        from_tail: bool,
+        limit: int,
     ) -> list[tuple[KnowledgeFile, Knowledge]]:
         """Read only the folder and container facts needed by the permission adapter."""
         path = KnowledgeFile.file_level_path
@@ -218,11 +225,12 @@ class KnowledgeSpaceListingRepository:
                 or_(path == "", path.is_(None)) if paths is None else path.in_(paths),
                 KnowledgeFile.id > after_id,
             )
-            .order_by(KnowledgeFile.id)
-            .limit(limit)
         )
+        if before_id is not None:
+            statement = statement.where(KnowledgeFile.id < before_id)
+        order = KnowledgeFile.id.desc() if from_tail else KnowledgeFile.id
         async with self._session_factory() as session:
-            return list((await session.exec(statement)).all())
+            return list((await session.exec(statement.order_by(order).limit(limit))).all())
 
     async def aexists_abnormal_files(self, *, space_ids: list[int]) -> set[int]:
         """Read the final response page once; never enumerate its file rows."""

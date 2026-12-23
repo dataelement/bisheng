@@ -629,7 +629,7 @@ it("loads 201 department and 200 personal spaces without extra pages or moving t
   });
   const { container } = render(setup({ scope: { ...scope, view: "admin" } }).draw());
   await screen.findByTitle("department 200");
-  const end = container.querySelector("[data-tree-group] ul > li:last-child");
+  const end = container.querySelector("[data-tree-group] ul > li:last-child > span.h-px")?.parentElement;
   intersect();
   expect(screen.queryByLabelText("sidebar.loading")).toBeNull();
   const skeleton = await screen.findByLabelText("sidebar.loading");
@@ -1262,4 +1262,34 @@ it("refreshes legacy arrays, current search and abnormal catalogs without crossi
   expect([legacy, search, abnormal, other].map(stale)).toEqual([true, true, false, false]);
   await refreshNavigation(client, admin, 7, { root: false });
   expect([abnormal, other].map(stale)).toEqual([true, false]);
+});
+
+it("windows long space lists without removing the selection or a focused block", async () => {
+  const blocks = new Map<Element, (visible: boolean) => void>();
+  vi.stubGlobal("IntersectionObserver", class {
+    constructor(private callback: IntersectionObserverCallback) {}
+    observe(target: Element) {
+      if (target.tagName === "LI") blocks.set(target, (isIntersecting) => this.callback(
+        [{ isIntersecting, target } as IntersectionObserverEntry], this as unknown as IntersectionObserver,
+      ));
+    }
+    disconnect() {}
+    unobserve() {}
+  });
+  const data = Array.from({ length: 600 }, (_, i) => ({ id: i + 1, name: `Root ${i + 1}`, has_child_folders: false }));
+  mocks.get.mockImplementation(async (url) =>
+    url.endsWith("/mine") ? { data, total: data.length } : { data: [], total: 0 });
+  const { container } = render(setup({ spaceId: 300 }).draw());
+  await screen.findByTitle("Root 300");
+  expect(container.querySelectorAll("[data-tree-row]").length).toBeLessThan(100);
+  expect(screen.queryByTitle("Root 600")).toBeNull();
+  const reveal = [...blocks.values()].pop()!;
+  act(() => reveal(true));
+  const last = screen.getByTitle("Root 600");
+  fireEvent.focus(last);
+  act(() => reveal(false));
+  expect(screen.getByTitle("Root 600")).toBe(last);
+  fireEvent.blur(last);
+  expect(screen.queryByTitle("Root 600")).toBeNull();
+  expect(screen.getByTitle("Root 300")).toBeTruthy();
 });
