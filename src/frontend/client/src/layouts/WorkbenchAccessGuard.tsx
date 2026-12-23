@@ -12,7 +12,7 @@ type WorkbenchAccessUser = {
   has_admin_console?: boolean | null;
 };
 
-function hasWorkbenchAccess(user?: WorkbenchAccessUser | null) {
+export function hasWorkbenchAccess(user?: WorkbenchAccessUser | null) {
   if (!user) return true;
   if (typeof user.has_workbench === 'boolean') return user.has_workbench;
   if (!Array.isArray(user.plugins)) return true;

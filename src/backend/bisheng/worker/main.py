@@ -108,8 +108,10 @@ def _register_app_publish_composition() -> None:
 
 def _register_resource_reference_composition() -> None:
     from bisheng.resource_reference.composition import register
+    from bisheng.workstation.application.library_notifications import register_library
 
     register()
+    register_library()
 
 
 @celeryd_after_setup.connect

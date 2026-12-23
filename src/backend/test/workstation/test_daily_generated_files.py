@@ -5,10 +5,12 @@ See features/v3.1.0-beta1/016-daily-chat-generated-files/design.md decisions 1, 
 
 from __future__ import annotations
 
+from secrets import token_hex
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from minio import Minio
 
 from bisheng.workstation.domain.services import chat_service
 
@@ -105,6 +107,16 @@ def storage(monkeypatch):
     client = MagicMock()
     client.tmp_bucket = "tmp-dir"
     client.bucket = "bisheng"
+    client.get_minio_share_host.return_value = "https://storage.invalid:9000"
+    client.minio_config = SimpleNamespace(access_key="fixture-access", secret_key=token_hex(32))
+    # Generate normal SDK URLs offline. Promotion still runs the real signed-reference validator.
+    signer = Minio(
+        "storage.invalid:9000",
+        access_key=client.minio_config.access_key,
+        secret_key=client.minio_config.secret_key,
+        region="us-east-1",
+    )
+    client.signed = lambda key: signer.presigned_get_object(client.tmp_bucket, key)
 
     async def copy_object(*, source_object, **_):
         if source_object.startswith("broken"):
@@ -116,10 +128,12 @@ def storage(monkeypatch):
 
 
 async def test_promote_partial_failure_keeps_others(storage):
+    ok = storage.signed("ok.xlsx")
+    broken = storage.signed("broken.docx")
     tool = _code_tool(
         [
-            _entry("output/a.docx", "http://h/tmp-dir/broken.docx?sig"),
-            _entry("output/b.xlsx", "http://h/tmp-dir/ok.xlsx?sig"),
+            _entry("output/a.docx", broken),
+            _entry("output/b.xlsx", ok),
         ]
     )
 
@@ -127,12 +141,13 @@ async def test_promote_partial_failure_keeps_others(storage):
 
     assert len(files) == 2
     assert "object_name" not in files[0]
-    assert files[0]["filepath"] == "http://h/tmp-dir/broken.docx?sig"
+    assert files[0]["filepath"] == broken
     assert files[1]["object_name"]
 
 
 async def test_promoted_item_has_object_name(storage):
-    tool = _code_tool([_entry("output/b.xlsx", "http://h/tmp-dir/ok.xlsx?sig")])
+    ok = storage.signed("ok.xlsx")
+    tool = _code_tool([_entry("output/b.xlsx", ok)])
 
     (item,) = await chat_service._promote_generated_files([tool], "chat-1", 7, "t1-7")
 
@@ -140,4 +155,4 @@ async def test_promoted_item_has_object_name(storage):
     assert item["object_name"].endswith(".xlsx")
     assert storage.copy_object.await_args.kwargs["source_object"] == "ok.xlsx"
     # Kept so the card stays clickable; opening re-signs from object_name.
-    assert item["filepath"] == "http://h/tmp-dir/ok.xlsx?sig"
+    assert item["filepath"] == ok
