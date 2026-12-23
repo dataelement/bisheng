@@ -101,7 +101,7 @@ L2 特性级多维度代码审查。Feature 全部任务完成后执行（SDD �
 |--------|------|
 | DDD 分层 | 新代码在正确的层级（domain/services vs api/endpoints） |
 | 命名一致 | DAO/Service/错误码命名遵循项目约定 |
-| 实现范围 | 按 [Ponytail](../ponytail/SKILL.md) 核对本次变更是否复用了合适的现有实现，是否新增可省的封装或无用代码 |
+| 实现范围 | 核对本次变更是否复用了合适的现有实现，是否新增可省的封装或无用代码 |
 | 格式化 | 核对本次 Python 改动的 Ruff 检查结果，命令见[后端规范](../../../src/backend/AGENTS.md) |
 
 ### 维度 7：文档同步（design.md 现状快照）

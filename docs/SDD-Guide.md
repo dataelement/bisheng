@@ -30,18 +30,18 @@ Not every change runs the full pipeline. Match track to scope:
 
 **Rule of thumb**: if you'd change a **contract others depend on** or **revisit a law in the [constitution](constitution.md)**, use Full SDD. When unsure, ask the user which track.
 
-**Hotfix review:** For low-risk changes, use [Ponytail Review](../.claude/skills/ponytail-review/SKILL.md) as the single review step, applying relevant project rules to the diff against the target branch. Hotfixes with higher risk, such as changes affecting permission checks, tenant isolation, or stored data, still use `/sdd-code-review` if they qualify for the hotfix track.
+**Hotfix review:** For low-risk changes, review the diff against the target branch and check affected callers. No review skill is required. Hotfixes with higher risk, such as changes affecting permission checks, tenant isolation, or stored data, still use `/sdd-code-review` if they qualify for the hotfix track.
 
-**Small changes:** fix the requested behavior and directly affected code. Handle unrelated cleanup separately. For low-risk copy or style edits, check the affected page or locales. For a behavior change, run the most relevant existing check and add a regression case when the existing checks miss a meaningful risk. Changes affecting permissions, tenant isolation, or stored data need a targeted check of the relevant denial, isolation, or failure path. Apply the checks required by the selected track and CI.
+**Small changes:** fix the requested behavior and directly affected code. Handle unrelated cleanup separately. For low-risk copy or style edits, check the affected page or locales. See [frontend local checks](../src/frontend/AGENTS.md) for edits to existing translations. For a behavior change, run the most relevant existing check and add a regression case when the existing checks miss a meaningful risk. Changes affecting permissions, tenant isolation, or stored data need a targeted check of the relevant denial, isolation, or failure path. Run the selected track's local checks. CI requirements are unchanged.
 
 ### 1.1 Ponytail in the development workflow
 
-The root [`AGENTS.md`](../AGENTS.md) defines when to load the core skill. Use the other skills below as needed. The table uses Codex's explicit skill names.
+These skills are optional. For routine features, bug fixes, copy and style edits, follow the [implementation principles](../AGENTS.md) without loading a Ponytail skill unless requested. The table uses Codex's explicit skill names.
 
 | When | Skill | How to use it |
 |---|---|---|
-| Starting implementation | [`$ponytail`](../.claude/skills/ponytail/SKILL.md) | Look for existing code to reuse and choose the smallest change that satisfies the task and any approved design. |
-| Reviewing a hotfix or small PR | [`$ponytail-review`](../.claude/skills/ponytail-review/SKILL.md) | Follow the hotfix review rule above. Outside that case, use it when an extra review of the diff and its callers helps. |
+| Simplifying a complex refactor or architecture | [`$ponytail`](../.claude/skills/ponytail/SKILL.md) | Identify reusable code and remove unnecessary layers. |
+| User requests a code review | [`$ponytail-review`](../.claude/skills/ponytail-review/SKILL.md) | Review the diff and its callers. This does not replace a required `/sdd-code-review`. |
 | Preparing a refactor | [`$ponytail-audit`](../.claude/skills/ponytail-audit/SKILL.md) | Name one module or workflow. Use the ranked findings to decide what to include in the refactor. |
 | Planning maintenance | [`$ponytail-debt`](../.claude/skills/ponytail-debt/SKILL.md) | List existing `shortcut:` comments and check whether their limits or upgrade triggers have been reached. |
 | Looking up the upstream evidence | [`$ponytail-gain`](../.claude/skills/ponytail-gain/SKILL.md) | View Ponytail's published benchmark. Its figures describe the upstream experiment. |
