@@ -165,7 +165,7 @@ class PasswordConf(BaseModel):
     )
     login_error_time_window: int | None = Field(default=0, description="Login error time window,minutes unit")
     max_error_times: int | None = Field(
-        default=0, description="Maximum number of errors, after which the user will be banned"
+        default=10, description="Maximum number of errors, after which the user will be banned"
     )
 
 

@@ -90,7 +90,7 @@ password_conf:
   # 登录错误时间窗口,单位分钟。在错误时间窗口内超过最大错误次数会封禁用户，password_valid_period和login_error_time_window都大于0才生效
   login_error_time_window: 5
   # 最大错误次数，超过后会封禁用户，大于0时生效
-  max_error_times: 0
+  max_error_times: 10
 
 system_login_method:
   # 商业版标志由环境变量 BISHENG_PRO / BISHENG_DASHBOARD_PRO 决定，
