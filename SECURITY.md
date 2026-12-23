@@ -21,9 +21,9 @@ the details, share a patch, and publish the advisory together once a fix is out.
 
 | | |
 |---|---|
-| We acknowledge your report | within **3 business days** |
-| We tell you whether we can reproduce it, and how we rate it | within **10 business days** |
-| We keep you updated while a fix is being prepared | at least every 2 weeks |
+| We acknowledge your report | within **10 business days** of submission |
+| We tell you whether we can reproduce it, and how we rate it | within **20 business days** of submission |
+| We keep you updated while a fix is being prepared | at least every 4 weeks |
 | We credit you in the advisory and the release notes | unless you ask us not to |
 
 If you have not heard from us within those windows, the report has fallen through
@@ -50,4 +50,4 @@ vulnerabilities rated critical, and only while they are still in support.
 | Earlier releases | ❌ |
 
 ---
-Last updated: September 2026
+Last updated: December 2026
