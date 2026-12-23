@@ -192,7 +192,7 @@ ApprovalCenterService.decide_task()
 ### 4.1 菜单权限申请 (`menu_access_request`)
 - **入口**：Client `/workspace/menu-unavailable?plugin=xxx` → `POST /api/v1/approval/menu-access/apply`
 - **Handler**：`MenuAccessApprovalHandler`
-- `on_approved` 调 `UserMenuAccessService.grant_menu_access()`，自动补父级依赖（如 `knowledge_space` → 同时授权 `workstation`）；`on_revoke` 调 `revoke_menu_access()`
+- `on_approved` 调 `UserMenuAccessService.grant_menu_access()`，自动补父级依赖（如 `knowledge_space` → 同时授权 `workstation`）。撤销由 `ApprovalCenterService.revoke_menu_grant()` 校验当前租户、菜单申请场景、已通过或已执行状态及本单实际同意记录，再调用 `revoke_menu_access()`。只收回同一审批单授予的有效菜单及依赖，目标菜单已换单时不动父级。IAM-025 自检自动通过分支只清理机器人本次授权。
 - 申请前校验 `ensure_application_allowed()`（`menu_approval_mode=false` 或已有权限时拒绝）
 
 ### 4.2 频道订阅审批 (`channel_subscribe_request`)
@@ -306,7 +306,7 @@ GET  /approval/instances/{instance_id}         # 实例详情（tasks + flow_nod
 POST /approval/instances/{instance_id}/withdraw # 撤回（⚠️ 仅 PENDING；非 PENDING 答 18118，见 §2）
 GET  /approval/menu-access/pending-check       # 菜单申请前置校验
 POST /approval/menu-access/apply               # 菜单权限申请
-POST /approval/menu-access/{instance_id}/revoke-grant # 撤销菜单授权（审批人）
+POST /approval/menu-access/{instance_id}/revoke-grant # 撤销菜单授权（同租户、本单实际同意者）
 ```
 
 ### 管理端（`/approval/admin`）

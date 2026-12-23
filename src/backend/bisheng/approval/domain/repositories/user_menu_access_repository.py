@@ -96,16 +96,22 @@ class UserMenuAccessRepository:
         user_id: int,
         menu_key: str,
         grant_source: str,
+        grant_instance_id: int,
         revoked_by_user_id: int,
         revoked_reason: str | None = None,
     ) -> UserMenuAccess | None:
         async with get_async_db_session() as session:
-            statement = select(UserMenuAccess).where(
-                UserMenuAccess.tenant_id == tenant_id,
-                UserMenuAccess.user_id == user_id,
-                UserMenuAccess.menu_key == menu_key,
-                UserMenuAccess.grant_source == grant_source,
-                UserMenuAccess.status == UserMenuAccessStatus.ACTIVE,
+            statement = (
+                select(UserMenuAccess)
+                .where(
+                    UserMenuAccess.tenant_id == tenant_id,
+                    UserMenuAccess.user_id == user_id,
+                    UserMenuAccess.menu_key == menu_key,
+                    UserMenuAccess.grant_source == grant_source,
+                    UserMenuAccess.grant_instance_id == grant_instance_id,
+                    UserMenuAccess.status == UserMenuAccessStatus.ACTIVE,
+                )
+                .with_for_update()
             )
             row = (await session.exec(statement)).first()
             if not row:

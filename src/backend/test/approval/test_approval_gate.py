@@ -364,6 +364,7 @@ async def test_user_menu_access_repository_lists_active_grants(patched_approval_
         user_id=9,
         menu_key="workstation",
         grant_source="approval_instance",
+        grant_instance_id=11,
         revoked_by_user_id=1,
         revoked_reason="manual revoke",
     )
@@ -901,3 +902,23 @@ def test_registry_exposes_default_presets():
     }
     assert all(preset.handler_key for preset in presets.values())
     assert presets["menu_access_request"].handler_key == "menu_access_request"
+
+
+@pytest.mark.asyncio
+async def test_revoke_only_removes_grants_owned_by_current_instance(patched_approval_repositories):
+    from bisheng.approval.domain.services.user_menu_access_service import UserMenuAccessService
+
+    scope = {"tenant_id": 1, "user_id": 9, "grant_source": "approval_instance"}
+    await UserMenuAccessService.grant_menu_access(**scope, menu_key="home", menu_name="首页", grant_instance_id=11)
+    await UserMenuAccessRepository.upsert_active_grant(**scope, menu_key="home", menu_name="首页", grant_instance_id=12)
+
+    async def revoke(instance):
+        return await UserMenuAccessService.revoke_menu_access(
+            **scope, menu_key="home", grant_instance_id=instance, revoked_by_user_id=2
+        )
+
+    assert await revoke(11) == []
+    assert set(await UserMenuAccessRepository.list_active_menu_keys(1, 9)) == {"workstation", "home"}
+    assert [row.menu_key for row in await revoke(12)] == ["home"]
+    assert await revoke(12) == []
+    assert await UserMenuAccessRepository.list_active_menu_keys(1, 9) == ["workstation"]

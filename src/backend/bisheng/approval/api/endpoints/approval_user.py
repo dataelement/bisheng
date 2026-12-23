@@ -156,6 +156,7 @@ async def revoke_menu_grant(
     login_user: UserPayload = Depends(UserPayload.get_login_user),
 ):
     data = await ApprovalCenterService.revoke_menu_grant(
+        operator_tenant_id=login_user.tenant_id,
         instance_id=instance_id,
         operator_user_id=login_user.user_id,
         operator_user_name=login_user.user_name,
