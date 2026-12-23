@@ -7,7 +7,15 @@ from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
-from preflight import DIR_KEYS, FILE_KEYS, IMAGE_KEYS, REQUIRED, main, validate
+from preflight import (
+    DEPENDENCY_IMAGE_KEYS,
+    DIR_KEYS,
+    FILE_KEYS,
+    IMAGE_KEYS,
+    REQUIRED,
+    main,
+    validate,
+)
 
 
 class InputShapeTest(unittest.TestCase):
@@ -16,7 +24,7 @@ class InputShapeTest(unittest.TestCase):
         self.addCleanup(self.temporary.cleanup)
         root = Path(self.temporary.name)
         self.env = dict.fromkeys(REQUIRED, "synthetic")
-        for key in IMAGE_KEYS:
+        for key in IMAGE_KEYS + DEPENDENCY_IMAGE_KEYS:
             self.env[key] = "registry.example.invalid/test@sha256:" + "a" * 64
         for key in DIR_KEYS:
             self.env[key] = str(root)
@@ -24,13 +32,30 @@ class InputShapeTest(unittest.TestCase):
             path = root / key
             path.write_text("# empty synthetic file\n", encoding="utf-8")
             self.env[key] = str(path)
+        Path(self.env["MCP_TEST_MYSQL_USER_FILE"]).write_bytes(
+            b"synthetic-user-secret\n"
+        )
+        Path(self.env["MCP_TEST_MYSQL_ROOT_FILE"]).write_bytes(
+            b"synthetic-root-secret\n"
+        )
+        Path(self.env["MCP_TEST_REDIS_CONFIG"]).write_text(
+            'bind 0.0.0.0 -::0\nprotected-mode yes\nrequirepass "synthetic-redis-secret"\nsave ""\n',
+            encoding="utf-8",
+        )
+        Path(self.env["MCP_BACKEND_TEST_CONFIG"]).write_text(
+            "open_api:\n  qwenwork_sso:\n    userinfo_url: https://127.0.0.1:19102/auth/oauth2/userinfo\n    mcp_enabled: true\n",
+            encoding="utf-8",
+        )
         self.env.update(
+            MCP_TEST_REDIS_PASSWORD="synthetic-redis-secret",
             MCP_BACKEND_TLS_HOST="synthetic-backend.test.invalid",
             MCP_BACKEND_CONTAINER="synthetic-backend",
             MCP_IAM_CONTAINER="synthetic-iam",
             MCP_TEST_REDIS_HOST="synthetic-redis.test.invalid",
             MCP_TEST_REDIS_PORT="6379",
             MCP_TEST_DATASOURCE_URL="jdbc:synthetic:test",
+            MCP_TEST_DATASOURCE_PASSWORD="synthetic-user-secret",
+            MCP_BACKEND_CONFIG_TARGET="/app/bisheng/config.yaml",
             MCP_TEST_PAT_ENCRYPTION_KEY=base64.b64encode(bytes(32)).decode(),
         )
 
@@ -39,6 +64,113 @@ class InputShapeTest(unittest.TestCase):
 
     def test_required_input(self):
         self.assertIn("MCP_GATEWAY_IMAGE: missing", validate({}))
+
+    def test_only_approved_offline_image_ids(self):
+        proxy = (
+            "sha256:f603a61590af41c726dca7900c169a4c4768f834e540170da73e295f6726ba9b"
+        )
+        mysql = (
+            "sha256:6cd09145362dfe6831b14545de3d5fd6cc75c37cfd6ef8561429c1fc73518b39"
+        )
+        self.assertEqual(
+            validate(
+                {
+                    **self.env,
+                    "MCP_TLS_PROXY_IMAGE": proxy,
+                    "MCP_TEST_MYSQL_IMAGE": mysql,
+                }
+            ),
+            [],
+        )
+        for key, value in (
+            ("MCP_TLS_PROXY_IMAGE", "sha256:" + "a" * 64),
+            ("MCP_TEST_MYSQL_IMAGE", "sha256:" + "a" * 64),
+            ("MCP_TEST_REDIS_IMAGE", mysql),
+            ("MCP_GATEWAY_IMAGE", proxy),
+        ):
+            with self.subTest(key=key):
+                self.assertTrue(
+                    any(
+                        error.startswith(key + ":")
+                        for error in validate({**self.env, key: value})
+                    )
+                )
+
+    def test_database_secrets_and_config_target(self):
+        user = Path(self.env["MCP_TEST_MYSQL_USER_FILE"])
+        root = Path(self.env["MCP_TEST_MYSQL_ROOT_FILE"])
+        root.write_bytes(b"synthetic-user-secret\n")
+        self.assertTrue(
+            any(
+                error.startswith("MCP_TEST_MYSQL_USER_FILE:")
+                for error in validate(self.env)
+            )
+        )
+        for key, path, content in (
+            ("MCP_TEST_MYSQL_USER_FILE", user, ""),
+            ("MCP_TEST_MYSQL_ROOT_FILE", root, ""),
+            ("MCP_TEST_MYSQL_USER_FILE", user, "synthetic-user-secret\r\n"),
+            ("MCP_TEST_MYSQL_ROOT_FILE", root, " synthetic-root-secret\n"),
+        ):
+            with self.subTest(key=key, content=content):
+                path.write_bytes(content.encode("utf-8"))
+                self.assertTrue(
+                    any(error.startswith(key + ":") for error in validate(self.env))
+                )
+        user.write_bytes(b"synthetic-user-secret\n")
+        root.write_bytes(b"synthetic-root-secret\n")
+        mismatch = {**self.env, "MCP_TEST_DATASOURCE_PASSWORD": "synthetic-mismatch"}
+        errors = "\n".join(validate(mismatch))
+        self.assertIn("MCP_TEST_DATASOURCE_PASSWORD:", errors)
+        self.assertNotIn("synthetic-mismatch", errors)
+        for target in (
+            "bisheng/config.yaml",
+            "C:\\app\\config.yaml",
+            "/app/../etc/passwd",
+            "/app/bisheng/",
+            "/app/bisheng/config",
+            "",
+        ):
+            with self.subTest(target=target):
+                self.assertTrue(
+                    any(
+                        error.startswith("MCP_BACKEND_CONFIG_TARGET:")
+                        for error in validate(
+                            {**self.env, "MCP_BACKEND_CONFIG_TARGET": target}
+                        )
+                    )
+                )
+
+    def test_redis_config_and_backend_copy(self):
+        redis = Path(self.env["MCP_TEST_REDIS_CONFIG"])
+        backend = Path(self.env["MCP_BACKEND_TEST_CONFIG"])
+        for content in (
+            "protected-mode yes\nrequirepass synthetic-redis-secret\n",
+            "bind 127.0.0.1\nrequirepass synthetic-redis-secret\n",
+            "bind 0.0.0.0\nrequirepass synthetic-other-secret\n",
+        ):
+            with self.subTest(redis=content):
+                redis.write_text(content, encoding="utf-8")
+                errors = "\n".join(validate(self.env))
+                self.assertIn("MCP_TEST_REDIS_CONFIG:", errors)
+                self.assertNotIn("synthetic-other-secret", errors)
+        redis.write_text(
+            'bind 0.0.0.0 -::0\nrequirepass "synthetic-redis-secret"\n',
+            encoding="utf-8",
+        )
+        for content in (
+            "open_api:\n  qwenwork_sso:\n    userinfo_url: https://127.0.0.1:19102/auth/oauth2/userinfo\n    mcp_enabled: false\n",
+            "open_api:\n  qwenwork_sso:\n    userinfo_url: http://127.0.0.1:9102/auth/oauth2/userinfo\n    mcp_enabled: true\n",
+            "open_api:\n  qwenwork_sso:\n    userinfo_url: https://iam.example.invalid/auth/oauth2/userinfo\n    mcp_enabled: true\n",
+        ):
+            with self.subTest(backend=content):
+                backend.write_text(content, encoding="utf-8")
+                self.assertTrue(
+                    any(
+                        error.startswith("MCP_BACKEND_TEST_CONFIG:")
+                        for error in validate(self.env)
+                    )
+                )
 
     def test_invalid_fields(self):
         for key, value in (

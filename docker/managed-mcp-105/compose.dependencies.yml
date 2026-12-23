@@ -1,0 +1,67 @@
+# Append to compose.gateway.yml only. No published database/Redis ports.
+services:
+  test-gateway:
+    mem_limit: 832m
+    pids_limit: 192
+    environment:
+      # The image sets JAVA_OPTS only, so this is not replacing a built-in value.
+      # Code cache and thread stacks are capped as well so the JVM stays inside mem_limit.
+      JAVA_TOOL_OPTIONS: '-Xms128m -Xmx256m -XX:MaxMetaspaceSize=192m -XX:MaxDirectMemorySize=128m -XX:ReservedCodeCacheSize=96m -Xss512k -XX:ActiveProcessorCount=2 -XX:+UseSerialGC'
+      MCP_TEST_GATEWAY_LICENSE: ${MCP_TEST_GATEWAY_LICENSE:?authorized existing test license required}
+    networks: [dependencies]
+    depends_on:
+      test-redis:
+        condition: service_started
+      test-mysql:
+        condition: service_healthy
+  test-redis:
+    image: ${MCP_TEST_REDIS_IMAGE:?approved Redis digest required}
+    pull_policy: never
+    command: [redis-server, /run/managed/redis.conf]
+    restart: 'no'
+    mem_limit: 64m
+    pids_limit: 32
+    volumes:
+      - type: bind
+        source: ${MCP_TEST_REDIS_CONFIG:?protected Redis configuration required}
+        target: /run/managed/redis.conf
+        read_only: true
+        bind: {create_host_path: false}
+    networks: [dependencies]
+  test-mysql:
+    image: ${MCP_TEST_MYSQL_IMAGE:?verified MySQL image ID or digest required}
+    pull_policy: never
+    restart: 'no'
+    mem_limit: 512m
+    pids_limit: 128
+    command: [--innodb-buffer-pool-size=64M, --max-connections=20, --performance-schema=OFF, --skip-log-bin, --mysqlx=0, --skip-name-resolve]
+    environment:
+      MYSQL_DATABASE: damox
+      MYSQL_USER: managed_test
+      MYSQL_PASSWORD_FILE: /run/secrets/mysql-user
+      MYSQL_ROOT_PASSWORD_FILE: /run/secrets/mysql-root
+    secrets: [mysql-user, mysql-root]
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - type: bind
+        source: ./mysql-init.sql
+        target: /docker-entrypoint-initdb.d/01-schema.sql
+        read_only: true
+        bind: {create_host_path: false}
+    healthcheck:
+      test: [CMD-SHELL, 'mysqladmin ping --silent -h 127.0.0.1']
+      interval: 5s
+      timeout: 3s
+      retries: 24
+      start_period: 30s
+    networks: [dependencies]
+networks:
+  dependencies:
+    internal: true
+volumes:
+  mysql-data:
+secrets:
+  mysql-user:
+    file: ${MCP_TEST_MYSQL_USER_FILE:?protected database user secret file required}
+  mysql-root:
+    file: ${MCP_TEST_MYSQL_ROOT_FILE:?protected database root secret file required}

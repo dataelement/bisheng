@@ -1,0 +1,18 @@
+# 105: drop the managed SSO header at the ordinary gateway (host port 8087)
+# before the shared backend switch is enabled. Append to the dm-gateway
+# project's existing Compose file list and recreate only the gateway service.
+#
+# The shared application.yml is not edited. Spring loads the fragment as an
+# additional config location, so its default-filters entry applies to every
+# route of this gateway. Only use it after confirming the gateway config has no
+# default-filters list of its own that this file would replace.
+services:
+  gateway:
+    environment:
+      SPRING_CONFIG_ADDITIONAL_LOCATION: optional:file:/managed/ordinary-gateway-strip.yml
+    volumes:
+      - type: bind
+        source: ${MCP_ORDINARY_GATEWAY_STRIP_FRAGMENT:?absolute protected fragment path required}
+        target: /managed/ordinary-gateway-strip.yml
+        read_only: true
+        bind: {create_host_path: false}

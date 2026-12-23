@@ -1,0 +1,15 @@
+# 105: drop the managed SSO header in the frontend nginx (host port 3001)
+# before the shared backend switch is enabled. Append to the bisheng-dm
+# project's full Compose file list and recreate only the frontend service.
+#
+# The shared conf.d directory is not edited. This mounts a protected copy of
+# default.conf, which differs from the original by exactly one
+# proxy_set_header line, over the file inside the existing directory mount.
+services:
+  frontend:
+    volumes:
+      - type: bind
+        source: ${MCP_FRONTEND_STRIP_CONF:?protected nginx conf copy required}
+        target: /etc/nginx/conf.d/default.conf
+        read_only: true
+        bind: {create_host_path: false}

@@ -1,0 +1,12 @@
+# Enable switch for the separate managed gateway on 105. Append to the gateway
+# project's file list and recreate only test-gateway; the closed file stays mounted.
+services:
+  test-gateway:
+    environment:
+      SPRING_CONFIG_LOCATION: file:/application.yml,file:/managed/gateway-closed.yml,file:/managed/gateway-managed.yml
+    volumes:
+      - type: bind
+        source: ./gateway-managed.yml
+        target: /managed/gateway-managed.yml
+        read_only: true
+        bind: {create_host_path: false}
