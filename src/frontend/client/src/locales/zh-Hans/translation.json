@@ -2996,6 +2996,15 @@
   "com_system_notice": {
     "title": "系统通知"
   },
+  "chatDiagnostics": {
+    "title": "白屏诊断",
+    "hint": "在本机记录最近 30 秒的会话 ID、运行状态和页面布局，不含聊天正文。白屏时，点击输入框上方的「保存现场」导出日志。",
+    "save": "保存现场",
+    "copy": "复制上次日志",
+    "downloadFailed": "无法下载，请复制上次日志。",
+    "copyFailed": "复制失败，请重试。",
+    "settingFailed": "无法保存诊断设置，请检查本地存储权限。"
+  },
   "dshChat": {
     "loadMoreKnowledge": "加载更多",
     "uploadDescription": "添加本地文件到当前对话",

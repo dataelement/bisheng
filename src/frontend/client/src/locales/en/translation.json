@@ -3067,6 +3067,15 @@
   "com_system_notice": {
     "title": "System notice"
   },
+  "chatDiagnostics": {
+    "title": "Blank screen diagnostics",
+    "hint": "Keep 30 seconds of conversation IDs, run status and layout on this device, excluding chat text. If the chat goes blank, select Save snapshot above the input to export the log.",
+    "save": "Save snapshot",
+    "copy": "Copy last log",
+    "downloadFailed": "Download failed. Copy the last log instead.",
+    "copyFailed": "Could not copy the log. Try again.",
+    "settingFailed": "Unable to save preferences. Check local storage permissions."
+  },
   "dshChat": {
     "loadMoreKnowledge": "Load more",
     "uploadDescription": "Add local files to this conversation",

@@ -9,6 +9,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useRecoilState } from "recoil";
 import { v4 } from "uuid";
 import type { ConversationData, TConversation } from "~/types/chat";
+import { recordChatHistory } from "~/utils/chatDiagnostics";
 import { QueryKeys, dataService } from "~/types/chat";
 import { addConversation, updateConvoFields } from "~/utils";
 import store from "~/store";
@@ -317,6 +318,7 @@ export default function useAiChat(
         // skipLoadConvoRef). Consume the guard so a genuine later navigation
         // back to this convo still reloads normally.
         if (conversationId === skipLoadConvoRef.current) {
+            if (!shareToken) recordChatHistory(conversationId, "skip");
             skipLoadConvoRef.current = null;
             setIsLoading(false);
             return;
@@ -327,8 +329,10 @@ export default function useAiChat(
         // tool_calls, steps, thinking_segments) already expanded; legacy
         // regenerate siblings are pre-collapsed server-side.
         let active = true;
+        if (!shareToken) recordChatHistory(conversationId, "start");
         getAgentMessages(conversationId, shareToken || undefined)
             .then((msgs) => {
+                if (!shareToken) recordChatHistory(conversationId, active ? "result" : "ignored", msgs.length);
                 if (!active) return;
                 // F004: keeps the live row of a run in progress; returns `msgs` as is outside the run protocol.
                 setMessages((prev) => unified.composeHistory(conversationId, msgs, prev));
@@ -346,6 +350,7 @@ export default function useAiChat(
             })
             .catch((err) => {
                 if (!active) return;
+                if (!shareToken) recordChatHistory(conversationId, "error");
                 setHistoryError(err);
                 setIsLoading(false);
             });
