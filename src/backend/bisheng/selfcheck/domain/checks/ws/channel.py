@@ -154,7 +154,9 @@ async def ws_028_article_sync(ctx):
 async def ws_029_article_chat(ctx):
     model, _ = await c.default_models()
     if not model:
-        return Outcome("fail", "没有设置「日常模式默认模型」。请到「模型 → 系统模型设置 → 用户可选模型」选择。", "准备")
+        return Outcome(
+            "fail", "没有设置默认模型。请到「模型 → 系统模型设置 → 用户可选模型」的「默认模型」中选择。", "准备"
+        )
     _sources, docs = await _sources_with_articles()
     if not docs:
         return Outcome("fail", "没有可用的频道文章。", "准备")

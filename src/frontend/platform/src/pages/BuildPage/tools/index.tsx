@@ -24,7 +24,7 @@ import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router-dom";
 import McpServerDialog from "./EditMcp";
 import EditTool from "./EditTool";
-import ToolItem from "./ToolItem";
+import ToolItem, { toolGroupKey } from "./ToolItem";
 import { ToolPriceDialog, type PricedToolChild } from "./ToolPriceDialog";
 import ToolSet from "./ToolSet";
 import { SkillManagement } from "@/components/LinSight/skill/SkillManagement";
@@ -136,8 +136,9 @@ const TabTools = ({ select = null, onSelect }: TabToolsProps) => {
         });
     }, [allData, keyword, type]);
 
-    const renderToolMenu = (tool: { id: string | number; name: string; is_preset?: number; children?: { tool_key?: string }[] }) => {
+    const renderToolMenu = (tool: { id: string | number; name: string; is_preset?: number; children?: { id?: number; tool_key?: string }[] }) => {
         const id = String(tool.id);
+        const groupKey = toolGroupKey(tool);
         const actions = lazyActions[id] ?? [];
         const canEdit = isBuiltinTool
             ? canConfigureBuiltinTool(actions) && (MANAGED_TOOLS.includes(tool.name) || hasManagedToolKey(tool.children))
@@ -155,7 +156,7 @@ const TabTools = ({ select = null, onSelect }: TabToolsProps) => {
                 ) : (
                     <>
                         {canEdit && (
-                            <DropdownItem onSelect={() => void openEditor(tool.id, !isBuiltinTool && actions.includes('delete'))}>
+                            <DropdownItem data-testid={`tool-group-edit-${groupKey}`} onSelect={() => void openEditor(tool.id, !isBuiltinTool && actions.includes('delete'))}>
                                 {t('edit', { ns: 'bs' })}
                             </DropdownItem>
                         )}
@@ -173,7 +174,7 @@ const TabTools = ({ select = null, onSelect }: TabToolsProps) => {
                     </>
                 )
             }>
-                <Button color="default" variant="text" iconOnly aria-label={`${t('more', { ns: 'bs' })} ${tool.name}`}>
+                <Button color="default" variant="text" iconOnly data-testid={`tool-group-menu-${groupKey}`} aria-label={`${t('more', { ns: 'bs' })} ${tool.name}`}>
                     <Outlined.More />
                 </Button>
             </Dropdown>

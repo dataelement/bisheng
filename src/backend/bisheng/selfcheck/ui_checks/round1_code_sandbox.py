@@ -21,9 +21,8 @@ def code_sandbox_connection(ui):
         page.goto(ui.platform_url("/build/tools"))
         page.get_by_test_id("tool-category-builtin").click()
     with ui.step("打开代码执行器设置"):
-        group = page.get_by_test_id(f"tool-group-{CODE_TOOL}")
-        group.hover()
-        page.get_by_test_id(f"tool-group-settings-{CODE_TOOL}").click()
+        page.get_by_test_id(f"tool-group-menu-{CODE_TOOL}").click()
+        page.get_by_test_id(f"tool-group-edit-{CODE_TOOL}").click()
         page.get_by_test_id("code-exec-mode-local").wait_for()
     mode = next(
         (m for m in MODES if page.get_by_test_id(f"code-exec-mode-{m}").get_attribute("data-state") == "checked"),

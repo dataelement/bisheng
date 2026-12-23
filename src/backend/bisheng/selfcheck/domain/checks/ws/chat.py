@@ -11,7 +11,7 @@ from bisheng.selfcheck.domain.checks.ws import _common as c
 from bisheng.selfcheck.domain.registry import Outcome, check
 
 CHAT_TIMEOUT = 60
-NO_CHAT_MODEL = "没有设置「日常模式默认模型」。请到「模型 → 系统模型设置 → 用户可选模型」选择。"
+NO_CHAT_MODEL = "没有设置默认模型。请到「模型 → 系统模型设置 → 用户可选模型」的「默认模型」中选择。"
 
 
 async def chat_once(ctx, text: str, timeout: float = CHAT_TIMEOUT, **fields) -> tuple[str, list[dict]]:
@@ -41,7 +41,7 @@ async def ws_011_daily_chat(ctx):
     except c.CheckFailed as e:
         return e.outcome()
     if not c.answer_text(events).strip():
-        return Outcome("fail", "「日常模式默认模型」没有返回任何文字。", "模型回答")
+        return Outcome("fail", "默认模型没有返回任何文字。", "模型回答")
     messages = await c.messages_of(conversation_id)
     questions = [m for m in messages if not m.is_bot]
     answers = [m for m in messages if m.is_bot]
