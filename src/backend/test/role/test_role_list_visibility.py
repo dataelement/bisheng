@@ -17,14 +17,14 @@ from bisheng.role.domain.services.role_service import RoleService
 from bisheng.user.domain.models.user import User
 
 
-@pytest.mark.parametrize("department_admin", [False, True])
+@pytest.mark.parametrize(("tenant_admin", "department_admin"), [(True, False), (True, True), (False, True)])
 @pytest.mark.parametrize("limit", [1, 10])
-async def test_admin_lists_include_readonly_global_roles(monkeypatch, department_admin, limit):
+async def test_admin_lists_include_readonly_global_roles(monkeypatch, tenant_admin, department_admin, limit):
     actor = SimpleNamespace(user_id=82, tenant_id=10, is_global_super=False, is_admin=lambda: False)
     departments = [SimpleNamespace(id=31, path="/1/31/")] if department_admin else []
     monkeypatch.setattr(DepartmentDao, "aget_user_admin_departments", AsyncMock(return_value=departments))
     monkeypatch.setattr(DepartmentDao, "aget_subtree_ids", AsyncMock(return_value=[31]))
-    monkeypatch.setattr("bisheng.permission.application.is_tenant_admin", AsyncMock(return_value=True))
+    monkeypatch.setattr("bisheng.permission.application.is_tenant_admin", AsyncMock(return_value=tenant_admin))
     monkeypatch.setattr(RoleDao, "aget_user_count_by_role_ids", AsyncMock(return_value={}))
     for name in (
         "_get_department_names",
@@ -57,7 +57,7 @@ async def test_admin_lists_include_readonly_global_roles(monkeypatch, department
 
             monkeypatch.setattr("bisheng.database.models.role.get_async_db_session", database_session)
             result = await RoleService.list_roles(keyword=None, page=1, limit=limit, login_user=actor)
-            expected = {2, 3, 211} if department_admin else {2, 3, 211, 212}
+            expected = {2, 3, 211, 212} if tenant_admin else {2, 3, 211}
             assert result["total"] == len(expected)
             assert len(result["data"]) == min(limit, len(expected))
             assert {row.id for row in result["data"]} <= expected
@@ -66,6 +66,9 @@ async def test_admin_lists_include_readonly_global_roles(monkeypatch, department
                 shared = [row for row in result["data"] if row.role_type == "global"]
                 assert {row.id for row in shared} == {2, 3}
                 assert all(row.is_readonly for row in shared)
+                assert {row.id for row in result["data"] if not row.is_readonly} == (
+                    {211, 212} if tenant_admin else set()
+                )
     finally:
         await engine.dispose()
 
@@ -104,10 +107,38 @@ async def test_list_roles_search_by_assigned_username_and_scope(monkeypatch):
                 [
                     Role(id=1, role_name="System", role_type="global", tenant_id=1, create_time=same_time),
                     Role(id=2, role_name="Shared", role_type="global", tenant_id=1, create_time=same_time),
-                    Role(id=10, role_name="alice_team", role_type="tenant", tenant_id=10, department_id=31, create_time=same_time),
-                    Role(id=11, role_name="LocalDept31", role_type="tenant", tenant_id=10, department_id=31, create_time=same_time),
-                    Role(id=12, role_name="LocalAllDept", role_type="tenant", tenant_id=10, department_id=None, create_time=same_time),
-                    Role(id=20, role_name="ForeignTenantRole", role_type="tenant", tenant_id=11, department_id=41, create_time=same_time),
+                    Role(
+                        id=10,
+                        role_name="alice_team",
+                        role_type="tenant",
+                        tenant_id=10,
+                        department_id=31,
+                        create_time=same_time,
+                    ),
+                    Role(
+                        id=11,
+                        role_name="LocalDept31",
+                        role_type="tenant",
+                        tenant_id=10,
+                        department_id=31,
+                        create_time=same_time,
+                    ),
+                    Role(
+                        id=12,
+                        role_name="LocalAllDept",
+                        role_type="tenant",
+                        tenant_id=10,
+                        department_id=None,
+                        create_time=same_time,
+                    ),
+                    Role(
+                        id=20,
+                        role_name="ForeignTenantRole",
+                        role_type="tenant",
+                        tenant_id=11,
+                        department_id=41,
+                        create_time=same_time,
+                    ),
                 ]
             )
             session.add_all(
@@ -162,7 +193,9 @@ async def test_list_roles_search_by_assigned_username_and_scope(monkeypatch):
             assert [r.id for r in page2["data"]] == [10, 2]
 
             # 租户10 管理员搜租户11 专属用户名：共享角色 2 不应被租户11 的用户绑定命中
-            cross_tenant = await RoleService.list_roles(keyword="alice_tenant11", page=1, limit=10, login_user=tenant_admin)
+            cross_tenant = await RoleService.list_roles(
+                keyword="alice_tenant11", page=1, limit=10, login_user=tenant_admin
+            )
             assert cross_tenant["total"] == 0
             assert cross_tenant["data"] == []
 
@@ -176,17 +209,22 @@ async def test_list_roles_search_by_assigned_username_and_scope(monkeypatch):
             assert cleared["total"] == 4
             assert {r.id for r in cleared["data"]} == {2, 10, 11, 12}
 
-            # 2) 租户10 部门31 管理员：角色 12 虽可见但绑定用户 102 在部门32，搜 alice_dept32 不应命中
+            # 2) 兼任子租户管理员时可搜到部门 32 的绑定用户。仅管理部门 31 时不能命中。
             monkeypatch.setattr(
                 DepartmentDao,
                 "aget_user_admin_departments",
                 AsyncMock(return_value=[SimpleNamespace(id=31, path="/1/31/")]),
             )
             monkeypatch.setattr(DepartmentDao, "aget_subtree_ids", AsyncMock(return_value=[31]))
+            dual = await RoleService.list_roles(keyword="alice_dept32", page=1, limit=10, login_user=tenant_admin)
+            assert [r.id for r in dual["data"]] == [12]
+            monkeypatch.setattr("bisheng.permission.application.is_tenant_admin", AsyncMock(return_value=False))
             dept_hit = await RoleService.list_roles(keyword="alice_dept31", page=1, limit=10, login_user=tenant_admin)
             assert dept_hit["total"] == 3
             assert {r.id for r in dept_hit["data"]} == {2, 10, 11}
-            dept_isolated = await RoleService.list_roles(keyword="alice_dept32", page=1, limit=10, login_user=tenant_admin)
+            dept_isolated = await RoleService.list_roles(
+                keyword="alice_dept32", page=1, limit=10, login_user=tenant_admin
+            )
             assert dept_isolated["total"] == 0
             assert dept_isolated["data"] == []
 
@@ -198,7 +236,9 @@ async def test_list_roles_search_by_assigned_username_and_scope(monkeypatch):
             assert scoped["total"] == 0
 
             monkeypatch.setattr("bisheng.core.context.tenant.get_admin_scope_tenant_id", lambda: 11)
-            tenant11_view = await RoleService.list_roles(keyword="alice_tenant11", page=1, limit=10, login_user=super_admin)
+            tenant11_view = await RoleService.list_roles(
+                keyword="alice_tenant11", page=1, limit=10, login_user=super_admin
+            )
             assert tenant11_view["total"] == 2
             assert {r.id for r in tenant11_view["data"]} == {2, 20}
     finally:

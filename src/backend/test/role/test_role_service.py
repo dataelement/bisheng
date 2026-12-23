@@ -5,10 +5,12 @@ menu permissions, permission checks.
 """
 
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from bisheng.common.errcode.permission import PermissionServiceUnavailableError
 from bisheng.role.domain.repositories.role_definition_repository import RoleDefinitionRepository
 
 
@@ -326,22 +328,30 @@ class TestCreateRole:
         assert kwargs["tenant_id"] == 7
         assert kwargs["role_type"] == "tenant"
 
-    @pytest.mark.asyncio
-    async def test_dept_admin_cannot_create_unscoped_role(self, mock_dept_admin):
+    @pytest.mark.parametrize(
+        ("home", "tenant_grant"),
+        [(1, True), (2, False), (2, PermissionServiceUnavailableError())],
+        ids=["root-dual-admin", "child-dept-only", "tenant-check-unavailable"],
+    )
+    async def test_dept_admin_cannot_create_unscoped_role(self, mock_dept_admin, home, tenant_grant):
         from bisheng.common.errcode.role import RolePermissionDeniedError
         from bisheng.role.domain.schemas.role_schema import RoleCreateRequest
         from bisheng.role.domain.services.role_service import RoleService
 
         req = RoleCreateRequest(role_name="Dept Wide")
+        mock_dept_admin.tenant_id = home
 
         with (
-            patch.object(RoleService, "_check_role_permission", new_callable=AsyncMock),
+            patch("bisheng.permission.application.is_tenant_admin", AsyncMock(side_effect=[tenant_grant])),
+            patch(
+                "bisheng.database.models.department.DepartmentDao.aget_user_admin_departments",
+                AsyncMock(return_value=[SimpleNamespace(id=5, path="/5/")]),
+            ),
             patch("bisheng.role.domain.services.role_service.RoleDao") as mock_dao,
-            patch.object(RoleService, "_get_permission_level", new_callable=AsyncMock, return_value="dept_admin"),
             patch.object(RoleService, "_get_dept_subtree_ids", new_callable=AsyncMock, return_value=[5, 6]),
         ):
             mock_dao.aget_role_by_name = AsyncMock(return_value=None)
-            with pytest.raises(RolePermissionDeniedError):
+            with pytest.raises(RolePermissionDeniedError, match="within managed departments"):
                 await RoleService.create_role(req, mock_dept_admin)
 
     @pytest.mark.asyncio
@@ -353,7 +363,6 @@ class TestCreateRole:
         req = RoleCreateRequest(role_name="Out of Scope", department_id=99)
 
         with (
-            patch.object(RoleService, "_check_role_permission", new_callable=AsyncMock),
             patch("bisheng.role.domain.services.role_service.RoleDao") as mock_dao,
             patch("bisheng.role.domain.services.role_service.QuotaService") as mock_qs,
             patch.object(RoleService, "_get_permission_level", new_callable=AsyncMock, return_value="dept_admin"),

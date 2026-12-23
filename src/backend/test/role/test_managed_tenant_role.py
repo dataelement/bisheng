@@ -6,14 +6,75 @@ from unittest.mock import AsyncMock
 import pytest
 from sqlmodel import select
 
-from bisheng.common.errcode.role import RoleNameDuplicateError, RolePermissionDeniedError
+from bisheng.common.errcode.role import (
+    QuotaConfigInvalidError,
+    RoleNameDuplicateError,
+    RoleNotFoundError,
+    RolePermissionDeniedError,
+)
 from bisheng.core.context.tenant import bypass_tenant_filter
+from bisheng.database.models.department import DepartmentDao
 from bisheng.database.models.role import Role
 from bisheng.database.models.role_access import AccessType, RoleAccess
 from bisheng.role.domain.schemas.role_schema import RoleCreateRequest, RoleUpdateRequest
 from bisheng.role.domain.services.role_service import RoleService
 from test.fixtures.managed_tenant import managed_db as managed_db
 from test.fixtures.managed_tenant import management_scope
+from test.role.test_effective_roles import policy_db as policy_db
+
+
+async def test_child_tenant_admin_with_department_manages_only_home_roles(policy_db, monkeypatch):
+    """Both child tenants' directories are stored in Root, but the role and its menu belong to A."""
+    from bisheng.database.models import role as role_module
+    from bisheng.role.domain.repositories import role_definition_repository
+    from bisheng.role.domain.services import role_service
+
+    for module in (role_module, role_definition_repository, role_service):
+        monkeypatch.setattr(module, "get_async_db_session", policy_db.sessions)
+    actor = SimpleNamespace(user_id=77, tenant_id=2, is_global_super=False, is_admin=lambda: False)
+    tenant_admin = AsyncMock(return_value=True)
+    monkeypatch.setattr("bisheng.permission.application.is_tenant_admin", tenant_admin)
+    departments = AsyncMock(return_value=[SimpleNamespace(id=20, path="/10/20/")])
+    monkeypatch.setattr(DepartmentDao, "aget_user_admin_departments", departments)
+
+    with management_scope(home=2, target=2):
+        created = await RoleService.create_role_with_menu(
+            RoleCreateRequest(role_name="scoped", department_id=20, menu_ids=["build"]), actor
+        )
+        tenant_admin.assert_awaited_once_with(77, 2)
+        departments.assert_not_awaited()
+        assert (created.tenant_id, created.department_id) == (2, 20)
+        unscoped = await RoleService.create_role(RoleCreateRequest(role_name="unscoped"), actor)
+        assert (unscoped.tenant_id, unscoped.department_id) == (2, None)
+        await RoleService.update_role(3, RoleUpdateRequest(department_id=30), actor)
+
+        for foreign_department in (10, 40):
+            with pytest.raises(QuotaConfigInvalidError):
+                await RoleService.create_role_with_menu(
+                    RoleCreateRequest(role_name="foreign", department_id=foreign_department, menu_ids=["build"]), actor
+                )
+        with pytest.raises(RolePermissionDeniedError):
+            await RoleService.create_role(RoleCreateRequest(role_name="shared", role_type="global"), actor)
+        with pytest.raises(RolePermissionDeniedError):
+            await RoleService.update_menu(2, ["build"], actor)
+        with pytest.raises(RoleNotFoundError):
+            await RoleService.update_role(4, RoleUpdateRequest(remark="forbidden"), actor)
+        with pytest.raises(RoleNotFoundError):
+            await RoleService.get_menu(4, actor)
+
+    # A non-platform actor cannot combine A's admin identity with B's management view.
+    with management_scope(home=2, target=3):
+        with pytest.raises(RolePermissionDeniedError):
+            await RoleService.get_menu(4, actor)
+        with pytest.raises(RolePermissionDeniedError):
+            await RoleService.create_role(RoleCreateRequest(role_name="wrong-view"), actor)
+
+    with bypass_tenant_filter(), policy_db.sync_sessions() as session:
+        menus = session.exec(select(RoleAccess).where(RoleAccess.role_id == created.id)).all()
+        assert [(row.tenant_id, row.third_id) for row in menus] == [(2, "build")]
+        assert session.get(Role, 3).department_id == 30
+        assert session.get(Role, 4).remark is None
+        assert not session.exec(select(Role).where(Role.role_name.in_(["foreign", "shared", "wrong-view"]))).all()
 
 
 @pytest.fixture
