@@ -93,6 +93,11 @@ describe('finding numbers', () => {
     expect(found('2026 年 1 月有 12 单，2026-01-15，v3.2.105，A1234，共 2025，10:300')).toEqual([]);
   });
 
+  it('leaves the dash of a range out of the number', () => {
+    expect(found('在 52 万 -108 万元波动，12.8 万-27.6 万，32.4%-33.2%')).toEqual(['108 万', '12.8 万', '27.6 万', '32.4%', '33.2%']);
+    expect(found('利润为 -108 万元')).toEqual(['-108 万']);
+  });
+
   it('reads separators, signs and units', () => {
     expect(found('为 12,500,745.60 元，约 219.68 万元，占 45.3%，减少 -497,186.40')).toEqual(['12,500,745.60', '219.68 万', '45.3%', '-497,186.40']);
   });

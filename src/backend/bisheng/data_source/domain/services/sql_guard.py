@@ -30,6 +30,10 @@ _SERVER_NAMES = frozenset(
     "current_catalog current_schemas current_userid sessiontimezone dbtimezone".split()
 )
 
+# Models type these after a Chinese alias, U+FF0C above all. Quoted text may hold any of them.
+_QUOTED = re.compile(r"'(?:[^']|'')*'|\"[^\"]*\"|`[^`]*`")
+_FULL_WIDTH = re.compile("[\uff0c\uff1b\uff08\uff09\u3002\uff1d\u2018\u2019\u201c\u201d]")
+
 
 class SqlRejectedError(ValueError):
     """The reason is returned to the model, so it never names anything hidden."""
@@ -154,6 +158,9 @@ def view_sql(view: TableView, db_type: str) -> str:
 
 def _parse(sql: str, db_type: str) -> exp.Expression:
     if not is_read_only_query(sql, db_type):
+        found = _FULL_WIDTH.search(_QUOTED.sub("", sql))
+        if found:
+            raise SqlRejectedError(f"SQL 中有全角标点「{found.group()}」。请全部改为半角标点后重试，其他部分不用改。")
         raise SqlRejectedError("只支持单条只读 SELECT 查询，且只能使用常用函数。请换一种写法。")
     grammar = Dialect.get_or_raise(_DIALECTS[db_type])
     return grammar.parser().parse(grammar.tokenize(sql.rstrip().rstrip(";")), sql=sql)[0]
