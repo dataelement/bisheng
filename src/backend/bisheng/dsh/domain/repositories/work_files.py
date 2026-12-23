@@ -81,6 +81,24 @@ class Records:
         )
         return (await self.db.exec(q)).all()
 
+    async def expire_unused(self, now):
+        # No PUT can have started for a reserved version. Release it under the same tenant lock as content().
+        q = (
+            select(WorkTask, WorkVersion)
+            .join(WorkVersion, WorkVersion.version_id == WorkTask.version_id)
+            .where(
+                *self.owned(WorkTask),
+                *self.owned(WorkVersion),
+                WorkTask.action == "upload",
+                WorkTask.state == "reserved",
+                WorkTask.deadline <= now,
+                WorkVersion.state == "reserved",
+            )
+            .with_for_update()
+        )
+        for task, version in (await self.db.exec(q)).all():
+            task.state, version.state = "expired", "deleted"
+
     async def usage(self):
         q = (
             select(WorkVersion.user_id, WorkVersion.state, func.sum(WorkVersion.size), func.count())
@@ -143,11 +161,11 @@ class Records:
     async def garbage(self):
         q = (
             select(WorkVersion)
-            .where(WorkVersion.tenant_id == self.tenant, WorkVersion.state == "garbage")
+            .where(WorkVersion.tenant_id == self.tenant, WorkVersion.state.in_(("garbage", "late_garbage")))
             .order_by(WorkVersion.created_at)
             .limit(100)
         )
-        return [(v.user_id, v.version_id, v.object_key) for v in (await self.db.exec(q)).all()]
+        return [(v.user_id, v.version_id, v.object_key, v.state) for v in (await self.db.exec(q)).all()]
 
     async def approval(self, approval_id, owner):
         from bisheng.approval.domain.models.approval_request import ApprovalRequest, ApprovalRequestTypeEnum
