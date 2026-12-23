@@ -519,6 +519,17 @@ class ConfigService(Settings):
         return yaml.safe_load(raw)
 
     @staticmethod
+    def allow_intranet_import_sync() -> bool:
+        # Workflow nodes run synchronously. Read the current value without the Redis settings cache.
+        try:
+            row = ConfigDao.get_config(ConfigKeyEnum.INIT_DB)
+            data = ConfigService._load_config_yaml(row.value) if row else None
+            return isinstance(data, dict) and data.get("allow_intranet_import") is True
+        except Exception:
+            logger.warning("Cannot read import policy, restricting imports to public addresses")
+            return False
+
+    @staticmethod
     async def allow_intranet_import() -> bool:
         # A stale cached "true" must not extend temporary access after an admin disables it.
         try:

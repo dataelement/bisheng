@@ -1,16 +1,17 @@
 import unittest
+from io import BytesIO
 
+from docx import Document
 from docx.enum.text import WD_ALIGN_PARAGRAPH
+from PIL import Image
 
 from bisheng.workflow.nodes.report.docx_replace import DocxReplacer
 
 
 class TestDocxReplacer(unittest.TestCase):
-    def setUp(self):
-        # need to prepare "test.png"、"test_chart1.png" in the same directory
-        self.replacer = DocxReplacer("template.docx")
-
     def test_case(self):
+        png = BytesIO()
+        Image.new("RGB", (16, 16), "red").save(png, format="PNG")
         variables = {
             "var_1": [
                 {"type": "text", "content": "这是正文 "},
@@ -44,7 +45,7 @@ class TestDocxReplacer(unittest.TestCase):
             ],
             "executive_summary": [
                 {"type": "text", "content": "本报告总结了文档替换工具的开发过程和使用方法。"},
-                {"type": "image", "content": "test_chart1.png", "width": 5},
+                {"type": "image", "content": png.getvalue(), "width": 5},
                 {"type": "text", "content": "图表如上所示，展示了关键数据指标。"},
                 {"type": "table", "content": [
                     [
@@ -67,7 +68,7 @@ class TestDocxReplacer(unittest.TestCase):
             ],
             "chart_section": [
                 {"type": "heading", "content": "红色图", "level": 3},
-                {"type": "image", "content": "test.png"}
+                {"type": "image", "content": png.getvalue()}
             ],
             "example_placeholder": [
                 {"type": "text", "content": "这是一个示例占位符的替换内容。"}
@@ -109,12 +110,19 @@ class TestDocxReplacer(unittest.TestCase):
                 {"type": "text", "content": "THREE"}
             ]
         }
-        all_variables = self.replacer.extract_variables()
-        print(all_variables)
-
-        # 使用替换器
-        self.replacer.replace_and_save(variables, "output.docx")
-        print("文档替换完成！")
+        template = Document()
+        for key in variables:
+            template.add_paragraph("{{" + key + "}}")
+        source = BytesIO()
+        template.save(source)
+        replacer = DocxReplacer(source)
+        self.assertEqual(replacer.extract_variables(), list(variables))
+        output = BytesIO()
+        replacer.replace_and_save(variables, output)
+        result = Document(output)
+        self.assertEqual(len(result.inline_shapes), 2)
+        self.assertEqual(len(result.tables), 2)
+        self.assertIn("2024-06-01", [p.text for p in result.paragraphs])
 
 
 if __name__ == "__main__":
