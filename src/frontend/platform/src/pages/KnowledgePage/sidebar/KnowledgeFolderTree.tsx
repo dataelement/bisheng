@@ -36,8 +36,13 @@ function FolderNode({ item, depth = 1, ...props }: FolderNodeProps) {
   const selected = item.id === props.selectedId;
   const key = knowledgeTreeNodeKey(props.spaceId, item.id);
   const expanded = props.expandedKeys.has(key);
+  const { onExpansionChange } = props;
+  useEffect(() => {
+    if (expanded && item.has_child_folders === false) onExpansionChange(key, false);
+  }, [expanded, item.has_child_folders, key, onExpansionChange]);
   return (
     <TreeNavigationNode
+      hasChildren={item.has_child_folders}
       name={item.file_name}
       depth={depth}
       current={selected && "page"}

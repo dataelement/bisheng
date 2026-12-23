@@ -100,6 +100,9 @@ function Directory({ scope, spaceId, parentId: initialParent, onOpenFolder, pres
   const [parentId, setParentId] = useState(initialParent ?? null);
   const [keyword, setKeyword] = useState("");
   const [page, setPage] = useState(1);
+  const refreshSpaceRoots = () => Promise.all(["navigation-sections", "navigation-catalog"].map((key) =>
+    client.invalidateQueries({ queryKey: [...knowledgeQueryKeys.scope(scope), key] }),
+  ));
   const [viewMode, setViewMode] = useWorkspaceViewMode(scope, presentation === "workspace");
   const [sortField, setSortField] = useState<DirectorySortField>("file_type");
   const [sortDirection, setSortDirection] = useState<"asc" | "desc">("asc");
@@ -312,6 +315,7 @@ function Directory({ scope, spaceId, parentId: initialParent, onOpenFolder, pres
         type: "success",
         message: t(token.item ? "renameSuccess" : "f118.folder_created"),
       });
+      if (!token.item && parentId == null) void refreshSpaceRoots();
       await client.invalidateQueries({ queryKey: base });
       if (editToken.current === token && isCurrent(token)) closeEdit();
     } catch (error) {
@@ -372,7 +376,10 @@ function Directory({ scope, spaceId, parentId: initialParent, onOpenFolder, pres
     scopeKey: JSON.stringify([...base, parentId, keyword, statuses, page, sortField, sortDirection]),
     rows,
     isCurrent: isDirectoryCurrent,
-    onDeleted: () => client.invalidateQueries({ queryKey: base }),
+    onDeleted: (items) => {
+      if (items.some((item) => item.file_type === 0)) void refreshSpaceRoots();
+      return client.invalidateQueries({ queryKey: base });
+    },
   });
   const selectedActions = useDirectorySelectionActions({ prefix: epoch.prefix, rows: selectedRows });
   const similar = useDirectorySimilarDocuments({ epoch, scope, spaceId, selectedRows });

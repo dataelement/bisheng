@@ -5,3 +5,5 @@
 - [ ] Browser verification with large lists.
 
 Self-check impact: no changes to creation, upload, search or approval self-check paths.
+
+- [x] Ordinary navigation: optional paging, legacy compatibility, three pinned headings, group shortcuts, automatic search paging and tests. Existing unpaged callers retain the same response type.

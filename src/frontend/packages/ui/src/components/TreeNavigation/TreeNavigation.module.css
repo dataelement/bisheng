@@ -87,6 +87,69 @@
   line-height: var(--tree-heading-line-height);
 }
 
+/* All sticky headers need the entire scroll content as their containing block. */
+.group[data-tree-pin] {
+  display: contents;
+}
+
+.group[data-tree-pin] > .groupBody:not([hidden]) {
+  padding-block-end: 1rem;
+}
+
+.viewport:has([data-tree-pin]) {
+  --tree-pin-gap: 4px;
+  --tree-pin-step: calc(var(--tree-row-height) + var(--tree-pin-gap));
+  scroll-padding-block: calc(var(--tree-pin-step) + var(--tree-row-height)) var(--tree-row-height);
+  overflow-anchor: none;
+}
+
+.group[data-tree-pin] > .groupHeader {
+  margin-block-end: 0;
+  z-index: 3;
+  background: rgb(var(--fill-1));
+}
+
+.group[data-tree-pin] > .groupHeader:has(+ .groupBody:not([hidden])) {
+  margin-block-end: 0.5rem;
+}
+
+.viewport:has([data-tree-pin='middle']) {
+  scroll-padding-block: calc(2 * var(--tree-pin-step) + var(--tree-row-height)) calc(var(--tree-pin-step) + var(--tree-row-height));
+}
+
+/* Mask scrolling rows in the gap between stacked headings. */
+.group:is([data-tree-pin='middle'], [data-tree-pin='last']) > .groupHeader {
+  box-shadow: 0 calc(-1 * var(--tree-pin-gap)) var(--tree-surface, rgb(var(--bg-page)));
+}
+
+.group[data-tree-pin='middle'] > .groupHeader {
+  inset-block: var(--tree-pin-step);
+}
+
+.group[data-tree-pin='last'] > .groupHeader {
+  inset-block: var(--tree-pin-step) 0;
+}
+
+.group[data-tree-pin='middle'] ~ .group[data-tree-pin='last'] > .groupHeader {
+  inset-block-start: calc(2 * var(--tree-pin-step));
+}
+
+.group:is([data-tree-pin='first'], [data-tree-pin='middle']) > .groupHeader:has(+ .groupBody[hidden]) {
+  margin-block-end: var(--tree-pin-gap);
+}
+
+/* Extend the toggle through the header padding, below the action buttons. */
+.group[data-tree-pin] .groupToggle::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+.group[data-tree-pin] .groupAction {
+  position: relative;
+  z-index: 1;
+}
+
 .groupToggle,
 .groupAction,
 .disclosure,
@@ -292,6 +355,7 @@
     background: rgb(var(--fill-1));
   }
 
+  .group[data-tree-pin] > .groupHeader:hover,
   .groupAction:enabled:hover {
     background: rgb(var(--fill-2));
   }

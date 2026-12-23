@@ -5,7 +5,7 @@ import { useEffect, useState, type MouseEvent } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate, useParams } from "react-router-dom";
 import { KnowledgeSpace } from "~/api/knowledge";
-import { Dropdown, DropdownItem, DropdownSeparator } from "@bisheng/ui";
+import { TreeNavigationDisclosure, Dropdown, DropdownItem, DropdownSeparator } from "@bisheng/ui";
 import { ActionMenuLoadingRow } from "~/components/ActionMenu";
 import { useConfirm } from "~/Providers";
 import { useLocalize } from "~/hooks";
@@ -62,7 +62,7 @@ export default function KnowledgeSpaceItem({
   // Initial expansion mirrors the mount-time active state (deep link / reload
   // restores the tree). After mount, clicking the space row only selects it —
   // expansion is exclusively the chevron's job (same rule as folder rows).
-  const [expanded, setExpanded] = useState(isActive);
+  const [expanded, setExpanded] = useState(isActive && space.hasChildFolders !== false);
   // Right-click context menu mirrors the "..." action menu, positioned at the cursor.
   const [contextMenuOpen, setContextMenuOpen] = useState(false);
   const [contextMenuPosition, setContextMenuPosition] = useState({ x: 0, y: 0 });
@@ -91,8 +91,9 @@ export default function KnowledgeSpaceItem({
   // the previous space for that instant.
   const urlFolderInThisSpace = !!urlFolderId && spaceId === String(space.id);
   useEffect(() => {
-    if (urlFolderInThisSpace) setExpanded(true);
-  }, [urlFolderInThisSpace, urlFolderId]);
+    if (space.hasChildFolders === false) setExpanded(false);
+    else if (urlFolderInThisSpace) setExpanded(true);
+  }, [urlFolderInThisSpace, urlFolderId, space.hasChildFolders]);
 
   const handleSelectFolder = (folder: FolderSelectPayload | null) => {
     if (folder) {
@@ -206,8 +207,9 @@ export default function KnowledgeSpaceItem({
                         Hidden in compact (mobile switcher): there the whole row just
                         navigates into the space, with no folder tree. */}
           {treeEnabled && !compact && (
-            <button
-              type="button"
+            <TreeNavigationDisclosure
+              hasChildren={space.hasChildFolders}
+              aria-expanded={expanded}
               className="flex size-5 shrink-0 items-center justify-center"
               onClick={(e) => {
                 e.stopPropagation();
@@ -220,7 +222,7 @@ export default function KnowledgeSpaceItem({
               ) : (
                 <Outlined.Right className="size-4 text-[#8D93A0]" />
               )}
-            </button>
+            </TreeNavigationDisclosure>
           )}
 
           <div className="flex-shrink-0 flex items-center justify-center size-5 rounded-md">
@@ -293,7 +295,7 @@ export default function KnowledgeSpaceItem({
                 No wrapper indent: each tree node uses its own paddingLeft
                 ((depth+1)*20) so depth-0 folders align with the space row's
                 icon position, matching the design's 20px-per-level structure. */}
-      {expanded && treeEnabled && !compact && (
+      {space.hasChildFolders !== false && expanded && treeEnabled && !compact && (
         <div>
           <KnowledgeFolderTree
             compact={compact}

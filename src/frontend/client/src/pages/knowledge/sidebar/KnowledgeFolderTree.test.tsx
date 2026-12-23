@@ -39,3 +39,24 @@ it('delays only the new branch and keeps it closed if the request finishes after
     jest.useRealTimers();
   }
 });
+
+it('keeps leaves selectable and stops refreshing descendants when a branch becomes a leaf', async () => {
+  const parent = (has_child_folders: boolean) => ({
+    items: [{ ...folders(1, 'Parent').items[0], has_child_folders }], total: 1,
+  });
+  const list = jest.mocked(listKnowledgeFolders).mockClear();
+  list.mockResolvedValueOnce(parent(true)).mockResolvedValueOnce(folders(2, 'Child'))
+    .mockResolvedValueOnce(parent(false)).mockResolvedValueOnce(parent(true));
+  const select = jest.fn();
+  render(<KnowledgeFolderTree knowledgeId="7" onSelectFolder={select} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Expand folder' }));
+  await screen.findAllByText('Child');
+  await act(async () => { window.dispatchEvent(new CustomEvent('refresh-tree')); });
+  expect(screen.queryByRole('button')).toBeNull();
+  expect(screen.queryByText('Child')).toBeNull();
+  fireEvent.click(screen.getAllByText('Parent')[0]);
+  expect(select).toHaveBeenCalledWith({ id: '1', name: 'Parent' });
+  expect(list).toHaveBeenCalledTimes(3);
+  await act(async () => { window.dispatchEvent(new CustomEvent('refresh-tree')); });
+  expect(screen.getByRole('button', { name: 'Expand folder' })).toHaveAttribute('aria-expanded', 'false');
+});

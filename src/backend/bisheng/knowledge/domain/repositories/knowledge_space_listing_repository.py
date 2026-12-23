@@ -12,7 +12,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from bisheng.core.context.tenant import get_current_tenant_id, strict_tenant_filter
 from bisheng.core.database import get_async_db_session
 from bisheng.knowledge.domain.models.department_knowledge_space import DepartmentKnowledgeSpace
-from bisheng.knowledge.domain.models.knowledge import Knowledge, KnowledgeTypeEnum
+from bisheng.knowledge.domain.models.knowledge import Knowledge, KnowledgeDao, KnowledgeState, KnowledgeTypeEnum
 from bisheng.knowledge.domain.models.knowledge_file import ABNORMAL_FILE_STATUSES, FileType, KnowledgeFile
 
 SessionFactory = Callable[[], AbstractAsyncContextManager[AsyncSession]]
@@ -89,6 +89,59 @@ class KnowledgeSpaceListingRepository:
             async with self._session_factory() as session:
                 return list((await session.exec(self._ordered(statement).limit(limit))).all())
 
+    @staticmethod
+    def _department_binding():
+        return (
+            select(DepartmentKnowledgeSpace.id)
+            .where(
+                DepartmentKnowledgeSpace.space_id == Knowledge.id,
+                DepartmentKnowledgeSpace.tenant_id == Knowledge.tenant_id,
+            )
+            .exists()
+        )
+
+    async def navigation_page(
+        self,
+        *,
+        section: str,
+        space_ids: list[int],
+        pinned: set[int],
+        order_by: str,
+        page: int,
+        page_size: int,
+        exclude_creator_id: int | None = None,
+    ) -> tuple[list[Knowledge], int]:
+        """Page only authorized IDs, with one global pin and sort order across DM8 IN batches."""
+        if not space_ids:
+            return [], 0
+
+        def matches(ids):
+            return or_(*(Knowledge.id.in_(ids[i : i + 500]) for i in range(0, len(ids), 500)))
+
+        statement = self._statement(None).where(
+            Knowledge.tenant_id == get_current_tenant_id(),
+            matches(space_ids),
+            or_(
+                Knowledge.copy_source_id.is_(None),
+                Knowledge.state == KnowledgeState.PUBLISHED.value,
+                Knowledge.copy_target_id.is_not(None),
+            ),
+        )
+        bound = self._department_binding()
+        statement = statement.where(bound if section == "department" else ~bound)
+        if section == "joined":
+            statement = statement.where(Knowledge.state == KnowledgeState.PUBLISHED.value)
+            if exclude_creator_id is not None:
+                statement = statement.where(Knowledge.user_id != exclude_creator_id)
+        page_pins = list(pinned.intersection(space_ids))
+        ordered = statement.order_by(case((matches(page_pins), 0), else_=1)) if page_pins else statement
+        ordered = KnowledgeDao._apply_space_order(ordered, order_by)
+        with strict_tenant_filter():
+            async with self._session_factory() as session:
+                total = (await session.exec(statement.with_only_columns(func.count(Knowledge.id)))).one()
+                rows = (await session.exec(ordered.offset((page - 1) * page_size).limit(page_size))).all()
+                return list(rows), int(total)
+
     async def alist_admin(
         self,
         *,
@@ -103,14 +156,7 @@ class KnowledgeSpaceListingRepository:
             raise ValueError("invalid admin pagination")
         statement = self._statement(keyword, has_abnormal)
         if space_kind is not None:
-            bound = (
-                select(DepartmentKnowledgeSpace.id)
-                .where(
-                    DepartmentKnowledgeSpace.space_id == Knowledge.id,
-                    DepartmentKnowledgeSpace.tenant_id == Knowledge.tenant_id,
-                )
-                .exists()
-            )
+            bound = self._department_binding()
             statement = statement.where(bound if space_kind == "department" else ~bound)
         if order_by == "name":
             ordered = statement.order_by(Knowledge.name.asc(), Knowledge.id.asc())

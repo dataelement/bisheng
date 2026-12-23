@@ -1,4 +1,4 @@
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Body, Depends, Query, Request
 from loguru import logger
@@ -129,8 +129,10 @@ async def create_space(
     return resp_200(space)
 
 
-async def _web_space_page_response(svc: KnowledgeSpaceService, result: PageData | PageInfiniteCursorData):
-    payload = result.model_dump()
+async def _web_space_page_response(
+    svc: KnowledgeSpaceService, result: PageData | PageInfiniteCursorData, *, navigation: bool = False
+):
+    payload = await svc.decorate_navigation_search(result) if navigation else result.model_dump()
     if result.data:
         await svc.add_child_folder_flags(payload["data"])
     return resp_200(payload)
@@ -142,12 +144,13 @@ async def list_visible_spaces(
     page_size: int = Query(default=20, ge=1, le=200),
     cursor: str | None = None,
     has_abnormal: bool | None = None,
+    navigation: bool = False,
     svc: KnowledgeSpaceService = Depends(get_knowledge_space_service),
 ) -> Any:
     result = await svc.list_visible_spaces(
         keyword=keyword, page_size=page_size, cursor=cursor, has_abnormal=has_abnormal
     )
-    return await _web_space_page_response(svc, result)
+    return await _web_space_page_response(svc, result, navigation=navigation)
 
 
 @router.get("/admin/list")
@@ -326,7 +329,11 @@ async def list_uploadable_spaces(
 async def get_my_created_spaces(
     order_by: str = "update_time",
     svc: KnowledgeSpaceService = Depends(get_knowledge_space_service),
+    page: Annotated[int | None, Query(ge=1)] = None,
+    page_size: Annotated[int, Query(ge=1, le=200)] = 200,
 ) -> Any:
+    if page is not None:
+        return resp_200(await svc.navigation_page("created", order_by, page, page_size))
     spaces = await svc.get_my_created_spaces(order_by)
     return resp_200(await svc.decorate_web_space_list(spaces))
 
@@ -344,7 +351,11 @@ async def get_my_managed_spaces(
 async def get_my_followed_spaces(
     order_by: str = "update_time",
     svc: KnowledgeSpaceService = Depends(get_knowledge_space_service),
+    page: Annotated[int | None, Query(ge=1)] = None,
+    page_size: Annotated[int, Query(ge=1, le=200)] = 200,
 ) -> Any:
+    if page is not None:
+        return resp_200(await svc.navigation_page("joined", order_by, page, page_size))
     spaces = await svc.get_my_followed_spaces(order_by)
     return resp_200(await svc.decorate_web_space_list(spaces))
 
@@ -354,7 +365,11 @@ async def get_my_department_spaces(
     request: Request,
     order_by: str = "update_time",
     svc: KnowledgeSpaceService = Depends(get_knowledge_space_service),
+    page: Annotated[int | None, Query(ge=1)] = None,
+    page_size: Annotated[int, Query(ge=1, le=200)] = 200,
 ) -> Any:
+    if page is not None:
+        return resp_200(await svc.navigation_page("department", order_by, page, page_size))
     spaces = await DepartmentKnowledgeSpaceService.get_user_department_spaces(
         request=request,
         login_user=svc.login_user,

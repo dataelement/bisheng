@@ -14,7 +14,7 @@ import {
   TreeNavigationNode,
   TreeNavigationStatus,
 } from "@bisheng/ui";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Outlined } from "bisheng-icons";
 import {
   useCallback,
@@ -30,7 +30,6 @@ import { useTranslation } from "react-i18next";
 import { userContext } from "@/contexts/userContext";
 import type { KnowledgeSpaceInfo } from "@/controllers/API/knowledgeSpace";
 import {
-  listNavigationSpaces,
   setNavigationSpacePin,
   type SpaceSection,
   type SpaceSort,
@@ -49,7 +48,7 @@ import { KnowledgeSidebarPane } from "./KnowledgeSidebarPane";
 import { KnowledgeSpaceCatalogFilter } from "./KnowledgeSpaceCatalogFilter";
 import { FileAbnormalStatusCell } from "../components/FileAbnormalStatusCell";
 import { KnowledgeScopeUnavailable } from "../components/KnowledgeScopeUnavailable";
-import { useSpaceCatalog } from "./useSpaceCatalog";
+import { useNavigationPages, useSpaceCatalog } from "./useSpaceCatalog";
 import { useSpaceActions } from "../hooks/useSpaceActions";
 import { useSpaceFolderPath } from "../hooks/useSpaceFolderPath";
 import { useSpaceCopyTasks } from "../useSpaceCopyTasks";
@@ -68,7 +67,7 @@ export interface KnowledgeSpaceSidebarProps {
 }
 
 type SidebarSection = SpaceSection | "personal";
-const ordinarySections: readonly SidebarSection[] = [
+const ordinarySections: readonly SpaceSection[] = [
   "department",
   "created",
   "joined",
@@ -100,6 +99,10 @@ function SpaceItem({ item, section, path, ...props }: SpaceItemProps) {
     : item.state === 2;
   const key = knowledgeTreeNodeKey(item.id);
   const expanded = props.expandedKeys.has(key);
+  const { onExpansionChange } = props;
+  useEffect(() => {
+    if (expanded && item.has_child_folders === false) onExpansionChange(key, false);
+  }, [expanded, item.has_child_folders, key, onExpansionChange]);
   const live = useRef(true);
   useEffect(() => {
     live.current = true;
@@ -109,13 +112,9 @@ function SpaceItem({ item, section, path, ...props }: SpaceItemProps) {
   }, []);
   const pin = useMutation({
     mutationFn: () => setNavigationSpacePin(item.id, !item.is_pinned),
-    onSuccess: () =>
-      client.invalidateQueries({
-        queryKey: [
-          ...knowledgeQueryKeys.scope(props.scope),
-          "navigation-sections",
-        ],
-      }),
+    onSuccess: () => Promise.all(["navigation-sections", "navigation-catalog"].map((key) =>
+      client.invalidateQueries({ queryKey: [...knowledgeQueryKeys.scope(props.scope), key] }),
+    )),
     onError: (error) => {
       if (live.current) showApiError(error);
     },
@@ -123,6 +122,7 @@ function SpaceItem({ item, section, path, ...props }: SpaceItemProps) {
   const selected = active && props.parentId == null;
   return (
     <TreeNavigationNode
+      hasChildren={item.has_child_folders}
       name={item.name}
       current={selected ? "page" : false}
       icon={
@@ -204,12 +204,13 @@ interface SectionProps
   hasAbnormal: boolean;
   awaitingDepartment: boolean;
   collapsed: boolean;
+  onFold: (section: SidebarSection, button: HTMLButtonElement, bottomPinned: boolean) => void;
   setCollapsed: (section: SidebarSection, value: boolean) => void;
   sort: SpaceSort;
   setSort: (value: SpaceSort) => void;
-  catalog: ReturnType<typeof useSpaceCatalog>;
-  departmentIds: ReadonlySet<number>;
-  createdIds: ReadonlySet<number>;
+  listing: ReturnType<typeof useSpaceCatalog> | ReturnType<typeof useNavigationPages>;
+  legacyGroups: ReadonlyMap<number, { section: SpaceSection; pinned?: boolean }>;
+  searchTail: boolean;
   userId?: number;
   section: SidebarSection;
   path: readonly number[];
@@ -220,14 +221,15 @@ function SpaceSectionList({
   path,
   keyword,
   hasAbnormal,
-  catalog,
+  listing,
+  legacyGroups,
   awaitingDepartment,
   collapsed,
+  onFold,
   setCollapsed,
   sort,
   setSort,
-  departmentIds,
-  createdIds,
+  searchTail,
   userId,
   onCreate,
   ...props
@@ -235,38 +237,16 @@ function SpaceSectionList({
   const { t } = useTranslation("knowledge");
   const copies = useSpaceCopyTasks(props.scope);
   const copyById = new Map(copies.data?.map((task) => [task.id, task]));
-  const query = useQuery({
-    queryKey: [
-      ...knowledgeQueryKeys.scope(props.scope),
-      "navigation-sections",
-      section,
-      sort,
-    ],
-    queryFn: () => listNavigationSpaces(section as SpaceSection, sort),
-    enabled: props.scope.view === "ordinary",
-    keepPreviousData: false,
-    retry: false,
-    cacheTime: 0,
+  const ordinary = props.scope.view === "ordinary";
+  const searching = ordinary && !!keyword;
+  const pageRows = listing.data?.pages.flatMap((page) => page.data) ?? [];
+  const source = ordinary && !searching ? pageRows : pageRows.filter((row) => {
+    if (!ordinary) return (row.space_kind === "department") === (section === "department");
+    const legacy = !row.space_kind && legacyGroups.get(row.id);
+    if (legacy) return legacy.section === section;
+    if (row.space_kind === "department") return section === "department";
+    return section === (userId != null && row.user_id === userId ? "created" : "joined");
   });
-  useEffect(() => {
-    if (query.error) showApiError(query.error);
-  }, [query.error]);
-  const catalogMode = props.scope.view === "admin" || keyword !== "";
-  const source = catalogMode
-    ? (catalog.data?.pages.flatMap((page) => page.data) ?? []).filter((row) => {
-        if (props.scope.view === "admin")
-          return (
-            (row.space_kind === "department") === (section === "department")
-          );
-        const department = departmentIds.has(row.id);
-        const created =
-          createdIds.has(row.id) ||
-          (typeof userId === "number" && row.user_id === userId);
-        if (section === "department") return department;
-        return !department && (section === "created" ? created : !created);
-      })
-    : (query.data ?? []);
-  const navigation = new Map(query.data?.map((row) => [row.id, row]));
   const pending =
     !hasAbnormal && (section === "created" || section === "personal")
       ? (copies.data ?? []).filter((task) =>
@@ -285,20 +265,19 @@ function SpaceSectionList({
         .map((item) => [
           item.id,
           {
-            ...navigation.get(item.id),
             ...item,
             copyTask: copyById.get(item.id),
-            ...(props.scope.view === "ordinary" && keyword
+            ...(searching
               ? {
                   is_pinned:
-                    navigation.get(item.id)?.is_pinned ?? item.is_pinned,
+                    legacyGroups.get(item.id)?.pinned ?? item.is_pinned,
                 }
               : {}),
           },
         ]),
     ).values(),
   ];
-  if ((catalogMode && props.scope.view === "ordinary") || pending.length > 0)
+  if (searching || pending.length > 0)
     rows.sort((a, b) => {
       const pinned =
         props.scope.view === "ordinary"
@@ -312,15 +291,12 @@ function SpaceSectionList({
         b.id - a.id
       );
     });
-  const loading = catalogMode
-    ? awaitingDepartment || catalog.isInitialLoading
-    : query.isInitialLoading;
-  const failed = catalogMode ? catalog.isError : query.isError;
-  const retry = !catalogMode ? query.refetch
-    : catalog.data && catalog.hasNextPage ? catalog.fetchNextPage : catalog.refetch;
+  const loading = awaitingDepartment || listing.isInitialLoading;
+  const failed = listing.isError;
+  const retry = listing.data && listing.hasNextPage ? listing.fetchNextPage : listing.refetch;
   const sentinel = useRef<HTMLSpanElement>(null);
-  const { hasNextPage, isFetching, fetchNextPage, data } = catalog;
-  const autoLoad = props.scope.view === "admin" && !collapsed && hasNextPage;
+  const { hasNextPage, isFetching, fetchNextPage, data, isFetchingNextPage } = listing;
+  const autoLoad = !collapsed && hasNextPage && (!searching || searchTail);
   const [keepSkeleton, setKeepSkeleton] = useState(false);
   useEffect(() => {
     if (!autoLoad || failed) {
@@ -329,11 +305,11 @@ function SpaceSectionList({
     }
     // Bridge consecutive requests only after the tree's 300 ms placeholder delay.
     const timer = window.setTimeout(
-      () => setKeepSkeleton(catalog.isFetchingNextPage),
-      catalog.isFetchingNextPage ? 300 : 100,
+      () => setKeepSkeleton(isFetchingNextPage),
+      isFetchingNextPage ? 300 : 100,
     );
     return () => window.clearTimeout(timer);
-  }, [autoLoad, failed, catalog.isFetchingNextPage]);
+  }, [autoLoad, failed, isFetchingNextPage]);
   useEffect(() => {
     const target = sentinel.current;
     if (!target || !autoLoad || failed || isFetching || typeof IntersectionObserver === "undefined") return;
@@ -357,7 +333,8 @@ function SpaceSectionList({
     <TreeNavigationGroup
       label={t(`sidebar.${section}`)}
       expanded={!collapsed}
-      onToggle={() => setCollapsed(section, !collapsed)}
+      onToggle={(button, bottomPinned) => onFold(section, button, bottomPinned)}
+      pin={section === "department" ? "first" : section === "created" ? "middle" : "last"}
       actions={
         <>
           {section === "created" && onCreate && (
@@ -404,7 +381,7 @@ function SpaceSectionList({
         {autoLoad && !failed && (
           <li>
             <span ref={sentinel} aria-hidden className="block h-px" />
-            {(catalog.isFetchingNextPage || keepSkeleton) && (
+            {(isFetchingNextPage || keepSkeleton) && (
               <TreeNavigationLoadingScope label={t("sidebar.loading")}>
                 <TreeNavigationLoading as="div" />
               </TreeNavigationLoadingScope>
@@ -451,40 +428,26 @@ function ScopedKnowledgeSpaceSidebar(props: KnowledgeSpaceSidebarProps) {
     return () => window.clearTimeout(timer);
   }, [search]);
   const { user } = useContext(userContext);
-  const department = useQuery({
-    queryKey: [
-      ...knowledgeQueryKeys.scope(props.scope),
-      "navigation-sections",
-      "department",
-      "update_time",
-    ],
-    queryFn: () => listNavigationSpaces("department", "update_time"),
-    enabled: props.scope.view === "ordinary",
-    staleTime: 30_000,
-    cacheTime: 0,
-    retry: false,
-  });
-  const created = useQuery({
-    queryKey: [
-      ...knowledgeQueryKeys.scope(props.scope),
-      "navigation-sections",
-      "created",
-      "update_time",
-    ],
-    queryFn: () => listNavigationSpaces("created", "update_time"),
-    enabled: props.scope.view === "ordinary",
-    staleTime: 30_000,
-    cacheTime: 0,
-    retry: false,
-  });
-  const createdIds = new Set(created.data?.map((row) => row.id));
-  const departmentIds = new Set(department.data?.map((row) => row.id));
   const [collapsed, setCollapsed] = useState<Partial<Record<SidebarSection, boolean>>>({});
   const setSectionCollapsed = useCallback((section: SidebarSection, value: boolean) => {
     setCollapsed((prev) => !!prev[section] === value ? prev : { ...prev, [section]: value });
   }, []);
   const [sort, setSort] = useState<Partial<Record<SidebarSection, SpaceSort>>>({});
   const admin = props.scope.view === "admin";
+  const groups = {
+    department: useNavigationPages(props.scope, "department", !collapsed.department, sort.department),
+    created: useNavigationPages(props.scope, "created", !collapsed.created, sort.created),
+    joined: useNavigationPages(props.scope, "joined", !collapsed.joined, sort.joined),
+  };
+  // Legacy /list lacks kind and pin metadata. Use its matching full navigation arrays only during search.
+  const legacyGroups = new Map<number, { section: SpaceSection; pinned?: boolean }>();
+  if (!admin && keyword) {
+    for (const section of ordinarySections) {
+      for (const row of groups[section].data?.pages[0]?.legacy ?? []) {
+        legacyGroups.set(row.id, { section, pinned: row.is_pinned });
+      }
+    }
+  }
   const catalog = useSpaceCatalog(
     props.scope, keyword, admin ? !collapsed.department : !!keyword,
     hasAbnormal, admin ? "department" : undefined, admin ? sort.department : undefined,
@@ -502,9 +465,46 @@ function ScopedKnowledgeSpaceSidebar(props: KnowledgeSpaceSidebarProps) {
   const [initialExpansion, setInitialExpansion] = useState(true);
   // Preview both groups without starting personal pagination before departments finish.
   const previewGroups = admin && initialExpansion && !keyword && catalog.isInitialLoading;
-  const sections = admin
-    ? adminSections.filter((section) => section !== "personal" || showPersonal || previewGroups)
-    : ordinarySections;
+  const sections: readonly SidebarSection[] = admin ? adminSections : ordinarySections;
+  const searchTail = [...sections].reverse().find((key) => !collapsed[key]);
+  const initialGroupsLoading = admin
+    ? previewGroups || personal.isInitialLoading
+    : ordinarySections.some((key) => groups[key].isInitialLoading);
+  const savedTop = useRef<Partial<Record<SidebarSection, number>>>({});
+  const pendingScroll = useRef<{ viewport: HTMLElement; top: number } | null>(null);
+  useLayoutEffect(() => {
+    if (pendingScroll.current) {
+      const { viewport, top } = pendingScroll.current;
+      viewport.scrollTop = top;
+      pendingScroll.current = null;
+    }
+  }, [collapsed]);
+  useLayoutEffect(() => {
+    savedTop.current = {};
+  }, [keyword, hasAbnormal, sort]);
+
+  function fold(section: SidebarSection, button: HTMLButtonElement, bottomPinned: boolean) {
+    const viewport = button.closest("nav");
+    if (!viewport) return;
+    const before = sections.slice(0, sections.indexOf(section));
+    const pendingPersonal = section === "personal" && !showPersonal && !previewGroups;
+    if (bottomPinned || pendingPersonal) {
+      const next = { ...collapsed, [section]: false };
+      for (const key of before) {
+        if (!collapsed[key]) savedTop.current[key] = viewport.scrollTop;
+        next[key] = true;
+      }
+      pendingScroll.current = { viewport, top: 0 };
+      setCollapsed(next);
+      return;
+    }
+    if (!collapsed[section]) savedTop.current[section] = viewport.scrollTop;
+    if (collapsed[section] || section === "department") {
+      const top = collapsed[section] ? savedTop.current[section] ?? viewport.scrollTop : 0;
+      pendingScroll.current = { viewport, top };
+    }
+    setSectionCollapsed(section, !collapsed[section]);
+  }
   const [expandedKeys, setExpandedKeys] = useState(
     () => new Set(spaceId === undefined ? [] : [knowledgeTreeNodeKey(spaceId)]),
   );
@@ -598,6 +598,7 @@ function ScopedKnowledgeSpaceSidebar(props: KnowledgeSpaceSidebarProps) {
             : "w-full"}>
             <SearchInput
               ref={searchRef}
+              prefixIcon={admin && !searchOpen ? false : undefined}
               size="medium"
               className={admin ? "duration-300 ease-out motion-reduce:transition-none [&>div]:pl-[7px]" : undefined}
               inputClassName={admin ? `transition-opacity duration-200 ease-out motion-reduce:transition-none ${searchOpen ? "opacity-100" : "opacity-0"}` : undefined}
@@ -620,12 +621,16 @@ function ScopedKnowledgeSpaceSidebar(props: KnowledgeSpaceSidebarProps) {
               onSearch={(value) => setKeyword(value.trim())}
             />
             {admin && !searchOpen && (
-              <button
-                type="button"
-                className="absolute inset-y-0 left-0 w-8 rounded-md hover:bg-fill-1/50 focus-visible:shadow-focus"
+              <Button
+                variant="text"
+                color="default"
+                iconOnly
+                className="absolute inset-y-0 left-0"
                 aria-label={t("sidebar.search")}
                 onClick={() => setSearchOpen(true)}
-              />
+              >
+                <Outlined.Search aria-hidden />
+              </Button>
             )}
           </div>
         </div>
@@ -645,12 +650,13 @@ function ScopedKnowledgeSpaceSidebar(props: KnowledgeSpaceSidebarProps) {
       <TreeNavigationLoadingScope
         label={t("sidebar.loading")}
         initialLoading={initialExpansion && !keyword}
-        immediate={admin && (previewGroups || personal.isInitialLoading)}
+        immediate={initialGroupsLoading}
       >
         <TreeNavigation
           showLine={false}
+          revealKey={spaceId !== undefined ? knowledgeTreeNodeKey(spaceId, parentId ?? undefined) : undefined}
           onClickCapture={() => setInitialExpansion(false)}
-          className="min-h-0 flex-1 pb-5"
+          className="mb-[4px] min-h-0 flex-1"
           aria-label={t("sidebar.navigation")}
         >
           {sections.map((section) => (
@@ -662,14 +668,15 @@ function ScopedKnowledgeSpaceSidebar(props: KnowledgeSpaceSidebarProps) {
               onSelect={handleSelect}
               keyword={keyword}
               hasAbnormal={hasAbnormal}
-              catalog={section === "personal" ? personal : catalog}
+              listing={section === "personal" ? personal : admin || keyword ? catalog : groups[section]}
+              legacyGroups={legacyGroups}
               awaitingDepartment={section === "personal" && previewGroups && !showPersonal}
-              collapsed={!!collapsed[section]}
+              collapsed={!!collapsed[section] || (section === "personal" && !showPersonal && !previewGroups)}
+              onFold={fold}
               setCollapsed={setSectionCollapsed}
               sort={sort[section] ?? "update_time"}
               setSort={(value) => setSort((prev) => ({ ...prev, [section]: value }))}
-              departmentIds={departmentIds}
-              createdIds={createdIds}
+              searchTail={section === searchTail}
               userId={user?.user_id}
               expandedKeys={expandedKeys}
               onExpansionChange={handleExpansionChange}
@@ -677,21 +684,6 @@ function ScopedKnowledgeSpaceSidebar(props: KnowledgeSpaceSidebarProps) {
               onMenuOpen={actions.load}
             />
           ))}
-          {!admin && catalog.hasNextPage && (
-            <TreeNavigationList>
-              <TreeNavigationStatus>
-                <Button
-                  variant="text"
-                  loading={catalog.isFetchingNextPage}
-                  onClick={() => {
-                    void catalog.fetchNextPage().catch(showApiError);
-                  }}
-                >
-                  {t("sidebar.more_spaces")}
-                </Button>
-              </TreeNavigationStatus>
-            </TreeNavigationList>
-          )}
         </TreeNavigation>
       </TreeNavigationLoadingScope>
       {actions.dialogs}

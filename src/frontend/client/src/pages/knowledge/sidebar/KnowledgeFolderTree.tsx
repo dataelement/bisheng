@@ -1,4 +1,4 @@
-import { TreeNavigationLoading } from "@bisheng/ui";
+import { TreeNavigationDisclosure, TreeNavigationLoading } from "@bisheng/ui";
 import { useLocalize } from "~/hooks";
 import { Outlined } from "bisheng-icons";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -13,6 +13,7 @@ import { DynamicEllipsisName } from "./DynamicEllipsisName";
 // ─── Types ──────────────────────────────────────────────────────────────────
 
 interface TreeNode {
+    hasChildren?: boolean | null;
     id: number;
     name: string;
     /** Whether the expand arrow has been clicked at least once (children may be loading). */
@@ -48,6 +49,7 @@ function mapToTree(nodes: KnowledgeFolderNode[]): TreeNode[] {
     return nodes.map((n) => ({
         id: n.id,
         name: n.file_name,
+        hasChildren: n.has_child_folders,
         expanded: false,
         children: undefined,
     }));
@@ -111,8 +113,8 @@ function TreeNodeRow({ node, depth, currentFolderId, onExpand, onSelect, compact
                 onClick={() => onSelect(node)}
             >
                 {/* Switcher slot: 20×20 wrapper, 16×16 chevron inside */}
-                <button
-                    type="button"
+                <TreeNavigationDisclosure
+                    hasChildren={node.hasChildren}
                     className="flex size-5 shrink-0 items-center justify-center rounded"
                     aria-expanded={node.expanded}
                     onClick={(e) => {
@@ -127,7 +129,7 @@ function TreeNodeRow({ node, depth, currentFolderId, onExpand, onSelect, compact
                             node.expanded && "rotate-90"
                         )}
                     />
-                </button>
+                </TreeNavigationDisclosure>
 
                 {/* Icon wrapper: 20×20 wrapper, 16×16 folder icon inside.
                     Per design: selected folder icon is dark (#1d2129); unselected is light gray. */}
@@ -293,7 +295,7 @@ export function KnowledgeFolderTree({
                 // that are already loaded and fetching only the missing levels.
                 const expandChain = async (nodes: TreeNode[]): Promise<TreeNode[]> => {
                     return Promise.all(nodes.map(async (n) => {
-                        if (!ancestorIds.has(n.id)) return n;
+                        if (n.hasChildren === false || !ancestorIds.has(n.id)) return n;
                         try {
                             let children = n.children;
                             if (!Array.isArray(children)) {
@@ -333,7 +335,7 @@ export function KnowledgeFolderTree({
         expandedIds: Set<number>,
     ): Promise<TreeNode[]> => {
         return Promise.all(nodes.map(async (n) => {
-            if (!expandedIds.has(n.id)) return n;
+            if (n.hasChildren === false || !expandedIds.has(n.id)) return n;
             try {
                 const { items } = await listKnowledgeFolders({
                     space_id: knowledgeId, parent_id: n.id, file_status: fileStatus,

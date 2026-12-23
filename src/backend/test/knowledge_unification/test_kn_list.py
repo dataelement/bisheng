@@ -223,6 +223,72 @@ async def test_same_context_malformed_cursor_keys_are_rejected(catalog):
     assert decode_cursor(first.next_cursor, expected_key_len=2, expected_context=payload["s"])
 
 
+async def test_navigation_search_classifies_only_authorized_hits(catalog, monkeypatch):
+    from bisheng.knowledge.domain.services import knowledge_space_service as service
+
+    await catalog.seed([row(1), row(2), row(3)])
+    catalog.facts.allowed.update({1, 2})
+    bindings = AsyncMock(return_value=[SimpleNamespace(space_id=1)])
+    monkeypatch.setattr(service.DepartmentKnowledgeSpaceDao, "aget_by_space_ids", bindings)
+    monkeypatch.setattr(service.KnowledgeSpaceUserPinDao, "list_pinned_space_ids", AsyncMock(return_value={2, 3}))
+    visible = await catalog.service.list_visible_spaces(keyword="space")
+    result = await catalog.service.decorate_navigation_search(visible)
+    bindings.assert_awaited_once_with([2, 1])
+    assert [(r["id"], r["space_kind"], r["is_pinned"]) for r in result["data"]] == [
+        (2, "normal", True), (1, "department", False)
+    ]
+
+
+async def test_navigation_pages_filter_permissions_and_sort_pins_before_paging(catalog, monkeypatch):
+    from bisheng.knowledge.domain.services import knowledge_space_service as service
+
+    async with catalog.repository._session_factory() as session:
+        await session.exec(
+            sa.text(
+                "CREATE TABLE department_knowledge_space (id INTEGER PRIMARY KEY, tenant_id INTEGER, space_id INTEGER)"
+            )
+        )
+        await session.exec(sa.text("INSERT INTO department_knowledge_space VALUES (1, 101, 1), (2, 101, 2)"))
+        await session.commit()
+    rows = [row(i) for i in range(1, 205)] + [row(205, tenant=202)]
+    for space in rows:
+        space.state = 1
+    rows[2].user_id = 7
+    await catalog.seed(rows)
+    monkeypatch.setattr(
+        service.DepartmentKnowledgeSpaceDao,
+        "aget_all",
+        AsyncMock(
+            return_value=[
+                SimpleNamespace(space_id=1),
+                SimpleNamespace(space_id=2),
+            ]
+        ),
+    )
+    monkeypatch.setattr(
+        service.SpaceChannelMemberDao,
+        "async_get_user_created_members",
+        AsyncMock(return_value=[SimpleNamespace(business_id=i, user_role=None) for i in (1, 3, 205)]),
+    )
+    monkeypatch.setattr(service.KnowledgeSpaceUserPinDao, "list_pinned_space_ids", AsyncMock(return_value={4}))
+    monkeypatch.setattr(service.KnowledgeSpaceService, "_space_creator_avatars", AsyncMock(return_value={}))
+    catalog.service._batch_actions = AsyncMock(return_value={"1": {"visible"}})
+    runtime = SimpleNamespace(
+        list_visible_objects=AsyncMock(return_value=SimpleNamespace(object_ids=[str(i) for i in range(1, 206)]))
+    )
+    monkeypatch.setattr(service, "get_f048_runtime", AsyncMock(return_value=runtime))
+    department = await catalog.service.navigation_page("department", "update_time", 1, 200)
+    mine = await catalog.service.navigation_page("created", "update_time", 1, 200)
+    joined = await catalog.service.navigation_page("joined", "update_time", 1, 200)
+    last = await catalog.service.navigation_page("joined", "update_time", 2, 200)
+    for page in (department, mine, joined, last):
+        assert all(item["has_child_folders"] is False for item in page.data)
+    assert [item["id"] for item in department.data] == [1]
+    assert [item["id"] for item in mine.data] == [3]
+    assert joined.total == 201 and len(joined.data) == 200 and joined.data[0]["id"] == 4
+    assert joined.data[0]["is_pinned"] and [item["id"] for item in last.data] == [5]
+
+
 async def test_admin_space_kind_filters_before_count_and_paging(catalog):
     async with catalog.repository._session_factory() as session:
         await session.exec(

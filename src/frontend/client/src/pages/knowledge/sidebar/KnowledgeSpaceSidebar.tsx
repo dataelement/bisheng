@@ -1,5 +1,6 @@
 import { KnowledgeDeletionDialog } from "../SpaceDetail/KnowledgeDeletionDialog";
 import { ApiRequestFailure } from "~/components/ApiRequestFailure";
+import { KNOWLEDGE_SPACE_FILES_REFRESH_EVENT, type KnowledgeSpaceFilesRefreshEventDetail } from "../hooks/useFileManager";
 import { useKnowledgeSpaceLists } from "../hooks/useKnowledgeSpaceLists";
 import { ChevronDown, Plus, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -191,6 +192,21 @@ export function KnowledgeSpaceSidebar({
     joinedOrder: joinedSortBy,
     departmentOrder: departmentSortBy,
   });
+
+  // A leaf has no mounted folder tree to receive the first-child refresh.
+  useEffect(() => {
+    const refreshRoots = (event: Event) => {
+      const id = (event as CustomEvent<KnowledgeSpaceFilesRefreshEventDetail>).detail?.spaceId;
+      void queryClient.invalidateQueries({
+        queryKey: ["knowledgeSpaces"],
+        predicate: ({ state }) => Array.isArray(state.data) && state.data.some(
+          (space) => space.hasChildFolders != null && (id == null || space.id === String(id)),
+        ),
+      });
+    };
+    window.addEventListener(KNOWLEDGE_SPACE_FILES_REFRESH_EVENT, refreshRoots);
+    return () => window.removeEventListener(KNOWLEDGE_SPACE_FILES_REFRESH_EVENT, refreshRoots);
+  }, [queryClient]);
 
   // Filter department spaces out of other sections to avoid duplication
   const departmentSpaceIds = new Set(departmentSpaces.map((s) => s.id));

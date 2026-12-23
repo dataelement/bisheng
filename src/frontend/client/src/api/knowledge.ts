@@ -113,6 +113,7 @@ export interface KnowledgeSpace {
     state?: number | null;
     role: SpaceRole;
     isPinned: boolean;
+    hasChildFolders?: boolean | null;
     createdAt: string;            // mapped from create_time
     updatedAt: string;            // mapped from update_time
     tags: string[];
@@ -244,6 +245,7 @@ export interface RawKnowledgeSpace {
     role?: string;
     user_role?: string;
     is_pinned?: boolean;
+    has_child_folders?: boolean | null;
     create_time?: string;
     update_time?: string;
     tags?: string[];
@@ -365,6 +367,7 @@ export function mapSpace(raw: RawKnowledgeSpace): KnowledgeSpace {
         state: raw.state,
         role: (raw.user_role as SpaceRole) || (raw.role as SpaceRole) || SpaceRole.MEMBER,
         isPinned: raw.is_pinned ?? false,
+        hasChildFolders: raw.has_child_folders,
         createdAt: raw.create_time || "",
         updatedAt: raw.update_time || "",
         tags: Array.isArray(raw.tags) ? raw.tags : [],
@@ -1236,6 +1239,7 @@ export async function pinSpaceApi(space_id: string, is_pined: boolean): Promise<
 
 /** Folder node returned by the directory-tree API (file_type=0 filter) */
 export interface KnowledgeFolderNode {
+    has_child_folders?: boolean | null;
     id: number;
     file_name: string;
     /** 0 = directory, 1 = file */
@@ -1287,6 +1291,7 @@ export async function listKnowledgeFolders(params: {
     const items: KnowledgeFolderNode[] = list.map((raw: any) => ({
         id: Number(raw?.id ?? 0),
         file_name: String(raw?.name ?? raw?.file_name ?? ""),
+        has_child_folders: raw?.has_child_folders,
         file_type: (raw?.file_type === 0 || raw?.type === "folder") ? 0 : 1,
         file_size: raw?.file_size ?? raw?.size ?? null,
         created_at: raw?.create_time,

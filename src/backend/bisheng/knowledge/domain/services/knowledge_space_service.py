@@ -2476,6 +2476,81 @@ class KnowledgeSpaceService(KnowledgeUtils):
                 **{f"{name}_elapsed_ms": value for name, value in elapsed.items()},
             )
 
+    @staticmethod
+    async def _joined_visible_ids(runtime, actor) -> list[int]:
+        visible = await runtime.list_visible_objects(
+            actor,
+            resource_type="knowledge_space",
+            max_results=_JOINED_VISIBLE_MAX_RESULTS,
+        )
+        try:
+            return [int(resource_id) for resource_id in visible.object_ids]
+        except (TypeError, ValueError) as exc:
+            raise PermissionEnumerationIncompleteError(
+                msg="Knowledge-space visible enumeration returned an invalid resource ID",
+                exception=exc,
+            ) from exc
+
+    async def decorate_navigation_search(self, result: "PageInfiniteCursorData[KnowledgeSpaceListItemResp]") -> dict:
+        """Classify visible hits even when their navigation pages haven't been fetched."""
+        payload = result.model_dump()
+        if not result.data:
+            return payload
+        bindings = await DepartmentKnowledgeSpaceDao.aget_by_space_ids([item.id for item in result.data])
+        departments = {binding.space_id for binding in bindings}
+        pins = await KnowledgeSpaceUserPinDao.list_pinned_space_ids(self.login_user.user_id)
+        for item in payload["data"]:
+            item["space_kind"] = "department" if item["id"] in departments else "normal"
+            item["is_pinned"] = item["id"] in pins
+        return payload
+
+    async def navigation_page(self, section: str, order_by: str, page: int, page_size: int) -> "PageData[dict]":
+        from bisheng.common.schemas.api import PageData
+
+        if page < 1 or not 1 <= page_size <= 200:
+            raise ValueError("invalid navigation pagination")
+        members = {}
+        exclude_creator_id = None
+        if section == "department":
+            candidates = [int(binding.space_id) for binding in await DepartmentKnowledgeSpaceDao.aget_all()]
+            actions = await self._batch_actions("knowledge_space", candidates, ("visible",))
+            ids = [ident for ident in candidates if "visible" in actions.get(str(ident), ())]
+        elif section == "created":
+            created = await SpaceChannelMemberDao.async_get_user_created_members(self.login_user.user_id)
+            members = {int(member.business_id): member for member in created}
+            ids = list(members)
+        elif section == "joined":
+            actor = await self._permission_actor()
+            if actor.current_tenant_id != get_current_tenant_id():
+                raise PermissionDeniedError()
+            ids = await self._joined_visible_ids(await get_f048_runtime(), actor)
+            if actor.subject_type == "user":
+                exclude_creator_id = actor.user_id
+        else:
+            raise ValueError("unknown navigation group")
+        if not ids:
+            return PageData(data=[], total=0)
+        pinned = set(await KnowledgeSpaceUserPinDao.list_pinned_space_ids(self.login_user.user_id))
+        rows, total = await self.space_listing_repository.navigation_page(
+            section=section,
+            space_ids=ids,
+            pinned=pinned,
+            order_by=order_by,
+            page=page,
+            page_size=page_size,
+            exclude_creator_id=exclude_creator_id,
+        )
+        items = []
+        for row in rows:
+            item = KnowledgeSpaceListItemResp.model_validate(row)
+            item.is_pinned = row.id in pinned
+            if section == "created":
+                item.user_role = members[row.id].user_role
+                item.subscription_status = SpaceSubscriptionStatusEnum.SUBSCRIBED
+                item.is_followed = True
+            items.append(item)
+        return PageData(data=await self.decorate_web_space_list(items), total=total)
+
     async def get_my_followed_spaces(self, order_by: str = "update_time") -> list[KnowledgeRead]:
         """Return complete personally visible spaces created by another user."""
 
@@ -2483,20 +2558,8 @@ class KnowledgeSpaceService(KnowledgeUtils):
         runtime = await get_f048_runtime()
         actor = await self._permission_actor()
         fga_started = perf_counter()
-        visible = await runtime.list_visible_objects(
-            actor,
-            resource_type="knowledge_space",
-            max_results=_JOINED_VISIBLE_MAX_RESULTS,
-        )
+        visible_ids = await self._joined_visible_ids(runtime, actor)
         fga_elapsed_ms = (perf_counter() - fga_started) * 1000
-        try:
-            visible_ids = [int(resource_id) for resource_id in visible.object_ids]
-        except (TypeError, ValueError) as exc:
-            raise PermissionEnumerationIncompleteError(
-                msg="Knowledge-space visible enumeration returned an invalid resource ID",
-                exception=exc,
-            ) from exc
-
         spaces: list[Knowledge] = []
         db_started = perf_counter()
         for offset in range(0, len(visible_ids), _JOINED_DB_ID_BATCH_SIZE):

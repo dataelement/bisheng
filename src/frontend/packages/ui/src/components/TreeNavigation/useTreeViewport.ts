@@ -22,8 +22,13 @@ function revealRow(viewport: HTMLElement, target: HTMLElement) {
 
   const bounds = viewport.getBoundingClientRect();
   const header = row?.closest('[data-tree-group]')?.querySelector('[data-tree-group-header]');
-  const top = bounds.top + viewport.clientTop + (header?.getBoundingClientRect().height ?? 0);
-  const bottom = bounds.top + viewport.clientTop + viewport.clientHeight;
+  const height = header?.getBoundingClientRect().height ?? 0;
+  const headers = Array.from(viewport.querySelectorAll('[data-tree-pin] > [data-tree-group-header]'));
+  const index = header ? headers.indexOf(header) : -1;
+  const gap = index < 0 ? 0 : parseFloat(getComputedStyle(viewport).getPropertyValue('--tree-pin-gap')) || 0;
+  const top = bounds.top + viewport.clientTop + height + Math.max(0, index) * (height + gap);
+  const below = headers.length - index - 1;
+  const bottom = bounds.top + viewport.clientTop + viewport.clientHeight - height * below - gap * Math.max(0, below - 1);
   if (rect.top < top) viewport.scrollTop += rect.top - top;
   else if (rect.bottom > bottom) viewport.scrollTop += rect.bottom - bottom;
 
@@ -67,9 +72,14 @@ export function useTreeViewport(
         fallback?.focus();
       }
 
+      const pinned = content.querySelector('[data-tree-pin]');
       const current = content.querySelector<HTMLElement>('[data-tree-target][aria-current]');
-      if (current && (previous.current?.current !== current || previous.current?.key !== revealKey)) revealRow(viewport, current);
-      previous.current = { current, key: revealKey };
+      // Reopening a pinned group remounts the selected row. Keep the user's restored scroll offset.
+      const restored = pinned && revealKey !== undefined && previous.current?.key === revealKey;
+      if (current && !restored && (previous.current?.current !== current || previous.current?.key !== revealKey)) {
+        revealRow(viewport, current);
+      }
+      if (current || !pinned) previous.current = { current, key: revealKey };
 
       measuredScrollLeft = viewport.scrollLeft;
       const right = viewport.getBoundingClientRect().left + viewport.clientLeft + viewport.clientWidth;
@@ -80,7 +90,9 @@ export function useTreeViewport(
       for (const { label, room } of labels) label.style.setProperty('--tree-name-room', `${room}px`);
     };
     const schedule = () => { if (!frame) frame = requestAnimationFrame(measure); };
-    const handleScroll = () => { if (viewport.scrollLeft !== measuredScrollLeft) schedule(); };
+    const handleScroll = () => {
+      if (viewport.scrollLeft !== measuredScrollLeft) schedule();
+    };
     const handleWheel = (event: WheelEvent) => {
       if (!event.shiftKey || event.ctrlKey || event.deltaX || !event.deltaY ||
         event.defaultPrevented || !event.cancelable || viewport.scrollWidth <= viewport.clientWidth) return;

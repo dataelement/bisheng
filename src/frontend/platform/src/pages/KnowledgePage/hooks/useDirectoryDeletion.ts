@@ -7,7 +7,7 @@ interface DirectoryDeletionOptions {
   scopeKey: string;
   rows: KnowledgeSpaceChild[];
   isCurrent: () => boolean;
-  onDeleted: () => Promise<void>;
+  onDeleted: (items: KnowledgeSpaceChild[]) => Promise<void>;
 }
 const rowKey = (item: KnowledgeSpaceChild) => `${item.file_type}:${item.id}`;
 const selections = (items: KnowledgeSpaceChild[]) =>
@@ -45,7 +45,7 @@ export function useDirectoryDeletion({
     const success = await deletion.open({ spaceId, kind: "files", items: selections(items) });
     if (success && isCurrent()) {
       setSelection({ epoch, keys: [] });
-      await onDeleted();
+      await onDeleted(items);
     }
   };
   return {

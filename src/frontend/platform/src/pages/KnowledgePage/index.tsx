@@ -80,7 +80,7 @@ export default function KnowledgePage() {
     />
   ) : unavailable;
   return (
-    <div className="relative flex h-full w-full flex-col px-2">
+    <div className={`relative flex h-full w-full flex-col${activeKey === "qa" ? " px-2" : ""}`}>
       {headerTarget && createPortal(
         <Segmented
           size="large"

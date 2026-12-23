@@ -201,10 +201,10 @@ it("preserves the three groups and only loads folders when their space is expand
   render(f.draw());
   await screen.findByRole("button", { name: "My space" });
   expect(mocks.get).toHaveBeenCalledWith("/api/v1/knowledge/space/department", {
-    params: { order_by: "update_time" },
+    params: { order_by: "update_time", page: 1, page_size: 200 },
   });
   expect(mocks.get).toHaveBeenCalledWith("/api/v1/knowledge/space/joined", {
-    params: { order_by: "update_time" },
+    params: { order_by: "update_time", page: 1, page_size: 200 },
   });
   expect(mocks.children).not.toHaveBeenCalled();
   fireEvent.click(
@@ -410,11 +410,11 @@ it("sorts only the selected group and pins through the existing API contract", a
   );
   await waitFor(() =>
     expect(mocks.get).toHaveBeenCalledWith("/api/v1/knowledge/space/mine", {
-      params: { order_by: "name" },
+      params: { order_by: "name", page: 1, page_size: 200 },
     }),
   );
   expect(mocks.get).not.toHaveBeenCalledWith("/api/v1/knowledge/space/joined", {
-    params: { order_by: "name" },
+    params: { order_by: "name", page: 1, page_size: 200 },
   });
   fireEvent.keyDown(
     await screen.findByRole("button", { name: "more My space" }),
@@ -562,6 +562,51 @@ function observeSpaceEnd() {
   return () => act(() => intersect());
 }
 
+it("shows three immediate skeletons and shortcuts to joined without losing the earlier groups", async () => {
+  mocks.get.mockImplementation(async (url: string) => ({
+    data: [{ id: url.endsWith("/department") ? 1 : url.endsWith("/mine") ? 2 : 3, name: url.split("/").pop() }],
+    total: 1,
+  }));
+  render(setup().draw());
+  const skeletons = screen.getAllByRole("status", { name: "sidebar.loading" });
+  expect(skeletons).toHaveLength(3);
+  for (const skeleton of skeletons) expect(skeleton.children).toHaveLength(3);
+  await screen.findByTitle("joined");
+  const nav = screen.getByRole("navigation", { name: "sidebar.navigation" });
+  const last = screen.getByRole("button", { name: "sidebar.joined" });
+  const header = last.closest("[data-tree-group-header]")!;
+  header.previousElementSibling!.getBoundingClientRect = () => ({ top: 700 }) as DOMRect;
+  nav.scrollTop = 120;
+  fireEvent.click(last);
+  expect(nav.scrollTop).toBe(0);
+  expect(screen.queryByTitle("department")).toBeNull();
+  expect(screen.queryByTitle("mine")).toBeNull();
+  expect(screen.getByTitle("joined")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "sidebar.department" }));
+  expect(nav.scrollTop).toBe(120);
+  expect(screen.getByTitle("department")).toBeVisible();
+  expect(mocks.get).toHaveBeenCalledTimes(3);
+});
+
+it.each([true, false])("appends joined in 200-row batches (legacy=%s)", async (legacy) => {
+  const intersect = observeSpaceEnd();
+  const rows = Array.from({ length: 201 }, (_, i) => ({ id: i + 1, name: `Joined ${i + 1}` }));
+  mocks.get.mockImplementation(async (url, { params }) => {
+    if (!url.endsWith("/joined")) return { data: [], total: 0 };
+    const offset = (params.page - 1) * params.page_size;
+    return legacy ? rows : { data: rows.slice(offset, offset + params.page_size), total: rows.length };
+  });
+  render(setup().draw());
+  await screen.findByTitle("Joined 200", {}, { timeout: 4000 });
+  expect(screen.queryByTitle("Joined 201")).toBeNull();
+  intersect();
+  await screen.findByTitle("Joined 201", {}, { timeout: 4000 });
+  expect(mocks.get).toHaveBeenCalledTimes(legacy ? 3 : 4);
+  if (!legacy) expect(mocks.get).toHaveBeenLastCalledWith("/api/v1/knowledge/space/joined", {
+    params: { page: 2, page_size: 200, order_by: "update_time" },
+  });
+}, 10000);
+
 it("loads 201 department and 200 personal spaces without extra pages or moving the loading row", async () => {
   const intersect = observeSpaceEnd();
   let finish!: () => void;
@@ -627,16 +672,19 @@ it("pauses department paging when collapsed and resumes before showing personal"
   const f = setup({ scope: { ...scope, view: "admin" as const } });
   render(f.draw());
   await screen.findByRole("button", { name: "Department 1" });
-  expect(screen.queryByRole("region", { name: "sidebar.personal" })).toBeNull();
+  expect(screen.getByRole("button", { name: "sidebar.personal" })).toHaveAttribute("aria-expanded", "false");
   expect(screen.queryByRole("button", { name: "sidebar.more_spaces" })).toBeNull();
   expect(mocks.get).toHaveBeenCalledTimes(1);
-  const toggle = screen.getByRole("button", { name: "sidebar.department" });
-  fireEvent.click(toggle);
+  const viewport = screen.getByRole("navigation", { name: "sidebar.navigation" });
+  viewport.scrollTop = 345;
+  fireEvent.click(screen.getByRole("button", { name: "sidebar.personal" }));
   await screen.findByRole("button", { name: "Personal" });
   intersect();
   expect(mocks.get).toHaveBeenCalledTimes(2);
-  fireEvent.click(toggle);
-  expect(screen.queryByRole("region", { name: "sidebar.personal" })).toBeNull();
+  expect(viewport.scrollTop).toBe(0);
+  fireEvent.click(screen.getByRole("button", { name: "sidebar.department" }));
+  expect(viewport.scrollTop).toBe(345);
+  expect(screen.getByRole("button", { name: "sidebar.personal" })).toHaveAttribute("aria-expanded", "false");
   intersect();
   await screen.findByRole("button", { name: "Department 2" });
   expect(screen.getByRole("button", { name: "Personal" })).toBeVisible();
@@ -645,6 +693,35 @@ it("pauses department paging when collapsed and resumes before showing personal"
     "/api/v1/knowledge/space/admin/list",
     { params: { page: 2, page_size: 200, space_kind: "department" } },
   );
+});
+
+it("toggles a group by its label and shortcuts from a bottom pin", async () => {
+  mocks.get.mockImplementation(async (_url, { params }) => ({
+    data: [{ id: params.space_kind === "department" ? 1 : 2, name: params.space_kind, space_kind: params.space_kind }],
+    total: 1,
+  }));
+  render(setup({ scope: { ...scope, view: "admin" } }).draw());
+  await screen.findByTitle("normal");
+  const nav = screen.getByRole("navigation", { name: "sidebar.navigation" });
+  const personal = screen.getByRole("button", { name: "sidebar.personal" });
+  const department = screen.getByRole("button", { name: "sidebar.department" });
+  fireEvent.click(screen.getByText("sidebar.personal"));
+  expect(personal).toHaveAttribute("aria-expanded", "false");
+  expect(screen.queryByTitle("normal")).toBeNull();
+  expect(screen.getByTitle("department")).toBeVisible();
+  fireEvent.click(screen.getByText("sidebar.department"));
+  expect(department).toHaveAttribute("aria-expanded", "false");
+  fireEvent.click(department);
+  const header = personal.closest<HTMLElement>("[data-tree-group-header]")!;
+  header.previousElementSibling!.getBoundingClientRect = () => ({ top: 400 }) as DOMRect;
+  nav.scrollTop = 100;
+  fireEvent.click(personal);
+  expect(nav.scrollTop).toBe(0);
+  expect(screen.queryByTitle("department")).toBeNull();
+  expect(screen.getByTitle("normal")).toBeVisible();
+  fireEvent.click(department);
+  expect(screen.getByTitle("department")).toBeVisible();
+  expect(mocks.get).toHaveBeenCalledTimes(2);
 });
 
 it("stops when both groups are folded and retries just the failed personal page", async () => {
@@ -739,7 +816,7 @@ it.each(["ordinary", "admin"] as const)(
         params: {
           page_size: 200,
           keyword: "Search",
-          ...(view === "admin" ? { page: 1, space_kind: "normal" } : {}),
+          ...(view === "admin" ? { page: 1, space_kind: "normal" } : { navigation: true }),
         },
       },
     );
@@ -969,6 +1046,7 @@ it("resets the management abnormal filter on tenant change and retires its delay
 });
 
 it("ignores retired search results and advances sparse ordinary visible cursors", async () => {
+  const intersect = observeSpaceEnd();
   let finish!: (value: object) => void;
   const slow = new Promise((resolve) => {
     finish = resolve;
@@ -997,20 +1075,22 @@ it("ignores retired search results and advances sparse ordinary visible cursors"
   fireEvent.change(search, { target: { value: "Old" } });
   await waitFor(() =>
     expect(mocks.get).toHaveBeenCalledWith("/api/v1/knowledge/space/list", {
-      params: { page_size: 200, keyword: "Old" },
+      params: { navigation: true, page_size: 200, keyword: "Old" },
     }),
   );
   fireEvent.change(search, { target: { value: "New" } });
-  fireEvent.click(
-    await screen.findByRole("button", { name: "sidebar.more_spaces" }),
-  );
+  await waitFor(() => expect(mocks.get).toHaveBeenCalledWith("/api/v1/knowledge/space/list", {
+    params: { navigation: true, page_size: 200, keyword: "New" },
+  }));
+  await waitFor(() => expect(screen.getAllByText("sidebar.empty")).toHaveLength(3));
+  intersect();
   await screen.findByRole("button", { name: "Later visible" });
   await act(async () =>
     finish({ data: [{ id: 13, name: "Retired result" }], has_more: false }),
   );
   expect(screen.queryByText("Retired result")).toBeNull();
   expect(mocks.get).toHaveBeenLastCalledWith("/api/v1/knowledge/space/list", {
-    params: { page_size: 200, keyword: "New", cursor: "opaque/+==" },
+    params: { navigation: true, page_size: 200, keyword: "New", cursor: "opaque/+==" },
   });
 });
 
@@ -1085,4 +1165,24 @@ it("keeps the first space loading while a second space starts its own delay", as
   fireEvent.click(screen.getByRole("button", { name: "sidebar.expand Second" }));
   expect(screen.getByRole("status", { name: "sidebar.loading" })).toBe(first);
   await waitFor(() => expect(screen.getAllByRole("status", { name: "sidebar.loading" })).toHaveLength(2));
+});
+
+it("keeps known leaves selectable without loading an active leaf space or its children", async () => {
+  mocks.get.mockImplementation(async (url: string) => url.endsWith("/mine") ? [
+    { id: 7, name: "Empty", has_child_folders: false },
+    { id: 8, name: "Branch", has_child_folders: true },
+  ] : []);
+  const leaf = { ...folder(9, "Leaf"), knowledge_id: 8, has_child_folders: false };
+  mocks.children.mockResolvedValue(page([leaf]));
+  const f = setup({ spaceId: 7 });
+  render(f.draw());
+  fireEvent.click(await screen.findByRole("button", { name: "Empty" }));
+  expect(f.props.onSelect).toHaveBeenCalledWith(7, null);
+  expect(screen.queryByRole("button", { name: /sidebar\.(expand|collapse) Empty/ })).toBeNull();
+  expect(mocks.children).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "sidebar.expand Branch" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Leaf" }));
+  expect(f.props.onSelect).toHaveBeenCalledWith(8, 9);
+  expect(screen.queryByRole("button", { name: "sidebar.expand Leaf" })).toBeNull();
+  expect(mocks.children).toHaveBeenCalledTimes(1);
 });
