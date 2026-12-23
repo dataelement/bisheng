@@ -1,5 +1,6 @@
 // @ts-strict-ignore
-import { SearchInput } from '@bisheng/ui';
+import { Globe } from 'lucide-react';
+import { Button, SearchInput } from '@bisheng/ui';
 import { FlowIcon, HelperIcon } from "@/components/bs-icons/app";
 import { readTempsDatabase } from "@/controllers/API";
 import { showApiError } from "@/controllers/request";
@@ -95,6 +96,15 @@ export default function AppTempSheet({ children, onCustomCreate, onSelect }) {
                             <HelperIcon />
                             <span>{t('assistant')}</span>
                         </div>
+                        <Button variant="text" color="default" className="w-full justify-start gap-2"
+                            data-testid="app-template-type-external"
+                            onClick={() => {
+                                setHostedSelected(false)
+                                setOpen(false)
+                                onCustomCreate(AppType.EXTERNAL)
+                            }}>
+                            <Globe className="size-4" />{t('externalApp')}
+                        </Button>
                     </div>
                     {/* Hosted app: not a template category. Selecting it explains the
                         "write your own code and deploy it" path on the right, with the

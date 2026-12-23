@@ -4,13 +4,13 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import CreateApp from '@/pages/BuildPage/CreateApp';
 import { AppType } from '@/types/app';
 
-const api = vi.hoisted(() => ({ list: vi.fn(), create: vi.fn(), save: vi.fn(), navigate: vi.fn(), error: vi.fn() }));
+const api = vi.hoisted(() => ({ post: vi.fn(), patch: vi.fn(), list: vi.fn(), create: vi.fn(), save: vi.fn(), navigate: vi.fn(), error: vi.fn() }));
 vi.mock('@/contexts/locationContext', async () => ({ locationContext: (await import('react')).createContext({ appConfig: { isPro: false } }) }));
 vi.mock('@/controllers/API', () => ({ readTempsDatabase: api.list }));
 vi.mock('@/controllers/API/assistant', () => ({ createAssistantsApi: api.create, saveAssistanttApi: api.save }));
 vi.mock('@/controllers/API/workflow', () => ({ copyReportTemplate: vi.fn(), createWorkflowApi: vi.fn() }));
 vi.mock('@/controllers/API/finetune', () => ({ getAssistantModelConfig: vi.fn(), getLlmDefaultModel: vi.fn() }));
-vi.mock('@/controllers/request', () => ({ showApiError: api.error }));
+vi.mock('@/controllers/request', () => ({ default: api, showApiError: api.error }));
 vi.mock('react-router-dom', () => ({ useNavigate: () => api.navigate }));
 vi.mock('@/components/Pro/security/AssistantSetting', () => ({ default: () => null }));
 vi.mock('@/components/bs-comp/cardComponent/avatar', () => ({ default: () => null }));
@@ -60,4 +60,32 @@ it('discards an outstanding template detail response after switching tenants', a
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(screen.queryByDisplayValue('Old tenant-fixed')).not.toBeInTheDocument();
     expect(api.create).not.toHaveBeenCalled();
+});
+
+it('validates and edits a website in the creation dialog without replacing the icon', async () => {
+    const ref = createRef<ComponentRef<typeof CreateApp>>();
+    const onSave = vi.fn();
+    render(<CreateApp ref={ref} onSave={onSave} />);
+    act(() => { ref.current!.open(AppType.EXTERNAL); });
+    fireEvent.change(screen.getByTestId('app-create-name'), { target: { value: 'Portal' } });
+    const input = screen.getByPlaceholderText('https://example.com');
+    for (const value of ['', 'javascript:alert(1)', 'https:///foo', 'http://host:65536', '192.168.1.2']) {
+        fireEvent.change(input, { target: { value } });
+        fireEvent.click(screen.getByTestId('app-create-submit'));
+        expect(input).toHaveAttribute('aria-invalid', 'true');
+        expect(api.post).not.toHaveBeenCalled();
+    }
+    const external_url = 'http://192.168.1.2:8000/report?a=1#test';
+    fireEvent.change(input, { target: { value: external_url } });
+    fireEvent.click(screen.getByTestId('app-create-submit'));
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    expect(api.post).toHaveBeenCalledWith('/api/v1/external-apps', expect.objectContaining({ external_url }));
+    act(() => { ref.current!.edit(AppType.EXTERNAL, { id: 'a', name: 'Portal', logo: 'icon.png', external_url, revision: 3 }); });
+    fireEvent.change(screen.getByDisplayValue(external_url), { target: { value: 'https://[::1]/' } });
+    fireEvent.click(screen.getByTestId('app-create-submit'));
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(2));
+    expect(api.patch).toHaveBeenCalledWith('/api/v1/external-apps/a', expect.objectContaining({
+        external_url: 'https://[::1]/', logo: 'icon.png', revision: 3,
+    }));
+    expect(api.navigate).not.toHaveBeenCalled();
 });

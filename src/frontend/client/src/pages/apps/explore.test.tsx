@@ -28,7 +28,7 @@ jest.mock('react-router-dom', () => ({
 jest.mock('~/Providers', () => ({ useToastContext: () => ({ showToast: jest.fn() }) }));
 jest.mock('~/hooks', () => ({
   useAuthContext: () => ({ user: mockUser }),
-  useLocalize: () => (key: string) => key,
+  usePrefersMobileLayout: () => false, useLocalize: () => (key: string) => key,
   useFinePointer: () => false,
   useMediaQuery: () => false,
 }));

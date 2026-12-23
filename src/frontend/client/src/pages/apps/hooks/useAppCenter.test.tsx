@@ -12,7 +12,7 @@ const mockNavigate = jest.fn();
 jest.mock('react-router-dom', () => ({ useNavigate: () => mockNavigate, useLocation: () => ({ pathname: '/apps' }) }));
 jest.mock('~/api/apps', () => ({ getFrequently: jest.fn(), pinAppApi: jest.fn(), recordUsedAppApi: jest.fn() }));
 jest.mock('~/Providers', () => ({ useToastContext: () => ({ showToast: mockShowToast }) }));
-jest.mock('~/hooks', () => ({ useLocalize: () => (key: string) => key }));
+jest.mock('~/hooks', () => ({ usePrefersMobileLayout: () => false, useLocalize: () => (key: string) => key }));
 jest.mock('~/utils/convos', () => ({ dateKeys: {} }));
 jest.mock('~/utils', () => ({ copyText: jest.fn(), generateUUID: jest.fn() }));
 jest.mock('~/common', () => ({ NotificationSeverity: { INFO: 'info', WARNING: 'warning', SUCCESS: 'success' } }));
@@ -234,4 +234,12 @@ it('keeps the previous cards during refresh and shows an empty result only after
   expect(result.current.apps).toEqual([]);
   expect(result.current.loading).toBe(false);
   expect(result.current.refreshing).toBe(false);
+});
+
+it('opens a recent external app through the same entry as the square', () => {
+  const open = jest.spyOn(window, 'open').mockReturnValue(null);
+  const { result } = renderHook(() => useAppCenter(), { wrapper: RecoilRoot });
+  result.current.continueChat({ ...app, id: 'site', flow_type: 40 });
+  expect(open).toHaveBeenCalledWith(expect.stringMatching(/\/external-apps\/site\/open$/), '_blank', 'noopener,noreferrer');
+  expect(mockNavigate).not.toHaveBeenCalled();
 });

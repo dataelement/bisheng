@@ -57,7 +57,7 @@ class AppMetaService:
         """
         async with get_async_db_session() as session:
             row = await AppDao.aget(session, app_id)
-        if row is None or row.state == AppState.DELETED.value:
+        if row is None or getattr(row, "kind", None) == "external" or row.state == AppState.DELETED.value:
             raise AppNotFoundError(app_id=app_id)
         await cls._require_editor(row, actor)
         return await cls._apply_patch(row, name=name, description=description, logo=logo, actor=actor)

@@ -66,6 +66,7 @@ SEED_PASSWORD_PLACEHOLDER = "x"
 # ones (not implemented yet) are skipped silently — the tuple is the union of
 # what exists today and what waves 2-3 will add.
 _SESSION_PATCH_TARGETS = (
+    "bisheng.app_runtime.domain.repositories.external_app",
     "bisheng.core.database",
     "bisheng.core.database.manager",
     "bisheng.database.models.app",
@@ -101,6 +102,7 @@ _SESSION_PATCH_TARGETS = (
 )
 
 _TABLES = (
+    "external_app_link",
     "tenant",
     "user",
     "user_tenant",
@@ -201,6 +203,7 @@ async def app_engine():
     from sqlmodel import SQLModel
 
     for module in (
+        "bisheng.app_runtime.domain.models.external_app",
         "bisheng.database.models.tenant",
         "bisheng.database.models.audit_log",
         "bisheng.database.models.department",
@@ -937,10 +940,11 @@ async def build_list_env(tmp_path, monkeypatch):
         seeded_ids.setdefault(5, []).append(str(row.id))
         return row
 
-    def seed_app(*, name="hosted", state="online", owner_user_id=OWNER_USER_ID, tenant_id=ROOT_TENANT_ID, slug=None):
+    def seed_app(*, name="hosted", state="online", owner_user_id=OWNER_USER_ID, tenant_id=ROOT_TENANT_ID, slug=None, kind="app"):
         _seed_user(owner_user_id, f"user-{owner_user_id}")
         moment = _next_times()
         row = App(
+            kind=kind,
             slug=slug or f"slug-{counter['n']}",
             name=name,
             description="seeded hosted app",
@@ -954,7 +958,7 @@ async def build_list_env(tmp_path, monkeypatch):
             session.add(row)
             session.commit()
             session.refresh(row)
-        seeded_ids.setdefault(35, []).append(str(row.id))
+        seeded_ids.setdefault(40 if kind == "external" else 35, []).append(str(row.id))
         return row
 
     def seed_tag_link(*, tag_name: str, resource_id: str, resource_type: int, tenant_id=ROOT_TENANT_ID) -> int:

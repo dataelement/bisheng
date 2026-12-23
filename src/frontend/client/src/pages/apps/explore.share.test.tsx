@@ -19,7 +19,7 @@ jest.mock('~/api/request', () => ({ __esModule: true, default: { get: jest.fn(),
 jest.mock('react-router-dom', () => ({ useLocation: () => ({ pathname: '/square' }), useNavigate: () => mockNavigate }));
 jest.mock('~/Providers', () => ({ useToastContext: () => ({ showToast: mockShowToast }) }));
 jest.mock('~/hooks', () => ({
-  useLocalize: () => (key: string) => key,
+  usePrefersMobileLayout: () => false, useLocalize: () => (key: string) => key,
   useAuthContext: () => ({ user: { id: mockUserId } }),
   useFinePointer: () => mockCanHover,
   useMediaQuery: (query: string) => query === '(max-width: 576px)' ? mockMobile :
@@ -253,4 +253,13 @@ it.each([[5, 'assistant'], [10, 'workflow']] as const)('keeps type %s sharing on
   expect(mockNavigate).not.toHaveBeenCalled();
   fireEvent.click(screen.getByText('com_app_start_chat'));
   expect(mockNavigate).toHaveBeenCalledWith(expect.stringContaining(`/app/a1/${flow_type}?`), expect.anything());
+});
+
+it('opens an external site through the authenticated entry without sharing or starting a conversation', async () => {
+  mockGet.mockResolvedValue(page({ ...hosted, flow_type: 40, slug: undefined }));
+  renderSquare();
+  fireEvent.click(await screen.findByText('Report'));
+  expect(window.open).toHaveBeenCalledWith(expect.stringMatching(/\/external-apps\/a1\/open$/), '_blank', 'noopener,noreferrer');
+  expect(mockNavigate).not.toHaveBeenCalled();
+  expect(screen.queryByText(shareLabel)).toBeNull();
 });

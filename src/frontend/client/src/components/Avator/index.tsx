@@ -1,4 +1,4 @@
-import { Colored } from "bisheng-icons";
+import { Colored, Outlined } from "bisheng-icons";
 import type { ComponentType } from "react";
 import { cn } from "~/utils"
 import { SkillIcon } from "~/components/ui/icon/SkillIcon";
@@ -24,6 +24,7 @@ const FLOW_ICON: Record<number, ComponentType<{ className?: string }>> = {
     5: Colored.AssistantApp,
     10: Colored.WorkflowApp,
     35: Colored.VibeApp,
+    40: Outlined.Earth,
 };
 
 export default function AppAvator({ flowType = '', url = '', className = '', iconClassName = 'size-4', logoInset = false }: AppAvatorProps) {

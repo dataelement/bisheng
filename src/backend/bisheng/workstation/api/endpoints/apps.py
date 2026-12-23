@@ -156,7 +156,7 @@ async def get_used_apps(
     # opened shows up here alongside chatted-with workflows / assistants.
     recent_hosted_links = (
         UserLinkDao.get_user_link(login_user.user_id, [USED_APP_RECENT_TYPE])
-        if flow_type in (None, FlowType.HOSTED_APP.value)
+        if flow_type in (None, FlowType.HOSTED_APP.value, FlowType.EXTERNAL_APP.value)
         else []
     )
     for link in recent_hosted_links:
@@ -268,6 +268,8 @@ async def pin_used_app(login_user=LoginUserDep, data: UsedAppPin = Body(..., des
         object_type = "assistant"
     elif app_info["flow_type"] == FlowType.WORKFLOW.value:
         object_type = "workflow"
+    elif app_info["flow_type"] == FlowType.EXTERNAL_APP.value:
+        object_type = "app"
     else:
         raise UsedAppNotFoundError(flow_id=flow_id)
 

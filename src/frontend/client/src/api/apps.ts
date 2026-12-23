@@ -547,3 +547,8 @@ export async function getAllAccessibleAppsApi(params: {
     const env = res?.data || {}
     return { list: env.data || [], hasMore: !!env.has_more, nextCursor: env.next_cursor || null }
 }
+
+export async function resolveExternalApp(id: string): Promise<string> {
+    const response = await request.post(`/api/v1/workstation/external-apps/${encodeURIComponent(id)}/open`, {}) as { data: { url: string } };
+    return response.data.url;
+}

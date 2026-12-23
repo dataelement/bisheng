@@ -1,4 +1,4 @@
-import { getAppShareUrl } from './appUtils';
+import { getAppShareUrl, openExternalApp } from './appUtils';
 
 jest.mock('~/utils/convos', () => ({ dateKeys: {} }));
 
@@ -17,4 +17,11 @@ it.each([undefined, '', '-start', '_start', 'a/b', '..', 'x?preview=1', 'x#fragm
 
 it.each([5, '10'])('preserves the chat share URL for type %s', (flowType) => {
   expect(getAppShareUrl('id1', flowType)).toBe(`${window.location.origin}/workspace/share/app_id1_${flowType}`);
+});
+
+it('keeps mobile entry in the current app and never creates a chat share URL', () => {
+  const navigate = jest.fn();
+  openExternalApp('site', true, navigate);
+  expect(navigate).toHaveBeenCalledWith('/external-apps/site/open');
+  expect(getAppShareUrl('site', 40)).toBe('');
 });

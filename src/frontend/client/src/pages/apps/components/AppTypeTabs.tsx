@@ -1,5 +1,5 @@
 import { Tabs } from "@bisheng/ui";
-import { Filled } from "bisheng-icons";
+import { Filled, Outlined } from "bisheng-icons";
 import { useEffect } from "react";
 import { useLocalize } from "~/hooks";
 import { useAppRuntimeEnabled } from "~/hooks/useAppRuntimeEnabled";
@@ -17,6 +17,7 @@ import type { AppTypeCounts } from "../hooks/useAppTypeCounts";
  */
 const APP_TYPE_TAB_ICONS: Partial<Record<AppTypeFilter, typeof Filled.VibeApp>> = {
   hosted: Filled.VibeApp,
+  external: Outlined.Earth,
   assistant: Filled.AssistantApp,
   workflow: Filled.WorkflowApp,
 };

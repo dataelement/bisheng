@@ -1,6 +1,6 @@
 import type { AppConversation, AppItem, ConversationGroup } from '~/@types/app';
 import { dateKeys } from '~/utils/convos';
-import { HOSTED_APP_FLOW_TYPE } from './appTypes';
+import { EXTERNAL_APP_FLOW_TYPE, HOSTED_APP_FLOW_TYPE } from './appTypes';
 
 /**
  * Group conversations by time dimension.
@@ -67,15 +67,23 @@ function isHostedAppSlug(slug?: string): slug is string {
 }
 
 export function hasAppShareEntry(app: Pick<AppItem, 'flow_type' | 'app_state' | 'slug'>): boolean {
+  if (Number(app.flow_type) === EXTERNAL_APP_FLOW_TYPE) return false;
   return Number(app.flow_type) !== HOSTED_APP_FLOW_TYPE || (app.app_state === 'online' && isHostedAppSlug(app.slug));
 }
 
 export function getAppShareUrl(appId: string, flowType: number | string, slug?: string): string {
+  if (Number(flowType) === EXTERNAL_APP_FLOW_TYPE) return '';
   if (Number(flowType) === HOSTED_APP_FLOW_TYPE) {
     return isHostedAppSlug(slug) ? `${window.location.origin}/apps/${encodeURIComponent(slug)}/` : '';
   }
   const baseUrl = __APP_ENV__.BASE_URL || '';
   return `${window.location.origin}${baseUrl}/share/app_${appId}_${flowType}`;
+}
+
+export function openExternalApp(id: string, mobile: boolean, navigate: (path: string) => void) {
+  const path = `/external-apps/${encodeURIComponent(id)}/open`;
+  if (mobile) navigate(path);
+  else window.open((__APP_ENV__.BASE_URL || '').replace(/\/$/, '') + path, '_blank', 'noopener,noreferrer');
 }
 
 // ---- helpers ----

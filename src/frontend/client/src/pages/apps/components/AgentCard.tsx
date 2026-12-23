@@ -14,7 +14,7 @@ import AppAvator from "~/components/Avator";
 import { useLocalize, useMediaQuery } from "~/hooks";
 import { cn } from "~/utils";
 import { MoreVertical } from "lucide-react";
-import { appTypeLabelKey, HOSTED_APP_FLOW_TYPE } from "../appTypes";
+import { appTypeLabelKey, EXTERNAL_APP_FLOW_TYPE, HOSTED_APP_FLOW_TYPE } from "../appTypes";
 import { useLazyAppSharePermission } from "../hooks/useLazyAppSharePermission";
 import { appCardSurfaceClassName } from "./appCardStyles";
 
@@ -90,6 +90,7 @@ export function AgentCard({
   // Hosted applications (flow_type 35) are not conversational — they open a web
   // surface at `/apps/{slug}`. Their primary action says "enter app", not "start chat".
   const primaryActionLabel =
+    agent.flow_type === EXTERNAL_APP_FLOW_TYPE ? localize("com_app.external_open") :
     agent.flow_type === HOSTED_APP_FLOW_TYPE ? localize("com_app_enter_app") : localize("com_app_start_chat");
   const typeLabelKey = appTypeLabelKey(agent.flow_type);
   // Whitespace-only copy counts as "no description", same as the knowledge card.

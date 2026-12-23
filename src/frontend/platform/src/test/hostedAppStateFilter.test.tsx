@@ -138,3 +138,17 @@ it("copies a visible workflow from the sanitized source and restores the managed
   await selectOption(user, "build.appTypeFilter", "build.workflow")
   await waitFor(() => expect(latestQuery().get("managed")).toBe("true"))
 })
+
+it("publishes the current external revision without calling a hosted deployment", async () => {
+  const user = userEvent.setup()
+  mocks.get.mockImplementation(async (url: string) => {
+    if (url === "/api/v1/external-apps/site") return { revision: 4 }
+    const data = [{ id: "site", name: "Portal", flow_type: 40, tags: [], app_state: "draft", allowed_actions: ["edit", "publish"] }]
+    return { data, page_size: 14, has_more: false, next_cursor: null }
+  })
+  render(<MemoryRouter><Apps /></MemoryRouter>)
+  await selectOption(user, "build.appTypeFilter", "flow:externalApp")
+  await waitFor(() => expect(latestQuery().get("flow_type")).toBe("40"))
+  await user.click(await screen.findByText("flow:externalPublish"))
+  await waitFor(() => expect(mocks.post).toHaveBeenCalledWith("/api/v1/external-apps/site/publish", { revision: 4 }))
+})

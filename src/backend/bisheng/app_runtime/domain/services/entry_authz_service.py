@@ -115,7 +115,7 @@ async def authorize_entry(
         }
 
     app = await _load_app_by_slug(slug)
-    if app is None or AppState(app.state) not in ENTRY_VISIBLE_STATES:
+    if app is None or getattr(app, "kind", None) == "external" or AppState(app.state) not in ENTRY_VISIBLE_STATES:
         return {"decision": DECISION_NOT_FOUND}
 
     set_current_tenant_id(int(app.tenant_id or 0))

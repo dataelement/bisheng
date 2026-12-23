@@ -31,11 +31,11 @@ const readTemps = vi.hoisted(() => vi.fn(async () => [{ id: "t1", name: "Contrac
 vi.mock("@/controllers/API", () => ({ readTempsDatabase: readTemps }))
 vi.mock("@/controllers/request", () => ({ showApiError: vi.fn() }))
 
-function renderSheet(appRuntimeEnabled: boolean) {
+function renderSheet(appRuntimeEnabled: boolean, create = vi.fn()) {
   return render(
     // eslint-disable-next-line @typescript-eslint/no-explicit-any -- only appConfig is read by the sheet
     <locationContext.Provider value={{ appConfig: { appRuntimeEnabled } } as any}>
-      <AppTempSheet onCustomCreate={vi.fn()} onSelect={vi.fn()}>
+      <AppTempSheet onCustomCreate={create} onSelect={vi.fn()}>
         <button type="button">open-sheet</button>
       </AppTempSheet>
     </locationContext.Provider>,
@@ -86,4 +86,12 @@ describe("template sheet hosted-app card", () => {
     expect(screen.getByText("bs:hostedApp.guide.descDisabled")).toBeTruthy()
     expect(screen.getByRole("button", { name: "viewTutorial" })).toBeTruthy()
   })
+})
+
+it("opens external creation directly even without hosted runtime", async () => {
+  const create = vi.fn()
+  renderSheet(false, create)
+  await userEvent.click(screen.getByText("open-sheet"))
+  await userEvent.click(await screen.findByTestId("app-template-type-external"))
+  expect(create).toHaveBeenCalledWith("external")
 })

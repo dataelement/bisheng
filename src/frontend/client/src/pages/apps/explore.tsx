@@ -8,13 +8,13 @@ import { useToastContext } from "~/Providers";
 import { getChatOnlineApi, getUncategorized, recordUsedAppApi } from "~/api/apps";
 import { NotificationSeverity } from "~/common";
 import { EmptyStateIllustration } from "~/components/illustrations";
-import { useAuthContext, useFinePointer, useLocalize } from "~/hooks";
+import { useAuthContext, useFinePointer, useLocalize, usePrefersMobileLayout } from "~/hooks";
 import { useGetBsConfig } from "~/hooks/queries/data-provider";
 import { MODULE_SQUARE_GRID, MODULE_SQUARE_LIST, MODULE_SQUARE_SCROLL, MODULE_SQUARE_TOOLBAR } from "~/components/ModuleHome";
 import { SquareBanner } from "~/pages/square/SquareBanner";
 import { cn, copyText } from "~/utils";
-import { HOSTED_APP_FLOW_TYPE } from "./appTypes";
-import { getAppShareUrl, hasAppShareEntry } from "./appUtils";
+import { EXTERNAL_APP_FLOW_TYPE, HOSTED_APP_FLOW_TYPE } from "./appTypes";
+import { getAppShareUrl, hasAppShareEntry, openExternalApp } from "./appUtils";
 import { AgentCard } from "./components/AgentCard";
 import { appCardLayoutDelay, useAppCardLayout } from "./components/appCardMotion";
 import { AppSearchBar } from "./components/AppSearchBar";
@@ -44,6 +44,7 @@ export function ExplorePlaza() {
   const listSeqRef = useRef(0);
 
   const navigate = useNavigate();
+  const mobile = usePrefersMobileLayout();
   const location = useLocation();
   const isUnifiedSquare = location.pathname === "/square";
   const { showToast } = useToastContext();
@@ -162,6 +163,7 @@ export function ExplorePlaza() {
   const handleCardClick = (agent: any) => {
     const flowId = agent.id;
     const flowType = agent.flow_type || agent.type;
+    if (Number(flowType) === EXTERNAL_APP_FLOW_TYPE) return openExternalApp(String(flowId), mobile, navigate);
     if (flowType === HOSTED_APP_FLOW_TYPE) {
       // Hosted apps live outside this SPA at `/apps/{slug}` (served by the
       // app proxy). Open them in a NEW tab so the app square stays put and

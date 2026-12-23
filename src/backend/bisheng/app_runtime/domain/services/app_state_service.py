@@ -108,6 +108,20 @@ class AppStateService:
     # ------------------------------------------------------------------
 
     @classmethod
+    def transition_external(cls, app, link, target: str):
+        if app.kind != "external" or app.state == "deleted" or target not in {"online", "stopped", "deleted"}:
+            raise AppStateConflictError()
+        if target == "online" and not link.published_url:
+            raise AppStateConflictError()
+        if target == "stopped" and app.state != "online":
+            raise AppStateConflictError()
+        if target == "deleted" and app.state == "online":
+            raise AppOnlineCannotDeleteError()
+        app.state = target
+        link.revision += 1
+        link.pending_release_id = link.approval_instance_id = None
+
+    @classmethod
     async def stage_version(cls, app_id: str, version_id: str) -> None:
         """Record an approved-but-not-yet-running version (AC-04).
 
@@ -508,7 +522,7 @@ class AppStateService:
     async def _load(app_id: str) -> App:
         async with get_async_db_session() as session:
             row = await AppDao.aget(session, app_id)
-        if row is None or row.state == AppState.DELETED.value:
+        if row is None or getattr(row, "kind", None) == "external" or row.state == AppState.DELETED.value:
             raise AppNotFoundError(app_id=app_id)
         set_current_tenant_id(int(row.tenant_id or 0))
         return row
