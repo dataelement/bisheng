@@ -2,7 +2,7 @@
 
 ## 交付状态和前提
 
-这是 3.2.0-alpha2 标准安装源码，包含正式初始化命令及运行协议变更。**本轮为开发候选，配套正式镜像尚未发布，真实整套安装和双架构验收待执行。** 正式用户应使用包含 `files/image-set.json` 的发行 Chart，默认环境由 config.appImages 中五个镜像地址/tag 提供；不创建或挂载 official-catalog ConfigMap，不能将源码 Chart 配到旧版镜像。
+这是 3.2.0-beta2 标准安装源码，包含正式初始化命令及运行协议变更。**本轮为开发候选，配套正式镜像尚未发布，真实整套安装和双架构验收待执行。** 正式用户应使用包含 `files/image-set.json` 的发行 Chart，默认环境由 config.appImages 中五个镜像地址/tag 提供；不创建或挂载 official-catalog ConfigMap，不能将源码 Chart 配到旧版镜像。
 
 既有部署按 [F003 升级手册](../../../features/v3.2.0-beta1/003-vibe-deployment/deployment.md) 维护升级。
 

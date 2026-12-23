@@ -1,9 +1,9 @@
 x-runtime-platform-env: &runtime-platform-env
-  BISHENG_APP_PYTHON_IMAGE: ${BISHENG_APP_PYTHON_IMAGE:-cr.dataelem.com/dataelement/bisheng-app-python:v3.2.0-alpha2}
-  BISHENG_APP_PYTHON_PREPARER_IMAGE: ${BISHENG_APP_PYTHON_PREPARER_IMAGE:-cr.dataelem.com/dataelement/bisheng-app-python-preparer:v3.2.0-alpha2}
-  BISHENG_APP_NODE_IMAGE: ${BISHENG_APP_NODE_IMAGE:-cr.dataelem.com/dataelement/bisheng-app-node:v3.2.0-alpha2}
-  BISHENG_APP_NODE_PREPARER_IMAGE: ${BISHENG_APP_NODE_PREPARER_IMAGE:-cr.dataelem.com/dataelement/bisheng-app-node-preparer:v3.2.0-alpha2}
-  BISHENG_APP_STATIC_IMAGE: ${BISHENG_APP_STATIC_IMAGE:-cr.dataelem.com/dataelement/bisheng-app-static:v3.2.0-alpha2}
+  BISHENG_APP_PYTHON_IMAGE: ${BISHENG_APP_PYTHON_IMAGE:-cr.dataelem.com/dataelement/bisheng-app-python:v3.2.0-beta2}
+  BISHENG_APP_PYTHON_PREPARER_IMAGE: ${BISHENG_APP_PYTHON_PREPARER_IMAGE:-cr.dataelem.com/dataelement/bisheng-app-python-preparer:v3.2.0-beta2}
+  BISHENG_APP_NODE_IMAGE: ${BISHENG_APP_NODE_IMAGE:-cr.dataelem.com/dataelement/bisheng-app-node:v3.2.0-beta2}
+  BISHENG_APP_NODE_PREPARER_IMAGE: ${BISHENG_APP_NODE_PREPARER_IMAGE:-cr.dataelem.com/dataelement/bisheng-app-node-preparer:v3.2.0-beta2}
+  BISHENG_APP_STATIC_IMAGE: ${BISHENG_APP_STATIC_IMAGE:-cr.dataelem.com/dataelement/bisheng-app-static:v3.2.0-beta2}
   BISHENG_RUNTIME_PROTOCOL_VERSION: ${BISHENG_RUNTIME_PROTOCOL_VERSION:-2}
   BISHENG_RUNTIME_NODE_ID: ${BISHENG_RUNTIME_NODE_ID:-docker-node-1}
   BISHENG_RUNTIME_PLATFORM_BASE_URL: 'http://backend:7860'

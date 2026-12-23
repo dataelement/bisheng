@@ -2,8 +2,8 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 
-old_version="3.2.0-beta1"
-new_version="3.2.0-alpha2"
+old_version="3.2.0-alpha2"
+new_version="3.2.0-beta2"
 old_pattern=${old_version//./\\.}
 normalized_version=${new_version/-alpha/a}
 normalized_version=${normalized_version/-beta/b}
