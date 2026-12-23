@@ -56,6 +56,7 @@ The product ships a self-check that customers run on their own deployment. Its i
 - **Who changes it:** whoever changes the feature updates the affected items in the same commit. QA maintains the acceptance cases. See [the checklist README](deploy-checklist/README.md) for ownership, file formats and when a new item is worth adding.
 - **When it is affected:** the change touches an API, service, table, setting, default value or page that an item checks, or it adds something that breaks easily when a deployment is misconfigured.
 - **How to find the items:** run `git diff --name-only <base> | python3 docs/deploy-checklist/validate.py --affected`. It matches changed files with each item's `code_refs`. An empty result is a hint, not proof: also search `checks.json` for the API path or setting name you changed.
+- **Acceptance cases:** CI does not check the text of a case. If the change renames, moves or changes the default of something that users see (a label, menu, page or setting), search `e2e.json` for the old text. Update the affected steps, expected results and failure hints in the same commit, and tell QA which case IDs changed.
 - **Where to record it:** the `自检影响` section of `tasks.md`, or the checkbox in the pull request when the track has no `tasks.md`.
 
 ---

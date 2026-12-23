@@ -55,6 +55,14 @@ interface ToolItemProps {
     headerAction?: React.ReactNode;
 }
 
+
+/** Smoke scripts address a group by its first tool_key: labels are translated or renamed. */
+export const toolGroupKey = (data: { id: string | number; is_preset?: number; children?: { id?: number; tool_key?: string }[] }) => {
+    const children = data.children ?? [];
+    const first = data.is_preset === 2 ? [...children].sort((a, b) => (a.id ?? 0) - (b.id ?? 0))[0] : children[0];
+    return first?.tool_key ?? String(data.id);
+};
+
 export default function ToolItem({
     type,
     select,
@@ -75,8 +83,7 @@ export default function ToolItem({
         }
         return [];
     }, [data.children]);
-    // Smoke scripts address a group by its first tool_key: labels are translated or renamed.
-    const groupKey = sortData[0]?.tool_key ?? String(data.id);
+    const groupKey = toolGroupKey(data);
 
     return <AccordionItem key={data.id} value={data.id} className="data-[state=open]:border-2 data-[state=open]:border-primary/20 data-[state=open]:rounded-md">
         <div className="flex items-center gap-4 pr-4">
