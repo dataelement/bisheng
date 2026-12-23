@@ -176,6 +176,9 @@ logger_conf:
 #   # (grant=session). Off by default.
 #   qwenwork_sso:
 #     enabled: false
+#     # Also accept a managed connector's SSO header on MCP. Requires HTTPS
+#     # userinfo, a nonempty user_source and the gateway's managed-sso-enabled.
+#     mcp_enabled: false
 #     userinfo_url: https://sso.example.com/oauth2/userinfo
 #     # Dotted path(s) to the employee id; several candidates, comma separated,
 #     # are all looked up. Each must equal a synced user.external_id, and the

@@ -1,6 +1,49 @@
 # PROJECTWIKI
 
-本文档记录中粮 1125 分支上“知识库检索逐条独立展示”功能的设计和实现，面向后续维护者。范围只限该功能，不覆盖整个毕昇仓库；仓库级文档见 `docs/` 和 `features/`。变更记录见 [CHANGELOG.md](./CHANGELOG.md)。
+本文档记录中粮定制功能。仓库级文档见 `docs/` 和 `features/`，变更记录见 [CHANGELOG.md](./CHANGELOG.md)。
+
+## 托管 MCP 只读免登
+
+千问办公服务端托管连接器按当前员工注入 SSO 凭据，毕昇仅为本次请求建立身份。不同于旧版换票，该方式不创建或轮换 PAT、不签发网页登录会话，也不依赖桌面 Skill 继承环境变量。无数据库迁移。
+
+### 认证与权限
+
+[传输认证](src/backend/bisheng/open_mcp/auth.py)仅在 MCP 的 POST 请求中接收单个 `X-Qwenwork-SSO-Token` 裸值。与 `Authorization`、代办身份或终端用户头混用时拒绝，不回退到其他账号。认证头与 Cookie 不交给下游工具。仅带原有 Bearer 的请求仍走原凭据校验。
+
+[员工身份校验](src/backend/bisheng/open_api/domain/services/qwenwork_exchange_service.py)对每个托管请求访问一次 HTTPS UserInfo，不使用原换票的身份缓存。仅接受成功的 2xx JSON 响应，按已配置来源和同步标识匹配唯一账号。已删除的候选账号也参与歧义判断，不作为登录主体。校验当前租户绑定、租户状态和 Redis 停用标记，不自动建号。不能仅凭员工编号或邮件地址授权。
+
+[授权上下文](src/backend/bisheng/open_api/domain/services/access_context.py)执行全局与租户个人令牌开关、数据范围和实际用户权限检查。权限上限固定为 `knowledge:read`，即使租户开放写权限也无法发现或调用写工具。工具审计保留实际用户和租户，`credential_id=0` 表示本次没有持久化凭据。请求结束后清理上下文。
+
+### 配置与回滚
+
+新增开关默认关闭。以下为合并到已有配置的脱敏示例，不替换整个配置文件。`enabled` 同时控制原换票入口，若原来关闭，启用前须评估该入口的暴露范围。`user_source` 必须非空，`user_id_field` 应选择与组织同步一致的稳定字段，示例值不能直接当作现场映射。
+
+```yaml
+open_api:
+  qwenwork_sso:
+    enabled: true
+    mcp_enabled: true
+    userinfo_url: https://<IAM域名>/<UserInfo路径>
+    user_id_field: <已核实的员工标识字段>
+    user_source: <已核实的同步来源>
+    allow_session: false
+```
+
+保留原有的 MCP 与个人令牌策略，不要为了联调放开租户权限。网关需启用 `bisheng.mcp-oauth.managed-sso-enabled`，并通过受保护链路转发到后端。接入层应校验托管服务来源、限制请求频率、禁止直连后端及记录敏感请求头。UserInfo 校验不等于验证请求来自千问。逐请求校验增加 IAM 调用量，发布前需验证容量和延迟。
+
+回滚时停用新增连接器，关闭网关托管开关和后端 `mcp_enabled`，按原部署流程使各实例生效。原换票及 OAuth 配置保持原值。确认托管请求被拒绝，原有单凭据调用仍可用。
+
+### 本地验证
+
+2026-12-23 在 1207 交付线 `e21119eb3` 上应用补丁，四个后端生产文件与原方案一致。使用临时空配置运行 MCP 全套和选定的 Open API 认证、授权测试，最终共 351 项通过。其中托管认证 32 项，另有 1 项[本地 HTTPS 验证](src/backend/test/open_api/test_managed_mcp_tls.py)。
+
+新增平级子租户并发列库测试：开启多租户模式，使用 SQLite 中的员工绑定、租户、知识库和租户策略，运行真实 MCP 工具及 ORM 租户过滤；使用权限服务替身提供候选范围和使用权。验证两个租户仅返回各自知识库，审计主体及租户正确。该测试不代表实际达梦或 OpenFGA 已验收；根租户共享权限不在本次变更范围内。
+
+HTTPS 测试使用临时证书、合成凭据和 `userid`、`wecom` 映射。HTTP 回环被拒绝（403），未信任测试证书时拒绝（503），测试进程信任该证书后工具发现成功（200），写工具被拒绝，失效凭据返回 401。没有关闭证书校验或修改系统信任库。原 HTTP 模拟入口不能直接用于此通道。
+
+[托管认证用例](src/backend/test/open_api/test_managed_mcp.py)通过模拟 IAM、SQLite 员工目录、内存 Redis 替身和真实 MCP 传输验证工具权限、凭据撤销、账号歧义、租户停用、并发身份隔离及脱敏。知识库列表用例模拟可见范围与操作授权，验证没有使用权的资源不返回。未连接真实 ACG、IAM、生产数据库或权限服务。现场仍需验证凭据持续注入及两个测试账号的实际资源边界。
+
+## 知识库检索逐条独立展示（1125）
 
 ## 1. 项目概述
 

@@ -30,6 +30,8 @@ from sqlmodel import select
 
 from bisheng.common.errcode.base import BaseErrorCode
 from bisheng.common.errcode.open_api import (
+    OpenApiAuthDependencyUnavailableError,
+    OpenApiAuthError,
     QwenworkSsoAmbiguousAccountError,
     QwenworkSsoDisabledError,
     QwenworkSsoNoActiveTenantError,
@@ -42,9 +44,14 @@ from bisheng.core.context.tenant import bypass_tenant_filter, current_tenant_id,
 from bisheng.core.database import get_async_db_session
 from bisheng.database.models.audit_log import AuditLogDao
 from bisheng.database.models.tenant import ROOT_TENANT_ID
+from bisheng.open_api.domain.context import OpenApiPrincipal
 from bisheng.open_api.domain.repositories.owner_repository import NaturalPersonRecord, OwnerRepository
 from bisheng.open_api.domain.schemas.personal_token import PersonalTokenIssued
-from bisheng.open_api.domain.services.personal_token_service import TOKEN_PURPOSE_QWENWORK, PersonalTokenService
+from bisheng.open_api.domain.services.personal_token_service import (
+    PERSONAL_TOKEN_SCOPE,
+    TOKEN_PURPOSE_QWENWORK,
+    PersonalTokenService,
+)
 from bisheng.user.domain.models.user import User, UserDao
 
 GRANT_PAT = "pat"
@@ -172,7 +179,7 @@ class QwenworkExchangeService:
         )
 
     @classmethod
-    async def verify_sso_token(cls, token: str) -> tuple[str, ...]:
+    async def verify_sso_token(cls, token: str, *, use_cache: bool = True) -> tuple[str, ...]:
         """Ask the SSO who ``token`` belongs to; return the employee ids it offered.
 
         One SSO can expose the employee under more than one id — the account
@@ -190,7 +197,7 @@ class QwenworkExchangeService:
         conf = cls._conf()
         key = _token_key(token)
         now = time.monotonic()
-        cached = _identity_cache.get(key)
+        cached = _identity_cache.get(key) if use_cache else None
         if cached is not None and cached[0] > now:
             if cached[1] is None:
                 raise QwenworkSsoTokenInvalidError()
@@ -211,9 +218,10 @@ class QwenworkExchangeService:
             raise QwenworkSsoUnavailableError(msg=MSG_SSO_UNREACHABLE) from exc
 
         if response.status_code in (401, 403):
-            cls._remember(key, now, None)
+            if use_cache:
+                cls._remember(key, now, None)
             raise QwenworkSsoTokenInvalidError()
-        if response.status_code >= 400:
+        if not response.is_success:
             logger.warning("qwenwork_sso userinfo answered HTTP {}", response.status_code)
             raise QwenworkSsoUnavailableError(msg=MSG_SSO_ERROR_ANSWER)
         try:
@@ -226,7 +234,8 @@ class QwenworkExchangeService:
         # The answer is cached before it is judged: a configured field that does
         # not match what the SSO answers must not turn this endpoint into a
         # load generator against the SSO.
-        cls._remember(key, now, candidates)
+        if use_cache:
+            cls._remember(key, now, candidates)
         if not candidates:
             # A configuration mismatch, not the caller's fault: name the fields
             # so an operator can fix it, never the payload.
@@ -265,7 +274,7 @@ class QwenworkExchangeService:
         _identity_cache[key] = (now + seconds, external_ids)
 
     @classmethod
-    async def resolve_employee(cls, token: str) -> QwenworkEmployee:
+    async def resolve_employee(cls, token: str, *, managed_mcp: bool = False) -> QwenworkEmployee:
         """The employee the token belongs to, or a refusal.
 
         Every id the answer offers is looked up, and the result has to name
@@ -276,51 +285,30 @@ class QwenworkExchangeService:
         of one person to another.
         """
 
-        candidates = await cls.verify_sso_token(token)
-        accounts = await cls._accounts_by_external_id(candidates)
+        candidates = await cls.verify_sso_token(token, use_cache=not managed_mcp)
+        accounts = await cls._accounts_by_external_id(candidates, include_deleted=managed_mcp)
         matched: dict[int, User] = {}
-        for index, external_id in enumerate(candidates):
+        for index in range(len(candidates)):
             users = accounts.get(index, [])
             if len(users) > 1:
-                # (source, external_id) is unique; without a source filter two
-                # rows can match, and guessing between two people is not an option.
-                logger.warning(
-                    "qwenwork_sso id '{}' matches {} accounts here — one employee must have one row",
-                    external_id,
-                    len(users),
-                )
+                logger.warning("qwenwork_sso ambiguous candidate count={}", len(users))
                 raise QwenworkSsoAmbiguousAccountError()
             for user in users:
-                # Two candidates naming the same account are one account.
                 matched[int(user.user_id)] = user
         if len(matched) > 1:
-            # The answer names two accounts: either two people, or one employee
-            # the two syncs wrote twice. The deployment has to say which id is
-            # the employee's — the exchange does not choose. The ids are named
-            # here so an operator can see which rows collide; they never leave
-            # the server.
-            logger.warning(
-                "qwenwork_sso userinfo names {} accounts here (ids {})",
-                len(matched),
-                ", ".join(sorted({str(user.external_id) for user in matched.values()})),
-            )
+            logger.warning("qwenwork_sso ambiguous account count={}", len(matched))
             raise QwenworkSsoAmbiguousAccountError()
         if not matched:
-            # Not a caller's fault: the answer named ids we do not know, or
-            # ids from a value domain our sync did not write. Both point at
-            # the configuration, so the ids are named for the operator.
-            logger.warning(
-                "qwenwork_sso userinfo names no account of ours (ids {}, source '{}')",
-                ", ".join(candidates),
-                cls._conf().user_source or "(any)",
-            )
+            logger.warning("qwenwork_sso no matching account")
             raise QwenworkSsoUserNotFoundError()
         user = next(iter(matched.values()))
+        if user.delete != 0:
+            raise QwenworkSsoUserNotFoundError()
         holder = await OwnerRepository.get_active_natural_person(int(user.user_id))
         if holder is None:
             # The account exists but belongs to no active tenant of ours:
             # not an employee we can sign in.
-            logger.warning("qwenwork_sso account {} has no active tenant binding", user.user_id)
+            logger.warning("qwenwork_sso account has no active tenant binding")
             # Its own class, so the audit files this apart from "no such
             # employee": the two are fixed in different places.
             raise QwenworkSsoNoActiveTenantError()
@@ -346,16 +334,15 @@ class QwenworkExchangeService:
             case((User.external_id == external_id, 1), else_=0).label(f"match_{index}")
             for index, external_id in enumerate(external_ids)
         ]
-        statement = select(User, *marks).where(
-            User.external_id.in_(list(external_ids)),
-            User.delete == 0,
-        )
+        statement = select(User, *marks).where(User.external_id.in_(list(external_ids)))
         if conf.user_source:
             statement = statement.where(User.source == conf.user_source)
         return statement
 
     @classmethod
-    async def _accounts_by_external_id(cls, external_ids: tuple[str, ...]) -> dict[int, list[User]]:
+    async def _accounts_by_external_id(
+        cls, external_ids: tuple[str, ...], *, include_deleted: bool = False
+    ) -> dict[int, list[User]]:
         """The accounts the given ids name, in one query, grouped by id.
 
         Which rows an id names is the database's call, not Python's. The
@@ -372,6 +359,9 @@ class QwenworkExchangeService:
         if not external_ids:
             return {}
         statement = cls._candidate_statement(external_ids)
+        # For managed MCP a deleted match must still count towards ambiguity.
+        if not include_deleted:
+            statement = statement.where(User.delete == 0)
         with bypass_tenant_filter():
             async with get_async_db_session() as session:
                 rows = list((await session.exec(statement)).all())
@@ -433,6 +423,44 @@ class QwenworkExchangeService:
             tenant = await TenantDao.aget_by_id(employee.tenant_id)
         if not tenant or tenant.status != "active":
             raise TenantDisabledError()
+
+    @classmethod
+    async def validate_mcp(cls, token: str | None) -> OpenApiPrincipal:
+        """Authenticate just this MCP request, without creating or rotating a PAT."""
+        from bisheng.common.errcode.tenant import TenantDisabledError
+
+        conf = cls._conf()
+        if not conf.mcp_enabled or not conf.user_source.strip() or not conf.userinfo_url.startswith("https://"):
+            raise QwenworkSsoDisabledError()
+        if not token:
+            raise QwenworkSsoTokenInvalidError()
+        try:
+            from bisheng.open_api.domain.services.credential_validator import assert_tenant_active
+
+            employee = await cls.resolve_employee(token, managed_mcp=True)
+            await cls._ensure_tenant_active(employee)
+            await assert_tenant_active(employee.tenant_id)
+        except TenantDisabledError:
+            raise QwenworkSsoNoActiveTenantError() from None
+        except OpenApiAuthError:
+            raise
+        except Exception as exc:
+            logger.warning("qwenwork_sso MCP authentication dependency failed: {}", type(exc).__name__)
+            raise OpenApiAuthDependencyUnavailableError() from None
+
+        holder = employee.holder
+        return OpenApiPrincipal(
+            credential_id=0,  # No persisted API credential; issued credential IDs are positive.
+            actor_kind="natural_person",
+            actor_id=holder.user_id,
+            actor_name=holder.user_name,
+            tenant_id=holder.tenant_id,
+            resource_owner_user_id=holder.user_id,
+            scopes=frozenset({PERSONAL_TOKEN_SCOPE}),
+            authorization_subject_type="user",
+            authorization_subject_id=holder.user_id,
+            effective_user_id=holder.user_id,
+        )
 
     @classmethod
     async def exchange_pat(cls, token: str, *, ip_address: str | None = None) -> PersonalTokenIssued:
