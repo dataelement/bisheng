@@ -12,6 +12,7 @@ from bisheng.data_source.domain.services.sql_guard import (
     RowCondition,
     SqlRejectedError,
     TableView,
+    _parse,
     secure_sql,
     view_sql,
 )
@@ -127,3 +128,13 @@ def test_tables_that_differ_only_by_case_need_the_exact_name():
     assert '"Orders"' in secure_sql('select id from "Orders"', views, "postgresql")
     with pytest.raises(SqlRejectedError):
         secure_sql("select id from ORDERS", views, "postgresql")
+
+
+@pytest.mark.parametrize("db_type", ["mysql", "postgresql"])
+def test_full_width_punctuation_is_named_in_the_reason(db_type):
+    with pytest.raises(SqlRejectedError, match="全角标点「，」"):
+        _parse("SELECT region AS 区域，SUM(amount) AS 销售额 FROM orders GROUP BY region", db_type)
+    # Inside a value it is data, so another fault keeps the general reason.
+    with pytest.raises(SqlRejectedError, match="只支持单条"):
+        _parse("DELETE FROM orders WHERE region = '华东，华南'", db_type)
+    _parse("SELECT id FROM orders WHERE region = '华东，华南'", db_type)

@@ -12,12 +12,14 @@ export function findNumbers(text: string): NumberToken[] {
   const tokens: NumberToken[] = [];
   for (const match of text.matchAll(TOKEN)) {
     const raw = match[0].replace(/,+$/, '');
-    const start = match.index ?? 0;
+    let start = match.index ?? 0;
     const end = start + raw.length;
     const after = text.slice(end);
     // Part of a date, a version, a time or a code.
     if (/[\w./:]$/.test(text.slice(0, start)) || /^(?:[-/:.]?\d|[A-Za-z_]|\s*[年月日号季])/.test(after)) continue;
     if (/^-/.test(raw) && /\S$/.test(text.slice(0, start)) && /[\d年月日]$/.test(text.slice(0, start))) continue;
+    // The dash of a range (52 万 -108 万) is no sign.
+    if (/^[-−]/.test(raw) && /[\d万亿億%％元]\s*$/.test(text.slice(0, start))) start += 1;
     const plain = raw.replace(/[-−,]/g, '');
     const [whole, fraction = ''] = plain.split('.');
     const digits = (whole + fraction).replace(/^0+/, '').length;
