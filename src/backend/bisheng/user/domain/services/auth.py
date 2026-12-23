@@ -54,18 +54,19 @@ _ROLE_UI_ADMIN_CHILDREN = frozenset(
         "log",
         "knowledge",
         "create_knowledge",
+        "create_data_source",
         "build",
         "create_app",
         "plugin_workbench",
         "plugin_workbench_cloud",
         "evaluation",
-        "dataset",
         "mark_task",
     }
 )
 # Second-level toggles that stay inactive while their visible parent option is off (Roles.tsx).
 _ROLE_UI_CHILD_DEPENDENTS: dict[str, frozenset[str]] = {
     "plugin_workbench": frozenset({"plugin_workbench_cloud"}),
+    "knowledge": frozenset({"create_data_source"}),
 }
 
 # Login requires an effective menu on either surface, including parent-only approval access.
@@ -91,12 +92,12 @@ _WEB_MENU_ADMIN_ALL = frozenset(
         "plugin_workbench_cloud",
         "knowledge",
         "create_knowledge",
+        "create_data_source",
         "model",
         "tool",
         "mcp",
         "channel",
         "evaluation",
-        "dataset",
         "mark_task",
         "board",
         "create_dashboard",

@@ -37,7 +37,6 @@ const INSET_PAGE_PATHS = new Set([
     "/build/tools",
     "/build/plugins",
     "/filelib",
-    "/dataset",
     "/model/management",
     "/model/finetune",
     "/model/credits",
@@ -288,17 +287,6 @@ export default function MainLayout() {
                                     <Outlined.Books />
                                     <span>{t("menu.knowledge")}</span>
                                 </NavLink>
-                            )}
-                            {isMenu("dataset") && (
-                                <>
-                                    <NavLink
-                                        to="/dataset"
-                                        className={SIDEBAR_LINK_CLASS}
-                                    >
-                                        <Outlined.File />
-                                        <span>{t("menu.dataset")}</span>
-                                    </NavLink>
-                                </>
                             )}
                             {showAdminNav("model") && (
                                 <NavLink

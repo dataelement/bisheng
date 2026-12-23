@@ -56,12 +56,12 @@ describe("AC-37 — the role config screen's inventory is unchanged", () => {
       "log",
       "knowledge",
       "create_knowledge",
+      "create_data_source",
       "build",
       "create_app",
       "plugin_workbench",
       "plugin_workbench_cloud",
       "evaluation",
-      "dataset",
       "mark_task",
     ])
   })
@@ -85,7 +85,7 @@ describe("AC-37 — the role config screen's inventory is unchanged", () => {
       home: [TASK_MODE_MENU_ID, SKILL_UPLOAD_MENU_ID],
       build: ["create_app"],
       plugin_workbench: ["plugin_workbench_cloud"],
-      knowledge: ["create_knowledge"],
+      knowledge: ["create_knowledge", "create_data_source"],
     })
   })
 
@@ -106,6 +106,7 @@ describe("AC-37 — the role config screen's inventory is unchanged", () => {
       "knowledge_space",
       "admin",
       "knowledge",
+      "create_data_source",
       "build",
     ])
   })
@@ -173,7 +174,6 @@ describe("AC-38 — three bearing surfaces, all of them existing pages", () => {
       "board",
       "build",
       "create_app",
-      "dataset",
       "evaluation",
       "knowledge",
       "log",

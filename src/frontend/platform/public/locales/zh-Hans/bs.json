@@ -1,4 +1,5 @@
 {
+  "dataSources": "数据源",
   "memberRoleIssues": {
     "inactive": "未生效",
     "missingRole": "角色 {{id}}",
@@ -282,6 +283,7 @@
     "pluginWorkbench": "插件和工作台",
     "pluginWorkbenchCloud": "使用云端服务",
     "createKnowledge": "新建知识库",
+    "createDataSource": "创建数据源",
     "knowledge": "知  识",
     "evaluation": "评  测",
     "board": "看  板",
@@ -2144,6 +2146,7 @@
     "guestOperatorHint": "访客无需登录，将以此人的身份使用本应用，对话记录记在此人名下。访客能用到此人在本应用里可访问的知识库和工具。",
     "restoreSystemDefault": "恢复系统默认",
     "systemDefault": "系统默认",
+    "guestWarnDataSource": "该应用按创建者的权限查询数据源，开启后，访客也能查询创建者有权查看的数据。",
     "guestWarnAdmin": "此人是管理员。访客将拥有与该管理员相同的权限。",
     "guestWarnDefaultNotInTenant": "系统默认人当前不可用，请指定一个人",
     "guestWarnOperatorInactive": "此人当前不可用，请指定其他人",

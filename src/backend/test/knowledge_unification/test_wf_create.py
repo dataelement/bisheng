@@ -109,7 +109,9 @@ async def bindings(store, monkeypatch):
         table.create(sync_engine)
     from sqlmodel import Session
 
-    for model in (Tenant, LLMServer, LLMModel):
+    from bisheng.data_source.domain.models.data_source import DataSourceUsage
+
+    for model in (Tenant, LLMServer, LLMModel, DataSourceUsage):
         model.__table__.create(sync_engine, checkfirst=True)
     with Session(sync_engine) as sql:
         sql.add(Tenant(id=101, tenant_code="leaf", tenant_name="Leaf"))

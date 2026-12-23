@@ -8,12 +8,12 @@ export const ADMIN_CHILD_MENUS = [
   "log",
   "knowledge",
   "create_knowledge",
+  "create_data_source",
   "build",
   "create_app",
   "plugin_workbench",
   "plugin_workbench_cloud",
   "evaluation",
-  "dataset",
   "mark_task",
 ] as const
 
@@ -39,6 +39,7 @@ export const DEFAULT_ENABLED_MENU_IDS = [
   "knowledge_space",
   ADMIN_PARENT_ID,
   "knowledge",
+  "create_data_source",
   "build",
 ] as const
 
@@ -46,7 +47,7 @@ export const CHILD_DEPENDENTS: Record<string, readonly string[]> = {
   home: [TASK_MODE_MENU_ID, SKILL_UPLOAD_MENU_ID],
   build: ["create_app"],
   plugin_workbench: ["plugin_workbench_cloud"],
-  knowledge: ["create_knowledge"],
+  knowledge: ["create_knowledge", "create_data_source"],
 }
 
 const LEGACY_MENU_ALIASES: Record<string, string> = {

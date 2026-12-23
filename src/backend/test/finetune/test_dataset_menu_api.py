@@ -62,7 +62,6 @@ async def web(datasets, monkeypatch):
     web = datasets
     web.user.user_name = "ordinary dataset operator"
     web.menu = True
-    web.model_menu = False
     web.tenant_admin = False
     web.objects = Objects()
     web.app.dependency_overrides[UserPayload.get_login_user] = lambda: web.user
@@ -73,8 +72,8 @@ async def web(datasets, monkeypatch):
     web.app.dependency_overrides[UserPayload.get_tenant_admin_user] = model_gate
 
     async def menu(user_id, key):
-        assert user_id == web.user.user_id and key in {"dataset", "model"}
-        if not (web.menu if key == "dataset" else web.model_menu):
+        assert user_id == web.user.user_id and key == "model"
+        if not web.menu:
             raise UnAuthorizedError.http_exception()
 
     web.menu_check = AsyncMock(side_effect=menu)
@@ -219,7 +218,8 @@ async def test_upload_from_old_tenant_cannot_be_used_after_reassignment(web):
 
 
 @pytest.mark.parametrize("path", ["/job", "/gpu", "/server/filters", "/model/list?server_id=1"])
-async def test_dataset_menu_does_not_grant_finetune_tasks(web, path):
+async def test_the_same_menu_gates_finetune_tasks(web, path):
+    web.menu = False
     response = await web.client.get("/api/v1/finetune" + path)
     assert response.status_code == 403
 
@@ -351,7 +351,7 @@ async def test_unknown_or_foreign_personal_uploads_are_not_signed(web, url):
 
 
 async def test_temporary_model_upload_preview_is_bound_to_its_original_scope(web):
-    web.model_menu = True
+    web.menu = True
     payload = json.dumps(
         [{"messages": [{"role": "user", "content": "q"}, {"role": "assistant", "content": "a"}]}]
     ).encode()

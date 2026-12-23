@@ -4,3 +4,10 @@ export function toolCallDisplayName(name: string): string {
     ? 'image_generation'
     : name;
 }
+
+/** F017 tools for querying a data source. */
+export const DATA_SOURCE_TOOL_I18N: Record<string, string> = {
+  list_data_tables: 'com_tools_list_data_tables',
+  describe_data_table: 'com_tools_describe_data_table',
+  query_data: 'com_tools_query_data',
+};

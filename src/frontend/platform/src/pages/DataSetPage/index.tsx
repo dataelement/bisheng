@@ -1,5 +1,5 @@
 import { LoadingState } from "@/components/bs-icons/loading/LoadingState";
-import { useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, Pagination, SearchInput, Select, Skeleton, Tag, toast } from '@bisheng/ui';
 import { useSkeletonVisible } from '@bisheng/ui/page-loading';
@@ -18,7 +18,7 @@ import { SavedDatasetPreview } from '@/pages/ModelPage/components/SavedDatasetPr
 import type { TrainingDataType } from '@/controllers/API/finetuneV2';
 
 const categories: DatasetCategory[] = ['legacy', 'text', 'image_text', 'video_text'];
-export default function DataSetPage() {
+export default function DataSetPage({ leading }: { leading?: ReactNode }) {
     const { user } = useContext(userContext);
     const [revision, setRevision] = useState(0);
     useEffect(() => {
@@ -26,10 +26,10 @@ export default function DataSetPage() {
         window.addEventListener('bisheng:management-scope-changed', reset);
         return () => window.removeEventListener('bisheng:management-scope-changed', reset);
     }, []);
-    return <DataSetContent key={`${user?.user_id}:${user?.leaf_tenant_id ?? user?.tenant_id}:${revision}`} />;
+    return <DataSetContent key={`${user?.user_id}:${user?.leaf_tenant_id ?? user?.tenant_id}:${revision}`} leading={leading} />;
 }
 
-function DataSetContent() {
+function DataSetContent({ leading }: { leading?: ReactNode }) {
     const { t } = useTranslation('model');
     const selectLabels = useSelectLabels();
     const paginationLocale = usePaginationLocale();
@@ -82,6 +82,7 @@ function DataSetContent() {
     return <div className="relative h-full px-2 py-4">
         <div className="h-[calc(100vh-128px-var(--license-banner-h,0px))] overflow-y-auto pb-10 space-y-4">
             <div className="flex justify-end gap-3 items-center flex-wrap">
+                {leading && <div className="mr-auto">{leading}</div>}
                 <SearchInput placeholder={t('bs:dataset.name')} onChange={event => { setKeyword(event.target.value); setPage(1); }} className="w-56" />
                 <Select {...selectLabels} value={category} aria-label={t('finetune.datasetCategory')} className="w-40" onChange={value => { setCategory(value as DatasetCategory | 'all'); setPage(1); }} options={[{ value: 'all', label: t('finetune.allDatasetCategories') }, ...categories.map(value => ({ value, label: t(`finetune.type_${value}`) }))]} />
                 <Button disabled={busy} onClick={() => setImportOpen(true)}>{t('finetune.datasetImport')}</Button>

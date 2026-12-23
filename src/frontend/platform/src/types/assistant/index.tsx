@@ -1,5 +1,6 @@
 import { FlowType } from "../flow";
 import type { SkillBinding } from '@/controllers/API/assistantRuntime';
+import type { DataSourceBinding } from '@/components/bs-comp/dataSource/DataSourceField';
 
 export interface AssistantDetail {
     /** 助手ID */
@@ -44,6 +45,8 @@ export interface AssistantDetail {
     knowledge_auth?: boolean;
     /** F132: assistant memory switch, default off; the assistant reads and writes each user's own memory when on */
     memory_enabled?: boolean;
+    /** F017: the data source this assistant can query, or null */
+    data_source_config?: DataSourceBinding | null;
     max_token: number;
 }
 

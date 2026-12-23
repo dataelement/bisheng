@@ -17,6 +17,7 @@ import { useAuthContext } from "~/hooks/AuthContext";
 import { knowledgeSpaceTagFilters } from "~/utils/knowledgeTagSelection";
 import { canProcessChatImage } from "~/common/chatAccept";
 import { useKnowledgeSpaceAccess } from "~/hooks/useKnowledgeSpaceAccess";
+import { useConversationDataSource, type ConversationDataSource } from "~/hooks/useConversationDataSource";
 import { useConversationKnowledge } from "~/hooks/useConversationKnowledge";
 import { useLocalize } from "~/hooks";
 import { useToastContext } from "~/Providers";
@@ -218,6 +219,9 @@ export default function useAiChat(
     const { selectedOrgKbs: savedKnowledge, restoredKnowledge, setSelectedOrgKbs, promoteSelection } = useConversationKnowledge(
         user?.id == null ? undefined : String(user.id), conversationId, knowledgeDefaults,
     );
+    const { selected: dataSource, setSelected: setDataSource, promote: promoteDataSource } = useConversationDataSource(
+        user?.id == null ? undefined : String(user.id), conversationId,
+    );
 
     const {
         available: selectedOrgKbs,
@@ -258,17 +262,18 @@ export default function useAiChat(
      *  be forgotten again.
      */
     const adoptConversationId = useCallback(
-        (turn: { cid: string; bucketId: string; knowledge: SelectedOrgKb[] }, next: string) => {
+        (turn: { cid: string; bucketId: string; knowledge: SelectedOrgKb[]; dataSource: ConversationDataSource | null }, next: string) => {
             if (!next || next === turn.cid) return;
             const previousId = turn.cid;
             const previousBucketId = turn.bucketId;
             promoteSelection(previousId, next, turn.knowledge);
+            promoteDataSource(previousId, next, turn.dataSource);
             promoteBucket(previousBucketId, next);
             turn.cid = next;
             turn.bucketId = next;
             setConversationId((current) => current === previousId && activeBucketRef.current === previousBucketId ? next : current);
         },
-        [promoteBucket, promoteSelection],
+        [promoteBucket, promoteSelection, promoteDataSource],
     );
 
     // A send on "new" binds the conversation to the id the server just minted,
@@ -484,7 +489,7 @@ export default function useAiChat(
             // what makes that true for all of the callbacks at once: `turn.cid`
             // is the single place the id lives, so a mid-stream promotion from
             // "new" to a real id carries the whole turn with it.
-            const turn = { cid: conversationId, bucketId: activeBucketId, knowledge: turnKnowledge };
+            const turn = { cid: conversationId, bucketId: activeBucketId, knowledge: turnKnowledge, dataSource };
             if (activeBucketRef.current === turn.bucketId) setSelectedOrgKbs(turn.knowledge);
             const setMessages = (updater: ChatMessage[] | ((prev: ChatMessage[]) => ChatMessage[])) =>
                 setMessagesFor(turn.bucketId, updater);
@@ -592,6 +597,7 @@ export default function useAiChat(
                     knowledge_space_ids: spaceKbs,
                     knowledge_space_tag_filters: knowledgeSpaceTagFilters(turnKnowledge),
                 },
+                ...(turn.dataSource ? { data_source_id: turn.dataSource.id } : {}),
                 isContinued: false,
                 isTemporary: false,
                 files: cleanFiles,
@@ -673,7 +679,7 @@ export default function useAiChat(
             }
             return true;
         },
-        [shareToken, knowledgeAccessBlocked, knowledgeAccessMessage, conversationId, activeBucketId, isStreaming, chatModel, selectedOrgKbs, setSelectedOrgKbs, bsConfig, adoptConversationId, selectedAgentTools, dailyTaskSkills, localize, showToast, queryClient, cacheProjectCreated, cacheProjectTitle, finishMediaParsing, ensureFlowLeaseId, unified.isBusy, unified.send]
+        [shareToken, knowledgeAccessBlocked, knowledgeAccessMessage, conversationId, activeBucketId, isStreaming, chatModel, selectedOrgKbs, setSelectedOrgKbs, dataSource, bsConfig, adoptConversationId, selectedAgentTools, dailyTaskSkills, localize, showToast, queryClient, cacheProjectCreated, cacheProjectTitle, finishMediaParsing, ensureFlowLeaseId, unified.isBusy, unified.send]
     );
 
     // --- Stop generating ---
@@ -747,6 +753,8 @@ export default function useAiChat(
         selectedOrgKbs,
         knowledgeAccessMessage,
         setSelectedOrgKbs,
+        dataSource,
+        setDataSource,
 
         // Actions
         sendMessage,

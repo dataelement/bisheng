@@ -100,6 +100,8 @@ def assistant_tenant(tenant_context):
 
 @pytest.fixture
 async def assistant_business(tmp_path, assistant_tenant, monkeypatch):
+    from bisheng.data_source.domain.models.data_source import DataSourceUsage
+
     engine = create_async_engine(f"sqlite+aiosqlite:///{tmp_path / 'assistant.db'}")
     async with engine.begin() as connection:
         await connection.run_sync(
@@ -112,6 +114,7 @@ async def assistant_business(tmp_path, assistant_tenant, monkeypatch):
                     Assistant.__table__,
                     AssistantLink.__table__,
                     AssistantSkillBinding.__table__,
+                    DataSourceUsage.__table__,
                     Knowledge.__table__,
                     BusinessReferenceSet.__table__,
                     BusinessResourceReference.__table__,

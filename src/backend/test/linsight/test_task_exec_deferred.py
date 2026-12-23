@@ -44,7 +44,7 @@ def _task(**attrs):
 
 def _session(**extra):
     return SimpleNamespace(
-        **{"id": "SV-1", "session_id": "chat-1", "user_id": 7, "tenant_id": 1, "tools": [], "api_meta": None, **extra}
+        **{"id": "SV-1", "session_id": "chat-1", "user_id": 7, "tenant_id": 1, "tools": [], "api_meta": None, "data_source_id": None, **extra}
     )
 
 
@@ -110,12 +110,13 @@ def planning(monkeypatch):
 )
 async def test_the_three_entries_plan_with_or_without_the_first_snapshot(planning, unified, keep_plan, expect_prior):
     task = _task(_unified=unified)
-    await task._assemble_run_tools(_session(), keep_plan=keep_plan)
+    await task._assemble_run_tools(_session(data_source_id="s1"), keep_plan=keep_plan)
     assert planning["prior_plan"] == expect_prior
     assert planning["channel"] == "workbench"
     request = planning["request"]
     assert request.file_dir == "/fd" and request.session_version_id == "SV-1"
     assert request.app_type.value == "linsight"
+    assert (request.data_source_id, request.tenant_id, request.app_id) == ("s1", 1, "chat-1")
 
 
 async def test_an_open_api_task_has_no_pools_and_reads_no_snapshot(planning):

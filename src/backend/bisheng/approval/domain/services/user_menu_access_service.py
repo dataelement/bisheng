@@ -23,6 +23,7 @@ class UserMenuAccessService:
         "plugin_workbench": ("admin",),
         "plugin_workbench_cloud": ("admin", "plugin_workbench"),
         "create_knowledge": ("admin", "knowledge"),
+        "create_data_source": ("admin", "knowledge"),
     }
 
     @classmethod

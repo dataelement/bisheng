@@ -1,5 +1,6 @@
 // @ts-strict-ignore
 import { ReferenceStateHint } from "@/components/bs-comp/formFields/ReferenceStateHint";
+import { DataSourceField } from '@/components/bs-comp/dataSource/DataSourceField';
 import { AssistantSkillSelect } from '@/components/bs-comp/formFields/AssistantSkillSelect';
 import { isNumberDraftWithinBounds } from '@/utils/fieldValidation';
 import { Button, Input, Textarea } from '@bisheng/ui';
@@ -29,7 +30,7 @@ import ModelSelect from "./ModelSelect";
 import Temperature from "./Temperature";
 
 export default function Setting() {
-  const { t } = useTranslation();
+  const { t } = useTranslation(['bs', 'dataSource']);
 
   const { appConfig } = useContext(locationContext)
   const { assistantState, dispatchAssistant } = useAssistantStore();
@@ -270,6 +271,15 @@ export default function Setting() {
             <AssistantSkillSelect scope={{ assistant_id: String(assistantState.id) }}
               value={assistantState.skill_bindings ?? []}
               onChange={skill_bindings => dispatchAssistant('setting', { skill_bindings })} />
+          </AccordionContent>
+        </AccordionItem>
+        <AccordionItem value="assistant-data-source">
+          <AccordionTrigger>{t('dataSource:app.source')}</AccordionTrigger>
+          <AccordionContent className="px-6 py-2">
+            <DataSourceField
+              app={{ kind: 'assistant', id: String(assistantState.id), creatorId: assistantState.user_id }}
+              value={assistantState.data_source_config ?? null}
+              onChange={data_source_config => dispatchAssistant('setting', { data_source_config })} />
           </AccordionContent>
         </AccordionItem>
         {/* Skills */}

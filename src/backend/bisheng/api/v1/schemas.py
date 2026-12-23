@@ -302,6 +302,9 @@ class AssistantUpdateReq(BaseModel):
         description="F041: 用户知识库权限校验 — ON filters knowledge-space retrieval by the runtime "
         "user's view_file, OFF by the config author's; None = do not update",
     )
+    data_source_config: dict | None = Field(
+        default=None, description="F017: selected data source; omitted = do not update, null or {} = remove"
+    )
     memory_enabled: bool | None = Field(
         default=None, description="F132: long-term memory switch of this assistant; None = do not update"
     )

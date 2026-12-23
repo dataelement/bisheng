@@ -431,6 +431,7 @@ class LinsightWorkbenchImpl:
                 organization_knowledge_ids=submit_obj.organization_knowledge_ids,
                 knowledge_space_ids=submit_obj.knowledge_space_ids,
                 knowledge_space_tag_filters=submit_obj.knowledge_space_tag_filters,
+                data_source_id=submit_obj.data_source_id,
                 files=processed_files,
                 pending_files=pending_files,
                 model=submit_obj.model,

@@ -535,6 +535,7 @@ async def start_planned_relay(item: dict, messages: list[dict], *, redis: Any = 
         task_mode=True,
         skills=list(head.get("skills") or []) or None,
         use_knowledge_base=UseKnowledgeBaseParam(**knowledge) if isinstance(knowledge, dict) and knowledge else None,
+        data_source_id=head.get("data_source_id"),
         files=files or None,
     )
     login_user = await UserPayload.init_login_user(
@@ -836,6 +837,7 @@ async def _send(
         # T053: a direct run mounts the selected skills too (AC-45).
         "skills": list(data.skills or []),
         "knowledge": knowledge,
+        "data_source_id": data.data_source_id,
         "files": data.files or [],
         "user_id": login_user.user_id,
         "tenant_id": tenant_id,
@@ -988,6 +990,7 @@ async def _start_direct(
         tools=tools,
         skills=list(data.skills or []),
         knowledge=knowledge,
+        data_source_id=data.data_source_id,
         files=data.files or [],
         question_message_id=question.id,
         # The department slot of the page, when the page holds one (AC-22).

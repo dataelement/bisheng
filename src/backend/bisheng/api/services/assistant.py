@@ -44,6 +44,7 @@ from bisheng.database.models.flow import Flow, FlowDao, FlowStatus, FlowType
 from bisheng.database.models.group_resource import ResourceTypeEnum
 from bisheng.database.models.session import MessageSessionDao
 from bisheng.database.models.tag import TagDao
+from bisheng.data_source.domain.services.app_binding import check_binding, parse_binding, replace_usage
 from bisheng.knowledge.domain.models.knowledge import KnowledgeDao, KnowledgeTypeEnum
 from bisheng.llm.application.model_selection import require_new_visible_models
 from bisheng.permission.application.access import get_f048_resource_adapter
@@ -172,6 +173,17 @@ class AssistantService(BaseService, AssistantUtils):
                     retained_ids=() if switches_to_creator_knowledge else set(saved_knowledge),
                     session=session,
                 )
+            if "data_source_config" in changes:
+                binding = await check_binding(
+                    user_payload,
+                    locked.user_id,
+                    parse_binding(changes["data_source_config"]),
+                    parse_binding(locked.data_source_config),
+                )
+                changes["data_source_config"] = binding.model_dump() if binding else None
+                await replace_usage(session, "assistant", locked.id, [binding.data_source_id] if binding else [])
+            elif deleting:
+                await replace_usage(session, "assistant", locked.id, [])
             new_name = changes.get("model_name", locked.model_name)
             if new_name != locked.model_name and unresolved_assistant_model_name(new_name):
                 raise ResourceReferenceInvalidError(reason="assistant_model_id_required")
@@ -685,6 +697,8 @@ class AssistantService(BaseService, AssistantUtils):
         # F041: persist the 用户知识库权限校验 toggle (None = untouched, keep current value)
         if req.knowledge_auth is not None:
             changes["knowledge_auth"] = req.knowledge_auth
+        if "data_source_config" in req.model_fields_set:
+            changes["data_source_config"] = req.data_source_config
         # F132: the memory switch takes effect on the next turn (None = untouched)
         if req.memory_enabled is not None:
             changes["memory_enabled"] = req.memory_enabled

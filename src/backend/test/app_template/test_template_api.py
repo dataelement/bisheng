@@ -42,6 +42,7 @@ async def api(tmp_path, monkeypatch, mock_settings):
             "max_token INTEGER DEFAULT 32000",
             "is_shared BOOLEAN DEFAULT 0",
             "knowledge_auth BOOLEAN DEFAULT 0",
+            "data_source_config TEXT",
         ]:
             conn.execute(text(f"ALTER TABLE assistant ADD COLUMN {column}"))
         conn.execute(

@@ -1440,6 +1440,7 @@ def _to_linsight_submit(data: APIChatCompletion):
         organization_knowledge_ids=org_ids or None,
         knowledge_space_ids=space_ids or None,
         knowledge_space_tag_filters=(dict(ukb.knowledge_space_tag_filters) if ukb else None) or None,
+        data_source_id=data.data_source_id,
         model=data.model or None,
         files=submit_files,
         tools=submit_tools,

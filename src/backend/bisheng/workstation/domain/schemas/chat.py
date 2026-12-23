@@ -72,6 +72,8 @@ class APIChatCompletion(BaseModel):
     skills: list[str] | None = None
     skill_ids: list[int] | None = None
     use_knowledge_base: UseKnowledgeBaseParam | None = None
+    # F017: the data source this question may query, always with the asker's own rights.
+    data_source_id: str | None = Field(default=None, max_length=32)
     files: list[dict] | None = None
     composer_references: list[ComposerReference] | None = None
     search_enabled: bool | None = False

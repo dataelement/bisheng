@@ -60,7 +60,7 @@ def test_authorization_model_defines_market_types_and_is_versioned():
     model = model_module.build_authorization_model_f048()
     defined = {definition["type"] for definition in model["type_definitions"]}
     assert set(MARKET_TYPES) <= defined
-    assert model_module.MODEL_VERSION.endswith("-f022-f003")
+    assert "-f022-f003" in model_module.MODEL_VERSION
 
 
 def test_market_types_are_revocable_all_member_system_resources():

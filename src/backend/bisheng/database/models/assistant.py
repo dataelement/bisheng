@@ -62,6 +62,10 @@ class AssistantBase(SQLModelSerializable):
             "user's view_file, OFF by the config author's (default OFF preserves current behavior)",
         ),
     )
+    # F017: a DataSourceBinding, or None when no data source is selected.
+    data_source_config: dict | None = Field(
+        default=None, sa_column=Column(JsonType, nullable=True, comment="F017: selected data source")
+    )
     memory_enabled: bool = Field(
         default=ASSISTANT_MEMORY_DEFAULT,
         sa_column=Column(

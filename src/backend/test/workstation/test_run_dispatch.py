@@ -271,7 +271,7 @@ async def test_finish_with_inbox_starts_relay(svc, lease, redis, clock, rec):
     first = await svc.submit(CID, msg("quick question"))  # direct run in the API process
     await svc.submit(
         CID,
-        msg("now research it", task_mode=True, message_id="m-1", tools=[{"id": 9}], knowledge=[{"id": 5}]),
+        msg("now research it", task_mode=True, message_id="m-1", tools=[{"id": 9}], knowledge=[{"id": 5}], data_source_id="s1"),
     )
     await svc.submit(CID, msg("and be brief", task_mode=False, message_id="m-2"))
 
@@ -294,6 +294,7 @@ async def test_finish_with_inbox_starts_relay(svc, lease, redis, clock, rec):
     assert item["task_mode"] is True
     assert item["tools"] == [{"id": 9}]
     assert item["knowledge"] == [{"id": 5}]
+    assert item["data_source_id"] == "s1"
     json.dumps(item)  # a queue item must be plain JSON
 
     # The conversation stays held by the relay run: no gap in which another run could start.

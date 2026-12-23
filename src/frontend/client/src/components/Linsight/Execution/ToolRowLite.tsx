@@ -16,7 +16,7 @@ import { Outlined } from 'bisheng-icons';
 import { memo, useState, type FC } from 'react';
 import { useLocalize } from '~/hooks';
 import { cn } from '~/utils';
-import { toolCallDisplayName } from '~/utils/toolCallName';
+import { DATA_SOURCE_TOOL_I18N, toolCallDisplayName } from '~/utils/toolCallName';
 import CollapsibleTimelineItem from './CollapsibleTimelineItem';
 import { ACCENT, BODY, MUTED } from './execTokens';
 import { detailTextCls, formatStepParams, stepTypeIcon } from './StepRow';
@@ -60,7 +60,8 @@ const INK_GLYPH = '[&>svg]:text-text-1';
 /** Resolve the running / finished verb-phrase title for a tool step. */
 function resolveTitle(step: MergedStep, localize: ReturnType<typeof useLocalize>): string {
     const key = (step.name || '').toLowerCase();
-    const name = toolCallDisplayName(step.name || localize('com_tools_generic_fallback'));
+    const known = DATA_SOURCE_TOOL_I18N[key];
+    const name = known ? localize(known) : toolCallDisplayName(step.name || localize('com_tools_generic_fallback'));
     const verb = TOOL_VERB_I18N[key];
     if (step.running) {
         // Mirror ToolCallDisplay inflight phrasing; verb maps are past-tense, so

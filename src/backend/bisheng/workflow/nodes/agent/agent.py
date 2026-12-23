@@ -26,6 +26,9 @@ from bisheng.citation.domain.services.citation_prompt_helper import (
     is_web_fetch_tool,
 )
 from bisheng.common.constants.enums.telemetry import ApplicationTypeEnum
+from bisheng.data_source.domain.services.app_binding import node_binding
+from bisheng.data_source.domain.services.identity import QueryCaller
+from bisheng.data_source.domain.services.tools import build_data_source_tools
 from bisheng.knowledge.domain.knowledge_rag import KnowledgeRag
 from bisheng.knowledge.domain.models.knowledge import KnowledgeDao
 from bisheng.knowledge.domain.services.knowledge_utils import KnowledgeUtils
@@ -322,9 +325,11 @@ class AgentNode(BaseNode):
 
         # Supported or notnl2sql
         self._sql_agent_params = self.node_params.get("sql_agent", None)
+        # F017: a node uses either a managed data source or its own connection.
+        self._data_source = node_binding(self._sql_agent_params)
         self._sql_agent = (
             SqlAgentParams.model_validate(self.node_params["sql_agent"])
-            if (self._sql_agent_params and self._sql_agent_params.get("open", False))
+            if (self._sql_agent_params and self._sql_agent_params.get("open", False) and self._data_source is None)
             else None
         )
         self._sql_address = ""
@@ -788,6 +793,14 @@ class AgentNode(BaseNode):
             require_existing_context=require_context,
             debug_owner_id=self.user_id if source == "workflow_debug" else None,
         )
+        tools = list(self._runtime_tools)
+        if self._data_source is not None:
+            caller = QueryCaller.from_subject(
+                subject, app_type="workflow", app_id=str(self.workflow_id), app_name=self.workflow_name
+            )
+            tools += build_data_source_tools(
+                self._data_source.scope(caller, self.flow_user_id), context.source_tenant_id
+            )
         with tenant_execution_scope(context.source_tenant_id):
             async with get_async_db_session() as session:
                 bindings = await WorkflowAssistantSkills().resolve(
@@ -819,7 +832,7 @@ class AgentNode(BaseNode):
         return await AssistantRuntimeService().execute(
             context=context,
             model=self._llm,
-            tools=self._runtime_tools,
+            tools=tools,
             system_prompt=self._runtime_system_prompt,
             messages=messages,
             bindings=bindings,

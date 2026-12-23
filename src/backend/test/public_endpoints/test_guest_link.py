@@ -145,7 +145,7 @@ def operator_lookups(monkeypatch):
         return result
 
     async def load_resource(_resource_type, _resource_id):
-        return SimpleNamespace(tenant_id=23), 23, "Demo", "flow-1"
+        return SimpleNamespace(tenant_id=23, data=None), 23, "Demo", "flow-1"
 
     async def load_row(_resource_type, _resource_id, *, strict=False):
         del strict

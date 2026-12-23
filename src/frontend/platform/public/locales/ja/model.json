@@ -351,6 +351,7 @@
     "machineName": "サービス名",
     "serviceAddress": "サービスアドレス",
     "createTrainingTask": "トレーニングタスクを作成",
+    "trainingTasks": "ファインチューニングタスク",
     "rtService": "学習サービス",
     "gpuResourceUsage": "GPUリソース使用状況",
     "rtServiceTooltip": "目標基準モデルが存在するFTサービスを選択します。Finetuneモデルのトレーニングが完了すると、同じFTサービス内にデプロイされます。",

@@ -100,7 +100,10 @@ async def _saved(session, runtime, identity, workflow_id, version_id, supplied_g
             node.get("data", {}).get("id", node.get("id")): skill_parameter(node)
             for node in executable.get("nodes", [])
         }
-        if before != after:
+        from bisheng.data_source.domain.services.app_binding import graph_bindings
+
+        # F017: a caller's override must not pick a data source, its tables or whose rights are used.
+        if before != after or graph_bindings(saved) != graph_bindings(executable):
             raise ResourceReferenceInvalidError(reason="workflow_override_changes_references")
     return _prepared(result.snapshot, graph=executable)
 
@@ -130,6 +133,9 @@ async def _preview(session, runtime, identity, workflow_id, graph, *, node_input
     normalized = await WorkflowAssistantSkills().preview(
         session, workflow_id, payload["graph"], identity, version_id=version_hint
     )
+    from bisheng.data_source.domain.services.app_binding import normalize_preview
+
+    normalized = await normalize_preview(session, workflow_id, normalized, identity, payload.get("version_id"))
     return _prepared(result.snapshot, graph=normalized)
 
 

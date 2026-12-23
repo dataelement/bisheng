@@ -221,7 +221,8 @@ export default function Parameter({
         case 'sql_config':
             return <SqlConfigItem nodeId={nodeId} data={item} onChange={(val) => {
                 handleOnNewValue(val)
-                val.open && addSysPrompt('sql')
+                // The intro describes the tool of the manual connection only.
+                val.open && val.mode !== 'data_source' && addSysPrompt('sql')
             }} onValidate={bindValidate} i18nPrefix={i18nPrefix}
             />;
         case 'select_fileaccept':
