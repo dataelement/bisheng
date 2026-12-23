@@ -1,5 +1,4 @@
 // @ts-strict-ignore
-import { Button } from '@bisheng/ui';
 import AppAvator from "@/components/bs-comp/cardComponent/avatar";
 import { PermissionDialog } from "@/components/bs-comp/permission/PermissionDialog";
 import { hasResourceAction,useResourceActions } from "@/components/bs-comp/permission/useResourceActions";
@@ -7,9 +6,8 @@ import { hasResourceAction,useResourceActions } from "@/components/bs-comp/permi
 import { Dialog,DialogTrigger } from "@/components/bs-ui/dialog";
 import { useAssistantStore } from "@/store/assistantStore";
 import { OnlineState } from "@/types/flow";
-import { Tabs } from "@bisheng/ui";
+import { Button, Tabs, Tag } from "@bisheng/ui";
 import { Outlined } from "bisheng-icons";
-import { Shield } from "lucide-react";
 import { useEffect,useRef,useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
@@ -22,7 +20,7 @@ const APP_HEADER_ACTIONS = [
     'manage_permission',
 ]
 
-export default function Header({ loca, onSave, onLine, onTabChange, canEdit: canEditProp }) {
+export default function Header({ loca, onSave, onLine, onTabChange, canEdit: canEditProp, changed = false }) {
     const { t } = useTranslation()
     const navigate = useNavigate()
 
@@ -50,15 +48,16 @@ export default function Header({ loca, onSave, onLine, onTabChange, canEdit: can
     }
 
     const [tabType, setTabType] = useState('edit')
-    return <div className="flex justify-between bg-background-login items-center border-b px-4">
-        <div className="flex items-center gap-2 py-4">
-            <Button variant="outlined" size="medium" onClick={() => window.history.length > 1 ? navigate(-1) : navigate('/build/apps')} color="default" iconOnly><Outlined.Left className="h-4 w-4" /></Button>
-            <AppAvator id={assistantState.name} url={assistantState.viewLogo || assistantState.logo} flowType={5} className="ml-4"></AppAvator>
-            <span id="app-title" className="bisheng-title">{assistantState.name}</span>
+    const isOnline = assistantState.status === OnlineState.OnLine
+    return <div className="grid h-14 shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-4 border-b border-border-base bg-bg-page px-4">
+        <div className="flex min-w-0 items-center gap-2">
+            <Button variant="text" size="medium" aria-label={t('back')} title={t('back')} onClick={() => window.history.length > 1 ? navigate(-1) : navigate('/build/apps')} color="default" iconOnly><Outlined.Left className="h-4 w-4" /></Button>
+            <AppAvator id={assistantState.name} url={assistantState.viewLogo || assistantState.logo} flowType={5} className="size-7 shrink-0"></AppAvator>
+            <span id="app-title" title={assistantState.name} className="truncate text-h4 font-medium text-text-1">{assistantState.name}</span>
             {/* edit dialog */}
             <Dialog open={editShow} onOpenChange={setEditShow}>
                 <DialogTrigger asChild>
-                    <Button variant="text" size="medium" disabled={!canEdit} color="default" iconOnly><Outlined.Edit className="w-4 h-4" /></Button>
+                    <Button variant="text" size="small" disabled={!canEdit} color="default" iconOnly aria-label={t('build.editAssistant')} title={t('build.editAssistant')}><Outlined.Edit className="w-4 h-4" /></Button>
                 </DialogTrigger>
                 {
                     editShow && <EditAssistantDialog
@@ -71,23 +70,25 @@ export default function Header({ loca, onSave, onLine, onTabChange, canEdit: can
                     ></EditAssistantDialog>
                 }
             </Dialog>
+            <Tag size="small" className="shrink-0" color={isOnline ? 'success' : 'default'}>{t(isOnline ? 'build.statusOnline' : 'build.statusOffline')}</Tag>
+            {changed && canEdit && <span role="status" className="shrink-0 whitespace-nowrap text-caption text-text-2">{t('build.unsavedChanges')}</span>}
         </div>
         {canEdit ? <Tabs activeKey={tabType} onChange={value => { setTabType(value); onTabChange(value) }}
             items={[
                 { key: 'edit', label: t('api.assistantOrchestration') },
                 ...(canEdit ? [{ key: 'api', label: t('api.externalPublishing') }] : []),
             ]} /> : <span>{t('api.assistantOrchestration')}</span>}
-        <div className="flex gap-4 items-center">
+        <div className="flex min-w-0 items-center justify-end gap-2">
             {canManage && assistantState?.id && (
-                <Button type="button" variant="outlined" className="flex items-center gap-2" onClick={() => setPermDialogOpen(true)} color="default">
-                    <Shield className="h-4 w-4 shrink-0" />
-                    {t('build.authorizationManagement')}
+                <Button type="button" variant="text" onClick={() => setPermDialogOpen(true)} color="default" aria-label={t('build.authorizationManagement')} title={t('build.authorizationManagement')}>
+                    <Outlined.PeopleSafe />
+                    <span className="max-[1199px]:hidden">{t('build.authorizationManagement')}</span>
                 </Button>
             )}
             <Button variant="outlined" type="button" disabled={!canEdit} onClick={onSave} color="default" data-testid="assistant-save">{t('build.save')}</Button>
-            {(assistantState.status === OnlineState.OnLine ? canUnpublish : canPublish) ? (
-                <Button type="submit" onClick={() => onLine(assistantState.status === OnlineState.OffLine)} data-testid="assistant-online-toggle" data-online={assistantState.status === OnlineState.OnLine}>
-                    {assistantState.status === OnlineState.OnLine ? t('build.offline') : t('build.online')}
+            {(isOnline ? canUnpublish : canPublish) ? (
+                <Button type="submit" variant={isOnline ? 'outlined' : 'solid'} color={isOnline ? 'default' : 'primary'} onClick={() => onLine(assistantState.status === OnlineState.OffLine)} data-testid="assistant-online-toggle" data-online={isOnline}>
+                    {isOnline ? t('build.takeOffline') : t('build.goOnline')}
                 </Button>
             ) : null}
             {canManage && assistantState?.id ? (

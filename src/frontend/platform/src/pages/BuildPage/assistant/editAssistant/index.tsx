@@ -18,7 +18,7 @@ import { useLocation } from "react-router-dom";
 import { useBlocker, useNavigate, useParams } from "react-router-dom";
 import Header from "./Header";
 import Prompt from "./Prompt";
-import Setting from "./Setting";
+import Setting, { type InvalidSetting } from "./Setting";
 import TestChat from "./TestChat";
 import { useAutoDescription } from "./useAutoDescription";
 
@@ -64,21 +64,43 @@ function EditAssistantContent() {
 
     // Store displayed guide words independently
     const [guideQuestion, setGuideQuestion] = useState([])
-    const [openChat, setOpenChat] = useState(true)
-    const handleStartChat = async (save) => {
-        if (!handleCheck()) return
-        if (save && !canEdit) return
+    // Bumped after an applied save: the remounted chat opens a runtime context on the new configuration.
+    const [chatRound, setChatRound] = useState(0)
+    const applying = useRef(false)
+    const restore = useRef<{ draft?: string; focus: boolean } | null>(null)
+    const [invalidSettings, setInvalidSettings] = useState<InvalidSetting[]>([])
+    const startRound = () => {
         destory()
-        setOpenChat(false)
-        try {
-        if (save && !await handleSave(true)) return
-        saveAfter()
         startNewRound(t('build.configurationUpdated'))
         setGuideQuestion(assistantState.guide_question.filter((item) => item))
         assistantState.guide_word && insetBsMsg(assistantState.guide_word)
-        } finally {
-            setOpenChat(true)
-        }
+    }
+    // Save first: a rejected save must leave the conversation, and the unsaved state, as they were.
+    const handleApply = async () => {
+        if (applying.current) return
+        applying.current = true
+        const origin = document.activeElement as HTMLElement | null
+        try {
+            if (!await handleSave(true)) return
+        } finally { applying.current = false }
+        const composer = () => document.getElementById('bs-send-input') as HTMLTextAreaElement | null
+        const draft = composer()?.value
+        const movedOn = ![origin, composer(), document.body].includes(document.activeElement as HTMLElement)
+        restore.current = { draft, focus: !movedOn }
+        startRound()
+        setChatRound(round => round + 1)
+    }
+    // The remount drops the caret and the draft; the caret returns only if the user did not move on.
+    useEffect(() => {
+        const input = document.getElementById('bs-send-input') as HTMLTextAreaElement | null
+        if (!restore.current || !input) return
+        const { draft, focus } = restore.current
+        restore.current = null
+        if (draft) input.value = draft
+        if (focus) input.focus()
+    }, [chatRound])
+    const handleClearChat = () => {
+        if (handleCheck()) startRound()
     }
 
 
@@ -103,7 +125,7 @@ function EditAssistantContent() {
         const refreshed = await getAssistantDetailApi(assistantState.id, 'v1')
         if (activeAssistant.current !== assisId || useAssistantStore.getState().assistantState !== assistantState) return false
         setAssistantDetail(refreshed)
-        showMessage && toast.show({ type: 'success', message: [String(t('prompt') ?? ''), String(t('skills.saveSuccessful') ?? '')].filter(Boolean).join('\n') })
+        showMessage && toast.show({ type: 'success', message: t('skills.saveSuccessful') })
         saveAfter()
         return true
     }
@@ -114,7 +136,7 @@ function EditAssistantContent() {
         if (online) {
             if (!await handleSave()) return
             await changeAssistantStatusApi(assistantState.id, 2).then(() => {
-                toast.show({ type: 'success', message: [String(t('prompt') ?? ''), String(t('skills.onlineSuccessful') ?? '')].filter(Boolean).join('\n') })
+                toast.show({ type: 'success', message: t('skills.onlineSuccessful') })
             })
             setTimeout(() => {
                 navigate('/build')
@@ -129,6 +151,7 @@ function EditAssistantContent() {
     // Validate assistant data
     const handleCheck = () => {
         const errors = []
+        const invalid: InvalidSetting[] = []
         if (
             assistantState.max_token === undefined ||
             !Number.isInteger(assistantState.max_token) ||
@@ -136,19 +159,24 @@ function EditAssistantContent() {
             assistantState.max_token > 100 * 10000
         ) {
             errors.push(t('skills.chatHistoryMaxToken'));
+            invalid.push('parameters')
         }
         if (!assistantState.model_name) {
             errors.push(t('build.modelRequired'))
+            invalid.push('model')
         }
         if (assistantState.guide_question.some(que => que.length > 50)) {
             errors.push(t('skills.guideQuestions50'))
+            invalid.push('opening')
         }
         if (assistantState.guide_word.length > 1000) {
             errors.push(t('skills.promptWords1000'))
+            invalid.push('opening')
         }
 
+        setInvalidSettings(invalid)
         if (errors.length) {
-            toast.show({ type: 'error', message: [String(t('prompt') ?? ''), errors.filter(Boolean).join('\n')].filter(Boolean).join('\n') })
+            toast.show({ type: 'error', message: errors.join('\n') })
             return false
         }
         return true
@@ -169,26 +197,26 @@ function EditAssistantContent() {
 
     if (checking || loadedAssistantId !== assistantId) return null
 
-    return <div className="bg-background-main">
-        <Header loca={loca} canEdit={canEdit} onSave={handleUiRequest(() => handleSave(true))} onLine={handleUiRequest(handleOnline)} onTabChange={(t) => setShowApiPage(t === 'api')}></Header>
-        <div className="h-[calc(100vh-70px-var(--license-banner-h,0px))]">
-            <div className={`flex h-full ${showApiPage ? 'hidden' : ''}`}>
-                <div className="w-[60%]">
-                    <div className="text-md font-medium leading-none p-4 shadow-sm">{t('build.assistantConfiguration')}</div>
-                    <div className="flex h-[calc(100vh-120px-var(--license-banner-h,0px))]">
-                        <Prompt canEdit={canEdit}></Prompt>
-                        <Setting></Setting>
-                    </div>
-                </div>
-                <div className="w-[40%] h-full bg-[#fff] dark:bg-background-main relative">
-                    {openChat && <TestChat guideQuestion={guideQuestion} assisId={assisId} onClear={handleUiRequest(() => handleStartChat(false))}></TestChat>}
-                    {/* Mask button triggered by changes to save */}
-                    {changed && <div className="absolute w-full bottom-0 h-60" onClick={handleUiRequest(() => handleStartChat(true))}></div>}
+    return <div className="flex h-[calc(100vh-var(--license-banner-h,0px))] flex-col bg-bg-page">
+        <Header loca={loca} canEdit={canEdit} changed={changed} onSave={handleUiRequest(() => handleSave(true))} onLine={handleUiRequest(handleOnline)} onTabChange={(t) => setShowApiPage(t === 'api')}></Header>
+        <div className={`flex min-h-0 flex-1 ${showApiPage ? 'hidden' : ''}`}>
+            {/* Editing surface: one page, split by a hairline. Narrow windows stack it and scroll it as a whole. */}
+            <div className="flex min-w-0 flex-1 flex-col overflow-y-auto min-[1200px]:flex-row min-[1200px]:overflow-hidden">
+                <Prompt canEdit={canEdit}></Prompt>
+                <div className="shrink-0 border-border-base px-4 pb-5 pt-[26px] max-[1199px]:border-t min-[1200px]:w-[400px] min-[1200px]:overflow-y-auto min-[1200px]:border-l min-[1600px]:w-[440px]">
+                    <Setting invalid={invalidSettings}></Setting>
                 </div>
             </div>
-            <div className={`h-full ${showApiPage ? '' : 'hidden'}`}>
-                <ApiMainPage />
+            {/* Trying surface: set apart from the editing one by its gray ground. */}
+            <div className="w-[36%] min-w-[400px] shrink-0 bg-fill-2 p-3 min-[1600px]:w-[38%]">
+                <div className="relative h-full overflow-hidden rounded-2xl border border-border-base bg-bg-page">
+                    <TestChat key={chatRound} guideQuestion={guideQuestion} assisId={assisId} outdated={changed && canEdit}
+                        online={assistantState.status === OnlineState.OnLine} onApply={handleUiRequest(handleApply)} onClear={handleClearChat}></TestChat>
+                </div>
             </div>
+        </div>
+        <div className={`min-h-0 flex-1 ${showApiPage ? '' : 'hidden'}`}>
+            <ApiMainPage />
         </div>
         <Dialog open={blocker.state === "blocked"}>
             <DialogContent className="sm:max-w-[425px]" close={false}>
