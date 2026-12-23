@@ -135,28 +135,32 @@ class ApprovalInstanceRepository:
             return list((await session.exec(statement)).all())
 
     @classmethod
-    async def create_instance(
-        cls, row: ApprovalInstance, *, prepare: Callable[[AsyncSession], Awaitable[None]] | None = None
-    ) -> ApprovalInstance:
-        async with get_async_db_session() as session:
-            if prepare is not None:
-                # Stage business state under its natural-key lock. Another submit
-                # may have passed the gate's fast duplicate check before this lock.
-                await prepare(session)
-                active = (
-                    select(ApprovalInstance.id)
-                    .where(
-                        ApprovalInstance.tenant_id == row.tenant_id,
-                        ApprovalInstance.scenario_code == row.scenario_code,
-                        ApprovalInstance.business_key == row.business_key,
-                        ApprovalInstance.applicant_user_id == row.applicant_user_id,
-                        ApprovalInstance.status.in_((*cls._DUPLICATE_ACTIVE_STATUSES, "approved", "executing")),
-                    )
-                    .limit(1)
-                    .with_for_update()
+    @asynccontextmanager
+    async def submission_transaction(cls, row: ApprovalInstance, *, prepare: Callable[[AsyncSession], Awaitable[None]]):
+        """Publish the member, instance and initial work in one commit."""
+        async with get_async_db_session() as session, session.begin():
+            await prepare(session)
+            active = (
+                select(ApprovalInstance.id)
+                .where(
+                    ApprovalInstance.tenant_id == row.tenant_id,
+                    ApprovalInstance.scenario_code == row.scenario_code,
+                    ApprovalInstance.business_key == row.business_key,
+                    ApprovalInstance.applicant_user_id == row.applicant_user_id,
+                    ApprovalInstance.status.in_((*cls._DUPLICATE_ACTIVE_STATUSES, "approved", "executing")),
                 )
-                if (await session.exec(active)).first() is not None:
-                    raise ApprovalDuplicatePendingError()
+                .limit(1)
+                .with_for_update()
+            )
+            if (await session.exec(active)).first() is not None:
+                raise ApprovalDuplicatePendingError()
+            session.add(row)
+            await session.flush()
+            yield row, _DecisionRepository(session)
+
+    @classmethod
+    async def create_instance(cls, row: ApprovalInstance) -> ApprovalInstance:
+        async with get_async_db_session() as session:
             session.add(row)
             await session.commit()
             await session.refresh(row)
@@ -196,7 +200,9 @@ class ApprovalInstanceRepository:
         scenario_code: str,
         business_key: str,
         applicant_user_id: int,
+        include_approved: bool = False,
     ) -> ApprovalInstance | None:
+        statuses = cls._DUPLICATE_ACTIVE_STATUSES + (("approved",) if include_approved else ())
         statement = (
             select(ApprovalInstance)
             .where(
@@ -204,7 +210,7 @@ class ApprovalInstanceRepository:
                 ApprovalInstance.scenario_code == scenario_code,
                 ApprovalInstance.business_key == business_key,
                 ApprovalInstance.applicant_user_id == applicant_user_id,
-                ApprovalInstance.status.in_(cls._DUPLICATE_ACTIVE_STATUSES),
+                ApprovalInstance.status.in_(statuses),
             )
             .order_by(ApprovalInstance.id.desc())
         )

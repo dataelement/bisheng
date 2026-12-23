@@ -1,3 +1,4 @@
+from contextlib import asynccontextmanager
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
 
@@ -151,13 +152,14 @@ async def test_approval_space_subscription_direct_pass_activates_member(sync_fai
     )
     transaction = object()
 
-    async def create_instance(row, *, prepare):
+    @asynccontextmanager
+    async def submission_transaction(row, *, prepare):
         await prepare(transaction)
-        return instance
+        yield instance, gate.instance_repository
 
     gate.instance_repository = SimpleNamespace(
         find_duplicate_active_instance=AsyncMock(return_value=None),
-        create_instance=AsyncMock(side_effect=create_instance),
+        submission_transaction=submission_transaction,
         create_outbox=AsyncMock(return_value=outbox),
         claim_outbox=AsyncMock(return_value=outbox),
         finish_outbox=AsyncMock(return_value=(outbox, instance, True)),
@@ -404,7 +406,23 @@ async def test_resource_role_resolver_reads_f048_effective_grants():
 
 
 @pytest.mark.parametrize(
-    "outcome", ["approve", "reject", "rollback", "duplicate", "exception", "race", "stale", "tenant_change"]
+    "outcome",
+    [
+        "approve",
+        "reject",
+        "rollback",
+        "duplicate",
+        "exception",
+        "race",
+        "stale",
+        "tenant_change",
+        "task_failure",
+        "outbox_failure",
+        "exception_failure",
+        "before_claim",
+        "claimed",
+        "wrong_receipt",
+    ],
 )
 async def test_subscription_member_is_committed_before_the_first_decision(
     tmp_path, monkeypatch, outcome, isolated_tenant_events
@@ -425,6 +443,7 @@ async def _exercise_subscription(tmp_path, monkeypatch, outcome):
         ApprovalActionLog,
         ApprovalException,
         ApprovalInstance,
+        ApprovalOutbox,
         ApprovalTask,
     )
     from bisheng.approval.domain.repositories import approval_instance_repository as repo
@@ -443,7 +462,7 @@ async def _exercise_subscription(tmp_path, monkeypatch, outcome):
             )
         )
         await conn.execute(text("INSERT INTO knowledge VALUES(12, 7, 1, 3, 'APPROVAL')"))
-        for model in [ApprovalInstance, ApprovalTask, ApprovalException, ApprovalActionLog, member]:
+        for model in [ApprovalInstance, ApprovalTask, ApprovalException, ApprovalOutbox, ApprovalActionLog, member]:
             await conn.run_sync(model.__table__.create)
     monkeypatch.setattr(repo, "get_async_db_session", sessions)
     monkeypatch.setattr(members, "get_async_db_session", sessions)
@@ -460,7 +479,7 @@ async def _exercise_subscription(tmp_path, monkeypatch, outcome):
     gate = service._build_space_approval_gate()
     service.approval_gate = gate
     handler = await gate.registry.get_handler("knowledge_space_subscribe_request")
-    handler.resolve_approvers = AsyncMock(return_value=[55])
+    handler.resolve_approvers = AsyncMock(return_value=[55, 56] if outcome == "task_failure" else [55])
     node = SimpleNamespace(approver_config={}, node_code="review", node_name="Review", node_order=1, node_mode="or")
     gate.scenario_repository = SimpleNamespace(
         get_scenario_by_code=AsyncMock(return_value=SimpleNamespace(id=1, enabled=True, scenario_name="QA")),
@@ -469,33 +488,118 @@ async def _exercise_subscription(tmp_path, monkeypatch, outcome):
         list_node_definitions=AsyncMock(return_value=[node]),
     )
     gate.route_matcher = AsyncMock(
-        return_value=None if outcome == "exception" else SimpleNamespace(id=1, route_type="flow", flow_definition_id=1)
+        return_value=None
+        if outcome in ("exception", "exception_failure")
+        else SimpleNamespace(
+            id=1,
+            route_type="pass" if outcome in ("outbox_failure", "before_claim", "claimed", "wrong_receipt") else "flow",
+            flow_definition_id=1,
+        )
     )
     monkeypatch.setattr("bisheng.database.models.audit_log.AuditLogDao.ainsert_v2", AsyncMock())
     monkeypatch.setattr(
         "bisheng.approval.domain.services.approval_notification_service.ApprovalNotificationService.notify_admins",
         AsyncMock(),
     )
-    create_task = repo.ApprovalInstanceRepository.create_task
+    submit = repo.ApprovalInstanceRepository.submission_transaction
 
-    async def immediate_decision(task):
-        created = await create_task(task)
+    @asynccontextmanager
+    async def immediate_decision(row, *, prepare):
+        async with submit(row, prepare=prepare) as pair:
+            yield pair
+        # A separate connection sees the entire submission before notifications.
         async with sessions() as db:
-            instance = await db.get(ApprovalInstance, created.instance_id)
-            persisted = (await db.exec(select(member))).one_or_none()
-            assert persisted is not None and persisted.status == status.PENDING
+            persisted = (await db.exec(select(member))).one()
+            assert persisted.status == status.PENDING
             if outcome in ("approve", "reject"):
-                decided = await db.get(ApprovalTask, created.id)
+                decided = (await db.exec(select(ApprovalTask))).one()
                 decided.status = "approved" if outcome == "approve" else "rejected"
                 await db.commit()
         if outcome == "approve":
-            await handler.on_approved(instance.id, instance.payload_snapshot)
+            await handler.on_approved(row.id, row.payload_snapshot)
         elif outcome == "reject":
-            await handler.on_rejected(instance.id, instance.payload_snapshot, "test")
-        return created
+            await handler.on_rejected(row.id, row.payload_snapshot, "test")
 
-    monkeypatch.setattr(repo.ApprovalInstanceRepository, "create_task", staticmethod(immediate_decision))
+    monkeypatch.setattr(repo.ApprovalInstanceRepository, "submission_transaction", staticmethod(immediate_decision))
     try:
+        if outcome in (
+            "task_failure",
+            "outbox_failure",
+            "exception_failure",
+            "before_claim",
+            "claimed",
+            "wrong_receipt",
+        ):
+            from sqlalchemy import event
+
+            from bisheng.approval.domain.services.approval_outbox_service import ApprovalOutboxService
+
+            if outcome in ("before_claim", "claimed", "wrong_receipt"):
+                with monkeypatch.context() as patcher:
+                    patcher.setattr(
+                        ApprovalOutboxService, "execute_outbox", AsyncMock(side_effect=RuntimeError("interrupted"))
+                    )
+                    with pytest.raises(RuntimeError, match="interrupted"):
+                        await service.subscribe_space(12)
+                async with sessions() as db:
+                    record = (await db.exec(select(ApprovalOutbox))).one()
+                    assert record.status == "pending"
+                    if outcome == "claimed":
+                        record.status = "executing"
+                    elif outcome == "wrong_receipt":
+                        record.payload_snapshot = {"space_id": 999}
+                    await db.commit()
+                if outcome != "before_claim":
+                    from bisheng.common.errcode.approval import ApprovalExecutionFailedError
+
+                    with pytest.raises(ApprovalExecutionFailedError):
+                        await service.subscribe_space(12)
+                    sync.assert_not_awaited()
+                    return
+            else:
+                target = {
+                    "task_failure": ApprovalTask,
+                    "outbox_failure": ApprovalOutbox,
+                    "exception_failure": ApprovalException,
+                }[outcome]
+
+                def interrupt(mapper, connection, row):
+                    if target != ApprovalTask or row.approver_user_id == 56:
+                        raise RuntimeError("interrupted")
+
+                event.listen(target, "before_insert", interrupt)
+                try:
+                    with pytest.raises(RuntimeError, match="interrupted"):
+                        await service.subscribe_space(12)
+                finally:
+                    event.remove(target, "before_insert", interrupt)
+                async with sessions() as db:
+                    for model in [
+                        member,
+                        ApprovalInstance,
+                        ApprovalTask,
+                        ApprovalException,
+                        ApprovalOutbox,
+                        ApprovalActionLog,
+                    ]:
+                        assert not (await db.exec(select(model))).all()
+                sync.assert_not_awaited()
+
+            result = await service.subscribe_space(12)
+            async with sessions() as db:
+                assert len((await db.exec(select(ApprovalInstance))).all()) == 1
+                saved = (await db.exec(select(member))).one()
+                if outcome in ("outbox_failure", "before_claim", "claimed", "wrong_receipt"):
+                    assert result["status"] == "subscribed" and saved.status == status.ACTIVE
+                    assert (await db.exec(select(ApprovalOutbox))).one().status == "success"
+                    sync.assert_awaited_once()
+                elif outcome == "task_failure":
+                    assert {t.approver_user_id for t in (await db.exec(select(ApprovalTask))).all()} == {55, 56}
+                    assert (await db.exec(select(ApprovalActionLog))).one().action == "submitted"
+                else:
+                    assert (await db.exec(select(ApprovalException))).one().exception_type == "route_missing"
+            return
+
         if outcome == "rollback":
             from sqlalchemy import event
 

@@ -14,6 +14,8 @@ from bisheng.dsh.domain.models.work_files import WorkFile, WorkTask, WorkVersion
 from bisheng.dsh.domain.repositories.work_files import WorkFiles
 from bisheng.dsh.domain.schemas.work_files import Source, Upload
 
+RESERVATION_SECONDS = 300
+TRANSFER_SECONDS = 86400
 COPY_RECHECK_SECONDS = 3600
 
 
@@ -224,6 +226,7 @@ class WorkFileService:
         source = digest(upload.desktop_id, upload.session_id, upload.source_id)
         async with self.repo.transaction(write=True) as rows:
             now = self.now()
+            await rows.expire_unused(now)
             task = await rows.one(WorkTask, task_id=task_id)
             if task and task.upload_hash:
                 require(task.upload_hash == fingerprint)
@@ -243,7 +246,7 @@ class WorkFileService:
                 require(upload.grant is None, 403)
                 task = rows.add(WorkTask, task_id=task_id, action="upload", fingerprint=fingerprint)
             task.upload_hash = fingerprint
-            task.deadline = now + 86400
+            task.deadline = now + RESERVATION_SECONDS
             task.state = "reserved"
             task.expected_version = upload.expected_version
             file = await rows.one(WorkFile, active_source=source)
@@ -294,7 +297,9 @@ class WorkFileService:
             version = await rows.one(WorkVersion, version_id=task.version_id, state="reserved")
             require(version)
             task.state = version.state = "writing"
+            deadline = task.deadline = self.now() + TRANSFER_SECONDS
             key, size, expected = version.object_key, version.size, version.sha256
+        put_started = False
         try:
             with SpooledTemporaryFile(max_size=1024**2) as stream:
                 sha = hashlib.sha256()
@@ -306,7 +311,11 @@ class WorkFileService:
                     await asyncio.to_thread(stream.write, chunk)
                 require(received == size and sha.hexdigest() == expected, 422)
                 stream.seek(0)
-                await self.objects.put(key, stream, size)
+                remaining = deadline - self.now()
+                require(remaining > 0)
+                put_started = True
+                async with asyncio.timeout(remaining):
+                    await self.objects.put(key, stream, size)
             async with self.repo.transaction(write=True) as rows:
                 task = await rows.one(WorkTask, task_id=task_id)
                 now = self.now()
@@ -330,6 +339,11 @@ class WorkFileService:
                     task.state = "failed"
                     version = await rows.one(WorkVersion, version_id=task.version_id)
                     version.state = "garbage"
+                elif task.state == "expired" and put_started:
+                    # An earlier delete may have missed this write. Its delayed acknowledgement
+                    # must not consume the new cleanup request for this immutable key.
+                    version = await rows.one(WorkVersion, version_id=task.version_id)
+                    version.state = "late_garbage"
             raise
 
     async def retire(self, rows, file, state):
@@ -496,11 +510,11 @@ async def clean_tenant(repo, objects, clock=time.time):
             file.state, file.active_source = "expired", None
         garbage = await rows.garbage()
     failures = []
-    for owner, version_id, key in garbage:
+    for owner, version_id, key, expected_state in garbage:
         try:
             await objects.remove(key)
             async with WorkFiles(repo.tenant_id, owner, repo.sessions).transaction(write=True) as rows:
-                version = await rows.one(WorkVersion, version_id=version_id, state="garbage")
+                version = await rows.one(WorkVersion, version_id=version_id, state=expected_state)
                 if version:
                     version.state = "deleted"
         except Exception as exc:

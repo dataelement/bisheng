@@ -608,10 +608,10 @@ async def test_approval_invalid_legacy_receipt_is_not_replayed(env, snapshot):
 @pytest.mark.parametrize("concurrent", [False, True])
 async def test_cleanup_expired_first_reservation_respects_other_writers(env, concurrent):
     first = await env.files.reserve(upload())
-    env.now += 86000
+    env.now += 250
     if concurrent:
         other = await env.files.reserve(upload(req="other"))
-    env.now += 401
+    env.now += 51
     await clean_tenant(env.files.repo, env.objects, clock=lambda: env.now)
     async with env.files.repo.transaction() as rows:
         task = await rows.one(WorkTask, task_id=first["task_id"])
@@ -640,3 +640,98 @@ async def test_cleanup_only_ignores_missing_object():
     await objects.remove("absent")
     with pytest.raises(S3Error, match="AccessDenied"):
         await objects.remove("denied")
+
+
+async def test_unused_slots_expire_without_waiting_for_worker(env):
+    first = await env.files.reserve(upload(req="abandoned"))
+    await env.files.reserve(upload(req="offline"))
+    env.now += 301
+    fresh = await env.files.reserve(upload(req="again"))
+    assert (await env.files.task(first["task_id"]))["status"] == "expired"
+    for request in (env.files.reserve(upload(req="abandoned")), env.files.content(first["task_id"], chunks())):
+        with pytest.raises(HTTPException) as err:
+            await request
+        assert err.value.status_code == 409
+    assert (await env.files.content(fresh["task_id"], chunks()))["status"] == "committed"
+    async with env.files.repo.transaction() as rows:
+        assert await rows.usage() == (4, 4, 0)
+
+
+async def test_started_transfer_has_its_own_deadline(env):
+    task = await env.files.reserve(upload())
+    env.now += 299
+
+    async def slow():
+        env.now += 301
+        await clean_tenant(env.files.repo, env.objects, lambda: env.now)
+        yield b"test"
+
+    assert (await env.files.content(task["task_id"], slow()))["status"] == "committed"
+
+
+@pytest.mark.parametrize("stage", ["stream", "put"])
+async def test_late_upload_never_leaves_untracked_object(env, stage):
+    task = await env.files.reserve(upload())
+    put = env.objects.put
+
+    async def sweep():
+        env.now += 86401
+        await clean_tenant(env.files.repo, env.objects, lambda: env.now)
+
+    async def body():
+        if stage == "stream":
+            await sweep()
+        yield b"test"
+
+    async def delayed_put(*args):
+        if stage == "put":
+            await sweep()
+        await put(*args)
+
+    env.objects.put = AsyncMock(side_effect=delayed_put)
+    with pytest.raises(HTTPException) as err:
+        await env.files.content(task["task_id"], body())
+    assert err.value.status_code == 409
+    if stage == "stream":
+        env.objects.put.assert_not_awaited()
+    assert (await env.files.task(task["task_id"]))["status"] == "expired"
+    await clean_tenant(env.files.repo, env.objects, lambda: env.now)
+    assert not env.objects.data
+    async with env.files.repo.transaction() as rows:
+        assert await rows.usage() == (0, 0, 0)
+
+
+async def test_late_upload_survives_stale_cleanup_ack_until_second_delete(env):
+    import asyncio
+
+    task = await env.files.reserve(upload())
+    removed, acknowledge = asyncio.Event(), asyncio.Event()
+    put, remove = env.objects.put, env.objects.remove
+    sweep = None
+
+    async def delayed_remove(key):
+        await remove(key)
+        removed.set()
+        await acknowledge.wait()
+
+    async def race(*args):
+        nonlocal sweep
+        env.now += 86401
+        sweep = asyncio.create_task(clean_tenant(env.files.repo, env.objects, lambda: env.now))
+        await asyncio.wait_for(removed.wait(), 5)
+        await put(*args)
+
+    env.objects.put, env.objects.remove = race, delayed_remove
+    try:
+        with pytest.raises(HTTPException) as err:
+            await env.files.content(task["task_id"], chunks())
+        assert err.value.status_code == 409
+    finally:
+        acknowledge.set()
+        if sweep is not None:
+            await sweep
+    assert len(env.objects.data) == 1
+    async with env.files.repo.transaction() as rows:
+        assert await rows.usage() == (4, 4, 0)
+    await clean_tenant(env.files.repo, env.objects, lambda: env.now)
+    assert not env.objects.data
