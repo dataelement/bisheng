@@ -16,7 +16,10 @@ export default function SqlConfigItem({ data, onChange, onValidate }) {
     const { database_engine, db_address, db_name, db_username, db_password, open } = values;
 
     // 定义可用的数据库选项
-    const DATABASE_OPTIONS = ['MySQL', 'Db2', 'PostgreSQL', 'GaussDB', 'Oracle'];
+    const DATABASE_OPTIONS = ['MySQL', 'Db2', 'PostgreSQL', 'GaussDB', 'Oracle', 'DM8'];
+    const engineKey = database_engine?.toLowerCase();
+    const isDm = engineKey === 'dm' || engineKey === 'dm8';
+    const selectedEngine = isDm ? 'DM8' : DATABASE_OPTIONS.find(engine => engine.toLowerCase() === engineKey);
 
     // 初始化时设置默认数据库类型
     useEffect(() => {
@@ -49,7 +52,7 @@ export default function SqlConfigItem({ data, onChange, onValidate }) {
                 key: "db_name",
                 value: db_name,
                 max: 100,
-                requiredMsg: t("dbNameRequired"), // 数据库名称不可为空
+                requiredMsg: isDm ? t("dmSchemaRequired") : t("dbNameRequired"), // 数据库名称不可为空
                 maxMsg: t("dbNameTooLong"), // 数据库名称最多 100 字
             },
             {
@@ -109,8 +112,11 @@ export default function SqlConfigItem({ data, onChange, onValidate }) {
                     <Label className="flex items-center bisheng-label">{t("dbType")}</Label>
                     <Select
                         {...selectLabels}
-                        options={DATABASE_OPTIONS.map((engine) => ({ value: engine, label: engine }))}
-                        value={database_engine || null}
+                        options={DATABASE_OPTIONS.map((engine) => ({
+                            value: engine,
+                            label: engine === "DM8" ? t("dmEngine") : engine,
+                        }))}
+                        value={selectedEngine ?? (database_engine || null)}
                         onChange={(value) => handleChange("database_engine", value == null ? "" : String(value))}
                         placeholder={t("selectDbType")}
                         status={errors.database_engine ? "error" : "default"}
@@ -123,9 +129,10 @@ export default function SqlConfigItem({ data, onChange, onValidate }) {
                     <Input value={db_address} type="text" onChange={(e) => handleChange("db_address", e.target.value)} className={`mt-2 nodrag ${errors.db_address ? "border-red-500" : ""}`} />
 
                     {/* 数据库名称 */}
-                    <Label className="flex items-center bisheng-label mt-4">{t("dbName")}</Label> {/* 数据库名称 */}
+                    <Label className="flex items-center bisheng-label mt-4">{isDm ? t("dmSchema") : t("dbName")}</Label> {/* 数据库名称 */}
                     <Input value={db_name} type="text" onChange={(e) => handleChange("db_name", e.target.value)} className={`mt-2 nodrag ${errors.db_name ? "border-red-500" : ""}`} />
 
+                    <p className="mt-3 text-xs text-muted-foreground">{t("sqlReadOnlyHint")}</p>
                     {/* 数据库用户名 */}
                     <Label className="flex items-center bisheng-label mt-4">{t("dbUsername")}</Label> {/* 数据库用户名 */}
                     <Input value={db_username} type="text" onChange={(e) => handleChange("db_username", e.target.value)} className={`mt-2 nodrag ${errors.db_username ? "border-red-500" : ""}`} />

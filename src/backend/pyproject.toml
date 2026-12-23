@@ -111,6 +111,7 @@ dependencies = [
     "deepagents>=0.7.39,<0.8",
     "pypinyin>=0.55.0",
     "paramiko>=3.5.1,<4",
+    "sqlglot>=28,<31",
 ]
 
 [project.optional-dependencies]

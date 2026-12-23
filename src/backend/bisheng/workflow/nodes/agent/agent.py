@@ -45,6 +45,8 @@ agent_executor_dict = {
 _SQL_AGENT_DRIVERS = {
     "mysql": "mysql+pymysql",
     "db2": "db2+ibm_db",
+    "dm": "dm+dmPython",
+    "dm8": "dm+dmPython",
     "postgres": "postgresql+psycopg2",
     "postgresql": "postgresql+psycopg2",
     "gaussdb": "opengauss+psycopg2",
@@ -75,6 +77,10 @@ def build_sql_agent_url(engine: str, username: str, password: str, address: str,
     database_name = database
     if engine == "mysql":
         query = {"charset": "utf8mb4"}
+    elif driver == "dm+dmPython":
+        # dmPython accepts a schema, not a database path.
+        query = {"schema": database}
+        database_name = None
     elif engine == "oracle":
         query = {"service_name": database}
         database_name = None
@@ -241,7 +247,7 @@ class SqlAgentParams(BaseModel):
     """SQL Agent Param Model"""
 
     database_engine: str | None = Field(
-        "mysql", description="Database type, supportmysql, db2, postgres, gaussdb, oracle"
+        "mysql", description="Database engine for SQL queries, including DM8"
     )
     db_username: str
     db_password: str
@@ -255,9 +261,9 @@ class SqlAgentParams(BaseModel):
         # Convert to lowercase
         if v:
             v = v.lower()
-            if v not in ["mysql", "db2", "postgres", "gaussdb", "oracle", "postgresql"]:
+            if v not in _SQL_AGENT_DRIVERS:
                 raise ValueError(
-                    "Unsupported database engine. Supported engines are: MySQL, DB2, PostgreSql, GaussDB, Oracle."
+                    "Unsupported database engine. Supported engines are: MySQL, DB2, PostgreSQL, GaussDB, Oracle, DM8."
                 )
         return v
 
