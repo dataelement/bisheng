@@ -1,4 +1,6 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { refreshNavigation } from "./refreshNavigation";
+import { knowledgeQueryKeys } from "@/controllers/hooks/knowledge";
+import { InfiniteQueryObserver, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   act,
   cleanup,
@@ -420,6 +422,7 @@ it("sorts only the selected group and pins through the existing API contract", a
     await screen.findByRole("button", { name: "more My space" }),
     { key: "Enter" },
   );
+  mocks.get.mockClear();
   fireEvent.click(await screen.findByRole("menuitem", { name: "sidebar.pin" }));
   await waitFor(() =>
     expect(mocks.post).toHaveBeenCalledWith(
@@ -427,6 +430,7 @@ it("sorts only the selected group and pins through the existing API contract", a
       { is_pined: true },
     ),
   );
+  await waitFor(() => expect(mocks.get.mock.calls.map(([url]) => url)).toEqual(["/api/v1/knowledge/space/mine"]));
 });
 
 it("retires a pending old tenant response and its create control on scope change", async () => {
@@ -1185,4 +1189,77 @@ it("keeps known leaves selectable without loading an active leaf space or its ch
   expect(f.props.onSelect).toHaveBeenCalledWith(8, 9);
   expect(screen.queryByRole("button", { name: "sidebar.expand Leaf" })).toBeNull();
   expect(mocks.children).toHaveBeenCalledTimes(1);
+});
+
+it("refreshes the affected section across page boundaries and keeps unrelated pages", async () => {
+  const { client } = setup();
+  const hits: string[] = [];
+  const off: Array<() => void> = [];
+  for (const [section, count] of [["department", 3], ["created", 1], ["joined", 1]] as const) {
+    const observer = new InfiniteQueryObserver(client, {
+      queryKey: [...knowledgeQueryKeys.scope(scope), "navigation-sections", section, "update_time"],
+      queryFn: async ({ pageParam = 1 }) => {
+        hits.push(section + pageParam);
+        return { data: [{ id: section === "department" ? pageParam : section === "created" ? 7 : 8 }],
+          next: pageParam < count ? pageParam + 1 : undefined };
+      },
+      getNextPageParam: (last) => last.next,
+    });
+    off.push(observer.subscribe(() => {}));
+    await observer.refetch();
+    for (let i = 1; i < count; i++) await observer.fetchNextPage();
+  }
+  expect(hits).toHaveLength(5);
+  hits.length = 0;
+  await refreshNavigation(client, scope, 7, { root: true });
+  expect(hits.splice(0)).toEqual(["created1"]);
+  await refreshNavigation(client, scope, 3, { pin: "department" });
+  expect(hits.splice(0)).toEqual(["department1", "department2", "department3"]);
+  await refreshNavigation(client, scope, 999, { pin: "joined" });
+  expect(hits.splice(0)).toEqual(["joined1"]);
+  await refreshNavigation(client, { ...scope, identityKey: "other" }, 7, { root: true });
+  expect(hits).toEqual([]);
+  off.forEach((unsubscribe) => unsubscribe());
+});
+
+it("limits stable-order root updates to the matching page and skips nested changes", async () => {
+  const { client } = setup();
+  const hits: number[] = [];
+  const observer = new InfiniteQueryObserver(client, {
+    queryKey: [...knowledgeQueryKeys.scope(scope), "navigation-sections", "created", "name"],
+    queryFn: async ({ pageParam = 1 }) => {
+      hits.push(pageParam);
+      return { data: [{ id: pageParam, has_child_folders: pageParam === 2 && hits.length === 1 }], next: pageParam + 1 };
+    },
+    getNextPageParam: (last) => last.next,
+  });
+  const unsubscribe = observer.subscribe(() => {});
+  await observer.refetch();
+  await observer.fetchNextPage();
+  await observer.fetchNextPage();
+  hits.length = 0;
+  await refreshNavigation(client, scope, 2, { root: false });
+  expect(hits).toEqual([]);
+  await refreshNavigation(client, scope, 2, { root: true });
+  expect(hits).toEqual([2]);
+  expect(observer.getCurrentResult().data?.pages[1].data[0].has_child_folders).toBe(true);
+  unsubscribe();
+});
+
+it("refreshes legacy arrays, current search and abnormal catalogs without crossing views", async () => {
+  const { client } = setup();
+  const admin = { ...scope, view: "admin" as const };
+  const legacy = [...knowledgeQueryKeys.scope(scope), "navigation-sections", "created", "name"];
+  const search = [...knowledgeQueryKeys.scope(scope), "navigation-catalog", "abc", false, undefined, "update_time"];
+  const abnormal = [...knowledgeQueryKeys.scope(admin), "navigation-catalog", "", true, "normal", "name"];
+  const other = [...knowledgeQueryKeys.scope(admin), "navigation-catalog", "", true, "department", "name"];
+  client.setQueryData(legacy, { pages: [{ data: [], legacy: [{ id: 7 }] }] });
+  for (const key of [search, abnormal, other]) {
+    client.setQueryData(key, { pages: [{ data: [{ id: key === other ? 8 : 7 }] }] });
+  }
+  const stale = (key: unknown[]) => client.getQueryState(key)?.isInvalidated;
+  await refreshNavigation(client, scope, 7, { root: true });
+  expect([legacy, search, abnormal, other].map(stale)).toEqual([true, true, false, false]);
+  await refreshNavigation(client, admin, 7, { root: false });
+  expect([abnormal, other].map(stale)).toEqual([true, false]);
 });

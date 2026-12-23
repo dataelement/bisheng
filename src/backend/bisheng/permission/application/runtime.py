@@ -4,8 +4,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 from hashlib import sha256
+from time import monotonic
 from typing import Any
 
+from cachetools import TTLCache
 from loguru import logger
 
 from bisheng.common.errcode.permission import (
@@ -152,6 +154,7 @@ class F048PermissionRuntime:
         self._grants = grants
         self._modes = modes
         self._explain = explain
+        self._listing_candidates = TTLCache(maxsize=64, ttl=10)
 
     @contextual_operation
     async def check_action(
@@ -435,6 +438,45 @@ class F048PermissionRuntime:
             resource_type=resource_type,
             max_results=max_results,
         )
+
+    @contextual_operation
+    async def visible_page_candidates(
+        self, actor: PermissionActor, *, resource_type: str, max_results: int, page: int, page_size: int
+    ) -> tuple[tuple[str, ...], bool]:
+        """A continuation hint only. The caller must verify every reused page with personal visible."""
+        key = (actor, resource_type, max_results, page_size)
+        started = monotonic()
+        entry = self._listing_candidates.pop(key, None)
+        if page > 1 and entry is not None and started < entry[0]:
+            context = await self._listing_context(actor, resource_type)
+            if context == entry[1] and monotonic() < entry[0]:
+                self._listing_candidates[key] = entry
+                return entry[2], True
+        result = await self.list_visible_objects(actor, resource_type=resource_type, max_results=max_results)
+        # Four 50-item transports per full page cost more than a short reverse lookup.
+        if (
+            actor.subject_type == "user"
+            and actor.data_scope == DATA_SCOPE_ALL
+            and len(result.object_ids) >= max(1000, 20 * page_size)
+        ):
+            context = await self._listing_context(actor, resource_type)
+            if context is not None:
+                # Never slide the expiry past a projection marker's lifetime.
+                expires = started + min(self._listing_candidates.ttl, self._marker.window_seconds / 2)
+                self._listing_candidates[key] = (expires, context, result.object_ids)
+        return result.object_ids, False
+
+    async def _listing_context(self, actor: PermissionActor, resource_type: str) -> tuple | None:
+        try:
+            consistency = await self._marker.consistency_for(
+                tenant_id=actor.tenant_id, resource_type=resource_type, resource_id=None
+            )
+            if consistency is None:
+                return await self._client.visible_context_key(actor.fga_subject, resource_type)
+        except Exception:
+            # Enumeration owns consistency fallback and maps upstream errors to 25014.
+            logger.warning("Permission candidate reuse unavailable")
+        return None
 
     async def get_permission_version(
         self,

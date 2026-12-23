@@ -6,3 +6,9 @@
 4. Search, sort and filter abnormal spaces. Switch tenant and verify rows from the previous tenant disappear.
 
 Ordinary view: check three immediate skeletons, then two bottom pins, one bottom pin and three top pins. Click joined from the bottom to fold the earlier groups. Verify that pinned spaces lead their own section, actions do not fold it and page 2 is requested only at the threshold. Repeat with legacy array responses and confirm no second download.
+
+Navigation performance cases
+
+1. Read 501 department rows plus a missing ID, wrong type and foreign tenant. Verify 500 + 1 snapshot keys, bounded F048 checks, restricted and unrestricted administrators, copy readiness and denial propagation.
+2. Read joined pages with pins. Revoke a page-two item, grant it back and request an empty page. Verify exact order and total. Change actor, tenant, transient departments, consistency marker, data scope and expiry independently.
+3. Load three department pages and one each for created and joined. Create a root folder in a created space and pin a department space. Verify one and three page reads respectively. Check stable sorts, a nested deletion, search, legacy arrays and filtered management catalogs separately.

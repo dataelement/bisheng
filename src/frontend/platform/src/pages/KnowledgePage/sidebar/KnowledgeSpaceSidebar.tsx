@@ -1,3 +1,4 @@
+import { refreshNavigation } from "./refreshNavigation";
 import {
   Button,
   Dropdown,
@@ -112,9 +113,7 @@ function SpaceItem({ item, section, path, ...props }: SpaceItemProps) {
   }, []);
   const pin = useMutation({
     mutationFn: () => setNavigationSpacePin(item.id, !item.is_pinned),
-    onSuccess: () => Promise.all(["navigation-sections", "navigation-catalog"].map((key) =>
-      client.invalidateQueries({ queryKey: [...knowledgeQueryKeys.scope(props.scope), key] }),
-    )),
+    onSuccess: () => section === "personal" ? undefined : refreshNavigation(client, props.scope, item.id, { pin: section }),
     onError: (error) => {
       if (live.current) showApiError(error);
     },
