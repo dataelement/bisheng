@@ -95,6 +95,39 @@ async def test_global_menu_read_uses_definition_owner(role_db, monkeypatch):
         assert await RoleService.get_menu(20, actor) == ["build"]
 
 
+async def test_skill_upload_defaults_per_role_and_survives_menu_replacement(role_db, monkeypatch):
+    from bisheng.role.domain.repositories import effective_role_repository as repo
+
+    monkeypatch.setattr(repo, "get_async_db_session", role_db.sessions)
+    monkeypatch.setattr(repo, "get_sync_db_session", role_db.sync_sessions)
+    monkeypatch.setattr(RoleService, "_ensure_role_scope_access", AsyncMock())
+    actor = SimpleNamespace(user_id=7, user_name="admin", tenant_id=1, is_admin=lambda: True)
+    upload = "upload_personal_skill"
+    parents = ["workstation", "home"]
+    roles = [SimpleNamespace(id=20), SimpleNamespace(id=21)]
+    with bypass_tenant_filter(), role_db.sync_sessions() as session:
+        for role_id, keys in [(20, parents), (21, ["frontend", "home"]), (22, parents)]:
+            session.add_all(
+                [
+                    RoleAccess(role_id=role_id, type=99, third_id=key, tenant_id=2 if role_id == 22 else 1)
+                    for key in keys
+                ]
+            )
+        session.commit()
+    with management_scope():
+        assert set(await RoleService.get_menu(20, actor)) == {"build", *parents, upload}
+        await RoleService.update_role_with_menu(20, RoleUpdateRequest(menu_ids=parents), actor)
+        await RoleService.update_role_with_menu(20, RoleUpdateRequest(remark="keep"), actor)
+        assert set(await RoleService.get_menu(20, actor)) == set(parents)
+        assert await repo.EffectiveRoleRepository.menu(roles[:1]) == set(parents)
+        assert repo.EffectiveRoleRepository.menu_sync(roles) == {*parents, "frontend", upload}
+        await RoleService.update_menu(21, ["home", upload], actor)
+        assert await repo.EffectiveRoleRepository.menu(roles) == set(parents)
+        assert upload not in await RoleService.get_menu(21, actor)
+        await RoleService.update_menu(20, [*parents, upload], actor)
+        assert await repo.EffectiveRoleRepository.menu(roles) == {*parents, upload}
+
+
 async def test_absent_menu_is_preserved_and_explicit_empty_clears(role_db):
     """AC-02: absence and an explicit empty set have different meanings."""
     actor = SimpleNamespace(user_id=7, tenant_id=1, is_admin=lambda: True)

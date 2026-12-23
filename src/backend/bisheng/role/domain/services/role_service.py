@@ -26,6 +26,7 @@ from bisheng.core.database import get_async_db_session
 from bisheng.database.constants import AdminRole
 from bisheng.database.models.audit_log import EventType, ObjectType
 from bisheng.database.models.role import Role, RoleDao
+from bisheng.role.domain.menu import public_role_menu, stored_role_menu
 from bisheng.role.domain.repositories.role_definition_repository import RoleDefinitionRepository
 from bisheng.role.domain.schemas.role_schema import (
     RoleCreateRequest,
@@ -481,10 +482,11 @@ class RoleService:
         await cls._ensure_role_mutation_access(role, login_user)
 
         new_menus = cls._normalize_menu_ids(menu_ids)
-        old_menus = {r.third_id for r in await RoleDefinitionRepository.menu(role)}
+        old_menus = set(public_role_menu(r.third_id for r in await RoleDefinitionRepository.menu(role)))
         await RoleDefinitionRepository.update(role, {}, new_menus)
-        added = ",".join(sorted(set(new_menus) - old_menus)) or "无"
-        removed = ",".join(sorted(old_menus - set(new_menus) - {"system_config"})) or "无"
+        visible = set(public_role_menu(new_menus))
+        added = ",".join(sorted(visible - old_menus)) or "无"
+        removed = ",".join(sorted(old_menus - visible - {"system_config"})) or "无"
         AuditLogService.record(
             operator_id=login_user.user_id,
             operator_name=login_user.user_name,
@@ -517,7 +519,7 @@ class RoleService:
 
         records = await RoleDefinitionRepository.menu(role)
         # System configuration is identity-granted and cannot be assigned by custom roles.
-        return [r.third_id for r in records if r.third_id != "system_config"]
+        return public_role_menu(r.third_id for r in records if r.third_id != "system_config")
 
     # ── Permission helpers ──
 
@@ -744,7 +746,7 @@ class RoleService:
                 continue
             if s not in out:
                 out.append(s)
-        return out
+        return stored_role_menu(out)
 
     @classmethod
     async def _ensure_create_scope(
