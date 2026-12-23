@@ -89,6 +89,7 @@ from bisheng.knowledge.domain.models.knowledge import (
     KnowledgeRead,
     KnowledgeState,
     KnowledgeTypeEnum,
+    assert_copy_ready,
 )
 from bisheng.knowledge.domain.models.knowledge_document_version import (
     KnowledgeDocumentVersion,
@@ -172,6 +173,7 @@ from bisheng.permission.application.initial_grant import (
     InitialGrantRequest,
 )
 from bisheng.permission.application.prospective_grant import ProspectiveGrantApplication
+from bisheng.permission.application.request_boundary import request_business_target
 from bisheng.permission.domain.services.permission_action_service import PermissionActor
 from bisheng.resource_reference.application.source_sync import notify_reference_sync
 from bisheng.role.domain.services.quota_service import QuotaResourceType, QuotaService
@@ -2477,14 +2479,9 @@ class KnowledgeSpaceService(KnowledgeUtils):
             )
 
     @staticmethod
-    async def _joined_visible_ids(runtime, actor) -> list[int]:
-        visible = await runtime.list_visible_objects(
-            actor,
-            resource_type="knowledge_space",
-            max_results=_JOINED_VISIBLE_MAX_RESULTS,
-        )
+    def _joined_ids(object_ids: tuple[str, ...]) -> list[int]:
         try:
-            return [int(resource_id) for resource_id in visible.object_ids]
+            return [int(resource_id) for resource_id in object_ids]
         except (TypeError, ValueError) as exc:
             raise PermissionEnumerationIncompleteError(
                 msg="Knowledge-space visible enumeration returned an invalid resource ID",
@@ -2504,17 +2501,42 @@ class KnowledgeSpaceService(KnowledgeUtils):
             item["is_pinned"] = item["id"] in pins
         return payload
 
+    async def visible_department_ids(self, candidates: list[int]) -> list[int]:
+        if not candidates:
+            return []
+        actor = await self._permission_actor()
+        expected = request_business_target()
+        if actor.super_admin and actor.data_scope == DATA_SCOPE_ALL:
+            actions = await self._batch_actions("knowledge_space", candidates, ("visible",))
+            return [ident for ident in candidates if "visible" in actions.get(str(ident), ())]
+        if expected is not None and expected != actor.current_tenant_id:
+            return []
+        adapter = self.f048_permission_adapter or await self._resource_adapter("knowledge_space")
+        visible = []
+        for offset in range(0, len(candidates), 500):
+            ids = candidates[offset : offset + 500]
+            with strict_tenant_filter():
+                rows = await KnowledgeDao.aget_list_by_ids(ids)
+            for row in rows:
+                assert_copy_ready(row)
+            targets = await adapter.resolve_permission_targets_from_rows(
+                rows=rows, resource_type="knowledge_space", actor=actor
+            )
+            actions = await batch_check_verified_business_actions(actor=actor, targets=targets, actions=("visible",))
+            visible.extend(ident for ident in ids if "visible" in actions.get(("knowledge_space", str(ident)), ()))
+        return visible
+
     async def navigation_page(self, section: str, order_by: str, page: int, page_size: int) -> "PageData[dict]":
         from bisheng.common.schemas.api import PageData
 
         if page < 1 or not 1 <= page_size <= 200:
             raise ValueError("invalid navigation pagination")
         members = {}
+        reused = False
         exclude_creator_id = None
         if section == "department":
             candidates = [int(binding.space_id) for binding in await DepartmentKnowledgeSpaceDao.aget_all()]
-            actions = await self._batch_actions("knowledge_space", candidates, ("visible",))
-            ids = [ident for ident in candidates if "visible" in actions.get(str(ident), ())]
+            ids = await self.visible_department_ids(candidates)
         elif section == "created":
             created = await SpaceChannelMemberDao.async_get_user_created_members(self.login_user.user_id)
             members = {int(member.business_id): member for member in created}
@@ -2523,7 +2545,15 @@ class KnowledgeSpaceService(KnowledgeUtils):
             actor = await self._permission_actor()
             if actor.current_tenant_id != get_current_tenant_id():
                 raise PermissionDeniedError()
-            ids = await self._joined_visible_ids(await get_f048_runtime(), actor)
+            runtime = await get_f048_runtime()
+            candidates, reused = await runtime.visible_page_candidates(
+                actor,
+                resource_type="knowledge_space",
+                max_results=_JOINED_VISIBLE_MAX_RESULTS,
+                page=page,
+                page_size=page_size,
+            )
+            ids = self._joined_ids(candidates)
             if actor.subject_type == "user":
                 exclude_creator_id = actor.user_id
         else:
@@ -2531,15 +2561,35 @@ class KnowledgeSpaceService(KnowledgeUtils):
         if not ids:
             return PageData(data=[], total=0)
         pinned = set(await KnowledgeSpaceUserPinDao.list_pinned_space_ids(self.login_user.user_id))
-        rows, total = await self.space_listing_repository.navigation_page(
-            section=section,
-            space_ids=ids,
-            pinned=pinned,
-            order_by=order_by,
-            page=page,
-            page_size=page_size,
-            exclude_creator_id=exclude_creator_id,
-        )
+
+        async def load_page(space_ids):
+            return await self.space_listing_repository.navigation_page(
+                section=section,
+                space_ids=space_ids,
+                pinned=pinned,
+                order_by=order_by,
+                page=page,
+                page_size=page_size,
+                exclude_creator_id=exclude_creator_id,
+            )
+
+        rows, total = await load_page(ids)
+        if reused:
+            adapter = self.f048_permission_adapter or await self._resource_adapter("knowledge_space")
+            targets = await adapter.resolve_permission_targets_from_rows(
+                rows=rows, resource_type="knowledge_space", actor=actor
+            )
+            visible = await batch_check_verified_business_visible(actor=actor, targets=targets)
+            if not rows or not all(visible.get(("knowledge_space", str(row.id))) for row in rows):
+                # Lost grants shift page boundaries. Recompute the entire authorized order.
+                fresh, _ = await runtime.visible_page_candidates(
+                    actor,
+                    resource_type="knowledge_space",
+                    max_results=_JOINED_VISIBLE_MAX_RESULTS,
+                    page=1,
+                    page_size=page_size,
+                )
+                rows, total = await load_page(self._joined_ids(fresh))
         items = []
         for row in rows:
             item = KnowledgeSpaceListItemResp.model_validate(row)
@@ -2558,7 +2608,10 @@ class KnowledgeSpaceService(KnowledgeUtils):
         runtime = await get_f048_runtime()
         actor = await self._permission_actor()
         fga_started = perf_counter()
-        visible_ids = await self._joined_visible_ids(runtime, actor)
+        visible = await runtime.list_visible_objects(
+            actor, resource_type="knowledge_space", max_results=_JOINED_VISIBLE_MAX_RESULTS
+        )
+        visible_ids = self._joined_ids(visible.object_ids)
         fga_elapsed_ms = (perf_counter() - fga_started) * 1000
         spaces: list[Knowledge] = []
         db_started = perf_counter()

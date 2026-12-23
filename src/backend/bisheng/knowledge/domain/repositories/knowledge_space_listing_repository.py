@@ -11,6 +11,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from bisheng.core.context.tenant import get_current_tenant_id, strict_tenant_filter
 from bisheng.core.database import get_async_db_session
+from bisheng.core.database.tenant_filter import build_tenant_filter_clause
 from bisheng.knowledge.domain.models.department_knowledge_space import DepartmentKnowledgeSpace
 from bisheng.knowledge.domain.models.knowledge import Knowledge, KnowledgeDao, KnowledgeState, KnowledgeTypeEnum
 from bisheng.knowledge.domain.models.knowledge_file import ABNORMAL_FILE_STATUSES, FileType, KnowledgeFile
@@ -134,12 +135,28 @@ class KnowledgeSpaceListingRepository:
             if exclude_creator_id is not None:
                 statement = statement.where(Knowledge.user_id != exclude_creator_id)
         page_pins = list(pinned.intersection(space_ids))
-        ordered = statement.order_by(case((matches(page_pins), 0), else_=1)) if page_pins else statement
-        ordered = KnowledgeDao._apply_space_order(ordered, order_by)
+
+        def ordered(query):
+            if page_pins:
+                query = query.order_by(case((matches(page_pins), 0), else_=1))
+            return KnowledgeDao._apply_space_order(query, order_by)
+
         with strict_tenant_filter():
             async with self._session_factory() as session:
+                page_rows = ordered(statement).offset((page - 1) * page_size).limit(page_size)
+                if section == "joined":
+                    # Count and page the same visible IDs once. Keep large columns out of the window.
+                    tenant = build_tenant_filter_clause(Knowledge.tenant_id)
+                    if tenant is not None:
+                        page_rows = page_rows.where(tenant)
+                    window = page_rows.with_only_columns(Knowledge.id, func.count().over().label("total")).subquery()
+                    query = select(Knowledge, window.c.total).join(window, window.c.id == Knowledge.id)
+                    result = (await session.exec(ordered(query))).all()
+                    if result:
+                        return [row for row, _ in result], int(result[0][1])
+                    # An out-of-range page has no window row to carry the count.
                 total = (await session.exec(statement.with_only_columns(func.count(Knowledge.id)))).one()
-                rows = (await session.exec(ordered.offset((page - 1) * page_size).limit(page_size))).all()
+                rows = [] if section == "joined" else (await session.exec(page_rows)).all()
                 return list(rows), int(total)
 
     async def alist_admin(

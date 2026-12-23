@@ -13,8 +13,9 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from bisheng.common.cursor import decode_cursor, encode_cursor
 from bisheng.common.dependencies.user_deps import UserPayload
+from bisheng.common.errcode.knowledge import KnowledgeCPError
 from bisheng.common.errcode.knowledge_space import KnowledgeSpaceInvalidCursorError
-from bisheng.common.errcode.permission import PermissionDeniedError
+from bisheng.common.errcode.permission import PermissionDeniedError, PermissionEnumerationIncompleteError
 from bisheng.core.context.tenant import bypass_tenant_filter, management_tenant_scope, tenant_execution_scope
 from bisheng.core.database import tenant_filter
 from bisheng.core.database.tenant_filter import register_tenant_filter_events
@@ -30,6 +31,7 @@ from bisheng.permission.application import business_authorization
 from bisheng.permission.application.control_state import PermissionResourceSnapshot
 from bisheng.permission.application.data_scope import DATA_SCOPE_PERSONAL
 from bisheng.permission.application.identity import reset_current_permission_actor, set_current_permission_actor
+from bisheng.permission.application.runtime import F048PermissionRuntime
 from bisheng.permission.domain.services.permission_action_service import F048PermissionService, PermissionActor
 from bisheng.user.domain.models.user import UserDao
 
@@ -235,8 +237,165 @@ async def test_navigation_search_classifies_only_authorized_hits(catalog, monkey
     result = await catalog.service.decorate_navigation_search(visible)
     bindings.assert_awaited_once_with([2, 1])
     assert [(r["id"], r["space_kind"], r["is_pinned"]) for r in result["data"]] == [
-        (2, "normal", True), (1, "department", False)
+        (2, "normal", True),
+        (1, "department", False),
     ]
+
+
+def joined_runtime(monkeypatch, ids):
+    client = SimpleNamespace(visible_context_key=AsyncMock(return_value=()))
+    marker = SimpleNamespace(consistency_for=AsyncMock(return_value=None), window_seconds=35)
+    decision = SimpleNamespace(list_visible_objects=AsyncMock(return_value=SimpleNamespace(object_ids=ids)))
+    runtime = F048PermissionRuntime(
+        client=client,
+        marker=marker,
+        decision=decision,
+        state=None,
+        projection=None,
+        sources=None,
+        owner=None,
+        grants=None,
+        modes=None,
+        explain=None,
+    )
+    monkeypatch.setattr(
+        "bisheng.knowledge.domain.services.knowledge_space_service.get_f048_runtime", AsyncMock(return_value=runtime)
+    )
+    return runtime, decision.list_visible_objects, marker, client
+
+
+async def test_department_batches_keep_tenant_kind_and_actor_rules(catalog, monkeypatch):
+    monkeypatch.setattr(
+        "bisheng.knowledge.domain.models.knowledge.get_async_db_session", catalog.repository._session_factory
+    )
+    await catalog.seed([row(i) for i in range(1, 502)] + [row(502, tenant=202), row(503, kind=1)])
+    catalog.allowed.update({1, 501, 502, 503})
+    ids = list(range(1, 505))
+    service = catalog.service
+    catalog.queries.clear()
+    assert await service.visible_department_ids(ids) == [1, 501]
+    assert len(catalog.queries) == 2
+    assert [len(batch) for batch in catalog.snapshots] == [500, 1]
+    assert [len(batch) for batch in catalog.checked] == [100] * 5 + [1]
+    catalog.checked.clear()
+    service._permission_actor.return_value = PermissionActor(
+        user_id=7, current_tenant_id=101, tenant_admin_tenant_ids=frozenset({101})
+    )
+    assert await service.visible_department_ids([1, 2, 502, 503]) == [1, 2]
+    assert catalog.checked == []
+    service._permission_actor.return_value = PermissionActor(
+        user_id=7, current_tenant_id=101, super_admin=True, data_scope=DATA_SCOPE_PERSONAL
+    )
+    assert await service.visible_department_ids([1, 2]) == [1]
+    assert catalog.checked == [(1, 2)]
+    service._permission_actor.return_value = PermissionActor(user_id=7, current_tenant_id=101, super_admin=True)
+    service._batch_actions = AsyncMock(return_value={"2": {"visible"}})
+    assert await service.visible_department_ids([1, 2]) == [2]
+    service._batch_actions.assert_awaited_once_with("knowledge_space", [1, 2], ("visible",))
+
+
+async def test_department_copy_readiness_and_auth_failures_are_not_silently_allowed(catalog, monkeypatch):
+    monkeypatch.setattr(
+        "bisheng.knowledge.domain.models.knowledge.get_async_db_session", catalog.repository._session_factory
+    )
+    copying = row(2)
+    copying.copy_source_id = 1
+    await catalog.seed([row(1), copying])
+    with pytest.raises(KnowledgeCPError):
+        await catalog.service.visible_department_ids([2])
+    catalog.runtime.batch_check_actions.side_effect = PermissionDeniedError()
+    with pytest.raises(PermissionDeniedError):
+        await catalog.service.visible_department_ids([1])
+    with management_tenant_scope(202):
+        assert await catalog.service.visible_department_ids([1]) == []
+
+
+async def test_joined_continuation_rechecks_personal_grants_and_repages_after_revoke(catalog, monkeypatch):
+    from bisheng.knowledge.domain.services import knowledge_space_service as service
+
+    async with catalog.repository._session_factory() as session:
+        await session.exec(
+            sa.text(
+                "CREATE TABLE department_knowledge_space(id INTEGER PRIMARY KEY, tenant_id INTEGER, space_id INTEGER)"
+            )
+        )
+        await session.commit()
+    spaces = [row(i) for i in range(1, 8)]
+    for item in spaces:
+        item.state = 1
+    await catalog.seed(spaces)
+    monkeypatch.setattr(service.KnowledgeSpaceUserPinDao, "list_pinned_space_ids", AsyncMock(return_value={1}))
+    monkeypatch.setattr(service.KnowledgeSpaceService, "_space_creator_avatars", AsyncMock(return_value={}))
+    ids = tuple(map(str, range(1, 1002)))
+    _, enumerate_ids, marker, _ = joined_runtime(monkeypatch, ids)
+    catalog.service._permission_actor.return_value = PermissionActor(
+        user_id=7, current_tenant_id=101, tenant_admin_tenant_ids=frozenset({101})
+    )
+    catalog.allowed.update(range(1, 8))
+    page = catalog.service.navigation_page
+    first = await page("joined", "update_time", 1, 2)
+    assert [item["id"] for item in first.data] == [1, 7]
+    second = await page("joined", "update_time", 2, 2)
+    assert [item["id"] for item in second.data] == [6, 5]
+    assert enumerate_ids.await_count == 1 and catalog.checked == [(6, 5)]
+    catalog.allowed.remove(6)
+    enumerate_ids.return_value = SimpleNamespace(object_ids=tuple(i for i in ids if i != "6"))
+    changed = await page("joined", "update_time", 2, 2)
+    assert changed.total == 6 and [item["id"] for item in changed.data] == [5, 4]
+    assert enumerate_ids.await_count == 2
+    marker.consistency_for.return_value = "HIGHER_CONSISTENCY"
+    enumerate_ids.return_value = SimpleNamespace(object_ids=ids)
+    granted = await page("joined", "update_time", 2, 2)
+    assert granted.total == 7 and [item["id"] for item in granted.data] == [6, 5]
+    empty = await page("joined", "update_time", 5, 2)
+    assert empty.total == 7 and not empty.data
+    enumerate_ids.side_effect = PermissionEnumerationIncompleteError()
+    with pytest.raises(PermissionEnumerationIncompleteError):
+        await page("joined", "update_time", 2, 2)
+
+
+async def test_joined_hint_is_bounded_by_actor_context_marker_and_fixed_expiry(monkeypatch):
+    ids = tuple(map(str, range(1, 5001)))
+    runtime, enumerate_ids, marker, client = joined_runtime(monkeypatch, ids)
+    actor = PermissionActor(user_id=7, current_tenant_id=101)
+    now = 0
+    monkeypatch.setattr("bisheng.permission.application.runtime.monotonic", lambda: now)
+
+    async def reused(subject=actor, page=2):
+        result, hit = await runtime.visible_page_candidates(
+            subject, resource_type="knowledge_space", max_results=5000, page=page, page_size=200
+        )
+        assert result == ids
+        return hit
+
+    assert not await reused(page=1)
+    now = 9
+    assert await reused()
+    now = 11
+    assert not await reused()
+    assert not await reused(PermissionActor(user_id=7, current_tenant_id=202))
+    assert not await reused(PermissionActor(user_id=8, current_tenant_id=101))
+    client.visible_context_key.return_value = (("subtree_member", "department:3"),)
+    assert not await reused()
+    assert not await reused(page=1)
+    marker.consistency_for.side_effect = RuntimeError("Redis unavailable")
+    assert not await reused()
+    marker.consistency_for.side_effect = None
+    for other in (
+        PermissionActor(user_id=7, current_tenant_id=101, data_scope=DATA_SCOPE_PERSONAL),
+        PermissionActor(subject_type="service_account", subject_id=7, tenant_id=101),
+    ):
+        assert not await reused(other, 1)
+        assert not await reused(other)
+    enumerate_ids.return_value = SimpleNamespace(object_ids=ids[:600])
+    await runtime.visible_page_candidates(
+        actor, resource_type="knowledge_space", max_results=5000, page=1, page_size=200
+    )
+    assert not (
+        await runtime.visible_page_candidates(
+            actor, resource_type="knowledge_space", max_results=5000, page=2, page_size=200
+        )
+    )[1]
 
 
 async def test_navigation_pages_filter_permissions_and_sort_pins_before_paging(catalog, monkeypatch):
@@ -272,11 +431,11 @@ async def test_navigation_pages_filter_permissions_and_sort_pins_before_paging(c
     )
     monkeypatch.setattr(service.KnowledgeSpaceUserPinDao, "list_pinned_space_ids", AsyncMock(return_value={4}))
     monkeypatch.setattr(service.KnowledgeSpaceService, "_space_creator_avatars", AsyncMock(return_value={}))
-    catalog.service._batch_actions = AsyncMock(return_value={"1": {"visible"}})
-    runtime = SimpleNamespace(
-        list_visible_objects=AsyncMock(return_value=SimpleNamespace(object_ids=[str(i) for i in range(1, 206)]))
+    monkeypatch.setattr(
+        "bisheng.knowledge.domain.models.knowledge.get_async_db_session", catalog.repository._session_factory
     )
-    monkeypatch.setattr(service, "get_f048_runtime", AsyncMock(return_value=runtime))
+    catalog.allowed.add(1)
+    joined_runtime(monkeypatch, tuple(str(i) for i in range(1, 206)))
     department = await catalog.service.navigation_page("department", "update_time", 1, 200)
     mine = await catalog.service.navigation_page("created", "update_time", 1, 200)
     joined = await catalog.service.navigation_page("joined", "update_time", 1, 200)

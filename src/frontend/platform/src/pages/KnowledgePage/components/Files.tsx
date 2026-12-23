@@ -1,3 +1,4 @@
+import { refreshNavigation } from "../sidebar/refreshNavigation";
 import WebLinkImportDialog from "./WebLinkImportDialog";
 import { knowledgeUploadCapabilities } from "../knowledgeUploadCapabilities";
 import { useKnowledgeBatch } from "../hooks/useKnowledgeBatch";
@@ -100,9 +101,6 @@ function Directory({ scope, spaceId, parentId: initialParent, onOpenFolder, pres
   const [parentId, setParentId] = useState(initialParent ?? null);
   const [keyword, setKeyword] = useState("");
   const [page, setPage] = useState(1);
-  const refreshSpaceRoots = () => Promise.all(["navigation-sections", "navigation-catalog"].map((key) =>
-    client.invalidateQueries({ queryKey: [...knowledgeQueryKeys.scope(scope), key] }),
-  ));
   const [viewMode, setViewMode] = useWorkspaceViewMode(scope, presentation === "workspace");
   const [sortField, setSortField] = useState<DirectorySortField>("file_type");
   const [sortDirection, setSortDirection] = useState<"asc" | "desc">("asc");
@@ -315,7 +313,7 @@ function Directory({ scope, spaceId, parentId: initialParent, onOpenFolder, pres
         type: "success",
         message: t(token.item ? "renameSuccess" : "f118.folder_created"),
       });
-      if (!token.item && parentId == null) void refreshSpaceRoots();
+      if (!token.item && parentId == null) void refreshNavigation(client, scope, spaceId, { root: true });
       await client.invalidateQueries({ queryKey: base });
       if (editToken.current === token && isCurrent(token)) closeEdit();
     } catch (error) {
@@ -377,7 +375,9 @@ function Directory({ scope, spaceId, parentId: initialParent, onOpenFolder, pres
     rows,
     isCurrent: isDirectoryCurrent,
     onDeleted: (items) => {
-      if (items.some((item) => item.file_type === 0)) void refreshSpaceRoots();
+      if (items.some((item) => item.file_type === 0)) {
+        void refreshNavigation(client, scope, spaceId, { root: parentId == null });
+      }
       return client.invalidateQueries({ queryKey: base });
     },
   });

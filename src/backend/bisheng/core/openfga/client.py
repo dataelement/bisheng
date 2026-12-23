@@ -99,6 +99,13 @@ class FGAClient:
         self._transient_relations = transient_relations
         self._affected_relations = affected_relations
 
+    async def visible_context_key(self, user: str, resource_type: str) -> tuple:
+        """Identify the exact transient relationships used by a visible read."""
+        body: dict[str, Any] = {"type": resource_type, "relation": "visible"}
+        await self._add_contextual_tuples(body, user)
+        keys = body.get("contextual_tuples", {}).get("tuple_keys", ())
+        return tuple((item["relation"], item["object"]) for item in keys)
+
     async def _add_contextual_tuples(self, body: dict, user: str) -> None:
         query = body.get("tuple_key", body)
         object_type = query.get("type") or str(query.get("object", "")).split(":", 1)[0]
