@@ -3,7 +3,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { SharedToolSettings } from './SharedToolSettings';
 
 const mocks = vi.hoisted(() => ({
-    get: vi.fn(), save: vi.fn(), getSearch: vi.fn(), saveSearch: vi.fn(), error: vi.fn(), success: vi.fn(), notice: vi.fn(),
+    get: vi.fn(), detail: vi.fn(), save: vi.fn(), getSearch: vi.fn(), saveSearch: vi.fn(), error: vi.fn(), success: vi.fn(), notice: vi.fn(),
     user: { is_global_super: true },
 }));
 vi.mock('@/contexts/userContext', async () => {
@@ -13,7 +13,7 @@ vi.mock('@/contexts/userContext', async () => {
 vi.mock('react-i18next', () => ({ useTranslation: () => ({
     t: (key: string, options?: { tool?: string }) => options?.tool ? `${key} ${options.tool}` : key,
 }) }));
-vi.mock('@/controllers/API/tools', () => ({ getToolsApi: mocks.get, updateToolApi: mocks.save }));
+vi.mock('@/controllers/API/tools', () => ({ getToolsApi: mocks.get, getToolEditDetailApi: mocks.detail, updateToolApi: mocks.save }));
 vi.mock('@/controllers/API/webSearch', () => ({
     getWebSearchSettings: mocks.getSearch, putWebSearchSettings: mocks.saveSearch,
     parseWebSearchSchema: vi.fn(), testWebSearch: vi.fn(),
@@ -37,7 +37,8 @@ const drawing = {
 beforeEach(() => {
     vi.clearAllMocks();
     mocks.user.is_global_super = true;
-    mocks.get.mockResolvedValue([search, drawing]);
+    mocks.get.mockResolvedValue([search, drawing].map(({ id, children }) => ({ id, children })));
+    mocks.detail.mockReset().mockImplementation(async (id) => [search, drawing].find((tool) => tool.id === id));
     mocks.save.mockResolvedValue(true);
     mocks.getSearch.mockResolvedValue({
         revision: 'revision-1', enabled: true, type: 'bing', prompt: '', custom_secret_configured: false,
@@ -133,7 +134,7 @@ it('saves drawing settings separately and reads fresh settings when reopened', a
     fireEvent.click(screen.getByRole('button', { name: 'confirm' }));
     await waitFor(() => expect(mocks.save).toHaveBeenCalledWith(4, expect.objectContaining({ openai_api_base: 'https://images.example.test/v2' })));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    mocks.get.mockResolvedValue([search, { ...drawing, extra: JSON.stringify({ openai_api_key: '******', openai_api_base: 'https://external-update.example.test' }) }]);
+    mocks.detail.mockResolvedValueOnce({ ...drawing, extra: JSON.stringify({ openai_api_key: '******', openai_api_base: 'https://external-update.example.test' }) });
     fireEvent.click(button);
     expect(await screen.findByLabelText(/imageGeneration.openai_api_base/)).toHaveValue('https://external-update.example.test');
 });
@@ -165,6 +166,7 @@ it('opens the unified image tool and saves the selected model with the platform 
 it.each([[], [search, search], [{ ...search, extra: 'null' }], [{ ...search, extra: '{broken' }]])(
     'rejects missing, ambiguous or invalid tool configuration (%j)', async (...tools) => {
         mocks.get.mockResolvedValue(tools);
+        if (tools.length === 1) mocks.detail.mockResolvedValueOnce(tools[0]);
         render(<SharedToolSettings />);
         fireEvent.click(screen.getByRole('button', { name: 'model.configureTool model.searchTool' }));
         await waitFor(() => expect(mocks.error).toHaveBeenCalled());

@@ -12,7 +12,7 @@ from bisheng.dsh.domain.repositories.operations_identity import OperationsIdenti
 from bisheng.dsh.domain.repositories.usage import DshUsageRepository
 from bisheng.dsh.domain.services.projection import DshProjectionService
 from bisheng.dsh.infrastructure.quota_redis import QuotaRedis
-from bisheng.dsh.infrastructure.quota_topology import QuotaTopology, create_quota_redis
+from bisheng.dsh.infrastructure.quota_topology import QuotaClient, QuotaTopology, get_quota_redis
 
 
 def _decode_admin_token(token: str) -> dict:
@@ -109,13 +109,10 @@ def repository_scope(repository_type):
 
 
 class OperationsRuntime:
-    def __init__(self, config: DshSettings):
+    def __init__(self, config: DshSettings, redis: QuotaClient):
         self.config = config
         self.settings = config
         self.authentication = OperationsAuthentication()
-        from bisheng.common.services.config_service import settings as application_settings
-
-        redis = create_quota_redis(application_settings.redis_url)
         self.quota = QuotaRedis(
             redis,
             QuotaTopology(redis, shared=True, automatic=True),
@@ -178,7 +175,7 @@ async def operations_worker_runtime():
         if _worker_runtime is None or _worker_runtime.config != config:
             if _worker_runtime is not None:
                 await _worker_runtime.close()
-            _worker_runtime = OperationsRuntime(config)
+            _worker_runtime = OperationsRuntime(config, await get_quota_redis())
     yield _worker_runtime
 
 

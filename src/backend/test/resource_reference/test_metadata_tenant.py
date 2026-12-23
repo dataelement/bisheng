@@ -8,6 +8,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from bisheng.core.context.tenant import tenant_execution_scope
 from bisheng.database.models.tenant import Tenant
+from bisheng.dsh_market.domain.models import MarketInstallPolicy
 from bisheng.knowledge.application.metadata_owner import MetadataProcessingOwner
 from bisheng.knowledge.domain.models.knowledge import Knowledge
 from bisheng.tenant.application.installation import initialize_installation
@@ -43,6 +44,7 @@ async def test_fresh_install_creates_default_tenant_without_coverage_or_run(tmp_
     engine = create_async_engine(f"sqlite+aiosqlite:///{path}")
     metadata = sa.MetaData()
     Tenant.__table__.to_metadata(metadata)
+    MarketInstallPolicy.__table__.to_metadata(metadata)
 
     def sessions():
         return AsyncSession(engine, expire_on_commit=False)

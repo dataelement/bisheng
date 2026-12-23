@@ -524,6 +524,7 @@ class AgentNode(BaseNode):
         self._tool_invoke_list = []
         self._log_reasoning_content = []
         self._runtime_files = {}
+        self._runtime_deliverables = {}
         self._runtime_warnings = {}
 
         for one in self._system_variables:
@@ -584,10 +585,8 @@ class AgentNode(BaseNode):
 
         text_keys = list(ret)
         for key in text_keys:
-            ret[key + "_deliverables"] = "\n".join(
-                f"{item['file_name']} {item['file_url']}" for item in self._runtime_files.get(key, [])
-            )
-        logger.debug("agent_over result={}", ret)
+            ret[key + "_deliverables"] = self._runtime_deliverables.get(key, "")
+        logger.debug("agent_over output_keys={}", text_keys)
         if self._output_user:
             # Nonstream Mode, processing results
             for _k in text_keys:
@@ -727,8 +726,10 @@ class AgentNode(BaseNode):
         from bisheng.utils.async_utils import run_async_safe
 
         result = run_async_safe(self._invoke_runtime(chat_history, output_key, [llm_callback]), timeout=None)
-        self._runtime_files[output_key or "output"] = [item.model_dump() for item in result.files]
-        self._runtime_warnings[output_key or "output"] = result.warnings
+        key = output_key or "output"
+        self._runtime_files[key] = [item.model_dump() for item in result.files]
+        self._runtime_deliverables[key] = result.workflow_deliverables
+        self._runtime_warnings[key] = result.warnings
         result_messages = result.messages
         new_messages = [human_message]
         if len(result_messages) > len(chat_history):

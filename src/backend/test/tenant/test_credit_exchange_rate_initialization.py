@@ -1,4 +1,4 @@
-"""Tenant creation snapshots Root's exchange rate without sharing later edits."""
+"""Tenant creation initializes public markets and snapshots Root's exchange rate."""
 
 from contextlib import asynccontextmanager
 from unittest.mock import AsyncMock
@@ -21,6 +21,7 @@ from bisheng.dsh.domain.models.credit_setting import DshCreditSetting
 from bisheng.dsh.domain.models.unified_policy import UnifiedPolicyAudit
 from bisheng.dsh.domain.repositories.credit_setting import DshCreditSettingRepository
 from bisheng.dsh.domain.schemas.pricing import CreditSettingInput, CreditSettingState
+from bisheng.dsh_market.domain.models import MarketInstallPolicy
 from bisheng.tenant.application import tenant_creation
 
 
@@ -32,11 +33,12 @@ async def creation_db(monkeypatch):
     monkeypatch.setattr(
         tenant_filter,
         "_tenant_aware_tables",
-        tenant_filter._tenant_aware_tables | {"dsh_credit_setting", "dsh_unified_policy_audit"},
+        tenant_filter._tenant_aware_tables
+        | {"dsh_credit_setting", "dsh_unified_policy_audit", "dsh_market_install_policy"},
     )
     engine = create_async_engine("sqlite+aiosqlite://")
     async with engine.begin() as connection:
-        for model in (Tenant, Department, UserTenant, DshCreditSetting, UnifiedPolicyAudit):
+        for model in (Tenant, Department, UserTenant, DshCreditSetting, UnifiedPolicyAudit, MarketInstallPolicy):
             await connection.run_sync(model.__table__.create)
 
     @asynccontextmanager
@@ -52,6 +54,32 @@ async def creation_db(monkeypatch):
         monkeypatch.setattr(tenant_creation, "_get_dept_id_prefix", lambda: "TEST")
         yield sessions
     await engine.dispose()
+
+
+@pytest.mark.parametrize("mounted", [False, True])
+async def test_new_tenant_markets_start_enabled_even_when_root_disabled_both(creation_db, mounted):
+    async with creation_db() as session, session.begin():
+        session.add(
+            MarketInstallPolicy(tenant_id=1, allow_third_party_plugins=False, allow_third_party_workbenches=False)
+        )
+
+    tenant = Tenant(tenant_code="child", tenant_name="Child", parent_tenant_id=1)
+    with management_tenant_scope(55):
+        if mounted:
+            tenant = await tenant_creation.create_mounted_tenant_with_coverage(
+                tenant=tenant, department_id=10, department_tenant_id=1
+            )
+        else:
+            tenant = await tenant_creation.create_tenant_with_coverage(tenant=tenant, admin_user_ids=())
+        assert get_current_tenant_id() == get_admin_scope_tenant_id() == 55
+
+    async with creation_db() as session:
+        root = await session.get(MarketInstallPolicy, 1)
+        assert not root.allow_third_party_plugins and not root.allow_third_party_workbenches
+        with tenant_execution_scope(tenant.id):
+            child = (await session.exec(select(MarketInstallPolicy))).one()
+            assert child.tenant_id == tenant.id
+            assert child.allow_third_party_plugins and child.allow_third_party_workbenches
 
 
 @pytest.mark.parametrize("mounted", [False, True])
@@ -129,6 +157,7 @@ async def test_exchange_rate_initialization_rolls_back_with_tenant_creation(crea
         async with creation_db() as session:
             assert (await session.exec(select(Tenant).where(Tenant.tenant_code == "failed"))).first() is None
             assert not (await session.exec(select(DshCreditSetting))).all()
+            assert not (await session.exec(select(MarketInstallPolicy))).all()
             department = await session.get(Department, 10)
             assert not department.is_tenant_root and department.mounted_tenant_id is None
 
@@ -163,6 +192,8 @@ async def test_sso_mount_uses_transactional_exchange_rate_initialization(creatio
             assert child.root_dept_id == department.id and department.mounted_tenant_id == child.id
             with tenant_execution_scope(child.id):
                 setting = (await session.exec(select(DshCreditSetting))).one()
+                policy = (await session.exec(select(MarketInstallPolicy))).one()
+                assert policy.allow_third_party_plugins and policy.allow_third_party_workbenches
             assert setting.usd_cny_rate_micro == (6_721_000 if root_saved else 6_720_000)
             assert setting.version == 0 and setting.updated_by == 0
 

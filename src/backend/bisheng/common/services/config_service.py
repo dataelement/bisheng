@@ -217,7 +217,6 @@ class ConfigService(Settings):
                 )
                 continue
             known_settings[key] = value
-            logger.debug(f"Loading {key} from {file_path}")
 
         # Validate in this exact model instance, not via model_dump/reparse:
         # the latter would feed already-decrypted credentials to validators.
@@ -660,8 +659,8 @@ class ConfigService(Settings):
                 return CofcoForwardingConf.model_validate(db_block)
             except Exception as exc:
                 logger.warning(
-                    "Invalid cofco forwarding config in DB: %s; falling back to YAML",
-                    exc,
+                    "Invalid cofco forwarding config in DB: {}; falling back to YAML",
+                    type(exc).__name__,
                 )
         return self.in_app_message_forwarding.cofco
 

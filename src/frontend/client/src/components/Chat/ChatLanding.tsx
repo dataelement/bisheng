@@ -50,6 +50,7 @@ export function ChatLanding({ model, composerConfigNotice }: ChatLandingProps) {
                 modelValue={chatModel.id}
                 onModelChange={handleModelChange}
                 onModelAutoChange={handleModelAutoChange}
+                defaultModelNotice={model.showDefaultModelNotice}
                 onSend={handleSend}
                 onStop={stopGenerating}
                 value={inputText}

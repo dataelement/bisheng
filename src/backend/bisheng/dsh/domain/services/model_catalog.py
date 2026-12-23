@@ -59,6 +59,11 @@ async def visible_workbench_models(user_id: int, config=None):
     return await _project_visible_models(config, candidates, visible)
 
 
+async def visible_workbench_model_ids(user_id: int) -> list[int]:
+    """Desktop list, invocation and usage checks share the same workbench visibility."""
+    return [int(model.id) for model in await visible_workbench_models(user_id)]
+
+
 async def _project_visible_models(config, candidates, visible):
     from bisheng.api.v1.schemas import WSModel
     from bisheng.dsh.domain.services.model_display import configured_display_names
@@ -100,8 +105,9 @@ async def project_workbench_config(config, user_id: int, *, operator=None):
         else await user_workbench_models(user_id, config)
     )
     allowed = {model.id for model in config.models}
-    default = config.models[0].id if config.models else None
-    for field in ("chat_default_model_id", "linsight_default_model_id"):
-        if getattr(config, field) not in allowed:
-            setattr(config, field, default)
+    # A hidden chat default reads as unset, so new conversations keep the user's last pick.
+    if config.chat_default_model_id not in allowed:
+        config.chat_default_model_id = None
+    if config.linsight_default_model_id not in allowed:
+        config.linsight_default_model_id = config.models[0].id if config.models else None
     return config

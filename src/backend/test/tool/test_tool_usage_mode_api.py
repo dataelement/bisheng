@@ -132,3 +132,17 @@ async def test_list_rows_report_editability(monkeypatch, tenant, super_, child_a
     finally:
         current_tenant_id.reset(token)
     assert [(r["usage_mode"], r["usage_mode_editable"]) for r in rows] == [("default", expected), ("auto", False)]
+
+
+async def test_summary_includes_usage_mode_without_management_actions(tenant5, monkeypatch):
+    from bisheng.tool.api.tool import get_tool_list
+
+    row = GptsToolsTypeRead(id=1, name="own", tenant_id=5, is_preset=0, default_checked=1, children=[])
+    listing = AsyncMock(return_value=[row])
+    monkeypatch.setattr(ToolServices, "get_tool_list", listing)
+    monkeypatch.setattr(ToolServices, "_is_tenant_admin", AsyncMock(return_value=True))
+    result = await get_tool_list(view="summary", login_user=USER)
+    listing.assert_awaited_once_with(None, "visible", include_management=False)
+    assert result.data[0]["usage_mode"] == "default"
+    assert result.data[0]["usage_mode_editable"] is True
+    assert not {"actions", "write", "delete"}.intersection(result.data[0])

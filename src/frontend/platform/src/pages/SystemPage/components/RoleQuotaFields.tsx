@@ -82,6 +82,15 @@ export function RoleQuotaFields({ value, onChange }: RoleQuotaFieldsProps) {
       />
 
       <QuotaCountField
+        label={t("system.channelSubscribeQuotaLimit")}
+        description={t("system.channelSubscribeQuotaLimitDesc")}
+        unlimited={value.channelSubscribeUnlimited}
+        count={value.channelSubscribeCount}
+        onUnlimitedChange={(v) => patch({ channelSubscribeUnlimited: v })}
+        onCountChange={(v) => patch({ channelSubscribeCount: v })}
+      />
+
+      <QuotaCountField
         label={t("system.spaceCreateQuotaLimit")}
         description={t("system.spaceCreateQuotaLimitDesc")}
         unlimited={value.spaceCreateUnlimited}

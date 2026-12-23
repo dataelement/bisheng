@@ -18,7 +18,7 @@ def artifacts():
     ref = "example.invalid/component@sha256:" + "a" * 64
     return {
         "schema_version": 1,
-        "release": "3.2.0-beta1",
+        "release": "3.2.0-alpha2",
         "source_revision": source,
         "runtime_contract": 2,
         "gateway_sql_contract": "2.0.0",
@@ -45,7 +45,7 @@ def artifacts():
 
 
 def test_complete_metadata_needs_no_catalog():
-    assert len(mod.validate(artifacts(), version="3.2.0-beta1")) == 20
+    assert len(mod.validate(artifacts(), version="3.2.0-alpha2")) == 20
 
 
 @pytest.mark.parametrize(
@@ -80,7 +80,7 @@ def test_incomplete_or_mixed_release_refused(change):
     elif change == "app_invalid":
         image_set["app_images"]["BISHENG_APP_PYTHON_IMAGE"] = "https://host/image:tag"
     with pytest.raises(ValueError):
-        mod.validate(image_set, version="3.2.0-beta1")
+        mod.validate(image_set, version="3.2.0-alpha2")
 
 
 def test_package_without_catalog_files(tmp_path, monkeypatch):

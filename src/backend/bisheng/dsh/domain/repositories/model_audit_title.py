@@ -15,7 +15,8 @@ from bisheng.dsh.infrastructure.model_audit_codec import conversation_key
 class DshModelAuditTitleRepository(DshModelAuditSettingRepository):
     def update_title(self, user_id, command):
         tenant = require_tenant()
-        mode = self._row(lock=True)
+        self._row(lock=True)
+        mode = self.read_effective(user_id)
         key = conversation_key(tenant, user_id, command.conversation_id)
         statement = select(Request.conversation_id).where(
             Request.tenant_id == tenant, Request.user_id == user_id, Request.conversation_key == key

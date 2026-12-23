@@ -16,6 +16,7 @@ from bisheng.dsh.api.endpoints import models as endpoints
 from bisheng.dsh.domain.schemas.chat import ChatCapabilities
 from bisheng.dsh.domain.schemas.model_policy import DshModelQuotaConfig
 from bisheng.dsh.domain.schemas.reasoning import reasoning_declaration
+from bisheng.dsh.domain.services.default_model import resolve_default_model
 from bisheng.dsh.domain.services.model import PreparedStream
 from test.dsh.test_model_service import principal, service_setup  # noqa: F401
 
@@ -36,6 +37,9 @@ def app_setup(monkeypatch, service_setup):  # noqa: F811
     monkeypatch.setattr(endpoints, "get_model_runtime", AsyncMock(return_value=model_runtime))
     monkeypatch.setattr(endpoints, "read_persisted_usage", AsyncMock(side_effect=ValueError()))
     monkeypatch.setattr(
+        endpoints, "read_default_model", AsyncMock(return_value=resolve_default_model("model", 42, None, {42}))
+    )
+    monkeypatch.setattr(
         endpoints,
         "read_policy",
         AsyncMock(
@@ -49,6 +53,41 @@ def app_setup(monkeypatch, service_setup):  # noqa: F811
     app.include_router(endpoints.router, prefix="/api/v1")
     app.dependency_overrides[get_runtime] = lambda: runtime
     return app, runtime, model_runtime, llm, ledger
+
+
+@pytest.mark.parametrize("elapsed, budget", [(1, 3), (13, 1), (14, 0), (15, 0)])
+async def test_models_share_deadline_with_auth_and_listing(app_setup, monkeypatch, elapsed, budget):
+    app, runtime, model_runtime, *_ = app_setup
+    now = 100
+
+    async def authenticate(*args, **kwargs):
+        nonlocal now
+        now += 1
+        return principal()
+
+    async def list_models(_principal):
+        nonlocal now
+        now += elapsed - 1
+        return {"object": "list", "data": [{"id": "bisheng:42"}]}
+
+    async def wait_for(read, timeout):
+        return await read
+
+    runtime.access.authenticate.side_effect = authenticate
+    monkeypatch.setattr(model_runtime.model, "list_models", list_models)
+    monkeypatch.setattr(endpoints, "monotonic", lambda: now)
+    wait = AsyncMock(side_effect=wait_for)
+    monkeypatch.setattr(endpoints, "asyncio", SimpleNamespace(wait_for=wait))
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="https://bisheng.example") as client:
+        response = await client.get("/api/v1/dsh/models", headers={"Authorization": "Bearer dedicated"})
+    assert response.status_code == 200
+    assert response.json()["data"] == [{"id": "bisheng:42"}]
+    if budget:
+        assert wait.await_args.args[1] == budget
+        assert "default_model" in response.json()
+    else:
+        endpoints.read_default_model.assert_not_called()
+        assert "default_model" not in response.json()
 
 
 @pytest.mark.parametrize("encoded", [False, True])
@@ -86,6 +125,9 @@ async def test_models_discovery_adds_only_configured_metadata(app_setup, encoded
     assert item["default_reasoning_level"] == "high"
     assert not {"user_kwargs", "config", "api_key", "secret", "base_instructions", "supported_in_api"} & item.keys()
     assert "NEVER-EXPOSE" not in response.text and "PRIVATE-PROMPT" not in response.text
+    # Default model rides beside ``data`` so older clients keep reading the list unchanged.
+    assert body["default_model"]["effective"] == {"source": "personal", "model_id": 42}
+    endpoints.read_default_model.assert_awaited_once_with(int(principal().user_id), desktop_ids={42})
 
 
 async def test_models_discovery_omits_unknown_metadata(app_setup):

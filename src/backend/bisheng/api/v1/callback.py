@@ -1,5 +1,4 @@
 import asyncio
-import copy
 import json
 from queue import Queue
 from typing import Any, Union
@@ -66,41 +65,38 @@ class AsyncStreamingLLMCallbackHandler(AsyncCallbackHandler):
 
     async def on_llm_start(self, serialized: dict[str, Any], prompts: list[str], **kwargs: Any) -> Any:
         """Run when LLM starts running."""
-        logger.debug(f"llm_start prompts={prompts}")
+        logger.debug("LLM started flow_id={} prompts={}", self.flow_id, len(prompts))
 
     async def on_llm_end(self, response: LLMResult, **kwargs: Any) -> Any:
         """Run when LLM ends running."""
-        logger.debug(f"llm_end response={response}")
+        logger.debug("LLM completed flow_id={}", self.flow_id)
 
     async def on_llm_error(self, error: Union[Exception, KeyboardInterrupt], **kwargs: Any) -> Any:
         """Run when LLM errors."""
-        logger.debug(f"on_llm_error error={error} kwargs={kwargs}")
+        logger.warning(
+            "Callback failed event=on_llm_error flow_id={} error_type={}", self.flow_id, type(error).__name__
+        )
 
     async def on_chain_start(self, serialized: dict[str, Any], inputs: dict[str, Any], **kwargs: Any) -> Any:
         """Run when chain starts running."""
-        logger.debug(f"on_chain_start inputs={inputs} kwargs={kwargs}")
-        logger.info("k=s act=on_chain_start flow_id={} input_dict={}", self.flow_id, inputs)
+        logger.info("k=s act=on_chain_start flow_id={}", self.flow_id)
 
     async def on_chain_end(self, outputs: dict[str, Any], **kwargs: Any) -> Any:
         """Run when chain ends running."""
-        logger.debug(f"on_chain_end outputs={outputs} kwargs={kwargs}")
-        tmp_output = copy.deepcopy(outputs)
-        if isinstance(tmp_output, dict):
-            tmp_output.pop("source_documents", "")
-        logger.info("k=s act=on_chain_end flow_id={} output_dict={}", self.flow_id, tmp_output)
+        logger.info("k=s act=on_chain_end flow_id={}", self.flow_id)
 
     async def on_chain_error(self, error: Union[Exception, KeyboardInterrupt], **kwargs: Any) -> Any:
         """Run when chain errors."""
-        logger.debug(f"on_chain_error error={error} kwargs={kwargs}")
+        logger.warning(
+            "Callback failed event=on_chain_error flow_id={} error_type={}", self.flow_id, type(error).__name__
+        )
 
     async def on_tool_start(self, serialized: dict[str, Any], input_str: str, **kwargs: Any) -> Any:
         """Run when tool starts running."""
-        logger.debug(f"on_tool_start  serialized={serialized} input_str={input_str} kwargs={kwargs}")
         logger.info(
-            "k=s act=on_tool_start flow_id={} tool_name={} input_str={}",
+            "k=s act=on_tool_start flow_id={} tool_name={}",
             self.flow_id,
             serialized.get("name"),
-            input_str,
         )
 
         resp = ChatResponse(
@@ -110,8 +106,7 @@ class AsyncStreamingLLMCallbackHandler(AsyncCallbackHandler):
 
     async def on_tool_end(self, output: str, **kwargs: Any) -> Any:
         """Run when tool ends running."""
-        logger.debug(f"on_tool_end  output={output} kwargs={kwargs}")
-        logger.info("k=s act=on_tool_end flow_id={} output='{}'", self.flow_id, output)
+        logger.info("k=s act=on_tool_end flow_id={}", self.flow_id)
         observation_prefix = kwargs.get("observation_prefix", "Tool output: ")
         # from langchain_classic.docstore.document import Document
         # result = eval(output).get('result')
@@ -128,25 +123,22 @@ class AsyncStreamingLLMCallbackHandler(AsyncCallbackHandler):
         try:
             # This is to emulate the stream of tokens
             await self.websocket.send_json(resp.dict())
-        except Exception as e:
-            logger.error(e)
+        except Exception:
+            logger.exception("Failed to send tool output flow_id={}", self.flow_id)
 
     async def on_tool_error(self, error: Union[Exception, KeyboardInterrupt], **kwargs: Any) -> Any:
         """Run when tool errors."""
-        logger.debug(f"on_tool_error error={error} kwargs={kwargs}")
+        logger.warning(
+            "Callback failed event=on_tool_error flow_id={} error_type={}", self.flow_id, type(error).__name__
+        )
 
     async def on_text(self, text: str, **kwargs: Any) -> Any:
         """Run on arbitrary text."""
         # This runs when first sending the prompt
         # to the LLM, adding it will send the final prompt
         # to the frontend
-        logger.debug(f"on_text text={text} kwargs={kwargs}")
         if "Prompt after formatting:" in text:
-            prompt_str = text[24:]
-            logger.info(
-                "k=s act=on_text prompt='{}'",
-                prompt_str,
-            )
+            logger.info("k=s act=on_text flow_id={}", self.flow_id)
         sender = kwargs.get("sender")
         receiver = kwargs.get("receiver")
         if kwargs.get("sender"):
@@ -192,8 +184,7 @@ class AsyncStreamingLLMCallbackHandler(AsyncCallbackHandler):
                 await self.websocket.send_json(log.dict())
 
     async def on_agent_action(self, action: AgentAction, **kwargs: Any):
-        logger.debug(f"on_agent_action action={action} kwargs={kwargs}")
-        logger.info("k=s act=on_agent_action {}", action)
+        logger.info("k=s act=on_agent_action flow_id={}", self.flow_id)
         log = f"\nThought: {action.log}"
         # if there are line breaks, split them and send them
         # as separate messages
@@ -203,36 +194,23 @@ class AsyncStreamingLLMCallbackHandler(AsyncCallbackHandler):
 
     async def on_agent_finish(self, finish: AgentFinish, **kwargs: Any) -> Any:
         """Run on agent end."""
-        logger.debug(f"on_agent_finish finish={finish} kwargs={kwargs}")
-        logger.info("k=s act=on_agent_finish {}", finish)
+        logger.info("k=s act=on_agent_finish flow_id={}", self.flow_id)
         resp = ChatResponse(flow_id=self.flow_id, chat_id=self.chat_id, type="stream", intermediate_steps=finish.log)
         await self.websocket.send_json(resp.dict())
 
     async def on_retriever_start(self, serialized: dict[str, Any], query: str, **kwargs: Any) -> Any:
         """Run when retriever start running."""
-        logger.debug(f"on_retriever_start serialized={serialized} query={query} kwargs={kwargs}")
-        logger.info(
-            "k=s act=on_retriever_start flow_id={} query={} meta={}", self.flow_id, query, serialized.get("repr")
-        )
+        logger.info("k=s act=on_retriever_start flow_id={}", self.flow_id)
 
     async def on_retriever_end(self, result: list[Document], **kwargs: Any) -> Any:
         """Run when retriever end running."""
-        # todo Determine skill permissions
-        logger.debug(f"on_retriever_end result={result} kwargs={kwargs}")
         if result:
-            tmp_result = copy.deepcopy(result)
-            [doc.metadata.pop("bbox", "") for doc in tmp_result]
-            logger.info("k=s act=on_retriever_end flow_id={} result_without_bbox={}", self.flow_id, tmp_result)
+            logger.info("k=s act=on_retriever_end flow_id={} documents={}", self.flow_id, len(result))
 
     async def on_chat_model_start(
         self, serialized: dict[str, Any], messages: list[list[BaseMessage]], **kwargs: Any
     ) -> Any:
-        # """Run when retriever end running."""
-        # content = messages[0][0] if isinstance(messages[0][0], str) else messages[0][0].get('content')
-        # stream = ChatResponse(message=f'{content}', type='stream')
-        # await self.websocket.send_json(stream.dict())
-        logger.debug(f"on_chat_model_start serialized={serialized} messages={messages} kwargs={kwargs}")
-        logger.info("k=s act=on_chat_model_start messages={}", messages)
+        logger.info("k=s act=on_chat_model_start flow_id={} batches={}", self.flow_id, len(messages))
 
 
 class StreamingLLMCallbackHandler(BaseCallbackHandler):
@@ -269,7 +247,7 @@ class StreamingLLMCallbackHandler(BaseCallbackHandler):
             loop = asyncio.get_event_loop()
             coroutine = self.websocket.send_json(resp.dict())
             asyncio.run_coroutine_threadsafe(coroutine, loop)
-        logger.info("k=s act=on_agent_action {}", action)
+        logger.info("k=s act=on_agent_action flow_id={}", self.flow_id)
 
     def on_agent_finish(self, finish: AgentFinish, **kwargs: Any) -> Any:
         """Run on agent end."""
@@ -278,7 +256,7 @@ class StreamingLLMCallbackHandler(BaseCallbackHandler):
             loop = asyncio.get_event_loop()
             coroutine = self.websocket.send_json(resp.dict())
             asyncio.run_coroutine_threadsafe(coroutine, loop)
-        logger.info("k=s act=on_agent_finish {}", finish)
+        logger.info("k=s act=on_agent_finish flow_id={}", self.flow_id)
 
     def on_tool_start(self, serialized: dict[str, Any], input_str: str, **kwargs: Any) -> Any:
         """Run when tool starts running."""
@@ -290,10 +268,9 @@ class StreamingLLMCallbackHandler(BaseCallbackHandler):
             coroutine = self.websocket.send_json(resp.dict())
             asyncio.run_coroutine_threadsafe(coroutine, loop)
         logger.info(
-            "k=s act=on_tool_start flow_id={} tool_name={} input_str={}",
+            "k=s act=on_tool_start flow_id={} tool_name={}",
             self.flow_id,
             serialized.get("name"),
-            input_str,
         )
 
     def on_tool_end(self, output: str, **kwargs: Any) -> Any:
@@ -317,73 +294,43 @@ class StreamingLLMCallbackHandler(BaseCallbackHandler):
                 loop = asyncio.get_event_loop()
                 coroutine = self.websocket.send_json(resp.dict())
                 asyncio.run_coroutine_threadsafe(coroutine, loop)
-        except Exception as e:
-            logger.error(e)
-        logger.info("k=s act=on_tool_end flow_id={} output='{}'", self.flow_id, output)
+        except Exception:
+            logger.exception("Failed to send tool output flow_id={}", self.flow_id)
+        logger.info("k=s act=on_tool_end flow_id={}", self.flow_id)
 
     def on_retriever_start(self, serialized: dict[str, Any], query: str, **kwargs: Any) -> Any:
         """Run when retriever start running."""
-        logger.info(
-            "k=s act=on_retriever_start flow_id={} query={} meta={}", self.flow_id, query, serialized.get("repr")
-        )
+        logger.info("k=s act=on_retriever_start flow_id={}", self.flow_id)
 
     def on_retriever_end(self, result: list[Document], **kwargs: Any) -> Any:
         """Run when retriever end running."""
-        # todo Determine skill permissions
-        logger.debug(f"retriver_result result={result}")
         if result:
-            tmp_result = copy.deepcopy(result)
-            [doc.metadata.pop("bbox", "") for doc in tmp_result]
-            logger.info("k=s act=on_retriever_end flow_id={} result_without_bbox={}", self.flow_id, tmp_result)
+            logger.info("k=s act=on_retriever_end flow_id={} documents={}", self.flow_id, len(result))
 
     def on_chain_start(self, serialized: dict[str, Any], inputs: dict[str, Any], **kwargs: Any) -> Any:
         """Run when chain starts running."""
-        logger.debug(f"on_chain_start inputs={inputs}")
-        logger.info("k=s act=on_chain_start flow_id={} input_dict={}", self.flow_id, inputs)
+        logger.info("k=s act=on_chain_start flow_id={}", self.flow_id)
 
     def on_chain_end(self, outputs: dict[str, Any], **kwargs: Any) -> Any:
         """Run when chain ends running."""
-        logger.debug(f"on_chain_end outputs={outputs}")
-        tmp_output = copy.deepcopy(outputs)
-        if isinstance(tmp_output, dict):
-            tmp_output.pop("source_documents", "")
-        logger.info("k=s act=on_chain_end flow_id={} output_dict={}", self.flow_id, tmp_output)
+        logger.info("k=s act=on_chain_end flow_id={}", self.flow_id)
 
     def on_chat_model_start(self, serialized: dict[str, Any], messages: list[list[BaseMessage]], **kwargs: Any) -> Any:
-        """Run when retriever end running."""
-        # sender = kwargs['sender']
-        # receiver = kwargs['receiver']
-        # content = messages[0][0] if isinstance(messages[0][0], str) else messages[0][0].get('content')
-        # end = ChatResponse(message=f'{content}', type='end', sender=sender, recevier=receiver)
-        # start = ChatResponse(type='start', sender=sender, recevier=receiver)
-        # loop = asyncio.get_event_loop()
-        # coroutine2 = self.websocket.send_json(end.dict())
-        # coroutine3 = self.websocket.send_json(start.dict())
-        # asyncio.run_coroutine_threadsafe(coroutine2, loop)
-        # asyncio.run_coroutine_threadsafe(coroutine3, loop)
-        logger.debug(f"on_chat result={messages}")
-        logger.info("k=s act=on_chat_model_start messages={}", messages)
+        logger.info("k=s act=on_chat_model_start flow_id={} batches={}", self.flow_id, len(messages))
 
     def on_text(self, text: str, **kwargs) -> Any:
-        logger.info(text)
         if "Prompt after formatting:" in text:
-            prompt_str = text[24:]
-            logger.info(
-                "k=s act=on_text prompt='{}'",
-                prompt_str,
-            )
+            logger.info("k=s act=on_text flow_id={}", self.flow_id)
 
 
 class AsyncGptsLLMCallbackHandler(AsyncStreamingLLMCallbackHandler):
     async def on_tool_start(self, serialized: dict[str, Any], input_str: str, **kwargs: Any) -> Any:
         """Run when tool starts running."""
-        logger.debug(f"on_tool_start serialized={serialized} input_str={input_str} kwargs={kwargs}")
-        pass
+        logger.debug("Tool started flow_id={}", self.flow_id)
 
     async def on_tool_end(self, output: str, **kwargs: Any) -> Any:
         """Run when tool ends running."""
-        logger.debug(f"on_tool_end output={output} kwargs={kwargs}")
-        pass
+        logger.debug("Tool completed flow_id={}", self.flow_id)
 
 
 def _dump_run_log(payload: dict) -> str:
@@ -454,19 +401,21 @@ class AsyncGptsDebugCallbackHandler(AsyncGptsLLMCallbackHandler):
         # content = messages[0][0] if isinstance(messages[0][0], str) else messages[0][0].get('content')
         # stream = ChatResponse(message=f'{content}', type='stream')
         # await self.websocket.send_json(stream.dict())
-        logger.debug(f"on_chat_model_start serialized={serialized} messages={messages} kwargs={kwargs}")
+        logger.debug("Chat model started flow_id={} batches={}", self.flow_id, len(messages))
         resp = ChatResponse(type="start", category="processing", flow_id=self.flow_id, chat_id=self.chat_id)
         await self.websocket.send_json(resp.dict())
 
     async def on_llm_end(self, response: LLMResult, **kwargs: Any) -> Any:
         """Run when LLM ends running."""
-        logger.debug(f"llm_end response={response}")
+        logger.debug("LLM completed flow_id={}", self.flow_id)
         resp = ChatResponse(type="end", category="processing", flow_id=self.flow_id, chat_id=self.chat_id)
         await self.websocket.send_json(resp.dict())
 
     async def on_llm_error(self, error: Union[Exception, KeyboardInterrupt], **kwargs: Any) -> Any:
         """Run when LLM errors."""
-        logger.debug(f"on_llm_error error={error} kwargs={kwargs}")
+        logger.warning(
+            "Callback failed event=on_llm_error flow_id={} error_type={}", self.flow_id, type(error).__name__
+        )
         resp = ChatResponse(type="end", category="processing", flow_id=self.flow_id, chat_id=self.chat_id)
         await self.websocket.send_json(resp.dict())
 
@@ -488,7 +437,7 @@ class AsyncGptsDebugCallbackHandler(AsyncGptsLLMCallbackHandler):
 
     async def on_tool_start(self, serialized: dict[str, Any], input_str: str, **kwargs: Any) -> Any:
         """Run when tool starts running."""
-        logger.debug(f"on_tool_start serialized={serialized} input_str={input_str} kwargs={kwargs}")
+        logger.debug("Tool started flow_id={}", self.flow_id)
         if self._is_nested_tool_run(kwargs):
             return
 
@@ -521,7 +470,7 @@ class AsyncGptsDebugCallbackHandler(AsyncGptsLLMCallbackHandler):
 
     async def on_tool_end(self, output: ToolMessage, **kwargs: Any) -> Any:
         """Run when tool ends running."""
-        logger.debug(f"on_tool_end output={output} kwargs={kwargs}")
+        logger.debug("Tool completed flow_id={}", self.flow_id)
         if self._forget_nested_tool_run(kwargs):
             return
         observation_prefix = kwargs.get("observation_prefix", "Tool output: ")
@@ -575,7 +524,9 @@ class AsyncGptsDebugCallbackHandler(AsyncGptsLLMCallbackHandler):
 
     async def on_tool_error(self, error: Union[Exception, KeyboardInterrupt], **kwargs: Any) -> Any:
         """Run when tool errors."""
-        logger.debug(f"on_tool_error error={error} kwargs={kwargs}")
+        logger.warning(
+            "Callback failed event=on_tool_error flow_id={} error_type={}", self.flow_id, type(error).__name__
+        )
         if self._forget_nested_tool_run(kwargs):
             return
         input_info = self.tool_cache.get(kwargs.get("run_id").hex)

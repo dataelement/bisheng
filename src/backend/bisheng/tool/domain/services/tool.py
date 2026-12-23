@@ -100,7 +100,7 @@ class ToolServices(BaseModel):
         is_preset: int | None = None,
         action: str = "visible",
         *,
-        include_management: bool = True,
+        include_management: bool = False,
     ) -> list[GptsToolsTypeRead]:
         """Get a list of tools visible to users"""
         total_start = perf_counter()
@@ -174,7 +174,7 @@ class ToolServices(BaseModel):
                 actions=("visible",),
             )
             all_tool_type = [one for one in all_tool_type if "visible" in action_map.get(str(one.id), ())]
-        logger.info(
+        logger.debug(
             "[perf][tool.list.permission] user_id={} tenant_id={} is_preset={} action={} strategy={} "
             "candidates={} kept={} took_ms={:.2f}",
             self.login_user.user_id,
@@ -186,7 +186,7 @@ class ToolServices(BaseModel):
             len(all_tool_type),
             permission_elapsed_ms,
         )
-        logger.info(
+        logger.debug(
             "[perf][tool.list.dao] user_id={} tenant_id={} is_preset={} action={} phase=tool_types "
             "candidates={} rows={} took_ms={:.2f}",
             self.login_user.user_id,
@@ -245,7 +245,7 @@ class ToolServices(BaseModel):
             res[index] = tool_read_view(one, include_configuration=include_configuration)
         enrich_elapsed_ms = (perf_counter() - enrich_start) * 1000
 
-        logger.info(
+        logger.debug(
             "[perf][tool.list.dao] user_id={} tenant_id={} is_preset={} action={} phase=children "
             "parent_ids={} rows={} took_ms={:.2f}",
             self.login_user.user_id,
@@ -257,7 +257,7 @@ class ToolServices(BaseModel):
             children_db_elapsed_ms,
         )
 
-        logger.info(
+        logger.debug(
             "[perf][tool.list.total] user_id={} tenant_id={} is_preset={} action={} tool_types={} "
             "children={} permission_ms={:.2f} type_db_ms={:.2f} children_db_ms={:.2f} "
             "enrich_ms={:.2f} took_ms={:.2f}",
@@ -274,6 +274,28 @@ class ToolServices(BaseModel):
             (perf_counter() - total_start) * 1000,
         )
         return res
+
+    async def get_edit_detail(self, tool_type_id: int) -> GptsToolsTypeRead:
+        permissions = await batch_check_business_actions(
+            self.login_user,
+            resource_type="tool",
+            resource_ids=(tool_type_id,),
+            actions=("visible", "edit"),
+        )
+        if not {"visible", "edit"} <= permissions.get(str(tool_type_id), frozenset()):
+            raise UnAuthorizedError()
+        row = await GptsToolsDao.aget_one_tool_type(tool_type_id)
+        if row is None or row.is_delete:
+            raise NotFoundError()
+        if row.tenant_id != (get_current_tenant_id() or DEFAULT_TENANT_ID):
+            raise UnAuthorizedError()
+        detail = GptsToolsTypeRead.model_validate(row)
+        detail.children = list(await GptsToolsDao.aget_list_by_type([tool_type_id]))
+        preset = row.is_preset == ToolPresetType.PRESET.value
+        preset_keys = await GptsToolsDao.aget_preset_child_keys([tool_type_id], row.tenant_id) if preset else {}
+        keys = preset_keys.get(tool_type_id, set())
+        detail.mask_sensitive_data(search_category=preset and "web_search" in keys, ambiguous=preset and not keys)
+        return tool_read_view(detail, include_configuration=True)
 
     async def add_tools(
         self,

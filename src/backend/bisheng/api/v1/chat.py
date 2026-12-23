@@ -80,7 +80,7 @@ async def get_online_chat(
             if include_hosted_can_share:
                 await WorkFlowService.aenrich_apps_can_share(user, result.data, hosted_only=True)
 
-    logger.info(
+    logger.debug(
         "[perf][chat.online.total] user_id={} flow_type={} sort_by={} limit={} rows={} "
         "action={} has_more={} took_ms={:.2f}",
         user.user_id,

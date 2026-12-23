@@ -1004,17 +1004,13 @@ class LinsightWorkbenchImpl:
         # Case 1. Same shape as a never-parsed passthrough file, so it goes through
         # the same builder rather than a parallel one that would drift from it.
         if cls._original_is_text(file_name):
-            logger.info(
-                "parse failed for {} but it is readable as text; using the original directly ({})",
-                file_name,
-                error,
-            )
+            logger.warning("Text parsing failed, using original file_id={}", submit_file.file_id)
             return await cls._finalize_passthrough(
                 submit_file, file_name, chat_id, minio_client, raw, used_names, degraded_from=error
             )
         # An image without a text view is still the picture the user uploaded.
         if cls._is_image_filename(file_name):
-            logger.info("parse failed for image {}; landing the original without a text view ({})", file_name, error)
+            logger.warning("Image parsing failed, using original file_id={}", submit_file.file_id)
             return await cls._finalize_passthrough(
                 submit_file,
                 file_name,
@@ -1295,9 +1291,8 @@ class LinsightWorkbenchImpl:
             if not temp_info or not temp_info.get("markdown_file_path"):
                 # Temp metadata expired and no formal product: do not silently drop.
                 logger.warning(
-                    "linsight attachment %s (%s) has no formal product and expired temp metadata",
+                    "linsight attachment {} has no formal product and expired temp metadata",
                     submit_file.file_id,
-                    submit_file.file_name,
                 )
                 return {
                     "file_id": submit_file.file_id,
@@ -2320,9 +2315,8 @@ class LinsightWorkbenchImpl:
         Returns:
             Parsing results
         """
-        logger.info(f"Start parsing files: {upload_result}")
-
         file_id = upload_result["file_id"]
+        logger.debug("File parsing started file_id={}", file_id)
         original_filename = upload_result["original_filename"]
         file_path = upload_result["file_path"]
         try:
@@ -2332,9 +2326,9 @@ class LinsightWorkbenchImpl:
             # Cache Result
             await cls._cache_parse_result(file_id, parse_result)
 
-            logger.info(f"File analysis complete: {parse_result}")
+            logger.debug("File parsing finished file_id={} status={}", file_id, parse_result.get("parsing_status"))
         except Exception as e:
-            logger.error(f"File parsing failed: file_id={file_id}, error={e!s}")
+            logger.exception("File parsing failed file_id={}", file_id)
             parse_result = {
                 "file_id": file_id,
                 "original_filename": original_filename,
@@ -2468,7 +2462,7 @@ class LinsightWorkbenchImpl:
                 fallback = await cls._image_original_parse_result(file_id, file_path, original_filename, e)
                 if fallback is not None:
                     return fallback
-            logger.error(f"File parsing failed: file_id={file_id}, error={e!s}")
+            logger.exception("File parsing failed file_id={}", file_id)
             return {
                 "file_id": file_id,
                 "original_filename": original_filename,
@@ -2490,9 +2484,7 @@ class LinsightWorkbenchImpl:
         raw_bytes = await cls._read_local_bytes(file_path)
         if not raw_bytes:
             return None
-        logger.info(
-            "image parse failed, keeping the original without a text view: file_id={} error={!s}", file_id, error
-        )
+        logger.warning("Image parsing failed, using original file_id={} error_type={}", file_id, type(error).__name__)
         minio_client = await get_minio_storage()
         tmp_key = f"{file_id}{os.path.splitext(original_filename)[1].lower()}"
         await minio_client.put_object_tmp(tmp_key, raw_bytes)

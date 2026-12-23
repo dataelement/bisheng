@@ -34,12 +34,15 @@ from test.fixtures.managed_tenant import managed_db as managed_db
 @pytest.fixture
 async def execution(managed_db, monkeypatch):
     from bisheng.core import database
+    from bisheng.core.database import tenant_filter
     from bisheng.database.models import tenant as tenant_module
     from bisheng.dsh import runtime
     from bisheng.llm.domain.models import llm_server
     from bisheng.user.domain.models import user as user_module
     from bisheng.utils import http_middleware
 
+    # Other suites register the process-wide listener with only their own fixture tables.
+    monkeypatch.setattr(tenant_filter, "_tenant_aware_tables", tenant_filter._discover_tenant_aware_tables())
     await managed_db.create(
         User,
         Tenant,
@@ -130,6 +133,7 @@ async def test_chat_and_task_accept_the_child_catalog_before_creating_models(exe
         initialized = await chat_service._agent_initialize_chat(data, user)
         assert initialized[3] == "child daily model" and initialized[4].id == "901"
         assert daily_factory.await_args.kwargs["model_id"] == "901"
+        assert daily_factory.await_args.kwargs["workbench_selection"] is True
         monkeypatch.setattr(LLMService, "get_workbench_llm_candidates", AsyncMock(return_value=WorkbenchModelConfig()))
         factory = AsyncMock(return_value="child model")
         monkeypatch.setattr(LLMService, "get_bisheng_linsight_llm", factory)
@@ -142,13 +146,14 @@ async def test_chat_and_task_accept_the_child_catalog_before_creating_models(exe
 
 
 async def test_admin_call_is_priced_and_settled_in_child_ledger(execution):
-    model = SimpleNamespace(user_id=78, model_info=SimpleNamespace(id=901))
     with tenant_execution_scope(3):
+        info, server = await LLMService.get_dsh_model_snapshot(901)
+        model = SimpleNamespace(user_id=78, model_info=info, server_info=server, workbench_selection=True)
         state = await chat_credits.start(model)
         _, event, usage = state
         assert (event.tenant_id, event.user_id, event.model_id, event.quota_epoch) == (3, 78, 901, 7)
         assert event.pricing is not None and not event.pricing.free
-        assert execution.admit.await_args.kwargs == {"monthly_token_limit": 0, "mode": "unmetered"}
+        assert execution.admit.await_args.kwargs == {"monthly_token_limit": 0, "mode": "unmetered", "receipt_head": 0}
         chat_credits.observe(
             usage,
             ChatResult(
@@ -271,9 +276,9 @@ async def test_real_redis_first_admin_call_and_recovery_preserve_accounting(exec
     from bisheng.dsh.domain.services.usage import DshUsageService
 
     @contextmanager
-    def repository_scope(repository_type):
+    def repository_scope():
         with execution.db.sync_sessions() as session, session.begin():
-            yield repository_type(session)
+            yield DshUsageRepository(session)
 
     quota.topology.automatic = True
     quota.recovery = AutomaticQuotaRecovery(quota, repository_scope, billing_timezone="UTC")
@@ -293,9 +298,12 @@ async def test_real_redis_first_admin_call_and_recovery_preserve_accounting(exec
         state[2].usage = state[2].usage.model_copy(update={"input_tokens": 5, "output_tokens": 2, "total_tokens": 7})
         await chat_credits.finish(state, True)
         before = await quota.read_usage(3, 78, event.usage_month)
-        assert before["used"] > 0
-        # Delete only this test operator's gate; recovery must keep its usage,
+        settled = await quota.get_request(event)
+        assert settled.total_tokens == settled.billed_tokens == 7
+        assert settled.counts_toward_allowance is False and before["used"] == 0
+        # Recovery must retain the priced call without charging the administrator's allowance,
         # even though no target-tenant member or selectable grant exists.
         await quota.redis.delete(quota.keys(event)[0])
         after = await quota.read_usage(3, 78, event.usage_month)
         assert after["used"] == before["used"]
+        assert (await quota.get_request(event)).billed_tokens == settled.billed_tokens

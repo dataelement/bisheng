@@ -1262,6 +1262,7 @@ async def _agent_initialize_chat(
         mark_session_content_violation(conversation_id)
         return ws_config, conversation, message, None, model_info, is_new_conversation
     bisheng_llm = await LLMService.get_bisheng_llm(
+        workbench_selection=True,
         model_id=data.model,
         app_id=ApplicationTypeEnum.DAILY_CHAT.value,
         app_name=ApplicationTypeEnum.DAILY_CHAT.value,

@@ -1,14 +1,20 @@
 import { StrictMode, useCallback, useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react';
-import { act, render, renderHook } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import { parkChatAsk, useChatAskHandoff, type ChatAsk } from './chatAskHandoff';
 import { useChatModelResolution, readConversationModel } from '~/hooks/useChatModelResolution';
 import modelState from '~/store/modeltype';
 import { useConversationKnowledge } from '~/hooks/useConversationKnowledge';
+import { ArticleAskBar } from '~/pages/Subscription/AiChat/ArticleAskBar';
 
 const { RecoilRoot, useRecoilState } = jest.requireActual<typeof import('recoil')>('recoil');
 
 let mockActivate: () => void;
 jest.mock('react-activation', () => ({ useActivate: (callback: () => void) => { mockActivate = callback; } }));
+jest.mock('react-router-dom', () => ({ useNavigate: () => jest.fn() }));
+jest.mock('~/hooks', () => ({ useLocalize: () => (key: string) => key, useNewConvo: () => ({ newConversation: jest.fn() }) }));
+jest.mock('~/pages/Subscription/AiChat/ArticleDockInput', () => ({
+  DockInput: ({ onSend }: { onSend: (text: string) => void }) => <button onClick={() => onSend('Summary')}>Ask</button>,
+}));
 const models = [{ id: 1, name: 'Alpha' }, { id: 2, name: 'Beta' }];
 const send = jest.fn<boolean, [unknown]>(() => true);
 const rejected = jest.fn();
@@ -25,9 +31,9 @@ function useLanding({ cid = 'new', ready = true, catalog = models, task = false 
   useEffect(() => {
     if (ready) setKbs([{ id: 'saved-space', name: 'Saved', type: 'space' }]);
   }, [ready]);
-  const selectModel = useCallback((id: number) => {
+  const selectModel = useCallback((id: number, scope: 'draft') => {
     if (!catalog.some((option) => option.id === id)) return false;
-    persistPick(id);
+    persistPick(id, scope);
     setModel({ id });
     return true;
   }, [catalog, persistPick]);
@@ -155,6 +161,59 @@ test('an unavailable model returns the question for editing and requires a fresh
   expect(result.current.isTextAskPending).toBe(false);
   expect(send).toHaveBeenCalledTimes(0);
   expect(rejected).toHaveBeenCalledWith({ ...question, modelId: 99 });
+});
+
+test('a withdrawal while switching models returns the question instead of waiting indefinitely', () => {
+  parkChatAsk(question);
+  const { result, rerender } = renderHook(({ catalog }) => {
+    const [selectedKbs, setSelectedKbs] = useState<Kb[]>([]);
+    return useChatAskHandoff({
+      conversationId: 'new', activeConversationId: 'new', locationKey: 'landing',
+      selectedKbs, setSelectedKbs, sendMessage: send, models: catalog, ready: true,
+      selectedModelId: 1, selectModel: () => true, onModelUnavailable: rejected,
+    });
+  }, { initialProps: { catalog: models } });
+  expect(result.current.isTextAskPending).toBe(true);
+  rerender({ catalog: [models[0]] });
+  expect(result.current.isTextAskPending).toBe(false);
+  expect(rejected).toHaveBeenCalledWith(question);
+  expect(send).not.toHaveBeenCalled();
+});
+
+test('the article bar hands its selected model to the composer along with the file', () => {
+  localStorage.setItem('bs:tester:chatModel', '1');
+  render(<ArticleAskBar article={{ title: 'Article', content: 'Body' } as never}
+    model={{ value: 2, options: models as never, onChange: jest.fn() }} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Ask' }));
+  const { result } = renderHook(useLanding);
+  expect(result.current.attachmentAsk).toMatchObject({ text: 'Summary', modelId: 2, file: expect.any(File) });
+  expect(readConversationModel('tester', 'daily', 'new')).toBe('2');
+  expect(localStorage.getItem('bs:tester:chatModel')).toBe('1');
+  expect(send).not.toHaveBeenCalled();
+});
+
+test('an unavailable article model returns both the text and file for manual sending', () => {
+  const file = new File(['Article'], 'article.md');
+  const ask = { text: 'Summarize', attachment: file, modelId: 99 };
+  parkChatAsk(ask);
+  const { result } = renderHook(useLanding);
+  expect(rejected).toHaveBeenCalledWith(ask);
+  expect(result.current.attachmentAsk?.file).toBe(file);
+  expect(result.current.attachmentAsk).toMatchObject({ modelId: 99, text: ask.text, manualOnly: true });
+  expect(send).not.toHaveBeenCalled();
+});
+
+test('an article waiting for permission never uploads in the next draft', () => {
+  parkChatAsk({ text: 'Unsent', attachment: new File(['Article'], 'article.md'), modelId: 2 });
+  const { result, rerender } = renderHook(({ draft }) => useChatAskHandoff({
+    conversationId: 'new', activeConversationId: 'new', locationKey: draft, draftIdentity: draft,
+    selectedKbs: [], setSelectedKbs: jest.fn(), sendMessage: send,
+    ready: true, selectedModelId: 1, selectModel: () => false, onModelUnavailable: rejected,
+  }), { initialProps: { draft: 'original' } });
+  expect(result.current.attachmentAsk?.manualOnly).toBe(true);
+  rerender({ draft: 'next' });
+  expect(result.current.attachmentAsk).toBeNull();
+  expect(send).not.toHaveBeenCalled();
 });
 
 test('an article attachment is released once after the old knowledge selection clears', () => {

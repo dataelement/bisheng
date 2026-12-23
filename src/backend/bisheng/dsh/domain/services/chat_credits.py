@@ -90,6 +90,27 @@ async def admit_round(model) -> None:
     _round_admitted.set(True)
 
 
+async def _require_current_selection(model, *, check_visibility):
+    """A running agent may reuse its client across tool calls after a grant or provider changes."""
+    from bisheng.common.errcode.dsh import DshModelNotAllowedError
+    from bisheng.dsh.domain.services.model_access import require_model_operator
+    from bisheng.dsh.domain.services.model_catalog import read_visible_model_ids
+    from bisheng.llm.domain.services.llm import LLMService
+
+    model_id = model.model_info.id
+    if check_visibility and not await require_model_operator(model.user_id):
+        if model_id not in await read_visible_model_ids(model.user_id, [model_id]):
+            raise DshModelNotAllowedError()
+    current, server = await LLMService.get_dsh_model_snapshot(model_id)
+    if (
+        current.id != model_id
+        or current.tenant_id != model.model_info.tenant_id
+        or server.id != model.server_info.id
+        or server.tenant_id != model.server_info.tenant_id
+    ):
+        raise DshModelNotAllowedError()
+
+
 async def start(model, *, mode: str = ""):
     from bisheng.common.errcode.dsh import (
         DshModelNotAllowedError,
@@ -113,7 +134,9 @@ async def start(model, *, mode: str = ""):
     administrator = await require_model_operator(model.user_id)
     # Chat accepts string IDs; the loaded record provides the canonical ledger ID.
     model_id = model.model_info.id
-    if administrator:
+    if getattr(model, "workbench_selection", False):
+        await _require_current_selection(model, check_visibility=False)
+    elif administrator:
         from bisheng.llm.domain.services.llm import LLMService
 
         # Revalidate actual ownership/sharing and online state at invocation.
@@ -121,9 +144,7 @@ async def start(model, *, mode: str = ""):
         snapshots = await LLMService.get_dsh_model_catalog_snapshots([model_id])
         if model_id not in snapshots:
             raise DshModelNotAllowedError()
-        policy = await read_ledger_policy(model.user_id)
-    else:
-        policy = await read_policy(model.user_id)
+    policy = await read_ledger_policy(model.user_id) if administrator else await read_policy(model.user_id)
     # Helper models chosen by administrators (traceability, image view) are not limited to the
     # user's selectable models; the user's own conversation model always is.
     if not administrator and model_id not in policy.allowed_model_ids and not getattr(model, "admin_selected", False):
@@ -333,6 +354,8 @@ def account_async(function):
     async def wrapped(model, *args, **kwargs):
         capture = kwargs.pop("_usage_telemetry", None)
         if not governed(model):
+            if getattr(model, "workbench_selection", False):
+                await _require_current_selection(model, check_visibility=True)
             return await function(model, *args, **kwargs)
         state = await start(model, mode=_call_mode())
         _capture_usage_request(capture, state)
@@ -356,6 +379,8 @@ def account_sync(function):
 
         capture = kwargs.pop("_usage_telemetry", None)
         if not governed(model):
+            if getattr(model, "workbench_selection", False):
+                run_async_safe(_require_current_selection(model, check_visibility=True))
             return function(model, *args, **kwargs)
         # Read the round flag here: run_async_safe may run start() on another loop.
         state = run_async_safe(start(model, mode=_call_mode()))
@@ -378,6 +403,8 @@ def account_async_stream(function):
     async def wrapped(model, *args, **kwargs):
         capture = kwargs.pop("_usage_telemetry", None)
         if not governed(model):
+            if getattr(model, "workbench_selection", False):
+                await _require_current_selection(model, check_visibility=True)
             async for chunk in function(model, *args, **kwargs):
                 yield chunk
             return
@@ -407,6 +434,8 @@ def account_sync_stream(function):
 
         capture = kwargs.pop("_usage_telemetry", None)
         if not governed(model):
+            if getattr(model, "workbench_selection", False):
+                run_async_safe(_require_current_selection(model, check_visibility=True))
             yield from function(model, *args, **kwargs)
             return
         state = run_async_safe(start(model, mode=_call_mode()))

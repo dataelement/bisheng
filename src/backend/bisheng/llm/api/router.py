@@ -110,7 +110,7 @@ async def _audit_system_config_update(
         )
     except Exception:
         logger.exception(
-            "audit_log write failed action=llm.system_config.update key=%s target_tenant=%s",
+            "audit_log write failed action=llm.system_config.update key={} target_tenant={}",
             key,
             target_tenant_id,
         )

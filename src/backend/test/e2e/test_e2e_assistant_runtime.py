@@ -9,6 +9,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 from uuid import uuid4
 
 import httpx
@@ -841,14 +842,24 @@ class TestAssistantRuntime:
             renewal.cancel()
         assert any(item["key"] == "bisheng_code_interpreter" and item["type"] == "tool" for item in log)
         results = {}
+        direct_links = {}
         for key, group in zip(expected_outputs, batch_logs, strict=True):
             files = next(item["value"] for item in group if item["type"] == "assistant_files")
             assert len(files) == 1 and files[0]["file_name"] == filename
             results[key] = files[0]
+            value = next(item["value"] for item in group if item["key"] == f"agent_e2e.{key}_deliverables")
+            name, direct_url = value.split(" ", 1)
+            assert name == filename
+            signed_url = urlsplit(direct_url)
+            assert signed_url.scheme in {"http", "https"} and signed_url.netloc
+            assert parse_qs(signed_url.query)["X-Amz-Expires"] == ["604800"]
+            direct_links[key] = direct_url
+            response = await client.get(direct_url)
+            assert response.status_code == 200 and response.content.strip() == expected_outputs[key]
         assert len({item["file_id"] for item in results.values()}) == len(expected_outputs)
         if execution != "api":
             output = next(f["message"]["msg"] for f in frames if f.get("category") == "output_msg")
-            assert all(item["file_url"] in output for item in results.values()) and "{{#" not in output
+            assert all(direct_url in output for direct_url in direct_links.values()) and "{{#" not in output
             streamed = [
                 f
                 for f in frames

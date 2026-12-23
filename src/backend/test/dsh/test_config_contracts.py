@@ -26,6 +26,8 @@ def test_enabled_defaults_and_invalid_capacity_bounds():
 
 
 async def _construct_enabled_factories():
+    from bisheng.core.cache.redis_manager import get_redis_client
+    from bisheng.dsh.infrastructure.quota_topology import get_quota_redis
     from bisheng.dsh.operations_runtime import OperationsRuntime
     from bisheng.dsh.runtime import get_model_runtime
 
@@ -41,12 +43,13 @@ async def _construct_enabled_factories():
         quota_projection_max_seconds=2.5,
     )
     # Construction is deliberately network-free; port 1 must never be contacted.
-    worker = OperationsRuntime(settings)
+    worker = OperationsRuntime(settings, await get_quota_redis())
     api = await get_model_runtime(SimpleNamespace(settings=settings))
     try:
         for quota in (worker.quota, api.quota):
             assert quota.pressure_args() == ["0", str(32 * 1024 * 1024), "7654", "45000"]
             assert not quota.topology.ready
+            assert quota.redis.connection_pool is (await get_redis_client()).async_connection.connection_pool
         assert worker.projection.retention_seconds == 86400
         assert worker.projection.max_batches == 3
         assert worker.projection.max_seconds == 2.5

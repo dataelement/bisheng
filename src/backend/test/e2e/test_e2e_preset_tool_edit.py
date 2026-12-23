@@ -6,6 +6,7 @@ This is local API-chain coverage, not acceptance against a deployed FGA store.
 
 import json
 from contextlib import asynccontextmanager
+from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import httpx
@@ -19,6 +20,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from bisheng.common.dependencies.user_deps import UserPayload
 from bisheng.common.errcode import BaseErrorCode
 from bisheng.core.context.tenant import tenant_execution_scope
+from bisheng.permission.api.endpoints import grant
 from bisheng.permission.application import business_authorization
 from bisheng.permission.application.resource_authorization import ResourceAuthorizationRegistry
 from bisheng.permission.domain.services.permission_action_service import PermissionActor
@@ -75,14 +77,28 @@ async def api(monkeypatch):
                     is_preset=1,
                 )
             )
+        db.add(GptsToolsType(id=203, name="historical API tool", tenant_id=68, user_id=42, is_preset=0))
+        db.add(
+            GptsTools(
+                id=203,
+                type=203,
+                name="historical child",
+                tool_key="web_search",
+                tenant_id=68,
+                is_preset=0,
+                extra=json.dumps({"custom": {"label": "internal-only"}, "method": "GET"}),
+            )
+        )
         await db.commit()
 
     runtime, catalog, _, _, fga, _, _ = _service()
-    catalog.available.add(("tool", "edit"))
+    catalog.available.update({("tool", "edit"), ("tool", "manage_permission"), ("tool", "delete")})
     fga.allowed = True
+    fga.allow_manage_permission = False
 
     async def batch_check(checks, consistency=None):
-        return [row["relation"] == "visible" or fga.allowed for row in checks]
+        by_relation = {"visible": True, "can_manage_permission": fga.allow_manage_permission}
+        return [by_relation.get(row["relation"], fga.allowed) for row in checks]
 
     fga.batch_check = batch_check
     versions = type("Versions", (), {"get_permission_version": AsyncMock(return_value=(1, "test"))})()
@@ -90,6 +106,10 @@ async def api(monkeypatch):
     registry = ResourceAuthorizationRegistry()
     registry.register("tool", ToolResourceAuthorizationPort(adapter))
     monkeypatch.setattr(business_authorization, "get_f048_resource_registry", AsyncMock(return_value=registry))
+    monkeypatch.setattr(grant, "get_f048_resource_registry", AsyncMock(return_value=registry))
+    monkeypatch.setattr(
+        grant, "permission_actor", AsyncMock(return_value=PermissionActor(user_id=42, current_tenant_id=68))
+    )
     monkeypatch.setattr(business_authorization, "get_f048_runtime", AsyncMock(return_value=runtime))
     monkeypatch.setattr(
         business_authorization,
@@ -98,6 +118,11 @@ async def api(monkeypatch):
     )
     app = FastAPI()
     app.include_router(router, prefix="/api/v1")
+    app.include_router(grant.router, prefix="/api/v1/permissions")
+    app.dependency_overrides[grant.get_resource_permission_api] = lambda: None
+    app.dependency_overrides[grant.get_permission_resource_normalizer] = lambda: SimpleNamespace(
+        anormalize_permission_resource=AsyncMock(return_value="tool")
+    )
     app.dependency_overrides[UserPayload.get_login_user] = lambda: UserPayload(user_id=42, tenant_id=68, user_role=[])
 
     @app.exception_handler(BaseErrorCode)
@@ -129,7 +154,15 @@ async def test_edit_grant_save_read_and_revoke(api):
     row = next(item for item in result if item["id"] == 201)
     assert json.loads(row["extra"]) == {"api_key": "********", "endpoint": "updated"}
     assert "synthetic-secret" not in json.dumps(result)
+    summary = assert_resp_200(await client.get("/api/v1/tool", params={"is_preset": 1, "view": "summary"}))
+    assert [item["id"] for item in summary] == [201]
+    assert "actions" not in summary[0] and "write" not in summary[0] and "delete" not in summary[0]
+    assert summary[0]["extra"] == "{}"
+    detail = assert_resp_200(await client.get("/api/v1/tool/201/edit-detail"))
+    assert detail["extra"] == row["extra"]
+    assert "synthetic-secret" not in json.dumps(detail)
     fga.allowed = False
+    assert_resp_error(await client.get("/api/v1/tool/201/edit-detail"), 403)
     assert_resp_error(
         await client.post("/api/v1/tool/config", json={"tool_id": 201, "extra": {"endpoint": "forbidden"}}), 403
     )
@@ -144,3 +177,30 @@ async def test_foreign_preset_denied_before_action_check(api):
         await client.post("/api/v1/tool/config", json={"tool_id": 202, "extra": {"endpoint": "forbidden"}}), 403
     )
     assert not fga.checks
+
+
+async def test_only_current_tool_actions_are_returned_after_revocation(api):
+    client, fga = api
+    path = "/api/v1/permissions/resources/tool/201/my-permissions"
+    params = [("actions", "edit"), ("actions", "delete"), ("actions", "manage_permission")]
+    assert assert_resp_200(await client.get(path, params=params)) == {"actions": ["edit"]}
+    fga.allowed = False
+    fga.allow_manage_permission = True
+    assert assert_resp_200(await client.get(path, params=params)) == {"actions": ["manage_permission"]}
+    assert_resp_error(await client.get("/api/v1/tool/201/edit-detail"), 403)
+
+
+async def test_tool_details_and_menu_use_current_tenant_even_for_global_admin(api, monkeypatch):
+    client, _ = api
+    actor = PermissionActor(user_id=42, current_tenant_id=68, super_admin=True)
+    monkeypatch.setattr(business_authorization, "resolve_permission_actor", AsyncMock(return_value=actor))
+    monkeypatch.setattr(grant, "permission_actor", AsyncMock(return_value=actor))
+    path = "/api/v1/permissions/resources/tool/202/my-permissions"
+    assert_resp_error(await client.get(path, params={"actions": "edit"}), 19000)
+    assert_resp_error(await client.get("/api/v1/tool/202/edit-detail"), 403)
+
+
+async def test_edit_detail_keeps_historical_child_projection(api):
+    client, _ = api
+    detail = assert_resp_200(await client.get("/api/v1/tool/203/edit-detail"))
+    assert json.loads(detail["children"][0]["extra"]) == {"method": "GET"}
