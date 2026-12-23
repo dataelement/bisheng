@@ -99,10 +99,28 @@ class Records:
         for task, version in (await self.db.exec(q)).all():
             task.state, version.state = "expired", "deleted"
 
-    async def usage(self):
+    async def usage(self, now):
+        # Do not mutate another member's tasks. Their unstarted reservations stop
+        # consuming tenant quota at the same deadline at which content() rejects PUT.
+        expired = (
+            select(WorkTask.task_id)
+            .where(
+                WorkTask.tenant_id == self.tenant,
+                WorkTask.user_id == WorkVersion.user_id,
+                WorkTask.version_id == WorkVersion.version_id,
+                WorkTask.action == "upload",
+                WorkTask.state == "reserved",
+                WorkTask.deadline <= now,
+            )
+            .exists()
+        )
         q = (
             select(WorkVersion.user_id, WorkVersion.state, func.sum(WorkVersion.size), func.count())
-            .where(WorkVersion.tenant_id == self.tenant, WorkVersion.state != "deleted")
+            .where(
+                WorkVersion.tenant_id == self.tenant,
+                WorkVersion.state != "deleted",
+                (WorkVersion.state != "reserved") | ~expired,
+            )
             .group_by(WorkVersion.user_id, WorkVersion.state)
         )
         total = personal = active = 0
@@ -199,4 +217,5 @@ class Records:
         )
         version = (await self.db.exec(q)).one_or_none()
         if version and version.state != "deleted":
-            version.state = "garbage"
+            # A reserved version has never entered object storage.
+            version.state = "deleted" if version.state == "reserved" else "garbage"

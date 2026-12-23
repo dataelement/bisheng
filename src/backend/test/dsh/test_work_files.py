@@ -157,15 +157,15 @@ async def test_cleanup_is_tenant_bound_and_releases_the_quota(env, isolated_tena
     with profile_scope(1):
         await clean_tenant(env.files.repo, env.objects, lambda: env.now)
         async with env.files.repo.transaction() as rows:
-            assert await rows.usage() == (0, 0, 0)
+            assert await rows.usage(env.now) == (0, 0, 0)
     assert len(env.objects.data) == 1
     assert next(iter(env.objects.data)).startswith("work-files/2/")
     with profile_scope(2):
         async with other.repo.transaction() as rows:
-            assert await rows.usage() == (4, 4, 0)
+            assert await rows.usage(env.now) == (4, 4, 0)
         await clean_tenant(other.repo, env.objects, lambda: env.now)
         async with other.repo.transaction() as rows:
-            assert await rows.usage() == (0, 0, 0)
+            assert await rows.usage(env.now) == (0, 0, 0)
     assert not env.objects.data
 
 
@@ -309,12 +309,12 @@ async def test_failed_delete_keeps_only_its_own_quota_and_retries(env):
     assert len(failures.value.exceptions) == 1
     assert len(env.objects.data) == 1
     async with env.files.repo.transaction() as rows:
-        assert await rows.usage() == (4, 4, 0)
+        assert await rows.usage(env.now) == (4, 4, 0)
     env.objects.remove = remove
     await clean_tenant(env.files.repo, env.objects, lambda: env.now)
     assert not env.objects.data
     async with env.files.repo.transaction() as rows:
-        assert await rows.usage() == (0, 0, 0)
+        assert await rows.usage(env.now) == (0, 0, 0)
 
 
 @pytest.mark.parametrize("capacity", [0, 1000])
@@ -654,7 +654,7 @@ async def test_unused_slots_expire_without_waiting_for_worker(env):
         assert err.value.status_code == 409
     assert (await env.files.content(fresh["task_id"], chunks()))["status"] == "committed"
     async with env.files.repo.transaction() as rows:
-        assert await rows.usage() == (4, 4, 0)
+        assert await rows.usage(env.now) == (4, 4, 0)
 
 
 async def test_started_transfer_has_its_own_deadline(env):
@@ -698,7 +698,7 @@ async def test_late_upload_never_leaves_untracked_object(env, stage):
     await clean_tenant(env.files.repo, env.objects, lambda: env.now)
     assert not env.objects.data
     async with env.files.repo.transaction() as rows:
-        assert await rows.usage() == (0, 0, 0)
+        assert await rows.usage(env.now) == (0, 0, 0)
 
 
 async def test_late_upload_survives_stale_cleanup_ack_until_second_delete(env):
@@ -732,6 +732,31 @@ async def test_late_upload_survives_stale_cleanup_ack_until_second_delete(env):
             await sweep
     assert len(env.objects.data) == 1
     async with env.files.repo.transaction() as rows:
-        assert await rows.usage() == (4, 4, 0)
+        assert await rows.usage(env.now) == (4, 4, 0)
     await clean_tenant(env.files.repo, env.objects, lambda: env.now)
     assert not env.objects.data
+
+
+async def test_tenant_quota_ignores_other_members_expired_reservations_without_mutating_them(env):
+    first = await env.files.reserve(upload(req="abandoned"))
+    other = env.service(user=2)
+    other.tenant_limit = 4
+    env.now += 299
+    with pytest.raises(HTTPException) as err:
+        await other.reserve(upload(req="another"))
+    assert err.value.status_code == 413 and err.value.detail["code"] == "tenant_quota"
+
+    env.now += 1
+    fresh = await other.reserve(upload(req="another"))
+    assert (await other.content(fresh["task_id"], chunks()))["status"] == "committed"
+    async with env.files.repo.transaction() as rows:
+        assert (await rows.one(WorkTask, task_id=first["task_id"])).state == "reserved"
+        assert await rows.usage(env.now) == (4, 0, 0)
+    with pytest.raises(HTTPException) as err:
+        await env.files.content(first["task_id"], chunks())
+    assert err.value.status_code == 409
+    env.objects.remove = AsyncMock()
+    await clean_tenant(env.files.repo, env.objects, lambda: env.now)
+    env.objects.remove.assert_not_awaited()
+    assert (await env.files.task(first["task_id"]))["status"] == "expired"
+    assert len((await other.list_files("", 10))["items"]) == 1
