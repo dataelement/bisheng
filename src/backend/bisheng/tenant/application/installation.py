@@ -2,6 +2,7 @@
 
 from bisheng.core.context.tenant import tenant_execution_scope
 from bisheng.database.models.tenant import Tenant
+from bisheng.tenant.application.market_defaults import initialize_public_markets
 from bisheng.tenant.domain.repositories.installation_repository import InstallationRepository
 
 
@@ -29,6 +30,6 @@ async def initialize_installation(*, engine, metadata, sessions, apply):
                 raise RuntimeError("Pending first installation already has a tenant; explicit recovery required")
             tenant = Tenant(id=1, tenant_code="default", tenant_name="Default Tenant", status="active")
             session.add(tenant)
-            await session.flush()
+            await initialize_public_markets(session, tenant)
             marker.state = "completed"
     return {"mode": "initialized", "initialized": True}

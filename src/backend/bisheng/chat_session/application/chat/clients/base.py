@@ -63,7 +63,7 @@ class BaseClient(ABC):
     async def handle_message(self, message: dict[any, any]):
         """Handling messages from clients, Submit to Thread Pool for Execution"""
         trace_id = trace_id_var.get()
-        logger.info(f"client_id={self.client_key} trace_id={trace_id} message={message}")
+        logger.debug("Chat message received client_id={}", self.client_key)
 
         if message.get("action") == "stop":
             await self._handle_message(message)
@@ -75,7 +75,7 @@ class BaseClient(ABC):
         raise Exception("handle_message must be implemented")
 
     async def wrapper_task(self, task_id: str, fn: Callable, *args, **kwargs):
-        logger.debug("wrapper_task task_id=%s", task_id)
+        logger.debug("wrapper_task task_id={}", task_id)
         # The wrapper handler function is an asynchronous task
         self.task_ids.append(task_id)
         try:

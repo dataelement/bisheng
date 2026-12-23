@@ -7,6 +7,7 @@ default — the admin page shows it empty and, with DSH enabled, the catalog fal
 back to the first allowed model instead of the one users had.
 
 Per own ``linsight_llm`` row (inheriting tenants have no row and keep inheriting):
+- an explicit clear was recorded -> skip;
 - the default is absent or ``None`` and models are listed -> set it to the last
   model id;
 - otherwise -> skip.
@@ -14,10 +15,9 @@ Per own ``linsight_llm`` row (inheriting tenants have no row and keep inheriting
 An empty value is filled even when the key exists: 3.0 writes the whole config on
 every save (``model_dump()``), including saves no admin made for this field (e.g.
 auto-filling the title model when a model is added), so a ``None`` does not mean
-an admin cleared the default. Filling it is behaviour-neutral for an admin who did
-clear it: with no default the client already falls back to the last model.
+an admin cleared the default. Newer saves record that decision separately.
 
-Runs on startup (``main.lifespan``) and as a CLI
+Used by the offline upgrade and the CLI
 (``scripts/backfill_workbench_upgrade.py``). JSON is parsed in Python for
 MySQL/DM8 compatibility.
 """
@@ -42,7 +42,7 @@ FIELD = "chat_default_model_id"
 def transform_chat_default(payload: dict[str, Any]) -> tuple[dict[str, Any], str]:
     """Pure transform. Returns ``(new_payload, action)``: ``skip`` / ``last``."""
     ids = _model_ids(payload)
-    if payload.get(FIELD) not in (None, "") or not ids:
+    if payload.get("chat_default_cleared") or payload.get(FIELD) not in (None, "") or not ids:
         return payload, "skip"
     return {**payload, FIELD: ids[-1]}, "last"
 

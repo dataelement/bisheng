@@ -2,33 +2,11 @@
 // legacy atom (ledger #5), no new atoms added.
 // eslint-disable-next-line no-restricted-imports
 import { useRecoilState } from "recoil";
-import { Select } from "@bisheng/ui";
 import { useLocalize } from "~/hooks";
-import useSelectCopy from "~/hooks/useSelectCopy";
 import store from "~/store";
+import { DefaultModelSetting } from "./DefaultModelSetting";
+import { SettingSelect } from "./SettingSelect";
 import { StorageSection } from "./StorageSection";
-
-interface SettingSelectProps {
-    value: string;
-    options: { value: string; label: string }[];
-    onValueChange: (value: string) => void;
-    "aria-label"?: string;
-}
-
-/** Select for a settings row; fills the width its row gives it. */
-export function SettingSelect({ value, options, onValueChange, "aria-label": ariaLabel }: SettingSelectProps) {
-    const selectCopy = useSelectCopy();
-    return (
-        <Select
-            {...selectCopy}
-            options={options}
-            value={value}
-            onChange={(next) => next != null && onValueChange(String(next))}
-            aria-label={ariaLabel}
-            className="w-full"
-        />
-    );
-}
 
 /**
  * store.lang can hold legacy un-normalized values (e.g. "zh-CN" restored from
@@ -59,6 +37,8 @@ export function GeneralSection() {
         // The section title is rendered by SettingsPage's unified pane header.
         <section className="flex flex-col gap-4">
             <StorageSection />
+
+            <DefaultModelSetting />
 
             <div className="flex items-center justify-between gap-4">
                 <span className="text-[14px] text-[#1d2129]">{localize("com_nav_language")}</span>

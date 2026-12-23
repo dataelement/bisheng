@@ -50,6 +50,24 @@ def test_first_llm_fills_every_llm_setting_including_later_ones():
     assert "assistant_llm.llm_list" not in {slot.id for slot in SLOTS}
 
 
+def test_first_chat_model_after_a_speech_only_config_still_seeds_the_default():
+    workbench = WorkbenchModelConfig()
+    fill_empty_slots(ConfigKeyEnum.LINSIGHT_LLM, workbench, ASR)
+    stored = WorkbenchModelConfig.model_validate_json(workbench.model_dump_json())
+    fill_empty_slots(ConfigKeyEnum.LINSIGHT_LLM, stored, LLM)
+    assert stored.chat_default_model_id == "1"
+    assert stored.asr_model.id == "3"
+
+
+def test_cleared_chat_default_alone_does_not_trigger_an_autofill_write():
+    workbench = WorkbenchModelConfig()
+    fill_empty_slots(ConfigKeyEnum.LINSIGHT_LLM, workbench, LLM)
+    workbench.chat_default_model_id = None
+    added = SimpleNamespace(id=2, model_type="llm", model_name="chat-b")
+    assert fill_empty_slots(ConfigKeyEnum.LINSIGHT_LLM, workbench, added) == []
+    assert workbench.chat_default_model_id is None
+
+
 def test_defaults_point_into_the_configured_model_list():
     workbench = WorkbenchModelConfig(models=[WSModel(id="7", name="chat-b")], chat_default_model_id="7")
 

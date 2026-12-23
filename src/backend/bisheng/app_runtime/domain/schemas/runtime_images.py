@@ -22,7 +22,7 @@ def image_references():
     result = {}
     for runtime, preparer, runtime_name, preparer_name in IMAGE_VARIABLES.values():
         for variable, name in ((runtime, runtime_name), (preparer, preparer_name)):
-            reference = os.getenv(variable, f"cr.dataelem.com/dataelement/bisheng-{name}:v3.2.0-beta1")
+            reference = os.getenv(variable, f"cr.dataelem.com/dataelement/bisheng-{name}:v3.2.0-alpha2")
             if (
                 len(reference) > 512
                 or "://" in reference

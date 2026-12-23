@@ -258,6 +258,26 @@ class TestCheckQuota:
     mock the new call target + assert the new exception class.
     """
 
+    @pytest.mark.parametrize("limit,used,allowed", [(200, 20, True), (200, 200, False), (-1, 200, True), (0, 0, False)])
+    async def test_channel_join_quota_uses_its_own_configured_limit(self, mock_normal_user, limit, used, allowed):
+        from bisheng.common.errcode.tenant_quota import TenantRoleQuotaExceededError
+        from bisheng.role.domain.services.quota_service import QuotaService
+
+        policy = SimpleNamespace(
+            home_tenant_id=1,
+            roles=[_make_role(3, {"channel_subscribe": limit, "info_source_subscribe": 1})],
+        )
+        with (
+            patch("bisheng.role.domain.services.quota_service.load_effective_roles", AsyncMock(return_value=policy)),
+            patch.object(QuotaService, "_apply_tenant_chain_cap", AsyncMock(return_value=(-1, None))),
+            patch.object(QuotaService, "get_user_resource_count", AsyncMock(return_value=used)),
+        ):
+            if allowed:
+                assert await QuotaService.check_quota(10, "channel_subscribe", 1, login_user=mock_normal_user)
+            else:
+                with pytest.raises(TenantRoleQuotaExceededError):
+                    await QuotaService.check_quota(10, "channel_subscribe", 1, login_user=mock_normal_user)
+
     @pytest.mark.asyncio
     async def test_quota_exceeded_raises(self, mock_normal_user):
         """AC-20: TenantRoleQuotaExceededError(19402) when user_used >= effective."""

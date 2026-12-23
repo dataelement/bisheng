@@ -8,7 +8,7 @@ import pytest
 
 from bisheng.dsh.domain.repositories.usage import UsageEvent
 from bisheng.dsh.infrastructure.quota_redis import QuotaRedis, QuotaRejected
-from bisheng.dsh.infrastructure.quota_topology import QuotaTopology, create_quota_redis
+from bisheng.dsh.infrastructure.quota_topology import QuotaClient, QuotaTopology
 
 
 def running(model=4, month="2026-09"):
@@ -34,7 +34,7 @@ def running(model=4, month="2026-09"):
 async def quota():
     if os.environ.get("DSH_TEST_REDIS_ISOLATED") != "1" or not os.environ.get("DSH_TEST_REDIS_URL"):
         pytest.skip("Dedicated real Redis is not configured")
-    redis = create_quota_redis(os.environ["DSH_TEST_REDIS_URL"])
+    redis = QuotaClient.from_url(os.environ["DSH_TEST_REDIS_URL"])
     topology = QuotaTopology(redis)
     info = await redis.info("server")
     await topology.approve(info["run_id"], 1, old_primary_isolated=True, ledger_proven=True)
@@ -70,7 +70,6 @@ async def quota():
     await redis.hset(base + ":recovery_inventory", mapping={"_count": 1, "month:2026-09": 1})
     await redis.sadd(store.prefix + ":recovery_partitions", base)
     yield store
-    redis.connection.recovery_connect_allowed = True
     keys = [key async for key in redis.scan_iter(store.prefix + "*")]
     if keys:
         await redis.delete(*keys)

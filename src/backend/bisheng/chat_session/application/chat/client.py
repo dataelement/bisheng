@@ -108,7 +108,7 @@ class ChatClient:
         await self.websocket.send_json(message.dict())
 
     async def handle_message(self, message: dict[any, any], *, execution_context: ChatMessageExecution | None = None):
-        logger.info(f"client_id={self.client_key} handle_message start, message: {message}")
+        logger.debug("Chat message received client_id={}", self.client_key)
         if self.work_type == WorkType.GPTS:
             if message.get("action") == "stop":
                 await self.stop_handle_message(message)
@@ -474,7 +474,6 @@ class ChatClient:
     async def handle_gpts_message(self, message: dict[any, any]):
         if not message:
             return
-        logger.debug(f"receive client message, client_key: {self.client_key} message: {message}")
         question_saved = False
         try:
             # Start each round with its own stream buffer, including immediate stops.
@@ -483,7 +482,7 @@ class ChatClient:
             input_msg = inputs.get("input")
             if not input_msg:
                 # Session needs to be switched
-                logger.debug(f"need switch agent, client_key: {self.client_key} inputs: {inputs}")
+                logger.debug("Switching assistant client_id={}", self.client_key)
                 target = inputs.get("data") or {}
                 target_id, target_chat_id = target.get("id"), target.get("chatId")
                 await AssistantAgent.authorize_chat_target(
@@ -545,7 +544,6 @@ class ChatClient:
             if asyncio.current_task().cancelling():
                 raise asyncio.CancelledError
             self.finalizing_tasks.add(asyncio.current_task())
-            logger.debug(f"gpts agent {self.client_key} result: {result}")
             answer = result[-1].content
 
             # Record contains
@@ -607,8 +605,7 @@ class ChatClient:
                 citations=citation_items,
                 files=self.gpts_agent.runtime_files,
             )
-            logger.info(f"gptsAgentOver assistant_id:{self.client_id} chat_id:{self.chat_id} question:{input_msg}")
-            logger.info(f"gptsAgentOver assistant_id:{self.client_id} chat_id:{self.chat_id} answer:{answer}")
+            logger.info("Assistant turn completed assistant_id={} chat_id={}", self.client_id, self.chat_id)
 
             title_task = asyncio.create_task(self.generate_session_title(input_msg))
             self.background_tasks.add(title_task)

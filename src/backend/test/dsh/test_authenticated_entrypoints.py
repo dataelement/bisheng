@@ -20,7 +20,7 @@ from bisheng.dsh.domain.schemas.pricing import CreditSettingState
 from bisheng.dsh.domain.services import chat_credits
 from bisheng.dsh.domain.services.usage import DshUsageService
 from bisheng.dsh.infrastructure.quota_redis import QuotaRejected
-from bisheng.dsh.infrastructure.quota_topology import create_quota_redis
+from bisheng.dsh.infrastructure.quota_topology import QuotaClient
 from test.dsh import test_idle_sessions as idle_tests
 from test.dsh.pricing_fixtures import LEGACY_EQUIVALENT_PRICING
 from test.dsh.test_idle_sessions_http import http_idle as http_idle
@@ -99,8 +99,8 @@ async def test_normal_chat_wrapper_uses_real_factory_without_device_sessions(mon
             )
         ),
     )
-    redis = create_quota_redis("redis://127.0.0.1:1/0")
-    monkeypatch.setattr(composition, "create_quota_redis", lambda *_: redis)
+    redis = QuotaClient.from_url("redis://127.0.0.1:1/0")
+    monkeypatch.setattr(composition, "get_quota_redis", AsyncMock(return_value=redis))
     monkeypatch.setattr(composition.ModelRuntime, "activate", AsyncMock())
     # F016: calls read prices and credit settings from the database; keep this path datastore-free.
     monkeypatch.setattr(composition, "read_model_pricing", AsyncMock(return_value=LEGACY_EQUIVALENT_PRICING))
@@ -226,8 +226,8 @@ async def test_native_http_chat_uses_real_model_runtime_composition(http_idle, m
     app, runtime, engine, clock, llm = http_idle
     fixture_model = (await models.get_model_runtime(runtime)).model
     runtime.settings = DshSettings(enabled=True, platform_public_url="https://platform.example")
-    redis = create_quota_redis("redis://127.0.0.1:1/0")
-    monkeypatch.setattr(composition, "create_quota_redis", lambda *_: redis)
+    redis = QuotaClient.from_url("redis://127.0.0.1:1/0")
+    monkeypatch.setattr(composition, "get_quota_redis", AsyncMock(return_value=redis))
     monkeypatch.setattr(composition, "read_policy", fixture_model.policy_reader)
     # F016: the desktop entry reads credit settings fresh; keep this path datastore-free.
     monkeypatch.setattr(composition, "read_credit_setting", AsyncMock(return_value=CreditSettingState()))

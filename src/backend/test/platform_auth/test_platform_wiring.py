@@ -285,7 +285,7 @@ async def test_password_failure_keeps_business_code_and_issues_no_session(settin
                 "user_name": "unit-platform-login",
                 "password": "encrypted",
                 "client_id": "bisheng-mobile",
-                "client_version": "1.1.0",
+                "client_version": "1.0.0",
             },
         )
         assert result.status_code == http_status and result.json()["status_code"] == code
@@ -306,20 +306,22 @@ async def test_old_mobile_cutover_dependency_returns_426_before_legacy_service(s
     assert "升级" in caught.value.payload()["message"]
 
 
-async def test_native_minimum_version_is_checked_before_password_validation(settings_env, monkeypatch):
-    """AC-25: Old protocol clients cannot trigger a new platform login after cutover."""
+async def test_mobile_version_is_metadata_and_password_is_still_required(settings_env, monkeypatch):
+    """New-protocol clients reach password validation regardless of the reported app version."""
     from unittest.mock import AsyncMock
 
     from httpx import ASGITransport, AsyncClient
 
+    from bisheng.common.schemas.api import UnifiedResponseModel
     from bisheng.common.services.config_service import settings
     from bisheng.user.application import platform_auth
     from test.platform_auth.test_platform_api import app_for
 
     monkeypatch.setattr(settings.platform_auth, "mobile_cutover_ready", True)
-    identity = AsyncMock()
+    identity = AsyncMock(return_value=UnifiedResponseModel(status_code=10600, status_message="invalid password"))
+    service = SimpleNamespace(issue=AsyncMock())
     monkeypatch.setattr(platform_auth, "validate_password_identity", identity)
-    async with AsyncClient(transport=ASGITransport(app=app_for(None)), base_url="https://platform.test") as client:
+    async with AsyncClient(transport=ASGITransport(app=app_for(service)), base_url="https://platform.test") as client:
         result = await client.post(
             "/api/v1/auth/login",
             json={
@@ -329,9 +331,9 @@ async def test_native_minimum_version_is_checked_before_password_validation(sett
                 "client_version": "1.0.0",
             },
         )
-        assert result.status_code == 426 and result.json()["status_code"] == 10662
-        assert result.json()["data"]["minimum_client_version"] == "1.1.0"
-        identity.assert_not_called()
+        assert result.status_code == 401 and result.json()["status_code"] == 10600
+        identity.assert_awaited_once()
+        service.issue.assert_not_called()
 
 
 async def test_legacy_login_adapter_retains_pre_cutover_protocol_then_refuses_old_mobile(settings_env, monkeypatch):
@@ -379,10 +381,14 @@ async def test_legacy_login_adapter_retains_pre_cutover_protocol_then_refuses_ol
         request, UserLogin(user_name=person.user_name, password="cipher"), auth
     )
     assert result.data["access_token"] == "unit-old-protocol-token"
+    LoginUser.create_access_token.reset_mock()
+    LoginUser.set_access_cookies.reset_mock()
     monkeypatch.setattr(settings.platform_auth, "mobile_cutover_ready", True)
     with pytest.raises(PlatformAuthError) as caught:
         await module.UserService.user_login(request, UserLogin(user_name=person.user_name, password="cipher"), auth)
     assert caught.value.http_status == 426
+    LoginUser.create_access_token.assert_not_called()
+    LoginUser.set_access_cookies.assert_not_called()
 
 
 async def test_platform_upload_activity_declaration_does_not_change_legacy_dsh_policy(actual_identity_service):

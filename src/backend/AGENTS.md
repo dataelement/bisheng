@@ -24,46 +24,32 @@ Error codes (MMMEE) & module numbers → constitution **C5**. Pagination: `PageD
 
 **Route paths never contain `config`** (any case or form — `configs`, `runtime-config` included); use `settings`. Customer WAFs block URLs containing `config` as sensitive-file probes, so the request dies before reaching the backend: no access-log line, and the page just fails. Path parameter names (`{config_id}`) don't reach the URL and are fine. Pre-rule routes are frozen in `test/api/test_route_path_naming.py`, shrink-only — rename one only on customer demand, updating its frontend callers in the same change.
 
-**Logging**: project logger is loguru (`from loguru import logger`), which formats with **str.format `{}`**, *not* printf. So:
+### Logging
 
-- Use `{}` / `{!r}` placeholders with each value passed as a separate arg — `logger.info("parsed {} files for kb={}", n, kb_id)`, `logger.debug("payload={!r}", obj)`. This is lazy (skipped when the level is off) and the loguru-native form.
-- **Never use printf `%s` / `%r` / `%d` with loguru.** It does not interpolate them — the placeholder is printed literally and the args are silently dropped (this is a real bug, not a style nit: it has burned dry-run scripts).
-- f-strings (`logger.info(f"...")`) are also safe and still common in the tree; acceptable, but prefer `{}` for new logs.
-- Never downgrade `logger.exception(...)` (auto-attaches the traceback) to `logger.error`.
-- **Never pass `exc_info=` to loguru** — it has no such parameter, and *any* kwarg makes loguru run `str.format()` on the message. A message embedding a provider error (`Error code: 429 - {'error': {...}}`) then raises `KeyError` from inside `Logger._log`, before any handler. Want a traceback? `logger.exception(msg)` for ERROR, `logger.opt(exception=True).warning(msg)` for other levels. Guarded by `test/common/test_loguru_exc_info_guard.py`. Files using stdlib `logging.getLogger` are exempt — there `exc_info=` is correct and `core/logger.py`'s `InterceptHandler` forwards it properly.
+Default to `INFO`. Add a log only when it helps operations or troubleshooting.
+
+| Level | When to use it |
+| --- | --- |
+| `DEBUG` | Execution steps, intermediate state, cache hits and per-stage timings |
+| `INFO` | Service startup/shutdown, key business events, task completion and batch summaries |
+| `WARNING` | Validation failures, expected business rejections, recoverable failures and fallbacks |
+| `ERROR` | Unexpected exceptions, server errors and final task failures |
+| `CRITICAL` | Failures that prevent the service or a core component from running |
+
+- Keep routine method arguments, return values and execution steps out of `INFO`. Summarize loops, polls, heartbeats and streams. Never log each item, tick, chunk or token, even at `DEBUG`.
+- At every level, omit secrets, full requests/responses, prompts, model output, document text and large objects. Prefer IDs, status, counts and elapsed time.
+- Preserve audit records and metric levels, markers and formats (`HTTP_ACCESS_METRIC`, `BS_METRIC`, `k=s`). Leave alerting to external monitoring.
+- Use Loguru (`from loguru import logger`) with `{}` placeholders, e.g. `logger.info("Import completed count={}", count)`. Never pass printf placeholders (`%s`, `%r`, `%d`) or `exc_info=` to Loguru. Never use `print()` for runtime logs. Existing stdlib `logging` calls keep their native syntax.
 
 ---
 
 ## Error Handling
 
-**Never silently swallow exceptions.** `except: pass`, `except Exception: pass`, or discarding error returns without logging is forbidden. At minimum, use `logger.exception(...)` (auto-attaches traceback) and either re-raise, raise a domain error (`BaseErrorCode` subclass in `common/errcode/`), or let the middleware turn it into a 500.
+- **Never silently swallow failures.** Propagate unexpected exceptions. When translating to a domain error, preserve the cause with `raise ... from exc`. Use a `BaseErrorCode` subclass for errors clients act on. Never hide a failure behind `resp_500(message=str(exc))`.
+- **Log a traceback once, where the failure is handled.** If the API exception handler or task framework already logs it, let it propagate without logging again. Inside `except`, use `logger.exception("Task failed task_id={}", task_id)` for `ERROR` or `logger.opt(exception=True).warning(...)` when a warning needs a traceback. With an explicit exception, use `logger.opt(exception=exc).error(...)`.
+- For best-effort work, catch only the specific exception, explain why continuing is safe in a short comment and record any meaningful degradation. Inspect all `asyncio.gather(..., return_exceptions=True)` results. Propagate Celery failures so retry and dead-letter handling can run.
 
-The only exception: the failure is **explicitly** non-critical to the main flow — best-effort cleanup, optional cache write, opportunistic telemetry. Then the swallow must be intentional, narrow (catch the specific exception, not bare `Exception`), and carry a one-line comment stating *why* it's safe to ignore.
-
-**Don't launder exceptions through `resp_500(message=str(e))`.** That erases the original exception type and traceback — a different flavor of silent swallow. `resp_500` is a generic response formatter, not a business-error sink: any failure the frontend may branch on belongs in a `BaseErrorCode` subclass (`raise XxxError()` / `XxxError.return_resp()`); truly internal failures should propagate.
-
-```python
-# ❌ Hides real failures
-try:
-    do_something()
-except Exception:
-    pass
-
-# ✅ Critical path: log + propagate
-try:
-    do_something()
-except Exception:
-    logger.exception("do_something failed")
-    raise
-
-# ✅ Best-effort: narrow exception + reason comment
-try:
-    cache.delete(key)
-except RedisError:
-    logger.warning("cache eviction failed for {}; will expire via TTL", key)  # main flow unaffected
-```
-
-Applies to async (`asyncio.gather(..., return_exceptions=True)` results must be inspected) and Celery tasks (raise to let retry/dead-letter handle it; only swallow with an explicit reason).
+Tests cover [Loguru syntax](test/common/test_loguru_exc_info_guard.py), [output safety](test/common/test_backend_logging.py) and [HTTP exception logging](test/e2e/test_e2e_backend_logging.py).
 
 ---
 

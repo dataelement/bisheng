@@ -672,7 +672,7 @@ class KnowledgeService(KnowledgeUtils):
                     last_db.id,
                 ]
         db_elapsed_ms = (perf_counter() - filter_start) * 1000
-        logger.info(
+        logger.debug(
             "[perf][knowledge.list.filter] user_id={} action={} type={} sort_by={} page_size={} rows={} took_ms={:.2f}",
             login_user.user_id,
             action,
@@ -704,7 +704,7 @@ class KnowledgeService(KnowledgeUtils):
             res,
             action_map=action_map,
         )
-        logger.info(
+        logger.debug(
             "[perf][knowledge.list.enrich] user_id={} action={} type={} rows={} took_ms={:.2f}",
             login_user.user_id,
             action,
@@ -745,7 +745,7 @@ class KnowledgeService(KnowledgeUtils):
                 alert=("capacity_80_percent" if visible_count >= _LIBRARY_VISIBLE_MAX_RESULTS * 0.8 else None),
             )
 
-        logger.info(
+        logger.debug(
             "[perf][knowledge.list.total] user_id={} action={} type={} sort_by={} page_size={} rows={} "
             "has_more={} took_ms={:.2f} strategy={}",
             login_user.user_id,

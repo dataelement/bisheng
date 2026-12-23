@@ -99,3 +99,22 @@ async def logout_desktop_session(request, runtime, *, credential, refresh=False)
         return
     principal = await runtime.access.decode(credential)
     await runtime.sessions.revoke(principal.tenant_id, principal.user_id, principal.session_id)
+
+
+def is_desktop_bearer(authorization: str) -> bool:
+    """Whether a Bearer credential belongs to Desktop: a legacy DSH token or a platform
+    session issued to ``bisheng-desktop``. Unverified: it only picks the Desktop
+    validator (``desktop_principal``), which then authenticates it."""
+    if not authorization.startswith("Bearer "):
+        return False
+    token = authorization[7:]
+    try:
+        typ = jwt.get_unverified_header(token).get("typ")
+        if typ == "bisheng-dsh-access+jwt":
+            return True
+        if typ == "bisheng-platform-access+jwt":
+            claims = jwt.decode(token, options={"verify_signature": False})
+            return claims.get("client_id") == "bisheng-desktop"
+    except jwt.PyJWTError:
+        return False
+    return False

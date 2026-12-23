@@ -204,7 +204,7 @@ class AutomaticQuotaRecovery:
             ids = sorted(request_ids)
             for offset in range(0, len(ids), 200):
                 batch = ids[offset : offset + 200]
-                async with redis.pipeline(transaction=False) as pipe:
+                async with asyncio.timeout(2), redis.pipeline(transaction=False) as pipe:
                     for request_id in batch:
                         pipe.hget(base + ":request:" + request_id, "event")
                     snapshots = await pipe.execute()

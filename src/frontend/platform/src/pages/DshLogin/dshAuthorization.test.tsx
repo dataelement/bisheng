@@ -6,6 +6,7 @@ import {
     useDshAuthorization,
 } from './useDshAuthorization'
 import { authorizeDsh, denyDsh } from '@/controllers/API/dsh'
+import { ApiError } from '@bisheng/api-client'
 vi.mock('@/controllers/API/dsh', () => ({
     authorizeDsh: vi.fn(),
     denyDsh: vi.fn(),
@@ -91,5 +92,47 @@ describe('desktop authorization lifecycle', () => {
         })
         unmount()
         expect(signal?.aborted).toBe(true)
+    })
+})
+
+
+describe('desktop authorization failures', () => {
+    const expiredResponse = { status: 400, data: { error: { code: 'authorization_expired', message: 'Authorization expired' } } }
+
+    it.each(['approve', 'deny'] as const)('marks an expired link when %s receives the explicit server code', async decision => {
+        const error = new ApiError({ response: expiredResponse }, { message: 'Request failed' })
+        vi.mocked(decision === 'approve' ? authorizeDsh : denyDsh).mockRejectedValueOnce(error)
+        const { result } = renderHook(() => useDshAuthorization('auth_fixture'))
+        await act(async () => {
+            await (decision === 'approve' ? result.current.handleAuthorize() : result.current.handleCancel())
+        })
+        expect(result.current.status).toBe('link_expired')
+        expect(result.current.authorization).toBeNull()
+        expect(result.current.denialUrl).toBeNull()
+    })
+
+    it('also recognizes the existing platform business expiration code', async () => {
+        vi.mocked(authorizeDsh).mockRejectedValueOnce(new ApiError(
+            { response: { status: 200, data: { status_code: 26106, status_message: 'Authorization expired' } } },
+            { message: 'Request failed' },
+        ))
+        const { result } = renderHook(() => useDshAuthorization('auth_fixture'))
+        await act(async () => { await result.current.handleAuthorize() })
+        expect(result.current.status).toBe('link_expired')
+    })
+
+    it.each([
+        [new ApiError({ isAxiosError: true, code: 'ERR_NETWORK' }, { message: 'Network error' }), 'network_failed'],
+        [new ApiError({ code: 'ECONNABORTED' }, { message: 'Timeout' }), 'request_timeout'],
+        [new ApiError({ response: { status: 400, data: { error: { code: 'invalid_request' } } } }, { message: 'Request failed' }), 'failed'],
+        [new ApiError({ response: { status: 401, data: { error: { code: 'session_expired' } } } }, { message: 'Expired' }), 'failed'],
+        [new ApiError({ response: { status: 403, data: { error: { code: 'license_expired' } } } }, { message: 'Expired' }), 'failed'],
+        [new Error('Authorization expired'), 'failed'],
+    ])('keeps non-link errors distinct (%s)', async (error, expected) => {
+        vi.mocked(authorizeDsh).mockRejectedValueOnce(error)
+        const { result } = renderHook(() => useDshAuthorization('auth_fixture'))
+        await act(async () => { await result.current.handleAuthorize() })
+        expect(result.current.status).toBe(expected)
+        expect(result.current.authorization).toBeNull()
     })
 })

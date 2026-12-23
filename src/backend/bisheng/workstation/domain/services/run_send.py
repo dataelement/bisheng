@@ -466,6 +466,7 @@ def _spawn_title(request: Any, data: APIChatCompletion, login_user: UserPayload,
         from bisheng.llm.domain import LLMService
 
         llm = await LLMService.get_bisheng_llm(
+            workbench_selection=True,
             model_id=data.model,
             app_id=ApplicationTypeEnum.DAILY_CHAT.value,
             app_name=ApplicationTypeEnum.DAILY_CHAT.value,

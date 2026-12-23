@@ -3,11 +3,13 @@
 import asyncio
 import json
 from datetime import UTC, datetime
+from time import monotonic
 from typing import Annotated
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import StreamingResponse
+from loguru import logger
 from pydantic import ValidationError
 
 from bisheng.common.errcode.dsh import DshInvalidRequestError, DshModelNotAllowedError, DshQuotaUnavailableError
@@ -19,11 +21,13 @@ from bisheng.dsh.domain.schemas.conversation import AUDIT_CONTEXT_KEY, Conversat
 from bisheng.dsh.domain.schemas.model_audit_context import parse_audit_context
 from bisheng.dsh.domain.schemas.responses import MAX_REQUEST_BYTES, DshResponsesRequest
 from bisheng.dsh.domain.services.access import DshPrincipal, principal_scope
+from bisheng.dsh.domain.services.default_model import desktop_model_ids, read_default_model
 from bisheng.dsh.domain.services.model import PreparedStream
 from bisheng.dsh.domain.services.usage_projection import apply_current_policy_limits
 from bisheng.dsh.runtime import get_model_runtime, read_persisted_usage, read_policy
 
 router = APIRouter(route_class=DshRoute)
+DEFAULT_MODEL_BUDGET_SECONDS = 3
 
 
 async def read_model_request(request: Request, model) -> tuple:
@@ -73,10 +77,33 @@ async def profile(principal: DshPrincipal = Depends(desktop_principal), runtime:
         return await runtime.identity.profile(principal.tenant_id, principal.user_id)
 
 
+async def _discovery_deadline() -> float:
+    # Start before authentication and leave 1 s for transport under Desktop's 15 s timeout.
+    return monotonic() + 14
+
+
 @router.get("/dsh/models")
-async def models(principal: DshPrincipal = Depends(desktop_principal), runtime: DshRuntime = Depends(get_runtime)):
+async def models(
+    deadline: float = Depends(_discovery_deadline),
+    principal: DshPrincipal = Depends(desktop_principal),
+    runtime: DshRuntime = Depends(get_runtime),
+):
     service = await get_model_runtime(runtime)
-    return await service.model.list_models(principal)
+    result = await service.model.list_models(principal)
+    try:
+        with principal_scope(principal):
+            # Policy and protocol support can narrow the desktop list beyond web visibility.
+            desktop_ids = desktop_model_ids(result)
+            budget = min(DEFAULT_MODEL_BUDGET_SECONDS, deadline - monotonic())
+            if budget <= 0:
+                return result
+            state = await asyncio.wait_for(read_default_model(int(principal.user_id), desktop_ids=desktop_ids), budget)
+        result["default_model"] = state.model_dump()
+    except TimeoutError:
+        logger.warning("DSH default model left out: discovery time budget reached")
+    except Exception:  # an optional extension: model discovery must not depend on it
+        logger.opt(exception=True).warning("DSH default model left out of the model list")
+    return result
 
 
 async def _complete(request, model, principal, runtime):
@@ -153,10 +180,11 @@ async def usage(
 
     if not settings.credit_billing.enabled:
         if model_id is not None:
-            from bisheng.dsh.domain.services.model_catalog import visible_workbench_models
+            from bisheng.dsh.domain.services.model_catalog import visible_workbench_model_ids
 
-            visible = await visible_workbench_models(int(principal.user_id))
-            if not any(int(item["id"]) == model_id for item in visible):
+            with principal_scope(principal):
+                visible = await visible_workbench_model_ids(int(principal.user_id))
+            if model_id not in visible:
                 raise DshModelNotAllowedError()
         return {
             **period,

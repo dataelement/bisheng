@@ -145,7 +145,7 @@ class KnowledgePermissionService:
         filtered_ids = [
             knowledge_id for knowledge_id in normalized_ids if action in action_map.get(knowledge_id, set())
         ]
-        logger.info(
+        logger.debug(
             "[perf][knowledge.action_map] user_id=%s action=%s candidates=%s kept=%s took_ms=%.2f",
             getattr(login_user, "user_id", None),
             action,

@@ -105,3 +105,11 @@ describe('desktop login after an expired browser session', () => {
         expect(getLoginReturnTo()).toBe(target)
     })
 })
+
+
+it('preserves the native authorization-expired code for the consent page', async () => {
+    const payload = { error: { code: 'authorization_expired', message: 'Authorization expired' }, request_id: 'fixture-expired' }
+    const error = await captured.failed!({ config: { showError: false }, response: { status: 400, data: payload } }).catch(error => error)
+    expect(error).toMatchObject({ kind: 'http', response: { status: 400, data: payload } })
+    expect(captured.toast).not.toHaveBeenCalled()
+})

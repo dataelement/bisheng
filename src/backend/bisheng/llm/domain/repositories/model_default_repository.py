@@ -60,6 +60,14 @@ class ResolvedModelDefault:
         return self.source.payload_json if self.source is not None else "{}"
 
 
+def is_candidate_inspection(source_key, purpose):
+    return (
+        purpose == "inspect"
+        and source_key.source_type == SourceType.MODEL_DEFAULT
+        and source_key.source_id in {"linsight_llm", "assistant_llm"}
+    )
+
+
 class ModelDefaultRepository:
     async def alist_disclosure_rows(self, session, *, keys: tuple[str, ...]):
         tenant = _resolve_tenant_id()
@@ -226,29 +234,36 @@ class ModelDefaultRepository:
         return ModelDefaultRecord(own.id, tenant_id, key, value)
 
     @staticmethod
-    def _slot_model_statement(ids):
-        return (
+    def _slot_model_statement(ids, *, current):
+        statement = (
             select(LLMModel.id, LLMModel.online, LLMModel.model_type).where(LLMModel.id.in_(ids)).order_by(LLMModel.id)
         )
+        # A plain SELECT after a locking read can still see the old repeatable-read snapshot.
+        return statement.with_for_update() if current else statement
 
-    def read_slot_models(self, session, ids):
-        # IDs were admitted and locked by the source target owner in this transaction.
-        ordered = sorted(set(ids))
-        result = {}
-        with session.no_autoflush, bypass_tenant_filter():
-            for start in range(0, len(ordered), 200):
-                result.update(
-                    (row.id, row) for row in session.execute(self._slot_model_statement(ordered[start : start + 200]))
-                )
-        return result
-
-    async def aread_slot_models(self, session, ids):
+    def read_slot_models(self, session, ids, *, current=False):
+        # The target owner verified these IDs in the same transaction.
         ordered = sorted(set(ids))
         result = {}
         with session.no_autoflush, bypass_tenant_filter():
             for start in range(0, len(ordered), 200):
                 result.update(
                     (row.id, row)
-                    for row in await session.execute(self._slot_model_statement(ordered[start : start + 200]))
+                    for row in session.execute(
+                        self._slot_model_statement(ordered[start : start + 200], current=current)
+                    )
+                )
+        return result
+
+    async def aread_slot_models(self, session, ids, *, current=False):
+        ordered = sorted(set(ids))
+        result = {}
+        with session.no_autoflush, bypass_tenant_filter():
+            for start in range(0, len(ordered), 200):
+                result.update(
+                    (row.id, row)
+                    for row in await session.execute(
+                        self._slot_model_statement(ordered[start : start + 200], current=current)
+                    )
                 )
         return result

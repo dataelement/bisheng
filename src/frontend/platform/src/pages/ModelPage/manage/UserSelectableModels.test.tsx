@@ -130,3 +130,14 @@ it('counts unpriced models once and filters the table down to them', async () =>
     fireEvent.click(screen.getByRole('button', { name: 'dsh.pricing.showAll' }))
     expect(screen.getByText('vendor-model')).toBeVisible()
 })
+
+// Default model feature: the first row is the model a new conversation falls back to (T35).
+it('lists models in the employees\' order, by model id across providers', () => {
+    const mixed = [
+        { id: 2, name: 'Provider B', models: [{ id: 9, model_name: 'b-newest', model_type: 'llm', online: true }, { id: 3, model_name: 'b-old', model_type: 'llm', online: true }] },
+        { id: 1, name: 'Provider A', models: [{ id: 5, model_name: 'a-model', model_type: 'llm', online: true }] },
+    ]
+    render(<UserSelectableModels data={mixed} configuredModels={[]} enterpriseEnabled={false} disabled={false} onMetadataChange={vi.fn()} />)
+    const rows = screen.getAllByRole('row').slice(1).map(row => row.textContent)
+    expect(rows.map(text => /(b-old|a-model|b-newest)/.exec(text ?? '')?.[1])).toEqual(['b-old', 'a-model', 'b-newest'])
+})

@@ -362,7 +362,7 @@ class WorkFlowService(BaseService):
             cursor=cursor,
             app_state=app_state,
         )
-        logger.info(
+        logger.debug(
             "[perf][workflow.list.dao] user_id={} flow_type={} page={} page_size={} skip_pagination={} "
             "tag_filter_count={} rows={} has_more={} took_ms={:.2f}",
             user.user_id,
@@ -397,7 +397,7 @@ class WorkFlowService(BaseService):
                 )
             ]
             writeable_ids = {str(app_id) for app_id, action_codes in permission_map.items() if "edit" in action_codes}
-            logger.info(
+            logger.debug(
                 "[perf][workflow.list.permission_map] user_id={} flow_type={} rows={} kept={} writeable={} "
                 "action={} took_ms={:.2f}",
                 user.user_id,
@@ -410,14 +410,14 @@ class WorkFlowService(BaseService):
             )
         enrich_start = perf_counter()
         data = cls.add_extra_field(user, data, managed, writeable_ids=writeable_ids)
-        logger.info(
+        logger.debug(
             "[perf][workflow.list.enrich] user_id={} flow_type={} rows={} took_ms={:.2f}",
             user.user_id,
             flow_type,
             len(data),
             (perf_counter() - enrich_start) * 1000,
         )
-        logger.info(
+        logger.debug(
             "[perf][workflow.list.total] user_id={} flow_type={} page={} page_size={} skip_pagination={} "
             "managed={} action={} rows={} has_more={} took_ms={:.2f}",
             user.user_id,
@@ -504,7 +504,7 @@ class WorkFlowService(BaseService):
                 cursor=batch_cursor,
                 app_state=app_state,
             )
-            logger.info(
+            logger.debug(
                 "[perf][workflow.list.dao] user_id={} flow_type={} batch_size={} rows={} db_has_more={} took_ms={:.2f}",
                 user.user_id,
                 flow_type,
@@ -555,7 +555,7 @@ class WorkFlowService(BaseService):
                 writeable_ids |= {
                     str(app_id) for app_id, action_codes in permission_map.items() if "edit" in action_codes
                 }
-                logger.info(
+                logger.debug(
                     "[perf][workflow.list.permission_map] user_id={} flow_type={} rows={} kept={} "
                     "writeable={} action={} took_ms={:.2f}",
                     user.user_id,
@@ -719,7 +719,7 @@ class WorkFlowService(BaseService):
 
         has_more = len(visible) > normalized_page_size
         page_items = visible[:normalized_page_size]
-        logger.info(
+        logger.debug(
             "[perf][apps.cursor.scan] user_id={} ranked={} batches={} scanned={} rows={} "
             "db_ms={:.2f} permission_ms={:.2f} took_ms={:.2f}",
             user.user_id,
@@ -823,7 +823,7 @@ class WorkFlowService(BaseService):
                 }
             if not any(visible_by_type.values()):
                 return PageInfiniteCursorData(data=[], page_size=page_size, has_more=False, next_cursor=None)
-        logger.info(
+        logger.debug(
             "[perf][chat.online.visible_ids] user_id={} admin={} count={} took_ms={:.2f}",
             user.user_id,
             is_admin,
@@ -1010,14 +1010,14 @@ class WorkFlowService(BaseService):
             managed,
             writeable_ids=writeable_ids,
         )
-        logger.info(
+        logger.debug(
             "[perf][workflow.list.enrich] user_id={} flow_type={} rows={} took_ms={:.2f}",
             user.user_id,
             flow_type,
             len(data),
             (perf_counter() - enrich_start) * 1000,
         )
-        logger.info(
+        logger.debug(
             "[perf][workflow.list.total] user_id={} flow_type={} page_size={} managed={} action={} "
             "rows={} has_more={} took_ms={:.2f} strategy={}",
             user.user_id,

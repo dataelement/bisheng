@@ -1,3 +1,4 @@
+import ast
 import typing
 
 import redis
@@ -57,7 +58,9 @@ class RedisClient:
                     cluster_url, **redis_conf, retry=Retry(ExponentialBackoff(), 6), cluster_error_retry_attempts=1
                 )
                 return
-            hosts = [eval(x) for x in redis_conf.pop("sentinel_hosts")]
+            if mode != "sentinel":
+                raise ValueError("Expected Sentinel Redis configuration")
+            hosts = [ast.literal_eval(h) if isinstance(h, str) else h for h in redis_conf.pop("sentinel_hosts")]
             password = redis_conf.pop("sentinel_password", None)
             master = redis_conf.pop("sentinel_master")
             sentinel = Sentinel(sentinels=hosts, sentinel_kwargs={"password": password})

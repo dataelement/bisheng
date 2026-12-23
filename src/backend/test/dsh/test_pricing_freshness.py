@@ -23,14 +23,10 @@ def chat_env(monkeypatch):
     from bisheng.common.services.config_service import settings
     from bisheng.core.context import tenant
     from bisheng.dsh import runtime
-    from bisheng.dsh.domain.repositories.identities import CurrentIdentityRecords
+    from bisheng.dsh.domain.services import model_access
 
     monkeypatch.setattr(tenant, "get_current_tenant_id", lambda: 1)
-    monkeypatch.setattr(
-        CurrentIdentityRecords,
-        "get",
-        AsyncMock(return_value=SimpleNamespace(active=True, tenant_active=True, natural_person=True)),
-    )
+    monkeypatch.setattr(model_access, "require_model_operator", AsyncMock(return_value=False))
     monkeypatch.setattr(
         runtime,
         "read_policy",
