@@ -82,7 +82,9 @@ export function KnowledgeHomePage({ enabled = true, category: controlledCategory
     }
   }, [category]);
   const [sort, setSort] = useKnowledgeHomeSort();
-  const lists = useKnowledgeSpaceLists({ enabled, mineOrder: sort, joinedOrder: sort, departmentOrder: sort });
+  const lists = useKnowledgeSpaceLists({
+    enabled, globalSearch: !!keyword, mineOrder: sort, joinedOrder: sort, departmentOrder: sort,
+  });
   const groups = useMemo(() => groupHomeSpaces(
     lists.mine.data ?? [], lists.joined.data ?? [], lists.department.data ?? [],
   ), [lists.mine.data, lists.joined.data, lists.department.data]);

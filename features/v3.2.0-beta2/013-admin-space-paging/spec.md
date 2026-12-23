@@ -15,3 +15,9 @@ Pin the first heading at the top. The second follows its natural position betwee
 - Client requests 50 spaces per page from the department, mine and joined lists. Render home cards in batches of 24 and preload on scroll within 300px of the current end. Keep legacy arrays, complete search, counts, local ordering, optimistic updates and permission checks.
 - Platform bounds the number of mounted root rows as pages accumulate. Preserve selection, open branches, keyboard focus, menus, sticky groups and end-of-list paging.
 - A root or folder with only hidden children stays a leaf. Continue until an authorized direct child is found or every candidate is ruled out.
+
+## Client global search
+
+- Preserve 50-item browsing and scroll preload. Reuse loaded pages when searching, including when a user starts after scrolling or clears a search in progress.
+- Read missing entries only through the existing group queries. Reduce requests without repeating a prefix, changing permission scope or skipping a suffix. Never present a failed or incomplete group as a complete result.
+- Match literal case-insensitive name substrings in all three groups. Keep exact counts, department precedence, pins and local sort order. Further edits to the keyword must reuse complete results until a normal invalidation.

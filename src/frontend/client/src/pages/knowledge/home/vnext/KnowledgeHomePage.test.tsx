@@ -580,7 +580,7 @@ it('defers later pages, shows full counts and searches across all groups', async
   fireEvent.change(screen.getByRole('textbox', { name }), { target: { value: 'Last match' } });
   await screen.findByRole('link', { name: 'Last match' });
   expect(screen.getByRole('tab', { name: 'com_knowledge.home_next.all 1' })).toBeInTheDocument();
-  expect(mockPage).toHaveBeenLastCalledWith('joined', 'create_time', 2);
+  expect(mockPage).toHaveBeenLastCalledWith('joined', 'create_time', 2, true);
   expect(mockPage).toHaveBeenCalledTimes(4);
 });
 
@@ -626,7 +626,7 @@ it('preloads page two once near the grid end and stops at exactly 100 rows', asy
     await screen.findByRole('link', { name: 'Item 24' });
     expect(mockPage).toHaveBeenCalledTimes(3);
     act(() => { enter(); enter(); });
-    await waitFor(() => expect(mockPage).toHaveBeenCalledWith('mine', 'create_time', 2));
+    await waitFor(() => expect(mockPage).toHaveBeenCalledWith('mine', 'create_time', 2, false));
     await screen.findByRole('link', { name: 'Item 48' });
     for (const id of [72, 96, 100]) {
       act(() => enter());
@@ -637,4 +637,66 @@ it('preloads page two once near the grid end and stops at exactly 100 rows', asy
   } finally {
     window.IntersectionObserver = original;
   }
+});
+
+it('waits for every group, applies only the latest literal keyword and reuses the completed search', async () => {
+  mockUsePages = true;
+  let finish!: (page: { rows: KnowledgeSpace[]; total: number }) => void;
+  const pending = new Promise<{ rows: KnowledgeSpace[]; total: number }>((resolve) => { finish = resolve; });
+  mockPage.mockImplementation(async (section, _order, page) => {
+    if (section === 'department') return { rows: [row('1', 'A%_B')], total: 1 };
+    if (section === 'mine') return { rows: [row('2', 'ABC'), row('3', 'a%_b')], total: 2 };
+    if (page === 2) return pending;
+    return {
+      rows: Array.from({ length: 50 }, (_, i) => row(String(i + 4), 'Other', i < 40 ? '2026-01-01' : '2025-12-01')),
+      total: 51, next: 2,
+    };
+  });
+  mount();
+  await screen.findByRole('tab', { name: 'com_knowledge.home_next.all 54' });
+  const name = 'com_knowledge.home_next.search_by_name';
+  await userEvent.click(screen.getByRole('button', { name }));
+  const input = screen.getByRole('textbox', { name });
+  fireEvent.change(input, { target: { value: 'other' } });
+  await waitFor(() => expect(mockPage).toHaveBeenCalledWith('joined', 'create_time', 2, true));
+  fireEvent.change(input, { target: { value: '  a%_B  ' } });
+  expect(screen.queryByRole('article')).toBeNull();
+  expect(screen.queryByText('com_knowledge.no_matched_space')).toBeNull();
+  finish({ rows: [row('54', 'Last A%_B', '2025-11-01')], total: 51 });
+  await screen.findByRole('link', { name: 'Last A%_B' });
+  expect(screen.getAllByRole('article')).toHaveLength(3);
+  for (const group of ['created', 'joined', 'department']) {
+    expect(screen.getByRole('tab', { name: `com_knowledge.home_next.${group} 1` })).toBeInTheDocument();
+  }
+  fireEvent.change(input, { target: { value: 'absent' } });
+  expect(screen.getByText('com_knowledge.no_matched_space')).toBeInTheDocument();
+  fireEvent.change(input, { target: { value: 'last' } });
+  expect(screen.getByRole('link', { name: 'Last A%_B' })).toBeInTheDocument();
+  expect(mockPage).toHaveBeenCalledTimes(4);
+});
+
+it('retries only the inconsistent group when a grant disappears from the loaded prefix', async () => {
+  mockUsePages = true;
+  let revoked = false;
+  mockPage.mockImplementation(async (section, _order, page) => {
+    if (section !== 'joined') return { rows: [], total: 0 };
+    if (page === 2) {
+      revoked = true;
+      return { rows: [], total: 49 };
+    }
+    const rows = Array.from({ length: 49 }, (_, i) => row(String(i + 1), 'Other', i < 40 ? '2026-02-01' : '2026-01-01'));
+    return revoked ? { rows, total: 49 } : { rows: [row('50', 'Former grant', '2026-03-01'), ...rows], total: 51, next: 2 };
+  });
+  mount();
+  await screen.findByRole('link', { name: 'Former grant' });
+  const name = 'com_knowledge.home_next.search_by_name';
+  await userEvent.click(screen.getByRole('button', { name }));
+  fireEvent.change(screen.getByRole('textbox', { name }), { target: { value: 'former' } });
+  const retry = await screen.findByRole('button', { name: 'com_ui_retry' });
+  expect(screen.queryByRole('link', { name: 'Former grant' })).toBeNull();
+  fireEvent.click(retry);
+  await screen.findByText('com_knowledge.no_matched_space');
+  expect(mockPage.mock.calls.slice(3)).toEqual([
+    ['joined', 'create_time', 2, true], ['joined', 'create_time', 1, true],
+  ]);
 });
