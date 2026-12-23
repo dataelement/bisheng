@@ -279,3 +279,51 @@ async def test_reserved_run_id_is_stored_on_the_run_record_before_enqueue(io, mo
     # Every other caller leaves the record as it was.
     _session, plain = await task_submit_service.submit_task_turn(_request(), _user())
     assert not plain.api_meta
+
+
+@pytest.mark.parametrize("allowed", [{1}, {2}, set()])
+async def test_denied_selection_precedes_persistence_and_enqueue(io, monkeypatch, allowed):
+    from bisheng.common.errcode.permission import PermissionDeniedError
+    from bisheng.knowledge.domain.knowledge_rag import KnowledgeRag
+    from bisheng.workstation.domain.schemas.chat import UseKnowledgeBaseParam
+
+    user = _user()
+    request = _request()
+    request.use_knowledge_base = UseKnowledgeBaseParam(organization_knowledge_ids=[1, 1], knowledge_space_ids=[2])
+    check = AsyncMock(return_value=allowed)
+    monkeypatch.setattr(KnowledgeRag, "afilter_usable_knowledge_ids", check)
+    enqueue = AsyncMock()
+    monkeypatch.setattr(linsight_execute_utils, "enqueue_session_for_execution", enqueue)
+    with pytest.raises(PermissionDeniedError):
+        await task_submit_service.submit_task_turn(request, user)
+    check.assert_awaited_once_with(user, [1, 2])
+    assert "session" not in io and not io["versions"] and io["promote_kwargs"] is None
+    enqueue.assert_not_awaited()
+
+
+async def test_authorized_selection_preserves_ids_and_tag_scope(io, monkeypatch):
+    from bisheng.knowledge.domain.knowledge_rag import KnowledgeRag
+
+    check = AsyncMock(return_value={1, 2})
+    monkeypatch.setattr(KnowledgeRag, "afilter_usable_knowledge_ids", check)
+    user = _user()
+    submit = LinsightQuestionSubmitSchema(
+        question="q", organization_knowledge_ids=[1], knowledge_space_ids=[2], knowledge_space_tag_filters={2: 11}
+    )
+    _, version = await LinsightWorkbenchImpl.submit_user_question(submit, user)
+    check.assert_awaited_once_with(user, [1, 2])
+    assert version.organization_knowledge_ids == [1]
+    assert version.knowledge_space_ids == [2]
+    assert version.knowledge_space_tag_filters == {2: 11}
+
+
+async def test_unselected_space_tag_is_rejected_before_continuation(io, monkeypatch):
+    from bisheng.common.errcode.permission import PermissionDeniedError
+
+    lookup = AsyncMock()
+    monkeypatch.setattr(MessageSessionDao, "async_get_one", lookup)
+    submit = LinsightQuestionSubmitSchema(question="q", session_id="existing", knowledge_space_tag_filters={3: 11})
+    with pytest.raises(PermissionDeniedError):
+        await LinsightWorkbenchImpl.submit_user_question(submit, _user())
+    lookup.assert_not_awaited()
+    assert not io["versions"]

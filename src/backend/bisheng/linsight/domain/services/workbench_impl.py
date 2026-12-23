@@ -28,6 +28,7 @@ from bisheng.common.errcode.linsight import (
     LinsightFolderFileCountExceededError,
     LinsightFolderTotalSizeExceededError,
 )
+from bisheng.common.errcode.permission import PermissionDeniedError
 from bisheng.common.errcode.sandbox import SandboxConfigurationError
 from bisheng.common.schemas.telemetry.event_data_schema import NewMessageSessionEventData
 from bisheng.common.services import telemetry_service
@@ -268,6 +269,24 @@ class LinsightWorkbenchImpl:
 
         return processed_files
 
+    @staticmethod
+    async def validate_submitted_knowledge(submit_obj: LinsightQuestionSubmitSchema, login_user: UserPayload) -> None:
+        """Validate the whole selection before creating a turn or promoting files."""
+        ids = list(
+            dict.fromkeys((submit_obj.organization_knowledge_ids or []) + (submit_obj.knowledge_space_ids or []))
+        )
+        if not set(submit_obj.knowledge_space_tag_filters or {}).issubset(ids):
+            raise PermissionDeniedError()
+        if not ids:
+            return
+
+        from bisheng.knowledge.domain.knowledge_rag import KnowledgeRag
+
+        # The permission service resolves actual types, including migrated spaces in the legacy list.
+        allowed = await KnowledgeRag.afilter_usable_knowledge_ids(login_user, ids)
+        if not allowed.issuperset(ids):
+            raise PermissionDeniedError()
+
     @classmethod
     async def submit_user_question(
         cls,
@@ -326,6 +345,7 @@ class LinsightWorkbenchImpl:
             # codes the frontend branches on, which a deferred ingest could only
             # report minutes later as a generic task failure.
             cls.validate_submitted_files(submit_obj.files)
+            await cls.validate_submitted_knowledge(submit_obj, login_user)
             # Continue an existing session when session_id is supplied, else
             # start a fresh one. Continuing reuses the MessageSession and only
             # appends a new version, so follow-up rounds stay in one 会话 (F035).
