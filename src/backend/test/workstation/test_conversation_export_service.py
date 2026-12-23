@@ -106,6 +106,10 @@ def patch_daos(monkeypatch: pytest.MonkeyPatch):
         # Mimic the real DAO semantics: filter by user_id + chat_id + id IN.
         return [m for m in state["messages"] if m.id in message_ids and m.user_id == user_id and m.chat_id == chat_id]
 
+    async def _chat_questions(_cls, chat_id, category_list, limit):
+        return [m for m in state["messages"] if m.chat_id == chat_id and m.category in category_list][:limit]
+
+    monkeypatch.setattr(ChatMessageDao, "aget_messages_by_chat_id", classmethod(_chat_questions))
     monkeypatch.setattr(MessageSessionDao, "async_get_one", classmethod(_fake_async_get_one))
     monkeypatch.setattr(ChatMessageDao, "aget_messages_by_ids", classmethod(_fake_aget_messages_by_ids))
 
