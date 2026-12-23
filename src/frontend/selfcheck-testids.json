@@ -880,7 +880,7 @@
         {
           "id": "assistant-model-section",
           "app": "platform",
-          "file": "platform/src/pages/BuildPage/assistant/editAssistant/Setting.tsx"
+          "file": "platform/src/pages/BuildPage/assistant/editAssistant/sections/ModelSection.tsx"
         },
         {
           "id": "assistant-model-select",
@@ -895,7 +895,7 @@
         {
           "id": "assistant-tool-add",
           "app": "platform",
-          "file": "platform/src/pages/BuildPage/assistant/editAssistant/Setting.tsx"
+          "file": "platform/src/pages/BuildPage/assistant/editAssistant/sections/ToolSection.tsx"
         },
         {
           "id": "tools-sheet",
@@ -923,7 +923,7 @@
         {
           "id": "assistant-tool-row",
           "app": "platform",
-          "file": "platform/src/pages/BuildPage/assistant/editAssistant/Setting.tsx"
+          "file": "platform/src/pages/BuildPage/assistant/editAssistant/sections/ToolSection.tsx"
         },
         {
           "id": "chat-composer-input",

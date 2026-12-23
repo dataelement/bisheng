@@ -35,7 +35,7 @@ export function AssistantModelSelect({ scope, value, onChange, defaultFirst = fa
     const current = data?.current;
     if (selected && !paths.has(selected)) {
         groups.set('configured', { value: 'configured', label: t('assistantRuntime.configured'), children: [
-            { value: selected, label: current?.id === selected ? current.name : selected, disabled: true },
+            { value: selected, label: current?.id === selected ? current.name : isLoading ? t('bench.loading') : selected, disabled: true },
         ] });
         paths.set(selected, ['configured', selected]);
     }

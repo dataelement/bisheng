@@ -13,7 +13,7 @@ import { Outlined } from "bisheng-icons";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-export default function TestChat({ assisId, guideQuestion, onClear }) {
+export default function TestChat({ assisId, guideQuestion, onClear, outdated = false, online = false, onApply = undefined as (() => void) | undefined }) {
     const token = localStorage.getItem("ws_token") || '';
     const wsUrl = `${location.host}${__APP_ENV__.BASE_URL}/api/v1/assistant/chat/${assisId}?t=${token}`
 
@@ -71,16 +71,38 @@ export default function TestChat({ assisId, guideQuestion, onClear }) {
         return [msgData, inputKey]
     }
 
-    return <div className="relative h-full px-4 bg-background-login">
-        <div className="absolute flex w-full left-0 top-0 gap-2 px-4 py-2 items-center z-10 bg-background-login shadow-sm">
-            <AppAvator id={assistantState.name} url={assistantState.viewLogo || assistantState.logo} flowType={5} className=""></AppAvator>
-            <span className="text-sm ">{t('build.debugPreview')}</span>
+    // The composer talks to the saved configuration, so reaching for the text box saves first.
+    // Its other controls (stop, attach, send) keep their own meaning. An online assistant cannot be saved.
+    const canApply = outdated && !online && !inputLocked;
+    const composerGuard = canApply ? {
+        onPointerDownCapture: (event) => {
+            if (!(event.target instanceof HTMLTextAreaElement)) return;
+            event.preventDefault();
+            onApply?.();
+        },
+        onFocusCapture: (event) => { if (event.target instanceof HTMLTextAreaElement) onApply?.(); },
+    } : undefined;
+
+    return <div className="flex h-full flex-col">
+        <div className="flex h-12 shrink-0 items-center gap-2 border-b border-border-base px-4">
+            <h2 className="text-body font-medium text-text-1">{t('build.debugPreview')}</h2>
             <Button className="ml-auto" size="small" variant="text" color="default" disabled={inputLocked} onClick={onClear}>
-                <Outlined.Delete size={16} />
+                <Outlined.Delete />
                 {t('build.clearDebugConversation')}
             </Button>
         </div>
-        <ChatComponent
+        <div className="min-h-0 flex-1 px-4 [&_#message-panne]:pt-6"><ChatComponent
+            composerGuard={composerGuard}
+            composerAppearance={{ root: 'bg-bg-page' }}
+            composerNotice={outdated && <div data-composer-notice role="status" className="mb-2 flex min-h-10 items-center gap-3 rounded-xl bg-blue-50 py-2 pl-4 pr-3">
+                <span className="min-w-0 flex-1 text-body text-text-1">{t(online ? 'build.onlineNotSavable' : 'build.previewOutdated')}</span>
+                {!online && <Button size="small" variant="link" className="shrink-0" disabled={inputLocked} onClick={onApply}>{t('build.saveAndRestart')}</Button>}
+            </div>}
+            intro={<div className="mb-6 px-4">
+                <AppAvator id={assistantState.name} url={assistantState.viewLogo || assistantState.logo} flowType={5} className="size-12 rounded-xl [&>svg]:size-7"></AppAvator>
+                <p className="mt-4 break-words text-h3 font-medium text-text-1">{assistantState.name}</p>
+                <p className="mt-1 line-clamp-3 break-words text-body text-text-2">{assistantState.desc || t('build.previewHint')}</p>
+            </div>}
             chat={assistantState}
             debug
             logo={<AppAvator id={assistantState.name} url={assistantState.viewLogo || assistantState.logo} flowType={5} className=""></AppAvator>}
@@ -94,6 +116,6 @@ export default function TestChat({ assisId, guideQuestion, onClear }) {
                 <input ref={picker} type="file" multiple className="hidden" aria-label={t('assistantRuntime.upload')} accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.md,.html,.wps,.dps,.et,.png,.jpg,.jpeg,.webp,.gif,.bmp" onChange={event => void handleUpload(event.target.files)} />
                 {files.map(file => <Tag key={file.file_id} closable onClose={() => setFiles(previous => previous.filter(item => item.file_id !== file.file_id))}>{file.file_name}</Tag>)}
             </div> }}
-        ></ChatComponent>
+        ></ChatComponent></div>
     </div>
 };

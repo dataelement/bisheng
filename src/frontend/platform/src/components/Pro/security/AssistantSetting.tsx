@@ -1,5 +1,6 @@
 import { Button, Switch, Tooltip, notification, toast } from '@bisheng/ui';
 import { Outlined } from 'bisheng-icons';
+import { SettingRow } from '@/components/bs-comp/settingRow/SettingRow';
 import { AccordionContent, AccordionItem, AccordionTrigger } from '@/components/bs-ui/accordion';
 import { Sheet, SheetContent, SheetTitle } from '@/components/bs-ui/sheet';
 import { getSensitiveApi, sensitiveSaveApi } from '@/controllers/API/pro';
@@ -12,6 +13,8 @@ import FormView from './FormView';
 interface AssistantSettingProps {
     id: string | number;
     type: string | number;
+    /** `row` matches the assistant editor's settings list. */
+    variant?: 'section' | 'row';
 }
 
 export interface AssistantSettingRef {
@@ -30,7 +33,7 @@ function validationErrors(form: SecurityForm): string[] {
     return errors;
 }
 
-const AssistantSetting = forwardRef<AssistantSettingRef, AssistantSettingProps>(({ id, type }, ref) => {
+const AssistantSetting = forwardRef<AssistantSettingRef, AssistantSettingProps>(({ id, type, variant = 'section' }, ref) => {
     const { t } = useTranslation();
     const [open, setOpen] = useState(false);
     const [form, setForm] = useState<SecurityForm>(EMPTY_FORM);
@@ -122,32 +125,41 @@ const AssistantSetting = forwardRef<AssistantSettingRef, AssistantSettingProps>(
         await persist({ ...form, isCheck: enabled });
     };
 
+    const label = <>
+        <span>{t('build.contentSecurityR')}</span>
+        <Tooltip content={t('build.contentSecurityDesc')}>
+            <span className="inline-flex" tabIndex={0}><Outlined.Question className="size-4" /></span>
+        </Tooltip>
+    </>;
+    const controls = <>
+        {form.isCheck && <Button variant="text" color="default" size="small" iconOnly
+            aria-label={t('build.contentSecuritySettings')} disabled={loading || pending}
+            onClick={event => { event.stopPropagation(); openEditor(); }}>
+            <Outlined.Setting className="size-4" />
+        </Button>}
+        <Sheet open={open} onOpenChange={next => { if (!saving.current) setOpen(next); }}>
+            <SheetContent className="w-[500px]" onClick={event => event.stopPropagation()}>
+                <SheetTitle className="font-[500] pl-3 pt-2">{t('build.contentSecuritySettings')}</SheetTitle>
+                <FormSet data={draft} onChange={handleFormChange} onSave={() => setOpen(false)} onCancel={() => setOpen(false)} />
+            </SheetContent>
+        </Sheet>
+        <Switch className={variant === 'row' ? undefined : 'mx-4'} aria-label={t('build.contentSecurityR')} disabled={loading || pending}
+            onClick={event => event.stopPropagation()} checked={form.isCheck} onCheckedChange={onOff} />
+    </>;
+
+    if (variant === 'row') return <SettingRow value="security" label={t('build.contentSecurityR')} action={controls}>
+        {form.isCheck
+            ? <div className="-mx-6"><FormView data={form} /></div>
+            : <p className="text-body text-text-2">{t('build.contentSecurityDesc')}</p>}
+    </SettingRow>;
+
     return (
         <AccordionItem value="item-3">
             <div className="flex items-center justify-between">
                 <AccordionTrigger className="flex-1">
-                    <div className="flex items-center space-x-2">
-                        <span>{t('build.contentSecurityR')}</span>
-                        <Tooltip content={t('build.contentSecurityDesc')}>
-                            <span className="inline-flex" tabIndex={0}><Outlined.Question className="size-4" /></span>
-                        </Tooltip>
-                    </div>
+                    <div className="flex items-center space-x-2">{label}</div>
                 </AccordionTrigger>
-                <div className="flex items-center">
-                    {form.isCheck && <Button variant="text" color="default" size="small" iconOnly
-                        aria-label={t('build.contentSecuritySettings')} disabled={loading || pending}
-                        onClick={event => { event.stopPropagation(); openEditor(); }}>
-                        <Outlined.Setting className="size-4" />
-                    </Button>}
-                    <Sheet open={open} onOpenChange={next => { if (!saving.current) setOpen(next); }}>
-                        <SheetContent className="w-[500px]" onClick={event => event.stopPropagation()}>
-                            <SheetTitle className="font-[500] pl-3 pt-2">{t('build.contentSecuritySettings')}</SheetTitle>
-                            <FormSet data={draft} onChange={handleFormChange} onSave={() => setOpen(false)} onCancel={() => setOpen(false)} />
-                        </SheetContent>
-                    </Sheet>
-                    <Switch className="mx-4" aria-label={t('build.contentSecurityR')} disabled={loading || pending}
-                        onClick={event => event.stopPropagation()} checked={form.isCheck} onCheckedChange={onOff} />
-                </div>
+                <div className="flex items-center">{controls}</div>
             </div>
             <AccordionContent className="mb-[-16px]">
                 {form.isCheck && <FormView data={form} />}
