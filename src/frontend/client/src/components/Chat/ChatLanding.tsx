@@ -17,7 +17,7 @@ export function ChatLanding({ model, composerConfigNotice }: ChatLandingProps) {
     bsConfig, isStreaming, isParsingMedia, canUseTaskMode, taskMode,
     handleToggleTaskMode, chatModel, handleModelChange, handleModelAutoChange,
     handleSend, stopGenerating, inputText, setInputText, selectedOrgKbs,
-    knowledgeAccessMessage, setSelectedOrgKbs,
+    knowledgeAccessMessage, setSelectedOrgKbs, dataSource, setDataSource,
     attachmentAsk, retireAttachmentAsk,
   } = model;
   const [recommendationSlot, setRecommendationSlot] = useState<HTMLDivElement | null>(null);
@@ -59,6 +59,8 @@ export function ChatLanding({ model, composerConfigNotice }: ChatLandingProps) {
                 selectedOrgKbs={selectedOrgKbs}
                 knowledgeAccessMessage={knowledgeAccessMessage}
                 onSelectedOrgKbsChange={setSelectedOrgKbs}
+                dataSource={dataSource}
+                onDataSourceChange={setDataSource}
                 onSelectionPresenceChange={setLandingHasSelection}
                 attachmentAsk={attachmentAsk}
                 onAttachmentAskDone={retireAttachmentAsk}

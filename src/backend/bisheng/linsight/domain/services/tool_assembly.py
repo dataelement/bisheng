@@ -94,6 +94,10 @@ class ToolAssemblyRequest:
     app_type: ApplicationTypeEnum = ApplicationTypeEnum.DAILY_CHAT
     channel: Channel = "workbench"
     plan: RunToolPlan | None = None
+    # F017: selected data source, with the tenant and conversation the query runs for.
+    data_source_id: str | None = None
+    tenant_id: int | None = None
+    app_id: str = ""
 
 
 @dataclass
@@ -359,6 +363,20 @@ async def _unified_selection(request: ToolAssemblyRequest) -> tuple[list[_Select
     return kept, code_ids, code_requires_switch
 
 
+def _data_source_tools(request: ToolAssemblyRequest) -> list[BaseTool]:
+    """F017. Mounted directly, never searched for. ``user_id`` of an Open API run can be a resource owner."""
+    if not request.data_source_id or request.channel != "workbench":
+        return []
+    from bisheng.data_source.domain.services.data_query_service import QueryScope
+    from bisheng.data_source.domain.services.identity import QueryCaller
+    from bisheng.data_source.domain.services.tools import build_data_source_tools
+
+    caller = QueryCaller(
+        "user", user_id=request.user_id, app_type=request.app_type.value, app_id=str(request.app_id or "")
+    )
+    return build_data_source_tools(QueryScope(request.data_source_id, caller), request.tenant_id)
+
+
 async def assemble_tools(request: ToolAssemblyRequest) -> ToolAssembly:
     """Unified assembly for the ``direct`` and the ``planned`` profile.
 
@@ -447,6 +465,7 @@ async def assemble_tools(request: ToolAssemblyRequest) -> ToolAssembly:
     for tools, failures in parts:
         assembly.tools.extend(tools)
         assembly.failures.extend(failures)
+    assembly.tools.extend(_data_source_tools(request))
     if request.plan is not None and request.channel == "workbench":
         assembly.deferred = build_deferred_pool(request.plan, request)
     return assembly

@@ -49,6 +49,8 @@ MIGRATED_RESOURCE_TYPES: frozenset[str] = frozenset(
         # entries in core/openfga/authorization_model_f048.py.
         "dsh_market_plugin",
         "dsh_market_workbench",
+        # F017 data sources; twin of core/openfga/authorization_model_f048.py.
+        "data_source",
     }
 )
 
@@ -93,6 +95,8 @@ STANDARD_MODEL_KEYS: tuple[str, ...] = ("viewer", "editor", "manager", "owner")
 RESOURCE_TYPE_GRANTABLE_MODEL_KEYS: Mapping[str, frozenset[str]] = {
     "dsh_market_plugin": frozenset({"viewer", "manager"}),
     "dsh_market_workbench": frozenset({"viewer", "manager"}),
+    # F017: whoever may change the connection may also change the rules, so "editor" has no meaning.
+    "data_source": frozenset({"viewer", "manager"}),
 }
 
 

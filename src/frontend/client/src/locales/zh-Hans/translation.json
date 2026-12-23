@@ -899,6 +899,9 @@
   "com_tools_personal_knowledge": "个人知识库",
   "com_tools_title": "工具",
   "com_tools_web_search": "联网搜索",
+  "com_tools_list_data_tables": "查找可查询的表",
+  "com_tools_describe_data_table": "查看表说明",
+  "com_tools_query_data": "查询数据",
   "com_tools_web_fetch": "网页读取",
   "com_tools_state_knowledge_running": "正在检索知识",
   "com_tools_state_knowledge_failed": "检索知识失败",
@@ -3021,6 +3024,10 @@
     "title": "系统通知"
   },
   "dshChat": {
+    "dataSource": "数据源",
+    "dataSourceDescription": "用自然语言查询业务数据",
+    "searchDataSource": "搜索数据源",
+    "removeDataSource": "移除数据源 {{name}}",
     "loadMoreKnowledge": "加载更多",
     "uploadDescription": "添加本地文件到当前对话",
     "knowledgeDescription": "选择参与上下文的知识空间",

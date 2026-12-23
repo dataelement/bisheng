@@ -53,6 +53,7 @@ from bisheng.public_endpoints.domain.services.guest_link import delete_app_guest
 from bisheng.resource_reference.application.contracts import (
     TargetType,
 )
+from bisheng.data_source.domain.services.app_binding import sync_workflow_usage
 from bisheng.resource_reference.application.source_sync import notify_reference_sync
 from bisheng.share_link.domain.models.share_link import ShareLink
 from bisheng.utils import get_request_ip
@@ -82,10 +83,11 @@ class FlowService(BaseService):
             root.create_time = None
             root.update_time = None
             root, version = await WorkflowVersionRepository.acreate_workflow(session, root)
-            version.data = await cls._normalize_assistant_nodes(session, user, root.id, version.data)
+            version.data = await cls._normalize_assistant_nodes(session, user, root, version.data)
             references = cls._extract_workflow_references(version.data)
             await cls._require_new_workflow_knowledge_visible(session, user, references)
             # Commit only the actual business root and version.
+            await sync_workflow_usage(session, root)
             await session.commit()
             await notify_reference_sync(tenant_id, "workflow_version", root.id)
             await session.refresh(root)
@@ -110,6 +112,7 @@ class FlowService(BaseService):
             await require_business_action(user, resource_type="workflow", resource_id=root.id, action="delete")
             await WorkflowVersionRepository.asoft_delete_workflow(session, root)
             deletion = await cls.project_flow_delete(user, root)
+            await sync_workflow_usage(session, root)
             await session.commit()
             await notify_reference_sync(tenant_id, "workflow_version", root.id)
         adapter, record, actor = deletion
@@ -211,6 +214,7 @@ class FlowService(BaseService):
             await lock_root(session)
             current = await WorkflowVersionRepository.aget_version(session, root, version_id, for_update=True)
             await WorkflowVersionRepository.asoft_delete_version(session, root, version_id)
+            await sync_workflow_usage(session, root)
             await session.commit()
             await notify_reference_sync(tenant_id, "workflow_version", root.id)
         return resp_200()
@@ -300,6 +304,7 @@ class FlowService(BaseService):
                 await WorkflowVersionRepository.aswitch_current(session, root, version_id)
                 if status is not None:
                     root.status = status
+            await sync_workflow_usage(session, root)
             await session.commit()
             await notify_reference_sync(tenant_id, "workflow_version", root.id)
             await session.refresh(root)
@@ -349,10 +354,11 @@ class FlowService(BaseService):
                 else None
             )
             version.data = await cls._normalize_assistant_nodes(
-                session, user, flow_id, version.data, old_graph=original.data if original else None
+                session, user, root, version.data, old_graph=original.data if original else None
             )
             references = cls._extract_workflow_references(version.data)
             await cls._require_new_workflow_knowledge_visible(session, user, references)
+            await sync_workflow_usage(session, root)
             await session.commit()
             await notify_reference_sync(tenant_id, "workflow_version", root.id)
             await session.refresh(version)
@@ -417,10 +423,11 @@ class FlowService(BaseService):
             )
             old_references = cls._extract_workflow_references(current.data) if current.is_delete == 0 else ()
             next_version.data = await cls._normalize_assistant_nodes(
-                session, user, root.id, next_version.data, old_graph=current.data
+                session, user, root, next_version.data, old_graph=current.data
             )
             await cls._require_new_workflow_knowledge_visible(session, user, references, old_references)
             version = await WorkflowVersionRepository.aupdate_version(session, root, next_version)
+            await sync_workflow_usage(session, root)
             await session.commit()
             await notify_reference_sync(tenant_id, "workflow_version", root.id)
             await session.refresh(version)
@@ -428,12 +435,14 @@ class FlowService(BaseService):
         return resp_200(data=version)
 
     @staticmethod
-    async def _normalize_assistant_nodes(session, user, workflow_id, graph, *, old_graph=None):
+    async def _normalize_assistant_nodes(session, user, root, graph, *, old_graph=None):
+        from bisheng.data_source.domain.services.app_binding import normalize_graph
         from bisheng.llm.application.model_selection import require_new_visible_models
         from bisheng.workflow.application.assistant_skills import WorkflowAssistantSkills
         from bisheng.workflow.domain.services.reference_extractor import extract_workflow_version_references
 
-        normalized = await WorkflowAssistantSkills().normalize(session, workflow_id, graph, user, old_graph=old_graph)
+        normalized = await WorkflowAssistantSkills().normalize(session, root.id, graph, user, old_graph=old_graph)
+        normalized = await normalize_graph(user, root.user_id, normalized, old_graph)
         agent_slots = {
             f"node:{node.get('data', {}).get('id', node.get('id'))}.model_id"
             for node in (graph or {}).get("nodes", [])

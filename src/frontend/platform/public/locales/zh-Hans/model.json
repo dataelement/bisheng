@@ -351,6 +351,7 @@
     "machineName": "服务名称",
     "serviceAddress": "服务地址",
     "createTrainingTask": "创建训练任务",
+    "trainingTasks": "微调任务",
     "rtService": "训练服务",
     "gpuResourceUsage": "GPU资源使用情况",
     "rtServiceTooltip": "选择目标基准模型所在的FT服务，Finetune模型训练完成后也将部署在同一个FT服务内。",

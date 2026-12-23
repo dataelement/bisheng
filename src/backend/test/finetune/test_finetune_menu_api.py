@@ -20,8 +20,7 @@ from test.fixtures.tenant_filter import isolated_tenant_filter as isolated_tenan
 
 @pytest.fixture
 async def tasks(web, monkeypatch):
-    web.model_menu = True
-    web.menu = False
+    web.menu = True
     modules = (server, model_deploy, finetune, sft_model)
     models = (server.Server, model_deploy.ModelDeploy, finetune.Finetune, sft_model.SftModel)
     async with web.sessions() as session:
@@ -193,9 +192,8 @@ TASK_REQUESTS = [
 
 
 @pytest.mark.parametrize("method,path,kwargs", TASK_REQUESTS)
-async def test_dataset_menu_and_revoked_model_menu_cannot_admit_any_task_endpoint(tasks, method, path, kwargs):
-    tasks.menu = True
-    tasks.model_menu = False
+async def test_revoked_model_menu_cannot_admit_any_task_endpoint(tasks, method, path, kwargs):
+    tasks.menu = False
     response = await tasks.client.request(method, "/api/v1/finetune" + path, **kwargs)
     assert response.status_code == 403, response.text
     service.SFTBackend.create_job.assert_not_awaited()
@@ -343,7 +341,7 @@ async def test_model_menu_never_grants_ft_service_or_model_administration(tasks,
 
 @pytest.mark.parametrize("admin", ["tenant", "super"])
 async def test_admins_retain_implicit_task_access_without_model_menu(tasks, admin):
-    tasks.model_menu = False
+    tasks.menu = False
     tasks.tenant_admin = admin == "tenant"
     tasks.user.is_global_super = admin == "super"
     if admin == "super":

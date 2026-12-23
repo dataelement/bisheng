@@ -1956,6 +1956,9 @@ class LinsightWorkflowTask:
                 file_dir=self.file_dir,
                 session_version_id=session_model.id,
                 app_type=ApplicationTypeEnum.LINSIGHT,
+                data_source_id=session_model.data_source_id,
+                tenant_id=session_model.tenant_id,
+                app_id=session_model.session_id,
             )
         )
 

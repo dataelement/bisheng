@@ -26,6 +26,7 @@ import { RecommendedSkills } from './RecommendedSkills';
 import { getSelectableSkills } from '~/api/linsight';
 import { ChatSkillSelector } from "./Input/ChatSkillSelector";
 import { ChatResourceMenu } from "~/components/Chat/Input/ChatResourceMenu";
+import type { ConversationDataSource } from "~/hooks/useConversationDataSource";
 
 import { ComposerEditor, readSentComposerReferences, type ComposerEditorActions } from "./Input/ComposerEditor";
 import { ComposerSendIcon } from "./Input/ComposerSendIcon";
@@ -120,6 +121,8 @@ interface AiChatInputProps {
     selectedOrgKbs?: any[];
     knowledgeAccessMessage?: string;
     onSelectedOrgKbsChange?: (val: any[]) => void;
+    dataSource?: ConversationDataSource | null;
+    onDataSourceChange?: (value: ConversationDataSource | null) => void;
     /** Support Lingsi mode UI differences */
     isLingsi?: boolean;
     /**
@@ -173,6 +176,8 @@ const AiChatInput = memo(
         selectedOrgKbs = [],
         knowledgeAccessMessage,
         onSelectedOrgKbsChange,
+        dataSource,
+        onDataSourceChange,
         isLingsi = false,
         onSelectionPresenceChange,
         onToggleTaskMode,
@@ -768,6 +773,8 @@ const AiChatInput = memo(
                                     disabled={!!disabled}
                                     value={selectedOrgKbs}
                                     onChange={onSelectedOrgKbsChange}
+                                    dataSource={dataSource}
+                                    onDataSourceChange={onDataSourceChange}
                                     showFileUpload={showUpload}
                                     fileUploadDisabled={filesDisabled}
                                     fileUploadDisabledReason={runLocked ? localize('runComposer.uploadLocked') : undefined}

@@ -1,4 +1,5 @@
 {
+  "dataSources": "データソース",
   "memberRoleIssues": {
     "inactive": "無効",
     "missingRole": "ロール {{id}}",
@@ -281,6 +282,7 @@
     "pluginWorkbench": "プラグインとワークベンチ",
     "pluginWorkbenchCloud": "クラウドサービスの利用",
     "createKnowledge": "ナレッジベース新規作成",
+    "createDataSource": "データソースを作成",
     "knowledge": "ナレッジ",
     "evaluation": "評  価",
     "annotation": "注  釈",
@@ -2144,6 +2146,7 @@
     "guestOperatorHint": "訪問者はログイン不要です。この人の権限でアプリを利用し、会話もこの人の記録になります。この人が本アプリで使えるナレッジベースとツールだけ利用できます。",
     "restoreSystemDefault": "システム既定に戻す",
     "systemDefault": "システム既定",
+    "guestWarnDataSource": "このアプリは作成者の権限でデータソースを照会します。有効にすると、ゲストも作成者に権限のあるデータを照会できます。",
     "guestWarnAdmin": "この人は管理者です。訪問者も同じ権限になります。",
     "guestWarnDefaultNotInTenant": "システム既定の人は現在利用できません。別の人を指定してください。",
     "guestWarnOperatorInactive": "この人は現在利用できません。別の人を指定してください。",

@@ -1,5 +1,7 @@
 // @ts-strict-ignore
-import { Input, Select } from '@bisheng/ui';
+import { Input, Segmented, Select } from '@bisheng/ui';
+import { DataSourceField } from '@/components/bs-comp/dataSource/DataSourceField';
+import useFlowStore from '../../flowStore';
 
 import { Label } from "@/components/bs-ui/label";
 import { useSelectLabels } from "@/components/bs-comp/formFields/useSelectLabels";
@@ -8,7 +10,8 @@ import { useEffect,useState } from "react";
 import { useTranslation } from "react-i18next";
 
 export default function SqlConfigItem({ data, onChange, onValidate }) {
-    const { t } = useTranslation('flow');
+    const { t } = useTranslation(['flow', 'dataSource']);
+    const flow = useFlowStore((state) => state.flow);
     const selectLabels = useSelectLabels();
     const [values, setValues] = useState(data.value);
     const [errors, setErrors] = useState({});
@@ -21,9 +24,12 @@ export default function SqlConfigItem({ data, onChange, onValidate }) {
     const isDm = engineKey === 'dm' || engineKey === 'dm8';
     const selectedEngine = isDm ? 'DM8' : DATABASE_OPTIONS.find(engine => engine.toLowerCase() === engineKey);
 
+    // Saved before data sources existed: it has no mode and stays on its own connection (AC-47).
+    const usesSource = values.mode === 'data_source';
+
     // 初始化时设置默认数据库类型
     useEffect(() => {
-        if (!database_engine) {
+        if (!database_engine && !usesSource) {
             handleChange("database_engine", "mysql");
         }
     }, []);
@@ -31,6 +37,10 @@ export default function SqlConfigItem({ data, onChange, onValidate }) {
     // 校验方法
     const handleValidate = () => {
         if (!open) return; // 开关关闭时无需校验
+        if (usesSource) {
+            setErrors({ data_source_id: !values.data_source_id });
+            return values.data_source_id ? false : t('dataSource:app.sourceRequired');
+        }
 
         const newErrors = {};
         const errorMessages = [];
@@ -89,12 +99,16 @@ export default function SqlConfigItem({ data, onChange, onValidate }) {
         return () => onValidate(() => { });
     }, [values, data.required]);
 
-    const handleChange = (key, value) => {
-        const newValues = { ...values, [key]: value };
+    const update = (patch) => {
+        const newValues = { ...values, ...patch };
         setValues(newValues);
-        setErrors((prev) => ({ ...prev, [key]: false })); // 清除错误状态
+        setErrors((prev) => ({ ...prev, ...Object.fromEntries(Object.keys(patch).map(key => [key, false])) })); // 清除错误状态
         onChange(newValues);
     };
+    const handleChange = (key, value) => update({ [key]: value });
+    // Both sets of fields stay until the save, so switching back loses nothing (AC-52).
+    const handleOpen = (checked) =>
+        update({ open: checked, ...(checked && !values.mode ? { mode: db_address ? 'manual' : 'data_source' } : {}) });
 
     return (
         <div className="node-item mb-4 relative" data-key={data.key}>
@@ -102,11 +116,41 @@ export default function SqlConfigItem({ data, onChange, onValidate }) {
             <Switch
                 className="absolute -top-8 right-2"
                 checked={open}
-                onCheckedChange={(checked) => handleChange("open", checked)}
+                onCheckedChange={handleOpen}
             />
 
-            {/* 配置表单 */}
             {open && (
+                <div className="mb-4 space-y-2">
+                    <Segmented
+                        block
+                        className="nodrag"
+                        aria-label={t('dataSource:app.connection')}
+                        value={usesSource ? 'data_source' : 'manual'}
+                        onChange={(mode) => update({ mode })}
+                        options={[
+                            { value: 'data_source', label: t('dataSource:app.modeSource') },
+                            { value: 'manual', label: t('dataSource:app.modeManual') },
+                        ]}
+                    />
+                    {!usesSource && <p className="text-xs text-muted-foreground">{t('dataSource:app.manualHint')}</p>}
+                </div>
+            )}
+            {open && usesSource && (
+                <DataSourceField
+                    app={{ kind: 'workflow', id: flow?.id, creatorId: flow?.user_id }}
+                    invalid={errors.data_source_id}
+                    value={values.data_source_id ? {
+                        data_source_id: values.data_source_id,
+                        data_source_name: values.data_source_name,
+                        table_ids: values.table_ids ?? null,
+                        identity: values.identity ?? 'user',
+                    } : null}
+                    onChange={(value) => update(value ?? { data_source_id: '', data_source_name: '', table_ids: null, identity: 'user' })}
+                />
+            )}
+
+            {/* 配置表单 */}
+            {open && !usesSource && (
                 <>
                     {/* 数据库类型下拉框 */}
                     <Label className="flex items-center bisheng-label">{t("dbType")}</Label>

@@ -46,7 +46,8 @@ async def test_assistant_runtime_uses_effective_model_capability(runtime_db, run
 
     agent = AssistantAgent(
         SimpleNamespace(
-            id=runtime_context.app_id, model_name="", tenant_id=runtime_context.source_tenant_id, prompt=""
+            id=runtime_context.app_id, model_name="", tenant_id=runtime_context.source_tenant_id, prompt="",
+            data_source_config=None,
         ),
         "",
         invoke_user_id=7,

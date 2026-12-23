@@ -70,7 +70,7 @@ from bisheng.utils.constants import CAPTCHA_PREFIX
 LOGIN_CLIENT = "bisheng-desktop"  # native client: no browser Origin check, token comes back in the body
 CAPTCHA_TEXT = "sc01"
 # Menus an ordinary role usually lacks; IAM-020 grants the first one the bot does not have yet.
-EXTRA_MENUS = ("dataset", "evaluation", "mark_task", "board", "tool", "mcp", "channel")
+EXTRA_MENUS = ("evaluation", "mark_task", "board", "tool", "mcp", "channel")
 MENU_APPLY_STATES = {
     **EXCEPTION_NAMES,
     "exception": "审批单进入了异常状态",

@@ -60,9 +60,11 @@ const ADMIN_MENU_OPTIONS: readonly RoleMenuOption[] = [
   {
     id: "knowledge",
     labelKey: "menu.workbench2",
-    children: [{ id: "create_knowledge", labelKey: "menu.createKnowledge" }],
+    children: [
+      { id: "create_knowledge", labelKey: "menu.createKnowledge" },
+      { id: "create_data_source", labelKey: "menu.createDataSource" },
+    ],
   },
-  { id: "dataset", labelKey: "menu.dataset" },
   { id: "model", labelKey: "menu.models" },
   { id: "evaluation", labelKey: "menu.evaluation" },
   { id: "mark_task", labelKey: "menu.annotation" },

@@ -1,6 +1,6 @@
 // @ts-strict-ignore
 import { Button, SearchInput, Select } from '@bisheng/ui';
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 
@@ -10,12 +10,13 @@ import { getAllServicesApi } from "../../../controllers/API";
 import { useDebounce } from "../../../util/hook";
 
 interface IProps {
+    leading?: ReactNode,
     onSearch: (searchkey) => void,
     onFilter: ({ type, rt }) => void,
     rtClick?: () => void,
     onCreate: () => void,
 }
-export function FinetuneHead({ onSearch, onFilter, rtClick, onCreate }: IProps) {
+export function FinetuneHead({ leading, onSearch, onFilter, rtClick, onCreate }: IProps) {
     const { t } = useTranslation("model")
     const selectLabels = useSelectLabels()
 
@@ -52,6 +53,7 @@ export function FinetuneHead({ onSearch, onFilter, rtClick, onCreate }: IProps) 
 
     return <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b ml-2">
         <div className="flex flex-wrap items-center gap-4">
+            {leading}
             <Segmented className="shrink-0" value={type} onChange={handleTypeChange} options={[
                 { value: 'all', label: t('finetune.all') },
                 { value: '4', label: t('finetune.successful') },

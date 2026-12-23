@@ -46,6 +46,8 @@ GRANT_SUBJECT_RESOURCE_TYPES = frozenset(
         # F022 enterprise market plugins and workbenches.
         "dsh_market_plugin",
         "dsh_market_workbench",
+        # F017 data sources.
+        "data_source",
     }
 )
 

@@ -30,7 +30,6 @@ const CloudWorkbenchDetailPage = lazy(() =>
 const PluginWorkbenchPage = lazy(() =>
   import("@/pages/BuildPage/dsh/PluginWorkbenchPage").then(({ PluginWorkbenchPage }) => ({ default: PluginWorkbenchPage })),
 );
-const DataSetPage = lazy(() => import("@/pages/DataSetPage"));
 const EvaluatingPage = lazy(() => import("@/pages/EvaluationPage"));
 const EvaluatingCreate = lazy(() => import("@/pages/EvaluationPage/EvaluationCreate"));
 const KnowledgePage = lazy(() => import("@/pages/KnowledgePage"));
@@ -50,7 +49,7 @@ const LogPage = lazy(() => import("@/pages/LogPage").then(module => ({ default: 
 const AppChatDetail = lazy(() => import("@/pages/LogPage/useAppLog/appChatDetail"));
 const DailyChatDetail = lazy(() => import("@/pages/LogPage/useAppLog/dailyChatDetail"));
 const Doc = lazy(() => import("@/pages/ModelPage/doc"));
-const Finetune = lazy(() => import("@/pages/ModelPage/finetune").then(module => ({ default: module.Finetune })));
+const FinetunePage = lazy(() => import("@/pages/ModelPage/FinetunePage"));
 const Management = lazy(() => import("@/pages/ModelPage/manage"));
 const CreditsPage = lazy(() => import("@/pages/ModelPage/credits").then(module => ({ default: module.CreditsPage })));
 const Report = lazy(() => import("@/pages/Report"));
@@ -121,7 +120,7 @@ const privateRouter = [
       { path: "build", element: <Navigate to="apps" replace /> },
       { path: "build/temps/:type", element: <Templates />, permission: 'create_app', },
       { path: "model/management", element: <Management />, permission: 'model' },
-      { path: "model/finetune", element: <Finetune />, permission: 'model' },
+      { path: "model/finetune", element: <FinetunePage />, permission: 'model' },
       { path: "model/credits", element: <CreditsPage />, permission: 'model' },
       { path: "model", element: <Navigate to="management" replace /> },
       { path: "dsh", element: <DshPage />, permission: 'sys' },
@@ -132,7 +131,7 @@ const privateRouter = [
       { path: "log/chatlog/:cid", element: <DailyChatDetail />, permission: "log" },
       { path: "evaluation", element: <EvaluatingPage />, permission: 'evaluation' },
       { path: "evaluation/create", element: <EvaluatingCreate />, permission: 'evaluation' },
-      { path: "dataset", element: <DataSetPage />, permission: 'dataset' },
+      { path: "dataset", element: <Navigate to="/model/finetune?view=dataset" replace />, permission: 'model' },
       { path: "label", element: <LabelPage />, permission: 'mark_task' },
       { path: "label/:id", element: <TaskApps />, permission: 'mark_task' },
       { path: "label/chat/:id/:fid/:cid/:type", element: <TaskAppChats />, permission: 'mark_task' },
@@ -209,7 +208,6 @@ const CHILD_ADMIN_ROUTE_PERMISSIONS = [
   "plugin_workbench",
   "plugin_workbench_cloud",
   "knowledge",
-  "dataset",
   "model",
   "evaluation",
   "mark_task",
@@ -236,7 +234,6 @@ const ADMIN_LANDING_ROUTES = [
   { key: "build", path: "/build/apps" },
   { key: "plugin_workbench", path: "/build/plugins" },
   { key: "knowledge", path: "/filelib" },
-  { key: "dataset", path: "/dataset" },
   { key: "model", path: "/model/management" },
   { key: "evaluation", path: "/evaluation" },
   { key: "mark_task", path: "/label" },

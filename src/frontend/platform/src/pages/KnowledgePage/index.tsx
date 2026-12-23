@@ -1,5 +1,6 @@
 import { Button, Segmented } from "@bisheng/ui";
 import { Outlined } from "bisheng-icons";
+import { Database } from "lucide-react";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
@@ -7,6 +8,7 @@ import { useLocation, useNavigate, useParams, useSearchParams } from "react-rout
 import { useKnowledgePageScope } from "@/hooks/useKnowledgePageScope";
 import { LoadingState } from "@/components/bs-icons/loading/LoadingState";
 import { KnowledgeScopeUnavailable } from "./components/KnowledgeScopeUnavailable";
+import { DataSourcePage } from "@/pages/DataSourcePage";
 import KnowledgeQa from "./KnowledgeQa";
 import { KnowledgeSpaceWorkspace } from "./KnowledgeSpaceWorkspace";
 
@@ -39,8 +41,8 @@ export default function KnowledgePage() {
   const activeKey =
     requested === "admin" && canManage
       ? "admin"
-      : requested === "qa" && id === undefined
-        ? "qa"
+      : (requested === "qa" || requested === "source") && id === undefined
+        ? requested
         : "file";
   useEffect(() => {
     setHeaderTarget(document.getElementById("knowledge-header-menu"));
@@ -89,11 +91,12 @@ export default function KnowledgePage() {
           value={managing ? "file" : activeKey}
           onChange={(key) => {
             setInitialTab("file");
-            navigate(key === "file" ? "/filelib" : "/filelib?view=qa");
+            navigate(key === "file" ? "/filelib" : `/filelib?view=${key}`);
           }}
           options={[
             { value: "file", label: t("f118.spaces"), icon: <Outlined.Books aria-hidden /> },
             { value: "qa", label: t("lib.qaData", { ns: "bs" }), icon: <Outlined.BookOpenText aria-hidden /> },
+            { value: "source", label: t("dataSources", { ns: "bs" }), icon: <Database aria-hidden /> },
           ]}
         />,
         headerTarget,
@@ -104,7 +107,13 @@ export default function KnowledgePage() {
         </div>
       )}
       <div className="min-h-0 flex-1">
-        {activeKey === "qa" ? <KnowledgeQa toolbarTarget={toolbarTarget} /> : workspace}
+        {activeKey === "qa" ? (
+          <KnowledgeQa toolbarTarget={toolbarTarget} />
+        ) : activeKey === "source" ? (
+          <DataSourcePage />
+        ) : (
+          workspace
+        )}
       </div>
     </div>
   );

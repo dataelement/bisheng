@@ -95,4 +95,8 @@ def _copy_config(value):
 def workflow_copy_graph(graph: dict | None) -> dict | None:
     if graph is None:
         return None
-    return {key: _copy_config(graph[key]) for key in ("nodes", "edges", "viewport") if key in graph}
+    from bisheng.data_source.domain.services.app_binding import reset_identity
+
+    return reset_identity(
+        {key: _copy_config(graph[key]) for key in ("nodes", "edges", "viewport") if key in graph}
+    )

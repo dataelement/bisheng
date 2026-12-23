@@ -2,7 +2,7 @@ import logging
 from datetime import datetime
 from enum import Enum
 
-from sqlalchemy import CHAR, Boolean, Column, DateTime, ForeignKey, Integer, Text, text
+from sqlalchemy import CHAR, Boolean, Column, DateTime, ForeignKey, Integer, String, Text, text
 from sqlalchemy import Enum as SQLEnum
 from sqlmodel import Field, col, select, update
 
@@ -113,6 +113,10 @@ class LinsightSessionVersionBase(SQLModelSerializable):
     # searches only that tag's files, like daily chat does.
     knowledge_space_tag_filters: dict[int, int] | None = Field(
         None, description="Pinned tag per knowledge space", sa_column=Column(JsonType, nullable=True)
+    )
+    # F017: every query of the run uses the rights of ``user_id``.
+    data_source_id: str | None = Field(
+        None, description="Data source this run may query", sa_column=Column(String(32), nullable=True)
     )
     files: list[dict] | None = Field(
         None, description="Uploaded files list:", sa_column=Column(JsonType, nullable=True)

@@ -28,6 +28,8 @@ from bisheng.channel.domain.services.f048_channel_permission import (
     F048ChannelPermissionAdapter,
 )
 from bisheng.core.database import get_sync_db_session
+from bisheng.data_source.domain.services.permission import RESOURCE_TYPE as DATA_SOURCE_RESOURCE_TYPE
+from bisheng.data_source.domain.services.permission import DataSourcePermissionAdapter
 from bisheng.department.domain.services.permission_context import DepartmentPermissionContextProvider
 from bisheng.dsh_market.domain.permission import (
     PLUGIN_RESOURCE_TYPE,
@@ -190,6 +192,7 @@ def build_f048_resource_composition(
         permission=runtime,
     )
     skill = SkillPermissionAdapter(runtime)
+    data_source = DataSourcePermissionAdapter(runtime)
     # F022 enterprise market items load through the market's own sync repositories.
     market_plugin = MarketPermissionAdapter(
         runtime, PLUGIN_RESOURCE_TYPE, MarketRepository(get_sync_db_session).permission_record
@@ -216,6 +219,7 @@ def build_f048_resource_composition(
         "linsight_skill": skill,
         PLUGIN_RESOURCE_TYPE: market_plugin,
         WORKBENCH_RESOURCE_TYPE: market_workbench,
+        DATA_SOURCE_RESOURCE_TYPE: data_source,
     }
     registry = ResourceAuthorizationRegistry()
     for resource_type in (
@@ -240,6 +244,7 @@ def build_f048_resource_composition(
     registry.register("linsight_skill", skill)
     registry.register(PLUGIN_RESOURCE_TYPE, market_plugin)
     registry.register(WORKBENCH_RESOURCE_TYPE, market_workbench)
+    registry.register(DATA_SOURCE_RESOURCE_TYPE, data_source)
     return adapters, registry
 
 

@@ -353,6 +353,7 @@
     "machineName": "Service name",
     "serviceAddress": "Service Address",
     "createTrainingTask": "Create Training Task",
+    "trainingTasks": "Fine-tuning Tasks",
     "rtService": "Training service",
     "gpuResourceUsage": "GPU Usage",
     "rtServiceTooltip": "Select the RT service for the base model. The Finetune model will also be deployed here.",

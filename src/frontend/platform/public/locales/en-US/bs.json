@@ -1,4 +1,5 @@
 {
+  "dataSources": "Data sources",
   "memberRoleIssues": {
     "inactive": "Inactive",
     "missingRole": "Role {{id}}",
@@ -282,6 +283,7 @@
     "pluginWorkbench": "Plugins & Workbenches",
     "pluginWorkbenchCloud": "Use cloud services",
     "createKnowledge": "Create knowledge base",
+    "createDataSource": "Create data source",
     "knowledge": "Knowledge",
     "evaluation": "Evaluation",
     "board": "Dashboard",
@@ -2196,6 +2198,7 @@
     "guestOperatorHint": "Visitors do not need to sign in. They will use this app as this person, and conversations will be stored under this account. They can only use the knowledge bases and tools this person can access in this app.",
     "restoreSystemDefault": "Use system default",
     "systemDefault": "System default",
+    "guestWarnDataSource": "This app queries its data source with the rights of its creator. Guests can query the same data.",
     "guestWarnAdmin": "This person is an administrator. Visitors will have the same permissions.",
     "guestWarnDefaultNotInTenant": "The system default person is unavailable. Choose someone else.",
     "guestWarnOperatorInactive": "This person is no longer available. Choose someone else.",

@@ -896,6 +896,9 @@
   "com_tools_personal_knowledge": "個人ナレッジ",
   "com_tools_title": "ツール",
   "com_tools_web_search": "オンライン検索",
+  "com_tools_list_data_tables": "照会できるテーブルを検索",
+  "com_tools_describe_data_table": "テーブルの説明を確認",
+  "com_tools_query_data": "データを照会",
   "com_tools_web_fetch": "ウェブ読み取り",
   "com_tools_state_knowledge_running": "ナレッジを検索中",
   "com_tools_state_knowledge_failed": "ナレッジの検索に失敗しました",
@@ -3016,6 +3019,10 @@
     "title": "システム通知"
   },
   "dshChat": {
+    "dataSource": "データソース",
+    "dataSourceDescription": "業務データを自然な言葉で照会",
+    "searchDataSource": "データソースを検索",
+    "removeDataSource": "データソース {{name}} を解除",
     "loadMoreKnowledge": "さらに読み込む",
     "uploadDescription": "ローカルファイルを会話に追加",
     "knowledgeDescription": "コンテキストに使うナレッジスペースを選択",

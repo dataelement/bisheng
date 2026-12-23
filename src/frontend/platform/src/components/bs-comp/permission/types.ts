@@ -17,6 +17,8 @@ export type ResourceType =
   // F022 enterprise market plugins and workbenches.
   | 'dsh_market_plugin'
   | 'dsh_market_workbench'
+  // F017 data sources; use and manage only.
+  | 'data_source'
 
 export type SubjectType = 'user' | 'department' | 'user_group'
 

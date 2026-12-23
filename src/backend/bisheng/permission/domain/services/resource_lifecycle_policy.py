@@ -30,6 +30,8 @@ FIXED_CUSTOM_TYPES = frozenset(
         # F022 enterprise market items: system-owned, audience set by grants.
         "dsh_market_plugin",
         "dsh_market_workbench",
+        # F017 data sources: visible to the creator alone until granted.
+        "data_source",
     }
 )
 

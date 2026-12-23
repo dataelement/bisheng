@@ -119,6 +119,7 @@ INBOX_FIELDS = (
     "tools",
     "skills",
     "knowledge",
+    "data_source_id",
     "files",
     "user_id",
     "tenant_id",
@@ -312,6 +313,7 @@ class RunDispatchService:
             "tools": message.get("tools") or [],
             "skills": message.get("skills") or [],
             "knowledge": message.get("knowledge") or [],
+            "data_source_id": message.get("data_source_id"),
             "files": message.get("files") or [],
             "user_id": message["user_id"],
             "tenant_id": message["tenant_id"],
@@ -792,6 +794,7 @@ class RunDispatchService:
             "tools": head.get("tools") or [],
             "skills": head.get("skills") or [],
             "knowledge": head.get("knowledge") or [],
+            "data_source_id": head.get("data_source_id"),
             "files": head.get("files") or [],
         }
 

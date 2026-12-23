@@ -8,7 +8,7 @@ from pydantic import ValidationError
 from bisheng.common.dependencies.user_deps import UserPayload
 from bisheng.common.errcode.finetune import InvalidDatasetPackageError, InvalidExtraParamsError
 from bisheng.common.schemas.api import PageData, resp_200
-from bisheng.finetune.api.dependencies import get_dataset_user, get_finetune_user
+from bisheng.finetune.api.dependencies import get_finetune_user
 from bisheng.finetune.domain.models.finetune import Finetune, FinetuneChangeModelName, FinetuneList
 from bisheng.finetune.domain.services.datasets import DatasetService
 from bisheng.finetune.domain.services.finetune import FinetuneService
@@ -189,7 +189,7 @@ async def upload_preset_file(
     files: str | None = Body(default=None, description="Preset Training File List"),
     name: str | None = Body(description="Dataset Name"),
     qa_list: list[int] | None = Body(default=None, description="QAThe knowledge base upon"),
-    login_user: UserPayload = Depends(get_dataset_user),
+    login_user: UserPayload = Depends(get_finetune_user),
 ):
     ret = await FinetuneFileService.create_dataset(name, files, qa_list, login_user)
     return resp_200(ret)
@@ -202,27 +202,27 @@ async def get_preset_file(
     page_size: int | None = None,
     page_num: int | None = None,
     keyword: str | None = None,
-    login_user: UserPayload = Depends(get_dataset_user),
+    login_user: UserPayload = Depends(get_finetune_user),
 ):
     ret = await FinetuneFileService.get_preset_file(keyword, page_size, page_num)
     return resp_200(ret)
 
 
 @router.delete("/job/file/preset")
-async def delete_preset_file(*, file_id: str, login_user: UserPayload = Depends(get_dataset_user)):
+async def delete_preset_file(*, file_id: str, login_user: UserPayload = Depends(get_finetune_user)):
     # get login user
     await FinetuneFileService.delete_preset_file(file_id, login_user)
     return resp_200()
 
 
 @router.get("/job/file/download")
-async def get_download_url(*, file_url: str, login_user: UserPayload = Depends(get_dataset_user)):
+async def get_download_url(*, file_url: str, login_user: UserPayload = Depends(get_finetune_user)):
     download_url = await FinetuneFileService.get_download_url(file_url, login_user)
     return resp_200(data={"url": download_url})
 
 
 @router.post("/job/file/preset/upload")
-async def stage_dataset_file(*, file: UploadFile = File(...), login_user: UserPayload = Depends(get_dataset_user)):
+async def stage_dataset_file(*, file: UploadFile = File(...), login_user: UserPayload = Depends(get_finetune_user)):
     try:
         return resp_200(await FinetuneFileService.stage_dataset_file(file, login_user))
     finally:
@@ -302,7 +302,7 @@ async def parse_dataset_import(request: Request) -> DatasetImportReq:
 @router.post("/datasets/import")
 async def import_dataset(
     request: DatasetImportReq = Depends(parse_dataset_import),
-    login_user: UserPayload = Depends(get_dataset_user),
+    login_user: UserPayload = Depends(get_finetune_user),
 ):
     return resp_200(await DatasetService.import_version(request, login_user))
 
@@ -331,7 +331,7 @@ async def list_dataset_catalog(
     keyword: str | None = None,
     page: int = Query(1, ge=1),
     limit: int = Query(20, ge=1, le=100),
-    login_user: UserPayload = Depends(get_dataset_user),
+    login_user: UserPayload = Depends(get_finetune_user),
 ):
     return resp_200(await DatasetService.list_catalog(data_type, source_type, keyword, page, limit))
 
@@ -341,7 +341,7 @@ async def import_catalog_files(
     files: list[UploadFile] = File(...),
     name: str = Form(..., min_length=1, max_length=100),
     data_type: Literal["text", "image_text", "video_text"] = Form(...),
-    login_user: UserPayload = Depends(get_dataset_user),
+    login_user: UserPayload = Depends(get_finetune_user),
 ):
     try:
         if len(files) != 1 or not name.strip():
@@ -361,29 +361,29 @@ async def import_catalog_files(
 @router.post("/dataset-catalog/import")
 async def import_catalog_remote(
     request: DatasetImportReq = Depends(parse_dataset_import),
-    login_user: UserPayload = Depends(get_dataset_user),
+    login_user: UserPayload = Depends(get_finetune_user),
 ):
     return resp_200(await DatasetService.import_version(request, login_user))
 
 
 @router.post("/dataset-catalog/{identifier}/convert")
-async def convert_catalog_dataset(identifier: str, login_user: UserPayload = Depends(get_dataset_user)):
+async def convert_catalog_dataset(identifier: str, login_user: UserPayload = Depends(get_finetune_user)):
     return resp_200(await DatasetService.convert(identifier, login_user))
 
 
 @router.delete("/dataset-catalog/{identifier}")
-async def delete_catalog_dataset(identifier: str, login_user: UserPayload = Depends(get_dataset_user)):
+async def delete_catalog_dataset(identifier: str, login_user: UserPayload = Depends(get_finetune_user)):
     await FinetuneFileService.delete_preset_file(identifier, login_user)
     return resp_200()
 
 
 @router.get("/dataset-catalog/{identifier}/preview")
-async def preview_catalog_dataset(identifier: str, login_user: UserPayload = Depends(get_dataset_user)):
+async def preview_catalog_dataset(identifier: str, login_user: UserPayload = Depends(get_finetune_user)):
     return resp_200(await DatasetService.catalog_preview(identifier))
 
 
 @router.get("/dataset-catalog/{identifier}/media")
-async def catalog_dataset_media(identifier: str, path: str, login_user: UserPayload = Depends(get_dataset_user)):
+async def catalog_dataset_media(identifier: str, path: str, login_user: UserPayload = Depends(get_finetune_user)):
     catalog = await DatasetService.get_catalog(identifier)
     if not catalog or not catalog.version_id:
         from bisheng.common.errcode.finetune import TrainFileNotExistError
@@ -398,7 +398,7 @@ async def catalog_dataset_media(identifier: str, path: str, login_user: UserPayl
 
 
 @router.get("/dataset-catalog/{identifier}/download")
-async def download_catalog_dataset(identifier: str, login_user: UserPayload = Depends(get_dataset_user)):
+async def download_catalog_dataset(identifier: str, login_user: UserPayload = Depends(get_finetune_user)):
     return resp_200(await DatasetService.download_catalog(identifier))
 
 

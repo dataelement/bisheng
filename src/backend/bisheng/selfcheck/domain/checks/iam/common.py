@@ -26,7 +26,6 @@ MENU_NAMES = {
     "mcp": "MCP 服务",
     "channel": "频道管理",
     "evaluation": "模型评测",
-    "dataset": "数据集管理",
     "mark_task": "标注任务",
     "board": "数据看板",
     "home": "首页",

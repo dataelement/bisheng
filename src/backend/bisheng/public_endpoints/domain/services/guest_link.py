@@ -15,6 +15,7 @@ from bisheng.common.dependencies.user_deps import UserPayload
 from bisheng.common.errcode.http_error import NotFoundError, UnAuthorizedError
 from bisheng.common.models.config import ConfigDao
 from bisheng.core.context.tenant import bypass_tenant_filter
+from bisheng.data_source.domain.services.app_binding import asks_as_creator
 from bisheng.database.constants import AdminRole
 from bisheng.database.models.assistant import AssistantDao
 from bisheng.database.models.audit_log import AuditLog, AuditLogDao, EventType, ObjectType, SystemId
@@ -278,7 +279,7 @@ async def get_guest_link_settings(
     *,
     keyword: str | None = None,
 ) -> dict[str, Any]:
-    _resource, tenant_id, _name, app_id = await _load_resource(resource_type, resource_id)
+    resource, tenant_id, _name, app_id = await _load_resource(resource_type, resource_id)
     await _require_visible(login_user, resource_type, app_id)
     stored = await load_app_guest_link(resource_type, app_id, strict=False)
     system_enabled, default_operator_id = await _system_default_operator()
@@ -315,6 +316,7 @@ async def get_guest_link_settings(
             "operator_is_admin": operator_is_admin,
             "default_not_in_tenant": follow and not default_in_tenant,
             "operator_inactive": operator_inactive,
+            "queries_as_creator": asks_as_creator(resource),
         },
         "candidates": candidates,
     }

@@ -106,7 +106,6 @@ describe("resolveRoutePermissions", () => {
       "plugin_workbench",
       "plugin_workbench_cloud",
       "knowledge",
-      "dataset",
       "model",
       "evaluation",
       "mark_task",
@@ -138,7 +137,7 @@ describe("resolveAdminLandingPath", () => {
   })
 
   it("prefers an assigned business menu over the system page", () => {
-    expect(resolveAdminLandingPath(["admin", "dataset", "sys"], false)).toBe("/dataset")
+    expect(resolveAdminLandingPath(["admin", "model", "sys"], false)).toBe("/model/management")
   })
 
   it("lands a plugin-and-workbench-only role on the moved market page", () => {

@@ -915,6 +915,9 @@
   "com_tools_personal_knowledge": "Personal Knowledge",
   "com_tools_title": "Tools",
   "com_tools_web_search": "Web Search",
+  "com_tools_list_data_tables": "Find tables",
+  "com_tools_describe_data_table": "Read table details",
+  "com_tools_query_data": "Query data",
   "com_tools_web_fetch": "Web Fetch",
   "com_tools_state_knowledge_running": "Searching knowledge",
   "com_tools_state_knowledge_failed": "Knowledge search failed",
@@ -3092,6 +3095,10 @@
     "title": "System notice"
   },
   "dshChat": {
+    "dataSource": "Data source",
+    "dataSourceDescription": "Query business data in plain language",
+    "searchDataSource": "Search data sources",
+    "removeDataSource": "Remove data source {{name}}",
     "loadMoreKnowledge": "Load more",
     "uploadDescription": "Add local files to this conversation",
     "knowledgeDescription": "Choose knowledge spaces for context",

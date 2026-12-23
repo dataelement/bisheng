@@ -122,6 +122,8 @@ function useChatView(
     selectedOrgKbs,
     knowledgeAccessMessage,
     setSelectedOrgKbs,
+    dataSource,
+    setDataSource,
     messages,
     conversationId: activeConvoId,
     title: chatTitle,
@@ -525,6 +527,8 @@ function useChatView(
     selectedOrgKbs,
     knowledgeAccessMessage,
     setSelectedOrgKbs,
+    dataSource,
+    setDataSource,
     messages,
     /** `messages` without the rows a task timeline shows or the input box holds (useSteerRows). */
     listMessages: steerRows.messages,

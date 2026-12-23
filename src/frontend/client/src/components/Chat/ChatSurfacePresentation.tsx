@@ -48,6 +48,8 @@ export function ChatSurfacePresentation({
     selectedOrgKbs,
     knowledgeAccessMessage,
     setSelectedOrgKbs,
+    dataSource,
+    setDataSource,
     messages,
     listMessages,
     pendingSteers,
@@ -306,6 +308,8 @@ export function ChatSurfacePresentation({
                                 selectedOrgKbs={selectedOrgKbs}
                               knowledgeAccessMessage={knowledgeAccessMessage}
                                 onSelectedOrgKbsChange={setSelectedOrgKbs}
+                                dataSource={dataSource}
+                                onDataSourceChange={setDataSource}
                               />
                             </div>
                           ))}

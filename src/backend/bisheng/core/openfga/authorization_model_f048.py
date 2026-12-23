@@ -50,7 +50,8 @@ from typing import Any
 # during a maintenance window (F022 upgrade-guide.md), never at startup.
 # F003 (v3.1.0) scopes `publish` / `unpublish` to the two market types (enable /
 # disable at manager level); same maintenance-window publication as F022.
-MODEL_VERSION = "f048-v6-app-f118-f022-f003"
+# F017 (v3.2.0-beta2) adds `data_source`; publish it in a maintenance window as well.
+MODEL_VERSION = "f048-v6-app-f118-f022-f003-f017"
 
 DEFAULT_ACTION_CODES: tuple[str, ...] = (
     "manage_permission",
@@ -86,6 +87,8 @@ MIGRATED_RESOURCE_TYPES: tuple[str, ...] = (
     # `app`; both are system-owned with a revocable all-member grant.
     "dsh_market_plugin",
     "dsh_market_workbench",
+    # F017 (v3.2.0-beta2) data sources: owned by their creator, granted as use or manage.
+    "data_source",
 )
 
 OWNER_PROJECTION_RESOURCE_TYPES: tuple[str, ...] = ()

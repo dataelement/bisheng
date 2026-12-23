@@ -563,6 +563,25 @@ class AssistantAgent(AssistantUtils):
         )
         return self.runtime_input_files
 
+    def _data_source_tools(self) -> list[BaseTool]:
+        """Built per run: who is asking is only known from ``runtime_context``."""
+        from bisheng.data_source.domain.services.app_binding import parse_binding
+        from bisheng.data_source.domain.services.identity import QueryCaller
+        from bisheng.data_source.domain.services.tools import build_data_source_tools
+
+        binding = parse_binding(self.assistant.data_source_config)
+        if binding is None:
+            return []
+        caller = QueryCaller.from_subject(
+            self.runtime_context.subject,
+            app_type="assistant",
+            app_id=str(self.assistant.id),
+            app_name=self.assistant.name,
+        )
+        return build_data_source_tools(
+            binding.scope(caller, self.assistant.user_id), self.runtime_context.source_tenant_id
+        )
+
     async def _invoke_runtime(self, inputs, callback=None, *, on_chunk=None):
         from bisheng.assistant.domain.services.runtime_service import AssistantRuntimeService
         from bisheng.assistant.domain.services.skill_binding_service import SkillBindingService
@@ -588,7 +607,7 @@ class AssistantAgent(AssistantUtils):
         result = await AssistantRuntimeService().execute(
             context=self.runtime_context,
             model=self.llm,
-            tools=self.tools,
+            tools=[*self.tools, *self._data_source_tools()],
             system_prompt=self.assistant.prompt or "",
             messages=inputs,
             bindings=bindings,
