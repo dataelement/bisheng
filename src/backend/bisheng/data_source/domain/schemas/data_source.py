@@ -6,6 +6,9 @@ from bisheng.data_source.domain.schemas.rule import RuleBody
 
 DbType = Literal["mysql", "postgresql", "oracle", "gaussdb", "dm"]
 
+TABLE_TEXT_MAX = 2000
+COLUMN_TEXT_MAX = 1000
+
 
 class ConnectionForm(BaseModel):
     db_type: DbType
@@ -42,13 +45,13 @@ class StatusForm(BaseModel):
 class ColumnForm(BaseModel):
     name: str
     label: str = Field(default="", max_length=255)
-    description: str = Field(default="", max_length=1000)
+    description: str = Field(default="", max_length=COLUMN_TEXT_MAX)
 
 
 class TableForm(BaseModel):
     is_open: bool | None = None
     label: str | None = Field(default=None, max_length=255)
-    description: str | None = Field(default=None, max_length=2000)
+    description: str | None = Field(default=None, max_length=TABLE_TEXT_MAX)
     columns: list[ColumnForm] | None = None
 
 

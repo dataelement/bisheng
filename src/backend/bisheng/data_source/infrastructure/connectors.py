@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from sqlalchemy import create_engine, inspect, types
-from sqlalchemy.engine import Connection, Engine
+from sqlalchemy.engine import Connection, Engine, Inspector
 from sqlalchemy.engine.url import URL
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.pool import NullPool
@@ -138,6 +138,13 @@ def _reason(exc: BaseException) -> str:
     return "query_failed"
 
 
+def _comment(inspector: Inspector, name: str, schema: str) -> str:
+    try:
+        return inspector.get_table_comment(name, schema=schema)["text"] or ""
+    except NotImplementedError:  # the dialect cannot read comments
+        return ""
+
+
 class Connector:
     """One short-lived connection per call; nothing is pooled (design decision 6)."""
 
@@ -223,7 +230,7 @@ class Connector:
                     }
                     for column in inspector.get_columns(name, schema=schema)
                 ]
-                tables.append({"name": str(name), "columns": columns})
+                tables.append({"name": str(name), "comment": _comment(inspector, name, schema), "columns": columns})
             return {"schema": schema, "tables": tables}
         except (SQLAlchemyError, OSError) as exc:
             raise ConnectorError(_reason(exc)) from exc

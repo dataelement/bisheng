@@ -62,7 +62,7 @@
 | TC-DSQ-002 | AC-04 | connectors.py | 无 |
 | TC-DSQ-003 | AC-06 | data_source_service.py | 无 |
 | TC-DSQ-004 | AC-07、AC-08 | §3 决策 7 | 无 |
-| TC-DSQ-005 | AC-09、AC-10、AC-11、AC-12 | §4.2 | 无 |
+| TC-DSQ-005 | AC-09、AC-10、AC-11、AC-12、AC-80 | §4.2 | 无 |
 | TC-DSQ-006 | AC-13、AC-14、AC-61 | §4.6 | 无 |
 | TC-DSQ-007 | AC-15 | C3 | 无 |
 | TC-DSQ-008 | AC-62 | §4.6 | 无 |
