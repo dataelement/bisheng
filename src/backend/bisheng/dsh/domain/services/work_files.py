@@ -270,7 +270,7 @@ class WorkFileService:
                 if current.sha256 == upload.sha256 and current.size == upload.size:
                     task.version_id = current.version_id
                     return complete(task, {"file_id": file.file_id, "version_id": current.version_id})
-            total, personal, active = await rows.usage()
+            total, personal, active = await rows.usage(now)
             require(active < 2, 429)
             check_upload_limit(personal + upload.size <= 1024**3, "personal_quota")
             check_upload_limit(total + upload.size <= self.tenant_limit, "tenant_quota")
