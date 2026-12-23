@@ -56,6 +56,7 @@ def world(monkeypatch):
             state.busy -= 1
             raise SelfcheckRunInProgressError()
         state.starters.append((user.user_id, groups))
+        state.report_url = report_url
         return SimpleNamespace(id=9)
 
     async def get_run(run_id):
@@ -136,3 +137,9 @@ def test_no_super_administrator_exits_2(world, monkeypatch):
 
     monkeypatch.setattr(UserRoleDao, "aget_roles_user", none)
     assert launch(monkeypatch) == 2
+
+
+def test_prints_the_report_link_and_passes_the_address_to_the_message(world, monkeypatch, capsys):
+    assert launch(monkeypatch, "--base-url", "http://h:3001/") == 0
+    assert world.report_url == "http://h:3001"
+    assert capsys.readouterr().out.rstrip().endswith("报告：http://h:3001/system-check?run=9")  # noqa: RUF001

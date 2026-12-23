@@ -3,6 +3,7 @@
 Run inside a backend container (or src/backend with the service's config environment):
     python scripts/run_selfcheck.py
     python scripts/run_selfcheck.py --report-only
+    python scripts/run_selfcheck.py --base-url http://192.168.106.116:3001
 
 The run is a normal self-check run: the worker executes it, it creates and removes temporary
 data, and the report is also in the admin console. The starter is an enabled super
@@ -55,14 +56,21 @@ async def find_admin(user_name: str | None):
     raise NotRunError("找不到启用中的超级管理员" + (f"：{user_name}" if user_name else ""))
 
 
-async def start(admin) -> int:
+def report_link(run_id: int, base_url: str) -> str:
+    """The report page; only the path when the admin console's address is not given."""
+    from bisheng.selfcheck.domain.services.run_service import REPORT_PATH
+
+    return base_url.rstrip("/") + REPORT_PATH.format(run_id=run_id)
+
+
+async def start(admin, base_url: str) -> int:
     from bisheng.common.errcode.selfcheck import SelfcheckRunInProgressError
     from bisheng.selfcheck.domain.services.run_service import SelfcheckRunService
 
     deadline = time.monotonic() + BUSY_WAIT
     while True:
         try:
-            return (await SelfcheckRunService.start(admin, [], "")).id
+            return (await SelfcheckRunService.start(admin, [], base_url.rstrip("/"))).id
         except SelfcheckRunInProgressError:
             if time.monotonic() > deadline:
                 raise NotRunError("另一次自检一直没有结束，这次没有启动") from None
@@ -134,10 +142,13 @@ async def run(args) -> int:
     await initialize_app_context(config=settings, instance_role="script")
     try:
         with tenant_execution_scope(DEFAULT_TENANT_ID):
-            run_id = await start(await find_admin(args.user))
-            print(f"自检已启动，运行编号 {run_id}", flush=True)
+            run_id = await start(await find_admin(args.user), args.base_url)
+            link = report_link(run_id, args.base_url)
+            print(f"自检已启动，报告：{link}", flush=True)
             report = await wait(run_id, args.timeout * 60)
-        return 0 if print_report(report) or args.report_only else 1
+        ok = print_report(report)
+        print(f"\n报告：{link}")
+        return 0 if ok or args.report_only else 1
     finally:
         await close_app_context()
 
@@ -146,6 +157,9 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--user", help="login name of the super administrator who starts the run")
     parser.add_argument("--timeout", type=float, default=30, help="minutes to wait for the result (default 30)")
+    parser.add_argument(
+        "--base-url", default="", help="admin console address for the report link, e.g. http://host:3001"
+    )
     parser.add_argument("--report-only", action="store_true", help="exit 0 when required items fail")
     try:
         return asyncio.run(run(parser.parse_args()))

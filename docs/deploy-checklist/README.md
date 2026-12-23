@@ -71,7 +71,7 @@ QA 维护「验什么」。改功能的研发维护「产品内怎么查」，�
 
 ## 合入 release 后的自动自检
 
-Drone 的 `cicd` 流水线把 `release` 部署到 116 以后，`release_selfcheck` 流水线在后端容器里运行 `scripts/run_selfcheck.py --report-only`，只跑必备检查。结果在两处查看：Drone 的 `selfcheck` 步骤日志，以及 116 管理端的「系统自检」报告。作为发起人的超级管理员还会收到一条站内信。
+Drone 的 `cicd` 流水线把 `release` 部署到 116 以后，`release_selfcheck` 流水线在后端容器里运行 `scripts/run_selfcheck.py --report-only`，只跑必备检查。结果在两处查看：Drone 的 `selfcheck` 步骤日志，以及 116 管理端的「系统自检」报告。日志最后一行是报告页链接（`http://192.168.106.116:3001/system-check?run=<编号>`），提测邮件附这个链接。作为发起人的超级管理员还会收到一条站内信，站内信里也有这个链接。
 
 | 流水线结果 | 含义 |
 |---|---|
