@@ -359,7 +359,7 @@ function SpaceSectionList({
     const observer = new IntersectionObserver((entries) => {
       if (active && entries.some((entry) => entry.isIntersecting))
         void fetchNextPage({ cancelRefetch: false }).catch(showApiError);
-    }, { root: target.closest("nav"), rootMargin: "0px 0px 200px" });
+    }, { root: target.closest("nav"), rootMargin: "0px 0px 300px" });
     observer.observe(target);
     return () => {
       active = false;

@@ -1,8 +1,8 @@
 # Admin space paging: design
 
-GET /knowledge/space/admin/list accepts optional space_kind (department or normal) and order_by (update_time, create_time or name). Apply tenant-matched binding existence before counting and paging. Omission preserves the mixed list. Deploy backend first. Scope the query by group, sorting and filters. Observe each expanded group end inside the navigation viewport with 200px prefetch.
+GET /knowledge/space/admin/list accepts optional space_kind (department or normal) and order_by (update_time, create_time or name). Apply tenant-matched binding existence before counting and paging. Omission preserves the mixed list. Deploy backend first. Scope the query by group, sorting and filters. Observe each expanded group end inside the navigation viewport with 300px prefetch.
 
-Ordinary navigation: page and page_size opt department, mine and joined into independent server paging. Without page, preserve the array contract. Apply permission and membership constraints, tenant, pin priority and stable sort before paging. Legacy arrays are reused locally in batches of 200. Search retains the visible cursor and requests navigation metadata to classify hits beyond the first page.
+Ordinary navigation: page and page_size opt department, mine and joined into independent server paging. Without page, preserve the array contract. Apply permission and membership constraints, tenant, pin priority and stable sort before paging. Legacy arrays are reused locally in batches of 50. Search retains the visible cursor and requests navigation metadata to classify hits beyond the first page.
 
 ## Navigation performance
 
@@ -16,6 +16,6 @@ Platform invalidation respects the session, tenant and view. Changing update_tim
 
 ## Large lists
 
-Client uses separate infinite queries for each navigation group and sort. Each response contains up to 200 items and an authorized total. An array response is already complete. Desktop home merges the sorted groups and requests the next page of the group with the newest unconsumed time boundary. Equal timestamps at that boundary are deferred because SQL and the home page order equal dates by ID in opposite directions. Search needs all groups for counts. Name sorting needs the active groups for browser collation. Preserve explicit pin order, department precedence and menu-time permission checks. Mutations update loaded pages and refresh the existing query keys.
+Client uses separate infinite queries for each navigation group and sort. Both apps request 50 items per group, keeping the server cap at 200. Client uses the authorized total. The home grid renders 24 cards at a time. After the first scroll or keyboard advance, it can fetch one batch ahead. The grid and sidebar use a 300px bottom margin for scroll preloading. An array response is already complete. Desktop home merges the sorted groups and requests the next page of the group with the newest unconsumed time boundary. Equal timestamps at that boundary are deferred because SQL and the home page order equal dates by ID in opposite directions. Search needs all groups for counts. Name sorting needs the active groups for browser collation. Preserve explicit pin order, department precedence and menu-time permission checks. Mutations update loaded pages and refresh the existing query keys.
 
 Platform memoizes merged rows and splits long groups into 32-root blocks. Above 400 roots, only collapsed offscreen blocks may be replaced with a spacer matching the tree row height and gap. Keep the first block and any selected, expanded, focused or open-menu block. Without IntersectionObserver the full loaded list remains mounted. Paging sentinels and sticky headings are outside the blocks.

@@ -49,7 +49,7 @@ function SpaceListEnd({ loadMore }: { loadMore: () => void }) {
         if (!ref.current || typeof IntersectionObserver === "undefined") return;
         const observer = new IntersectionObserver(([entry]) => {
             if (entry.isIntersecting) loadMore();
-        }, { rootMargin: "240px 0px" });
+        }, { rootMargin: "0px 0px 300px" });
         observer.observe(ref.current);
         return () => observer.disconnect();
     }, [loadMore]);

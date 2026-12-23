@@ -286,18 +286,18 @@ it('keeps full category counts and exposes later cards when tabbing through a la
   };
   mount();
   expect(screen.getByRole('tab', { name: 'com_knowledge.home_next.all 101', selected: true })).toBeInTheDocument();
-  expect(screen.queryByRole('link', { name: 'Space 49' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: 'Space 25' })).not.toBeInTheDocument();
 
-  const lastLink = screen.getByRole('link', { name: 'Space 48' });
+  const lastLink = screen.getByRole('link', { name: 'Space 24' });
   act(() => lastLink.focus());
   expect(lastLink).toHaveFocus();
-  expect(screen.getByRole('link', { name: 'Space 49' })).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Space 25' })).toBeInTheDocument();
 
   fireEvent.mouseDown(screen.getByRole('tab', { name: 'com_knowledge.home_next.department 1' }));
   expect(screen.getAllByRole('article')).toHaveLength(1);
   fireEvent.mouseDown(screen.getByRole('tab', { name: 'com_knowledge.home_next.all 101' }));
-  expect(screen.getByRole('link', { name: 'Space 48' })).toBeInTheDocument();
-  expect(screen.queryByRole('link', { name: 'Space 49' })).not.toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Space 24' })).toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: 'Space 25' })).not.toBeInTheDocument();
 });
 
 it('keeps latest pin first through sort changes, unpin and re-pin', async () => {
@@ -564,15 +564,15 @@ it('defers later pages, shows full counts and searches across all groups', async
   mockUsePages = true;
   mockPage.mockImplementation(async (section, _order, page) => {
     if (section !== 'joined') return { rows: [], total: 0 };
-    if (page === 2) return { rows: [row('201', 'Last match', '2025-01-01')], total: 201 };
+    if (page === 2) return { rows: [row('51', 'Last match', '2025-01-01')], total: 51 };
     return {
-      rows: Array.from({ length: 200 }, (_, i) => row(String(i + 1), `Space ${i}`, i < 150 ? '2026-02-01' : '2026-01-01')),
-      total: 201, next: 2,
+      rows: Array.from({ length: 50 }, (_, i) => row(String(i + 1), `Space ${i}`, i < 35 ? '2026-02-01' : '2026-01-01')),
+      total: 51, next: 2,
     };
   });
   mount();
-  await screen.findByRole('tab', { name: 'com_knowledge.home_next.all 201' });
-  expect(screen.getAllByRole('article')).toHaveLength(48);
+  await screen.findByRole('tab', { name: 'com_knowledge.home_next.all 51' });
+  expect(screen.getAllByRole('article')).toHaveLength(24);
   expect(mockPage).toHaveBeenCalledTimes(3);
   expect(mockEnsurePermissions).not.toHaveBeenCalled();
   const name = 'com_knowledge.home_next.search_by_name';
@@ -597,4 +597,44 @@ it('finishes timestamp ties across pages before merging groups and removes dupli
   expect(screen.getAllByRole('article').map((card) => within(card).getByRole('heading').textContent))
     .toEqual(['First', 'Second', 'Third', 'Old']);
   expect(mockPage).toHaveBeenCalledTimes(4);
+});
+
+it('preloads page two once near the grid end and stops at exactly 100 rows', async () => {
+  mockUsePages = true;
+  mockPage.mockImplementation(async (section, _order, page) => {
+    if (section !== 'mine') return { rows: [], total: 0 };
+    const rows = Array.from({ length: 50 }, (_, i) => {
+      const id = (page - 1) * 50 + i + 1;
+      return row(String(id), `Item ${id}`, new Date(1760000000000 - id * 1000).toISOString());
+    });
+    return { rows, total: 100, next: page === 1 ? 2 : undefined };
+  });
+  const original = window.IntersectionObserver;
+  let enter!: () => void;
+  window.IntersectionObserver = class {
+    constructor(callback: IntersectionObserverCallback, options?: IntersectionObserverInit) {
+      if (options?.rootMargin === '0px 0px 300px') {
+        enter = () => callback([{ isIntersecting: true } as IntersectionObserverEntry], this as unknown as IntersectionObserver);
+      }
+    }
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  } as unknown as typeof IntersectionObserver;
+  try {
+    mount();
+    await screen.findByRole('link', { name: 'Item 24' });
+    expect(mockPage).toHaveBeenCalledTimes(3);
+    act(() => { enter(); enter(); });
+    await waitFor(() => expect(mockPage).toHaveBeenCalledWith('mine', 'create_time', 2));
+    await screen.findByRole('link', { name: 'Item 48' });
+    for (const id of [72, 96, 100]) {
+      act(() => enter());
+      await screen.findByRole('link', { name: `Item ${id}` });
+    }
+    expect(screen.getAllByRole('article')).toHaveLength(100);
+    expect(mockPage).toHaveBeenCalledTimes(4);
+  } finally {
+    window.IntersectionObserver = original;
+  }
 });

@@ -72,15 +72,15 @@ describe("knowledge space list entry mapping", () => {
 });
 
 it("requests bounded navigation pages and preserves visibility flags", async () => {
-    mockedRequest.get.mockResolvedValueOnce({ data: { total: 401, data: [
+    mockedRequest.get.mockResolvedValueOnce({ data: { total: 101, data: [
         { id: 2, name: "Two", has_child_folders: false },
     ] } });
     const page = await getKnowledgeSpacePage("department", "create_time", 2);
     expect(mockedRequest.get).toHaveBeenCalledWith("/api/v1/knowledge/space/department", {
-        params: { page: 2, page_size: 200, order_by: "create_time" },
+        params: { page: 2, page_size: 50, order_by: "create_time" },
     });
     expect(page).toMatchObject({
-        rows: [{ id: "2", spaceKind: "department", hasChildFolders: false }], total: 401, next: 3,
+        rows: [{ id: "2", spaceKind: "department", hasChildFolders: false }], total: 101, next: 3,
     });
 });
 

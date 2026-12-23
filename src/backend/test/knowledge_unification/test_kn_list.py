@@ -310,7 +310,8 @@ async def test_department_copy_readiness_and_auth_failures_are_not_silently_allo
         assert await catalog.service.visible_department_ids([1]) == []
 
 
-async def test_joined_continuation_rechecks_personal_grants_and_repages_after_revoke(catalog, monkeypatch):
+@pytest.mark.parametrize("page_size", [2, 50])
+async def test_joined_continuation_rechecks_personal_grants_and_repages_after_revoke(catalog, monkeypatch, page_size):
     from bisheng.knowledge.domain.services import knowledge_space_service as service
 
     async with catalog.repository._session_factory() as session:
@@ -320,7 +321,9 @@ async def test_joined_continuation_rechecks_personal_grants_and_repages_after_re
             )
         )
         await session.commit()
-    spaces = [row(i) for i in range(1, 8)]
+    total = 2 * page_size + 3
+    ordered = [1, *range(total, 1, -1)]
+    spaces = [row(i) for i in ordered]
     for item in spaces:
         item.state = 1
     await catalog.seed(spaces)
@@ -331,27 +334,30 @@ async def test_joined_continuation_rechecks_personal_grants_and_repages_after_re
     catalog.service._permission_actor.return_value = PermissionActor(
         user_id=7, current_tenant_id=101, tenant_admin_tenant_ids=frozenset({101})
     )
-    catalog.allowed.update(range(1, 8))
+    catalog.allowed.update(ordered)
     page = catalog.service.navigation_page
-    first = await page("joined", "update_time", 1, 2)
-    assert [item["id"] for item in first.data] == [1, 7]
-    second = await page("joined", "update_time", 2, 2)
-    assert [item["id"] for item in second.data] == [6, 5]
-    assert enumerate_ids.await_count == 1 and catalog.checked == [(6, 5)]
-    catalog.allowed.remove(6)
-    enumerate_ids.return_value = SimpleNamespace(object_ids=tuple(i for i in ids if i != "6"))
-    changed = await page("joined", "update_time", 2, 2)
-    assert changed.total == 6 and [item["id"] for item in changed.data] == [5, 4]
+    first = await page("joined", "update_time", 1, page_size)
+    assert [item["id"] for item in first.data] == ordered[:page_size]
+    second = await page("joined", "update_time", 2, page_size)
+    assert [item["id"] for item in second.data] == ordered[page_size : 2 * page_size]
+    assert enumerate_ids.await_count == 1 and catalog.checked == [tuple(ordered[page_size : 2 * page_size])]
+    revoked = ordered[page_size]
+    catalog.allowed.remove(revoked)
+    enumerate_ids.return_value = SimpleNamespace(object_ids=tuple(i for i in ids if i != str(revoked)))
+    changed = await page("joined", "update_time", 2, page_size)
+    assert changed.total == total - 1
+    assert [item["id"] for item in changed.data] == ordered[page_size + 1 : 2 * page_size + 1]
     assert enumerate_ids.await_count == 2
+    catalog.allowed.add(revoked)
     marker.consistency_for.return_value = "HIGHER_CONSISTENCY"
     enumerate_ids.return_value = SimpleNamespace(object_ids=ids)
-    granted = await page("joined", "update_time", 2, 2)
-    assert granted.total == 7 and [item["id"] for item in granted.data] == [6, 5]
-    empty = await page("joined", "update_time", 5, 2)
-    assert empty.total == 7 and not empty.data
+    granted = await page("joined", "update_time", 2, page_size)
+    assert granted.total == total and [item["id"] for item in granted.data] == ordered[page_size : 2 * page_size]
+    empty = await page("joined", "update_time", 5, page_size)
+    assert empty.total == total and not empty.data
     enumerate_ids.side_effect = PermissionEnumerationIncompleteError()
     with pytest.raises(PermissionEnumerationIncompleteError):
-        await page("joined", "update_time", 2, 2)
+        await page("joined", "update_time", 2, page_size)
 
 
 async def test_joined_hint_is_bounded_by_actor_context_marker_and_fixed_expiry(monkeypatch):
@@ -398,7 +404,8 @@ async def test_joined_hint_is_bounded_by_actor_context_marker_and_fixed_expiry(m
     )[1]
 
 
-async def test_navigation_pages_filter_permissions_and_sort_pins_before_paging(catalog, monkeypatch):
+@pytest.mark.parametrize("page_size", [50, 200])
+async def test_navigation_pages_filter_permissions_and_sort_pins_before_paging(catalog, monkeypatch, page_size):
     from bisheng.knowledge.domain.services import knowledge_space_service as service
 
     async with catalog.repository._session_factory() as session:
@@ -436,16 +443,18 @@ async def test_navigation_pages_filter_permissions_and_sort_pins_before_paging(c
     )
     catalog.allowed.add(1)
     joined_runtime(monkeypatch, tuple(str(i) for i in range(1, 206)))
-    department = await catalog.service.navigation_page("department", "update_time", 1, 200)
-    mine = await catalog.service.navigation_page("created", "update_time", 1, 200)
-    joined = await catalog.service.navigation_page("joined", "update_time", 1, 200)
-    last = await catalog.service.navigation_page("joined", "update_time", 2, 200)
-    for page in (department, mine, joined, last):
-        assert all(item["has_child_folders"] is False for item in page.data)
+    department = await catalog.service.navigation_page("department", "update_time", 1, page_size)
+    mine = await catalog.service.navigation_page("created", "update_time", 1, page_size)
     assert [item["id"] for item in department.data] == [1]
     assert [item["id"] for item in mine.data] == [3]
-    assert joined.total == 201 and len(joined.data) == 200 and joined.data[0]["id"] == 4
-    assert joined.data[0]["is_pinned"] and [item["id"] for item in last.data] == [5]
+    expected = [4, *range(204, 4, -1)]
+    for offset in range(0, len(expected), page_size):
+        joined = await catalog.service.navigation_page("joined", "update_time", offset // page_size + 1, page_size)
+        assert joined.total == len(expected)
+        assert [item["id"] for item in joined.data] == expected[offset : offset + page_size]
+        assert all(item["is_pinned"] == (item["id"] == 4) for item in joined.data)
+        assert all(item["has_child_folders"] is False for item in joined.data)
+    assert all(item["has_child_folders"] is False for item in department.data + mine.data)
 
 
 async def test_admin_space_kind_filters_before_count_and_paging(catalog):

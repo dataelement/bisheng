@@ -431,7 +431,7 @@ it("opens the first department and searches managed spaces within department and
   const search = sidebar.getByRole("searchbox", { name: "sidebar.search" });
   fireEvent.change(search, { target: { value: "Later" } });
   await waitFor(() => expect(mock.get).toHaveBeenCalledWith("/api/v1/knowledge/space/admin/list", {
-    params: { page: 1, page_size: 200, space_kind: "normal", keyword: "Later" },
+    params: { page: 1, page_size: 50, space_kind: "normal", keyword: "Later" },
   }));
   await waitFor(() => expect(sidebar.queryByRole("button", { name: "Department reports" })).toBeNull());
   expect(await sidebar.findByRole("button", { name: "Later personal" })).toBeVisible();

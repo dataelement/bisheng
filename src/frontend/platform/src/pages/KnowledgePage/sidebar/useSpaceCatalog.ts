@@ -76,20 +76,20 @@ export function useSpaceCatalog(
           page,
           ...(spaceKind ? { space_kind: spaceKind } : {}),
           ...(orderBy !== "update_time" ? { order_by: orderBy } : {}),
-          page_size: 200,
+          page_size: NAVIGATION_PAGE_SIZE,
           ...(keyword ? { keyword } : {}),
           ...(hasAbnormal ? { has_abnormal: true } : {}),
         });
-        if (result.total > page * 200 && !result.data.length)
+        if (result.total > page * NAVIGATION_PAGE_SIZE && !result.data.length)
           throw new Error("Invalid management space page");
         return {
           data: result.data,
-          next: page * 200 < result.total ? page + 1 : undefined,
+          next: page * NAVIGATION_PAGE_SIZE < result.total ? page + 1 : undefined,
         };
       }
       const result = await knowledgeSpaceApi.listVisibleSpaces({
         navigation: true,
-        page_size: 200,
+        page_size: NAVIGATION_PAGE_SIZE,
         ...(keyword ? { keyword } : {}),
         ...(typeof pageParam === "string" ? { cursor: pageParam } : {}),
       });

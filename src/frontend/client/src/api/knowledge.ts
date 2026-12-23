@@ -764,7 +764,7 @@ export interface SpacePage {
 }
 
 export async function getKnowledgeSpacePage(section: SpaceSection, order: SpaceListOrder, page: number): Promise<SpacePage> {
-    const pageSize = 200;
+    const pageSize = 50;
     const res = await request.get<ApiResponse<RawKnowledgeSpace[] | { data: RawKnowledgeSpace[]; total: number }>>(
         `/api/v1/knowledge/space/${section}`,
         { params: { order_by: order, page, page_size: pageSize } },
