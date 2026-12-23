@@ -5,6 +5,7 @@ from contextlib import AbstractAsyncContextManager
 from datetime import datetime
 
 from sqlalchemy import and_, case, func
+from sqlalchemy.orm import load_only
 from sqlmodel import col, or_, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -122,6 +123,43 @@ class KnowledgeSpaceListingRepository:
                 total = (await session.exec(statement.with_only_columns(func.count(Knowledge.id)))).one()
                 rows = (await session.exec(ordered.offset((page - 1) * page_size).limit(page_size))).all()
                 return list(rows), int(total)
+
+    async def alist_direct_folders(
+        self, *, space_ids: list[int], paths: list[str] | None, after_id: int, limit: int
+    ) -> list[tuple[KnowledgeFile, Knowledge]]:
+        """Read only the folder and container facts needed by the permission adapter."""
+        path = KnowledgeFile.file_level_path
+        statement = (
+            select(KnowledgeFile, Knowledge)
+            .join(
+                Knowledge,
+                and_(Knowledge.id == KnowledgeFile.knowledge_id, Knowledge.tenant_id == KnowledgeFile.tenant_id),
+            )
+            .options(
+                load_only(Knowledge.id, Knowledge.tenant_id, Knowledge.type),
+                load_only(
+                    KnowledgeFile.id,
+                    KnowledgeFile.tenant_id,
+                    KnowledgeFile.knowledge_id,
+                    KnowledgeFile.file_type,
+                    KnowledgeFile.file_level_path,
+                    KnowledgeFile.user_id,
+                    KnowledgeFile.status,
+                    KnowledgeFile.update_time,
+                ),
+            )
+            .where(
+                Knowledge.type == KnowledgeTypeEnum.SPACE.value,
+                KnowledgeFile.knowledge_id.in_(space_ids),
+                KnowledgeFile.file_type == FileType.DIR.value,
+                or_(path == "", path.is_(None)) if paths is None else path.in_(paths),
+                KnowledgeFile.id > after_id,
+            )
+            .order_by(KnowledgeFile.id)
+            .limit(limit)
+        )
+        async with self._session_factory() as session:
+            return list((await session.exec(statement)).all())
 
     async def aexists_abnormal_files(self, *, space_ids: list[int]) -> set[int]:
         """Read the final response page once; never enumerate its file rows."""
