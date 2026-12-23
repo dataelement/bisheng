@@ -1,0 +1,11 @@
+# Append to the existing complete backend Compose file list; never run alone.
+services:
+  backend:
+    environment:
+      SSL_CERT_FILE: /run/managed-mcp/ca-bundle.pem
+    volumes:
+      - type: bind
+        source: ${MCP_BACKEND_CA_BUNDLE:?approved full CA bundle required}
+        target: /run/managed-mcp/ca-bundle.pem
+        read_only: true
+        bind: {create_host_path: false}

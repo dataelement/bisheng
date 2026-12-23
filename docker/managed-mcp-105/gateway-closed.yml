@@ -1,0 +1,46 @@
+server:
+  port: 18444
+  ssl:
+    enabled: true
+    enabled-protocols: [TLSv1.2, TLSv1.3]
+    key-store: file:/pki/server.p12
+    key-store-type: PKCS12
+    key-store-password: ${MCP_SERVER_STORE_PASSWORD}
+    trust-store: file:/pki/test-client-trust.p12
+    trust-store-type: PKCS12
+    trust-store-password: ${MCP_TEST_CLIENT_TRUST_PASSWORD}
+    client-auth: need
+spring:
+  cloud:
+    gateway:
+      httpclient:
+        wiretap: false
+        ssl:
+          use-insecure-trust-manager: false
+          trusted-x509-certificates: [file:/pki/backend-ca.crt]
+          key-store: file:/pki/backend-client.p12
+          key-store-type: PKCS12
+          key-store-password: ${MCP_BACKEND_CLIENT_STORE_PASSWORD}
+      httpserver:
+        wiretap: false
+  data:
+    redis:
+      host: ${MCP_TEST_REDIS_HOST}
+      port: ${MCP_TEST_REDIS_PORT}
+      password: ${MCP_TEST_REDIS_PASSWORD}
+      database: 0
+  datasource:
+    url: ${MCP_TEST_DATASOURCE_URL}
+    username: ${MCP_TEST_DATASOURCE_USERNAME}
+    password: ${MCP_TEST_DATASOURCE_PASSWORD}
+bisheng:
+  bisheng-api-url: https://${MCP_BACKEND_TLS_HOST}:18443
+  enable_sync: false
+  mcp-oauth:
+    enabled: true
+    managed-sso-enabled: false
+    auto-approve: false
+    pass-through-bisheng-token: false
+    public-url: https://localhost:18444
+    public-tool-prefix: seedmind_
+    pat-encryption-key: ${MCP_TEST_PAT_ENCRYPTION_KEY}

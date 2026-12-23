@@ -1,0 +1,42 @@
+name: managed-mcp-105-gateway
+services:
+  test-gateway:
+    image: ${MCP_GATEWAY_IMAGE:?use the approved test gateway image pinned by digest}
+    pull_policy: never
+    restart: 'no'
+    ports:
+      - '127.0.0.1:18444:18444'
+    environment:
+      SPRING_CONFIG_LOCATION: file:/application.yml,file:/managed/gateway-closed.yml
+      MCP_BACKEND_TLS_HOST: ${MCP_BACKEND_TLS_HOST:?approved backend certificate DNS name required}
+      MCP_TEST_REDIS_HOST: ${MCP_TEST_REDIS_HOST:?isolated test Redis instance required}
+      MCP_TEST_REDIS_PORT: ${MCP_TEST_REDIS_PORT:?isolated Redis port required}
+      MCP_TEST_REDIS_PASSWORD: ${MCP_TEST_REDIS_PASSWORD:?isolated Redis secret required}
+      MCP_TEST_DATASOURCE_URL: ${MCP_TEST_DATASOURCE_URL:?isolated test gateway database required}
+      MCP_TEST_DATASOURCE_USERNAME: ${MCP_TEST_DATASOURCE_USERNAME:?isolated gateway database user required}
+      MCP_TEST_DATASOURCE_PASSWORD: ${MCP_TEST_DATASOURCE_PASSWORD:?isolated gateway database secret required}
+      MCP_SERVER_STORE_PASSWORD: ${MCP_SERVER_STORE_PASSWORD:?provide via approved secret injection}
+      MCP_TEST_CLIENT_TRUST_PASSWORD: ${MCP_TEST_CLIENT_TRUST_PASSWORD:?provide via approved secret injection}
+      MCP_BACKEND_CLIENT_STORE_PASSWORD: ${MCP_BACKEND_CLIENT_STORE_PASSWORD:?provide via approved secret injection}
+      MCP_TEST_PAT_ENCRYPTION_KEY: ${MCP_TEST_PAT_ENCRYPTION_KEY:?generate isolated test key via approved secret injection}
+    volumes:
+      - type: bind
+        source: ${MCP_GATEWAY_BASE_CONFIG:?protected copy of approved gateway configuration required}
+        target: /application.yml
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ./gateway-closed.yml
+        target: /managed/gateway-closed.yml
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${MCP_GATEWAY_PKI:?absolute protected gateway PKI directory required}
+        target: /pki
+        read_only: true
+        bind: {create_host_path: false}
+    networks: [backend-network]
+networks:
+  backend-network:
+    external: true
+    name: ${MCP_BACKEND_NETWORK:?existing approved private network required}
