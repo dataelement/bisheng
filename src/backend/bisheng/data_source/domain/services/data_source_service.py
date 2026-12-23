@@ -24,6 +24,7 @@ from bisheng.data_source.domain.schemas.data_source import (
     ConnectionForm,
     ConnectionTest,
     DataSourceForm,
+    LogFilter,
     PreviewForm,
     RulesForm,
     TableForm,
@@ -153,6 +154,16 @@ class DataSourceService:
         raise DataSourceNotFoundError()
 
     async def list_sources(self) -> list[dict]:
+        """The numbers are for managers only, like the connection (AC-61)."""
+        items = await self._visible_sources()
+        managed = [item["id"] for item in items if item["can_manage"]]
+        tables, usages = await asyncio.gather(self.repo.count_open_tables(managed), self.repo.count_usages(managed))
+        for item in items:
+            if item["can_manage"]:
+                item |= {"open_table_count": tables.get(item["id"], 0), "usage_count": usages.get(item["id"], 0)}
+        return items
+
+    async def _visible_sources(self) -> list[dict]:
         sources = await self.repo.list_sources()
         allowed = await batch_check_business_actions(
             self.user, resource_type=RESOURCE_TYPE, resource_ids=[item.id for item in sources], actions=_ACTIONS
@@ -165,7 +176,7 @@ class DataSourceService:
 
     async def list_selectable(self) -> list[dict]:
         keys = ("id", "name", "description", "db_type")
-        return [{key: item[key] for key in keys} for item in await self.list_sources() if item["enabled"]]
+        return [{key: item[key] for key in keys} for item in await self._visible_sources() if item["enabled"]]
 
     async def detail(self, data_source_id: str) -> dict:
         source = await self._get(data_source_id, USE_ACTION)
@@ -478,9 +489,19 @@ class DataSourceService:
         source = await self._get(data_source_id, MANAGE_ACTION)
         return {"total": len(await self.repo.list_usages(source.id))}
 
-    async def page_logs(self, data_source_id: str, page: int, page_size: int) -> dict:
+    async def list_askers(self, data_source_id: str) -> list[dict]:
         source = await self._get(data_source_id, MANAGE_ACTION)
-        rows, total = await self.repo.page_logs(source.id, page, page_size)
+        askers = await self.repo.list_askers(source.id)
+        names = await subject_names([{"type": "user", "id": value} for kind, value in askers if kind == "user"])
+        items = [
+            {"type": kind, "id": value, "name": names.get(("user", value), "") if kind == "user" else ""}
+            for kind, value in askers
+        ]
+        return sorted(items, key=lambda item: (item["type"] != "user", item["type"], item["name"], item["id"] or 0))
+
+    async def page_logs(self, data_source_id: str, page: int, page_size: int, wanted: LogFilter = LogFilter()) -> dict:
+        source = await self._get(data_source_id, MANAGE_ACTION)
+        rows, total = await self.repo.page_logs(source.id, page, page_size, wanted)
         people = [{"type": "user", "id": value} for row in rows for value in (row.effective_user_id,) if value]
         people += [{"type": "user", "id": row.asker_id} for row in rows if row.asker_type == "user" and row.asker_id]
         names = await subject_names(people)

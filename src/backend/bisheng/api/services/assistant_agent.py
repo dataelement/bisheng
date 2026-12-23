@@ -579,7 +579,9 @@ class AssistantAgent(AssistantUtils):
             app_name=self.assistant.name,
         )
         return build_data_source_tools(
-            binding.scope(caller, self.assistant.user_id), self.runtime_context.source_tenant_id
+            binding.scope(caller, self.assistant.user_id),
+            self.runtime_context.source_tenant_id,
+            page_shows_result=True,
         )
 
     async def _invoke_runtime(self, inputs, callback=None, *, on_chunk=None):

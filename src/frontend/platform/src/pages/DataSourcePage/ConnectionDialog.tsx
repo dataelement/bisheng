@@ -9,11 +9,12 @@ import {
   type DataSourceForm,
   type DbType,
 } from "@/controllers/API/dataSource";
-import { Alert, Button, Input, InputNumber, Modal, PasswordInput, Select, Textarea, toast } from "@bisheng/ui";
+import { Button, Input, InputNumber, Modal, PasswordInput, Select, Textarea, toast } from "@bisheng/ui";
 import { useQuery } from "@tanstack/react-query";
+import { Outlined } from "bisheng-icons";
 import { useId, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { DB_TYPE_NAMES, DEFAULT_PORTS, HAS_SCHEMA, showDataSourceError } from "./shared";
+import { DB_TYPE_NAMES, DEFAULT_PORTS, HAS_SCHEMA, connectionReason, showDataSourceError } from "./shared";
 
 interface ConnectionDialogProps {
   source?: DataSource;
@@ -42,6 +43,8 @@ export function ConnectionDialog({ source, onClose, onSaved }: ConnectionDialogP
   const [form, setForm] = useState(() => initial(source));
   const [pending, setPending] = useState<"test" | "save" | null>(null);
   const [check, setCheck] = useState<ConnectionCheck | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
+  const [showLimits, setShowLimits] = useState(false);
   const { data: types = [] } = useQuery(["data-source-types"], getDataSourceTypesApi);
 
   const before = initial(source);
@@ -56,6 +59,7 @@ export function ConnectionDialog({ source, onClose, onSaved }: ConnectionDialogP
   const set = <K extends keyof DataSourceForm>(key: K, value: DataSourceForm[K]) => {
     setForm((current) => ({ ...current, [key]: value }));
     setCheck(null);
+    setFailure(null);
   };
   const handleType = (value: DbType) => {
     setForm((current) => ({
@@ -65,9 +69,11 @@ export function ConnectionDialog({ source, onClose, onSaved }: ConnectionDialogP
       schema_name: HAS_SCHEMA[value] ? current.schema_name : "",
     }));
     setCheck(null);
+    setFailure(null);
   };
   const run = async (kind: "test" | "save") => {
     setPending(kind);
+    setFailure(null);
     try {
       const result = await testDataSourceApi(form, source?.id);
       setCheck(result);
@@ -78,7 +84,10 @@ export function ConnectionDialog({ source, onClose, onSaved }: ConnectionDialogP
       onSaved(saved);
     } catch (error) {
       setCheck(null);
-      showDataSourceError(error, t);
+      // What has to be fixed is in this form, so the reason stays next to it.
+      const reason = connectionReason(error);
+      if (reason) setFailure(t(`connectReason.${reason}`));
+      else showDataSourceError(error, t);
     } finally {
       setPending(null);
     }
@@ -114,10 +123,13 @@ export function ConnectionDialog({ source, onClose, onSaved }: ConnectionDialogP
       title={t(source ? "editConnection" : "create")}
       footer={
         <>
-          <Button className="mr-auto" variant="outlined" color="default" loading={pending === "test"}
+          <Button variant="outlined" color="default" loading={pending === "test"}
             disabled={!complete || pending !== null} onClick={() => void run("test")}>
             {t("testConnection")}
           </Button>
+          <p role="status" className={`mr-auto min-w-0 flex-1 text-left text-body-sm ${failure ? "text-danger" : check?.can_write === false ? "text-success" : "text-warning"}`}>
+            {failure ?? (check && t(check.can_write === false ? "testOk" : check.can_write ? "testWritable" : "testUnknownRights"))}
+          </p>
           <Button variant="outlined" color="default" disabled={pending !== null} onClick={onClose}>
             {t("cancel")}
           </Button>
@@ -128,6 +140,7 @@ export function ConnectionDialog({ source, onClose, onSaved }: ConnectionDialogP
       }
     >
       <form className="space-y-4 py-1" onSubmit={(event) => event.preventDefault()}>
+        <h3 className="font-medium">{t("form.basics")}</h3>
         {field("name", text("name", 100))}
         {field(
           "description",
@@ -135,6 +148,7 @@ export function ConnectionDialog({ source, onClose, onSaved }: ConnectionDialogP
             onChange={(event) => set("description", event.target.value)} />,
           false,
         )}
+        <h3 className="border-t border-border-base pt-4 font-medium">{t("form.connection")}</h3>
         {field(
           "db_type",
           <Select {...labels} id={`${id}-db_type`} disabled={!!source} value={form.db_type}
@@ -161,7 +175,13 @@ export function ConnectionDialog({ source, onClose, onSaved }: ConnectionDialogP
             source ? t(moved ? "form.passwordAgain" : "form.passwordKeep") : undefined,
           )}
         </div>
-        <div className="grid grid-cols-2 gap-3">
+        <button type="button" aria-expanded={showLimits} className="flex w-full items-center gap-2 border-t border-border-base pt-4 text-left"
+          onClick={() => setShowLimits(!showLimits)}>
+          <span className="font-medium">{t("form.limits")}</span>
+          {!showLimits && <span className="text-body-sm text-text-3">{t("form.limitsNow", { seconds: form.timeout_seconds, rows: form.max_rows })}</span>}
+          <Outlined.Down size={16} aria-hidden className={`ml-auto text-text-3 ${showLimits ? "rotate-180" : ""}`} />
+        </button>
+        {showLimits && <div className="grid grid-cols-2 gap-3">
           {field(
             "timeout_seconds",
             <InputNumber id={`${id}-timeout_seconds`} min={1} max={300} precision={0} value={form.timeout_seconds}
@@ -172,13 +192,7 @@ export function ConnectionDialog({ source, onClose, onSaved }: ConnectionDialogP
             <InputNumber id={`${id}-max_rows`} min={1} max={10000} precision={0} value={form.max_rows}
               onChange={(value) => set("max_rows", Number(value ?? 1000))} />,
           )}
-        </div>
-        {check && (
-          <Alert
-            type={check.can_write === false ? "success" : "warning"}
-            description={t(check.can_write === false ? "testOk" : check.can_write ? "testWritable" : "testUnknownRights")}
-          />
-        )}
+        </div>}
       </form>
     </Modal>
   );

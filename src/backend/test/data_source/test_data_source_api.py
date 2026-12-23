@@ -1,5 +1,6 @@
 """Management API of F017 on SQLite. The customer database and F048 are replaced, everything between is real."""
 
+from datetime import datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -223,12 +224,54 @@ async def test_use_level_sees_only_the_basics(web):
     assert set(item) == {"id", "name", "description", "db_type", "enabled", "can_manage", "can_delete"}
     for method, path, body in (
         ("GET", "/tables", {}), ("POST", "/sync", {}), ("PUT", "", FORM), ("DELETE", "", {}),
-        ("GET", "/query-logs", {}), ("GET", "/usages", {}), ("PUT", "/status", {"enabled": False}),
+        ("GET", "/query-logs", {}), ("GET", "/query-logs/askers", {}), ("GET", "/usages", {}), ("PUT", "/status", {"enabled": False}),
         ("POST", "/preview", {"user_id": 7, "table_id": "x"}), ("PUT", "/open-tables", {"table_ids": []}),
         ("GET", "/tables/x/rules", {}), ("PUT", "/tables/x/rules", {"rules": []}), ("PUT", "/tables/x", {"label": "a"}),
     ):  # fmt: skip
         await web.call(method, f"/{source_id}{path}", code=28301, **body)
     await web.call("POST", "/test", code=28301, **{**FORM, "data_source_id": source_id})
+
+
+async def test_manager_sees_how_much_each_source_is_used(web):
+    source_id, _ = await opened(web)
+    other = (await web.call("POST", **{**FORM, "name": "other"}))["id"]
+    async with repository.get_async_db_session() as session:
+        await replace_usage(session, "workflow", "w1", [source_id])
+        await replace_usage(session, "assistant", "a1", [source_id])
+        await session.commit()
+    counts = {item["id"]: (item["open_table_count"], item["usage_count"]) for item in await web.call("GET")}
+    assert counts == {source_id: (1, 2), other: (0, 0)}
+
+
+async def test_query_log_filters(web):
+    source_id, _ = await opened(web)
+
+    def log(source=source_id, kind="user", who=7, status="success", day=1):
+        return models.DataSourceQueryLog(
+            data_source_id=source, asker_type=kind, asker_id=who, status=status, create_time=datetime(2026, 12, day)
+        )
+
+    await repository.DataSourceRepository().save(
+        log(), log(who=8, status="failed", day=2), log(who=8, day=3), log(kind="guest", who=None, day=4),
+        log(kind="service_account", who=8, status="rejected", day=5), log(source="another", who=9),
+    )  # fmt: skip
+
+    async def total(query):
+        return (await web.call("GET", f"/{source_id}/query-logs?{query}"))["total"]
+
+    assert await total("") == 5
+    assert await total("status=failed") == 1
+    # A person and a service account can have the same id.
+    assert await total("asker_type=user&asker_id=8") == 2
+    assert await total("asker_type=guest") == 1
+    assert await total("start_time=2026-12-02T00:00:00&end_time=2026-12-03T23:59:59") == 2
+    assert await total("status=success&asker_type=user&asker_id=8") == 1
+    assert await web.call("GET", f"/{source_id}/query-logs/askers") == [
+        {"type": "user", "id": 8, "name": "eight"},
+        {"type": "user", "id": 7, "name": "seven"},
+        {"type": "guest", "id": None, "name": ""},
+        {"type": "service_account", "id": 8, "name": ""},
+    ]
 
 
 async def test_no_grant_means_not_listed(web):

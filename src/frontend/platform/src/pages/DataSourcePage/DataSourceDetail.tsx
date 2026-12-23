@@ -14,16 +14,19 @@ import { useQuery } from "@tanstack/react-query";
 import { Outlined } from "bisheng-icons";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useSearchParams } from "react-router-dom";
 import { ConnectionDialog } from "./ConnectionDialog";
 import { QueryLogs } from "./QueryLogs";
-import { RulesPanel } from "./RulesPanel";
 import { DB_TYPE_NAMES } from "./shared";
-import { TablesPanel } from "./TablesPanel";
+import { TablesWorkspace } from "./TablesWorkspace";
 
 export function DataSourceDetail({ sourceId, onBack }: { sourceId: string; onBack: () => void }) {
   const { t } = useTranslation("dataSource");
-  const [tab, setTab] = useState("tables");
-  const [ruleTable, setRuleTable] = useState<string | null>(null);
+  // Both are in the address: a refresh or a shared link comes back to the same table.
+  const [params, setParams] = useSearchParams();
+  const tab = params.get("tab") === "logs" ? "logs" : "tables";
+  const go = (patch: Record<string, string>) => setParams({ view: "source", source: sourceId, ...patch }, { replace: true });
+  const tableId = params.get("table");
   const [editing, setEditing] = useState(false);
   const [granting, setGranting] = useState(false);
   const { data: source, isLoading, refetch } = useQuery(["data-source", sourceId], () => getDataSourceApi(sourceId));
@@ -71,7 +74,7 @@ export function DataSourceDetail({ sourceId, onBack }: { sourceId: string; onBac
   }
   return (
     <div className="flex h-full flex-col px-4 pt-4">
-      <div className="flex shrink-0 items-center gap-2 pb-2">
+      <div className="flex shrink-0 items-center gap-2">
         <Button variant="text" color="default" iconOnly aria-label={t("back")} onClick={onBack}>
           <Outlined.ArrowLeft />
         </Button>
@@ -107,27 +110,19 @@ export function DataSourceDetail({ sourceId, onBack }: { sourceId: string; onBac
           </Dropdown>
         </div>
       </div>
+      {source.description && <p className="line-clamp-2 shrink-0 pl-10 text-body-sm text-text-3">{source.description}</p>}
       <Tabs
+        className="mt-2 shrink-0"
         aria-label={source.name}
         activeKey={tab}
-        onChange={setTab}
+        onChange={(key) => go({ ...(tableId && { table: tableId }), ...(key === "logs" && { tab: "logs" }) })}
         items={[
           { key: "tables", label: t("tables") },
-          { key: "rules", label: t("rules") },
           { key: "logs", label: t("logs") },
         ]}
       />
-      <div className="min-h-0 flex-1 overflow-y-auto pb-10 pt-4">
-        {tab === "tables" && (
-          <TablesPanel
-            sourceId={source.id}
-            onShowRules={(tableId) => {
-              setRuleTable(tableId);
-              setTab("rules");
-            }}
-          />
-        )}
-        {tab === "rules" && <RulesPanel sourceId={source.id} tableId={ruleTable} onTableChange={setRuleTable} />}
+      <div className={`min-h-0 flex-1 pt-4 ${tab === "logs" ? "overflow-y-auto pb-10" : ""}`}>
+        {tab === "tables" && <TablesWorkspace sourceId={source.id} tableId={tableId} onSelect={(table) => go({ table })} />}
         {tab === "logs" && <QueryLogs sourceId={source.id} />}
       </div>
       {editing && (

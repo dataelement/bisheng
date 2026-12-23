@@ -1,14 +1,13 @@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/bs-ui/table";
 import type { ColumnAccess, DataRule, DataTable, RuleCondition } from "@/controllers/API/dataSource";
-import { Alert, Button, Checkbox, Input, Modal, Radio, RadioGroup, Segmented, Tag } from "@bisheng/ui";
+import { Button, Checkbox, Input, Modal, Radio, RadioGroup, SearchInput, Segmented, Tag } from "@bisheng/ui";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { ACCESS } from "./AccessIcon";
 import { ConditionRow } from "./ConditionRow";
 import { accessOf, isRuleValid } from "./ruleModel";
 import { SubjectPicker } from "./SubjectPicker";
 import { useRuleText } from "./useRuleText";
-
-const ACCESS: ColumnAccess[] = ["visible", "masked", "hidden"];
 
 interface RuleDialogProps {
   sourceId: string;
@@ -25,9 +24,13 @@ export function RuleDialog({ sourceId, table, rule, saving, onClose, onSubmit }:
   const text = useRuleText();
   const [draft, setDraft] = useState(rule);
   const [picking, setPicking] = useState(false);
+  const [keyword, setKeyword] = useState("");
   const { body } = draft;
   const everyone = body.subjects.some((item) => item.type === "everyone");
   const columns = table.columns.filter((item) => !item.missing);
+  const word = keyword.trim().toLowerCase();
+  const shown = columns.filter((item) => `${item.name} ${item.label}`.toLowerCase().includes(word));
+  const valid = isRuleValid(draft, table);
   const usable = columns.filter((item) => item.kind !== "other");
   const setBody = (patch: Partial<DataRule["body"]>) =>
     setDraft((current) => ({ ...current, body: { ...current.body, ...patch } }));
@@ -51,17 +54,11 @@ export function RuleDialog({ sourceId, table, rule, saving, onClose, onSubmit }:
       footer={
         <>
           <Button variant="outlined" color="default" disabled={saving} onClick={onClose}>{t("cancel")}</Button>
-          <Button loading={saving} disabled={!isRuleValid(draft, table)} onClick={() => onSubmit(draft)}>{t("save")}</Button>
+          <Button loading={saving} disabled={!valid} onClick={() => onSubmit(draft)}>{t("save")}</Button>
         </>
       }
     >
       <div className="space-y-6 py-1 text-sm">
-        <div className="space-y-1.5">
-          <label htmlFor={`${id}-name`}>{t("ruleName")}</label>
-          <Input id={`${id}-name`} value={draft.name} maxLength={100} placeholder={t("ruleNameHint")}
-            onChange={(event) => setDraft({ ...draft, name: event.target.value })} />
-        </div>
-
         <section className="space-y-2">
           <h3 className="font-medium">{t("subjects")}</h3>
           <Checkbox label={t("subject.everyone")} checked={everyone}
@@ -108,20 +105,26 @@ export function RuleDialog({ sourceId, table, rule, saving, onClose, onSubmit }:
               {body.conditions.some((item) => item.attribute) && <p className="text-xs text-text-3">{t("attributeHint")}</p>}
             </div>
           )}
+          {!body.all_rows && valid && (
+            <p className="rounded-md bg-fill-1 px-3 py-2 text-text-2" aria-live="polite">{t("rowsMeaning", { rows: text.rows(draft, table) })}</p>
+          )}
         </section>
 
         <section className="space-y-2">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <h3 className="mr-auto font-medium">{t("columnAccess")}</h3>
-            <span className="text-text-3">{t("setAll")}</span>
+            {columns.length > 8 && (
+              <SearchInput className="w-48" size="small" placeholder={t("searchColumn")} value={keyword} onChange={(event) => setKeyword(event.target.value)} />
+            )}
+            <span className="text-text-3">{t(word ? "setMatches" : "setAll")}</span>
             {accessOptions.map(({ value, label }) => (
               <Button key={value} variant="text" size="small"
-                onClick={() => setBody({ columns: Object.fromEntries(columns.map((item) => [item.name, value])) })}>
+                onClick={() => setBody({ columns: { ...body.columns, ...Object.fromEntries(shown.map((item) => [item.name, value])) } })}>
                 {label}
               </Button>
             ))}
           </div>
-          {columns.some((item) => accessOf(draft, item.name) === "masked") && <Alert type="info" description={t("maskHint")} />}
+          {columns.some((item) => accessOf(draft, item.name) === "masked") && <p className="text-xs text-text-3">{t("maskHint")}</p>}
           <Table>
             <TableHeader>
               <TableRow>
@@ -131,7 +134,7 @@ export function RuleDialog({ sourceId, table, rule, saving, onClose, onSubmit }:
               </TableRow>
             </TableHeader>
             <TableBody>
-              {columns.map((item) => (
+              {shown.map((item) => (
                 <TableRow key={item.name}>
                   <TableCell className="max-w-0">
                     <span className="flex items-center gap-2">
@@ -149,7 +152,14 @@ export function RuleDialog({ sourceId, table, rule, saving, onClose, onSubmit }:
               ))}
             </TableBody>
           </Table>
+          {!shown.length && <p className="py-4 text-center text-text-3">{t("noMatch")}</p>}
         </section>
+
+        <div className="space-y-1.5">
+          <label htmlFor={`${id}-name`} className="font-medium">{t("ruleNameOptional")}</label>
+          <Input id={`${id}-name`} value={draft.name} maxLength={100} placeholder={t("ruleNameHint")}
+            onChange={(event) => setDraft({ ...draft, name: event.target.value })} />
+        </div>
       </div>
       {picking && (
         <SubjectPicker sourceId={sourceId} value={body.subjects} onClose={() => setPicking(false)}

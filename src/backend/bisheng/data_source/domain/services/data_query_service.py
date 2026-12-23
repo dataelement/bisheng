@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import time
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Protocol
 
 from loguru import logger
@@ -34,7 +34,7 @@ MESSAGES = {
     "no_permission": "没有该数据源的使用权限。",
     "login_required": "需要登录后才能查询数据。",
     "user_required": "当前调用方式没有对应的用户，不能查询数据。",
-    "creator_unavailable": "应用创建者的账号或权限不可用，不能查询数据。",
+    "creator_unavailable": "暂时无法查询数据，请联系应用管理员。",
     "no_tables": "没有可查询的数据。",
     "auth_failed": "数据源认证失败，请联系数据源管理者。",
     "auth_unsupported": "数据库使用的认证方式不受支持，请联系数据源管理者。",
@@ -146,7 +146,7 @@ class DataQueryService:
                 log.reason = exc.reason
                 raise DataQueryError(exc.reason) from exc
             log.status, log.reason, log.row_count = "success", "", len(result.rows)
-            return result
+            return replace(result, source_name=access.source.name)
         except DataQueryError as exc:
             if log.reason == "internal":
                 log.status, log.reason = "rejected", exc.reason

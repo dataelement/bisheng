@@ -11,3 +11,10 @@ export const DATA_SOURCE_TOOL_I18N: Record<string, string> = {
   describe_data_table: 'com_tools_describe_data_table',
   query_data: 'com_tools_query_data',
 };
+
+/** What a data source tool is doing, in the words of the person asking. Failures use the generic wording. */
+export const DATA_SOURCE_STEP_I18N: Record<string, { running: string; done: string }> = {
+  list_data_tables: { running: 'dataAnswer.listing', done: 'dataAnswer.listed' },
+  describe_data_table: { running: 'dataAnswer.describing', done: 'dataAnswer.described' },
+  query_data: { running: 'dataAnswer.querying', done: 'dataAnswer.queried' },
+};

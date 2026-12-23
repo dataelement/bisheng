@@ -32,6 +32,7 @@ export function PreviewDialog({ sourceId, table, rules, onClose }: PreviewDialog
     }
   };
   const used = result?.visible ? rules.findIndex((item) => item.id === result.rule_id) : -1;
+  const masked = result?.visible ? result.columns.filter((item) => item.masked).length : 0;
   return (
     <Modal
       open
@@ -56,20 +57,28 @@ export function PreviewDialog({ sourceId, table, rules, onClose }: PreviewDialog
               onChange={(value) => setPerson(value.at(-1) ?? null)} />
           </div>
         </div>
-      ) : !result.visible ? (
+      ) : "message" in result ? (
         <div className="py-1"><Alert type="warning" title={person?.name} description={result.message} /></div>
       ) : (
         <div className="space-y-3 py-1 text-sm">
-          <p>
-            {t("previewUsed", { name: person?.name, order: used + 1, rule: rules[used]?.name || t("unnamedRule") })}
-          </p>
+          <div>
+            <p className="text-h4 font-medium">
+              {t("previewUsed", { name: person?.name, order: used + 1 })}
+              {rules[used]?.name && <span className="ml-2 text-body font-normal text-text-3">{rules[used].name}</span>}
+            </p>
+            <p className="mt-1 text-text-2">
+              {t("previewColumns", { count: result.columns.length, total: table.columns.filter((item) => !item.missing).length })}
+              {masked > 0 && t("previewMasked", { count: masked })}
+              {t(!result.rows.length ? "previewEmpty" : result.truncated ? "previewTruncated" : "previewAll", { count: result.rows.length })}
+            </p>
+          </div>
           <div className="overflow-x-auto">
             <Table noScroll>
               <TableHeader>
                 <TableRow>
                   {result.columns.map((item) => (
                     <TableHead key={item.name} className="whitespace-nowrap">
-                      {item.name} {item.masked && <Tag size="small">{t("columnMode.masked")}</Tag>}
+                      {table.columns.find((column) => column.name === item.name)?.label || item.name} {item.masked && <Tag size="small">{t("columnMode.masked")}</Tag>}
                     </TableHead>
                   ))}
                 </TableRow>
@@ -85,7 +94,6 @@ export function PreviewDialog({ sourceId, table, rules, onClose }: PreviewDialog
               </TableBody>
             </Table>
           </div>
-          <p className="text-text-3">{t(!result.rows.length ? "previewEmpty" : result.truncated ? "previewTruncated" : "previewAll", { count: result.rows.length })}</p>
         </div>
       )}
     </Modal>

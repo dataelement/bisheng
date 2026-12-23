@@ -374,7 +374,9 @@ def _data_source_tools(request: ToolAssemblyRequest) -> list[BaseTool]:
     caller = QueryCaller(
         "user", user_id=request.user_id, app_type=request.app_type.value, app_id=str(request.app_id or "")
     )
-    return build_data_source_tools(QueryScope(request.data_source_id, caller), request.tenant_id)
+    return build_data_source_tools(
+        QueryScope(request.data_source_id, caller), request.tenant_id, page_shows_result=True
+    )
 
 
 async def assemble_tools(request: ToolAssemblyRequest) -> ToolAssembly:

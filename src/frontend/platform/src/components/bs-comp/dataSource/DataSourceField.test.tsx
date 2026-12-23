@@ -1,6 +1,6 @@
 import { userContext } from "@/contexts/userContext";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import type { ComponentProps, ContextType } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { DataSourceField, type DataSourceBinding } from "./DataSourceField";
@@ -44,8 +44,10 @@ it("keeps the name of a data source the co-editor cannot use", async () => {
   expect(api.tables).not.toHaveBeenCalled();
 });
 
-it("warns about the creator's rights, and about guests while the no-login link is on", async () => {
+it("says under the option what the creator's rights mean, guests included while the no-login link is on", async () => {
+  show(binding({ identity: "creator" }), 1);
+  expect(screen.getByText("app.asCreatorHint")).toBeInTheDocument();
+  cleanup();
   show(binding({ identity: "creator" }), 1, true);
-  expect(screen.getByText("app.creatorWarning")).toBeInTheDocument();
-  await waitFor(() => expect(screen.getByText("app.guestWarning")).toBeInTheDocument());
+  expect(await screen.findByText("app.asCreatorGuestHint")).toBeInTheDocument();
 });

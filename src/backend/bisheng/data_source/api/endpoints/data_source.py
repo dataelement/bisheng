@@ -7,6 +7,7 @@ from bisheng.common.schemas.api import UnifiedResponseModel, resp_200
 from bisheng.data_source.domain.schemas.data_source import (
     ConnectionTest,
     DataSourceForm,
+    LogFilter,
     OpenTablesForm,
     PreviewForm,
     RulesForm,
@@ -140,11 +141,17 @@ async def list_usages(data_source_id: str, svc: DataSourceService = Depends(serv
     return resp_200(await svc.list_usages(data_source_id))
 
 
+@router.get("/{data_source_id}/query-logs/askers")
+async def list_askers(data_source_id: str, svc: DataSourceService = Depends(service)) -> UnifiedResponseModel:
+    return resp_200(await svc.list_askers(data_source_id))
+
+
 @router.get("/{data_source_id}/query-logs")
 async def page_logs(
     data_source_id: str,
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
+    wanted: LogFilter = Depends(),
     svc: DataSourceService = Depends(service),
 ) -> UnifiedResponseModel:
-    return resp_200(await svc.page_logs(data_source_id, page, page_size))
+    return resp_200(await svc.page_logs(data_source_id, page, page_size, wanted))

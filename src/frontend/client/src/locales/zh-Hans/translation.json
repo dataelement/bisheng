@@ -3028,6 +3028,7 @@
     "dataSourceDescription": "用自然语言查询业务数据",
     "searchDataSource": "搜索数据源",
     "removeDataSource": "移除数据源 {{name}}",
+    "changeDataSource": "数据源 {{name}}，点击更换",
     "loadMoreKnowledge": "加载更多",
     "uploadDescription": "添加本地文件到当前对话",
     "knowledgeDescription": "选择参与上下文的知识空间",
@@ -3325,5 +3326,23 @@
   "com_notifications_action_request_market_import": "提交了「{{target}}」的企业插件 / 工作台导入申请",
   "com_skill_recommended_enabled": "已允许在对话中选用「{{0}}」",
   "com_skill_recommended_enable_failed": "没能打开这个技能，请重试",
-  "com_tools_search_tools": "查找工具"
+  "com_tools_search_tools": "查找工具",
+  "dataAnswer": {
+    "share": "占比",
+    "trace": "{{value}}，查看出处",
+    "from": "数据来自 {{name}}",
+    "viewSql": "查看 SQL",
+    "sqlRows": "SQL，返回 {{count}} 行",
+    "copySql": "复制 SQL",
+    "copied": "已复制",
+    "incomplete": "结果超过行数上限，以下内容只依据前 {{count}} 行。",
+    "trend": "{{name}} 的变化趋势",
+    "separator": "、",
+    "listing": "正在查找相关的表",
+    "listed": "已查找相关的表",
+    "describing": "正在查看表说明",
+    "described": "已查看表说明",
+    "querying": "正在查询数据",
+    "queried": "已查询数据"
+  }
 }

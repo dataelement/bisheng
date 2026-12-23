@@ -31,6 +31,10 @@ export interface ChatMarkdownProps {
   onOpenCitationPanel?: (payload: CitationReferencesDesktopPayload) => void;
   /** Takes a cited document instead of the citation panel or drawer, on every screen width. */
   onOpenSourcePreview?: (preview: CitationDocumentPreviewState) => void;
+  /** Host plugins, run after the built-in ones. */
+  extraRehypePlugins?: Pluggable[];
+  /** Renderers for elements those plugins create. Keep each component identity stable. */
+  extraComponents?: Record<string, React.ElementType>;
 }
 function MarkdownLink({ href = '', children }: { href?: string; children?: ReactNode }) {
   const services = useMarkdownServices();
@@ -48,7 +52,7 @@ function MarkdownLink({ href = '', children }: { href?: string; children?: React
     void services.onLinkClick?.(href, event);
   }}>{children}</a>;
 }
-function ChatMarkdownContent({ content, webContent, citations, messageId, onOpenCitationPanel, onOpenSourcePreview }: Omit<ChatMarkdownProps, 'services'>) {
+function ChatMarkdownContent({ content, webContent, citations, messageId, onOpenCitationPanel, onOpenSourcePreview, extraRehypePlugins = [], extraComponents }: Omit<ChatMarkdownProps, 'services'>) {
   const services = useMarkdownServices();
   const [activeKey, setActiveKey] = useState<string | null>(null);
   const [documentPreview, setDocumentPreview] = useState<CitationDocumentPreviewState | null>(null);
@@ -70,7 +74,7 @@ function ChatMarkdownContent({ content, webContent, citations, messageId, onOpen
   const handleClose = useCallback((key: string) => setActiveKey(current => current === key ? null : current), []);
   const remarkPlugins: Pluggable[] = [supersub, remarkGfm, remarkDirective, artifactPlugin, [remarkMath, { singleDollarTextMath: CLIENT_MARKDOWN_DEFAULTS.singleDollarTextMath }], remarkCitationPlugin];
   // These existing client plugins use older unified typings; their runtime contract is unchanged.
-  const rehypePlugins: Pluggable[] = [rehypeSlug, rehypeBr, [rehypeKatex as unknown as Plugin, { output: CLIENT_MARKDOWN_DEFAULTS.mathOutput }], [rehypeHighlight as unknown as Plugin, { detect: CLIENT_MARKDOWN_DEFAULTS.highlightDetect, ignoreMissing: CLIENT_MARKDOWN_DEFAULTS.highlightIgnoreMissing, subset: langSubset }]];
+  const rehypePlugins: Pluggable[] = [rehypeSlug, rehypeBr, [rehypeKatex as unknown as Plugin, { output: CLIENT_MARKDOWN_DEFAULTS.mathOutput }], [rehypeHighlight as unknown as Plugin, { detect: CLIENT_MARKDOWN_DEFAULTS.highlightDetect, ignoreMissing: CLIENT_MARKDOWN_DEFAULTS.highlightIgnoreMissing, subset: langSubset }], ...extraRehypePlugins];
   let citationSequence = 0;
   const components: Components & Record<string, React.ElementType> = {
     code: MarkdownCode,
@@ -83,6 +87,7 @@ function ChatMarkdownContent({ content, webContent, citations, messageId, onOpen
     citation: ({ children, node }: { children?: ReactNode } & ExtraProps) => <CitationText scope={String(node?.position?.start.offset ?? citationSequence++)} webContent={webContent} citations={citations} citationMap={citationMap}
       details={details} forbidden={forbidden} expired={expired} load={load} activeKey={activeKey} onActiveKeyChange={setActiveKey}
       onClose={handleClose} onOpen={handleOpen} finePointer={services.finePointer ?? false}>{children}</CitationText>,
+    ...extraComponents,
   };
   return <>
     <MarkdownSourceContext.Provider value={tableSource}>
