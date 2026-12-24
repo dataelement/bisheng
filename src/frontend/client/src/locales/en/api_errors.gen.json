@@ -751,6 +751,8 @@
   "26175": "The check record exceeds the size or item limit and cannot be accepted.",
   "26176": "This model has no price configured yet and cannot be used. Please contact your administrator.",
   "26177": "This model is not available to you, so it cannot be set as your default model.",
+  "26178": "The installer storage is unavailable or the integrity check failed.",
+  "26179": "No matching desktop version is available for your organization. Contact your administrator.",
   "26201": "Offline plugin bundle validation failed",
   "26202": "Plugin state changed; refresh and retry",
   "26203": "Plugin or published version not found",

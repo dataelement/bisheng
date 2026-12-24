@@ -335,7 +335,7 @@ describe("request-card audit UI", () => {
   it("cannot change modes when the tenant administrator is read-only", async () => {
     render(<ModelAuditMode tenantId={2} canConfigure={false} />);
     await screen.findByText("dsh.modelAuditView.modes.METADATA");
-    expect(screen.queryByRole("combobox")).toBeNull();
+    expect(screen.getByRole("combobox")).toBeDisabled();
     expect(screen.queryByRole("button", { name: "dsh.modelAuditView.configure" })).toBeNull();
     expect(screen.queryByRole("button", { name: "dsh.save" })).toBeNull();
     expect(api.save).not.toHaveBeenCalled();

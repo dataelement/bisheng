@@ -52,6 +52,20 @@ data:
         proxy_read_timeout 1800s;
         proxy_send_timeout 1800s;
       }
+      location ~ ^(/workspace)?/api/v1/dsh/admin/updates/releases$ {
+        rewrite ^/workspace(/.*)$ $1 break;
+{{- if .Values.gateway.enabled }}
+        proxy_pass http://{{ include "bisheng.component" (list . "gateway") }}:{{ .Values.gateway.service.port }};
+{{- else }}
+        proxy_pass http://{{ include "bisheng.backendService" . }}:{{ .Values.backend.service.port }};
+{{- end }}
+        client_max_body_size {{ .Values.frontend.proxy.desktopUpdateMaxBodySize | default "4100m" }};
+        client_body_timeout 1800s;
+        proxy_request_buffering off;
+        proxy_buffering off;
+        proxy_read_timeout 1800s;
+        proxy_send_timeout 1800s;
+      }
       location ~ ^(/workspace)?/api/v1/workflow/run_once$ {
         rewrite ^/workspace(/.*)$ $1 break;
 {{- if .Values.gateway.enabled }}

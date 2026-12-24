@@ -1083,6 +1083,9 @@ importers:
       '@xyflow/react':
         specifier: ^12.8.4
         version: 12.11.2(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(immer@10.2.0)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      '@zip.js/zip.js':
+        specifier: 2.28.0
+        version: 2.28.0
       ace-builds:
         specifier: ^1.35.0
         version: 1.44.0
@@ -1125,6 +1128,9 @@ importers:
       i18next-http-backend:
         specifier: ^2.5.2
         version: 2.7.3
+      js-yaml:
+        specifier: 4.3.2
+        version: 4.3.2
       jsencrypt:
         specifier: ^3.3.2
         version: 3.5.4
@@ -1234,6 +1240,9 @@ importers:
       '@testing-library/user-event':
         specifier: ^14.0.0
         version: 14.6.1(@testing-library/dom@10.4.2)
+      '@types/js-yaml':
+        specifier: 4.0.9
+        version: 4.0.9
       '@types/lodash-es':
         specifier: ^4.17.12
         version: 4.17.12
@@ -4815,6 +4824,10 @@ packages:
 
   '@xyflow/system@0.0.79':
     resolution: {integrity: sha512-czLyOh91NF0hIzbNzwi8I6GlqG23BHh2435OddfI6uiaLH3xdrdygO93gqgH1Bv9mhy8XPFQJOBn1FTq4LvEWA==}
+
+  '@zip.js/zip.js@2.28.0':
+    resolution: {integrity: sha512-yqKlftN+fOTLFoxJSHQaJ5PuZSq24insaQQOStErUUHvmkeNnCdHQVYWppfch9HHCFIOjmim8E16O6uMuuqKkw==}
+    engines: {bun: '>=0.7.0', deno: '>=1.0.0', node: '>=18.0.0'}
 
   abab@2.0.6:
     resolution: {integrity: sha512-j2afSsaIENvHZN2B8GOpF566vZ5WVk5opAiMTvWgaQT8DkbOqsTfvNAvHoRGU2zzP8cPoqys+xHTRDWW8L+/BA==}
@@ -14389,6 +14402,8 @@ snapshots:
       d3-interpolate: 3.0.1
       d3-selection: 3.0.0
       d3-zoom: 3.0.0
+
+  '@zip.js/zip.js@2.28.0': {}
 
   abab@2.0.6: {}
 

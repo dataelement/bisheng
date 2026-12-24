@@ -50,6 +50,12 @@
     "copyFailed": "追加失敗",
     "loadFailed": "ライブラリを読み込めません。"
   },
+  "desktopDownload": {
+    "choose": "システムとアーキテクチャを選択",
+    "missing": "対応するインストーラーがありません。管理者にお問い合わせください。",
+    "unavailable": "ダウンロードできません。後でもう一度お試しください。",
+    "close": "閉じる"
+  },
   "knowledgeProcessing": {
     "conflict": {
       "file_parsing": "このファイルは解析中です。今回の解析が終わるまでお待ちください。解析が完了するまで、再解析や再分割はできません。",

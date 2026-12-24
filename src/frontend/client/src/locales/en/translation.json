@@ -50,6 +50,12 @@
     "copyFailed": "Failed to add",
     "loadFailed": "Unable to load the library."
   },
+  "desktopDownload": {
+    "choose": "Select a system and architecture",
+    "missing": "No matching installer. Contact your administrator.",
+    "unavailable": "Download unavailable. Please try again later.",
+    "close": "Close"
+  },
   "knowledgeProcessing": {
     "conflict": {
       "file_parsing": "This file is still being parsed. Wait until this parse finishes. Reparsing or resplitting stays unavailable until then.",

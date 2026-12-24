@@ -68,6 +68,12 @@ it('an older bootstrap cannot overwrite an explicitly reconfirmed target', async
 it('browser hints do not replace backend identity and credential admission', () => {
   expect(needsBrowserScope('POST', '/api/v1/chat/message', 'http://localhost')).toBe(true);
   expect(needsBrowserScope('GET', '/api/v1/knowledge/upload', 'http://localhost')).toBe(true);
+  expect(needsBrowserScope('PUT', '/api/v1/dsh/admin/updates', 'http://localhost')).toBe(true);
+  expect(needsBrowserScope('POST', '/api/v1/dsh/admin/updates/releases/id/publish', 'http://localhost')).toBe(true);
+  expect(needsBrowserScope('GET', '/api/v1/dsh/admin/updates', 'http://localhost')).toBe(true);
+  expect(needsBrowserScope('POST', '/api/v1/dsh/admin/updates/releases', 'http://localhost')).toBe(true);
+  expect(needsBrowserScope('DELETE', '/api/v1/dsh/admin/updates/releases/id', 'http://localhost')).toBe(true);
+  expect(needsBrowserScope('GET', '/api/v1/dsh/updates/latest/windows/x64/download', 'http://localhost')).toBe(false);
   expect(needsBrowserScope('PUT', '/api/v1/dsh/admin/settings', 'http://localhost')).toBe(false);
 });
 

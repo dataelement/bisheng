@@ -87,6 +87,10 @@
   font-weight: 500;
   white-space: nowrap;
 }
+.usage-compare-chart tbody td[data-metric="tokens"] strong {
+  white-space: normal;
+  word-break: keep-all;
+}
 .usage-comparison {
   --usage-compare-rounds: #4ca4b2;
   --usage-compare-relative: #537fd3;

@@ -30,6 +30,9 @@ async def test_anonymous_login_config_bypasses_auth_but_admin_settings_do_not(mo
     app.dependency_overrides[get_settings] = lambda: DshSettings(
         platform_public_url="http://test", gateway_internal_url="http://gateway"
     )
+    from bisheng.dsh.domain.services.updates import UpdateService
+
+    app.dependency_overrides[UpdateService] = lambda: AsyncMock(browser=AsyncMock(return_value={}))
     app.dependency_overrides[settings_service] = lambda: service
     request_admission.install_request_admission(app)
 

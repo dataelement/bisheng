@@ -50,6 +50,12 @@
     "copyFailed": "加入失败",
     "loadFailed": "暂时无法加载资料库。"
   },
+  "desktopDownload": {
+    "choose": "选择系统和架构",
+    "missing": "暂无匹配安装包，请联系管理员。",
+    "unavailable": "暂时无法下载，请稍后重试。",
+    "close": "关闭"
+  },
   "knowledgeProcessing": {
     "conflict": {
       "file_parsing": "该文件正在解析中，请等本次解析结束后再操作。解析完成前不能重新解析或重新切分。",
