@@ -474,16 +474,10 @@ class WorkFlowService(BaseService):
         from bisheng.app_runtime.application.authorization import management_actions_for_ids
 
         ids = [str(row["id"]) for row in rows if int(row.get("flow_type") or 0) in CHAT_ENTRY_EXCLUDED_FLOW_TYPES]
-        from bisheng.app_runtime.domain.repositories.external_app import pending_app_ids
-
-        external_ids = [str(row["id"]) for row in rows if row.get("flow_type") == FlowType.EXTERNAL_APP.value]
-        pending = await pending_app_ids(external_ids) if external_ids else set()
         actions = await management_actions_for_ids(user, ids)
         for row in rows:
             if int(row.get("flow_type") or 0) in CHAT_ENTRY_EXCLUDED_FLOW_TYPES:
                 row["allowed_actions"] = sorted(actions.get(str(row["id"]), ()))
-                if row.get("flow_type") == FlowType.EXTERNAL_APP.value:
-                    row["pending"] = str(row["id"]) in pending
         return actions
 
     @classmethod

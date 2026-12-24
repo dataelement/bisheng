@@ -165,7 +165,6 @@ type AppListRow = FlowType & {
     flow_type?: number
     user_id?: number
     /** F054 only — the five-state application state. */
-    pending?: boolean
     allowed_actions?: string[]
     app_state?: string
     version_list?: { id: string | number }[]
@@ -392,10 +391,9 @@ export default function Apps() {
         const id = String(item.id)
         const can = (action: string) => item.allowed_actions?.includes(action)
         const online = item.app_state === 'online'
-        const act = async (action: 'publish' | 'withdraw' | 'stop' | 'resume' | 'delete') => {
+        const act = async (action: 'publish' | 'stop' | 'delete') => {
             try {
-                const revision = action === 'publish' ? (await getExternalApp(id)).revision : undefined
-                await changeExternalApp(id, action, revision)
+                await changeExternalApp(id, action)
             } catch (err) {
                 showApiError(err)
             } finally {
@@ -417,26 +415,17 @@ export default function Apps() {
             currentUser={user} creatorId={item.user_id} isAdmin={user.role === 'admin'}
             logo={<AppAvator id={item.name} flowType={item.flow_type} url={item.logo} />}
             onClick={edit} checked={online} showCopy={false}
-            showSwitch={online || item.app_state === 'stopped'}
-            canSwitch={online ? can('unpublish') : !item.pending && can('publish')}
-            onCheckedChange={checked => act(checked ? 'resume' : 'stop')}
+            showSwitch={can('edit') || can(online ? 'unpublish' : 'publish')}
+            canSwitch={can(online ? 'unpublish' : 'publish')}
+            onCheckedChange={checked => act(checked ? 'publish' : 'stop')}
             onPermission={can('manage_permission') ? handleOpenPermission : undefined}
             onDelete={can('delete') ? () => bsConfirm({
                 desc: t('flow:externalDelete', { name: item.name }), okTxt: t('delete'),
                 async onOk(next) { await act('delete'); next() },
             }) : undefined}
             deleteDisabledHint={online ? t('hostedApp.actions.deleteBlockedHint') : undefined}
-            headSelecter={item.pending ? <>
-                <Tag size="small">{t('flow:externalPending')}</Tag>
-                {can('publish') && <Button variant="text" onClick={e => { e.stopPropagation(); void act('withdraw') }}>
-                    {t('flow:externalWithdraw')}
-                </Button>}
-            </> : can('edit') && can('publish') && <Button variant="text" onClick={e => {
-                e.stopPropagation()
-                void act('publish')
-            }}>{t('flow:externalPublish')}</Button>}
             labelPannel={<LabelShow data={item} user={user} type={AppNumType.HOSTED_APP} all={filteredOptions} onChange={refetchLabels} />}
-            footer={<Tag size="small">{t('flow:externalApp')}</Tag>}
+            footer={<span className="absolute bottom-0 right-0"><Tag size="small">{t('flow:externalApp')}</Tag></span>}
         />
     }
     const handleCreateApp = async (type, tempId = 0, item?: any) => {

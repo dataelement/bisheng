@@ -138,6 +138,22 @@ async def _web_space_page_response(
     return resp_200(payload)
 
 
+@router.get("/navigation/search")
+async def search_navigation(
+    keyword: Annotated[str, Query(min_length=1, max_length=400)],
+    category: Literal["all", "department", "created", "joined"] = "all",
+    order_by: Literal["create_time", "update_time", "name"] = "create_time",
+    page_size: Annotated[int, Query(ge=1, le=50)] = 50,
+    cursor: Annotated[str | None, Query(max_length=4096)] = None,
+    svc: KnowledgeSpaceService = Depends(get_knowledge_space_service),
+) -> Any:
+    return resp_200(
+        await svc.search_navigation(
+            keyword=keyword, category=category, order_by=order_by, page_size=page_size, cursor=cursor
+        )
+    )
+
+
 @router.get("/list")
 async def list_visible_spaces(
     keyword: str | None = None,

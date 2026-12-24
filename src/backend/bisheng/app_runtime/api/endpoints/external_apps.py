@@ -28,11 +28,11 @@ async def edit_external(app_id: str, data: ExternalAppEdit, user=login):
 
 @router.post("/external-apps/{app_id}/publish")
 async def publish_external(app_id: str, data: ExternalPublish, user=login):
-    return resp_200(data=await ExternalAppService.publish(user, app_id, data.revision))
+    return resp_200(data=await ExternalAppService.change_state(user, app_id, "publish", data.revision))
 
 
 @router.post("/external-apps/{app_id}/{action}")
-async def change_external(app_id: str, action: Literal["stop", "resume", "withdraw"], user=login):
+async def change_external(app_id: str, action: Literal["stop", "resume"], user=login):
     return resp_200(data=await ExternalAppService.change_state(user, app_id, action))
 
 

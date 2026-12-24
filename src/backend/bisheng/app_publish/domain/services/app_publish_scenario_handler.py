@@ -227,9 +227,8 @@ class AppPublishScenarioHandler:
         application.
         """
         if payload_snapshot.get("kind") == "external":
-            from bisheng.app_runtime.domain.services.external_app_service import ExternalAppService
-
-            return await ExternalAppService.finish(instance_id, payload_snapshot, True)
+            # Pre-upgrade approvals must never reactivate an external link.
+            return {"status": "obsolete"}
         from bisheng.app_publish.domain.services.publish_online_service import (
             STATUS_APP_DELETED,
             PublishOnlineService,
@@ -290,9 +289,6 @@ class AppPublishScenarioHandler:
         for free because a rejected release never wrote ``pending_version_id``.
         """
         if payload_snapshot.get("kind") == "external":
-            from bisheng.app_runtime.domain.services.external_app_service import ExternalAppService
-
-            await ExternalAppService.finish(instance_id, payload_snapshot, False)
             return
         from bisheng.app_publish.domain.services.publish_terminal_service import PublishTerminalService
 
@@ -301,9 +297,6 @@ class AppPublishScenarioHandler:
     async def on_withdrawn(self, instance_id: int, payload_snapshot: dict, reason: str | None) -> None:
         """Withdrawn by the owner. Notification of the approvers is the engine's job, not ours."""
         if payload_snapshot.get("kind") == "external":
-            from bisheng.app_runtime.domain.services.external_app_service import ExternalAppService
-
-            await ExternalAppService.finish(instance_id, payload_snapshot, False)
             return
         from bisheng.app_publish.domain.services.publish_terminal_service import PublishTerminalService
 
@@ -317,9 +310,6 @@ class AppPublishScenarioHandler:
         from (design D6).
         """
         if payload_snapshot.get("kind") == "external":
-            from bisheng.app_runtime.domain.services.external_app_service import ExternalAppService
-
-            await ExternalAppService.finish(instance_id, payload_snapshot, False)
             return
         from bisheng.app_publish.domain.services.publish_terminal_service import PublishTerminalService
 

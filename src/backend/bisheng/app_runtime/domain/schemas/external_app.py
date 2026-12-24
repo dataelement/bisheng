@@ -29,4 +29,4 @@ class ExternalAppEdit(ExternalAppInput):
 
 class ExternalPublish(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    revision: int = Field(ge=1)
+    revision: int | None = Field(default=None, ge=1)
