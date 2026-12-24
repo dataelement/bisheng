@@ -760,3 +760,135 @@ async def test_tenant_quota_ignores_other_members_expired_reservations_without_m
     env.objects.remove.assert_not_awaited()
     assert (await env.files.task(first["task_id"]))["status"] == "expired"
     assert len((await other.list_files("", 10))["items"]) == 1
+
+
+def mobile_source():
+    return Source.model_validate(upload().model_dump(include=set(Source.model_fields)))
+
+
+async def test_mobile_version_survives_same_name_same_size_replacement(env):
+    files = env.files
+    first = await create(files)
+    old = await files.detail(first["file_id"])
+    replacement = upload(b"edit", "second", old["version_id"])
+    task = await files.reserve(replacement)
+    assert (await files.detail(first["file_id"]))["source_version"] == "req"
+    await files.content(task["task_id"], chunks(b"edit"))
+    (item,) = (await files.list_files("", 10))["items"]
+    assert item == await files.detail(first["file_id"])
+    assert (item["filename"], item["size"]) == (old["filename"], old["size"])
+    assert item["source_version"] == replacement.source_version != old["source_version"]
+    assert item["version_id"] != old["version_id"]
+    assert item["sha256"] == replacement.sha256 != old["sha256"]
+    # Reconfirming an identical file with a new mtime should not keep offering an update.
+    same = await files.reserve(upload(b"edit", "touched", item["version_id"]))
+    assert same["version_id"] == item["version_id"]
+    assert (await files.detail(first["file_id"]))["source_version"] == "touched"
+
+
+@pytest.mark.parametrize("claimed", [False, True])
+async def test_mobile_deadline_without_cleanup_or_another_reservation(env, claimed):
+    files, source = env.files, mobile_source()
+    task_id = files.operation(source.request_id)
+
+    async def delay(device, body):
+        if claimed:
+            await files.reserve(upload(grant=body["payload"]["grant"]))
+        env.now += (300 if claimed else 60) - 1
+        live = await files.task(task_id)
+        assert live["status"] == ("reserved" if claimed else "waiting")
+        env.now += 1
+        assert await files.task(task_id) == {"task_id": task_id, "status": "expired"}
+        assert await files.mobile(source, relay) == await files.task(task_id)
+
+    relay = AsyncMock(side_effect=delay)
+    expired = {"task_id": task_id, "status": "expired"}
+    assert await files.mobile(source, relay) == expired
+    assert await files.mobile(source, relay) == expired
+    relay.assert_awaited_once()
+    with pytest.raises(HTTPException) as rejected:
+        await files.content(task_id, chunks())
+    assert rejected.value.status_code == 409
+    await clean_tenant(files.repo, env.objects, clock=lambda: env.now)
+    assert await files.task(task_id) == expired
+
+
+@pytest.mark.parametrize(
+    "status,body,expected,code",
+    [
+        (503, {"error": "offline"}, 503, "offline"),
+        (404, {"error": "not_found"}, 404, "not_found"),
+        (400, '{"ok":false,"error":"source_changed"}', 409, "source_changed"),
+        (400, '{"ok":false,"error":"version_conflict"}', 409, "version_conflict"),
+        (400, '{"ok":false,"error":"source_unavailable"}', 404, "source_unavailable"),
+        (400, '{"ok":false,"error":"file_too_large"}', 413, "file_too_large"),
+        (504, {"error": "timeout"}, 504, "timeout"),
+        (400, '{"ok":false,"error":"personal_quota"}', 413, "personal_quota"),
+        (400, '{"ok":false,"error":"tenant_quota"}', 413, "tenant_quota"),
+        (400, '{"ok":false,"error":"permission_denied"}', 403, "permission_denied"),
+        (401, '{"error":"account_switched"}', 403, "permission_denied"),
+        (503, '{"error":"busy"}', 429, "busy"),
+        (400, '{"error":"/private/path"}', 503, "unavailable"),
+        (400, '{"error":[]}', 503, "unavailable"),
+        (400, "invalid", 503, "unavailable"),
+        (200, '{"ok":true,"value":{"accepted":true}}', 503, "unavailable"),
+    ],
+)
+async def test_mobile_relay_rejection_is_stable_and_sanitized(env, status, body, expected, code):
+    from bisheng.dsh.domain.services.mobile_access import MobileResult
+
+    relay = AsyncMock(return_value=MobileResult(status, body))
+    source = mobile_source()
+    for files in (env.files, env.service()):
+        with pytest.raises(HTTPException) as err:
+            await files.mobile(source, relay)
+        assert err.value.status_code == expected
+        assert err.value.detail["code"] == code
+    relay.assert_awaited_once()
+    task_id = env.files.operation(source.request_id)
+    assert await env.files.task(task_id) == {"task_id": task_id, "status": "failed", "code": code}
+    with pytest.raises(HTTPException) as err:
+        await env.files.mobile(source.model_copy(update={"source_version": "other"}), relay)
+    assert err.value.status_code == 409
+
+
+@pytest.mark.parametrize("claimed", [False, True])
+async def test_mobile_lost_ack_uses_database_claim_only(env, claimed):
+    async def lost(device, body):
+        if claimed:
+            await env.files.reserve(upload(grant=body["payload"]["grant"]))
+        raise TimeoutError
+
+    relay = AsyncMock(side_effect=lost)
+    source = mobile_source()
+    for files in (env.files, env.service()):
+        if claimed:
+            result = await files.mobile(source, relay)
+            assert result["status"] == "reserved" and result["grant_verified"]
+        else:
+            with pytest.raises(HTTPException) as err:
+                await files.mobile(source, relay)
+            assert err.value.status_code == 504 and err.value.detail["code"] == "timeout"
+    relay.assert_awaited_once()
+
+
+async def test_mobile_request_http_keeps_error_code_after_replay(env):
+    from fastapi import FastAPI
+    from httpx import ASGITransport, AsyncClient
+
+    from bisheng.common.dependencies.user_deps import UserPayload
+    from bisheng.dsh.api.endpoints.work_files import mobile_service, personal_files, router
+    from bisheng.dsh.domain.services.mobile_access import MobileResult
+
+    rpc = AsyncMock(return_value=MobileResult(400, '{"ok":false,"error":"version_conflict"}', raw=True))
+    app = FastAPI()
+    app.include_router(router)
+    app.dependency_overrides[personal_files] = lambda: env.files
+    app.dependency_overrides[mobile_service] = lambda: SimpleNamespace(rpc=rpc)
+    app.dependency_overrides[UserPayload.get_login_user] = lambda: SimpleNamespace(user_id=1, tenant_id=1)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        for _ in range(2):
+            response = await client.post("/dsh/work-files/upload-requests", json=mobile_source().model_dump())
+            assert response.status_code == 409
+            assert response.json()["detail"]["code"] == "version_conflict"
+    rpc.assert_awaited_once()

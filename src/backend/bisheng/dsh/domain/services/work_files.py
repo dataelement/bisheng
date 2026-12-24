@@ -38,6 +38,7 @@ def metadata(file, version):
     return {
         "file_id": file.file_id,
         "source_id": file.source_id,
+        "source_version": version.source_version,
         "session_id": file.session_id,
         "desktop_id": file.desktop_id,
         "version_id": version.version_id,
@@ -48,14 +49,63 @@ def metadata(file, version):
     }
 
 
-def receipt(task):
+# Only these codes cross the desktop trust boundary. Never persist arbitrary RPC text.
+MOBILE_FAILURES = {
+    "not_found": 404,
+    "offline": 503,
+    "timeout": 504,
+    "busy": 429,
+    "source_changed": 409,
+    "version_conflict": 409,
+    "source_unavailable": 404,
+    "permission_denied": 403,
+    "personal_quota": 413,
+    "tenant_quota": 413,
+    "file_too_large": 413,
+    "unavailable": 503,
+}
+
+
+def relay_failure(response):
+    if response is None:
+        return "unavailable"
+    if response.status in (401, 403):
+        return "permission_denied"
+    body = response.body
+    if isinstance(body, str) and len(body) <= 1024:
+        try:
+            body = json.loads(body)
+        except (ValueError, RecursionError):
+            return "unavailable"
+    code = body.get("error") if isinstance(body, dict) else None
+    return code if isinstance(code, str) and code in MOBILE_FAILURES else "unavailable"
+
+
+def mobile_result(result):
+    if result["status"] == "failed":
+        code = result.get("code", "unavailable")
+        raise HTTPException(MOBILE_FAILURES[code], {"error": "Work file request failed", "code": code})
+    return result
+
+
+def receipt(task, *, now=None):
     # An accepted approval request is committed on the wire, but still needs polling.
     status = "committed" if task.state == "approving" else task.state
+    # Project expiry without consuming the cleanup job that owns the version and quota.
+    if (
+        task.action == "upload"
+        and status in ("waiting", "reserved", "writing")
+        and now is not None
+        and task.deadline <= now
+    ):
+        status = "expired"
     result = {"task_id": task.task_id, "status": status}
+    if status == "failed" and task.action == "upload" and task.result in MOBILE_FAILURES:
+        result["code"] = task.result
     if status == "committed":
         result.update(json.loads(task.result))
         result.pop("_approval_id", None)
-    if task.grant_hash and task.upload_hash:
+    if status in ("reserved", "writing", "committed") and task.grant_hash and task.upload_hash:
         result["grant_verified"] = True
     return result
 
@@ -137,7 +187,7 @@ class WorkFileService:
             task = await rows.one(WorkTask, task_id=task_id)
             require(task, 404)
             if task.action != "copy":
-                return receipt(task)
+                return receipt(task, now=self.now())
         async with self.repo.transaction(write=True) as rows:
             task = await rows.one(WorkTask, task_id=task_id, lock=True)
             require(task, 404)
@@ -183,7 +233,7 @@ class WorkFileService:
             task = await rows.one(WorkTask, task_id=task_id)
             if task:
                 require(task.action == "upload" and task.fingerprint == fingerprint)
-                return receipt(task)
+                return mobile_result(receipt(task, now=self.now()))
             rows.add(
                 WorkTask,
                 task_id=task_id,
@@ -195,7 +245,7 @@ class WorkFileService:
             )
         # Do not trust an RPC acknowledgement as a completed transfer.
         try:
-            await relay(
+            response = await relay(
                 source.desktop_id,
                 {
                     "method": "work.requestUpload",
@@ -210,14 +260,21 @@ class WorkFileService:
                     },
                 },
             )
-        finally:
-            async with self.repo.transaction(write=True) as rows:
-                task = await rows.one(WorkTask, task_id=task_id)
-                if task.state == "waiting":
-                    task.state = "failed"
-                result = receipt(task)
-        require(result["status"] != "failed", 503)
-        return result
+        except TimeoutError:
+            failure = "timeout"
+        except ConnectionError:
+            failure = "unavailable"
+        else:
+            failure = relay_failure(response)
+
+        async with self.repo.transaction(write=True) as rows:
+            task = await rows.one(WorkTask, task_id=task_id)
+            now = self.now()
+            if task.state == "waiting" and task.deadline > now:
+                task.state, task.result = "failed", failure
+            result = receipt(task, now=now)
+        # Raise only after committing the failure so retries see the same decision.
+        return mobile_result(result)
 
     async def reserve(self, upload: Upload):
         check_upload_limit(upload.size <= 100 * 1024**2, "file_too_large")
@@ -230,7 +287,7 @@ class WorkFileService:
             task = await rows.one(WorkTask, task_id=task_id)
             if task and task.upload_hash:
                 require(task.upload_hash == fingerprint)
-                require(task.state in ("reserved", "writing", "committed"))
+                require(task.state == "committed" or (task.state in ("reserved", "writing") and task.deadline > now))
                 return receipt(task)
             if task:
                 require(
@@ -268,6 +325,7 @@ class WorkFileService:
             if file.current_version:
                 _, current = await self.current(rows, file.file_id)
                 if current.sha256 == upload.sha256 and current.size == upload.size:
+                    current.source_version = upload.source_version
                     task.version_id = current.version_id
                     return complete(task, {"file_id": file.file_id, "version_id": current.version_id})
             total, personal, active = await rows.usage(now)
