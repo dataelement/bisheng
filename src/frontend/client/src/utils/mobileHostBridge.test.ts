@@ -108,3 +108,15 @@ test("reportHostedAppOpen posts the slug and name the phone header needs", () =>
   ]);
   delete (window as Window & { BishengMobile?: unknown }).BishengMobile;
 });
+
+test("reportHostedAppOpen still returns when the phone channel throws", () => {
+  Object.assign(window, {
+    BishengMobile: {
+      postMessage: () => {
+        throw new Error("bridge down");
+      },
+    },
+  });
+  expect(() => reportHostedAppOpen("demo-app", "Demo")).not.toThrow();
+  delete (window as Window & { BishengMobile?: unknown }).BishengMobile;
+});

@@ -105,7 +105,11 @@ export function prepareMobileHostSend(draft: unknown): PreparedMobileHostSend {
 export function postMobileHost(message: Record<string, unknown>): void {
   const channel = (window as MobileHostWindow).BishengMobile;
   if (!channel || typeof channel.postMessage !== "function") return;
-  channel.postMessage(JSON.stringify(message));
+  try {
+    channel.postMessage(JSON.stringify(message));
+  } catch {
+    // A broken phone channel must not stop the page from opening the app.
+  }
 }
 
 /** Tells the phone which hosted app is opening. The URL only carries the slug. */
