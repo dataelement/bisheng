@@ -39,15 +39,25 @@ class Objects:
 async def env():
     engine = create_async_engine("sqlite+aiosqlite://")
     async with engine.begin() as conn:
-        await conn.execute(text("CREATE TABLE tenant (id INTEGER PRIMARY KEY)"))
-        await conn.execute(text("INSERT INTO tenant VALUES(1),(2)"))
+        await conn.execute(
+            text(
+                "CREATE TABLE tenant (id INTEGER PRIMARY KEY, parent_tenant_id INTEGER, quota_config TEXT, status VARCHAR(16) DEFAULT 'active')"
+            )
+        )
+        await conn.execute(text("INSERT INTO tenant (id) VALUES(1),(2)"))
         for model in [WorkFile, WorkTask, WorkVersion, KnowledgeFile, ApprovalRequest]:
             await conn.run_sync(model.__table__.create)
     sessions = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
-    ctx = SimpleNamespace(now=1000, objects=Objects())
-    ctx.service = lambda tenant=1, user=1: WorkFileService(
-        WorkFiles(tenant, user, sessions), ctx.objects, tenant_limit=1024**3, clock=lambda: ctx.now
-    )
+    ctx = SimpleNamespace(now=1000, objects=Objects(), engine=engine)
+
+    def service(tenant=1, user=1):
+        files = WorkFileService(
+            WorkFiles(tenant, user, sessions), ctx.objects, tenant_limit=1024**3, clock=lambda: ctx.now
+        )
+        files.personal_limit = AsyncMock(return_value=1024**3)
+        return files
+
+    ctx.service = service
     ctx.files = ctx.service()
     yield ctx
     await engine.dispose()
@@ -311,6 +321,10 @@ async def test_failed_delete_keeps_only_its_own_quota_and_retries(env):
     async with env.files.repo.transaction() as rows:
         assert await rows.usage(env.now) == (4, 4, 0)
     env.objects.remove = remove
+    env.now += 300
+    await clean_tenant(env.files.repo, env.objects, lambda: env.now)
+    assert len(env.objects.data) == 1
+    env.now += 300
     await clean_tenant(env.files.repo, env.objects, lambda: env.now)
     assert not env.objects.data
     async with env.files.repo.transaction() as rows:
@@ -377,6 +391,7 @@ async def test_upload_limits_distinguish_scope_without_reserving(env, monkeypatc
     from bisheng.dsh.domain.repositories import work_files as repository
 
     env.files.tenant_limit = capacity
+    env.files.personal_limit.return_value = 1024**3 - used
     monkeypatch.setattr(repository.Records, "usage", AsyncMock(return_value=(used, used, 0)))
     with pytest.raises(HTTPException) as err:
         await env.files.reserve(upload().model_copy(update={"size": size}))
@@ -892,3 +907,139 @@ async def test_mobile_request_http_keeps_error_code_after_replay(env):
             assert response.status_code == 409
             assert response.json()["detail"]["code"] == "version_conflict"
     rpc.assert_awaited_once()
+
+
+async def seed_garbage(env, count):
+    async with env.files.repo.transaction() as rows:
+        for n in range(count):
+            rows.add(
+                WorkVersion,
+                version_id=f"{n:032d}",
+                file_id="f" * 32,
+                filename="private.docx",
+                sha256="a" * 64,
+                source_version="v1",
+                size=1,
+                created_at=n,
+                state="garbage",
+            )
+
+
+async def test_poisoned_batch_does_not_starve_next_file(env):
+    await seed_garbage(env, 101)
+    deleted = []
+
+    async def remove(key):
+        if not key.endswith(f"{100:032d}.docx"):
+            raise OSError("unavailable")
+        deleted.append(key)
+
+    env.objects.remove = AsyncMock(side_effect=remove)
+    for seconds in (0, 300, 600, 900, 1200, 1500):
+        env.now = 1000 + seconds
+        if seconds in (0, 600):
+            with pytest.raises(ExceptionGroup):
+                await clean_tenant(env.files.repo, env.objects, lambda: env.now)
+        else:
+            await clean_tenant(env.files.repo, env.objects, lambda: env.now)
+        assert len(deleted) == 1
+    assert env.objects.remove.await_count == 201
+    async with env.files.repo.transaction() as rows:
+        assert await rows.usage(env.now) == (100, 100, 0)
+
+
+async def test_successful_garbage_batch_and_signing_do_not_serialize_tenant(env):
+    from sqlalchemy import event
+
+    ready = await create(env.files)
+    await seed_garbage(env, 100)
+    statements = []
+
+    @event.listens_for(env.engine.sync_engine, "before_cursor_execute")
+    def count_sql(conn, cursor, statement, parameters, context, executemany):
+        statements.append(statement.lower())
+
+    await env.files.download(ready["file_id"], ready["version_id"])
+    await clean_tenant(env.files.repo, env.objects, lambda: env.now)
+    assert len(statements) < 25
+    assert not any("from tenant " in stmt.replace("\n", " ") for stmt in statements)
+    async with env.files.repo.transaction() as rows:
+        assert await rows.usage(env.now) == (4, 4, 0)
+
+
+async def test_cleanup_prunes_only_unreferenced_terminal_work_metadata(env, isolated_tenant_events):
+    with profile_scope(2):
+        other = await create(env.service(tenant=2))
+    with profile_scope(1):
+        first = await create(env.files)
+        result = await env.files.remove(first["file_id"], first["version_id"], "removed")
+        await clean_tenant(env.files.repo, env.objects, lambda: env.now)
+        env.now += 31 * 86400
+        await clean_tenant(env.files.repo, env.objects, lambda: env.now, metadata_retention_days=90)
+        assert await env.files.task(result["task_id"]) == result
+        async with env.files.repo.transaction() as rows:
+            assert await rows.one(WorkVersion, version_id=first["version_id"])
+            for task_id, state, data in [
+                ("pending", "reconcile", "{}"),
+                ("legacy", "committed", '{"pending_approval": true}'),
+                ("chat:receipt", "committed", '{"pending_approval": false}'),
+            ]:
+                rows.add(
+                    WorkTask,
+                    task_id=task_id,
+                    action="copy",
+                    version_id="new",
+                    state=state,
+                    deadline=1000,
+                    fingerprint="x",
+                    result=data,
+                )
+        await clean_tenant(env.files.repo, env.objects, lambda: env.now)
+        async with env.files.repo.transaction() as rows:
+            assert not await rows.one(WorkVersion, version_id=first["version_id"])
+            assert not await rows.one(WorkTask, task_id=result["task_id"])
+            assert not await rows.one(WorkTask, task_id=first["task_id"])
+            assert await rows.one(WorkTask, task_id="pending")
+            assert await rows.one(WorkTask, task_id="legacy")
+            assert await rows.one(WorkTask, task_id="chat:receipt")
+        env.now += 30 * 86400
+        await clean_tenant(env.files.repo, env.objects, lambda: env.now)
+        async with env.files.repo.transaction() as rows:
+            assert not await rows.one(WorkFile, file_id=first["file_id"])
+    with profile_scope(2):
+        async with env.service(tenant=2).repo.transaction() as rows:
+            assert await rows.one(WorkFile, file_id=other["file_id"])
+            assert await rows.one(WorkTask, task_id=other["task_id"])
+
+
+async def test_cleanup_crash_reclaims_lease_without_duplicate_workers(env):
+    await seed_garbage(env, 2)
+    async with env.files.repo.transaction() as rows:
+        assert len(await rows.claim_garbage(env.now, limit=100)) == 2
+    env.objects.remove = AsyncMock()
+    await clean_tenant(env.files.repo, env.objects, lambda: env.now)
+    env.objects.remove.assert_not_awaited()
+    env.now += 600
+    await clean_tenant(env.files.repo, env.objects, lambda: env.now)
+    assert env.objects.remove.await_count == 2
+
+
+@pytest.mark.parametrize("race", ["remove", "expire", "replace"])
+async def test_signing_rechecks_source_before_issuing_url(env, race):
+    item = await create(env.files)
+    file_id, version_id = item["file_id"], item["version_id"]
+
+    async def slow_sign(key, ttl):
+        if race == "expire":
+            env.now += ttl
+        elif race == "remove":
+            await env.files.remove(file_id, version_id, "retire")
+        else:
+            new = await env.files.reserve(upload(b"new", "next", version_id))
+            await env.files.content(new["task_id"], chunks(b"new"))
+        return "/stale-url"
+
+    env.objects.sign = slow_sign
+    with pytest.raises(HTTPException) as exc:
+        await env.files.download(file_id, version_id)
+    assert exc.value.status_code == (409 if race == "replace" else 410)

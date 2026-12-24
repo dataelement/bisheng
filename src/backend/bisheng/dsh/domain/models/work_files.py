@@ -14,6 +14,7 @@ class Owned(SQLModelSerializable):
 class WorkFile(Owned, table=True):
     __tablename__ = "dsh_work_file"
     __table_args__ = (
+        Index("ix_wf_expiry", "tenant_id", "state", "expires_at"),
         Index("ix_wf_owner", "tenant_id", "user_id", "state", "file_id"),
         UniqueConstraint("tenant_id", "user_id", "active_source", name="uq_wf_source"),
     )
@@ -30,6 +31,7 @@ class WorkFile(Owned, table=True):
 class WorkVersion(Owned, table=True):
     __tablename__ = "dsh_work_version"
     __table_args__ = (
+        Index("ix_wv_retry", "tenant_id", "state", "delete_after", "created_at"),
         Index("ix_wv_gc", "tenant_id", "state", "created_at"),
         Index("ix_wv_file", "tenant_id", "user_id", "file_id"),
     )
@@ -43,6 +45,9 @@ class WorkVersion(Owned, table=True):
     committed_at: int | None = Field(default=None, sa_column=Column(BigInteger))
     state: str = Field(default="reserved", max_length=16)
 
+    delete_after: int = Field(default=0, sa_column=Column(BigInteger, nullable=False, server_default="0"))
+    delete_attempts: int = Field(default=0, nullable=False, sa_column_kwargs={"server_default": "0"})
+
     @property
     def object_key(self):
         return (
@@ -55,6 +60,7 @@ class WorkTask(Owned, table=True):
     __tablename__ = "dsh_work_task"
     __table_args__ = (
         Index("ix_wt_owner", "tenant_id", "user_id", "file_id", "state"),
+        Index("ix_wt_version", "tenant_id", "version_id", "state"),
         Index("ix_wt_due", "tenant_id", "state", "deadline"),
     )
     task_id: str = Field(primary_key=True, max_length=64)

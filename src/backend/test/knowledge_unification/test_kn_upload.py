@@ -34,11 +34,15 @@ legacy = fixtures.legacy
 
 @pytest.fixture
 async def upload(legacy, monkeypatch):
+    from bisheng.dsh.domain.models.work_files import WorkTask, WorkVersion
     from bisheng.knowledge.application import space_upload
     from bisheng.knowledge.domain.services.knowledge_permission_service import F048KnowledgeFilePermissionAdapter
     from bisheng.knowledge.rag import knowledge_file_pipeline
 
     context = legacy.files.context
+    async with context.engine.begin() as conn:
+        for model in (WorkTask, WorkVersion):
+            await conn.run_sync(model.__table__.create, checkfirst=True)
 
     # SQLite legacy mode must have a real root BEGIN before a SAVEPOINT;
     # otherwise releasing the first savepoint durably commits the test data.
