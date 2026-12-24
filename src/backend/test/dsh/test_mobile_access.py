@@ -267,6 +267,8 @@ async def test_rpc_times_out_when_the_desktop_does_not_answer():
     assert await store.activate(DESKTOP_ID, record.secret_hash, "offline-holder", 60) == ""
     timed_out = await holder.rpc(user(), DESKTOP_ID, {"method": "session.list", "payload": {}})
     assert timed_out.status == 503
+    upload = await holder.rpc(user(), DESKTOP_ID, {"method": "work.requestUpload", "payload": {}})
+    assert upload.status == 504 and upload.body == {"error": "timeout"}
 
 
 @pytest.mark.asyncio
