@@ -2,6 +2,7 @@ import request from "~/api/request";
 import {
     getDepartmentSpacesApi,
     getKnowledgeSpacePage,
+    searchKnowledgeSpaces,
     getJoinedSpacesApi,
     getMineSpacesApi,
     getSpaceInfoApi,
@@ -90,45 +91,29 @@ it("does not re-request full arrays returned by a legacy server", async () => {
     expect(page.next).toBeUndefined();
 });
 
+it("loads a single scoped cursor page without total and preserves the original group", async () => {
+    const signal = new AbortController().signal;
+    mockedRequest.get.mockResolvedValueOnce({ status_code: 200, data: {
+        has_more: true, next_cursor: "b", data: [{ id: 4, source: "department", name: "A%_B" }],
+    } });
+    const page = await searchKnowledgeSpaces("a%_b", "all", "name", "a", signal);
+    expect(mockedRequest.get).toHaveBeenLastCalledWith("/api/v1/knowledge/space/navigation/search", {
+        params: { keyword: "a%_b", category: "all", order_by: "name", page_size: 50, cursor: "a" }, signal,
+    });
+    expect(page).toMatchObject({ next: "b", rows: [{ id: "4", source: "department", spaceKind: "department" }] });
+});
+
 it.each([
-    [0, 50, 50, 100, 200, 200, 200, 200, 200],
-    [150, 50, 200, 200, 200, 200, 200],
-    [250, 50, 100, 200, 200, 200, 200],
-])("continues global search from offset %i with no gaps or duplicate reads", async (start, ...expectedSizes) => {
-    const all = Array.from({ length: 1001 }, (_, id) => ({ id: id + 1 }));
-    const sizes: number[] = [];
-    mockedRequest.get.mockImplementation(async (_url, { params } = {}) => {
-        const { page, page_size: size } = params;
-        sizes.push(size);
-        return { data: { total: all.length, data: all.slice((page - 1) * size, page * size) } };
-    });
-    const ids: string[] = [];
-    let next: number | undefined = 1 + start / 50;
-    while (next && sizes.length <= expectedSizes.length) {
-        const page = await getKnowledgeSpacePage("joined", "update_time", next, true);
-        ids.push(...page.rows.map((row) => row.id));
-        next = page.next;
-    }
-    expect(next).toBeUndefined();
-    expect(sizes).toEqual(expectedSizes);
-    expect(ids).toEqual(all.slice(start).map(({ id }) => String(id)));
+    { has_more: true, next_cursor: "a", data: [] },
+    { has_more: true, next_cursor: null, data: [] },
+    { has_more: false, data: [{ id: 1, source: "unknown" }] },
+    { has_more: false, data: [{ id: 2, source: "created" }] },
+])("rejects non-advancing cursors and wrong search sources", async (data) => {
+    mockedRequest.get.mockResolvedValueOnce({ status_code: 200, data });
+    await expect(searchKnowledgeSpaces("test", "joined", "name", "a")).rejects.toThrow();
 });
 
-it("resumes 50-row browsing at the end of a combined search batch", async () => {
-    const data = Array.from({ length: 250 }, (_, i) => ({ id: 201 + i }));
-    mockedRequest.get.mockResolvedValueOnce({ data: { total: 450, data: data.slice(0, 200) } });
-    const search = await getKnowledgeSpacePage("mine", "name", 5, true);
-    expect(search.next).toBe(9);
-    mockedRequest.get.mockResolvedValueOnce({ data: { total: 450, data: data.slice(200) } });
-    const last = await getKnowledgeSpacePage("mine", "name", search.next!);
-    expect(mockedRequest.get).toHaveBeenLastCalledWith("/api/v1/knowledge/space/mine", {
-        params: { order_by: "name", page: 9, page_size: 50 },
-    });
-    expect(last.rows[0].id).toBe("401");
-    expect(last.next).toBeUndefined();
-});
-
-it("rejects a truncated search batch instead of displaying partial results", async () => {
+it("rejects an incomplete browse page", async () => {
     mockedRequest.get.mockResolvedValueOnce({ data: { total: 501, data: [{ id: 201 }] } });
-    await expect(getKnowledgeSpacePage("department", "create_time", 5, true)).rejects.toThrow("Incomplete");
+    await expect(getKnowledgeSpacePage("department", "create_time", 5)).rejects.toThrow("Incomplete");
 });

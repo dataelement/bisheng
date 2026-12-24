@@ -46,7 +46,9 @@ export function useSpaceActions({
   const queryClient = useQueryClient();
 
   const updateAllCaches = (updater: (list: KnowledgeSpace[]) => KnowledgeSpace[]) => {
-    queryClient.setQueriesData<SpaceListCache>({ queryKey: ["knowledgeSpaces"] }, (old) => {
+    queryClient.setQueriesData<SpaceListCache>({
+      queryKey: ["knowledgeSpaces"], predicate: (query) => query.queryKey[1] !== "search",
+    }, (old) => {
       if (!old) return old;
       const rows = old.pages.map((page) => updater(page.rows));
       const removed = old.pages.reduce((n, page, i) => n + page.rows.length - rows[i].length, 0);
@@ -73,6 +75,7 @@ export function useSpaceActions({
         icon: space.icon,
         auth_type: space.visibility,
       });
+      void queryClient.invalidateQueries({ queryKey: ["knowledgeSpaces", "search"] });
       showToast({
         message: localize("com_knowledge.space_updated"),
         severity: NotificationSeverity.SUCCESS,

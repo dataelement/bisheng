@@ -2542,6 +2542,131 @@ class KnowledgeSpaceService(KnowledgeUtils):
             visible.extend(ident for ident in ids if "visible" in actions.get(("knowledge_space", str(ident)), ()))
         return visible
 
+    async def search_navigation(
+        self,
+        *,
+        keyword: str,
+        category: str = "all",
+        order_by: str = "create_time",
+        page_size: int = 50,
+        cursor: str | None = None,
+    ) -> "PageInfiniteCursorData[dict]":
+        """Seek matching candidates until one extra visible result or exhaustion."""
+        from bisheng.common.cursor import decode_cursor, encode_cursor
+        from bisheng.common.schemas.api import PageInfiniteCursorData
+
+        if (
+            category not in {"all", "department", "created", "joined"}
+            or order_by not in {"create_time", "update_time", "name"}
+            or not 1 <= page_size <= 50
+        ):
+            raise ValueError("invalid search options")
+        keyword = keyword.strip().lower()
+        if not keyword:
+            return PageInfiniteCursorData(data=[], page_size=page_size, has_more=False)
+        actor = await self._permission_actor()
+        tenant = get_current_tenant_id()
+        if type(tenant) is not int or tenant <= 0 or actor.current_tenant_id != tenant:
+            raise PermissionDeniedError()
+        user_id = self.login_user.user_id
+        scope = [tenant, user_id, actor.fga_subject, actor.data_scope, keyword, category, order_by, page_size]
+        context = "space-search-v2|" + sha256(json.dumps(scope).encode()).hexdigest()
+        start_at = None
+        try:
+            decoded = decode_cursor(cursor, expected_key_len=3, expected_context=context)
+            if decoded is not None:
+                rank, value, ident = decoded
+                if (
+                    type(ident) is not int
+                    or ident <= 0
+                    or type(rank) is not int
+                    or rank not in (0, 1)
+                    or (value is not None and not isinstance(value, str))
+                ):
+                    raise ValueError("invalid search position")
+                if value is not None and order_by != "name":
+                    value = datetime.fromisoformat(value)
+                    if value.tzinfo is not None:
+                        raise ValueError("unexpected timezone")
+                start_at = (rank, value, ident)
+        except (ValueError, TypeError, AttributeError, OverflowError) as exc:
+            raise KnowledgeSpaceInvalidCursorError() from exc
+
+        pinned = set(await KnowledgeSpaceUserPinDao.list_pinned_space_ids(user_id))
+
+        def position(row: Knowledge) -> tuple:
+            return (int(row.id not in pinned), getattr(row, order_by), row.id)
+
+        items = []
+        sources = {}
+        next_cursor = None
+        limit = page_size + 1
+        while True:
+            batch = await self.space_listing_repository.navigation_candidates(
+                keyword=keyword,
+                category=category,
+                order_by=order_by,
+                user_id=user_id,
+                exclude_creator_id=actor.user_id if actor.subject_type == "user" else None,
+                pinned=pinned,
+                start_at=start_at,
+                limit=limit + 1,
+            )
+            if any(row.tenant_id != tenant or row.type != KnowledgeTypeEnum.SPACE.value for row, _ in batch):
+                raise SpaceNotFoundError()
+            matches = [(r, source) for r, source in batch[:limit] if keyword in r.name.lower()]
+            departments = [r.id for r, source in matches if source == "department"]
+            allowed = {r.id for r, source in matches if source == "created"}
+            if departments:
+                allowed.update(await self.visible_department_ids(departments))
+            visible = {}
+            joined = [r for r, source in matches if source == "joined"]
+            if joined:
+                # Personal visible never admits an admin solely by management scope.
+                adapter = self.f048_permission_adapter or await self._resource_adapter("knowledge_space")
+                targets = await adapter.resolve_permission_targets_from_rows(
+                    rows=joined, resource_type="knowledge_space", actor=actor
+                )
+                visible = await batch_check_verified_business_visible(actor=actor, targets=targets)
+
+            for row, source in matches:
+                if source == "joined":
+                    key = ("knowledge_space", str(row.id))
+                    if key not in visible:
+                        # Missing or pending snapshots cannot establish a negative decision.
+                        raise PermissionEnumerationIncompleteError(msg="Knowledge-space visibility is incomplete")
+                    if not visible[key]:
+                        continue
+                elif row.id not in allowed:
+                    continue
+                if len(items) == page_size:
+                    # Resume inclusively and recheck this visible row without rescanning a denied gap.
+                    next_cursor = encode_cursor(position(row), context=context)
+                    break
+                item = KnowledgeSpaceListItemResp.model_validate(row)
+                item.is_pinned = row.id in pinned
+                if source == "created":
+                    item.user_role = UserRoleEnum.CREATOR
+                    item.subscription_status = SpaceSubscriptionStatusEnum.SUBSCRIBED
+                    item.is_followed = True
+                items.append(item)
+                sources[row.id] = source
+            if next_cursor or len(batch) <= limit:
+                break
+            # The unread SQL row stays internal until its visibility is established.
+            start_at = position(batch[limit][0])
+            limit = 100
+
+        data = await self.decorate_web_space_list(items) if items else []
+        for entry in data:
+            entry["source"] = sources[entry["id"]]
+        return PageInfiniteCursorData[dict](
+            data=data,
+            page_size=page_size,
+            has_more=next_cursor is not None,
+            next_cursor=next_cursor,
+        )
+
     async def navigation_page(self, section: str, order_by: str, page: int, page_size: int) -> "PageData[dict]":
         from bisheng.common.schemas.api import PageData
 
