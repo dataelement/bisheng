@@ -33,7 +33,7 @@ export function ModelAuditPanel() {
     <DshTenantScope key={`${identity?.user_id}:${identity?.is_global_super === true}`}>
       {(tenant) => (
         <div className="min-w-0 space-y-4">
-          <div className="grid items-center gap-3 border-b pb-4">
+          <div className="min-w-0 border-b pb-4">
             <ModelAuditMode tenantId={tenant} canConfigure={canConfigure} />
           </div>
           <ModelAuditRequests tenantId={tenant} />

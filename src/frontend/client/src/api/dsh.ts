@@ -1,8 +1,10 @@
 import request from './request';
 import { parseDshLaunchBase } from '~/utils/dshLaunch';
 
+import type { DshDownloadPolicy } from '@bisheng/api-client';
+
 type Envelope<T> = { status_code: number; data: T };
-export type DshBrowserConfig = {
+export type DshBrowserConfig = DshDownloadPolicy & {
   enabled: boolean;
   management_enabled: boolean;
   credit_billing_enabled?: boolean;

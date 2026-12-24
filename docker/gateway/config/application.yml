@@ -27,6 +27,13 @@ spring:
           predicates:
             - Path=/api/v1/dsh/mobile/attach
             - Header=Upgrade, (?i)websocket
+        # Stream multipart ZIPs without the generic string body cache.
+        - id: bisheng-dsh-update-upload
+          order: -5
+          uri: http://backend:7860
+          predicates:
+            - Path=/api/v1/dsh/admin/updates/releases
+            - Method=POST
         - id: bisheng-workflow-node-debug
           order: -5
           uri: http://backend:7860

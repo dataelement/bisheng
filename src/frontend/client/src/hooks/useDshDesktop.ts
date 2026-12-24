@@ -16,7 +16,8 @@ export function useDshDesktop() {
   return {
     enabled,
     creditBillingEnabled,
-    downloadUrl: query.data?.download_url ?? null,
+    downloadUrl: query.data?.update_source ? null : query.data?.download_url ?? null,
+    updateSource: query.data?.update_source,
     launchUrl: query.data?.launch_url ?? DEFAULT_DSH_LAUNCH_URL,
   };
 }

@@ -226,6 +226,17 @@ ok
 nginx=$(env_get "${CASE_DIR}/.env" BISHENG_NGINX_CONF_DIR)
 contains "$nginx/default.conf" 'proxy_pass http://gateway:8080;'
 contains "$nginx/websocket.conf" 'proxy_pass http://gateway:8080;'
+for conf in "$CASE_DIR/nginx/conf.d/default.conf" "$nginx/default.conf"; do
+  sed -n '/dsh\/admin\/updates\/releases/,/}/p' "$conf" > "$CASE_ROOT/upload"
+  contains "$CASE_ROOT/upload" 'client_max_body_size 4100m;'
+  contains "$CASE_ROOT/upload" 'proxy_request_buffering off;'
+  contains "$CASE_ROOT/upload" 'proxy_buffering off;'
+  contains "$CASE_ROOT/upload" 'client_body_timeout 1800s;'
+  contains "$CASE_ROOT/upload" 'proxy_read_timeout 1800s;'
+  contains "$CASE_ROOT/upload" 'proxy_send_timeout 1800s;'
+  [[ $(grep -c 'client_max_body_size 4100m;' "$conf") == 1 ]] || fail 'ZIP limit leaked'
+done
+contains "$CASE_ROOT/upload" 'proxy_pass http://gateway:8080;'
 for key in BISHENG_GATEWAY_HMAC_SECRET BISHENG_GATEWAY_DB_PASSWORD; do
   value=$(env_get "${CASE_DIR}/.env" "$key")
   [[ ${#value} = 64 ]] || fail 'Gateway identity missing'
