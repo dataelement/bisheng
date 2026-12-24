@@ -765,17 +765,46 @@ export interface SpacePage {
 
 const SPACE_PAGE_SIZE = 50;
 
+type SearchSource = "department" | "created" | "joined";
+type SearchResponse = {
+    data: (RawKnowledgeSpace & { source: SearchSource })[];
+    has_more: boolean;
+    next_cursor?: string | null;
+};
+
+export async function searchKnowledgeSpaces(
+    keyword: string, category: SearchSource | "all", order: SpaceListOrder, cursor?: string, signal?: AbortSignal,
+) {
+    const res = await request.get<ApiResponse<SearchResponse>>("/api/v1/knowledge/space/navigation/search", {
+        params: { keyword, category, order_by: order, page_size: SPACE_PAGE_SIZE, cursor },
+        signal,
+    });
+    const page = res.data;
+    if (res.status_code !== 200 || !Array.isArray(page?.data) || typeof page.has_more !== "boolean" ||
+        (page.has_more && (typeof page.next_cursor !== "string" || !page.next_cursor || page.next_cursor === cursor))) {
+        throw new Error("Invalid knowledge space search page");
+    }
+    const rows = page.data.map((raw) => {
+        if (!raw.id || !["department", "created", "joined"].includes(raw.source) ||
+            (category !== "all" && raw.source !== category)) {
+            throw new Error("Invalid knowledge space search source");
+        }
+        const space: KnowledgeSpace = {
+            ...mapSpace(raw),
+            spaceKind: raw.source === "department" ? "department" : "normal",
+        };
+        return { ...space, source: raw.source };
+    });
+    return { rows, next: page.has_more ? page.next_cursor : undefined };
+}
+
 export async function getKnowledgeSpacePage(
-    section: SpaceSection, order: SpaceListOrder, page: number, globalSearch = false,
+    section: SpaceSection, order: SpaceListOrder, page: number,
 ): Promise<SpacePage> {
-    // Cache positions count 50-row pages. Only combine pages when the server offset stays identical.
     const offset = (page - 1) * SPACE_PAGE_SIZE;
-    const pageSize = globalSearch && offset > 0
-        ? [200, 100].find((size) => offset % size === 0) ?? SPACE_PAGE_SIZE
-        : SPACE_PAGE_SIZE;
     const res = await request.get<ApiResponse<RawKnowledgeSpace[] | { data: RawKnowledgeSpace[]; total: number }>>(
         `/api/v1/knowledge/space/${section}`,
-        { params: { order_by: order, page: offset / pageSize + 1, page_size: pageSize } },
+        { params: { order_by: order, page, page_size: SPACE_PAGE_SIZE } },
     );
     const rows = extractKnowledgeSpaceList(res).map((raw): KnowledgeSpace => ({
         ...mapSpace(raw),
@@ -784,11 +813,11 @@ export async function getKnowledgeSpacePage(
     // Legacy servers ignore page and return the complete array.
     if (Array.isArray(res.data) || res.data?.total == null) return { rows, total: rows.length };
     const total = res.data.total;
-    const end = offset + pageSize;
-    if (rows.length < pageSize && offset + rows.length < total) {
+    const end = offset + SPACE_PAGE_SIZE;
+    if (rows.length < SPACE_PAGE_SIZE && offset + rows.length < total) {
         throw new Error("Incomplete knowledge space page");
     }
-    return { rows, total, next: end < total ? end / SPACE_PAGE_SIZE + 1 : undefined };
+    return { rows, total, next: end < total ? page + 1 : undefined };
 }
 
 /**

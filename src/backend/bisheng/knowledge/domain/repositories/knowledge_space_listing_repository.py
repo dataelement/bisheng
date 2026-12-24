@@ -1,16 +1,24 @@
 """Bounded space-list reads, with the connection released before permission I/O."""
 
+import re
 from collections.abc import Callable
 from contextlib import AbstractAsyncContextManager
 from datetime import datetime
 
-from sqlalchemy import and_, case, func
+from sqlalchemy import String, and_, case, cast, func
 from sqlalchemy.orm import load_only
 from sqlmodel import col, or_, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from bisheng.common.models.space_channel_member import (
+    BusinessTypeEnum,
+    MembershipStatusEnum,
+    SpaceChannelMember,
+    UserRoleEnum,
+)
 from bisheng.core.context.tenant import get_current_tenant_id, strict_tenant_filter
 from bisheng.core.database import get_async_db_session
+from bisheng.core.database.dialect_helpers import get_dialect_name
 from bisheng.core.database.tenant_filter import build_tenant_filter_clause
 from bisheng.knowledge.domain.models.department_knowledge_space import DepartmentKnowledgeSpace
 from bisheng.knowledge.domain.models.knowledge import Knowledge, KnowledgeDao, KnowledgeState, KnowledgeTypeEnum
@@ -37,6 +45,11 @@ class KnowledgeSpaceListingRepository:
         )
 
     @staticmethod
+    def _name_contains(keyword: str):
+        literal = keyword.lower().replace("/", "//").replace("%", "/%").replace("_", "/_")
+        return func.lower(Knowledge.name).like(f"%{literal}%", escape="/")
+
+    @staticmethod
     def _statement(keyword: str | None, has_abnormal: bool | None = None, *, name_only: bool = False):
         tenant_id = get_current_tenant_id()
         if type(tenant_id) is not int or tenant_id <= 0:
@@ -45,8 +58,7 @@ class KnowledgeSpaceListingRepository:
         if has_abnormal is True:
             statement = statement.where(KnowledgeSpaceListingRepository._abnormal_exists())
         if keyword and name_only:
-            literal = keyword.lower().replace("/", "//").replace("%", "/%").replace("_", "/_")
-            statement = statement.where(func.lower(Knowledge.name).like(f"%{literal}%", escape="/"))
+            statement = statement.where(KnowledgeSpaceListingRepository._name_contains(keyword))
         elif keyword:
             statement = statement.where(
                 or_(col(Knowledge.name).like(f"%{keyword}%"), col(Knowledge.description).like(f"%{keyword}%"))
@@ -100,6 +112,87 @@ class KnowledgeSpaceListingRepository:
             )
             .exists()
         )
+
+    async def navigation_candidates(
+        self,
+        *,
+        keyword: str,
+        category: str,
+        order_by: str,
+        user_id: int,
+        exclude_creator_id: int | None,
+        pinned: set[int],
+        after: tuple | None,
+        skipped: int,
+        limit: int,
+    ) -> list[tuple[Knowledge, str]]:
+        """Seek a bounded name-matching batch. Classify each ID once before category filtering."""
+        bound = self._department_binding()
+        created = (
+            select(SpaceChannelMember.id)
+            .where(
+                SpaceChannelMember.business_id == cast(Knowledge.id, String(36)),
+                SpaceChannelMember.business_type == BusinessTypeEnum.SPACE,
+                SpaceChannelMember.user_id == user_id,
+                SpaceChannelMember.user_role == UserRoleEnum.CREATOR,
+                SpaceChannelMember.status == MembershipStatusEnum.ACTIVE,
+            )
+            .exists()
+        )
+        joined = Knowledge.state == KnowledgeState.PUBLISHED.value
+        if exclude_creator_id is not None:
+            joined = and_(joined, Knowledge.user_id != exclude_creator_id)
+        source = case((bound, "department"), (created, "created"), (joined, "joined"))
+        # Non-ASCII casing differs across dialects. Keep a safe literal prefilter;
+        # the service checks the whole lowercase substring before any permission I/O.
+        literal = max(re.split(r"[^\x00-\x7f\u3400-\u9fff]", keyword), key=len)
+        name_match = self._name_contains(literal)
+        # Dotted capital I and the Kelvin sign also lowercase to ASCII in the browser.
+        exceptional = [ch for ch in ("İ", "\u212a") if ch.lower()[0] in literal]
+        if exceptional:
+            name_match = or_(name_match, *(Knowledge.name.contains(ch) for ch in exceptional))
+        query = select(Knowledge.id, source.label("source")).where(
+            Knowledge.type == KnowledgeTypeEnum.SPACE.value,
+            name_match,
+            Knowledge.tenant_id == get_current_tenant_id(),
+            or_(
+                Knowledge.copy_source_id.is_(None),
+                Knowledge.state == KnowledgeState.PUBLISHED.value,
+                Knowledge.copy_target_id.is_not(None),
+            ),
+            source.is_not(None) if category == "all" else source == category,
+        )
+        pin = case((Knowledge.id.in_(pinned), 0), else_=1)
+        with strict_tenant_filter():
+            async with self._session_factory() as session:
+                field = getattr(Knowledge, order_by)
+                # SQLite CURRENT_TIMESTAMP omits the fraction that bound datetimes include.
+                # Normalize both order and seek so tied rows cannot repeat across pages.
+                if order_by != "name" and get_dialect_name(session.get_bind()) == "sqlite":
+                    field = case((func.length(field) == 19, cast(field, String) + ".000000"), else_=field)
+                if after:
+                    rank, value, ident = after
+                    if value is None:
+                        later = and_(field.is_(None), Knowledge.id > ident)
+                    else:
+                        later = or_(
+                            field > value if order_by == "name" else field < value,
+                            and_(field == value, Knowledge.id > ident),
+                            field.is_(None),
+                        )
+                    query = query.where(or_(pin > rank, and_(pin == rank, later)))
+                order = (
+                    pin,
+                    case((field.is_(None), 1), else_=0),
+                    field.asc() if order_by == "name" else field.desc(),
+                    Knowledge.id.asc(),
+                )
+                # Keep large JSON columns out of the candidate sort, as in joined pagination.
+                window = query.order_by(*order).offset(skipped).limit(limit).subquery()
+                statement = (
+                    select(Knowledge, window.c.source).join(window, window.c.id == Knowledge.id).order_by(*order)
+                )
+                return list((await session.exec(statement)).all())
 
     async def navigation_page(
         self,

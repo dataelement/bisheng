@@ -598,6 +598,21 @@ async def test_real_root_super_uses_existing_business_shortcut_after_selected_te
         f048_permission_adapter=catalog.service.f048_permission_adapter,
         space_listing_repository=catalog.repository,
     )
+    # Exercise management-target validation against this fixture's database.
+    from bisheng.permission.application.resource_authorization import (
+        BoundResourceAuthorizationPort,
+        ResourceAuthorizationRegistry,
+    )
+
+    registry = ResourceAuthorizationRegistry()
+    registry.register(
+        "knowledge_space",
+        BoundResourceAuthorizationPort(resource_type="knowledge_space", adapter=service.f048_permission_adapter),
+    )
+    monkeypatch.setattr(business_authorization, "get_f048_resource_registry", AsyncMock(return_value=registry))
+    monkeypatch.setattr(
+        "bisheng.knowledge.domain.models.knowledge.get_async_db_session", catalog.repository._session_factory
+    )
     business_actions = AsyncMock(wraps=service._batch_actions)
     monkeypatch.setattr(service, "_batch_actions", business_actions)
     fga = SimpleNamespace(batch_check=AsyncMock(return_value=[]))
@@ -699,3 +714,157 @@ async def test_management_pin_does_not_expand_ordinary_tenant_admin_or_narrowed_
             assert actor is contextual
     finally:
         reset_current_permission_actor(token)
+
+
+@pytest.fixture
+async def home_search(catalog, monkeypatch):
+    from bisheng.knowledge.domain.services import knowledge_space_service as service
+
+    async with catalog.repository._session_factory() as db:
+        await db.exec(
+            sa.text("CREATE TABLE department_knowledge_space (id INTEGER PRIMARY KEY, tenant_id INT, space_id INT)")
+        )
+        await db.exec(
+            sa.text(
+                "CREATE TABLE space_channel_member (id INTEGER PRIMARY KEY, business_id TEXT, business_type TEXT, user_id INT, user_role TEXT, status TEXT)"
+            )
+        )
+        await db.exec(sa.text("INSERT INTO department_knowledge_space VALUES (1,101,1),(2,101,2),(3,202,5)"))
+        await db.exec(
+            sa.text(
+                "INSERT INTO space_channel_member VALUES (1,'1','SPACE',7,'CREATOR','ACTIVE'),(2,'3','SPACE',7,'CREATOR','ACTIVE'),(3,'4','SPACE',7,'CREATOR','PENDING')"
+            )
+        )
+        await db.commit()
+    monkeypatch.setattr(service.KnowledgeSpaceUserPinDao, "list_pinned_space_ids", AsyncMock(return_value={5}))
+    monkeypatch.setattr(service.KnowledgeSpaceService, "_space_creator_avatars", AsyncMock(return_value={}))
+    monkeypatch.setattr(
+        "bisheng.knowledge.domain.models.knowledge.get_async_db_session", catalog.repository._session_factory
+    )
+    return catalog.service.search_navigation
+
+
+@pytest.mark.parametrize("order_by", ["update_time", "create_time", "name"])
+async def test_home_search_literal_membership_order_and_continuation(catalog, home_search, order_by):
+    rows = [row(i, name="A%_b/空间") for i in range(1, 10)]
+    for item in rows:
+        item.state = 1
+    rows[3].user_id = 7
+    rows[5].state = 0
+    rows[6].name = "Ax_b/空间"
+    rows[6].description = "A%_b/空间"
+    rows[7].tenant_id = 202
+    rows[8].copy_source_id = 123
+    rows[8].state = 2
+    await catalog.seed(rows)
+    catalog.allowed.update([1, 3, 4, 5, 6, 7, 8, 9])
+    catalog.queries.clear()
+    for category, expected in {
+        "all": [(5, "joined"), (1, "department"), (3, "created")],
+        "created": [(3, "created")],
+        "department": [(1, "department")],
+        "joined": [(5, "joined")],
+    }.items():
+        cursor = None
+        results = []
+        for _ in range(6):
+            page = await home_search(
+                keyword=" a%_B/ ", category=category, order_by=order_by, page_size=1, cursor=cursor
+            )
+            assert "total" not in page.model_dump()
+            results.extend((r["id"], r["source"]) for r in page.data)
+            if not page.has_more:
+                assert page.next_cursor is None
+                break
+            assert page.next_cursor and page.next_cursor != cursor
+            cursor = page.next_cursor
+        assert results == expected
+    assert {n for group in catalog.checked for n in group} == {1, 2, 5}
+    assert not any("count(" in sql.lower() for sql, _ in catalog.queries)
+
+
+async def test_home_search_sparse_empty_continuation_and_cursor_isolation(catalog, home_search):
+    rows = [row(i, name="Last hit") for i in range(10, 1062)]
+    for item in rows:
+        item.state = 1
+        item.create_time = datetime(2026, 11, 6)
+    await catalog.seed(rows)
+    catalog.allowed.update(range(1010, 1062))
+    page = await home_search(keyword="hit")
+    assert page.has_more and page.data == []
+    for change in ({"keyword": "other"}, {"category": "joined"}, {"order_by": "name"}, {"cursor": "bad"}):
+        with pytest.raises(KnowledgeSpaceInvalidCursorError):
+            await home_search(**({"keyword": "hit", "cursor": page.next_cursor} | change))
+    second = await home_search(keyword="hit", cursor=page.next_cursor)
+    assert [r["id"] for r in second.data] == list(range(1010, 1060))
+    catalog.allowed.remove(1060)
+    last = await home_search(keyword="hit", cursor=second.next_cursor)
+    assert not last.has_more and [r["id"] for r in last.data] == [1061]
+    catalog.service._permission_actor.return_value = PermissionActor(user_id=8, current_tenant_id=101)
+    with pytest.raises(KnowledgeSpaceInvalidCursorError):
+        await home_search(keyword="hit", cursor=second.next_cursor)
+
+
+async def test_home_search_admin_department_only_no_joined_bypass(catalog, home_search):
+    rows = [row(i, name="Äpfel") for i in (1, 3, 7)]
+    for item in rows:
+        item.state = 1
+        item.create_time = datetime(2026, 11, 6)
+    await catalog.seed(rows)
+    catalog.service._permission_actor.return_value = PermissionActor(
+        user_id=7, current_tenant_id=101, tenant_admin_tenant_ids=frozenset({101})
+    )
+    result = await home_search(keyword="äpfel")
+    assert [(item["id"], item["source"]) for item in result.data] == [(1, "department"), (3, "created")]
+    assert catalog.checked == [(7,)]
+    catalog.runtime.batch_check_actions.side_effect = PermissionDeniedError()
+    with pytest.raises(PermissionDeniedError):
+        await home_search(keyword="äpfel")
+
+
+async def test_home_search_web_cursor_contract(catalog, home_search):
+    import httpx
+    from fastapi import FastAPI
+
+    from bisheng.knowledge.api.endpoints.knowledge_space import get_knowledge_space_service, router
+
+    app = FastAPI()
+    app.include_router(router, prefix="/api/v1")
+    app.dependency_overrides[get_knowledge_space_service] = lambda: catalog.service
+    rows = [row(i, name="e2e-home-term") for i in (10, 11, 12)]
+    for item in rows:
+        item.state = 1
+    await catalog.seed(rows)
+    catalog.allowed.update([10, 12])
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+        path = "/api/v1/knowledge/space/navigation/search"
+        params = {"keyword": "home-term", "page_size": 1}
+        response = (await client.get(path, params=params)).json()
+        assert response["status_code"] == 200 and response["status_message"] == "SUCCESS"
+        page = response["data"]
+        assert page["has_more"] and page["data"][0]["id"] == 10 and "total" not in page
+        last = (await client.get(path, params={**params, "cursor": page["next_cursor"]})).json()["data"]
+        assert not last["has_more"] and last["data"][0]["id"] == 12
+        for invalid in ({"category": "admin"}, {"page_size": 51}, {"order_by": "invalid"}):
+            assert (await client.get(path, params={**params, **invalid})).status_code == 422
+
+
+async def test_home_search_does_not_expand_personal_visibility_or_check_the_next_page(catalog, home_search):
+    rows = [row(i, name="İtem") for i in range(10, 111)]
+    for item in rows:
+        item.state = 1
+    await catalog.seed(rows)
+    catalog.allowed.update(range(10, 111))
+    catalog.service._permission_actor.return_value = PermissionActor(
+        user_id=7,
+        current_tenant_id=101,
+        data_scope=DATA_SCOPE_PERSONAL,
+    )
+    page = await home_search(keyword="i", order_by="update_time", category="joined")
+    assert page.has_more and len(page.data) == 50
+    assert catalog.checked == [tuple(range(10, 60))]
+    assert catalog.runtime.batch_check_actions.await_args.args[0].data_scope == DATA_SCOPE_PERSONAL
+    catalog.runtime.list_visible_objects.assert_not_awaited()
+    catalog.service._permission_actor.return_value = PermissionActor(user_id=7, current_tenant_id=202)
+    with pytest.raises(PermissionDeniedError):
+        await home_search(keyword="i")

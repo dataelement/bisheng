@@ -24,6 +24,7 @@ jest.mock('@bisheng/ui', () => ({
 
 const mockCreatorInfo = jest.fn();
 const mockPage = jest.fn();
+const mockSearch = jest.fn();
 let mockUsePages = false;
 const mockExitStatus = jest.fn();
 jest.mock('~/api/knowledgeSpaceExit', () => ({ resolveSpaceExitScope: async () => '42', getSpaceExitStatus: (...args: unknown[]) => mockExitStatus(...args) }));
@@ -41,7 +42,7 @@ let mockPermissionLoading = false;
 let mockData: { mine: KnowledgeSpace[]; joined: KnowledgeSpace[]; department: KnowledgeSpace[] };
 let mockUser: Pick<TUser, 'id' | 'username' | 'avatar'>;
 
-jest.mock('~/api/knowledge', () => ({ getKnowledgeSpacePage: (...args: unknown[]) => mockPage(...args), SpaceSortType: { UPDATE_TIME: 'update_time' }, getSpaceInfoApi: (...args: unknown[]) => mockCreatorInfo(...args) }));
+jest.mock('~/api/knowledge', () => ({ searchKnowledgeSpaces: (...args: unknown[]) => mockSearch(...args), getKnowledgeSpacePage: (...args: unknown[]) => mockPage(...args), SpaceSortType: { UPDATE_TIME: 'update_time' }, getSpaceInfoApi: (...args: unknown[]) => mockCreatorInfo(...args) }));
 jest.mock('~/api/request', () => ({ showApiError: jest.fn() }));
 jest.mock('~/hooks', () => ({
   useAuthContext: () => ({ user: mockUser }),
@@ -91,6 +92,7 @@ beforeEach(() => {
   window.localStorage.clear();
   mockUsePages = false;
   mockPage.mockReset();
+  mockSearch.mockReset().mockResolvedValue({ rows: [] });
   mockExitStatus.mockReset();
   mockExitStatus.mockImplementation(async (id: string) => ({ can_exit: id === '2', reason: id === '2' ? null : 'creator' }));
   mockData = { mine: [row('1', 'Alpha')], joined: [row('2', 'Beta', '2026-02-01'), row('3', 'Department')], department: [row('3', 'Department')] };
@@ -231,6 +233,7 @@ it('supports arrow-key category selection and preserves focus', async () => {
 
 it('starts a name search in all spaces and keeps the keyword when narrowing by tab', async () => {
   mockData.joined[0].description = 'Alpha description';
+  mockSearch.mockResolvedValueOnce({ rows: [{ ...mockData.mine[0], source: 'created' }] });
   const user = userEvent.setup();
   mount();
   const department = screen.getByRole('tab', { name: 'com_knowledge.home_next.department 1' });
@@ -248,13 +251,13 @@ it('starts a name search in all spaces and keeps the keyword when narrowing by t
   expect(department).toHaveAttribute('aria-selected', 'true');
 
   fireEvent.change(search, { target: { value: '  LPHA  ' } });
-  expect(screen.getByRole('tab', { name: 'com_knowledge.home_next.all 1', selected: true })).toBeInTheDocument();
+  expect(await screen.findByRole('tab', { name: 'com_knowledge.home_next.all 1', selected: true })).toBeInTheDocument();
   expect(screen.getByRole('link', { name: 'Alpha' })).toBeInTheDocument();
   expect(screen.queryByRole('link', { name: 'Beta' })).not.toBeInTheDocument();
 
   await user.click(department);
   expect(search).toHaveValue('  LPHA  ');
-  expect(screen.getByRole('status')).toHaveTextContent('com_knowledge.no_matched_space');
+  expect(await screen.findByRole('status')).toHaveTextContent('com_knowledge.no_matched_space');
   expect(screen.queryByRole('link', { name: 'Alpha' })).not.toBeInTheDocument();
 
   await user.click(screen.getByRole('button', { name: 'com_ui_clear' }));
@@ -268,14 +271,15 @@ it('starts a name search in all spaces and keeps the keyword when narrowing by t
 it('searches spaces beyond the first rendered batch', async () => {
   mockData.mine = Array.from({ length: 60 }, (_, index) => row(String(index + 1), `Space ${index + 1}`));
   mount();
+  mockSearch.mockResolvedValueOnce({ rows: [{ ...mockData.mine[59], source: 'created' }] });
   expect(screen.queryByRole('link', { name: 'Space 60' })).not.toBeInTheDocument();
 
   const searchName = 'com_knowledge.home_next.search_by_name';
   await userEvent.click(screen.getByRole('button', { name: searchName }));
   fireEvent.change(screen.getByRole('textbox', { name: searchName }), { target: { value: 'Space 60' } });
 
+  expect(await screen.findByRole('link', { name: 'Space 60' })).toBeInTheDocument();
   expect(screen.getAllByRole('article')).toHaveLength(1);
-  expect(screen.getByRole('link', { name: 'Space 60' })).toBeInTheDocument();
 });
 
 it('keeps full category counts and exposes later cards when tabbing through a large list', () => {
@@ -577,11 +581,12 @@ it('defers later pages, shows full counts and searches across all groups', async
   expect(mockEnsurePermissions).not.toHaveBeenCalled();
   const name = 'com_knowledge.home_next.search_by_name';
   await userEvent.click(screen.getByRole('button', { name }));
+  mockSearch.mockResolvedValueOnce({ rows: [{ ...row('51', 'Last match'), source: 'joined' }] });
   fireEvent.change(screen.getByRole('textbox', { name }), { target: { value: 'Last match' } });
   await screen.findByRole('link', { name: 'Last match' });
   expect(screen.getByRole('tab', { name: 'com_knowledge.home_next.all 1' })).toBeInTheDocument();
-  expect(mockPage).toHaveBeenLastCalledWith('joined', 'create_time', 2, true);
-  expect(mockPage).toHaveBeenCalledTimes(4);
+  expect(mockSearch).toHaveBeenCalledTimes(1);
+  expect(mockPage).toHaveBeenCalledTimes(3);
 });
 
 it('finishes timestamp ties across pages before merging groups and removes duplicates', async () => {
@@ -626,7 +631,7 @@ it('preloads page two once near the grid end and stops at exactly 100 rows', asy
     await screen.findByRole('link', { name: 'Item 24' });
     expect(mockPage).toHaveBeenCalledTimes(3);
     act(() => { enter(); enter(); });
-    await waitFor(() => expect(mockPage).toHaveBeenCalledWith('mine', 'create_time', 2, false));
+    await waitFor(() => expect(mockPage).toHaveBeenCalledWith('mine', 'create_time', 2));
     await screen.findByRole('link', { name: 'Item 48' });
     for (const id of [72, 96, 100]) {
       act(() => enter());
@@ -639,64 +644,59 @@ it('preloads page two once near the grid end and stops at exactly 100 rows', asy
   }
 });
 
-it('waits for every group, applies only the latest literal keyword and reuses the completed search', async () => {
-  mockUsePages = true;
-  let finish!: (page: { rows: KnowledgeSpace[]; total: number }) => void;
-  const pending = new Promise<{ rows: KnowledgeSpace[]; total: number }>((resolve) => { finish = resolve; });
-  mockPage.mockImplementation(async (section, _order, page) => {
-    if (section === 'department') return { rows: [row('1', 'A%_B')], total: 1 };
-    if (section === 'mine') return { rows: [row('2', 'ABC'), row('3', 'a%_b')], total: 2 };
-    if (page === 2) return pending;
-    return {
-      rows: Array.from({ length: 50 }, (_, i) => row(String(i + 4), 'Other', i < 40 ? '2026-01-01' : '2025-12-01')),
-      total: 51, next: 2,
-    };
-  });
+it('waits for composition, cancels stale requests and continues past an empty page', async () => {
+  mockSearch.mockImplementationOnce(() => new Promise(() => {}))
+    .mockResolvedValueOnce({ rows: [], next: 'later' })
+    .mockResolvedValueOnce({ rows: ['department', 'created', 'joined'].map((source, i) =>
+      ({ ...row(String(i + 5), 'A%_B'), source })) });
   mount();
-  await screen.findByRole('tab', { name: 'com_knowledge.home_next.all 54' });
   const name = 'com_knowledge.home_next.search_by_name';
   await userEvent.click(screen.getByRole('button', { name }));
-  const input = screen.getByRole('textbox', { name });
-  fireEvent.change(input, { target: { value: 'other' } });
-  await waitFor(() => expect(mockPage).toHaveBeenCalledWith('joined', 'create_time', 2, true));
-  fireEvent.change(input, { target: { value: '  a%_B  ' } });
-  expect(screen.queryByRole('article')).toBeNull();
+  const field = screen.getByRole('textbox', { name });
+  fireEvent.compositionStart(field);
+  fireEvent.change(field, { target: { value: 'draft' } });
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 300)); });
+  expect(mockSearch).not.toHaveBeenCalled();
+  fireEvent.compositionEnd(field);
+  fireEvent.keyDown(field, { key: 'Enter' });
+  await waitFor(() => expect(mockSearch).toHaveBeenCalledTimes(1));
+  fireEvent.change(field, { target: { value: '  a%_B  ' } });
   expect(screen.queryByText('com_knowledge.no_matched_space')).toBeNull();
-  finish({ rows: [row('54', 'Last A%_B', '2025-11-01')], total: 51 });
-  await screen.findByRole('link', { name: 'Last A%_B' });
-  expect(screen.getAllByRole('article')).toHaveLength(3);
+  await screen.findByRole('tab', { name: 'com_knowledge.home_next.all 3' });
+  expect(mockSearch.mock.calls[0][4].aborted).toBe(true);
+  expect(mockSearch).toHaveBeenLastCalledWith('a%_b', 'all', 'create_time', 'later', expect.anything());
   for (const group of ['created', 'joined', 'department']) {
-    expect(screen.getByRole('tab', { name: `com_knowledge.home_next.${group} 1` })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'com_knowledge.home_next.' + group + ' 1' })).toBeInTheDocument();
   }
-  fireEvent.change(input, { target: { value: 'absent' } });
-  expect(screen.getByText('com_knowledge.no_matched_space')).toBeInTheDocument();
-  fireEvent.change(input, { target: { value: 'last' } });
-  expect(screen.getByRole('link', { name: 'Last A%_B' })).toBeInTheDocument();
-  expect(mockPage).toHaveBeenCalledTimes(4);
 });
 
-it('retries only the inconsistent group when a grant disappears from the loaded prefix', async () => {
-  mockUsePages = true;
-  let revoked = false;
-  mockPage.mockImplementation(async (section, _order, page) => {
-    if (section !== 'joined') return { rows: [], total: 0 };
-    if (page === 2) {
-      revoked = true;
-      return { rows: [], total: 49 };
-    }
-    const rows = Array.from({ length: 49 }, (_, i) => row(String(i + 1), 'Other', i < 40 ? '2026-02-01' : '2026-01-01'));
-    return revoked ? { rows, total: 49 } : { rows: [row('50', 'Former grant', '2026-03-01'), ...rows], total: 51, next: 2 };
-  });
+it('fetches the next search page only on advance, without partial totals or overlapping IDs', async () => {
+  const rows = Array.from({ length: 50 }, (_, i) => ({ ...row(String(i + 1), 'Hit ' + (i + 1)), source: 'joined' }));
+  mockSearch.mockResolvedValueOnce({ rows, next: 'next' })
+    .mockResolvedValueOnce({ rows: [rows[49], { ...row('51', 'Hit 51'), source: 'joined' }] });
   mount();
-  await screen.findByRole('link', { name: 'Former grant' });
+  const name = 'com_knowledge.home_next.search_by_name';
+  await userEvent.click(screen.getByRole('button', { name }));
+  fireEvent.change(screen.getByRole('textbox', { name }), { target: { value: 'hit' } });
+  const last = await screen.findByRole('link', { name: 'Hit 24' });
+  expect(mockSearch).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole('tab', { name: 'com_knowledge.home_next.all' })).toBeInTheDocument();
+  act(() => last.focus());
+  await screen.findByRole('tab', { name: 'com_knowledge.home_next.joined 51' });
+  act(() => screen.getByRole('link', { name: 'Hit 48' }).focus());
+  expect(screen.getAllByRole('article')).toHaveLength(51);
+  expect(mockSearch).toHaveBeenCalledTimes(2);
+});
+
+it('retries a failed search and never interprets an error as no results', async () => {
+  mockSearch.mockRejectedValueOnce(new Error('failed'));
+  mount();
   const name = 'com_knowledge.home_next.search_by_name';
   await userEvent.click(screen.getByRole('button', { name }));
   fireEvent.change(screen.getByRole('textbox', { name }), { target: { value: 'former' } });
   const retry = await screen.findByRole('button', { name: 'com_ui_retry' });
-  expect(screen.queryByRole('link', { name: 'Former grant' })).toBeNull();
+  expect(screen.queryByText('com_knowledge.no_matched_space')).toBeNull();
   fireEvent.click(retry);
   await screen.findByText('com_knowledge.no_matched_space');
-  expect(mockPage.mock.calls.slice(3)).toEqual([
-    ['joined', 'create_time', 2, true], ['joined', 'create_time', 1, true],
-  ]);
+  expect(mockSearch).toHaveBeenCalledTimes(2);
 });

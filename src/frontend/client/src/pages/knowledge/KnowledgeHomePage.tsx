@@ -13,6 +13,7 @@ import { Filled, Outlined } from 'bisheng-icons';
 import type { KnowledgeSpace } from '~/api/knowledge';
 import { showApiError } from '~/api/request';
 import { useLocalize, useWorkbenchMenuNames } from '~/hooks';
+import { useKnowledgeSpaceSearch } from './hooks/useKnowledgeSpaceSearch';
 import { useKnowledgeSpaceLists } from './hooks/useKnowledgeSpaceLists';
 import { useKnowledgeSpaceActions, type KnowledgeSpaceAction } from './hooks/useKnowledgeSpacePermissions';
 import { useSpaceActions } from './hooks/useSpaceActions';
@@ -82,23 +83,17 @@ export function KnowledgeHomePage({ enabled = true, category: controlledCategory
     }
   }, [category]);
   const [sort, setSort] = useKnowledgeHomeSort();
+  const searchPage = useKnowledgeSpaceSearch(keyword, category, sort, enabled);
+  const browseOrder = useRef(sort);
+  useEffect(() => { if (!keyword) browseOrder.current = sort; }, [sort, keyword]);
+  const order = keyword ? browseOrder.current : sort;
   const lists = useKnowledgeSpaceLists({
-    enabled, globalSearch: !!keyword, mineOrder: sort, joinedOrder: sort, departmentOrder: sort,
+    enabled, mineOrder: order, joinedOrder: order, departmentOrder: order,
   });
   const groups = useMemo(() => groupHomeSpaces(
     lists.mine.data ?? [], lists.joined.data ?? [], lists.department.data ?? [],
   ), [lists.mine.data, lists.joined.data, lists.department.data]);
-  const results = useMemo(() => {
-    if (!keyword) return groups;
-    const matches: typeof groups = { all: [], department: [], created: [], joined: [] };
-    for (const item of groups.all) {
-      if (item.space.name.toLowerCase().includes(keyword)) {
-        matches.all.push(item);
-        matches[item.source].push(item);
-      }
-    }
-    return matches;
-  }, [groups, keyword]);
+  const results = keyword ? searchPage.groups : groups;
   // The old initial lists used update_time, including when cards were sorted by creation date.
   const pinnedIds = useMemo(() => [groups.department, groups.created, groups.joined].flatMap((group) =>
     group.filter(({ space }) => space.isPinned)
@@ -110,10 +105,11 @@ export function KnowledgeHomePage({ enabled = true, category: controlledCategory
   const sources = useMemo(() => ({ department: lists.department, created: lists.mine, joined: lists.joined }),
     [lists.department, lists.mine, lists.joined]);
   const remaining = Object.values(sources).filter((list) => list.hasNextPage);
-  // Local substring search and Intl.Collator cannot be reproduced by database collation.
-  const needAll = !!keyword || sort === 'name';
-  const { cutoff, loadMore } = useMemo(() => {
-    const active = keyword || category === 'all' ? Object.values(sources) : [sources[category]];
+  // Browsing still needs all active rows for browser collation.
+  const needAll = sort === 'name';
+  const { cutoff, loadMore: browseMore } = useMemo(() => {
+    if (keyword) return { cutoff: -Infinity, loadMore: undefined };
+    const active = category === 'all' ? Object.values(sources) : [sources[category]];
     const pending = active.filter((list) => list.hasNextPage).map((list) => {
       const last = list.data?.[list.data.length - 1];
       const time = last && !last.isPinned ? homeTimestamp(sort === 'create_time' ? last.createdAt : last.updatedAt) : Infinity;
@@ -129,6 +125,7 @@ export function KnowledgeHomePage({ enabled = true, category: controlledCategory
     } : undefined;
     return { cutoff, loadMore };
   }, [sources, keyword, category, sort, lists.error, needAll]);
+  const loadMore = keyword ? searchPage.loadMore : browseMore;
   const visible = useMemo(() => {
     if (needAll && cutoff !== -Infinity) return [];
     const sorted = sortHomeSpaces(results[category], sort, stablePinOrder);
@@ -139,6 +136,7 @@ export function KnowledgeHomePage({ enabled = true, category: controlledCategory
     if (!visible.length) loadMore?.();
   }, [visible.length, loadMore]);
   const count = (key: HomeCategory) => {
+    if (keyword && (searchPage.hasMore || (category !== 'all' && key !== category))) return undefined;
     if (keyword || !remaining.length) return results[key].length;
     if (key !== 'all') return sources[key].total ?? results[key].length;
     return results.all.length + remaining.reduce((sum, list) =>
@@ -150,7 +148,7 @@ export function KnowledgeHomePage({ enabled = true, category: controlledCategory
   const reduceMotion = useReducedMotion();
   // Layout animations measure each card before and after a reorder. Keep that
   // work bounded even when switching between a small category and All.
-  const animateLayout = !reduceMotion && groups.all.length <= KNOWLEDGE_HOME_BATCH_SIZE;
+  const animateLayout = !reduceMotion && results.all.length <= KNOWLEDGE_HOME_BATCH_SIZE;
   const layoutOrder = useMemo(
     () => animateLayout ? visible.map(({ space }) => space.id).join('|') : undefined,
     [animateLayout, visible],
@@ -161,21 +159,26 @@ export function KnowledgeHomePage({ enabled = true, category: controlledCategory
     const timer = window.setTimeout(() => setMovingSpaceId(null), 1100);
     return () => window.clearTimeout(timer);
   }, [movingSpaceId]);
-  const ids = useMemo(() => groups.all.map(({ space }) => space.id), [groups]);
+  const ids = useMemo(() => results.all.map(({ space }) => space.id), [results]);
   const permissions = useKnowledgeSpaceActions(ids);
   const [pending, setPending] = useState<Set<string>>(new Set());
   const pendingRef = useRef(new Set<string>());
+  // Retain non-matching pins for the per-group limit and include hits beyond the browse prefix.
+  const actionSpaces = (key: Exclude<HomeCategory, 'all'>) =>
+    keyword ? [...new Map([...groups[key], ...results[key]].map(({ space }) => [space.id, space])).values()]
+      : groups[key].map(({ space }) => space);
   const actions = useSpaceActions({
-    createdSpaces: groups.created.map(({ space }) => space),
-    joinedSpaces: groups.joined.map(({ space }) => space),
-    departmentSpaces: groups.department.map(({ space }) => space),
+    createdSpaces: actionSpaces('created'),
+    joinedSpaces: actionSpaces('joined'),
+    departmentSpaces: actionSpaces('department'),
     onSpaceSelect, onActiveSpaceUpdate: () => undefined,
   });
-  const loading = lists.mine.isLoading || lists.joined.isLoading || lists.department.isLoading ||
+  const { error, retry } = keyword ? searchPage : lists;
+  const loading = keyword ? searchPage.loading : lists.mine.isLoading || lists.joined.isLoading || lists.department.isLoading ||
     (!!loadMore && !visible.length);
-  const resolved = !loading && !lists.error;
+  const resolved = !loading && !error;
   const empty = resolved && visible.length === 0;
-  const refreshing = lists.mine.isFetching || lists.joined.isFetching || lists.department.isFetching;
+  const refreshing = keyword ? searchPage.refreshing : lists.mine.isFetching || lists.joined.isFetching || lists.department.isFetching;
 
   const handleAction = async (item: HomeSpace, action: 'pin' | 'delete' | 'leave') => {
     const { space, source } = item;
@@ -254,6 +257,7 @@ export function KnowledgeHomePage({ enabled = true, category: controlledCategory
         </div>
         <div className="ml-auto flex items-center gap-2">
           <ExpandableSearchField
+            {...searchPage.inputProps}
             value={search}
             onChange={handleSearchChange}
             placeholder={searchLabel}
@@ -272,10 +276,10 @@ export function KnowledgeHomePage({ enabled = true, category: controlledCategory
       <div ref={setScrollRef} className={cn(MODULE_HOME_BODY, 'scroll-on-scroll flex min-h-0 w-full flex-1 flex-col items-center overflow-y-auto')}>
         <div ref={panelRef} role="tabpanel" tabIndex={0}
           aria-busy={loading || refreshing} className={cn(MODULE_HOME_COLUMN, styles.panel, empty && styles.emptyPanel)}>
-          {lists.error ? (
+          {error ? (
             <div className={styles.status} role="alert">
               <p>{localize('com_knowledge.home_next.load_error')}</p>
-              <button type="button" className={styles.secondaryButton} onClick={lists.retry}>{localize('com_ui_retry')}</button>
+              <button type="button" className={styles.secondaryButton} onClick={retry}>{localize('com_ui_retry')}</button>
             </div>
           ) : loading ? <ModuleCardSkeletons kind="space" grid={styles.grid} />
             : empty ? (
@@ -283,7 +287,7 @@ export function KnowledgeHomePage({ enabled = true, category: controlledCategory
                 : <KnowledgeHomeEmptyState category={category}
                   onCreate={enabled ? onCreateSpace : undefined}
                   onOpenSquare={enabled ? onKnowledgeSquare : undefined} />
-            ) : loadMore || groups.all.length > KNOWLEDGE_HOME_BATCH_SIZE
+            ) : loadMore || results.all.length > KNOWLEDGE_HOME_BATCH_SIZE
               ? <KnowledgeHomeGrid key={`${category}:${sort}:${keyword}`} items={visible} loadMore={loadMore} renderCard={renderCard} scrollRef={scrollRef} />
               : <TooltipProvider><div className={styles.grid}>{visible.map(renderCard)}</div></TooltipProvider>}
         </div>
