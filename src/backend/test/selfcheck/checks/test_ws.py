@@ -185,6 +185,7 @@ async def test_ws001_fails_without_heartbeat_and_reports_queue(monkeypatch, ctx)
     [
         ("container", [{"url": "http://r", "status": "ok"}], "pass"),
         ("local", None, "pass"),
+        ("lumicage", None, "pass"),
         ("container", [{"url": "http://r", "status": "token_rejected"}], "fail"),
         ("container", [], "fail"),
         (None, None, "fail"),

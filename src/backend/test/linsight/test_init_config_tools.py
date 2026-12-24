@@ -398,6 +398,32 @@ async def test_unknown_executor_type_reports_configuration_error(monkeypatch, tm
     assert [f["tool_key"] for f in assembly.failures] == ["bisheng_code_interpreter"]
 
 
+async def test_lumicage_workspace_binding_uses_cloud_sandbox_options(monkeypatch, tmp_path):
+    (tmp_path / "input.txt").write_text("hello", encoding="utf-8")
+    extra = {
+        "type": "lumicage",
+        "config": {
+            "lumicage": {
+                "api_key": "lc-key",
+                "domain": "",
+            }
+        },
+    }
+    row = GptsTools(id=CODE_TOOL_ID, type=6, tool_key="bisheng_code_interpreter", extra=json.dumps(extra))
+    monkeypatch.setattr(GptsToolsDao, "aget_tool_by_tool_key", AsyncMock(return_value=row))
+    init_one = AsyncMock(return_value=object())
+    monkeypatch.setattr(ToolExecutor, "init_by_tool_id", init_one)
+
+    await LinsightWorkbenchImpl._init_bisheng_code_tool([], str(tmp_path), 42, "current")
+
+    cfg = init_one.await_args.kwargs["tool"].extra["config"]["lumicage"]
+    assert cfg["api_key"] == "lc-key"
+    assert cfg["keep_sandbox"] is True
+    assert cfg["local_sync_path"] == str(tmp_path)
+    assert cfg["workspace_prefix"] == "workspace/current"
+    assert [entry.path for entry in cfg["file_list"]] == ["input.txt"]
+
+
 async def test_missing_interpreter_keeps_optional_tools(monkeypatch, tmp_path):
     monkeypatch.setattr(GptsToolsDao, "aget_tool_by_tool_key", AsyncMock(return_value=None))
     other = object()

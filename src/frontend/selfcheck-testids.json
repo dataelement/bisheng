@@ -276,6 +276,11 @@
           "file": "platform/src/pages/BuildPage/tools/builtInTool/CodeExecutor.tsx"
         },
         {
+          "id": "code-exec-mode-lumicage",
+          "app": "platform",
+          "file": "platform/src/pages/BuildPage/tools/builtInTool/CodeExecutor.tsx"
+        },
+        {
           "id": "code-exec-save",
           "app": "platform",
           "file": "platform/src/pages/BuildPage/tools/builtInTool/CodeExecutor.tsx"

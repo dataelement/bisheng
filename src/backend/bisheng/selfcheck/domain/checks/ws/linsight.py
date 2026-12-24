@@ -22,11 +22,16 @@ PARSE_TIMEOUT = 60
 QUEUE_KEY_NAME = "queue"
 HEARTBEAT_PATTERN = "linsight:node:heartbeat:*"
 CODE_TOOL_KEY = "bisheng_code_interpreter"
-EXECUTOR_TYPES = ("local", "container", "e2b")
+EXECUTOR_TYPES = ("local", "container", "e2b", "lumicage")
 VERSION_DONE = ("completed", "failed", "terminated", "sop_generation_failed")
 NO_TASK_MODEL = "没有设置「深度研究默认模型」。请到「模型 → 系统模型设置 → 用户可选模型」选择。"
 # Code executor ``type`` -> the option name on the code executor settings.
-EXECUTOR_LABELS = {"local": "本地隔离运行", "container": "沙箱运行", "e2b": "E2B沙箱运行"}
+EXECUTOR_LABELS = {
+    "local": "本地隔离运行",
+    "container": "沙箱运行",
+    "e2b": "E2B沙箱运行",
+    "lumicage": "LumiCage沙箱运行",
+}
 SANDBOX_STATUS = {"unreachable": "连不上", "token_rejected": "访问令牌不对", "busy": "已满载"}
 # Task version status -> plain words.
 TASK_STATUS = {

@@ -6,6 +6,7 @@ const MODE_LABEL: Record<string, string> = {
     local: "tool:executionLocalLabel",
     container: "tool:executionContainerLabel",
     e2b: "tool:executionE2bLabel",
+    lumicage: "tool:executionLumicageLabel",
 };
 
 /** The code executor mode stored in the tool group extra; ``local`` when unset or unreadable. */

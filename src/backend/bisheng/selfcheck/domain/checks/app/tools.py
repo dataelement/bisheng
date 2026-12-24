@@ -115,7 +115,7 @@ async def code_executor(ctx):
         return Outcome("disabled", "代码节点没有开启（「系统配置」里的 workflow.code_node_enabled 是 false）")
     extra = await asyncio.to_thread(load_code_interpreter_extra)
     kind = extra.get("type") or "local"
-    if kind not in ("container", "e2b"):
+    if kind not in ("container", "e2b", "lumicage"):
         return Outcome(
             "fail",
             f"代码执行器的运行方式是 {kind}，用户写的代码会直接在平台服务器上运行，没有隔离",

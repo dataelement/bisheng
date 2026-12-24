@@ -313,7 +313,7 @@ class WorkflowConf(BaseModel):
         description=(
             "Whether workflows may run their Code node. Off when the key is absent; fresh installs "
             "ship it on via initdb_config.yaml. User code does not run in this process: it runs "
-            "through the built-in code interpreter's configured type (local, container or e2b). "
+            "through the built-in code interpreter's configured type (local, container, e2b or lumicage). "
             "With type=local the code runs on the backend host in a child process."
         ),
     )

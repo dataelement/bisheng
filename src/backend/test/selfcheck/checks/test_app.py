@@ -186,6 +186,9 @@ async def test_code_executor(monkeypatch):
     )
     assert await run("APP-003") is None
 
+    monkeypatch.setattr(code_parse, "load_code_interpreter_extra", lambda: {"type": "lumicage"})
+    assert await run("APP-003") is None
+
 
 class FakeHttp:
     def __init__(self, response=None, error=None):

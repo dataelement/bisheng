@@ -123,7 +123,7 @@ workflow:
   code_node_enabled: true
 ```
 
-代码节点不在后端进程内执行代码。它把代码交给内置工具「代码执行器」（`bisheng_code_interpreter`），按代码执行器配置的执行方式（`local` / `container` / `e2b`）运行。全新安装的执行方式默认为沙箱（`container`）。
+代码节点不在后端进程内执行代码。它把代码交给内置工具「代码执行器」（`bisheng_code_interpreter`），按代码执行器配置的执行方式（`local` / `container` / `e2b` / `lumicage`）运行。全新安装的执行方式默认为沙箱（`container`）；如需使用 LumiCage 云沙箱，见 [LumiCage 代码执行沙箱配置说明](../customer-guides/LumiCage代码执行沙箱配置说明.md)。
 
 升级环境不会被自动开启。后端启动时把新版本新增的配置项补进数据库，补入本项时一律写 `false`；数据库里已有的值保持不变。不配置本项也视为关闭。
 

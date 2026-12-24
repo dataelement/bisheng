@@ -130,7 +130,7 @@ workflow:
   # 是否允许工作流运行「代码节点」。只有字面量 true 视为开启，不配置视为关闭。
   #
   # 代码节点不在后端进程内执行代码，而是交给内置工具「代码执行器」
-  # （bisheng_code_interpreter），按它配置的执行方式（local / container / e2b）运行。
+  # （bisheng_code_interpreter），按它配置的执行方式（local / container / e2b / lumicage）运行。
   # 全新安装默认开启，执行方式默认为沙箱（container）。
   #
   # 升级环境不会因为本项被自动打开：启动时补入缺失配置项时，本项一律按 false 写入。
