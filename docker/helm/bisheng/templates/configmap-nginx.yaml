@@ -59,7 +59,7 @@ data:
 {{- else }}
         proxy_pass http://{{ include "bisheng.backendService" . }}:{{ .Values.backend.service.port }};
 {{- end }}
-        client_max_body_size {{ .Values.frontend.proxy.desktopUpdateMaxBodySize }};
+        client_max_body_size {{ .Values.frontend.proxy.desktopUpdateMaxBodySize | default "4100m" }};
         client_body_timeout 1800s;
         proxy_request_buffering off;
         proxy_buffering off;

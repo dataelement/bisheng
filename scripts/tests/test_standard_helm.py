@@ -363,7 +363,22 @@ def test_unsafe_combinations_fail_before_install(tmp_path, values, override):
 
 
 @pytest.mark.parametrize("gateway_enabled", [False, True])
-def test_desktop_zip_streams_only_on_the_upload_path(tmp_path, values, gateway_enabled):
+@pytest.mark.parametrize(
+    "reuse_values,override", [(False, None), (True, None), (True, "2300m")]
+)
+def test_desktop_zip_streams_only_on_the_upload_path(
+    tmp_path, values, monkeypatch, gateway_enabled, reuse_values, override
+):
+    if reuse_values:
+        # --reuse-values replaces chart defaults with the previous release's values.
+        chart = shutil.copytree(CHART, tmp_path / "chart")
+        defaults = chart / "values.yaml"
+        legacy = yaml.safe_load(defaults.read_text())
+        del legacy["frontend"]["proxy"]["desktopUpdateMaxBodySize"]
+        defaults.write_text(yaml.safe_dump(legacy))
+        monkeypatch.setattr(sys.modules[__name__], "CHART", chart)
+    if override:
+        values["frontend"] = {"proxy": {"desktopUpdateMaxBodySize": override}}
     if gateway_enabled:
         values["gateway"] = {"enabled": True, "license": {"existingSecret": "license"}}
     documents = render(tmp_path, values)
@@ -376,9 +391,10 @@ def test_desktop_zip_streams_only_on_the_upload_path(tmp_path, values, gateway_e
     generic = "location ~ ^(/workspace)?/api(/|$) {"
     assert nginx.index(upload) < nginx.index(generic)
     assert "client_max_body_size 1024m;" in nginx.split(upload)[0]
-    assert nginx.count("client_max_body_size 4100m;") == 1
+    limit = f"client_max_body_size {override or '4100m'};"
+    assert nginx.count(limit) == 1
     block = nginx.split(upload)[1].split("}")[0]
-    assert "client_max_body_size 4100m;" in block
+    assert limit in block
     assert "proxy_request_buffering off;" in block
     assert "proxy_buffering off;" in block
     assert "rewrite ^/workspace(/.*)$ $1 break;" in block
