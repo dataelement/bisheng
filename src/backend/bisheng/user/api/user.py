@@ -11,6 +11,7 @@ from captcha.image import ImageCaptcha
 from fastapi import APIRouter, Body, Depends, File, HTTPException, Query, Request, UploadFile
 from fastapi.security import OAuth2PasswordBearer
 from loguru import logger
+from sqlalchemy.orm.attributes import flag_modified
 from sqlmodel import col, select
 
 from bisheng.api.services.audit_log import AuditLogService
@@ -688,32 +689,33 @@ async def update(*, request: Request, user: UserUpdate, login_user: LoginUser = 
             if not allow_org_admin:
                 raise HTTPException(status_code=500, detail="Quit that! You don't have rights to view this.")
 
-    # check if user already exist
-    disabled_just_now = False
-    if db_user and user.delete is not None:
-        # Determine if it's an admin
-        with get_sync_db_session() as session:
-            admin = session.exec(
-                select(UserRole).where(UserRole.role_id == 1, UserRole.user_id == user.user_id)
-            ).first()
-        if admin:
-            raise HTTPException(status_code=500, detail="Cannot operate admin")
-        if (
-            user.delete == 0
-            and int(getattr(db_user, "delete", 0) or 0) == 1
-            and getattr(db_user, "disable_source", None)
-            and not login_user.is_admin()
-        ):
-            raise HTTPException(
-                status_code=403,
-                detail="Account disabled by organization sync; only a super admin can re-enable.",
-            )
-        if user.delete == db_user.delete:
-            return resp_200()
-        disabled_just_now = user.delete == 1
-        db_user.delete = user.delete
-        if user.delete == 0 and login_user.is_admin():
-            db_user.disable_source = None
+    if user.delete is None:
+        return resp_200()
+    # Determine if it's an admin
+    with get_sync_db_session() as session:
+        admin = session.exec(
+            select(UserRole).where(UserRole.role_id == 1, UserRole.user_id == user.user_id)
+        ).first()
+    if admin:
+        raise HTTPException(status_code=500, detail="Cannot operate admin")
+    if (
+        user.delete == 0
+        and int(getattr(db_user, "delete", 0) or 0) == 1
+        and getattr(db_user, "disable_source", None)
+        and not login_user.is_admin()
+    ):
+        raise HTTPException(
+            status_code=403,
+            detail="Account disabled by organization sync; only a super admin can re-enable.",
+        )
+    if user.delete == db_user.delete:
+        return resp_200()
+    disabled_just_now = user.delete == 1
+    db_user.delete = user.delete
+    # A disabled account without a sync source is under manual control.
+    db_user.disable_source = None
+    # Include NULL in the same UPDATE even if a sync disabled the user after our read.
+    flag_modified(db_user, "disable_source")
     if db_user.delete == 0:  # Enable User
         # Count of cleanup password errors
         clear_error_password_key(db_user.user_id)

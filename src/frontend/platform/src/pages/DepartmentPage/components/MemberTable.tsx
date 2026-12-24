@@ -286,34 +286,33 @@ export function MemberTable({
     setGlobalPage(p)
   }, [])
 
-  const handleToggleEnabled = useCallback(
-    (m: DepartmentMember, enabled: boolean) => {
-      if (isArchived) return
-      setMembers((list) =>
-        list.map((x) =>
-          x.user_id === m.user_id ? { ...x, enabled } : x
-        )
+  const pendingRef = useRef(new Set<number>())
+  const [pendingIds, setPendingIds] = useState<ReadonlySet<number>>(new Set())
+  const reloadRef = useRef(loadMembers)
+  reloadRef.current = loadMembers
+
+  const handleToggleEnabled = async ({ user_id: id }: DepartmentMember, enabled: boolean) => {
+    if (isArchived || pendingRef.current.has(id)) return
+    pendingRef.current.add(id)
+    setPendingIds(new Set(pendingRef.current))
+    try {
+      const saved = await captureAndAlertRequestErrorHoc(
+        disableUserApi(id, enabled ? 0 : 1).then(() => true)
       )
-      captureAndAlertRequestErrorHoc(
-        disableUserApi(m.user_id, enabled ? 0 : 1).then(() => {
-          toast({
-            title: t("prompt"),
-            description: t(
-              enabled
-                ? "bs:department.accountEnabledToast"
-                : "bs:department.accountDisabledToast",
-            ),
-            variant: "success",
-          })
-          onChanged()
-        })
-      ).then((res) => {
-        // HoC returns false on error — revert optimistic toggle by reloading.
-        if (res === false) loadMembers()
+      if (saved !== true) return
+      setMembers((list) => list.map((m) => m.user_id === id ? { ...m, enabled, disable_source: null } : m))
+      reloadRef.current()
+      toast({
+        title: t("prompt"),
+        description: t(enabled ? "bs:department.accountEnabledToast" : "bs:department.accountDisabledToast"),
+        variant: "success",
       })
-    },
-    [isArchived, loadMembers, onChanged, t]
-  )
+      onChanged()
+    } finally {
+      pendingRef.current.delete(id)
+      setPendingIds(new Set(pendingRef.current))
+    }
+  }
 
   const handleAdded = useCallback(() => {
     setAddOpen(false)
@@ -557,6 +556,7 @@ export function MemberTable({
           isArchived={isArchived}
           isPlatformAdmin={user?.role === "admin"}
           currentUserId={user?.user_id}
+          pendingIds={pendingIds}
           onToggleEnabled={handleToggleEnabled}
           onEditUser={handleEditUser}
           onResetPassword={(userId) => { userPwdModalRef.current?.open(userId) }}

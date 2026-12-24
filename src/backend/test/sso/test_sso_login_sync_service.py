@@ -60,6 +60,7 @@ def _user(user_id=7, delete=0, source="sso", external_id="u1", user_name="Alice"
     return SimpleNamespace(
         user_id=user_id,
         delete=delete,
+        disable_source=None,
         source=source,
         external_id=external_id,
         user_name=user_name,
@@ -115,6 +116,7 @@ def patches(monkeypatch):
     tmh_process = AsyncMock(name="TenantMappingHandler.process")
     monkeypatch.setattr(m.TenantMappingHandler, "process", tmh_process)
 
+    monkeypatch.setattr(m.UserDao, "aapply_sync_status", AsyncMock(return_value=True))
     # User DAO — no existing user by default.
     monkeypatch.setattr(
         m.UserDao,
@@ -142,7 +144,7 @@ def patches(monkeypatch):
     )
     monkeypatch.setattr(
         m.UserDao,
-        "aget_token_version",
+        "aget_enabled_token_version",
         AsyncMock(return_value=0),
     )
     from bisheng.database.models.tenant import UserTenantDao
@@ -517,6 +519,45 @@ class TestDisabledSsoUser:
         with pytest.raises(Exception) as exc_info:
             await LoginSyncService.execute(_payload(), request_ip="1.2.3.4")
         assert getattr(exc_info.value, "status_code", 0) == UserForbiddenError.Code
+
+    @pytest.mark.parametrize("legacy", [False, True])
+    async def test_manual_disable_blocks_explicit_login_enable(self, patches, legacy):
+        m = patches.module
+        row = _user(delete=1, source="local" if legacy else "sso")
+        lookup = m.UserDao.aget_by_external_id if legacy else m.UserDao.aget_by_source_external_id
+        lookup.return_value = row
+        patches.assert_chain.return_value = {"D1": _dept("D1")}
+        with pytest.raises(Exception) as exc:
+            await m.LoginSyncService.execute(_payload(account_disabled=False))
+        assert exc.value.status_code == m.UserForbiddenError.Code
+        assert row.delete == 1 and row.disable_source is None
+        m.UserDao.aupdate_user.assert_not_awaited()
+        m.UserDao.aapply_sync_status.assert_not_awaited()
+        m.LoginUser.create_access_token.assert_not_called()
+
+    @pytest.mark.parametrize("disabled", [True, False, None])
+    async def test_org_batch_preserves_manual_disable(self, patches, monkeypatch, disabled):
+        m = patches.module
+        row = _user(delete=1, source="wecom")
+        m.UserDao.aget_by_source_external_id.return_value = row
+        monkeypatch.setattr(m.UserService, "ainvalidate_jwt_after_account_disabled", AsyncMock())
+        result = await m.LoginSyncService.execute(
+            _payload(primary=None, account_disabled=disabled), row_source="wecom", org_batch=True
+        )
+        assert not result.token
+        assert row.delete == 1 and row.disable_source is None
+        m.UserDao.aapply_sync_status.assert_not_awaited()
+        m.LoginUser.create_access_token.assert_not_called()
+
+    async def test_disabled_during_login_cannot_receive_a_fresh_token(self, patches):
+        m = patches.module
+        m.UserDao.aget_by_source_external_id.return_value = _user()
+        m.UserDao.aget_enabled_token_version.return_value = None
+        patches.assert_chain.return_value = {"D1": _dept("D1")}
+        with pytest.raises(Exception) as exc:
+            await m.LoginSyncService.execute(_payload(account_disabled=False))
+        assert exc.value.status_code == m.UserForbiddenError.Code
+        m.LoginUser.create_access_token.assert_not_called()
 
     async def test_wecom_explicit_re_enable_clears_delete(self, patches):
         """Gateway sends account_disabled=false after 企微 re-enable; bisheng must flip delete."""

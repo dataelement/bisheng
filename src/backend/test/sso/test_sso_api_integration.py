@@ -335,6 +335,7 @@ class TestGatewayWecomOrgSyncRoute:
         wecom_ep.disable_wecom_users_absent_from_import.assert_awaited_once()
         seen = wecom_ep.disable_wecom_users_absent_from_import.await_args.args[0]
         assert seen == {'u1'}
+        assert mocked_services.login.await_args.kwargs['org_batch'] is True
         dept_payload = mocked_services.depts.await_args.args[0]
         assert dept_payload.full_snapshot is True
 

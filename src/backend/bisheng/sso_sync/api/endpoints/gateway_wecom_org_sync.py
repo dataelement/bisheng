@@ -121,7 +121,7 @@ async def gateway_wecom_org_sync(
         })
         try:
             await LoginSyncService.execute(
-                item, request_ip=request_ip, row_source=WECOM_SOURCE,
+                item, request_ip=request_ip, row_source=WECOM_SOURCE, org_batch=True,
             )
             member_ok += 1
         except Exception as e:  # noqa: BLE001 — aggregate per-user failures

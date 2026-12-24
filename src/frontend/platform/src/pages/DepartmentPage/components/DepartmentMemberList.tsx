@@ -18,6 +18,7 @@ interface DepartmentMemberListProps {
   isArchived: boolean
   isPlatformAdmin: boolean
   currentUserId?: number
+  pendingIds: ReadonlySet<number>
   onToggleEnabled: (member: DepartmentMember, enabled: boolean) => void
   onEditUser: (member: DepartmentMember) => void
   onResetPassword: (userId: number) => void
@@ -25,7 +26,7 @@ interface DepartmentMemberListProps {
 
 export function DepartmentMemberList({
   members, mrc, memberLastCol, highlightUserId, isArchived,
-  isPlatformAdmin, currentUserId, onToggleEnabled, onEditUser, onResetPassword,
+  isPlatformAdmin, currentUserId, pendingIds, onToggleEnabled, onEditUser, onResetPassword,
 }: DepartmentMemberListProps) {
   const { t } = useTranslation()
   const memberDisplayNames = useMemo(() => buildMemberDisplayNameMap(members), [members])
@@ -169,6 +170,7 @@ export function DepartmentMemberList({
                     checked={m.enabled}
                     disabled={
                       isArchived
+                      || pendingIds.has(m.user_id)
                       || (!m.enabled && !!m.disable_source && !isPlatformAdmin)
                     }
                     onCheckedChange={(checked) =>

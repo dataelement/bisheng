@@ -150,12 +150,12 @@ class LoginSyncRequest(BaseModel):
         description="Source system timestamp (seconds). Required by INV-T12.",
     )
     #: 企微等上游账号是否已禁用。为 True 时同步 ``user.delete=1`` 并走短流程（不签发 JWT）；
-    #: 为 False 时确保 ``user.delete=0``。省略时保持 bisheng 既有 ``delete`` 与校验逻辑（兼容旧 Gateway）。
+    #: Upstream enablement cannot lift an administrator hold.
     account_disabled: Optional[bool] = Field(
         default=None,
         description=(
             "If True, mark user as disabled in bisheng and skip full login/JWT. "
-            "If False, ensure user is enabled. Omitted: legacy behavior (do not change delete)."
+            "If False, only reverse a sync disable. Omitted: legacy behavior (do not change delete)."
         ),
     )
     #: 为 True 时不单独写 ``org_sync_log``（由 Gateway 批量接口统一落一条）。

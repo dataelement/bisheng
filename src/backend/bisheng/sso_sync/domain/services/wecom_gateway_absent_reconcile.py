@@ -93,7 +93,9 @@ async def disable_wecom_users_absent_from_import(
 
     async with get_async_db_session() as session:
         await session.execute(
-            update(User).where(User.user_id.in_(user_ids)).values(delete=1, disable_source="wecom_absent"),
+            update(User)
+            .where(User.user_id.in_(user_ids), User.delete == 0)
+            .values(delete=1, disable_source="wecom_absent"),
         )
         await session.execute(
             delete(UserDepartment).where(UserDepartment.user_id.in_(user_ids)),

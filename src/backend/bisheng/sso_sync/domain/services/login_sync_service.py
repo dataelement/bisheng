@@ -102,6 +102,8 @@ class LoginSyncService:
         payload: LoginSyncRequest,
         request_ip: str = "",
         row_source: str = DEFAULT_SSO_SYNC_SOURCE,
+        *,
+        org_batch: bool = False,
     ) -> LoginSyncResponse:
         ttl = int(getattr(settings.sso_sync, "user_lock_ttl_seconds", 30) or 30)
         lock_key = _USER_LOCK_KEY.format(
@@ -117,6 +119,7 @@ class LoginSyncService:
                 payload,
                 request_ip,
                 row_source,
+                org_batch=org_batch,
             )
 
     @classmethod
@@ -125,12 +128,14 @@ class LoginSyncService:
         payload: LoginSyncRequest,
         request_ip: str,
         row_source: str,
+        *,
+        org_batch: bool,
     ) -> LoginSyncResponse:
         with bypass_tenant_filter():
             token = set_current_tenant_id(ROOT_TENANT_ID)
             try:
                 if payload.auto_register:
-                    user = await cls._sync_profile(payload, request_ip, row_source)
+                    user = await cls._sync_profile(payload, request_ip, row_source, org_batch=org_batch)
                 else:
                     user = await cls._existing_user(payload.external_user_id, row_source)
 
@@ -144,6 +149,11 @@ class LoginSyncService:
                         leaf_tenant_id=ROOT_TENANT_ID,
                         token="",
                     )
+
+                if user.delete:
+                    if org_batch:
+                        return LoginSyncResponse(user_id=user.user_id, leaf_tenant_id=ROOT_TENANT_ID, token="")
+                    raise UserForbiddenError.http_exception()
 
                 leaf_tenant = await UserTenantSyncService.sync_user(
                     user.user_id,
@@ -171,7 +181,9 @@ class LoginSyncService:
                     raise UserNoWebMenuForLoginError()
 
                 auth_jwt = AuthJwt()
-                token_version = await UserDao.aget_token_version(user.user_id)
+                token_version = await UserDao.aget_enabled_token_version(user.user_id)
+                if token_version is None:
+                    raise UserForbiddenError.http_exception()
                 access_token = LoginUser.create_access_token(
                     user,
                     auth_jwt,
@@ -207,7 +219,9 @@ class LoginSyncService:
         return user
 
     @classmethod
-    async def _sync_profile(cls, payload: LoginSyncRequest, request_ip: str, row_source: str) -> User:
+    async def _sync_profile(
+        cls, payload: LoginSyncRequest, request_ip: str, row_source: str, *, org_batch: bool
+    ) -> User:
         # --- parent chain (enabled + disabled WeCom users share binding) ---
         if payload.primary_dept_external_id:
             all_exts = [payload.primary_dept_external_id] + list(payload.secondary_dept_external_ids or [])
@@ -233,6 +247,7 @@ class LoginSyncService:
             payload,
             request_ip=request_ip,
             row_source=row_source,
+            org_batch=org_batch,
         )
 
         if full_department_override:
@@ -262,7 +277,7 @@ class LoginSyncService:
             row_source=row_source,
         )
 
-        if payload.account_disabled is True:
+        if user.delete or payload.account_disabled is True:
             return user
 
         # Guest fallback: an SSO user with no HR department (payload
@@ -281,12 +296,23 @@ class LoginSyncService:
     # Helper: user upsert with cross-source fallback.
     # -----------------------------------------------------------------------
 
+    @staticmethod
+    def _check_sync_allowed(user: User, upstream_disabled: bool | None, org_batch: bool) -> None:
+        # Reject a blocked login before changing the profile or adopting a legacy account.
+        # A batch may still refresh directory data without granting access.
+        if not user.delete or org_batch or upstream_disabled is True:
+            return
+        if upstream_disabled is None or not user.disable_source:
+            raise UserForbiddenError.http_exception()
+
     @classmethod
     async def _upsert_user(
         cls,
         payload: LoginSyncRequest,
         request_ip: str,
         row_source: str,
+        *,
+        org_batch: bool,
     ) -> tuple[User, bool]:
         ext = payload.external_user_id
         attrs = payload.user_attrs
@@ -295,11 +321,7 @@ class LoginSyncService:
         if user is None:
             legacy = await UserDao.aget_by_external_id(ext)
             if legacy is not None:
-                if int(getattr(legacy, "delete", 0) or 0) == 1:
-                    # Do not re-adopt disabled rows unless the sync payload
-                    # explicitly states account state (e.g. WeCom enable/disable).
-                    if payload.account_disabled is None:
-                        raise UserForbiddenError.http_exception()
+                cls._check_sync_allowed(legacy, payload.account_disabled, org_batch)
                 old_source = legacy.source
                 write_migration_audit = False
                 if old_source == row_source:
@@ -382,23 +404,22 @@ class LoginSyncService:
                     )
                     raise SsoCrossSourceUserError.http_exception(f"failed to create user for external_id={ext}: {e}")
         else:
-            # WeCom (and Gateway) send explicit ``account_disabled``; when False,
-            # the row below must flip ``delete`` back to 0. Unconditional forbid
-            # here blocked re-enable after 企微禁用 → 再启用 (delete stayed 1).
-            if int(getattr(user, "delete", 0) or 0) == 1:
-                if payload.account_disabled is None:
-                    raise UserForbiddenError.http_exception()
+            cls._check_sync_allowed(user, payload.account_disabled, org_batch)
             cls._apply_user_attrs(user, attrs)
             cls._touch_user_sync_time(user)
             await UserDao.aupdate_user(user)
 
-        # Gateway org sync: optional explicit account enable/disable
+        # A manual disable (including historical rows) survives both upstream states.
+        if user.delete and not user.disable_source:
+            return user, full_department_override
         if payload.account_disabled is not None:
-            want = 1 if payload.account_disabled else 0
-            if int(getattr(user, "delete", 0) or 0) != want:
+            want = int(payload.account_disabled)
+            if user.delete != want:
+                source = cls._disable_source_for_row(row_source, want)
+                if not await UserDao.aapply_sync_status(user.user_id, want, source):
+                    raise UserForbiddenError.http_exception()
                 user.delete = want
-                user.disable_source = cls._disable_source_for_row(row_source, want)
-                await UserDao.aupdate_user(user)
+                user.disable_source = source
                 if want == 1:
                     # F045: an SSO-disabled account cannot stay the single admin
                     # of a department knowledge space — flip to pending-admin.
@@ -408,8 +429,6 @@ class LoginSyncService:
 
                     await DepartmentKnowledgeSpaceService.handle_admin_invalidated(user.user_id)
 
-        if int(getattr(user, "delete", 0) or 0) == 1 and payload.account_disabled is not True:
-            raise UserForbiddenError.http_exception()
         return user, full_department_override
 
     @staticmethod

@@ -36,6 +36,7 @@ def _user(user_id=7, delete=0, source="local", external_id="u1", user_name="Alic
     return SimpleNamespace(
         user_id=user_id,
         delete=delete,
+        disable_source=None,
         source=source,
         external_id=external_id,
         user_name=user_name,
@@ -170,7 +171,7 @@ def patches(monkeypatch):
     )
     monkeypatch.setattr(
         m.UserDao,
-        "aget_token_version",
+        "aget_enabled_token_version",
         AsyncMock(return_value=0),
     )
     monkeypatch.setattr(m, "AuthJwt", MagicMock(return_value=MagicMock()))

@@ -169,7 +169,7 @@ class UserCreate(UserBase):
 class UserUpdate(SQLModelSerializable):
     user_id: int
     avatar: str | None = None
-    delete: int | None = 0
+    delete: int | None = Field(default=None, ge=0, le=1)
 
 
 class UserDao(UserBase):
@@ -258,6 +258,26 @@ class UserDao(UserBase):
             session.commit()
             session.refresh(user)
             return user
+
+    @classmethod
+    async def aapply_sync_status(cls, user_id: int, disabled: int, source: str | None) -> bool:
+        """Only transition active or sync-disabled rows, even after a concurrent manual disable."""
+        async with get_async_db_session() as session:
+            stmt = update(User).where(User.user_id == user_id, User.delete == 1 - disabled)
+            if not disabled:
+                stmt = stmt.where(func.length(User.disable_source) > 0)
+            result = await session.execute(
+                stmt.values(delete=disabled, disable_source=source).execution_options(synchronize_session=False)
+            )
+            await session.commit()
+            return result.rowcount == 1
+
+    @classmethod
+    async def aget_enabled_token_version(cls, user_id: int) -> int | None:
+        """Read status and version together so a revoked account cannot get the new version."""
+        async with get_async_db_session() as session:
+            result = await session.exec(select(User.token_version).where(User.user_id == user_id, User.delete == 0))
+            return result.first()
 
     @classmethod
     async def aupdate_user(cls, user: User) -> User:

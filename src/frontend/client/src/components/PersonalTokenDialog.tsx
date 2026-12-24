@@ -18,7 +18,6 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
-  TooltipAnchor,
 } from "~/components/ui";
 import { useConfirm } from "~/Providers/ConfirmContext";
 import { useToastContext } from "~/Providers/ToastContext";
@@ -64,12 +63,11 @@ function CloseButton({ onClose, disabled }: { onClose: () => void; disabled?: bo
 
 interface TokenRevealDialogProps {
   issued: PersonalTokenIssued | null;
-  baseUrl: string;
   onClose: () => void;
-  onCopy: (value: string, doneMessage?: string) => void;
+  onCopy: (value: string) => void;
 }
 
-function TokenRevealDialog({ issued, baseUrl, onClose, onCopy }: TokenRevealDialogProps) {
+function TokenRevealDialog({ issued, onClose, onCopy }: TokenRevealDialogProps) {
   const localize = useLocalize();
   const copyRef = useRef<HTMLButtonElement>(null);
   return (
@@ -77,17 +75,7 @@ function TokenRevealDialog({ issued, baseUrl, onClose, onCopy }: TokenRevealDial
       <DialogContent close={false} overlayClassName="z-[110]" className={`${panel} z-[110]`}
         onOpenAutoFocus={(event) => { event.preventDefault(); copyRef.current?.focus(); }}>
         <CloseButton onClose={onClose} />
-        <div className="mb-7 flex shrink-0 flex-wrap items-center justify-between gap-x-4 pr-10">
-          <DialogTitle className={title}>{localize("com_ai_access.reveal_title")}</DialogTitle>
-          {issued && (
-            <TooltipAnchor description={localize("com_ai_access.risk_banner")}>
-              <Button color="default" variant="link" className="text-text-3"
-                onClick={() => onCopy(localize("com_ai_access.copy_send_all_body", { key: issued.plaintext, baseUrl }), localize("com_ai_access.copy_send_all_done"))}>
-                {localize("com_ai_access.copy_send_all")}
-              </Button>
-            </TooltipAnchor>
-          )}
-        </div>
+        <DialogTitle className={`${title} mb-7 shrink-0 pr-10`}>{localize("com_ai_access.reveal_title")}</DialogTitle>
         <DialogDescription className="rounded-lg bg-danger-tint px-6 py-4 text-sm font-semibold leading-[26px] text-danger">
           {localize("com_ai_access.once_banner")}
         </DialogDescription>
@@ -295,10 +283,10 @@ export function PersonalTokenDialog({ open, onOpenChange }: PersonalTokenDialogP
     }
   };
 
-  const handleCopy = async (value: string, doneMessage?: string) => {
+  const handleCopy = async (value: string) => {
     try {
       await copyText(value);
-      showToast({ message: doneMessage ?? localize("com_ui_copied_to_clipboard"), status: "success" });
+      showToast({ message: localize("com_ui_copied_to_clipboard"), status: "success" });
     } catch {
       showToast({ message: localize("com_ai_access.copy_failed"), status: "warning" });
     }
@@ -451,7 +439,7 @@ export function PersonalTokenDialog({ open, onOpenChange }: PersonalTokenDialogP
         onAccept={pledge === "sign" ? handleAcceptPledge : undefined}
       />
     ) : null}
-    <TokenRevealDialog issued={issued} baseUrl={window.location.origin} onClose={() => setIssued(null)} onCopy={handleCopy} />
+    <TokenRevealDialog issued={issued} onClose={() => setIssued(null)} onCopy={handleCopy} />
     </>
   );
 }

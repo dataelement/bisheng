@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createInstance } from "i18next";
-import type { ButtonHTMLAttributes, ReactNode } from "react";
+import type { ButtonHTMLAttributes } from "react";
 import {
   deletePersonalTokenApi, getPersonalTokenInstallPromptApi, getPersonalTokenStatusApi, issuePersonalTokenApi,
   type PersonalTokenItem, type PersonalTokenStatus,
@@ -41,7 +41,6 @@ jest.mock("~/components/ui", () => ({
   Checkbox: ({ checked, onCheckedChange }: { checked: boolean; onCheckedChange: (value: boolean) => void }) => (
     <input type="checkbox" checked={checked} onChange={(event) => onCheckedChange(event.target.checked)} />
   ),
-  TooltipAnchor: ({ children }: { children: ReactNode }) => <span>{children}</span>,
 }));
 
 const token: PersonalTokenItem = {
@@ -138,17 +137,16 @@ it("reveals the issued key in a stacked dialog and masks it once dismissed", asy
   expect(onOpenChange).toHaveBeenCalledWith(false);
 });
 
-it.each(["en", "zh-Hans", "ja"])("bundles the key and the browser address into the setup command in %s", async (language) => {
+it.each(["en", "zh-Hans", "ja"])("offers only close and copy key in the reveal dialog in %s", async (language) => {
   await mockI18n.changeLanguage(language);
   render(<PersonalTokenDialog open onOpenChange={jest.fn()} />);
   await userEvent.click(await screen.findByRole("button", { name: mockI18n.t("com_ai_access.get_key") }));
   await acceptSecurityPledge();
   const reveal = await findRevealDialog();
-  await userEvent.click(within(reveal).getByRole("button", { name: mockI18n.t("com_ai_access.copy_send_all") }));
-  const expected = mockI18n.t("com_ai_access.copy_send_all_body", { key: plaintext, baseUrl: window.location.origin });
-  expect(copyText).toHaveBeenCalledWith(expected);
-  // Every locale must actually interpolate both values into the command.
-  expect(expected).toContain(`--configure --base-url ${window.location.origin} --api-key ${plaintext}`);
+  expect(within(reveal).getAllByRole("button")).toHaveLength(2);
+  expect(within(reveal).getByRole("button", { name: mockI18n.t("com_ui_close") })).toBeInTheDocument();
+  await userEvent.click(within(reveal).getByRole("button", { name: mockI18n.t("com_ai_access.copy_key") }));
+  expect(copyText).toHaveBeenCalledWith(plaintext);
 });
 
 it("warns administrators when skill packs would carry a different address than the browser uses", async () => {
