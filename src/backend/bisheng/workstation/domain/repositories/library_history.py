@@ -1,23 +1,30 @@
 """Tenant-scoped durable inbox and keyset history reconciliation for the personal library."""
 
+from collections import defaultdict
 from contextlib import nullcontext
+from datetime import UTC, datetime, timedelta
 from time import time
 
 from loguru import logger
-from sqlalchemy import event, inspect, or_
+from sqlalchemy import case, event, inspect, or_
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session, load_only
 from sqlmodel import col, select
 
 from bisheng.chat_session.domain.session_subject import SessionSubject
+from bisheng.core.context.tenant import bypass_tenant_filter
 from bisheng.core.database import get_async_db_session
 from bisheng.core.database.retry import retry_on_transient_db_conflict
 from bisheng.database.models.flow import FlowType
 from bisheng.database.models.message import ChatMessage
 from bisheng.database.models.session import MessageSession, SensitiveStatus
+from bisheng.database.models.tenant import Tenant
 from bisheng.linsight.domain.models.linsight_session_version import LinsightSessionVersion as Research
-from bisheng.workstation.domain.models.library import LibraryChatItem, LibraryHidden, LibraryPending, LibrarySync
+from bisheng.workstation.domain.models.library import LibraryChatItem, LibraryPending, LibrarySync
 
+BOOTSTRAP_PAGE = 100
+REPAIR_SECONDS = 300
+OBJECT_RECHECK = timedelta(days=7)
 SOURCES = {"answer": ChatMessage, "research": Research}
 
 
@@ -102,7 +109,7 @@ def _key(kind, value):
 
 
 @retry_on_transient_db_conflict()
-async def scan_page(tenant_id, kind, limit=30):
+async def scan_page(tenant_id, kind, limit=BOOTSTRAP_PAGE, *, matches=None):
     """Commit the high-water mark, cursor and durable work as a single unit."""
     model = SOURCES[kind]
     now = int(time())
@@ -130,62 +137,124 @@ async def scan_page(tenant_id, kind, limit=30):
             sync = await db.get(LibrarySync, identity, with_for_update=True, populate_existing=True)
             if sync.next_at > now:
                 return
-        stmt = select(model.id, model.user_id, model.create_time).where(
-            model.tenant_id == tenant_id, col(model.user_id).is_not(None)
-        )
-        if kind == "answer":
-            stmt = stmt.where(
-                ChatMessage.is_bot == True,  # noqa: E712
-                ChatMessage.category == "agent_answer",
-                ChatMessage.type == "end",
-                col(ChatMessage.files).is_not(None),
+        # Legacy progress used (creation time, id). Restart that in-flight page series
+        # rather than interpreting a time-ordered boundary as a primary-key boundary.
+        if not sync.initial_done and sync.upper_at:
+            sync.cursor_id = sync.upper_id = ""
+            sync.upper_at = sync.cursor_at = None
+        if sync.initial_done and matches is None:
+            return
+        stamp = datetime.fromtimestamp(now, UTC).replace(tzinfo=None)
+        # After bootstrap the timestamps track the last completed and current physical audit.
+        # Audit the projection itself to recover missed deletes even if the source row is gone.
+        if not sync.upper_id and sync.initial_done and sync.upper_at and stamp - sync.upper_at >= OBJECT_RECHECK:
+            sync.cursor_at = stamp
+        if sync.cursor_at:
+            key = LibraryChatItem.item_id
+            stmt = select(key.label("id"), LibraryChatItem.user_id, LibraryChatItem.source_id).where(
+                LibraryChatItem.tenant_id == tenant_id,
+                LibraryChatItem.source_kind == kind,
             )
         else:
-            stmt = stmt.where(col(Research.output_result).is_not(None))
-        if not sync.upper_at:
-            top = (await db.exec(stmt.order_by(col(model.create_time).desc(), col(model.id).desc()).limit(1))).first()
+            key = model.id
+            stmt = select(key, model.user_id).where(model.tenant_id == tenant_id, col(model.user_id).is_not(None))
+            if kind == "answer":
+                stmt = stmt.where(
+                    ChatMessage.is_bot == True,  # noqa: E712
+                    ChatMessage.category == "agent_answer",
+                    ChatMessage.type == "end",
+                )
+            if not sync.initial_done:
+                stmt = stmt.where(col(model.files if kind == "answer" else model.output_result).is_not(None))
+
+        def boundary(value):
+            return value if sync.cursor_at else _key(kind, value)
+
+        if not sync.upper_id:
+            top = (await db.exec(stmt.order_by(col(key).desc()).limit(1))).first()
             sync.scanned = 0
             if top:
-                sync.upper_id, sync.upper_at = str(top.id), top.create_time
-        if sync.upper_at:
-            stmt = stmt.where(
-                or_(
-                    model.create_time < sync.upper_at,
-                    (model.create_time == sync.upper_at) & (model.id <= _key(kind, sync.upper_id)),
-                )
-            )
-        if sync.cursor_at:
-            stmt = stmt.where(
-                or_(
-                    model.create_time > sync.cursor_at,
-                    (model.create_time == sync.cursor_at) & (model.id > _key(kind, sync.cursor_id)),
-                )
-            )
-        page = (await db.exec(stmt.order_by(model.create_time, model.id).limit(limit + 1))).all()
-        pending = set(
-            (
-                await db.exec(
-                    select(LibraryPending.source_id).where(
-                        LibraryPending.tenant_id == tenant_id,
-                        LibraryPending.source_kind == kind,
-                        col(LibraryPending.source_id).in_([str(row.id) for row in page]),
+                sync.upper_id = str(top.id)
+        if sync.upper_id:
+            stmt = stmt.where(key <= boundary(sync.upper_id))
+        if sync.cursor_id:
+            stmt = stmt.where(key > boundary(sync.cursor_id))
+        page = (await db.exec(stmt.order_by(key).limit(limit + 1))).all()
+        batch = page[:limit]
+        ids = [row.source_id if sync.cursor_at else str(row.id) for row in batch]
+        skip = set()
+        if ids:
+            skip.update(
+                (
+                    await db.exec(
+                        select(LibraryPending.source_id).where(
+                            LibraryPending.tenant_id == tenant_id,
+                            LibraryPending.source_kind == kind,
+                            col(LibraryPending.source_id).in_(ids),
+                        )
                     )
+                ).all()
+            )
+            if sync.initial_done and not sync.cursor_at:
+                # Compare manifests in two set reads. Never restat unchanged objects on a routine repair.
+                sources = await db.exec(_source_query(tenant_id, kind, ids))
+                indexed = defaultdict(list)
+                for item in await db.exec(
+                    select(LibraryChatItem).where(
+                        LibraryChatItem.tenant_id == tenant_id,
+                        LibraryChatItem.source_kind == kind,
+                        col(LibraryChatItem.source_id).in_(ids),
+                    )
+                ):
+                    indexed[item.source_id].append(item)
+                current = {str(source.id): source for source in sources}
+                skip.update(ref for ref in ids if matches(current.get(ref), kind, indexed[ref]))
+        for row, ref in zip(batch, ids, strict=True):
+            if ref not in skip:
+                db.add(LibraryPending(tenant_id=tenant_id, user_id=row.user_id, source_kind=kind, source_id=ref))
+                skip.add(ref)
+            sync.cursor_id = str(row.id)
+            sync.scanned += 1
+        more = len(page) > limit
+        if not more:
+            if not sync.initial_done or sync.cursor_at or not sync.upper_at:
+                sync.upper_at = stamp
+            sync.initial_done = True
+            sync.cursor_at = None
+            sync.cursor_id = sync.upper_id = ""
+        if sync.initial_done:
+            sync.next_at = now + (REPAIR_SECONDS if more else 6 * 3600)
+        continue_backfill = not sync.initial_done
+        await db.commit()
+        return continue_backfill
+
+
+async def due_tenants(after=0):
+    # System enumeration returns active IDs only. All business reads use tenant_execution_scope.
+    now = int(time())
+    pending = (
+        select(LibraryPending.id).where(LibraryPending.tenant_id == Tenant.id, LibraryPending.next_at <= now).exists()
+    )
+    missing_or_due = [
+        ~select(LibrarySync.tenant_id)
+        .where(
+            LibrarySync.tenant_id == Tenant.id,
+            LibrarySync.source_kind == kind,
+            LibrarySync.next_at > now,
+        )
+        .exists()
+        for kind in SOURCES
+    ]
+    with bypass_tenant_filter():
+        async with get_async_db_session() as db:
+            return (
+                await db.exec(
+                    select(Tenant.id, case((pending, 1), else_=0))
+                    .where(Tenant.status == "active", Tenant.id > after, or_(pending, *missing_or_due))
+                    .order_by(Tenant.id)
+                    .limit(100)
                 )
             ).all()
-        )
-        for row in page[:limit]:
-            if str(row.id) not in pending:
-                db.add(
-                    LibraryPending(tenant_id=tenant_id, user_id=row.user_id, source_kind=kind, source_id=str(row.id))
-                )
-            sync.cursor_at, sync.cursor_id = row.create_time, str(row.id)
-            sync.scanned += 1
-        if len(page) <= limit:
-            sync.initial_done = True
-            sync.cursor_at = sync.upper_at = None
-            sync.cursor_id = sync.upper_id = ""
-            sync.next_at = now + 86400
-        await db.commit()
 
 
 async def state(user):
@@ -220,9 +289,8 @@ async def due(tenant_id, limit=80, job_id=None):
         ).all()
 
 
-async def _read(db, user, kind, ids, *, lock=False):
+def _source_query(tenant_id, kind, ids):
     model = SOURCES[kind]
-    subject = SessionSubject.natural_person(tenant_id=user.tenant_id, user_id=user.user_id)
     chat = model.chat_id if kind == "answer" else model.session_id
     columns = (
         (ChatMessage.files, ChatMessage.extra, ChatMessage.sensitive_status)
@@ -233,8 +301,11 @@ async def _read(db, user, kind, ids, *, lock=False):
         select(model)
         .join(MessageSession, MessageSession.chat_id == chat)
         .where(
-            model.tenant_id == user.tenant_id,
-            model.user_id == user.user_id,
+            model.tenant_id == tenant_id,
+            MessageSession.tenant_id == tenant_id,
+            MessageSession.user_id == model.user_id,
+            col(MessageSession.api_subject_type).is_(None),
+            MessageSession.is_delete == False,  # noqa: E712
             col(model.id).in_([_key(kind, value) for value in ids]),
             col(MessageSession.flow_type).in_((FlowType.WORKSTATION.value, FlowType.LINSIGHT.value)),
         )
@@ -248,6 +319,12 @@ async def _read(db, user, kind, ids, *, lock=False):
             # The session audit flag also covers later blocked prompts. Check this answer only.
             ChatMessage.sensitive_status == SensitiveStatus.PASS.value,
         )
+    return stmt
+
+
+async def _read(db, user, kind, ids, *, lock=False):
+    subject = SessionSubject.natural_person(tenant_id=user.tenant_id, user_id=user.user_id)
+    stmt = _source_query(user.tenant_id, kind, ids).where(SOURCES[kind].user_id == user.user_id)
     stmt = subject.filter_statement(stmt)
     return (await db.exec(stmt.with_for_update() if lock else stmt)).all()
 
@@ -312,22 +389,9 @@ async def reconcile(job, snapshot, items, retry=None, retain=()):
                 LibraryChatItem.source_kind == job.source_kind, LibraryChatItem.source_id == job.source_id
             )
         old = {row.identity_key: row for row in (await db.exec(stmt.with_for_update())).all()}
-        hidden = set(
-            (
-                await db.exec(
-                    select(LibraryHidden.identity_key)
-                    .where(
-                        LibraryHidden.tenant_id == job.tenant_id,
-                        LibraryHidden.user_id == job.user_id,
-                        col(LibraryHidden.identity_key).in_([row.identity_key for row in items]),
-                    )
-                    .with_for_update()
-                )
-            ).all()
-        )
+        # Hiding removes a listing, never the underlying chat object or its storage usage.
+        # The independent tombstone is checked by list, download and copy on every access.
         for item in items:
-            if item.identity_key in hidden:
-                continue
             prior = old.pop(item.identity_key, None)
             if prior:
                 prior.sqlmodel_update(item.model_dump(exclude={"item_id"}))

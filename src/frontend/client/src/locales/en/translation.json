@@ -34,7 +34,8 @@
     "count": "Files · {{n}}",
     "usage": "Personal storage {{used}} / {{total}}",
     "viewUsage": "View usage",
-    "syncing": "Importing past chat files. This list will update automatically.",
+    "syncing": "Importing past chat files.",
+    "refresh": "Refresh list",
     "partial": "Some past files are temporarily unavailable.",
     "login": "Your session expired. Sign in again.",
     "denied": "You do not have permission for this action.",
@@ -2760,6 +2761,7 @@
   "com_ui_ai_thinking": "AI is thinking",
   "com_ui_copy": "Copy",
   "com_storage_quota": {
+    "library_usage": "Library usage included in this total: {{used}}",
     "title": "Personal storage",
     "usage": "{{0}} of {{1}} used",
     "unlimited": "Unlimited",

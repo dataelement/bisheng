@@ -24,7 +24,7 @@ it('uses the signed-in scope and forwards the cursor with every list constraint'
   const data = { items: [], history_state: 'partial', next_cursor: 'next' };
   jest.mocked(request.get).mockResolvedValueOnce({ data });
   await expect(listLibrary(filter, 'first', signal)).resolves.toEqual(data);
-  expect(request.get).toHaveBeenCalledWith(base + '/items', { ...options, params: { ...filter, cursor: 'first' } });
+  expect(request.get).toHaveBeenCalledWith(base + '/items', { ...options, params: { ...filter, limit: 20, cursor: 'first' } });
 });
 
 it('requests a new link for the selected revision and preserves signed query bytes', async () => {

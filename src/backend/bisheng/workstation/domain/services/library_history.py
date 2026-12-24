@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import os
 import re
 from collections import defaultdict
 from hashlib import sha256
@@ -208,6 +209,7 @@ async def _project(job):
                 tenant_id=job.tenant_id,
                 user_id=job.user_id,
                 identity_key=identity,
+                storage_key=_digest(storage.bucket, key),
                 source_kind=job.source_kind,
                 source_id=job.source_id,
                 chat_id=source.chat_id if job.source_kind == "answer" else source.session_id,
@@ -223,13 +225,55 @@ async def _project(job):
     await repo.reconcile(job, source.model_dump(), items, retry, unavailable)
 
 
+def history_enabled(tenant_id):
+    # Operators can roll out or suspend backfill without losing new delivery notifications.
+    include = os.environ.get("BS_LIBRARY_HISTORY_TENANTS", "*").split(",")
+    exclude = os.environ.get("BS_LIBRARY_HISTORY_PAUSED_TENANTS", "").split(",")
+    tenant = str(tenant_id)
+    return any(v.strip() in ("*", tenant) for v in include) and not any(v.strip() in ("*", tenant) for v in exclude)
+
+
+def _projection_matches(source, kind, indexed, bucket):
+    if not source:
+        return not indexed
+    manifest, unknown = _manifest(source, kind, bucket)
+    if unknown or len(indexed) != len(manifest):
+        return False
+    for item in indexed:
+        if item.user_id != source.user_id or item.identity_key not in manifest:
+            return False
+        key, name, file_id, entry = manifest[item.identity_key]
+        modified = entry.get("file_mtime")
+        if (
+            not item.storage_key
+            or item.availability != "ready"
+            or item.source_file_id != file_id
+            or item.revision != _revision(item.identity_key, key, name, entry, item.size)
+            or (
+                isinstance(modified, (float, int))
+                and 0 < modified < 253402300800
+                and int(modified * 1000) != item.modified_at_ms
+            )
+        ):
+            return False
+    return True
+
+
 async def sync_tenant(tenant_id, job_id=None):
-    if not job_id:
+    more = False
+    budget = repo.BOOTSTRAP_PAGE * len(repo.SOURCES)
+    if not job_id and history_enabled(tenant_id):
         for kind in repo.SOURCES:
-            await repo.scan_page(tenant_id, kind)
-    for job in await repo.due(tenant_id, job_id=job_id):
+            bucket = (await get_minio_storage()).bucket if kind == "research" else ""
+            if await repo.scan_page(
+                tenant_id, kind, matches=lambda row, k, items, b=bucket: _projection_matches(row, k, items, b)
+            ):
+                more = True
+    jobs = await repo.due(tenant_id, limit=budget + 1, job_id=job_id)
+    for job in jobs[:budget]:
         try:
             await _project(job)
         except Exception as exc:
             logger.warning("Library source will be retried ({})", type(exc).__name__)
             await repo.defer(job, "unavailable")
+    return more or len(jobs) > budget

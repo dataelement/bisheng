@@ -15,6 +15,7 @@ class LibraryChatItem(SQLModelSerializable, table=True):
         UniqueConstraint("tenant_id", "user_id", "identity_key", name="uq_lib_identity"),
         Index("ix_lib_personal", "tenant_id", "user_id", "availability", "modified_at_ms", "item_id"),
         Index("ix_lib_source", "tenant_id", "source_kind", "source_id"),
+        Index("ix_lib_usage", "tenant_id", "user_id", "storage_key"),
         Index("ix_lib_chat", "tenant_id", "chat_id"),
     )
 
@@ -22,6 +23,7 @@ class LibraryChatItem(SQLModelSerializable, table=True):
     tenant_id: int
     user_id: int
     identity_key: str = Field(max_length=64)
+    storage_key: str | None = Field(default=None, max_length=64)
     source_kind: str = Field(max_length=12)
     source_id: str = Field(max_length=64)
     chat_id: str = Field(max_length=255)

@@ -180,3 +180,25 @@ async def test_deny_stale_or_unauthorized_copy(env, reason):
         await env.copy()
     assert denied.value.status_code == {"revision": 409, "actor": 403, "destination": 403, "source": 404}[reason]
     env.space.add_file.assert_not_awaited()
+
+
+async def test_hiding_chat_after_registration_does_not_cancel_independent_dispatch(env):
+    async def register(**kwargs):
+        file = knowledge_file()
+        async with env.repo.transaction() as rows:
+            rows.db.add(file)
+            await env.space._upload_registration_hook(rows.db, file.id)
+        await hide(env)
+        env.recheck.side_effect = HTTPException(404)
+        await env.space._upload_ready_hook(file.id)
+        await env.space._upload_execution_guard()
+        return [file]
+
+    env.space.add_file.side_effect = register
+    result = await env.copy()
+    assert result["status"] == "committed" and result["processing_status"] == 2
+    assert await copies.chat_copy_task(env.user, result["task_id"]) == result
+    with pytest.raises(HTTPException) as denied:
+        await env.copy()
+    assert denied.value.status_code == 404
+    env.space.add_file.assert_awaited_once()

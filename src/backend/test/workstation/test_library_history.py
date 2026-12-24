@@ -119,7 +119,17 @@ async def test_history_research_answer_keyset_revocation_and_hide(env):
         for sync in (await db.exec(select(LibrarySync))).all():
             sync.next_at = 0
     await svc.sync_tenant(1)
-    assert {x.item_id for x in await rows(sessions)} == {x.item_id for x in items} - {first.item_id}
+    assert {x.item_id for x in await rows(sessions)} == {x.item_id for x in items}
+    assert len({x.storage_key for x in await rows(sessions)}) == 2
+    from bisheng.role.domain.repositories.storage import chat_bytes
+
+    async with sessions() as db:
+        # Two answers share one original and the research report is independent.
+        assert await db.scalar(chat_bytes(1, 7)) == 182
+        assert await db.scalar(chat_bytes(1, 9)) == 0
+        assert await db.scalar(chat_bytes(2, 7)) == 0
+    async with sessions() as db:
+        assert await db.get(LibraryHidden, (1, 7, first.identity_key))
     async with sessions() as db, db.begin():
         session = await db.get(MessageSession, "session")
         session.api_subject_type = "service_account"
@@ -501,3 +511,144 @@ async def test_research_literal_keys_round_trip_without_url_decoding(env):
 def test_research_rejects_non_owned_or_ambiguous_keys(key):
     source = research([{"file_name": "report#1.md", "file_url": key}])
     assert svc._manifest(source, "research", "test") == ({}, True)
+
+
+async def test_completed_bootstrap_does_not_requeue_unchanged_sources(env, monkeypatch):
+    sessions, stat = env
+    now = int(repo.time())
+    monkeypatch.setattr(repo, "time", lambda: now)
+    async with sessions() as db, db.begin():
+        db.add_all(answer(i + 1) for i in range(30))
+    engine = sessions.kw["bind"].sync_engine
+    statements = []
+
+    def count(_conn, _cursor, sql, *_args):
+        statements.append(sql)
+
+    event.listen(engine, "before_cursor_execute", count)
+    try:
+        await svc.sync_tenant(1)
+        assert stat.call_count == 30
+        stat.reset_mock()
+        statements.clear()
+        now += 86401
+        await svc.sync_tenant(1)
+        assert stat.call_count == 0
+        assert len(statements) <= 20
+        assert len(await rows(sessions)) == 30
+        # A missed event and a newly committed older source must both be repairable.
+        async with sessions() as db, db.begin():
+            original = await db.get(ChatMessage, 1)
+            original.files = answer(file_name="changed.zip").files
+            db.add(answer(31))
+        now += 86401
+        await svc.sync_tenant(1)
+        assert stat.call_count == 2
+        assert len(await rows(sessions)) == 31
+        assert any(x.name == "changed.zip" for x in await rows(sessions))
+    finally:
+        event.remove(engine, "before_cursor_execute", count)
+
+
+async def test_history_rollout_pause_resume_and_expired_storage(env, monkeypatch):
+    sessions, stat = env
+    now = int(repo.time())
+    monkeypatch.setattr(repo, "time", lambda: now)
+    async with sessions() as db, db.begin():
+        db.add_all([answer(), answer(2), answer(3)])
+    monkeypatch.setenv("BS_LIBRARY_HISTORY_TENANTS", "2, 3")
+    await svc.sync_tenant(1)
+    assert not await rows(sessions, LibrarySync)
+    monkeypatch.setenv("BS_LIBRARY_HISTORY_TENANTS", "1, 2")
+    assert await repo.scan_page(1, "answer", limit=1)
+    monkeypatch.setenv("BS_LIBRARY_HISTORY_PAUSED_TENANTS", "1")
+    await svc.sync_tenant(1)
+    assert [item.source_id for item in await rows(sessions)] == ["1"]
+    # New delivery remains live while initial history progress is paused.
+    async with sessions() as db, db.begin():
+        job = LibraryPending(tenant_id=1, user_id=7, source_kind="answer", source_id="3")
+        db.add(job)
+    await svc.sync_tenant(1, job.id)
+    assert sorted(item.source_id for item in await rows(sessions)) == ["1", "3"]
+    monkeypatch.delenv("BS_LIBRARY_HISTORY_PAUSED_TENANTS")
+    await svc.sync_tenant(1)
+    entries = await rows(sessions)
+    assert sorted(item.source_id for item in entries) == ["1", "2", "3"]
+    assert all(item.storage_key for item in entries)
+    stat.reset_mock()
+    async with sessions() as db, db.begin():
+        await db.delete(await db.get(ChatMessage, 2))
+    now += 8 * 86400
+    monkeypatch.setattr(svc, "_stat", AsyncMock(return_value=None))
+    await svc.sync_tenant(1)
+    assert not await rows(sessions)
+    assert not await rows(sessions, LibraryPending)
+    assert svc._stat.await_count == 2
+
+
+async def test_dispatch_selects_only_due_active_tenants(env):
+    from bisheng.database.models.tenant import Tenant
+
+    sessions, _ = env
+    async with sessions.kw["bind"].begin() as conn:
+        await conn.run_sync(Tenant.__table__.create)
+    async with sessions() as db, db.begin():
+        for tenant_id in (1, 2, 3):
+            db.add(
+                Tenant(
+                    id=tenant_id,
+                    tenant_code=str(tenant_id),
+                    tenant_name=str(tenant_id),
+                    status="inactive" if tenant_id == 3 else "active",
+                )
+            )
+    assert await repo.due_tenants() == [(1, 0), (2, 0)]
+    await svc.sync_tenant(1)
+    assert await repo.due_tenants() == [(2, 0)]
+    async with sessions() as db, db.begin():
+        db.add(LibraryPending(tenant_id=1, user_id=7, source_kind="answer", source_id="7"))
+    assert await repo.due_tenants() == [(1, 1), (2, 0)]
+    assert await repo.due_tenants(after=1) == [(2, 0)]
+
+
+def test_continuation_runs_with_tenant_proof_and_stops_at_last_page(monkeypatch):
+    import asyncio
+
+    from bisheng.core.context.tenant import tenant_execution_scope
+    from bisheng.dsh.domain.repositories.operations_identity import OperationsIdentityRecords
+    from bisheng.worker import library
+
+    monkeypatch.setattr(library, "run_async_task", lambda call: asyncio.run(call()))
+    active = AsyncMock(return_value=True)
+    monkeypatch.setattr(OperationsIdentityRecords, "active_tenant", active)
+    scan = AsyncMock(side_effect=[True, False])
+    monkeypatch.setattr(library, "_scan_once", scan)
+    publish = Mock()
+    monkeypatch.setattr(library.scan_library_tenant, "apply_async", publish)
+    task = SimpleNamespace(request=SimpleNamespace(headers={"tenant_id": 2}))
+    with tenant_execution_scope(2):
+        with pytest.raises(ValueError):
+            library.scan_library_tenant.run(task, 1)
+        library.scan_library_tenant.run(task, 2)
+        library.scan_library_tenant.run(task, 2)
+        active.return_value = False
+        library.scan_library_tenant.run(task, 2)
+    assert scan.await_count == 2
+    publish.assert_called_once_with(args=(2,), headers={"tenant_id": 2}, countdown=1)
+
+
+def test_dispatch_skips_paused_history_without_losing_due_events_or_later_tenants(monkeypatch):
+    import asyncio
+    from unittest.mock import call
+
+    from bisheng.worker import library
+
+    monkeypatch.setenv("BS_LIBRARY_HISTORY_TENANTS", "4")
+    monkeypatch.setattr(library, "run_async_task", lambda fn: asyncio.run(fn()))
+    due = AsyncMock(side_effect=[[(1, 0), (2, 0)], [(3, 1), (4, 0)], []])
+    monkeypatch.setattr(repo, "due_tenants", due)
+    send = Mock()
+    monkeypatch.setattr(library.scan_library_tenant, "apply_async", send)
+    library.sync_library.run()
+    assert due.await_args_list == [call(0), call(2), call(4)]
+    assert send.call_args_list == [call(args=(i,), headers={"tenant_id": i}) for i in (3, 4)]

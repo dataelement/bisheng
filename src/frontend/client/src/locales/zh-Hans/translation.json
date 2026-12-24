@@ -34,7 +34,8 @@
     "count": "共 {{n}} 个文件",
     "usage": "个人存储空间 {{used}} / {{total}}",
     "viewUsage": "查看用量",
-    "syncing": "正在收录历史对话文件，列表会自动更新。",
+    "syncing": "正在收录历史对话文件。",
+    "refresh": "刷新列表",
     "partial": "部分历史文件暂时无法加载。",
     "login": "登录已失效，请重新登录。",
     "denied": "你没有执行此操作的权限。",
@@ -2689,6 +2690,7 @@
   "com_ui_ai_thinking": "AI 正在思考",
   "com_ui_copy": "复制",
   "com_storage_quota": {
+    "library_usage": "其中资料库已用 {{used}}",
     "title": "个人存储空间",
     "usage": "已使用 {{0}} / {{1}}",
     "unlimited": "不限",

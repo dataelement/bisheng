@@ -39,6 +39,20 @@ def work_filters(tenant_id, now):
     )
 
 
+def chat_bytes(tenant_id, user_id=None):
+    """Count the original once per owner, including hidden deliveries still downloadable from chat."""
+    from bisheng.workstation.domain.models.library import LibraryChatItem as Item
+
+    key = func.coalesce(Item.storage_key, Item.identity_key)
+    originals = select(func.max(Item.size).label("bytes_used")).where(
+        _scope(Item.tenant_id, tenant_id), Item.availability == "ready"
+    )
+    if user_id is not None:
+        originals = originals.where(Item.user_id == user_id)
+    grouped = originals.group_by(Item.tenant_id, Item.user_id, key).subquery()
+    return select(func.coalesce(func.sum(grouped.c.bytes_used), 0))
+
+
 def storage_bytes(tenant_id, user_id=None, *, now=None, library_only=False):
     """Use scalar sums so no Work and knowledge join can multiply the byte count."""
     work = select(func.coalesce(func.sum(WorkVersion.size), 0)).where(
@@ -46,7 +60,7 @@ def storage_bytes(tenant_id, user_id=None, *, now=None, library_only=False):
     )
     if user_id is not None:
         work = work.where(WorkVersion.user_id == user_id)
-    library = work.scalar_subquery()
+    library = work.scalar_subquery() + chat_bytes(tenant_id, user_id).scalar_subquery()
     if library_only:
         return select(library)
     knowledge = select(func.coalesce(func.sum(KnowledgeFile.file_size), 0)).where(

@@ -38,10 +38,11 @@ async def upload(legacy, monkeypatch):
     from bisheng.knowledge.application import space_upload
     from bisheng.knowledge.domain.services.knowledge_permission_service import F048KnowledgeFilePermissionAdapter
     from bisheng.knowledge.rag import knowledge_file_pipeline
+    from bisheng.workstation.domain.models.library import LibraryChatItem
 
     context = legacy.files.context
     async with context.engine.begin() as conn:
-        for model in (WorkTask, WorkVersion):
+        for model in (WorkTask, WorkVersion, LibraryChatItem):
             await conn.run_sync(model.__table__.create, checkfirst=True)
 
     # SQLite legacy mode must have a real root BEGIN before a SAVEPOINT;

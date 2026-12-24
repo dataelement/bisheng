@@ -58,9 +58,7 @@ function StorageQuotaDisplay({ data, title }: { data: PersonalStorage; title: Re
 }
 
 /**
- * Personal storage capacity, summed across every knowledge space the user has
- * files in — it belongs to the user, not to the space they happen to be
- * viewing, which is why it lives in personal settings rather than a space page.
+ * Personal storage includes the library, knowledge spaces and channels.
  */
 export function StorageSection() {
     const localize = useLocalize();
@@ -73,13 +71,20 @@ export function StorageSection() {
     }, [refresh]);
 
     return (
-        <StorageQuotaDisplay
-            title={
-                <span className="text-[14px] text-[#1d2129]">
-                    {localize("com_storage_quota.title")}
-                </span>
-            }
-            data={quota}
-        />
+        <div>
+            <StorageQuotaDisplay
+                title={
+                    <span className="text-[14px] text-[#1d2129]">
+                        {localize("com_storage_quota.title")}
+                    </span>
+                }
+                data={quota}
+            />
+            {quota.libraryUsedText && (
+                <p className="mt-2 text-caption text-text-3">
+                    {localize("com_storage_quota.library_usage", { used: quota.libraryUsedText })}
+                </p>
+            )}
+        </div>
     );
 }

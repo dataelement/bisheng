@@ -21,9 +21,7 @@ class ChatCopyFiles(WorkFiles):
             and not await rows.one(LibraryHidden, lock=True, identity_key=current.identity_key)
         )
 
-    async def register_copy(self, session, task_id, marker, file_id, now):
+    async def lock_copy_source(self, session, task, now):
         # Recheck inside the transaction that creates the independent space file.
-        if not await self.visible(Records(session, self.tenant_id, self.user_id)):
-            return False
-        self.registered = await super().register_copy(session, task_id, marker, file_id, now)
+        self.registered = await self.visible(Records(session, self.tenant_id, self.user_id))
         return self.registered

@@ -4,11 +4,13 @@ import asyncio
 import re
 import time
 from datetime import UTC, datetime
+from uuid import uuid4
 
 from fastapi import HTTPException
 from loguru import logger
 
 from bisheng.common.cursor import CursorDecodeError, decode_cursor, encode_cursor
+from bisheng.core.cache.redis_manager import get_redis_client
 from bisheng.dsh.domain.repositories.work_files import WorkFiles
 from bisheng.dsh.domain.schemas.work_files import Copy
 from bisheng.dsh.domain.services.work_files import WorkFileService, digest
@@ -18,6 +20,8 @@ from bisheng.workstation.domain.services.library_copy import chat_copy_task, cop
 from bisheng.workstation.domain.services.library_history import history_state, resolve_chat_items
 
 ENTRY = r"[cw]_[0-9a-f]{32}"
+SCAN_LIMIT = 100
+PROBE_LIMIT = 50
 
 
 def require(ok, status=404):
@@ -25,7 +29,11 @@ def require(ok, status=404):
         raise HTTPException(status, "Library item unavailable")
 
 
-def _after(cursor, context):
+async def _after(cursor, context):
+    if cursor and cursor.startswith("resume."):
+        require(re.fullmatch(r"resume\.[0-9a-f]{32}", cursor), 400)
+        cursor = await (await get_redis_client()).aget(f"library:cursor:{context}:{cursor}")
+        require(cursor, 400)
     try:
         key = decode_cursor(cursor, expected_key_len=2, expected_context=context)
     except (CursorDecodeError, AttributeError, ValueError) as exc:
@@ -65,20 +73,35 @@ class LibraryService:
         require(self.work, 503)
         return self.work
 
-    async def _visible(self, rows):
+    async def _visible(self, rows, limit):
         chats = [x.record for x in rows if isinstance(x.record, LibraryChatItem)]
         verified = await resolve_chat_items(self.user, chats) if chats else {}
         semaphore = asyncio.Semaphore(8)
 
-        async def check(row):
+        # Never probe revoked rows. Distinct deliveries can reference the same object.
+        selected = []
+        scanned = 0
+        for row in rows:
+            scanned += 1
+            record = row.record
+            key = verified.get(record.item_id) if isinstance(record, LibraryChatItem) else record.object_key
+            if key:
+                selected.append((row, key))
+                if len(selected) == min(limit, PROBE_LIMIT):
+                    break
+
+        async def probe(key):
+            async with semaphore:
+                return key, await self.objects.exists(key)
+
+        unique = {key for _, key in selected}
+        exists = dict(await asyncio.gather(*(probe(key) for key in unique)))
+        items = []
+        for row, key in selected:
+            if not exists[key]:
+                continue
             record = row.record
             chat = isinstance(record, LibraryChatItem)
-            key = verified.get(record.item_id) if chat else record.object_key
-            if not key:
-                return None
-            async with semaphore:
-                if not await self.objects.exists(key):
-                    return None
             timestamp = datetime.fromtimestamp(row.modified / 1000, tz=UTC)
             data = {
                 "entry_id": row.entry_id,
@@ -96,53 +119,34 @@ class LibraryService:
                 )
             else:
                 data["actions"] = ["download", "copy", "remove"]
-            return data
-
-        return await asyncio.gather(*(check(row) for row in rows))
+            items.append(data)
+        return items, scanned
 
     async def list_items(self, *, q="", source="all", order="desc", cursor=None, limit=50):
         keyword = q.strip().lower()
         context = digest(self.user.tenant_id, self.user.user_id, source, order, keyword)
-        after = _after(cursor, context)
-        result = []
+        after = await _after(cursor, context)
         state = await history_state(self.user) if source != "work" else "complete"
-        # Refill pages containing revoked/expired entries. Limit parallel metadata probes.
-        batch = max(16, limit + 1)
-
-        def page(key=None):
-            return {
-                "items": result,
-                "history_state": state,
-                "next_cursor": encode_cursor(key, context=context) if key else None,
-            }
-
-        last = None
-        batches = 0
-        while True:
-            batches += 1
-            rows = await self.repo.candidates(
-                source=source,
-                keyword=keyword,
-                asc=order == "asc",
-                after=after,
-                limit=batch,
-                now=self.now(),
-                work_enabled=self.work is not None,
-            )
-            if not rows:
-                return page()
-            for row, item in zip(rows, await self._visible(rows), strict=True):
-                if item is not None:
-                    if len(result) == limit:
-                        return page(last)
-                    result.append(item)
-                    last = row.key
-            if len(rows) < batch:
-                return page()
-            after = rows[-1].key
-            # Only resume from an authorized entry. A long revoked prefix is not a storage outage.
-            if batches >= 4 and last:
-                return page(last)
+        rows = await self.repo.candidates(
+            source=source,
+            keyword=keyword,
+            asc=order == "asc",
+            after=after,
+            limit=SCAN_LIMIT + 1,
+            now=self.now(),
+            work_enabled=self.work is not None,
+        )
+        items, scanned = await self._visible(rows[:SCAN_LIMIT], limit)
+        token = None
+        if scanned < len(rows):
+            last = rows[scanned - 1]
+            token = encode_cursor(last.key, context=context)
+            if not items or items[-1]["entry_id"] != last.entry_id:
+                # Normal cursors contain a readable entry ID. Keep private scan boundaries server-side.
+                handle = "resume." + uuid4().hex
+                await (await get_redis_client()).aset(f"library:cursor:{context}:{handle}", token, expiration=3600)
+                token = handle
+        return {"items": items, "history_state": state, "next_cursor": token}
 
     async def _chat(self, ident, revision):
         async with self.repo.chat(ident) as (item, hidden, _):

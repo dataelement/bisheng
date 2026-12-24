@@ -11,9 +11,9 @@ export function libraryError(error: unknown) {
     case 410: return 'com_library.unavailable';
     case 409: return 'com_library.changed';
     case 18040: return 'com_library.writeDenied';
-    // SpaceFileSizeLimitError covers both single-file and personal capacity limits.
-    case 413:
-    case 18024: return 'com_library.uploadLimit';
+    case 413: return 'com_library.uploadLimit';
+    case 18089: return 'api_errors.18089';
+    case 18024:
     case 19402: return 'com_storage_quota.insufficient_hint';
     case 19401:
     case 19403: return 'com_library.tenantLimit';

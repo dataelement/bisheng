@@ -33,7 +33,7 @@ const options = { skip403Redirect: true, showError: false };
 
 export async function listLibrary(filter: LibraryFilter, cursor?: string, signal?: AbortSignal) {
   const response = await request.get<Envelope<LibraryList>>(base + '/items', {
-    ...options, params: { ...filter, cursor }, signal,
+    ...options, params: { ...filter, limit: 20, cursor }, signal,
   });
   return response.data;
 }

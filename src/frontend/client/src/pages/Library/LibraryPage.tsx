@@ -1,9 +1,9 @@
 import { KnowledgeFileArtwork } from '@bisheng/file-viewers/knowledge-artwork';
 import { Button, Dropdown, DropdownItem, SearchInput } from '@bisheng/ui';
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { focusManager, useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { format } from 'date-fns';
 import { ArrowDown, ArrowUp, Check, ChevronDown, Cloud, LockKeyhole } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import { listLibrary, type LibraryOrder, type LibrarySource } from '~/api/library';
 import { getEffectiveQuotaApi } from '~/api/quota';
@@ -56,20 +56,25 @@ function LibraryContent({ identity }: { identity: string }) {
   const [order, setOrder] = useState<LibraryOrder>('desc');
   const q = useDebounce(search.trim(), 250);
   const filter = { q, source, order };
+  // Restart at the first page. Refetching an infinite query would replay every prior cursor.
+  const [generation, setGeneration] = useState(0);
+  const refresh = () => setGeneration(value => value + 1);
+  useEffect(() => focusManager.subscribe(() => {
+    if (focusManager.isFocused()) refresh();
+  }), []);
   const list = useInfiniteQuery({
-    queryKey: ['library', identity, filter],
+    queryKey: ['library', identity, filter, generation],
     queryFn: ({ pageParam, signal }) => listLibrary(filter, pageParam, signal),
     getNextPageParam: (last) => last.next_cursor ?? undefined,
     cacheTime: 0,
     retry: false,
-    refetchOnWindowFocus: true,
-    refetchInterval: (data) => data?.pages[0]?.history_state === 'syncing' ? 10000 : false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
   });
   const history = list.data?.pages[0]?.history_state;
   const files = Array.from(new Map(list.data?.pages.flatMap((page) =>
     page.items.map((file) => [file.entry_id, file] as const))).values());
   const filtered = q !== '' || source !== 'all';
-  const refresh = () => void list.refetch();
   const errorKey = libraryError(list.error);
   const ascending = order === 'asc';
   const sourceLabel = (value: LibrarySource) => t('com_library.' + value);
@@ -91,7 +96,9 @@ function LibraryContent({ identity }: { identity: string }) {
         {history && history !== 'complete' && !list.isError && (
           <div role="status" className="flex items-center gap-2 text-caption text-text-3">
             {t(history === 'partial' ? 'com_library.partial' : 'com_library.syncing')}
-            {history === 'partial' && <Button variant="link" onClick={refresh}>{t('com_ui_retry')}</Button>}
+            <Button variant="link" onClick={refresh}>
+              {t(history === 'partial' ? 'com_ui_retry' : 'com_library.refresh')}
+            </Button>
           </div>
         )}
         <table className="w-full table-fixed text-left text-caption text-text-3 sm:text-body-sm [&_th]:font-normal [&_th]:py-2 sm:[&_th]:px-2">

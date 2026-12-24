@@ -112,3 +112,26 @@ it('refreshes a completed library on focus after a desktop upload or removal', a
   expect(screen.queryByText(file.name)).toBeNull();
   expect(list).toHaveBeenCalledTimes(3);
 });
+
+it('resumes an empty page on demand and never polls every loaded page during backfill', async () => {
+  jest.useFakeTimers();
+  try {
+    list.mockResolvedValueOnce({ ...page([], 'resume.token'), history_state: 'syncing' })
+      .mockResolvedValueOnce({ ...page([file]), history_state: 'syncing' })
+      .mockResolvedValueOnce(page([{ ...file, name: 'fresh.docx' }]));
+    setup();
+    const more = await screen.findByText('com_library.loadMore');
+    expect(screen.queryByText('com_library.empty')).toBeNull();
+    await act(async () => { jest.advanceTimersByTime(30000); });
+    expect(list).toHaveBeenCalledTimes(1);
+    fireEvent.click(more);
+    await screen.findByText(file.name);
+    expect(list.mock.calls[1][1]).toBe('resume.token');
+    fireEvent.click(screen.getByText('com_library.refresh'));
+    await screen.findByText('fresh.docx');
+    expect(list).toHaveBeenCalledTimes(3);
+    expect(list.mock.calls[2][1]).toBeUndefined();
+  } finally {
+    jest.useRealTimers();
+  }
+});

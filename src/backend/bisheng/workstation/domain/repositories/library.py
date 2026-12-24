@@ -58,14 +58,16 @@ class LibraryRepository:
                     item = LibraryChatItem
                     query = (
                         select(item, MessageSession.flow_type)
-                        .outerjoin(
+                        .join(
                             MessageSession, and_(MessageSession.chat_id == item.chat_id, *self.owned(MessageSession))
                         )
-                        .outerjoin(
-                            LibraryHidden,
-                            and_(LibraryHidden.identity_key == item.identity_key, *self.owned(LibraryHidden)),
+                        .where(
+                            *self.owned(item),
+                            item.availability == "ready",
+                            ~select(LibraryHidden.identity_key)
+                            .where(LibraryHidden.identity_key == item.identity_key, *self.owned(LibraryHidden))
+                            .exists(),
                         )
-                        .where(*self.owned(item), item.availability == "ready", LibraryHidden.identity_key.is_(None))
                     )
                     if keyword:
                         query = query.where(func.lower(item.name).contains(keyword, autoescape=True))

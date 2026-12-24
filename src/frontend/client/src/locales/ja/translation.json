@@ -34,7 +34,8 @@
     "count": "全 {{n}} 件",
     "usage": "個人ストレージ {{used}} / {{total}}",
     "viewUsage": "使用量を確認",
-    "syncing": "過去の対話ファイルを登録中です。一覧は自動更新されます。",
+    "syncing": "過去の対話ファイルを登録中です。",
+    "refresh": "一覧を更新",
     "partial": "一部の過去のファイルを読み込めませんでした。",
     "login": "セッションが切れました。再度ログインしてください。",
     "denied": "この操作を行う権限がありません。",
@@ -2684,6 +2685,7 @@
   "com_ui_ai_thinking": "AI が考えています",
   "com_ui_copy": "コピー",
   "com_storage_quota": {
+    "library_usage": "うち資料ライブラリの使用量 {{used}}",
     "title": "個人ストレージ",
     "usage": "{{0}} / {{1}} 使用中",
     "unlimited": "無制限",
