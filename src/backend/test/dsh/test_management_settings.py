@@ -34,7 +34,7 @@ async def settings_app(tmp_path, monkeypatch):
             yield session
 
     monkeypatch.setattr(settings_repo, "get_async_db_session", sessions)
-    deployment = DshSettings(enabled=True, platform_public_url="http://test", gateway_internal_url="http://gateway")
+    deployment = DshSettings(platform_public_url="http://test", gateway_internal_url="http://gateway")
     app = FastAPI()
     for router in (settings_api.router, identity.router, models.router):
         app.include_router(router, prefix="/api/v1")
@@ -99,29 +99,30 @@ async def test_anonymous_browser_config_through_production_admission(settings_ap
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
         response = await client.get("/api/v1/dsh/browser-config")
         assert response.status_code == 200
-        assert set(response.json()["data"]) == {"management_enabled", "enabled", "download_url", "launch_url"}
+        assert set(response.json()["data"]) == {
+            "management_enabled",
+            "credit_billing_enabled",
+            "enabled",
+            "download_url",
+            "launch_url",
+        }
         admission.assert_not_awaited()
         assert (await client.get("/api/v1/dsh/admin/settings")).status_code == 401
         assert (await client.put("/api/v1/dsh/admin/settings", json={})).status_code == 401
         assert (await client.post("/api/v1/dsh/authorize", json={"auth_id": "test"})).status_code == 401
 
 
-async def test_deployment_gate_wins_without_reading_database(settings_app, monkeypatch):
+async def test_default_deployment_does_not_enable_updates_or_override_hidden_download(settings_app):
     app, _, _ = settings_app
     app.dependency_overrides[dependencies.get_settings] = lambda: DshSettings()
-    read = AsyncMock(side_effect=AssertionError("Deployment-off must not read business settings"))
-    monkeypatch.setattr(DshSettingsService, "read", read)
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
-        response = await client.get("/api/v1/dsh/browser-config")
-        assert response.json()["data"] == {
-            "management_enabled": False,
-            "enabled": False,
-            "download_url": "https://www.dshdesktop.com/zh/enterprise/",
-            "launch_url": "bisheng://login",
-        }
-        assert (await client.get("/api/v1/dsh/config")).json() == {"enabled": False}
-        assert (await client.put("/api/v1/dsh/admin/settings", json={"enabled": True})).status_code == 403
-    read.assert_not_awaited()
+        assert (await client.put("/api/v1/dsh/admin/settings", json={"download_url": None})).status_code == 200
+        data = (await client.get("/api/v1/dsh/browser-config")).json()["data"]
+        assert data["management_enabled"] is True
+        assert data["enabled"] is True
+        assert data["download_url"] is None
+        assert data.get("update_source") is None
+        assert (await client.get("/api/v1/dsh/config")).json()["enabled"] is True
 
 
 async def test_rejected_writes_leave_current_value_unchanged(settings_app):
@@ -206,6 +207,8 @@ async def test_existing_settings_default_launch_and_failed_writes_preserve_it(se
 async def test_fresh_settings_use_client_addresses_and_preserve_explicit_download_choice(settings_app):
     app, _, _ = settings_app
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+        assert (await client.get("/api/v1/dsh/browser-config")).json()["data"]["download_url"] is None
+        app.dependency_overrides[settings_api.browser_tenant] = lambda: 7
         for url in ("/api/v1/dsh/admin/settings", "/api/v1/dsh/browser-config"):
             data = (await client.get(url)).json()["data"]
             assert data["launch_url"] == "bisheng://login"
@@ -215,3 +218,36 @@ async def test_fresh_settings_use_client_addresses_and_preserve_explicit_downloa
         data = (await client.get("/api/v1/dsh/browser-config")).json()["data"]
         assert data["download_url"] is None
         assert data["launch_url"] == "custom-client://login"
+
+
+@pytest.mark.parametrize("legacy", [None, "https://example.org/enterprise"])
+async def test_launch_url_only_keeps_existing_download_policy(settings_app, legacy):
+    app, _, _ = settings_app
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+        url = "/api/v1/dsh/admin/settings"
+        assert (await client.put(url, json={"download_url": legacy})).status_code == 200
+        result = await client.put(url, json={"launch_url": "custom://launch"})
+        assert result.json()["data"]["download_url"] == legacy
+        assert (await client.get(url)).json()["data"]["download_url"] == legacy
+
+
+async def test_update_settings_persist_and_never_return_legacy_link_after_switch(settings_app):
+    from bisheng.dsh.api.endpoints import updates
+
+    app, _, _ = settings_app
+    app.include_router(updates.admin, prefix="/api/v1")
+    app.dependency_overrides[updates.managed_tenant] = lambda: 7
+    app.dependency_overrides[settings_api.browser_tenant] = lambda: 7
+    app.dependency_overrides[settings_api.settings_admin] = lambda: SimpleNamespace(user_id=1, tenant_id=7)
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+        url = "/api/v1/dsh/admin/updates"
+        for source in ("local", "official", "local"):
+            revision = (await client.get(url)).json()["data"]["revision"]
+            assert (
+                await client.put(url, json={"source": source, "auto_check": False, "revision": revision})
+            ).status_code == 200
+            assert (await client.get(url)).json()["data"]["source"] == source
+            current = (await client.get("/api/v1/dsh/browser-config")).json()["data"]
+            assert current["update_source"] == source
+            assert current["download_url"] is None
+        assert (await client.get("/api/v1/dsh/admin/settings")).json()["data"]["download_url"]

@@ -3,6 +3,7 @@
 from bisheng.common.request_scope import RequestScope as S
 from bisheng.common.request_scope import ScopedAPIRouter as APIRouter
 from bisheng.common.request_scope import scope_overrides
+from bisheng.dsh.api.endpoints import updates
 from bisheng.dsh.api.endpoints.admin import router as admin_router
 from bisheng.dsh.api.endpoints.apps import router as apps_router
 from bisheng.dsh.api.endpoints.capabilities import router as capability_router
@@ -54,6 +55,9 @@ router.include_router(model_router, request_scope=S.CREDENTIAL)
 router.include_router(default_model_router, request_scope=S.CREDENTIAL)
 router.include_router(admin_router, request_scope=S.TENANT)
 router.include_router(settings_router, request_scope=S.PLATFORM)
+router.include_router(updates.admin, request_scope=S.TENANT)
+router.include_router(updates.browser, request_scope=S.IDENTITY)
+router.include_router(updates.desktop, request_scope=S.CREDENTIAL)
 router.include_router(model_audit_router, request_scope=S.TENANT)
 router.include_router(model_audit_policy_router, request_scope=S.CREDENTIAL)
 router.include_router(model_audit_title_router, request_scope=S.CREDENTIAL)
