@@ -26,6 +26,7 @@ def register_dsh_tasks(app):
     @app.task(name="dsh.cleanup_work_files", ignore_result=True)
     def cleanup_work_files():
         async def execute():
+            from bisheng.common.services.config_service import settings
             from bisheng.dsh.domain.repositories.work_files import WorkFiles
             from bisheng.dsh.domain.services.work_files import clean_tenant
             from bisheng.dsh.infrastructure.work_files import cleanup_objects
@@ -35,7 +36,11 @@ def register_dsh_tasks(app):
             for tenant_id in await active_tenant_ids():
                 try:
                     with profile_scope(tenant_id):
-                        await clean_tenant(WorkFiles(tenant_id, None), objects)
+                        await clean_tenant(
+                            WorkFiles(tenant_id, None),
+                            objects,
+                            metadata_retention_days=settings.dsh.work_files_metadata_retention_days,
+                        )
                 except Exception as exc:
                     failures.append(exc)
             if failures:

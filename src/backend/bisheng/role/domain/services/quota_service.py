@@ -352,7 +352,8 @@ class QuotaService:
         items = []
         for i, resource_type in enumerate(resource_types):
             role_q = role_quotas.get(resource_type, DEFAULT_ROLE_QUOTA.get(resource_type, -1))
-            tenant_q = tenant_config.get(resource_type, -1)
+            storage = resource_type == "knowledge_space_file"
+            tenant_q = tenant_config.get("storage_gb" if storage else resource_type, -1)
             tenant_used = tenant_counts[i]
             user_used = user_counts[i]
 
@@ -364,7 +365,10 @@ class QuotaService:
                 tenant_remaining = max(tenant_q - tenant_used, 0)
                 effective = tenant_remaining if role_q == -1 else min(tenant_remaining, role_q)
 
-            if is_admin:
+            if storage:
+                # A remaining tenant balance is not a personal total. Never subtract existing use twice.
+                effective = role_q
+            if is_admin and not storage:
                 available = -1
             else:
                 tenant_remaining, _ = await cls._apply_tenant_chain_cap(-1, tenant_id, resource_type)
@@ -381,6 +385,10 @@ class QuotaService:
                     user_used=user_used,
                     effective=effective,
                     available=available,
+                    library_used=(
+                        await cls.get_user_resource_count(user_id, "library_storage_gb", tenant_id=tenant_id)
+                        if storage else None
+                    ),
                 )
             )
         return items
@@ -490,7 +498,7 @@ class QuotaService:
         return int(round(float(effective) * (1024**3)))
 
     @classmethod
-    async def get_knowledge_space_upload_limit_bytes(cls, login_user) -> int | None:
+    async def get_knowledge_space_upload_limit_bytes(cls, login_user, *, role_only=False) -> int | None:
         """Total upload cap in bytes for knowledge-space files (role max × tenant chain).
 
         ``None`` means unlimited. Tenant storage exhaustion raises 19403 so
@@ -502,6 +510,9 @@ class QuotaService:
         tenant_id = login_user.tenant_id
         policy = await cls._budget_policy(user_id, tenant_id)
         role_gb = cls._aggregate_knowledge_space_file_limit_gb(policy.roles)
+        if role_only:
+            # Space and Work admission check the remaining enterprise budget separately.
+            return None if role_gb == -1 else cls._knowledge_space_quota_gb_to_bytes(role_gb)
         if role_gb == -1:
             eff, blocker = await cls._apply_tenant_chain_cap(-1, tenant_id, "knowledge_space_file")
             if blocker is not None:
@@ -653,7 +664,7 @@ class QuotaService:
 
         Root rows aggregate self + Σ active children (INV-T9); leaf rows use
         strict-equality count (INV-T6). Both paths share the SQL template
-        ``storage_gb`` (file_source IN ('channel','space_upload')) so the displayed value matches what
+        ``storage_gb`` (shared file usage) so the displayed value matches what
         the quota interceptor enforces on writes.
 
         Returns ``{tid: gb_float}`` with 0.0 for tenants that have no usage.

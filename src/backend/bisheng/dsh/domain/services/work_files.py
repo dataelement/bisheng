@@ -9,9 +9,9 @@ from tempfile import SpooledTemporaryFile
 from uuid import uuid4
 
 from fastapi import HTTPException
+from loguru import logger
 
 from bisheng.dsh.domain.models.work_files import WorkFile, WorkTask, WorkVersion
-from bisheng.dsh.domain.repositories.work_files import WorkFiles
 from bisheng.dsh.domain.schemas.work_files import Source, Upload
 
 RESERVATION_SECONDS = 300
@@ -120,7 +120,7 @@ def space_receipt(file):
     return {"file_id": file.id, "processing_status": file.status, "pending_approval": False}
 
 
-async def refresh_copy(rows, task, now):
+async def refresh_copy(rows, task, now, *, dispatch_failed=False):
     """Reconcile only with a durable receipt, never by matching filenames."""
     from bisheng.knowledge.domain.models.knowledge_file import KnowledgeFileStatus
 
@@ -135,9 +135,15 @@ async def refresh_copy(rows, task, now):
             return
         task.state = "reconcile"
     if task.state == "reconcile" and data.get("registered_id"):
-        row = await rows.space_file(data["registered_id"], data["space_id"], data["parent_id"], task.user_id)
-        # A bare reservation does not establish that storage and grants succeeded.
-        if row and row.status not in (None, KnowledgeFileStatus.WAITING.value):
+        ready = data.get("ready") is True
+        row = await rows.space_file(
+            data["registered_id"], data["space_id"], data["parent_id"], task.user_id, lock=ready
+        )
+        # Never dispatch a bare reservation or replay an uncertain broker ACK.
+        # A completed, authorized copy can be retried in SPACE using the same file.
+        if row and ready and row.status == KnowledgeFileStatus.WAITING.value and task.deadline <= now:
+            row.status = KnowledgeFileStatus.FAILED.value if dispatch_failed else KnowledgeFileStatus.TIMEOUT.value
+        if row and (ready or row.status not in (None, KnowledgeFileStatus.WAITING.value)):
             complete(task, space_receipt(row))
         return
     if not data.get("pending_approval") or task.state not in ("committed", "approving", "finalizing", "reconcile"):
@@ -173,10 +179,11 @@ async def refresh_copy(rows, task, now):
 
 
 class WorkFileService:
-    def __init__(self, repo, objects, *, tenant_limit, clock=time.time):
+    def __init__(self, repo, objects, *, tenant_limit, account=None, clock=time.time):
         self.repo = repo
         self.objects = objects
         self.tenant_limit = tenant_limit
+        self.account = account
         self.now = lambda: int(clock())
 
     def operation(self, request_id):
@@ -188,7 +195,7 @@ class WorkFileService:
             require(task, 404)
             if task.action != "copy":
                 return receipt(task, now=self.now())
-        async with self.repo.transaction(write=True) as rows:
+        async with self.repo.transaction() as rows:
             task = await rows.one(WorkTask, task_id=task_id, lock=True)
             require(task, 404)
             await refresh_copy(rows, task, self.now())
@@ -202,8 +209,8 @@ class WorkFileService:
                 "next_cursor": entries[limit - 1][0].file_id if len(entries) > limit else None,
             }
 
-    async def current(self, rows, file_id, version_id=None):
-        file = await rows.one(WorkFile, file_id=file_id)
+    async def current(self, rows, file_id, version_id=None, *, lock=False):
+        file = await rows.one(WorkFile, file_id=file_id, lock=lock)
         require(file, 404)
         require(file.state == "ready" and file.expires_at > self.now(), 410)
         require(version_id is None or file.current_version == version_id)
@@ -216,13 +223,18 @@ class WorkFileService:
             return metadata(*await self.current(rows, file_id))
 
     async def download(self, file_id, version_id):
-        # Serialize issuance with removal and replacement. A URL is never logged or persisted.
-        async with self.repo.transaction(write=True) as rows:
+        # A slow signer must not hold a lock while removal or another upload waits.
+        async with self.repo.transaction() as rows:
             file, version = await self.current(rows, file_id, version_id)
             now = self.now()
             ttl = min(300, file.expires_at - now)
             require(ttl > 0, 410)
-            url = await self.objects.sign(version.object_key, ttl)
+            key = version.object_key
+        url = await self.objects.sign(key, ttl)
+        # Serialize issuance with replacement/removal. Never expose a stale URL.
+        async with self.repo.transaction() as rows:
+            file, version = await self.current(rows, file_id, version_id, lock=True)
+            require(self.now() < now + ttl and key == version.object_key, 410)
             return {**metadata(file, version), "url": url, "expires_at": str(now + ttl)}
 
     async def mobile(self, source: Source, relay):
@@ -267,8 +279,8 @@ class WorkFileService:
         else:
             failure = relay_failure(response)
 
-        async with self.repo.transaction(write=True) as rows:
-            task = await rows.one(WorkTask, task_id=task_id)
+        async with self.repo.transaction() as rows:
+            task = await rows.one(WorkTask, task_id=task_id, lock=True)
             now = self.now()
             if task.state == "waiting" and task.deadline > now:
                 task.state, task.result = "failed", failure
@@ -276,15 +288,31 @@ class WorkFileService:
         # Raise only after committing the failure so retries see the same decision.
         return mobile_result(result)
 
+    async def personal_limit(self):
+        from bisheng.role.domain.services.quota_service import QuotaService
+
+        require(
+            self.account
+            and self.account.tenant_id == self.repo.tenant_id
+            and self.account.user_id == self.repo.user_id,
+            403,
+        )
+        return await QuotaService.get_knowledge_space_upload_limit_bytes(self.account, role_only=True)
+
     async def reserve(self, upload: Upload):
+        from bisheng.common.errcode.tenant_quota import TenantStorageQuotaExceededError
+        from bisheng.role.domain.repositories.storage import check_storage, lock_storage
+
         check_upload_limit(upload.size <= 100 * 1024**2, "file_too_large")
         task_id = self.operation(upload.request_id)
         fingerprint = digest(upload.model_dump())
         source = digest(upload.desktop_id, upload.session_id, upload.source_id)
-        async with self.repo.transaction(write=True) as rows:
+        personal_limit = await self.personal_limit()
+        async with self.repo.transaction() as rows:
+            chain = await lock_storage(rows.db, self.repo.tenant_id)
             now = self.now()
             await rows.expire_unused(now)
-            task = await rows.one(WorkTask, task_id=task_id)
+            task = await rows.one(WorkTask, task_id=task_id, lock=True)
             if task and task.upload_hash:
                 require(task.upload_hash == fingerprint)
                 require(task.state == "committed" or (task.state in ("reserved", "writing") and task.deadline > now))
@@ -306,7 +334,7 @@ class WorkFileService:
             task.deadline = now + RESERVATION_SECONDS
             task.state = "reserved"
             task.expected_version = upload.expected_version
-            file = await rows.one(WorkFile, active_source=source)
+            file = await rows.one(WorkFile, active_source=source, lock=True)
             if file and file.state == "ready" and file.expires_at <= now:
                 await self.retire(rows, file, "expired")
                 file = None
@@ -328,9 +356,15 @@ class WorkFileService:
                     current.source_version = upload.source_version
                     task.version_id = current.version_id
                     return complete(task, {"file_id": file.file_id, "version_id": current.version_id})
-            total, personal, active = await rows.usage(now)
+            total, _, active = await rows.usage(now)
             require(active < 2, 429)
-            check_upload_limit(personal + upload.size <= 1024**3, "personal_quota")
+            try:
+                violation = await check_storage(rows.db, chain, self.repo.user_id, personal_limit, upload.size, now)
+            except TenantStorageQuotaExceededError:
+                violation = "tenant_quota"
+            if violation:
+                check_upload_limit(False, violation)
+            # Physical Work prefix safety ceiling remains independent of the member's shared quota.
             check_upload_limit(total + upload.size <= self.tenant_limit, "tenant_quota")
             task.version_id = uuid4().hex
             rows.add(
@@ -346,8 +380,12 @@ class WorkFileService:
             return receipt(task)
 
     async def content(self, task_id, chunks):
-        async with self.repo.transaction(write=True) as rows:
-            task = await rows.one(WorkTask, task_id=task_id, action="upload")
+        from bisheng.role.domain.repositories.storage import lock_storage
+
+        async with self.repo.transaction() as rows:
+            # The last second of a reservation cannot be released by another quota check mid-claim.
+            await lock_storage(rows.db, self.repo.tenant_id)
+            task = await rows.one(WorkTask, lock=True, task_id=task_id, action="upload")
             require(task, 404)
             if task.state == "committed":
                 return receipt(task)
@@ -374,15 +412,15 @@ class WorkFileService:
                 put_started = True
                 async with asyncio.timeout(remaining):
                     await self.objects.put(key, stream, size)
-            async with self.repo.transaction(write=True) as rows:
-                task = await rows.one(WorkTask, task_id=task_id)
+            async with self.repo.transaction() as rows:
+                task = await rows.one(WorkTask, lock=True, task_id=task_id)
                 now = self.now()
                 require(task.state == "writing" and task.deadline > now)
-                file = await rows.one(WorkFile, file_id=task.file_id)
+                file = await rows.one(WorkFile, file_id=task.file_id, lock=True)
                 require(file.active_source and file.current_version == task.expected_version)
                 if file.current_version:
                     _, old = await self.current(rows, file.file_id)
-                    old.state = "garbage"
+                    old.state, old.delete_after = "garbage", now
                 version = await rows.one(WorkVersion, version_id=task.version_id, state="writing")
                 require(version)
                 file.state = version.state = "ready"
@@ -391,22 +429,22 @@ class WorkFileService:
                 file.expires_at = now + 30 * 86400
                 return complete(task, {"file_id": file.file_id, "version_id": version.version_id})
         except BaseException:
-            async with self.repo.transaction(write=True) as rows:
-                task = await rows.one(WorkTask, task_id=task_id)
+            async with self.repo.transaction() as rows:
+                task = await rows.one(WorkTask, lock=True, task_id=task_id)
                 if task.state == "writing":
                     task.state = "failed"
                     version = await rows.one(WorkVersion, version_id=task.version_id)
-                    version.state = "garbage"
+                    version.state, version.delete_after = "garbage", self.now()
                 elif task.state == "expired" and put_started:
                     # An earlier delete may have missed this write. Its delayed acknowledgement
                     # must not consume the new cleanup request for this immutable key.
                     version = await rows.one(WorkVersion, version_id=task.version_id)
-                    version.state = "late_garbage"
+                    version.state, version.delete_after = "late_garbage", self.now()
             raise
 
     async def retire(self, rows, file, state):
         old = await rows.one(WorkVersion, version_id=file.current_version)
-        old.state = "garbage"
+        old.state, old.delete_after = "garbage", self.now()
         file.state = state
         file.active_source = None
 
@@ -418,7 +456,7 @@ class WorkFileService:
             if task:
                 require(task.fingerprint == fingerprint)
                 return receipt(task)
-            file, _ = await self.current(rows, file_id, version_id)
+            file, _ = await self.current(rows, file_id, version_id, lock=True)
             await self.retire(rows, file, "removed")
             task = rows.add(WorkTask, task_id=task_id, fingerprint=fingerprint, action="remove", deadline=self.now())
             return complete(task, {"removed_at": str(self.now())})
@@ -471,16 +509,32 @@ class WorkFileService:
             marker = json.dumps({"attempt": attempt, "space_id": body.space_id, "parent_id": body.parent_id})
             task.result = marker
 
-        async def registered(session, registered_id):
-            require(await self.repo.register_copy(session, task_id, marker, registered_id, self.now()))
+        registered_id = None
+
+        async def registered(session, ident):
+            nonlocal registered_id
+            require(await self.repo.register_copy(session, task_id, marker, ident, self.now()))
+            registered_id = ident
+
+        async def ready(ident):
+            # Called only after the object write and permission projection succeeded.
+            async with self.repo.transaction() as rows:
+                task = await rows.one(WorkTask, task_id=task_id, lock=True)
+                require(owns_attempt(task) and task.deadline > self.now())
+                saved = json.loads(task.result)
+                require(registered_id == ident == saved.get("registered_id"))
+                task.result = json.dumps({**saved, "ready": True})
 
         def owns_attempt(current):
             return current.state == "copying" and json.loads(current.result or "{}").get("attempt") == attempt
 
         async def guard():
             await authorize()
-            async with self.repo.transaction() as rows:
-                await self.current(rows, file_id, body.version_id)
+            # Registration accepts an immutable staged snapshot. Later guards still
+            # validate the destination, but no longer depend on the Work original.
+            if registered_id is None:
+                async with self.repo.transaction() as rows:
+                    await self.current(rows, file_id, body.version_id)
 
         # The normal space pipeline stages its own object and enforces approval,
         # file type and quota. Never give the caller a raw personal object URL.
@@ -492,7 +546,9 @@ class WorkFileService:
             await guard()
 
         previous_hook = getattr(space, "_upload_registration_hook", None)
+        previous_ready = getattr(space, "_upload_ready_hook", None)
         space._upload_registration_hook = registered
+        space._upload_ready_hook = ready
         space._upload_execution_guard = check
         submitted = False
         try:
@@ -507,7 +563,7 @@ class WorkFileService:
             )
             require(len(records) == 1 and records[0].id, 502)
             created = records[0]
-            async with self.repo.transaction(write=True) as rows:
+            async with self.repo.transaction() as rows:
                 task = await rows.one(WorkTask, task_id=task_id, lock=True)
                 if task.state == "committed":
                     # The worker may already have recovered this exact registration.
@@ -531,11 +587,15 @@ class WorkFileService:
         except BaseException:
             # Retry only before registration or after acknowledged compensation.
             uncertain = submitted and getattr(space, "upload_may_have_written", True)
-            async with self.repo.transaction(write=True) as rows:
+            async with self.repo.transaction() as rows:
                 task = await rows.one(WorkTask, task_id=task_id, lock=True)
                 if owns_attempt(task):
                     task.state = "reconcile" if uncertain else "failed"
-                    if uncertain:
+                    if uncertain and json.loads(task.result).get("ready"):
+                        if not getattr(space, "upload_dispatched", False):
+                            task.deadline = self.now()
+                        await refresh_copy(rows, task, self.now(), dispatch_failed=True)
+                    elif uncertain:
                         task.deadline = self.now() + COPY_RECHECK_SECONDS
                     else:
                         task.target = task.result = None
@@ -543,15 +603,16 @@ class WorkFileService:
         finally:
             space._upload_execution_guard = previous_guard
             space._upload_registration_hook = previous_hook
+            space._upload_ready_hook = previous_ready
 
 
-async def clean_tenant(repo, objects, clock=time.time):
+async def clean_tenant(repo, objects, clock=time.time, *, metadata_retention_days=30):
     """Bounded worker-only reclamation. Only acknowledge an actual object delete."""
-    async with repo.transaction(write=True) as rows:
+    async with repo.transaction() as rows:
         now = int(clock())
         files, tasks = await rows.due(now)
+        discarded = {file.current_version: file.user_id for file in files}
         for file in files:
-            await rows.discard(file.user_id, file.current_version)
             file.state = "expired"
             file.active_source = None
         for task in tasks:
@@ -562,21 +623,44 @@ async def clean_tenant(repo, objects, clock=time.time):
                     task.deadline = now + COPY_RECHECK_SECONDS
                 continue
             if task.version_id:
-                await rows.discard(task.user_id, task.version_id)
+                discarded[task.version_id] = task.user_id
             task.state = "expired"
+        await rows.discard_versions(discarded, now)
         for file in await rows.abandoned_uploads():
-            file.state, file.active_source = "expired", None
-        garbage = await rows.garbage()
+            file.state, file.active_source, file.expires_at = "expired", None, now
+
     failures = []
-    for owner, version_id, key, expected_state in garbage:
-        try:
-            await objects.remove(key)
-            async with WorkFiles(repo.tenant_id, owner, repo.sessions).transaction(write=True) as rows:
-                version = await rows.one(WorkVersion, version_id=version_id, state=expected_state)
-                if version:
-                    version.state = "deleted"
-        except Exception as exc:
-            # Keep its quota charged and retry on the next sweep. Finish the other deletions first.
-            failures.append(exc)
+    slots = asyncio.Semaphore(8)
+
+    async def remove(key):
+        async with slots:
+            try:
+                async with asyncio.timeout(10):
+                    await objects.remove(key)
+                return True
+            except Exception as exc:
+                # Never include object keys or provider response bodies in Celery logs.
+                failures.append(RuntimeError(type(exc).__name__))
+                return False
+
+    started = time.monotonic()
+    for _ in range(4):
+        async with repo.transaction() as rows:
+            garbage = await rows.claim_garbage(int(clock()), limit=100)
+        outcomes = await asyncio.gather(*(remove(key) for _, key, _ in garbage))
+        succeeded = {}
+        for (version_id, _, expected_state), deleted in zip(garbage, outcomes, strict=True):
+            if deleted:
+                succeeded.setdefault(expected_state, []).append(version_id)
+        if succeeded:
+            async with repo.transaction() as rows:
+                for state, versions in succeeded.items():
+                    await rows.acknowledge_deletes(state, versions, int(clock()))
+        if len(garbage) < 100 or time.monotonic() - started > 120:
+            break
+
+    async with repo.transaction() as rows:
+        await rows.prune_metadata(now - metadata_retention_days * 86400, limit=400)
     if failures:
+        logger.warning("Work cleanup deferred {} objects in tenant {}", len(failures), repo.tenant_id)
         raise ExceptionGroup("Work file cleanup incomplete", failures)

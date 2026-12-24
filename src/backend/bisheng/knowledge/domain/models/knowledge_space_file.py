@@ -6,8 +6,6 @@ from sqlmodel import col, select
 
 from bisheng.core.database import get_async_db_session, get_sync_db_session
 from bisheng.knowledge.domain.models.knowledge_file import (
-    PORTAL_USER_UPLOAD_FILE_SOURCES,
-    FileSource,
     FileType,
     KnowledgeFile,
     KnowledgeFileDao,
@@ -382,14 +380,12 @@ class SpaceFileDao(KnowledgeFileDao):
 
     @classmethod
     async def get_user_total_file_size(cls, user_id: int) -> int:
-        """Get total file size for all files in the knowledge space (excluding folders)"""
-        statement = select(func.sum(KnowledgeFile.file_size)).where(
-            KnowledgeFile.user_id == user_id,
-            KnowledgeFile.file_type == 1,
-            col(KnowledgeFile.file_source).in_([*PORTAL_USER_UPLOAD_FILE_SOURCES, FileSource.CHANNEL.value]),
-        )
+        """Shared member usage in the current execution tenant."""
+        from bisheng.core.context.tenant import get_current_tenant_id
+        from bisheng.role.domain.repositories.storage import storage_bytes
+
         async with get_async_db_session() as session:
-            return await session.scalar(statement) or 0
+            return int(await session.scalar(storage_bytes(get_current_tenant_id(), user_id)))
 
     @classmethod
     async def update_records_update_time(cls, ids: list[int]):

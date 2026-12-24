@@ -1951,6 +1951,7 @@ class KnowledgeService(KnowledgeUtils):
         *,
         ordinary_overrides_only: bool = False,
         trusted_source=None,
+        staging_dir: str | None = None,
     ) -> PreparedUpload:
         """Stage the original local file and resolve its actual saved rules.
 
@@ -1966,10 +1967,14 @@ class KnowledgeService(KnowledgeUtils):
 
             response = get_minio_storage_sync().download_object_sync(trusted_source.bucket, trusted_source.object_name)
             try:
-                filepath = save_download_file(response, "bisheng", os.path.basename(trusted_source.object_name))
+                filepath = save_download_file(
+                    response, staging_dir or "bisheng", os.path.basename(trusted_source.object_name)
+                )
             finally:
-                response.close()
-                response.release_conn()
+                try:
+                    response.close()
+                finally:
+                    response.release_conn()
             file_name = os.path.basename(trusted_source.object_name)
         md5_ = os.path.splitext(os.path.basename(filepath))[0].split("_")[0]
 

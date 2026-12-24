@@ -8,6 +8,7 @@ from copy import deepcopy
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from hashlib import sha256
+from tempfile import TemporaryDirectory
 from time import perf_counter
 from typing import TYPE_CHECKING
 from urllib.parse import urlparse
@@ -146,6 +147,7 @@ from bisheng.knowledge.domain.services.knowledge_space_tag_library_service impor
     KnowledgeSpaceTagLibraryService,
 )
 from bisheng.knowledge.domain.services.knowledge_utils import KnowledgeUtils
+from bisheng.knowledge.domain.services.upload_io import upload_io
 from bisheng.knowledge.domain.services.web_link_import_service import (
     KnowledgeWebLinkImportService,
     is_web_link_non_dedup_markdown,
@@ -293,6 +295,7 @@ class KnowledgeSpaceService(KnowledgeUtils):
         self._upload_accounting_user = None
         self._upload_execution_guard = None
         self._upload_registration_hook = None
+        self._upload_ready_hook = None
         self.space_listing_repository = space_listing_repository or KnowledgeSpaceListingRepository()
         # Injected by DI factory after construction (same pattern as message_service).
         # When set, list_space_children will exclude non-primary version files and
@@ -3952,7 +3955,7 @@ class KnowledgeSpaceService(KnowledgeUtils):
                 raise SpaceFileDuplicateError()
             raise SpaceFileNameDuplicateError()
 
-        role_user_limit_bytes = await QuotaService.get_knowledge_space_upload_limit_bytes(self.login_user)
+        role_user_limit_bytes = await QuotaService.get_knowledge_space_upload_limit_bytes(self.login_user, role_only=True)
         current_user_total = int(await SpaceFileDao.get_user_total_file_size(self.login_user.user_id))
         if role_user_limit_bytes is not None and current_user_total + len(markdown_bytes) > role_user_limit_bytes:
             raise SpaceFileSizeLimitError()
@@ -3996,6 +3999,7 @@ class KnowledgeSpaceService(KnowledgeUtils):
             )
 
         application = self.upload_application_factory()
+        application.storage_account = (self.login_user.user_id, role_user_limit_bytes)
         try:
             db_file = await application.acreate_web_link(
                 knowledge=db_knowledge,
@@ -4158,6 +4162,7 @@ class KnowledgeSpaceService(KnowledgeUtils):
     ) -> list[KnowledgeFile | KnowledgeSpaceFileResponse]:
         # Request-scoped outcome for callers that must not repeat an uncertain write.
         self.upload_may_have_written = False
+        self.upload_dispatched = False
         if (_legacy_inputs is None) != (_legacy_request is None):
             raise ValueError("Legacy inputs and request must be paired")
         if _legacy_inputs is not None:
@@ -4202,7 +4207,11 @@ class KnowledgeSpaceService(KnowledgeUtils):
 
         if (_application is None) != (_deferred is None):
             raise ValueError("Shared upload application and dispatch batch must be paired")
-        with self._upload_execution_scope(db_knowledge):
+        # Content-hashed cache paths can be shared by unrelated callers. A copy
+        # owns its staging directory and may safely remove it on every exit.
+        is_copy = trusted_sources is not None and getattr(self, "_upload_registration_hook", None) is not None
+        staging = TemporaryDirectory(prefix="bisheng-copy-") if is_copy else nullcontext()
+        with staging as staging_dir, self._upload_execution_scope(db_knowledge):
             return await self._add_files_in_execution_scope(
                 db_knowledge,
                 file_path,
@@ -4214,6 +4223,7 @@ class KnowledgeSpaceService(KnowledgeUtils):
                 audit=audit,
                 legacy_inputs=_legacy_inputs,
                 legacy_request=_legacy_request,
+                staging_dir=staging_dir,
                 application=_application,
                 deferred=_deferred,
                 **({"_upload_entries": _upload_entries} if _upload_entries is not None else {}),
@@ -4257,6 +4267,7 @@ class KnowledgeSpaceService(KnowledgeUtils):
         audit: bool = True,
         legacy_inputs: tuple[KnowledgeFileOne, ...] | None = None,
         legacy_request: FileProcessBase | None = None,
+        staging_dir: str | None = None,
         application=None,
         deferred: _UploadDispatchBatch | None = None,
         _upload_entries: dict[str, PreparedUpload] | None = None,
@@ -4273,7 +4284,7 @@ class KnowledgeSpaceService(KnowledgeUtils):
         accounting_user = self._upload_accounting_user or self.login_user
         if self._upload_accounting_user is not None and accounting_user.tenant_id != db_knowledge.tenant_id:
             raise SpaceTenantMismatchError.http_exception()
-        role_user_limit_bytes = await QuotaService.get_knowledge_space_upload_limit_bytes(accounting_user)
+        role_user_limit_bytes = await QuotaService.get_knowledge_space_upload_limit_bytes(accounting_user, role_only=True)
         logger.debug(f"space_file_upload_limit_bytes={role_user_limit_bytes} user_id={self.login_user.user_id}")
         current_user_total = int(await SpaceFileDao.get_user_total_file_size(accounting_user.user_id))
 
@@ -4324,6 +4335,7 @@ class KnowledgeSpaceService(KnowledgeUtils):
         failed_files = []
         preview_cache_keys = []
         application = application if application is not None else self.upload_application_factory()
+        application.storage_account = (accounting_user.user_id, role_user_limit_bytes)
         if getattr(self, "_upload_registration_hook", None) is not None:
             application.on_registration = self._upload_registration_hook
 
@@ -4343,7 +4355,9 @@ class KnowledgeSpaceService(KnowledgeUtils):
                     )
                 if self._upload_execution_guard is not None:
                     await self._upload_execution_guard()
-                prepared = KnowledgeService.prepare_one_file(
+                prepared = await upload_io(
+                    staging_dir is not None,
+                    KnowledgeService.prepare_one_file,
                     self.login_user,
                     knowledge=db_knowledge,
                     file_info=legacy_inputs[index] if legacy_inputs is not None else KnowledgeFileOne(file_path=one),
@@ -4352,6 +4366,7 @@ class KnowledgeSpaceService(KnowledgeUtils):
                     processing_rule_request=file_split_rule,
                     ordinary_overrides_only=legacy_inputs is None and not legacy_overrides,
                     trusted_source=trusted_sources[index] if trusted_sources is not None else None,
+                    **({"staging_dir": staging_dir} if staging_dir is not None else {}),
                 )
                 if self._upload_execution_guard is not None:
                     await self._upload_execution_guard()
@@ -4359,13 +4374,17 @@ class KnowledgeSpaceService(KnowledgeUtils):
                 # be registered, so neither the size the caller reported at
                 # staging nor a skipped staging step can widen it.
                 validate_knowledge_upload_file(prepared.original_file_name, prepared.file_size)
-                repeat_files = KnowledgeFileDao.get_file_by_condition(
-                    knowledge_id=knowledge_id,
-                    md5_=prepared.md5,
-                    file_name=prepared.original_file_name,
-                    current_versions_only=True,
+                repeat_files = (
+                    []
+                    if skip_dedup
+                    else KnowledgeFileDao.get_file_by_condition(
+                        knowledge_id=knowledge_id,
+                        md5_=prepared.md5,
+                        file_name=prepared.original_file_name,
+                        current_versions_only=True,
+                    )
                 )
-                if repeat_files and not skip_dedup:
+                if repeat_files:
                     db_file = KnowledgeService.stage_prepared_duplicate(prepared=prepared, repeat_files=repeat_files)
                 else:
                     projected_user_total = current_user_total + prepared.file_size
@@ -4413,6 +4432,10 @@ class KnowledgeSpaceService(KnowledgeUtils):
                     selected_upload.rows.append(
                         KnowledgeSpaceFileResponse(**db_file.model_dump()).model_dump(mode="json")
                     )
+            ready = getattr(self, "_upload_ready_hook", None)
+            if ready is not None:
+                (created,) = process_files
+                await ready(created.id)
         except BaseException:
             if deferred is None and await self._compensate_upload(application):
                 self.upload_may_have_written = False
@@ -4450,14 +4473,19 @@ class KnowledgeSpaceService(KnowledgeUtils):
             await self._upload_execution_guard()
         # Dispatch can have succeeded even when its acknowledgement fails.
         # Callers must not compensate registered resources after entering here.
-        for row, cache_key in batch.files:
-            file_scheduler.enqueue_or_dispatch(
-                user_id=row.user_id,
-                file_id=row.id,
-                file_name=row.file_name,
-                preview_cache_key=cache_key,
-                callback_url=callback_url,
-            )
+        def enqueue():
+            for row, cache_key in batch.files:
+                file_scheduler.enqueue_or_dispatch(
+                    user_id=row.user_id,
+                    file_id=row.id,
+                    file_name=row.file_name,
+                    preview_cache_key=cache_key,
+                    callback_url=callback_url,
+                )
+            # Record the ACK before cancellation can reach the awaiting caller.
+            self.upload_dispatched = True
+
+        await upload_io(getattr(self, "_upload_ready_hook", None) is not None, enqueue)
         for folder_path in dict.fromkeys(batch.folder_paths):
             await self.update_folder_update_time(folder_path)
         await KnowledgeDao.async_update_knowledge_update_time_by_id(knowledge_id)
@@ -4562,7 +4590,7 @@ class KnowledgeSpaceService(KnowledgeUtils):
         # sizes give the all-or-nothing UX; add_file keeps the authoritative
         # per-file check during registration.
         total_size = sum(item.size or 0 for item in items)
-        role_user_limit_bytes = await QuotaService.get_knowledge_space_upload_limit_bytes(self.login_user)
+        role_user_limit_bytes = await QuotaService.get_knowledge_space_upload_limit_bytes(self.login_user, role_only=True)
         if role_user_limit_bytes is not None:
             current_user_total = int(await SpaceFileDao.get_user_total_file_size(self.login_user.user_id))
             if current_user_total + total_size > role_user_limit_bytes:

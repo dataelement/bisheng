@@ -22,7 +22,9 @@ async def personal_files(
     response: Response, user: UserPayload = Depends(UserPayload.get_login_user), objects=Depends(work_objects)
 ):
     response.headers["Cache-Control"] = "private, no-store"
-    return WorkFileService(WorkFiles(user.tenant_id, user.user_id), objects, tenant_limit=tenant_capacity())
+    return WorkFileService(
+        WorkFiles(user.tenant_id, user.user_id), objects, tenant_limit=tenant_capacity(), account=user
+    )
 
 
 router = APIRouter(prefix="/dsh/work-files")
