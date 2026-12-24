@@ -112,6 +112,14 @@ it.each([
     expect(formatUsageAmount(value, 'tokens', 'zh-Hans')).toEqual({ amount, unit })
 })
 
+it.each([
+    [1_005_000, 'millionToken', '1.01M'],
+    [1_005_000_000, 'billionToken', '1.01B'],
+])('rounds %i tokens consistently across the overview and heatmap', (value, unit, compact) => {
+    expect(formatUsageAmount(value, 'tokens', 'zh-Hans')).toEqual({ amount: '1.01', unit })
+    expect(token(value)).toBe(compact)
+})
+
 it('keeps billion-scale heatmap totals compact', () => {
     expect(token(999_999)).toBe('<1M')
     expect(token(1_000_000)).toBe('1.00M')

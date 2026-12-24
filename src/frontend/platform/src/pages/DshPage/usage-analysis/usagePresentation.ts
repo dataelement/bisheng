@@ -58,10 +58,17 @@ export function heatMetricDisplay(metric: UsageMetric, language?: string) {
 }
 
 export const number = (n: number) => n.toLocaleString('zh-CN', { maximumFractionDigits: 1 })
+// Match the overview's decimal rounding while keeping compact labels fixed-width.
+const compactTokenFormat = (digits: number) => new Intl.NumberFormat('en-US', {
+    useGrouping: false, minimumFractionDigits: digits, maximumFractionDigits: digits,
+})
+const compactThousands = compactTokenFormat(1)
+const compactMillionsAndBillions = compactTokenFormat(2)
+
 export function token(n: number) {
-    if (n >= billion) return (n / billion).toFixed(2) + 'B'
+    if (n >= billion) return compactMillionsAndBillions.format(n / billion) + 'B'
     if (roundsToBillion(n)) return '<1B'
-    if (n >= million) return (n / million).toFixed(2) + 'M'
+    if (n >= million) return compactMillionsAndBillions.format(n / million) + 'M'
     if (n >= 999_950) return '<1M'
-    return n >= 1000 ? (n / 1000).toFixed(1) + 'K' : String(n)
+    return n >= 1000 ? compactThousands.format(n / 1000) + 'K' : String(n)
 }
