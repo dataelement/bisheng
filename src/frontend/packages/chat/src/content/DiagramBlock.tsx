@@ -1,14 +1,18 @@
+import { mountChart, parseChartOption, type ChartInstance } from '@bisheng/diagram-runtime';
 import { Button, Tooltip, useLoadingIndicatorRenderer } from '@bisheng/ui';
 import { Outlined } from 'bisheng-icons';
 import { ZoomOut } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { CopyMessageAction } from '../components/CopyMessageAction';
 import { useMarkdownServices } from './MarkdownServices';
-import { downloadDiagram, normalizeMindmapIndent, readEchartsRuntime, readMermaidRuntime, type ChartInstance } from './diagramRuntime';
+import { downloadDiagram, normalizeMindmapIndent, readMermaidRuntime } from './diagramRuntime';
 export function DiagramBlock({ language, code }: { language: 'mermaid' | 'echarts'; code: string }) {
   const renderIndicator = useLoadingIndicatorRenderer();
   const { loadDiagramLibrary, localize, copyText, diagramTitle } = useMarkdownServices();
-  const [mode, setMode] = useState<'chart' | 'code'>('chart');
+  const [preferredMode, setMode] = useState<'chart' | 'code'>('chart');
+  const option = useMemo(() => language === 'echarts' ? parseChartOption(code) : null, [language, code]);
+  const sourceOnly = language === 'echarts' && !option;
+  const mode = sourceOnly ? 'code' : preferredMode;
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const [zoom, setZoom] = useState(1);
@@ -20,7 +24,7 @@ export function DiagramBlock({ language, code }: { language: 'mermaid' | 'echart
     let active = true;
     let chart: ChartInstance | null = null;
     const node = diagramRef.current;
-    if (!node) return;
+    if (!node || sourceOnly) return;
     setLoading(true); setError(false);
     void loadDiagramLibrary(language).then(async value => {
       if (!active) return;
@@ -29,12 +33,8 @@ export function DiagramBlock({ language, code }: { language: 'mermaid' | 'echart
         runtime.initialize({ startOnLoad: false, theme: 'default' });
         node.textContent = normalizeMindmapIndent(code);
         await runtime.run({ nodes: [node] });
-      } else {
-        const runtime = readEchartsRuntime(value);
-        chart = runtime.init(node);
-        // Preserve the client's existing executable ECharts-option contract.
-        const getOption = new Function('myChart', 'echarts', `return ${code.trim()}`) as (chart: ChartInstance, runtime: unknown) => unknown;
-        chart.setOption(getOption(chart, value));
+      } else if (option) {
+        chart = mountChart(value, node, option);
       }
       if (active) setLoading(false);
     }).catch(reason => { if (active) { setError(true); setLoading(false); console.error('Diagram rendering failed:', reason); } });
@@ -43,14 +43,14 @@ export function DiagramBlock({ language, code }: { language: 'mermaid' | 'echart
     if (containerRef.current) observer?.observe(containerRef.current);
     window.addEventListener('resize', resize);
     return () => { active = false; chart?.dispose(); observer?.disconnect(); window.removeEventListener('resize', resize); };
-  }, [code, language, loadDiagramLibrary]);
+  }, [code, language, loadDiagramLibrary, option, sourceOnly]);
   const chartLabel = localize('shared:app_chat.chart');
   const codeLabel = localize('shared:app_chat.code');
   return <div className="w-full my-3" ref={containerRef}>
     <div className="shadow-sm rounded-lg bg-muted overflow-hidden">
       <div className="flex items-center justify-between p-2 relative z-10 bg-muted">
         <div className="flex gap-1 bg-background rounded-md">
-          <Button variant={mode === 'chart' ? 'solid' : 'text'} color={mode === 'chart' ? 'primary' : 'default'} onClick={() => setMode('chart')}>{chartLabel}</Button>
+          <Button disabled={sourceOnly} variant={mode === 'chart' ? 'solid' : 'text'} color={mode === 'chart' ? 'primary' : 'default'} onClick={() => setMode('chart')}>{chartLabel}</Button>
           <Button variant={mode === 'code' ? 'solid' : 'text'} color={mode === 'code' ? 'primary' : 'default'} onClick={() => setMode('code')}>{codeLabel}</Button>
         </div>
         {mode === 'code' ? <CopyMessageAction label={localize('shared:app_chat.copy_code')} copiedLabel={localize('shared:app_chat.copied')} onCopy={() => copyText(code)} />
