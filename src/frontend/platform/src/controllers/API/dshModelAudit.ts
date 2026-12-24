@@ -6,6 +6,7 @@ import type {
   AuditBodyFrame,
   AuditMode,
   AuditModeSnapshot,
+  AuditDepartmentChange,
   ModelAuditPage,
   ModelAuditQuery,
   MissingModelAudit,
@@ -411,12 +412,14 @@ export async function getAuditMode(
 export async function saveAuditMode(
   tenantId: number,
   snapshot: AuditModeSnapshot,
-  mode: AuditMode,
+  mode: AuditMode | undefined,
+  departmentChanges?: AuditDepartmentChange[],
 ): Promise<AuditModeSnapshot> {
   return await request.put(base + "/settings/" + tenantId, {
     operation_id: createDshOperationId(),
     expected_version: snapshot.version,
-    mode,
+    ...(mode !== undefined ? { mode } : {}),
+    ...(departmentChanges?.length ? { department_changes: departmentChanges } : {}),
   });
 }
 
