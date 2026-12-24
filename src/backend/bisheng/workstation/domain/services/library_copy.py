@@ -8,6 +8,7 @@ from bisheng.dsh.domain.repositories.work_files import WorkFiles
 from bisheng.dsh.domain.schemas.work_files import Copy
 from bisheng.dsh.domain.services.work_files import WorkFileService, digest, require
 from bisheng.workstation.domain.repositories.library_copy import ChatCopyFiles
+from bisheng.workstation.domain.services.library_history import resolve_chat_items
 
 # The colon excludes these receipts from the F001 URL-key grammar.
 _PREFIX = "chat:"
@@ -53,7 +54,12 @@ async def copy_chat_file(user, space, body, recheck):
     require((item.tenant_id, item.user_id) == (user.tenant_id, user.user_id), 404)
     require(item.revision == body.revision)
     require(key and item.name and not any(c in "/\\" or not c.isprintable() for c in item.name), 422)
-    repo = ChatCopyFiles(user.tenant_id, user.user_id, item)
+
+    async def verify_source(session):
+        verified = await resolve_chat_items(user, [item], lock_db=session)
+        return verified.get(item.item_id) == key
+
+    repo = ChatCopyFiles(user.tenant_id, user.user_id, item, verify_source)
     service = _ChatCopy(repo, await get_minio_storage(), tenant_limit=0)
     service.original = _Original(key, item.name)
     # Work version ids are 32 hex chars. Namespace the fingerprint, even for identical source ids.

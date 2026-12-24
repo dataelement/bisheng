@@ -326,7 +326,7 @@ async def _read(db, user, kind, ids, *, lock=False):
     subject = SessionSubject.natural_person(tenant_id=user.tenant_id, user_id=user.user_id)
     stmt = _source_query(user.tenant_id, kind, ids).where(SOURCES[kind].user_id == user.user_id)
     stmt = subject.filter_statement(stmt)
-    return (await db.exec(stmt.with_for_update() if lock else stmt)).all()
+    return (await db.exec(stmt.with_for_update().execution_options(populate_existing=True) if lock else stmt)).all()
 
 
 async def read_sources(user, ids_by_kind, *, lock_db=None):
