@@ -1358,7 +1358,8 @@
       "knowledge_space": "Knowledge Space",
       "tenant": "Tenant Management",
       "llm": "Model Management",
-      "approval": "Approval Management"
+      "approval": "Approval Management",
+      "open_api": "Open API"
     },
     "eventTypeEnum": {
       "createChat": "Create Session",
@@ -1435,7 +1436,9 @@
       "approvalFlowUpdate": "Update Approval Flow",
       "approvalScenarioToggle": "Toggle Approval Scenario",
       "approvalScenarioCreate": "Create Approval Scenario",
-      "approvalMenuAccessRevokeGrant": "Revoke Menu Access Grant"
+      "approvalMenuAccessRevokeGrant": "Revoke Menu Access Grant",
+      "openApiQwenworkExchange": "Qwen Office sign-in",
+      "openApiQwenworkExchangeRefused": "Qwen Office sign-in refused"
     },
     "objectTypeEnum": {
       "none": "None",
@@ -2684,6 +2687,7 @@
       "purpose": "Purpose",
       "purposeSelf": "Signed by the employee",
       "purposeMcp": "Issued by a connector",
+      "purposeQwenwork": "Qwen Office sign-in",
       "purposeUnknown": "Other",
       "scopeModeLabel": "What AI assistants can retrieve",
       "scopeModeAll": "Everything the employee can see on the platform (default)",

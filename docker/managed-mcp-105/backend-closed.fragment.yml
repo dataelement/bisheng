@@ -1,0 +1,4 @@
+# Merge into the existing effective config; do not replace it with this fragment.
+open_api:
+  qwenwork_sso:
+    mcp_enabled: false

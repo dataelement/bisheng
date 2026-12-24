@@ -133,7 +133,7 @@ async def validate_bearer(authorization: str | None) -> OpenApiPrincipal:
                     principal.model_dump(mode="json"),
                     expiration=ttl,
                 )
-        await _assert_tenant_active(principal.tenant_id, redis)
+        await assert_tenant_active(principal.tenant_id, redis)
     except OpenApiAuthError:
         raise
     except Exception as exc:
@@ -173,15 +173,18 @@ async def _resolve_from_database(plaintext: str, digest: str) -> OpenApiPrincipa
     return await resolver(row)
 
 
-async def _assert_tenant_active(tenant_id: int, redis) -> None:
+async def assert_tenant_active(tenant_id: int, redis=None) -> None:
     from bisheng.tenant.domain.services.tenant_service import DISABLED_TENANT_KEY
 
+    if redis is None:
+        redis = await get_redis_client()
     if await redis.aget(DISABLED_TENANT_KEY.format(tenant_id)):
         raise OpenApiCredentialInvalidError()
 
 
 __all__ = [
     "SUBJECT_RESOLVERS",
+    "assert_tenant_active",
     "extract_bearer_token",
     "resolve_natural_person",
     "resolve_service_account",
