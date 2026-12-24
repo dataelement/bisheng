@@ -110,11 +110,15 @@ async def collect_download_entries(
     records: list[KnowledgeFile],
     *,
     count_invisible_denials: bool = False,
+    denied_ids: set[int] | None = None,
 ) -> tuple[list[DownloadManifestEntry], int, int]:
     lineages = await _active_download_lineages(service, space_id, records)
     decisions = await _download_actions(service, lineages, ("visible", "download"))
     visible = [lineage for lineage in lineages if _lineage_allows(lineage, decisions, "visible")]
     downloadable = [lineage for lineage in visible if _lineage_allows(lineage, decisions, "download")]
+    if denied_ids is not None:
+        allowed = {lineage[-1].id for lineage in downloadable}
+        denied_ids.update(lineage[-1].id for lineage in lineages if lineage[-1].id not in allowed)
     skip_candidates = lineages if count_invisible_denials else visible
     skipped = sum(lineage[-1].file_type == FileType.FILE.value for lineage in skip_candidates)
     skipped -= sum(lineage[-1].file_type == FileType.FILE.value for lineage in downloadable)

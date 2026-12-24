@@ -257,3 +257,127 @@ async def test_folder_scan_uses_primary_revision_and_preserves_explicit_file_cho
 
     assert [row.id for row in folder_rows] == [10, 12, 13]
     assert [row.id for row in picked_rows] == [10, 11, 12, 13]
+
+
+@pytest.fixture
+def archive_downloads(downloads, monkeypatch):
+    from zipfile import ZipFile
+
+    from bisheng.knowledge.domain.services import knowledge_space_download_archive as archive
+
+    service, records = downloads
+    files = [_file(i, f"part-{i}.docx", "/10") for i in range(20, 28)]
+    records.extend(files)
+    indexed = {item.id: item for item in records}
+    monkeypatch.setattr(KnowledgeFileDao, "aget_file_by_ids", AsyncMock(side_effect=lambda ids: [indexed[i] for i in ids]))
+    monkeypatch.setattr(KnowledgeFileDao, "query_by_id", AsyncMock(side_effect=indexed.get))
+    storage = MagicMock()
+    contents = {}
+
+    def capture_zip(name, path, **kwargs):
+        with ZipFile(path) as zipped:
+            contents.update({key: zipped.read(key) for key in zipped.namelist()})
+
+    def download(*, object_name):
+        response = MagicMock()
+        response.stream.return_value = [object_name.encode()]
+        return response
+
+    storage.download_object_sync.side_effect = download
+    storage.put_object_tmp = AsyncMock(side_effect=capture_zip)
+    storage.get_share_link = AsyncMock(return_value="download/test.zip")
+    monkeypatch.setattr(archive, "get_minio_storage_sync", lambda: storage)
+    return service, files, contents
+
+
+async def test_archive_batches_path_checks_but_verifies_every_file(archive_downloads):
+    service, files, contents = archive_downloads
+    result = await service.batch_download(8, [item.id for item in files], [])
+    assert result.file_count == 8 and result.failed == result.skipped == 0
+    assert contents == {f"Reports/{item.file_name}": item.object_name.encode() for item in files}
+    assert service._require_read_permission.await_count == 2  # manifest and one recheck
+    visibility = service._file_change_visibility_service()
+    assert visibility.filter_file_change_visible_ids.await_count == 2
+    assert visibility.require_file_change_visible.await_count == 8
+
+
+async def test_archive_rejects_revoked_parent(archive_downloads):
+    service, files, contents = archive_downloads
+    ids = [item.id for item in files]
+    page = await service.get_download_manifest(8, ids, [])
+    service.get_download_manifest = AsyncMock(return_value=page)
+    service._check_action.side_effect = lambda kind, rid, action: (rid, action) != (10, "download")
+    result = await service.batch_download(8, ids, [])
+    assert result.skipped == len(ids) and result.file_count == result.failed == 0
+    assert not contents and not result.url
+
+
+async def test_archive_skips_revoked_file_and_detects_mid_batch_replacement(archive_downloads):
+    service, files, contents = archive_downloads
+
+    async def guard(record):
+        if record.id == 20:
+            files[1].update_time = datetime(2026, 12, 24)
+        if record.id == 22:
+            raise SpacePermissionDeniedError()
+
+    service._require_original_download = guard
+    result = await service.batch_download(8, [item.id for item in files], [])
+    assert (result.file_count, result.failed, result.skipped) == (6, 1, 1)
+    assert "Reports/part-21.docx" not in contents
+    assert "Reports/part-22.docx" not in contents
+
+
+async def test_archive_preserves_empty_folders_and_hidden_file_counts(downloads, monkeypatch):
+    from bisheng.knowledge.domain.services import knowledge_space_download_archive as archive
+
+    service, _ = downloads
+    storage = MagicMock(put_object_tmp=AsyncMock(), get_share_link=AsyncMock(return_value="test.zip"))
+    monkeypatch.setattr(archive, "get_minio_storage_sync", lambda: storage)
+    result = await service.batch_download(8, [11, 11], [10])
+    assert (result.folder_count, result.file_count, result.skipped, result.failed) == (2, 1, 2, 1)
+
+
+async def test_archive_rechecks_parent_after_slow_file(archive_downloads, monkeypatch):
+    from bisheng.knowledge.domain.services import knowledge_space_download_archive as archive
+
+    service, files, contents = archive_downloads
+    now = [0.0]
+    monkeypatch.setattr(archive, "perf_counter", lambda: now[0])
+
+    async def guard(record):
+        now[0] += 2
+        service._check_action.side_effect = lambda kind, rid, action: (rid, action) != (10, "download")
+
+    service._require_original_download = guard
+    result = await service.batch_download(8, [item.id for item in files], [])
+    assert (result.file_count, result.skipped) == (1, 7)
+    assert list(contents) == ["Reports/part-20.docx"]
+
+
+def test_archive_spills_large_sources_and_never_adds_partial_reads(tmp_path, monkeypatch):
+    from zipfile import ZipFile
+
+    from bisheng.knowledge.domain.services import knowledge_space_download_archive as archive
+
+    def broken():
+        yield b"12345"
+        raise OSError("incomplete source")
+
+    storage = MagicMock()
+    source = storage.download_object_sync.return_value
+    source.stream.side_effect = [[b"abc"], [b"abc", b"def", b"ghi"], broken()]
+    monkeypatch.setattr(archive, "_MEMORY_LIMIT", 4)
+    monkeypatch.setattr(archive, "get_minio_storage_sync", lambda: storage)
+    staging = tmp_path / "source"
+    with ZipFile(tmp_path / "test.zip", "w") as zipped:
+        archive._add_file(zipped, staging, "small.txt", "one")
+        assert not staging.exists()
+        archive._add_file(zipped, staging, "large.zip", "two")
+        with pytest.raises(OSError):
+            archive._add_file(zipped, staging, "partial.txt", "three")
+    with ZipFile(tmp_path / "test.zip") as zipped:
+        assert zipped.namelist() == ["small.txt", "large.zip"]
+        assert zipped.read("small.txt") == b"abc"
+        assert zipped.read("large.zip") == b"abcdefghi"
+    assert source.release_conn.call_count == source.close.call_count == 3
