@@ -130,6 +130,18 @@ describe("chat surface (direct answer)", () => {
         },
     );
 
+    // QA, 2026-12-24: the live event carries code 26121 and the raw exception too.
+    it.each([
+        ["chat", zh.com_linsight_error_desc_chat_credit_exhausted],
+        [undefined, zh.com_linsight_error_hint_credit_exhausted],
+    ] as const)("tells the user to contact an administrator when credits run out (surface %s)", (surface, guidance) => {
+        const detail = "DshMonthlyTokenLimitExceededError: Monthly token limit reached <- QuotaRejected: quota_exceeded";
+        render(<ChatErrorCard surface={surface} hideHint={surface === "chat"} errorType="credit_exhausted" errorCode={26121} detail={detail} />);
+        expect(screen.getByText(guidance)).toBeInTheDocument();
+        expect(screen.queryByText(apiErrors["26121"])).not.toBeInTheDocument();
+        expect(screen.queryByText(zh.com_linsight_error_view_detail)).not.toBeInTheDocument();
+    });
+
     it("keeps the task copy on the deep-research card", () => {
         render(<ChatErrorCard errorType="quota_exhausted" />);
         expect(screen.getByText(zh.com_linsight_error_desc_quota_exhausted)).toBeInTheDocument();

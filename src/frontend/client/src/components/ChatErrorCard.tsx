@@ -155,9 +155,14 @@ export function ChatErrorCard({
     } else {
         title = serviceFailure ? localize(`api_errors.failure_${serviceFailure.category}`) : localize(`com_linsight_error_title_${key}`);
     }
-    const desc = privacy || serviceFailure ? undefined : localizedBusinessFailure(errorCode, localize) ?? description ?? localize(`com_linsight_error_desc_${descKey}`);
+    // Used-up credits are an expected state with their own copy (ask an administrator,
+    // reset date). The generic error-code line must not replace it, and the raw
+    // exception names nothing the user can act on.
+    const creditExhausted = key === 'credit_exhausted';
+    const businessDesc = creditExhausted ? undefined : localizedBusinessFailure(errorCode, localize) ?? description;
+    const desc = privacy || serviceFailure ? undefined : businessDesc ?? localize(`com_linsight_error_desc_${descKey}`);
     const hint = privacy || serviceFailure || hideHint ? '' : localize(`com_linsight_error_hint_${key}`);
-    const rawDetail = privacy ? '' : detail || fallbackMessage || '';
+    const rawDetail = privacy || creditExhausted ? '' : detail || fallbackMessage || '';
 
     // Transient → calm neutral notice (with retry where the surface wires it).
     if (!privacy && TRANSIENT_TYPES.has(key)) {
