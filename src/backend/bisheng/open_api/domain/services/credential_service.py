@@ -39,7 +39,7 @@ from bisheng.open_api.domain.schemas.credential import (
     KeyPage,
     KeyUpdateRequest,
 )
-from bisheng.open_api.domain.scopes import ISSUABLE_OPEN_API_SCOPE_CODES, OPEN_API_SCOPE_CODES
+from bisheng.open_api.domain.scopes import ISSUABLE_OPEN_API_SCOPE_CODES, OPEN_API_SCOPE_CODES, UPLOAD_ONCE_SCOPE
 from bisheng.open_api.domain.services.delegate_scope_service import DelegateScopeService
 
 CREDENTIAL_CACHE_KEY = "oapi:cred:{}"
@@ -66,11 +66,11 @@ UPLOAD_TOKEN_NAME = "Upload access token"
 
 class CredentialService:
     @classmethod
-    def validate_scopes(cls, scopes: list[str]) -> list[str]:
+    def validate_scopes(cls, scopes: list[str], *, internal_scopes: frozenset[str] = frozenset()) -> list[str]:
         for scope in scopes:
             if scope not in OPEN_API_SCOPE_CODES:
                 raise OpenApiUnknownScopeError()
-            if scope not in ISSUABLE_OPEN_API_SCOPE_CODES:
+            if scope not in ISSUABLE_OPEN_API_SCOPE_CODES and scope not in internal_scopes:
                 raise OpenApiExtensionScopeNotDeployedError()
         return list(scopes)
 
@@ -84,10 +84,11 @@ class CredentialService:
         request: KeyIssueRequest,
         created_by: int | None,
         audit_operator=None,
+        internal_scopes: frozenset[str] = frozenset(),
     ) -> KeyIssuedResponse:
         if subject_kind not in CREDENTIAL_SUBJECT_KINDS:
             raise ValueError(f"unsupported credential subject kind: {subject_kind!r}")
-        scopes = cls.validate_scopes(request.scopes)
+        scopes = cls.validate_scopes(request.scopes, internal_scopes=internal_scopes)
         delegate_entries = await cls._delegate_entries(
             tenant_id=tenant_id,
             subject_kind=subject_kind,
@@ -307,7 +308,9 @@ class CredentialService:
         allow_disabled_write: bool = False,
     ) -> None:
         write_scope = sorted(scopes) == ["knowledge:read", "knowledge:write"]
-        if scopes != ["knowledge:read"] and not write_scope:
+        # 一次性上传凭证：只带上传 scope，名称固定，且要求租户写开关已打开。
+        upload_once = scopes == [UPLOAD_ONCE_SCOPE] and name == UPLOAD_TOKEN_NAME
+        if scopes != ["knowledge:read"] and not write_scope and not upload_once:
             raise PersonalTokenScopeInvalidError()
         from datetime import timedelta
 
@@ -315,9 +318,11 @@ class CredentialService:
 
         policy = await TenantSettingService.get_policy(tenant_id)
         if write_scope and (
-            name not in {PERSONAL_TOKEN_NAME, MCP_TOKEN_NAME, UPLOAD_TOKEN_NAME}
+            name not in {PERSONAL_TOKEN_NAME, MCP_TOKEN_NAME}
             or not (getattr(policy, "write_enabled", False) is True or allow_disabled_write)
         ):
+            raise PersonalTokenScopeInvalidError()
+        if upload_once and getattr(policy, "write_enabled", False) is not True:
             raise PersonalTokenScopeInvalidError()
         if expires_at is None or expires_at > datetime.now() + timedelta(days=policy.ttl_days):
             raise PersonalTokenTtlExceededError()

@@ -18,7 +18,7 @@ def upload(monkeypatch):
     cache.amget.side_effect = lambda keys: [records[k] for k in keys if k in records]
     cache.adelete.side_effect = lambda key: int(records.pop(key, None) is not None)
     monkeypatch.setattr(confirmation, "get_redis_client", AsyncMock(return_value=cache))
-    principal = SimpleNamespace(tenant_id=1, credential_id=2, actor_id=3, effective_user_id=3)
+    principal = SimpleNamespace(tenant_id=1, credential_id=2, actor_kind="natural_person", actor_id=3, effective_user_id=3)
     monkeypatch.setattr(confirmation, "get_current_open_api_principal", lambda: principal)
     monkeypatch.setattr(confirmation, "is_recycle_locked", AsyncMock(return_value=False))
     row = KnowledgeSpaceFileResponse(id=7, knowledge_id=5, file_name="a.txt", file_level_path="/8", tenant_id=1)
@@ -33,13 +33,15 @@ def upload(monkeypatch):
 
 
 @pytest.mark.parametrize("decision", ["cancel", "replace"])
-async def test_cross_folder_confirmation(upload, decision):
+async def test_cross_folder_confirmation(upload, decision, monkeypatch):
     service, command, staged, row = upload
     pending = await confirmation.request_confirmation(service, command, staged, "a.txt")
     assert pending["file_level_path"] == "/8" and pending["already_exists"]
     assert "取消 / 替换" in pending["confirmation_prompt"]
     assert pending["upload_outcome"] == "confirmation_required"
     service.retry_space_files.assert_not_awaited()
+    # Follow-up MCP calls use the employee's regular token after the upload ticket is consumed.
+    monkeypatch.setattr(confirmation.get_current_open_api_principal(), "credential_id", 99)
     move = OpenFileMove(knowledge_id=5, target_folder_id=9, items=[{"id": 7, "type": "file"}])
     with pytest.raises(HTTPException):
         await confirmation.guard_pending_move(move)
@@ -144,3 +146,79 @@ async def test_personal_skill_upload_requires_a_separate_decision(monkeypatch, u
     assert final.data["upload_outcome"] == ("cancelled" if choice == "cancel" else "replaced")
     assert service.retry_space_files.await_count == int(choice == "replace")
     changes.request_change.assert_awaited_once()
+
+
+def _patch_personal_upload(monkeypatch, upload):
+    from bisheng.open_endpoints.api.endpoints import filelib
+
+    service, _, staged, _ = upload
+    space = SimpleNamespace(type=filelib.KnowledgeTypeEnum.SPACE.value, tenant_id=1)
+    monkeypatch.setattr(filelib, "_require_resolved_tenant", lambda *args: None)
+    monkeypatch.setattr(filelib, "get_open_api_operator_async", AsyncMock(return_value=SimpleNamespace(user_id=3, tenant_id=1)))
+    monkeypatch.setattr(filelib.KnowledgeDao, "aquery_by_id", AsyncMock(return_value=space))
+    monkeypatch.setattr(filelib, "_build_space_service", lambda *args: service)
+    monkeypatch.setattr(filelib, "max_file_id", AsyncMock(return_value=7))
+    monkeypatch.setattr(filelib, "validate_knowledge_upload_file_size", lambda *args: None)
+    monkeypatch.setattr(filelib, "build_knowledge_space_upload_stage_service", AsyncMock())
+    monkeypatch.setattr(filelib, "get_approval_submission_port", lambda: None)
+    changes = AsyncMock()
+    changes.request_change.return_value = SimpleNamespace(decision="direct", resource=staged)
+    monkeypatch.setattr(filelib, "build_knowledge_space_file_change_service", lambda *args: changes)
+    monkeypatch.setattr(filelib.KnowledgeService, "save_upload_file_original_name", AsyncMock(return_value="a.txt"))
+    monkeypatch.setattr(filelib, "save_uploaded_file", AsyncMock())
+    return filelib
+
+
+async def test_one_time_credential_upload_returns_confirmation_the_employee_can_answer(monkeypatch, upload):
+    from io import BytesIO
+
+    from fastapi import UploadFile
+
+    filelib = _patch_personal_upload(monkeypatch, upload)
+    service, _, _, row = upload
+    file = UploadFile(file=BytesIO(b"a"), filename="a.txt", size=1)
+    first = await filelib._submit_personal_space_upload(None, 5, 9, file, None, None)
+    assert first.data["decision"] == "confirmation_required"
+    token = first.data["confirmation_token"]
+    # 上传凭证用完即作废；员工本人的另一个令牌（凭证 ID 不同）可以兑现同一个确认
+    other = SimpleNamespace(tenant_id=1, credential_id=99, actor_kind="natural_person", actor_id=3, effective_user_id=3)
+    monkeypatch.setattr(confirmation, "get_current_open_api_principal", lambda: other)
+    final = await filelib._submit_personal_space_upload(None, 5, 9, None, None, None, token, "replace")
+    assert final.data["upload_outcome"] == "replaced"
+    service.retry_space_files.assert_awaited_once()
+
+
+@pytest.mark.parametrize("field,value", [
+    ("tenant_id", 2), ("actor_id", 4), ("effective_user_id", 4), ("actor_kind", "service_account"),
+])
+async def test_confirmation_is_bound_to_the_same_identity(monkeypatch, upload, field, value):
+    service, command, staged, _ = upload
+    pending = await confirmation.request_confirmation(service, command, staged, "a.txt")
+    monkeypatch.setattr(confirmation.get_current_open_api_principal(), field, value)
+    with pytest.raises(HTTPException) as caught:
+        await confirmation.resolve_confirmation(service, KnowledgeFileUploadInput(
+            knowledge_id=5, parent_id=9, decision="replace", confirmation_token=pending["confirmation_token"]))
+    assert caught.value.status_code == 409
+    service.retry_space_files.assert_not_awaited()
+
+
+async def test_service_account_confirmation_remains_credential_bound(monkeypatch, upload):
+    service, command, staged, _ = upload
+    principal = confirmation.get_current_open_api_principal()
+    monkeypatch.setattr(principal, "actor_kind", "service_account")
+    pending = await confirmation.request_confirmation(service, command, staged, "a.txt")
+    monkeypatch.setattr(principal, "credential_id", 99)
+    reply = command.model_copy(update={"decision": "replace", "confirmation_token": pending["confirmation_token"]})
+    with pytest.raises(HTTPException) as caught:
+        await confirmation.resolve_confirmation(service, reply)
+    assert caught.value.status_code == 409
+    service.retry_space_files.assert_not_awaited()
+
+
+def test_server_instructions_follow_the_confirmation_flow():
+    from bisheng.open_mcp.registry import SERVER_INSTRUCTIONS, _USAGE_NOTES
+
+    rule5 = next(line for line in SERVER_INSTRUCTIONS.splitlines() if line.startswith("5)"))
+    assert "confirmation_required" in rule5 and "confirmation_token" in rule5 and "replace" in rule5
+    assert "18023" not in SERVER_INSTRUCTIONS
+    assert "18023" not in _USAGE_NOTES["bisheng_knowledge_file_upload"]

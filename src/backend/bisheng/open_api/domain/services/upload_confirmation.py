@@ -9,6 +9,8 @@ from bisheng.core.cache.redis_manager import get_redis_client
 from bisheng.knowledge.domain.models.knowledge_file import KnowledgeFileDao
 from bisheng.knowledge.domain.repositories.knowledge_space_recycle_repository import is_recycle_locked
 from bisheng.open_api.domain.context import get_current_open_api_principal
+from bisheng.open_api.domain.models.api_credential import SUBJECT_KIND_NATURAL_PERSON
+
 
 class UploadTarget(BaseModel):
     knowledge_id: int
@@ -27,8 +29,11 @@ def _prefix(space_id, parent_id):
     principal = get_current_open_api_principal()
     if principal is None:
         raise HTTPException(401, "缺少上传身份")
+    # Employees confirm with their regular token after the single-use ticket is consumed.
+    # Service accounts remain scoped to the original credential.
+    binding = "employee" if principal.actor_kind == SUBJECT_KIND_NATURAL_PERSON else principal.credential_id
     return (
-        f"open:upload:{{{principal.tenant_id}:{principal.credential_id}:"
+        f"open:upload:{{{principal.tenant_id}:{binding}:"
         f"{principal.actor_id}:{principal.effective_user_id}:{space_id}:{parent_id or 0}}}:"
     )
 

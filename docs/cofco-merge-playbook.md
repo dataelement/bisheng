@@ -240,13 +240,11 @@ diff <(git ls-tree -r --name-only <合并前的中粮tip>) <(git ls-tree -r --na
 clone/split 预检必须遵循 ES **low watermark** 及其百分比 `max_headroom`，只检查
 high watermark 会在源停写后才遇到恢复分片无法分配（2026-12-02 在 109 实际复现）。
 
-仓库里有大量依赖环境的既有失败,所以只能比较集合。基线用 worktree 建,
+仓库里有大量依赖环境的既有失败,所以只能比较集合。基线在合并前于原仓库运行并保存结果,
 **合并中途不要用 `git stash`**:有未解决的冲突时会失败,还可能留下半截 stash。
 
 ```bash
-git worktree add --detach $SP/base <合并前的tip>
-ln -s $(pwd)/src/backend/.venv $SP/base/src/backend/.venv
-cp src/backend/bisheng/config.yaml $SP/base/src/backend/bisheng/
+# 在原仓库串行执行合并前、合并后的检查，使用相同环境和配置。
 # 两边各跑一次相同范围的 pytest,然后:
 grep -E "^(FAILED|ERROR) test/" out.txt | sed 's/ - .*//' | sort -u > x.set
 comm -13 base.set new.set     # 合并新引入的失败,必须为空

@@ -195,19 +195,34 @@ async def reject_name_conflict(returned_id, max_id_before: int, content_hash: st
         raise SpaceFileNameDuplicateError()
 
 
-async def issue_upload_token() -> dict:
-    """Issue a 10-minute token so the assistant can upload one large file with curl.
+UPLOAD_TICKET_MAX_BYTES = 1024 * 1024 * 1024
+UPLOAD_TICKET_KEY = "open_api:upload_ticket:{credential_id}"
 
-    The file bytes then go straight to the REST upload endpoint instead of passing
-    through the model as base64. The token lives in its own slot and cannot be used
-    to issue another one.
-    """
+
+def _forbidden(detail: str):
     from fastapi import HTTPException
 
+    return HTTPException(status_code=403, detail=detail)
+
+
+async def issue_upload_token(
+    request, *, knowledge_id: int, parent_id: int | None, file_size: int,
+) -> dict:
+    """Issue a one-time upload credential bound to one space, one folder and one size cap.
+
+    The file bytes then go straight to the REST upload endpoint instead of passing
+    through the model as base64. The credential carries only the upload scope, so it
+    can call nothing else; the binding lives in Redis and is consumed by the first
+    upload attempt.
+    """
+    import json
+
+    from fastapi import HTTPException
+
+    from bisheng.core.cache.redis_manager import get_redis_client
     from bisheng.open_api.domain.context import get_current_open_api_principal
-    from bisheng.open_api.domain.repositories.credential_repository import CredentialRepository
+    from bisheng.open_api.domain.scopes import UPLOAD_ONCE_SCOPE
     from bisheng.open_api.domain.services.personal_token_service import (
-        UPLOAD_TOKEN_NAME,
         UPLOAD_TOKEN_TTL_MINUTES,
         PersonalTokenService,
     )
@@ -215,18 +230,80 @@ async def issue_upload_token() -> dict:
 
     principal = get_current_open_api_principal()
     if principal is None or principal.actor_kind != "natural_person":
-        raise HTTPException(status_code=403, detail="Upload tokens are only issued to a personal token holder")
-    if principal.credential_id:
-        credential = await CredentialRepository.get(principal.credential_id)
-        if credential is not None and credential.name == UPLOAD_TOKEN_NAME:
-            raise HTTPException(status_code=403, detail="An upload token cannot issue another upload token")
+        raise _forbidden("Upload tokens are only issued to a personal token holder")
+    if principal.has_scope(UPLOAD_ONCE_SCOPE):
+        raise _forbidden("An upload token cannot issue another upload token")
+    if not 1 <= int(file_size) <= UPLOAD_TICKET_MAX_BYTES:
+        raise HTTPException(status_code=400, detail="file_size must be between 1 byte and 1024 MB")
+    # Same destination gate as the upload itself: the space must be a knowledge space and the
+    # holder must be allowed to upload into it (and into the folder), otherwise nothing is issued.
+    from bisheng.open_mcp.application import authorize_upload_binding
+
+    await authorize_upload_binding(request, knowledge_id, parent_id)
     operator = await get_open_api_operator_async()
     issued = await PersonalTokenService.issue_upload(
         tenant_id=principal.tenant_id, user_id=principal.actor_id, operator=operator,
     )
+    ttl_seconds = UPLOAD_TOKEN_TTL_MINUTES * 60
+    redis = await get_redis_client()
+    key = UPLOAD_TICKET_KEY.format(credential_id=issued.id)
+    await redis.acluster_nodes(key)
+    # Plain JSON string (not the pickled values RedisClient.aset writes) so GETDEL can read it back.
+    await redis.async_connection.set(
+        key,
+        json.dumps({"knowledge_id": int(knowledge_id), "parent_id": parent_id, "max_bytes": int(file_size)}),
+        ex=ttl_seconds,
+    )
     return {
         "token": issued.plaintext,
         "expires_at": issued.expires_at,
-        "ttl_seconds": UPLOAD_TOKEN_TTL_MINUTES * 60,
-        "upload_path": "/api/v2/filelib/file/{knowledge_id}",
+        "ttl_seconds": ttl_seconds,
+        "upload_path": f"/api/v2/filelib/file/{int(knowledge_id)}",
+        "parent_id": parent_id,
+        "max_bytes": int(file_size),
     }
+
+
+async def _consume_upload_ticket(credential_id: int) -> dict | None:
+    """Atomically take the binding; a second caller (or an expired ticket) gets None."""
+    import json
+
+    from bisheng.core.cache.redis_manager import get_redis_client
+
+    redis = await get_redis_client()
+    key = UPLOAD_TICKET_KEY.format(credential_id=credential_id)
+    await redis.acluster_nodes(key)
+    raw = await redis.async_connection.getdel(key)
+    if raw is None:
+        return None
+    try:
+        return json.loads(raw)
+    except (TypeError, ValueError):
+        return None
+
+
+async def revoke_upload_credential(principal) -> None:
+    from bisheng.open_api.domain.models.api_credential import REVOKE_REASON_MANUAL, SUBJECT_KIND_NATURAL_PERSON
+    from bisheng.open_api.domain.services.credential_service import CredentialService
+
+    try:
+        await CredentialService.revoke(
+            SUBJECT_KIND_NATURAL_PERSON, principal.actor_id, principal.credential_id, reason=REVOKE_REASON_MANUAL,
+        )
+    except Exception:  # the credential also expires on its own after 10 minutes
+        from loguru import logger
+
+        logger.warning("Could not revoke the one-time upload credential {}", principal.credential_id)
+
+
+async def enforce_upload_ticket(principal, *, knowledge_id: int, parent_id: int | None, file_size: int | None) -> None:
+    """Burn the ticket, then require the request to match what it was issued for."""
+    ticket = await _consume_upload_ticket(principal.credential_id)
+    if ticket is None:
+        raise _forbidden("The upload token was already used or has expired")
+    if int(ticket["knowledge_id"]) != int(knowledge_id):
+        raise _forbidden("The upload token is bound to a different space")
+    if ticket.get("parent_id") != parent_id:
+        raise _forbidden("The upload token is bound to a different folder")
+    if file_size is None or int(file_size) > int(ticket["max_bytes"]):
+        raise _forbidden("The file is larger than the size this upload token was issued for")

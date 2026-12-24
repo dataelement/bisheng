@@ -414,6 +414,13 @@ async def _recycle_owner(request: Request, space_id: int, repos: Repositories):
     return _space_service(request, operator, repos.version, repos.document, repos.file)
 
 
+async def authorize_upload_binding(request: Request, knowledge_id: int, parent_id: int | None) -> None:
+    """Check the holder may upload into this space (and folder) before an upload token is issued."""
+    async with knowledge_repositories() as repos:
+        owner = await _recycle_owner(request, knowledge_id, repos)
+        await owner.authorize_upload_stage(knowledge_id, parent_id)
+
+
 async def list_space_recycle(*, request: Request, command):
     from bisheng.knowledge.domain.services.knowledge_space_recycle_service import KnowledgeSpaceRecycleService
 

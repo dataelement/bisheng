@@ -22,6 +22,7 @@ class OpenApiScope:
 
 
 _V2 = "/api/v2"
+UPLOAD_ONCE_SCOPE = "knowledge:upload_once"
 OPEN_API_SCOPES: tuple[OpenApiScope, ...] = (
     OpenApiScope(
         "workflow:invoke",
@@ -157,6 +158,15 @@ OPEN_API_SCOPES: tuple[OpenApiScope, ...] = (
         hint_keys=("openApiManagement.scopes.app_manage.hint",),
     ),
     OpenApiScope(
+        # 一次性上传凭证专用：只能调用上传接口，且绑定空间、目录和大小；不对管理端开放签发。
+        UPLOAD_ONCE_SCOPE,
+        (),
+        "knowledge",
+        "openApiManagement.scopes.knowledge_write.label",
+        "openApiManagement.scopes.knowledge_write.desc",
+        issuable=False,
+    ),
+    OpenApiScope(
         "delegate",
         (),
         "delegation",
@@ -181,6 +191,8 @@ class OpenApiScopeMarker:
     # Personal access tokens may only call endpoints that opt in; service accounts and delegation are unaffected.
     pat_allowed: bool = False
     allow_personal_write: bool = False
+    # 另一个同样能通过本接口的 scope（只有一次性上传凭证用到）。
+    also_scope: str | None = None
 
 
 def open_api_scope(
@@ -190,9 +202,12 @@ def open_api_scope(
     session: bool = False,
     pat: bool = False,
     allow_personal_write: bool = False,
+    also_scope: str | None = None,
 ) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
     if scope is not None and scope not in OPEN_API_SCOPE_CODES:
         raise ValueError(f"unknown open API scope {scope!r}")
+    if also_scope is not None and also_scope not in OPEN_API_SCOPE_CODES:
+        raise ValueError(f"unknown open API scope {also_scope!r}")
     mode_set = frozenset(modes)
     if not mode_set or not mode_set <= {"S", "D"}:
         raise ValueError("modes must be a non-empty subset of {'S', 'D'}")
@@ -201,6 +216,7 @@ def open_api_scope(
     marker = OpenApiScopeMarker(
         scope=scope, modes=mode_set, session=session,
         pat_allowed=pat or allow_personal_write, allow_personal_write=allow_personal_write,
+        also_scope=also_scope,
     )
 
     def decorate(func: Callable[..., Any]) -> Callable[..., Any]:
