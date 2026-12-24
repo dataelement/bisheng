@@ -4162,7 +4162,6 @@ class KnowledgeSpaceService(KnowledgeUtils):
     ) -> list[KnowledgeFile | KnowledgeSpaceFileResponse]:
         # Request-scoped outcome for callers that must not repeat an uncertain write.
         self.upload_may_have_written = False
-        self.upload_dispatched = False
         if (_legacy_inputs is None) != (_legacy_request is None):
             raise ValueError("Legacy inputs and request must be paired")
         if _legacy_inputs is not None:
@@ -4467,10 +4466,24 @@ class KnowledgeSpaceService(KnowledgeUtils):
     async def _dispatch_upload_batch(
         self, knowledge_id: int, batch: _UploadDispatchBatch, *, callback_url: str | None = None
     ) -> None:
+        from bisheng.knowledge.domain.repositories.upload_registration_repository import UploadRegistrationRepository
         from bisheng.worker.knowledge import scheduler as file_scheduler
 
+        is_copy = getattr(self, "_upload_ready_hook", None) is not None
         if self._upload_execution_guard is not None:
-            await self._upload_execution_guard()
+            try:
+                await self._upload_execution_guard()
+            except BaseException:
+                # The independent copy is durable but has definitely not been
+                # enqueued. Make it available to the normal SPACE retry flow.
+                if is_copy:
+                    ((created, _),) = batch.files
+                    async with get_async_db_session() as session, session.begin():
+                        await UploadRegistrationRepository.afail_undispatched(
+                            session, space_id=knowledge_id, file=created
+                        )
+                raise
+
         # Dispatch can have succeeded even when its acknowledgement fails.
         # Callers must not compensate registered resources after entering here.
         def enqueue():
@@ -4482,10 +4495,8 @@ class KnowledgeSpaceService(KnowledgeUtils):
                     preview_cache_key=cache_key,
                     callback_url=callback_url,
                 )
-            # Record the ACK before cancellation can reach the awaiting caller.
-            self.upload_dispatched = True
 
-        await upload_io(getattr(self, "_upload_ready_hook", None) is not None, enqueue)
+        await upload_io(is_copy, enqueue)
         for folder_path in dict.fromkeys(batch.folder_paths):
             await self.update_folder_update_time(folder_path)
         await KnowledgeDao.async_update_knowledge_update_time_by_id(knowledge_id)

@@ -272,7 +272,7 @@ class Records:
         )
         return (await self.db.exec(query)).one_or_none()
 
-    async def space_file(self, file_id, space_id, parent_id, owner, *, lock=False):
+    async def space_file(self, file_id, space_id, parent_id, owner):
         from bisheng.knowledge.domain.models.knowledge_file import KnowledgeFile
 
         q = select(KnowledgeFile).where(
@@ -281,8 +281,6 @@ class Records:
             KnowledgeFile.knowledge_id == space_id,
             KnowledgeFile.user_id == owner,
         )
-        if lock:
-            q = q.with_for_update().execution_options(populate_existing=True)
         item = (await self.db.exec(q)).one_or_none()
         if not item:
             return None

@@ -10,6 +10,7 @@ import pytest
 from bisheng.knowledge.domain.services.preview_source_service import PreviewSource
 from bisheng.knowledge.domain.services.upload_io import upload_io
 from test.knowledge_unification import test_kn_upload as fixtures
+from test.knowledge_unification import test_legacy_space_retry as retry_fixtures
 
 store = fixtures.store
 tenant = fixtures.tenant
@@ -20,6 +21,7 @@ application = fixtures.application
 files = fixtures.files
 legacy = fixtures.legacy
 upload = fixtures.upload
+retry = retry_fixtures.retry
 
 
 @pytest.mark.parametrize("failure", [None, "store", "grant", "queue"])
@@ -83,7 +85,6 @@ async def test_copy_uses_owned_staging_and_only_hands_off_an_authorized_blob(upl
     response.close.assert_called_once()
     response.release_conn.assert_called_once()
     assert len(staging) == 1 and not staging[0].parent.exists()
-    assert service.upload_dispatched is (failure is None)
     if failure in ("store", "grant"):
         assert "ready" not in events
         upload.publish.assert_not_called()
@@ -116,8 +117,8 @@ async def test_cancel_waits_for_put_before_compensation():
     assert completed.is_set()
 
 
-@pytest.mark.parametrize("outcome", ["success", "revoked", "queue_failure", "cancel_during_dispatch"])
-async def test_work_copy_keeps_dispatch_after_source_removed_during_projection(upload, outcome):
+@pytest.mark.parametrize("outcome", ["success", "revoked", "lost_ack", "cancel_during_dispatch"])
+async def test_work_copy_keeps_dispatch_after_source_removed_during_projection(retry, outcome, monkeypatch):
     from fastapi import HTTPException
 
     from bisheng.dsh.domain.models.work_files import WorkFile, WorkTask, WorkVersion
@@ -126,6 +127,7 @@ async def test_work_copy_keeps_dispatch_after_source_removed_during_projection(u
     from bisheng.dsh.domain.services.work_files import WorkFileService
     from bisheng.knowledge.domain.models.knowledge_file import KnowledgeFile, KnowledgeFileStatus
 
+    upload = retry.upload
     for model in (WorkFile, WorkTask, WorkVersion):
         model.__table__.create(upload.context.sync, checkfirst=True)
     repo = WorkFiles(101, 7, upload.context.sessions)
@@ -167,8 +169,14 @@ async def test_work_copy_keeps_dispatch_after_source_removed_during_projection(u
 
     upload.projection._permission.authorize_created.side_effect = remove_source
     request = Copy(request_id="add", version_id=version_id, space_id=40)
-    if outcome == "queue_failure":
-        upload.publish.side_effect = OSError("queue")
+    accepted = []
+    if outcome == "lost_ack":
+
+        def receive_then_timeout(**message):
+            accepted.append(message)
+            raise TimeoutError("publisher timed out")
+
+        upload.publish.side_effect = receive_then_timeout
     elif outcome == "cancel_during_dispatch":
         loop = asyncio.get_running_loop()
 
@@ -183,8 +191,8 @@ async def test_work_copy_keeps_dispatch_after_source_removed_during_projection(u
         with pytest.raises(HTTPException) as exc:
             await operation
         assert exc.value.status_code == 403
-    elif outcome == "queue_failure":
-        with pytest.raises(OSError, match="queue"):
+    elif outcome == "lost_ack":
+        with pytest.raises(TimeoutError, match="publisher timed out"):
             await operation
     else:
         with pytest.raises(asyncio.CancelledError):
@@ -199,5 +207,32 @@ async def test_work_copy_keeps_dispatch_after_source_removed_during_projection(u
     async with repo.transaction() as rows:
         assert (await rows.one(WorkFile, file_id=file_id)).state == "removed"
         row = await rows.one(KnowledgeFile, id=result["file_id"])
-        expected = KnowledgeFileStatus.FAILED if outcome in ("revoked", "queue_failure") else KnowledgeFileStatus.WAITING
+        expected = KnowledgeFileStatus.FAILED if outcome == "revoked" else KnowledgeFileStatus.WAITING
         assert row.status == result["processing_status"] == expected.value
+
+    if outcome == "revoked":
+        # Once allowed again, the existing SPACE retry route reuses the registered target.
+        upload.service._require_action.side_effect = None
+        await upload.service.retry_space_files(40, {"file_objs": [{"id": result["file_id"]}]})
+        upload.legacy.publish.assert_called_once()
+        assert upload.legacy.publish.call_args.args[0] == result["file_id"]
+        retry.storage.copy_object.assert_not_awaited()
+        async with repo.transaction() as rows:
+            retried = await rows.one(KnowledgeFile, id=result["file_id"])
+            assert retried.status == KnowledgeFileStatus.WAITING.value
+            assert retried.object_name == row.object_name
+    if outcome == "lost_ack":
+        from bisheng.worker.knowledge import file_worker
+
+        # Exercise the real worker's status gate, tenant fence and PROCESSING write.
+        (message,) = accepted
+        parse = Mock()
+        monkeypatch.setattr(file_worker, "process_file_task", parse)
+        await asyncio.to_thread(
+            file_worker._parse_knowledge_file, message["file_id"], message["preview_cache_key"], message["callback_url"]
+        )
+        parse.assert_called_once()
+        assert parse.call_args.kwargs["db_files"][0].id == result["file_id"]
+        async with repo.transaction() as rows:
+            assert (await rows.one(KnowledgeFile, id=result["file_id"])).status == KnowledgeFileStatus.PROCESSING.value
+        upload.publish.assert_called_once()

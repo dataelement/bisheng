@@ -62,8 +62,8 @@ async def test_source_change_at_registration(env, change, before):  # noqa: F811
     assert space._upload_execution_guard is check
 
 
-@pytest.mark.parametrize("case", ["broker", "lost_ack", "processing", "deadline"])
-async def test_ready_copy_failure_uses_space_retry_without_second_registration(env, case):  # noqa: F811
+@pytest.mark.parametrize("case", ["failed", "lost_ack", "processing", "deadline"])
+async def test_work_only_reads_space_status_without_second_registration(env, case):  # noqa: F811
     first = await create(env.files)
     request = Copy(request_id="add", version_id=first["version_id"], space_id=42)
     space = copy_space()
@@ -74,11 +74,9 @@ async def test_ready_copy_failure_uses_space_retry_without_second_registration(e
             session.add(row)
             await space._upload_registration_hook(session, row.id)
         await space._upload_ready_hook(row.id)
-        if case == "lost_ack":
-            space.upload_dispatched = True
-        elif case == "processing":
+        if case in ("failed", "processing"):
             async with env.files.repo.transaction() as rows:
-                (await rows.db.get(KnowledgeFile, 82)).status = KnowledgeFileStatus.PROCESSING.value
+                (await rows.db.get(KnowledgeFile, 82)).status = KnowledgeFileStatus[case.upper()].value
         elif case == "deadline":
             env.now += 86401
             await clean_tenant(env.files.repo, env.objects, clock=lambda: env.now)
@@ -89,10 +87,10 @@ async def test_ready_copy_failure_uses_space_retry_without_second_registration(e
         await env.files.copy(first["file_id"], request, space)
     result = await env.files.task(env.files.operation("add"))
     expected = {
-        "broker": KnowledgeFileStatus.FAILED,
+        "failed": KnowledgeFileStatus.FAILED,
         "lost_ack": KnowledgeFileStatus.WAITING,
         "processing": KnowledgeFileStatus.PROCESSING,
-        "deadline": KnowledgeFileStatus.TIMEOUT,
+        "deadline": KnowledgeFileStatus.WAITING,
     }[case]
     assert result["status"] == "committed"
     assert result["processing_status"] == expected.value and result["file_id"] == 82
