@@ -110,3 +110,16 @@ it('renders a citation badge and reference entry from the answer marker', async 
     await waitFor(() => expect(mock.resolve).toHaveBeenCalledWith(['websearch_232d45ee']))
     expect(screen.getAllByRole('button', { name: 'shared:citations.com_message.source_panel_label' })).toHaveLength(1)
 })
+
+it('shows the dislike comment under the rated answer only', async () => {
+    mock.history.mockResolvedValue([
+        { messageId: 'a1', isCreatedByUser: false, sender: 'Assistant', text: 'First', liked: 2, remark: 'Wrong figure' },
+        { messageId: 'a2', isCreatedByUser: false, sender: 'Assistant', text: 'Second', liked: 0, remark: 'Withdrawn' },
+        { messageId: 'a3', isCreatedByUser: false, sender: 'Assistant', text: 'Third', liked: 2 },
+    ])
+    render(<MemoryRouter initialEntries={['/log/chatlog/chat-1']}><Routes><Route path="/log/chatlog/:cid" element={<DailyChatDetail />} /></Routes></MemoryRouter>)
+    expect(await screen.findByText('Wrong figure')).toBeVisible()
+    expect(screen.queryByText('Withdrawn')).not.toBeInTheDocument()
+    expect(screen.getAllByRole('note')).toHaveLength(2)
+    expect(screen.getByText('log.noDislikeComment')).toBeVisible()
+})

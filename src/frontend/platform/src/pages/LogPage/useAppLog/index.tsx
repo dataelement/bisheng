@@ -24,6 +24,7 @@ import { orgLabel } from "../components/OrgFilter/orgLabel";
 import { OrgPathText } from "../components/OrgPathText";
 import { useTable } from "@/util/hook";
 import { exportCsv, formatDate } from "@/util/utils";
+import { getDislikeComment } from "@/components/bs-comp/appChat/dislikeComment";
 import { useContext, useEffect, useMemo, useReducer, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router-dom";
@@ -210,10 +211,14 @@ export default function AppUseLog() {
                     t('log.csvHeaders.messageContent'),
                     t('log.csvHeaders.like'),
                     t('log.csvHeaders.dislike'),
+                    t('log.csvHeaders.dislikeComment'),
                     t('log.csvHeaders.copy'),
                     t('log.csvHeaders.sensitiveStatus')
                 ]
             ];
+
+            // Spreadsheet apps run cells that start with these characters as formulas
+            const escapeFormula = (text: string) => /^[=+\-@]/.test(text) ? "'" + text : text
 
             const handleMessage = (msg, category, id) => {
                 try {
@@ -225,7 +230,7 @@ export default function AppUseLog() {
                 if ('output_with_input_msg' === category) return `${msg.msg} :${msg.hisValue}`
                 if ('output_with_choose_msg' === category) return `${msg.msg} :${msg.options.find(el => el.id === msg.hisValue)?.label}`
                 const newMsg = typeof msg === 'string' ? msg : (msg.input || msg.msg)
-                return /^[=+\-@]/.test(newMsg) ? "'" + newMsg : newMsg
+                return escapeFormula(newMsg)
             }
 
             // Data transformation
@@ -247,6 +252,7 @@ export default function AppUseLog() {
                         handleMessage(message, msg.category, item.flow_id + '_' + item.chat_id),
                         msg.liked === 1 ? t('log.yes') : t('log.no'),
                         msg.liked === 2 ? t('log.yes') : t('log.no'),
+                        escapeFormula(getDislikeComment(msg.liked, msg.remark)),
                         msg.copied ? t('log.yes') : t('log.no'),
                         msg.sensitive_status === 1 ? t('log.no') : t('log.yes')
                     ])

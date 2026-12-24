@@ -5,7 +5,7 @@ import { SuggestedQuestions, useConversationScroll } from '@bisheng/chat';
 import { messagesForPresentation } from '@bisheng/chat/core';
 import { useMessageStore } from './messageStore';
 
-export default function MessagePanne({ canExecute = false, mark = false, logo, useName, guideWord, questions = [], loadMore,chat, version,onMarkClick = undefined }) {
+export default function MessagePanne({ canExecute = false, mark = false, showFeedback = false, logo, useName, guideWord, questions = [], loadMore,chat, version,onMarkClick = undefined }) {
     const { chatId, messages, hisMessages, running, historyEnd, inputLocked, showGuideQuestion, setShowGuideQuestion, eventTarget } = useMessageStore()
 
     const questionKey = questions.join("\n");
@@ -20,7 +20,7 @@ export default function MessagePanne({ canExecute = false, mark = false, logo, u
     return <div id="message-panne" ref={messagesRef} className="h-full overflow-y-auto scrollbar-hide pt-12 pb-60">
         <PlatformConversationMessages mode="assistant" sessionKey={chatId}
             messages={guideWord ? [{ category: 'guide_word', message: guideWord }, ...messagesList] : messagesList}
-            canExecute={canExecute} canAnnotate={mark} logo={logo} title={chat?.name ?? ''} runCatalog={chat} userName={useName} version={version} onMarkClick={onMarkClick} />
+            canExecute={canExecute} canAnnotate={mark} showFeedback={showFeedback} logo={logo} title={chat?.name ?? ''} runCatalog={chat} userName={useName} version={version} onMarkClick={onMarkClick} />
         <SuggestedQuestions questions={questions} canExecute={canExecute && !inputLocked && showGuideQuestion}
             onSelect={word => { setShowGuideQuestion(false); eventTarget.dispatchEvent(new CustomEvent('userResendMsgEvent', { detail: { send: true, message: word } })); }} />
     </div>;

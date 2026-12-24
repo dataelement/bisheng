@@ -114,3 +114,24 @@ def test_message_row_itself_must_match_owner(monkeypatch, field, value):
     with pytest.raises(HTTPException):
         service.ChatMessageService.comment_on_answer(1, "poc", SimpleNamespace(user_id=11, tenant_id=7))
     comment.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "before,after,remark,expected",
+    [
+        (2, 0, "wrong figure", None),
+        (2, 1, "wrong figure", None),
+        (2, 0, "break_answer", "break_answer"),
+        # The comment request may be stored before the dislike request it came with.
+        (0, 2, "wrong figure", "wrong figure"),
+    ],
+)
+def test_withdrawing_a_dislike_clears_its_comment(monkeypatch, before, after, remark, expected):
+    message = SimpleNamespace(id=1, chat_id="chat", liked=before, remark=remark)
+    monkeypatch.setattr(service.ChatMessageService, "_feedback_message", lambda *_: message)
+    monkeypatch.setattr(service.ChatMessageDao, "update_message_model", MagicMock())
+    monkeypatch.setattr(service.MessageSessionDao, "add_like_count", MagicMock())
+    monkeypatch.setattr(service.MessageSessionDao, "add_dislike_count", MagicMock())
+    service.ChatMessageService.like_response(SimpleNamespace(message_id=1, liked=after), SimpleNamespace())
+    assert message.liked == after
+    assert message.remark == expected

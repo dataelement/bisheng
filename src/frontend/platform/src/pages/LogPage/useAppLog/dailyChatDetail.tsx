@@ -8,6 +8,7 @@ import { Outlined } from "bisheng-icons"
 import { getChatHistoryApi } from "@/controllers/API"
 import { showApiError } from "@/controllers/request"
 import ResouceModal from "@/pages/ChatAppPage/components/ResouceModal"
+import { DislikeFeedback } from "@/components/bs-comp/appChat/DislikeFeedback"
 import { Bot } from "lucide-react"
 import { useContext, useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
@@ -27,6 +28,8 @@ interface Message {
     user_avatar?: string | null;
     source: number;
     generatedFiles: GeneratedFile[];
+    liked?: number | null;
+    remark?: string | null;
 }
 
 // v2.5: backend stores daily-mode `message.message` as JSON
@@ -201,6 +204,7 @@ export default function DailyChatDetail() {
                                                 </div>}
                                             </div>
                                     }
+                                    {!msg.isCreatedByUser && <DislikeFeedback liked={msg.liked} remark={msg.remark} />}
                                     {/* <div className="max-w-none ">
                                         <MessageMarkDown message={msg.text}> </MessageMarkDown>
                                     </div> */}

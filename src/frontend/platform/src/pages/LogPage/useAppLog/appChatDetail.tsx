@@ -75,8 +75,8 @@ function AppChatDetailContent() {
             </div>
             <div className="min-h-0 flex-1">
                 {type === AppNumType.FLOW
-                    ? <ChatMessages logo={logo} debug useName={''} guideWord={''} loadMore={() => loadMoreFlowHistoryMsg(fid, true)} onMarkClick={null}></ChatMessages>
-                    : <MessagePanne chat={appInfo} logo={logo} debug useName='' guideWord=''
+                    ? <ChatMessages logo={logo} debug showFeedback useName={''} guideWord={''} loadMore={() => loadMoreFlowHistoryMsg(fid, true)} onMarkClick={null}></ChatMessages>
+                    : <MessagePanne chat={appInfo} logo={logo} debug showFeedback useName='' guideWord=''
                         loadMore={() => loadMoreHistoryMsg(fid, true)}
                     ></MessagePanne>
                 }
