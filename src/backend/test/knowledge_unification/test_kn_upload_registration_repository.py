@@ -99,6 +99,33 @@ async def register(repo, session, rows=None, *, space_id=9700, parent_id=None):
     )
 
 
+@pytest.mark.parametrize("change", ["started", "replaced", "other_tenant"])
+async def test_undispatched_failure_cannot_overwrite_a_changed_or_foreign_target(database, change):
+    module = api()
+    repo = module.UploadRegistrationRepository()
+    async with AsyncSession(database.engine, expire_on_commit=False) as session, session.begin():
+        (registration,) = await register(repo, session)
+        target = registration.file
+    async with AsyncSession(database.engine) as session, session.begin():
+        row = await session.get(File, target.id)
+        if change == "started":
+            row.status = module.KnowledgeFileStatus.PROCESSING.value
+        elif change == "replaced":
+            row.object_name = "replacement"
+    before = await snapshot(database)
+    async with AsyncSession(database.engine) as session, session.begin():
+        if change == "other_tenant":
+            token = set_current_tenant_id(202)
+            try:
+                with pytest.raises(KnowledgeOperationPlanConflictError):
+                    await repo.afail_undispatched(session, space_id=9700, file=target)
+            finally:
+                current_tenant_id.reset(token)
+        else:
+            await repo.afail_undispatched(session, space_id=9700, file=target)
+    assert await snapshot(database) == before
+
+
 async def test_actual_autoincrement_file_doc_v1_same_path_and_raw_rules_are_preserved(database):
     module, before = api(), await snapshot(database)
     repo, supplied = module.UploadRegistrationRepository(), candidate()

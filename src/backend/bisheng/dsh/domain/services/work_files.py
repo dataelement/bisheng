@@ -120,7 +120,7 @@ def space_receipt(file):
     return {"file_id": file.id, "processing_status": file.status, "pending_approval": False}
 
 
-async def refresh_copy(rows, task, now, *, dispatch_failed=False):
+async def refresh_copy(rows, task, now):
     """Reconcile only with a durable receipt, never by matching filenames."""
     from bisheng.knowledge.domain.models.knowledge_file import KnowledgeFileStatus
 
@@ -135,15 +135,10 @@ async def refresh_copy(rows, task, now, *, dispatch_failed=False):
             return
         task.state = "reconcile"
     if task.state == "reconcile" and data.get("registered_id"):
-        ready = data.get("ready") is True
-        row = await rows.space_file(
-            data["registered_id"], data["space_id"], data["parent_id"], task.user_id, lock=ready
-        )
-        # Never dispatch a bare reservation or replay an uncertain broker ACK.
-        # A completed, authorized copy can be retried in SPACE using the same file.
-        if row and ready and row.status == KnowledgeFileStatus.WAITING.value and task.deadline <= now:
-            row.status = KnowledgeFileStatus.FAILED.value if dispatch_failed else KnowledgeFileStatus.TIMEOUT.value
-        if row and (ready or row.status not in (None, KnowledgeFileStatus.WAITING.value)):
+        # SPACE owns parsing. A copy receipt is valid even if the publisher
+        # timed out after enqueueing and the worker has not started yet.
+        row = await rows.space_file(data["registered_id"], data["space_id"], data["parent_id"], task.user_id)
+        if row and (data.get("ready") is True or row.status not in (None, KnowledgeFileStatus.WAITING.value)):
             complete(task, space_receipt(row))
         return
     if not data.get("pending_approval") or task.state not in ("committed", "approving", "finalizing", "reconcile"):
@@ -592,9 +587,7 @@ class WorkFileService:
                 if owns_attempt(task):
                     task.state = "reconcile" if uncertain else "failed"
                     if uncertain and json.loads(task.result).get("ready"):
-                        if not getattr(space, "upload_dispatched", False):
-                            task.deadline = self.now()
-                        await refresh_copy(rows, task, self.now(), dispatch_failed=True)
+                        await refresh_copy(rows, task, self.now())
                     elif uncertain:
                         task.deadline = self.now() + COPY_RECHECK_SECONDS
                     else:
