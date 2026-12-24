@@ -103,7 +103,7 @@ After a direct upload, list space tags and create missing names before calling `
 
 Knowledge-space uploads through Open API and MCP skip platform-generated tags, including after approval. The client selects tags. Web uploads still follow the space settings.
 
-For knowledge-space PDFs, `pdf_parse` can provide `page_count`, `elapsed_seconds`, `remaining_seconds`, and `estimated_completion_at`. The estimate can be unavailable or expire while processing continues. The file's `status` remains the source of truth for completion.
+For knowledge-space PDFs and images (PNG, JPG, JPEG, BMP), `pdf_parse` can provide `page_count`, `elapsed_seconds`, `remaining_seconds`, and `estimated_completion_at`. Each image counts as one page for timing. The estimate can be unavailable or expire while processing continues. The file's `status` remains the source of truth for completion.
 
 ## Knowledge space recycle bin
 

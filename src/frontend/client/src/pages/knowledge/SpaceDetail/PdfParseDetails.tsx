@@ -1,9 +1,9 @@
 import { useSyncExternalStore } from "react";
-import { FileStatus, type KnowledgeFile } from "~/api/knowledge";
+import { FileStatus, FileType, type KnowledgeFile } from "~/api/knowledge";
 import { useLocalize } from "~/hooks";
 import { getPdfParseDisplay } from "./pdfParseDisplay";
 
-// Only visible in-flight PDFs subscribe, sharing a single clock across the list.
+// Only visible in-flight files subscribe, sharing a single clock across the list.
 const clockListeners = new Set<() => void>();
 let clock = 0;
 let clockInterval: ReturnType<typeof setInterval> | undefined;
@@ -31,7 +31,7 @@ const getInitialClock = () => 0;
 const subscribeIdle = () => () => {};
 
 interface PdfParseDetailsProps {
-    file: Pick<KnowledgeFile, "status" | "pdfParse">;
+    file: Pick<KnowledgeFile, "type" | "status" | "pdfParse">;
 }
 
 export function PdfParseDetails({ file }: PdfParseDetailsProps) {
@@ -47,7 +47,7 @@ export function PdfParseDetails({ file }: PdfParseDetailsProps) {
 
     const display = getPdfParseDisplay(info, phase, now);
     const pieces: string[] = [];
-    if (display.pageCount != null) {
+    if (file.type === FileType.PDF && display.pageCount != null) {
         pieces.push(localize("com_knowledge.pdf_parse.pages", { count: display.pageCount }));
     }
     if (display.elapsedMinutes != null) {

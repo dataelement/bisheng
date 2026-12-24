@@ -30,6 +30,7 @@ from bisheng.knowledge.domain.models.knowledge_space_recycle import (
     RecycleState,
 )
 from bisheng.knowledge.domain.models.knowledge_space_upload_stage import KnowledgeSpaceUploadStage
+from bisheng.knowledge.domain.parse_eta_types import supports_parse_eta
 from bisheng.knowledge.domain.repositories import knowledge_space_recycle_repository as repo
 from bisheng.knowledge.domain.services.knowledge_space_recycle_index import (
     MilvusRecycleWriteUncertain,
@@ -227,7 +228,7 @@ async def _finish_restore(tenant_id: int, space_id: int, entry_id: int) -> None:
         from bisheng.worker.knowledge.scheduler import enqueue_or_dispatch
 
         for user_id, file_id, name in resume:
-            pdf_tracking = {"track_pdf": True, "reuse_pdf_page_count": True} if name.lower().endswith(".pdf") else {}
+            pdf_tracking = {"track_pdf": True, "reuse_pdf_page_count": True} if supports_parse_eta(name) else {}
             enqueue_or_dispatch(
                 user_id=user_id,
                 file_id=file_id,

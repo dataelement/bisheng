@@ -205,3 +205,61 @@ def test_pdf_page_count_is_best_effort(tmp_path):
     assert count_pdf_pages_at_path(str(path)) == 2
     path.write_bytes(b"an invalid PDF")
     assert count_pdf_pages_at_path(str(path)) is None
+
+
+async def test_image_upload_counts_as_one_page_without_reading_bytes():
+    from bisheng.knowledge.domain.services.pdf_page_count import count_uploaded_parse_pages
+
+    for name in ("scan.PNG", "a.jpg", "b.JPEG", "c.bmp"):
+        assert await count_uploaded_parse_pages(SimpleNamespace(filename=name)) == 1
+    for name in ("png", "a.jpg.txt", "letter.docx", "a.ofd"):
+        assert await count_uploaded_parse_pages(SimpleNamespace(filename=name)) is None
+
+
+def test_image_uses_one_page_of_pdf_history_on_dispatch_processing_and_retry(monkeypatch):
+    from unittest.mock import MagicMock
+
+    from bisheng.core.context.tenant import exact_tenant_filter
+    from bisheng.knowledge.domain.models.knowledge import Knowledge, KnowledgeTypeEnum
+    from bisheng.knowledge.domain.models.knowledge_file import KnowledgeFile
+    from bisheng.knowledge.domain.models.knowledge_file_parse_attempt import KnowledgeFileParseAttempt
+    from bisheng.knowledge.domain.services import knowledge_file_parse_eta_service as service
+    from bisheng.worker.knowledge import scheduler
+
+    engine = create_engine("sqlite://")
+    for model in (Knowledge, KnowledgeFile, KnowledgeFileParseAttempt):
+        model.__table__.create(engine)
+    now = ENQUEUED.replace(tzinfo=None)
+    with exact_tenant_filter(1), Session(engine) as session:
+        session.add(Knowledge(id=8, tenant_id=1, name="Space", type=KnowledgeTypeEnum.SPACE.value))
+        session.add(KnowledgeFile(id=42, tenant_id=1, knowledge_id=8, file_name="scan.PNG"))
+        for i in range(5):
+            session.add(KnowledgeFileParseAttempt(
+                tenant_id=1, file_id=i + 1, attempt_no=1, dispatch_key=str(i), page_count=10,
+                engine="mineru", queue="ocr", result="success", enqueued_at=now - timedelta(seconds=130),
+                started_at=now - timedelta(seconds=120), finished_at=now - timedelta(seconds=20),
+            ))
+        session.commit()
+
+    monkeypatch.setattr(service, "get_sync_db_session", lambda: Session(engine))
+    monkeypatch.setattr(service, "_utc_now_for_db", lambda: now)
+    monkeypatch.setattr(service, "get_redis_client_sync", lambda: None)
+    monkeypatch.setattr(service, "settings", SimpleNamespace(get_knowledge=lambda: SimpleNamespace(pdf_parse_engine="mineru")))
+    monkeypatch.setattr(scheduler, "_fair_scheduler_enabled", lambda: False)
+    monkeypatch.setattr(scheduler, "decide_queue", lambda name: "ocr")
+    dispatch = MagicMock()
+    monkeypatch.setattr(scheduler, "_parse_apply_async", dispatch)
+    with exact_tenant_filter(1), Session(engine) as session:
+        scheduler.enqueue_or_dispatch(
+            user_id=7, file_id=42, file_name="scan.PNG", track_pdf=True, preview_cache_key="", callback_url="",
+        )
+        key = dispatch.call_args.kwargs["task_id"]
+        with service.observe_pdf_parse(42, key, queue="ocr"):
+            service.observe_pdf_engine(42, "mineru", "scan.PNG")
+        attempt = session.get(KnowledgeFileParseAttempt, (42, 1))
+        assert attempt.page_count == 1
+        assert attempt.estimate_min_seconds == attempt.estimate_max_seconds == 20
+        assert attempt.runtime_min_seconds == attempt.runtime_max_seconds == 10
+        assert attempt.finished_at is not None
+        assert service.record_pdf_parse_enqueue(file_id=42, queue="ocr", dispatch_key="retry", reuse_page_count=True)
+        assert session.get(KnowledgeFileParseAttempt, (42, 2)).page_count == 1

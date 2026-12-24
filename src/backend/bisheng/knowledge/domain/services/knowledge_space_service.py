@@ -97,6 +97,7 @@ from bisheng.knowledge.domain.models.knowledge_space_tag_library import (
     KnowledgeSpaceTagLibraryDao,
 )
 from bisheng.knowledge.domain.models.knowledge_space_user_pin import KnowledgeSpaceUserPinDao
+from bisheng.knowledge.domain.parse_eta_types import supports_parse_eta
 from bisheng.knowledge.domain.read_diagnostics import KnowledgeReadTrace, knowledge_list_source
 from bisheng.knowledge.domain.services.knowledge_file_parse_eta_service import pdf_parse_eta_by_file
 from bisheng.knowledge.domain.repositories.knowledge_space_listing_repository import KnowledgeSpaceListingRepository
@@ -4475,7 +4476,7 @@ class KnowledgeSpaceService(KnowledgeUtils):
         for index, one in enumerate(process_files):
             pdf_tracking = (
                 {"track_pdf": True, "pdf_page_count": pdf_page_count if len(file_path) == 1 else None}
-                if one.file_name.lower().endswith(".pdf") else {}
+                if supports_parse_eta(one.file_name) else {}
             )
             file_scheduler.enqueue_or_dispatch(
                 user_id=one.user_id,

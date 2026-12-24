@@ -8,6 +8,8 @@ import fitz
 from fastapi import UploadFile
 from loguru import logger
 
+from bisheng.knowledge.domain.parse_eta_types import is_parse_image
+
 _TIMEOUT_SECONDS = 1
 _MAX_IN_MEMORY_PDF_BYTES = 64 * 1024 * 1024
 _SLOT = BoundedSemaphore()
@@ -44,7 +46,9 @@ def count_pdf_pages_at_path(path: str) -> int | None:
     return _bounded_count(lambda: fitz.open(filename=path, filetype="pdf"))
 
 
-async def count_uploaded_pdf_pages(file: UploadFile) -> int | None:
+async def count_uploaded_parse_pages(file: UploadFile) -> int | None:
+    if file.filename and is_parse_image(file.filename):
+        return 1
     if not file.filename or not file.filename.lower().endswith(".pdf"):
         return None
     if file.size is not None and file.size > _MAX_IN_MEMORY_PDF_BYTES:

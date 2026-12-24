@@ -1,5 +1,7 @@
 from unittest.mock import MagicMock
 
+import pytest
+
 from bisheng.worker.knowledge.scheduler import FileScheduler, run_dispatch_round, trigger_dispatch_task
 
 
@@ -288,7 +290,8 @@ def _patch_dao(monkeypatch, by_id):
     )
 
 
-def test_missing_payload_waiting_file_rebuilds_and_dispatches(monkeypatch):
+@pytest.mark.parametrize("name", ["x.pdf", "scan.JPG"])
+def test_missing_payload_waiting_file_rebuilds_and_dispatches(monkeypatch, name):
     """A still-WAITING file whose payload expired must be self-healed: rebuild the
     payload from the DB row and dispatch it — NOT rolled back, NOT dropped."""
     from bisheng.knowledge.domain.models.knowledge_file import KnowledgeFileStatus
@@ -302,7 +305,7 @@ def test_missing_payload_waiting_file_rebuilds_and_dispatches(monkeypatch):
     redis.hget.side_effect = lambda key, file_id: active_identity.get((key, file_id))
     persisted_scheduler = FileScheduler(connection=redis)
     sched.get_idempotency_key = lambda **kwargs: persisted_scheduler.get_idempotency_key(**kwargs)
-    _patch_dao(monkeypatch, {50: _db_row(KnowledgeFileStatus.WAITING, file_name="x.pdf", tenant_id=7)})
+    _patch_dao(monkeypatch, {50: _db_row(KnowledgeFileStatus.WAITING, file_name=name, tenant_id=7)})
     apply_async = MagicMock()
     monkeypatch.setattr("bisheng.worker.knowledge.scheduler._parse_apply_async", apply_async)
     monkeypatch.setattr("bisheng.worker.knowledge.scheduler.decide_queue", lambda ext: "knowledge_celery")

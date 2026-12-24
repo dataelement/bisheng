@@ -23,6 +23,7 @@ from bisheng.knowledge.domain.models.knowledge_file import (
     KnowledgeFileDao,
     KnowledgeFileStatus,
 )
+from bisheng.knowledge.domain.parse_eta_types import supports_parse_eta
 from bisheng.knowledge.domain.services.knowledge_file_parse_eta_service import observe_pdf_parse, record_pdf_parse_enqueue
 from bisheng.knowledge.domain.services.knowledge_space_recycle_index import (
     IndexFileLockBusy,
@@ -419,7 +420,7 @@ def _parse_knowledge_file(
         db_file.status = KnowledgeFileStatus.PROCESSING.value
         KnowledgeFileDao.update_file_status([db_file.id], KnowledgeFileStatus.PROCESSING)
 
-    if db_knowledge.type != KnowledgeTypeEnum.SPACE.value or not db_file.file_name.lower().endswith(".pdf"):
+    if db_knowledge.type != KnowledgeTypeEnum.SPACE.value or not supports_parse_eta(db_file.file_name):
         dispatch_key = None
     with observe_pdf_parse(file_id, dispatch_key, queue=queue):
         # Get Splitting Rules
@@ -477,7 +478,7 @@ def retry_knowledge_file_celery(
         KnowledgeFileDao.update_file_status([file_id], KnowledgeFileStatus.WAITING)
         tracking = {}
         parse_task_id = f"pdf-retry:{dispatch_key}" if dispatch_key else None
-        if parse_task_id and row.file_name.lower().endswith(".pdf") and record_pdf_parse_enqueue(
+        if parse_task_id and supports_parse_eta(row.file_name) and record_pdf_parse_enqueue(
             file_id=file_id, dispatch_key=parse_task_id, queue=file_scheduler.decide_queue(row.file_name),
             reuse_page_count=not recount_pdf_pages,
         ):

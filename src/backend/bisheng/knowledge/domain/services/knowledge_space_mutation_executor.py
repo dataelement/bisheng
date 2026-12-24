@@ -21,6 +21,7 @@ from bisheng.knowledge.domain.models.knowledge_space_file_change_request import 
     KnowledgeSpaceFileChangeExecutionState,
     KnowledgeSpaceFileChangeRequest,
 )
+from bisheng.knowledge.domain.parse_eta_types import supports_parse_eta
 from bisheng.knowledge.domain.repositories.knowledge_space_file_change_execution_step_repository import (
     KnowledgeSpaceFileChangeExecutionStepRepository,
 )
@@ -2541,7 +2542,7 @@ class KnowledgeSpaceMutationExecutor:
 
         pdf_tracking = (
             {"track_pdf": True, "pdf_page_count": context.checkpoint.get("pdf_page_count")}
-            if context.file_name.lower().endswith(".pdf") else {}
+            if supports_parse_eta(context.file_name) else {}
         )
         file_scheduler.enqueue_or_dispatch(
             user_id=context.applicant_user_id,

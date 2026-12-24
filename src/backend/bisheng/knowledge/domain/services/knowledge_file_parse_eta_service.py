@@ -11,6 +11,7 @@ from bisheng.core.context.tenant import DEFAULT_TENANT_ID, exact_tenant_filter, 
 from bisheng.core.database import get_async_db_session, get_sync_db_session
 from bisheng.knowledge.domain.models.knowledge_file import FileSource, FileType, KnowledgeFile, KnowledgeFileStatus
 from bisheng.knowledge.domain.models.knowledge_file_parse_attempt import KnowledgeFileParseAttempt
+from bisheng.knowledge.domain.parse_eta_types import is_parse_image, supports_parse_eta
 from bisheng.knowledge.domain.pdf_parse_eta import (
     Quartiles,
     build_pdf_parse_eta,
@@ -102,12 +103,15 @@ def record_pdf_parse_enqueue(
         tenant_id = _tenant_id()
         with exact_tenant_filter(tenant_id), get_sync_db_session() as session:
             repo = KnowledgeFileParseAttemptRepository(session)
-            file = repo.lock_space_pdf(file_id)
+            file = repo.lock_space_parse_file(file_id)
             if file is None:
                 return False
             if repo.by_dispatch_key(file_id, dispatch_key) is not None:
                 return True
             latest = repo.latest(file_id)
+            # Each image uses one page of the same engine's PDF timing samples, including on retry.
+            if is_parse_image(file.file_name):
+                page_count = 1
             # Legacy rows can have no digest. Count again if the bytes cannot be matched.
             if (
                 page_count is None
@@ -154,7 +158,7 @@ def record_pdf_parse_start(file_id: int, dispatch_key: str, *, queue: str | None
         tenant_id = _tenant_id()
         with exact_tenant_filter(tenant_id), get_sync_db_session() as session:
             repo = KnowledgeFileParseAttemptRepository(session)
-            if repo.lock_space_pdf(file_id) is None:
+            if repo.lock_space_parse_file(file_id) is None:
                 return None
             attempt = repo.latest(file_id)
             if attempt is None or attempt.dispatch_key != dispatch_key:
@@ -193,7 +197,7 @@ def record_pdf_parse_engine(file_id: int, attempt_no: int, engine: str, *, page_
     try:
         with exact_tenant_filter(_tenant_id()), get_sync_db_session() as session:
             repo = KnowledgeFileParseAttemptRepository(session)
-            if repo.lock_space_pdf(file_id) is None:
+            if repo.lock_space_parse_file(file_id) is None:
                 return
             attempt = repo.latest(file_id)
             if attempt is None or attempt.attempt_no != attempt_no or attempt.finished_at is not None:
@@ -212,7 +216,7 @@ def record_pdf_parse_finish(file_id: int, attempt_no: int) -> None:
     try:
         with exact_tenant_filter(_tenant_id()), get_sync_db_session() as session:
             repo = KnowledgeFileParseAttemptRepository(session)
-            row = repo.lock_space_pdf(file_id)
+            row = repo.lock_space_parse_file(file_id)
             attempt = repo.latest(file_id)
             if attempt is None or attempt.attempt_no != attempt_no or attempt.finished_at is not None:
                 return
@@ -235,7 +239,7 @@ async def pdf_parse_eta_by_file(files: list[KnowledgeFile]) -> dict[int, PdfPars
         if (
             row.id
             and row.file_type == FileType.FILE.value
-            and row.file_name.lower().endswith(".pdf")
+            and supports_parse_eta(row.file_name)
             and row.file_source != FileSource.WEB_LINK.value
             and row.tenant_id is not None
         ):

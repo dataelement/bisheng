@@ -17,6 +17,7 @@ from bisheng.knowledge.domain.models.knowledge_file import (
     KnowledgeFileDao,
     KnowledgeFileStatus,
 )
+from bisheng.knowledge.domain.parse_eta_types import IMAGE_PARSE_EXTENSIONS, supports_parse_eta
 from bisheng.worker.knowledge.lua_scripts import (
     COMPLETE_FILE,
     CONFIRM_DISPATCH,
@@ -32,7 +33,6 @@ from bisheng.worker.knowledge.lua_scripts import (
 from bisheng.worker.main import bisheng_celery
 
 KNOWLEDGE_QUEUE = "knowledge_celery"
-_IMAGE_EXTS = frozenset({"png", "jpg", "jpeg", "bmp"})
 
 
 def _ocr_queue_enabled() -> bool:
@@ -63,7 +63,7 @@ def _extract_ext(file_name: str) -> str:
 def needs_ocr_queue(file_ext_or_name: str) -> bool:
     raw = (file_ext_or_name or "").lower()
     ext = _extract_ext(raw) if "." in raw else raw
-    if ext in _IMAGE_EXTS:
+    if ext in IMAGE_PARSE_EXTENSIONS:
         return True
     if ext == "pdf":
         return _loader_configured()
@@ -460,10 +460,10 @@ def _restore_waiting_payload(scheduler, row, *, user_id: str, file_id: str, ttl_
     file_ext = _extract_ext(row.file_name)
     tenant_id = getattr(row, "tenant_id", None)
     # The identity hash survives expiry of the per-file payload. Reusing it
-    # keeps a tracked PDF attached to its original enqueue time and attempt.
+    # keeps a tracked file attached to its original enqueue time and attempt.
     idempotency_key = (
         scheduler.get_idempotency_key(file_id=file_id)
-        if file_ext == "pdf" and isinstance(tenant_id, int) and tenant_id > 0 else ""
+        if supports_parse_eta(row.file_name) and isinstance(tenant_id, int) and tenant_id > 0 else ""
     )
     payload = {
         "preview_cache_key": "",
@@ -630,7 +630,7 @@ def enqueue_or_dispatch(
         raise RuntimeError("tenant context is required for idempotent parse dispatch")
 
     fair_enabled = _fair_scheduler_enabled()
-    should_track_pdf = track_pdf and tenant_id is not None and _extract_ext(file_name) == "pdf"
+    should_track_pdf = track_pdf and tenant_id is not None and supports_parse_eta(file_name)
     queue = decide_queue(file_name) if not fair_enabled or should_track_pdf else None
     if should_track_pdf:
         from bisheng.knowledge.domain.services.knowledge_file_parse_eta_service import record_pdf_parse_enqueue
@@ -689,7 +689,7 @@ def _reenqueue_reconciled_file(scheduler, *, user_id: str, file_id: str, row) ->
     file_ext = _extract_ext(row.file_name)
     tenant_id = getattr(row, "tenant_id", None)
     tracking = {}
-    if file_ext == "pdf" and isinstance(tenant_id, int) and tenant_id > 0:
+    if supports_parse_eta(row.file_name) and isinstance(tenant_id, int) and tenant_id > 0:
         from bisheng.core.context.tenant import exact_tenant_filter
         from bisheng.knowledge.domain.services.knowledge_file_parse_eta_service import record_pdf_parse_enqueue
 

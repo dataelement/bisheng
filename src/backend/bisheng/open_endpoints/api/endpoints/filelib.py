@@ -45,6 +45,7 @@ from bisheng.knowledge.domain.models.knowledge import (
     KnowledgeUpdate,
 )
 from bisheng.knowledge.domain.models.knowledge_file import QAKnoweldgeDao, QAKnowledgeUpsert
+from bisheng.knowledge.domain.parse_eta_types import is_parse_image
 from bisheng.knowledge.domain.pdf_parse_eta import staged_pdf_parse
 from bisheng.knowledge.domain.repositories.interfaces.knowledge_document_repository import KnowledgeDocumentRepository
 from bisheng.knowledge.domain.repositories.interfaces.knowledge_document_version_repository import (
@@ -59,7 +60,7 @@ from bisheng.knowledge.domain.services.knowledge_service import KnowledgeService
 from bisheng.knowledge.domain.services.knowledge_space_chat_service import KnowledgeSpaceChatService
 from bisheng.knowledge.domain.services.knowledge_space_recycle_service import KnowledgeSpaceRecycleService
 from bisheng.knowledge.domain.services.knowledge_space_service import KnowledgeSpaceService
-from bisheng.knowledge.domain.services.pdf_page_count import count_pdf_pages_at_path, count_uploaded_pdf_pages
+from bisheng.knowledge.domain.services.pdf_page_count import count_pdf_pages_at_path, count_uploaded_parse_pages
 from bisheng.knowledge.domain.upload_file_size import validate_knowledge_upload_file_size
 from bisheng.open_api.domain.context import get_current_open_api_principal
 from bisheng.open_api.domain.scopes import UPLOAD_ONCE_SCOPE, open_api_scope
@@ -518,7 +519,7 @@ async def _submit_personal_space_upload(
         content_hash = await run_in_threadpool(calc_data_sha256, file.file)
         await file.seek(0)
         await save_uploaded_file(file, "bisheng", temporary_name)
-        page_count = await count_uploaded_pdf_pages(file)
+        page_count = await count_uploaded_parse_pages(file)
         stage = await stage_service.create_stage(
             space_id=knowledge_id, uploader_user_id=operator.user_id, file_name=file_name,
             file_size=file.size, content_hash=content_hash, temporary_object_name=temporary_name,
@@ -659,10 +660,9 @@ async def upload_file(
     # Knowledge space: delegate to the space file-add path (handles parent_id).
     if db_knowledge.type == KnowledgeTypeEnum.SPACE.value:
         space_svc = _build_space_service(request, loging_user, version_repo, doc_repo)
-        page_count = (
-            await run_in_threadpool(count_pdf_pages_at_path, file_path)
-            if file_name.lower().endswith(".pdf") else None
-        )
+        page_count = 1 if is_parse_image(file_name) else None
+        if file_name.lower().endswith(".pdf"):
+            page_count = await run_in_threadpool(count_pdf_pages_at_path, file_path)
         res = await space_svc.add_file(
             knowledge_id=knowledge_id,
             file_path=[file_path],

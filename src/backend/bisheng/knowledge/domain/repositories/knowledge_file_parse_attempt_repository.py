@@ -6,13 +6,14 @@ from sqlmodel import Session, col, func, select
 from bisheng.knowledge.domain.models.knowledge import Knowledge, KnowledgeTypeEnum
 from bisheng.knowledge.domain.models.knowledge_file import FileSource, FileType, KnowledgeFile
 from bisheng.knowledge.domain.models.knowledge_file_parse_attempt import KnowledgeFileParseAttempt
+from bisheng.knowledge.domain.parse_eta_types import supports_parse_eta
 
 
 class KnowledgeFileParseAttemptRepository:
     def __init__(self, session: Session):
         self.session = session
 
-    def lock_space_pdf(self, file_id: int) -> KnowledgeFile | None:
+    def lock_space_parse_file(self, file_id: int) -> KnowledgeFile | None:
         spaces = select(Knowledge.id).where(Knowledge.type == KnowledgeTypeEnum.SPACE.value)
         query = (
             select(KnowledgeFile)
@@ -24,7 +25,7 @@ class KnowledgeFileParseAttemptRepository:
             .with_for_update()
         )
         row = self.session.exec(query).first()
-        if row and row.file_name.lower().endswith(".pdf") and row.file_source != FileSource.WEB_LINK.value:
+        if row and supports_parse_eta(row.file_name) and row.file_source != FileSource.WEB_LINK.value:
             return row
         return None
 

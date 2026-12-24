@@ -158,9 +158,9 @@ async def upload_knowledge_file(
         knowledge = await KnowledgeDao.aquery_by_id(knowledge_id)
         if knowledge is not None and knowledge.type == KnowledgeTypeEnum.SPACE.value:
             from bisheng.knowledge.domain.pdf_parse_eta import staged_pdf_parse
-            from bisheng.knowledge.domain.services.pdf_page_count import count_uploaded_pdf_pages
+            from bisheng.knowledge.domain.services.pdf_page_count import count_uploaded_parse_pages
 
-            page_count = await count_uploaded_pdf_pages(file)
+            page_count = await count_uploaded_parse_pages(file)
             stage = await stage_service.create_stage(
                 space_id=knowledge_id,
                 uploader_user_id=login_user.user_id,

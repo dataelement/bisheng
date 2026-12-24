@@ -108,7 +108,7 @@ Use the configured personal token and the employee's own permissions. Tags apply
    - A standalone `already_exists=true` means no new file. Report the existing name and location. Check `--file-status ID --space-id ID` first. Only prepare tags if its tags are explicitly empty and parsing has not failed. Use `--only-if-untagged` on every application to that duplicate.
    - For `direct` uploads, begin tag preparation immediately, before checking parsing. Never tag failed uploads. Respect explicit opt-outs.
 
-If the PDF status includes `pdf_parse`, report the available page count and estimated completion range. When the estimate is missing or has expired, report the actual status. Use the actual file status to decide when to continue to tagging.
+If a PDF or image status includes `pdf_parse`, report the estimated completion range when available. Report a page count only for PDFs. When the estimate is missing or has expired, report the actual status. Use the actual file status to decide when to continue to tagging.
 
 ### Preserve the folder tree
 
