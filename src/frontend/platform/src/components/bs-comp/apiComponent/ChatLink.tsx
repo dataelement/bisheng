@@ -199,6 +199,9 @@ function GuestLinkPanel({ kind, appId, onAvailabilityChange }: GuestLinkPanelPro
           }}
         />
       </div>
+      {settings.warnings?.queries_as_creator && !systemOff && (
+        <Alert className="mb-4" type="warning" description={t('api.guestWarnDataSource')} />
+      )}
 
       {settings.enabled && (
         <div className={`mb-6 space-y-3 ${systemOff ? 'pointer-events-none opacity-50' : ''}`}>

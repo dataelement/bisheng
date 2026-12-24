@@ -1,20 +1,15 @@
-import { useQuery, useQueryClient, useQueries, type QueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import {
   knowledgeSpaceApi,
   type KnowledgeSpaceInfo,
 } from "@/controllers/API/knowledgeSpace";
 import {
-  listNavigationSpaces,
-  type SpaceSection,
-} from "@/controllers/API/knowledgeSpaceNavigation";
-import {
   knowledgeQueryKeys,
   type KnowledgeQueryScope,
 } from "@/controllers/hooks/knowledge";
 
-import { useSpaceCatalog } from "./useSpaceCatalog";
+import { useNavigationPages, useSpaceCatalog } from "./useSpaceCatalog";
 
-const sections: SpaceSection[] = ["department", "created", "joined"];
 const noExclusions: ReadonlySet<number> = new Set();
 
 export function retiredKnowledgeSpacesKey(scope: KnowledgeQueryScope) {
@@ -71,24 +66,20 @@ export function useInitialSpace(
 ) {
   const retired = useRetiredSpaces(scope);
   const blocked = new Set<number>([...excluded, ...retired]);
-  const admin = useSpaceCatalog(scope, "", enabled && scope.view === "admin");
-  const groups = useQueries({
-    queries: sections.map((section) => ({
-      queryKey: [
-        ...knowledgeQueryKeys.scope(scope),
-        "navigation-sections",
-        section,
-        "update_time",
-      ],
-      queryFn: () => listNavigationSpaces(section, "update_time"),
-      enabled: enabled && scope.view === "ordinary",
-      retry: false,
-      cacheTime: 0,
-    })),
-  });
+  const managed = enabled && scope.view === "admin";
+  const department = useSpaceCatalog(scope, "", managed, false, "department");
+  const firstDepartment = available(department.data?.pages[0]?.data ?? [], scope, blocked);
+  const personal = useSpaceCatalog(
+    scope, "", managed && department.isSuccess && !firstDepartment, false, "normal",
+  );
+  const groups = [
+    useNavigationPages(scope, "department", enabled),
+    useNavigationPages(scope, "created", enabled),
+    useNavigationPages(scope, "joined", enabled),
+  ];
   const ready = groups.every((query) => query.isSuccess);
   const first = ready
-    ? groups.map((query) => available(query.data ?? [], scope, blocked)).find(Boolean)
+    ? groups.map((query) => available(query.data?.pages.flatMap((page) => page.data) ?? [], scope, blocked)).find(Boolean)
     : undefined;
   // Child-only grants may be absent from the personal navigation groups.
   const fallback = useQuery({
@@ -119,14 +110,9 @@ export function useInitialSpace(
     cacheTime: 0,
   });
   if (scope.view === "admin") {
-    const rows = admin.data?.pages.flatMap((page) => page.data) ?? [];
+    const admin = department.isSuccess && !firstDepartment ? personal : department;
     return {
-      space:
-        available(
-          rows.filter((row) => row.space_kind === "department"),
-          scope,
-          blocked,
-        ) ?? available(rows, scope, blocked),
+      space: firstDepartment ?? available(personal.data?.pages[0]?.data ?? [], scope, blocked),
       loading: enabled && admin.isInitialLoading,
       error: admin.isError,
       retry: () => admin.refetch(),

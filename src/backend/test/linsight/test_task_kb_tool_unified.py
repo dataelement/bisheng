@@ -10,6 +10,7 @@ from unittest.mock import AsyncMock
 from langchain_core.messages import AIMessage, ToolMessage
 
 from bisheng.common.constants.enums.telemetry import ApplicationTypeEnum
+from bisheng.knowledge.domain.knowledge_rag import KnowledgeRag
 from bisheng.linsight.domain import task_exec
 from bisheng.linsight.domain.services.tool_loop_middleware import assemble_partial_result
 from bisheng.linsight.domain.task_exec import LinsightWorkflowTask
@@ -42,6 +43,7 @@ async def test_selected_tag_reaches_tool(monkeypatch):
         SimpleNamespace(id=8, name="旧个人库", description="", type=2),
     ]
     task, build, scope = _task(monkeypatch, kbs)
+    monkeypatch.setattr(KnowledgeRag, "afilter_usable_knowledge_ids", AsyncMock(return_value={7}))
     # JSON columns read back with string keys.
     session = SimpleNamespace(id="sv-1", knowledge_space_tag_filters={"7": 11})
 
@@ -93,3 +95,22 @@ def test_resume_from_pre_upgrade_checkpoint():
         ToolMessage(content="旧工具结果 报销上限", name="search_knowledge_base", tool_call_id="1"),
     ]
     assert "报销上限" in assemble_partial_result(messages)
+
+
+async def test_revoked_knowledge_is_removed_before_tool_metadata(monkeypatch):
+    kbs = [
+        SimpleNamespace(id=7, name="制度", description="公开", type=3),
+        SimpleNamespace(id=8, name="内部资料", description="不应发送", type=0),
+    ]
+    task, build, _ = _task(monkeypatch, kbs)
+    permitted = AsyncMock(side_effect=[{7}, set()])
+    monkeypatch.setattr(KnowledgeRag, "afilter_usable_knowledge_ids", permitted)
+    session = SimpleNamespace(id="sv-1", knowledge_space_tag_filters={"7": 11})
+    assert await task._build_task_knowledge_tool(session)
+    permitted.assert_awaited_once_with(USER, [7, 8])
+    assert build.await_args.args[0] == [
+        {"id": 7, "name": "制度", "description": "公开", "source": "space", "selected_tag_id": 11}
+    ]
+    build.reset_mock()
+    assert await task._build_task_knowledge_tool(session) == []
+    build.assert_not_awaited()

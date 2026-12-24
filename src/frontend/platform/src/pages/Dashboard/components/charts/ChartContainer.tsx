@@ -1,6 +1,7 @@
 // @ts-strict-ignore
 "use client"
 
+import { Skeleton, SkeletonGroup } from '@bisheng/ui'
 import { queryChartData } from '@/controllers/API/dashboard'
 import { ChartDataResponse, MetricDataResponse } from '@/pages/Dashboard/types/chartData'
 import { ChartType, DashboardComponent } from '@/pages/Dashboard/types/dataConfig'
@@ -27,7 +28,7 @@ export function ChartContainer({ isPreviewMode, isDark, component }: ChartContai
   const queryParams = refreshInfo?.queryParams || []
 
   // Query chart data
-  const { data, isInitialLoading: isLoading, error, refetch } = useQuery({
+  const { data, isLoading, error, refetch } = useQuery({
     queryKey: ['chartData', component.id, refreshTrigger],
     queryFn: () => queryChartData({
       useId: isPreviewMode,
@@ -47,36 +48,17 @@ export function ChartContainer({ isPreviewMode, isDark, component }: ChartContai
     }
   }, [refreshTrigger, refetch])
 
-  // Loading state
-  if (isLoading) {
+  // A disabled query is already pending before its effect starts the manual fetch.
+  if (refreshTrigger > 0 && isLoading) {
     return (
-      <div className="relative w-full h-full flex items-center justify-center overflow-hidden rounded-xl border border-[#f0f7ff] bg-[#f8fbff]">
-        <div
-          className="absolute inset-0 animate-shimmer"
-          style={{
-            background: 'linear-gradient(90deg, rgba(191, 219, 253, 0.01) 30%,  #fff 50%, rgba(191, 219, 253, 0.01) 70%)',
-            backgroundSize: '200% 100%',
-          }}
-        />
-
-        <div className="relative z-10 bg-white px-6 py-2 rounded-md">
-          <div className="flex items-center gap-3">
-            <span className="text-[#8da9ff] font-medium text-lg tracking-wider break-keep">
-              {t('updatingCharts')}
-            </span>
-          </div>
-        </div>
-
-        <style>{`
-        @keyframes shimmer {
-          0% { background-position: 200% 0; }
-          100% { background-position: -200% 0; }
-        }
-        .animate-shimmer {
-          animation: shimmer 3s infinite linear;
-        }
-      `}</style>
-      </div>
+      <SkeletonGroup local label={t('updatingCharts')} className="flex size-full flex-col gap-4 overflow-hidden py-2">
+        <Skeleton width="36%" height={14} />
+        {component.type === ChartType.Metric ? (
+          <Skeleton width="56%" height={32} />
+        ) : (
+          <div className="min-h-0 flex-1"><Skeleton width="100%" height="100%" radius={8} /></div>
+        )}
+      </SkeletonGroup>
     );
   }
 

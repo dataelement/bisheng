@@ -28,6 +28,7 @@ from bisheng.common.errcode.http_error import NotFoundError
 from bisheng.common.models.base import SQLModelSerializable
 from bisheng.common.schemas.telemetry.event_data_schema import NewApplicationEventData
 from bisheng.common.services import telemetry_service
+from bisheng.core.context.tenant import strict_tenant_filter
 from bisheng.core.database import get_async_db_session, get_sync_db_session
 from bisheng.core.database.dialect_helpers import UPDATE_TIME_SERVER_DEFAULT, JsonType
 from bisheng.core.database.tenant_filter import build_tenant_filter_clause
@@ -57,6 +58,7 @@ class FlowType(Enum):
     # the row lives in ``app``, not in ``flow`` (design D8). 35 is the next free
     # value; 5/10/15/20/25/30 are taken.
     HOSTED_APP = 35
+    EXTERNAL_APP = 40
 
 
 class AppEnum(Enum):
@@ -625,7 +627,7 @@ class FlowDao(FlowBase):
             "create_time": one[7],
             "update_time": one[8],
         }
-        if one[3] == FlowType.HOSTED_APP.value:
+        if one[3] in (FlowType.HOSTED_APP.value, FlowType.EXTERNAL_APP.value):
             item["app_state"] = one[9]
         return item
 
@@ -870,7 +872,7 @@ class FlowDao(FlowBase):
             App.id,
             App.name,
             App.description,
-            FlowType.HOSTED_APP.value,
+            case((App.kind == "external", FlowType.EXTERNAL_APP.value), else_=FlowType.HOSTED_APP.value),
             App.logo,
             App.owner_user_id,
             case((App.state == APP_STATE_ONLINE, FlowStatus.ONLINE.value), else_=FlowStatus.OFFLINE.value),
@@ -886,7 +888,10 @@ class FlowDao(FlowBase):
             # have to spell out "or the row is not a hosted application". Down
             # here it also keeps drafts out of the row set entirely, which is
             # why "not visible even to the owner" needs no permission code.
-            app_select = app_select.where(col(App.state).in_(sorted(app_state_in)))
+            app_select = app_select.where(
+                col(App.state).in_(sorted(app_state_in)),
+                or_(App.kind != "external", App.state == APP_STATE_ONLINE),
+            )
 
         if app_type_ids is not None:
             # Filter by the owning type *before* UNION materialization/sorting.
@@ -898,8 +903,9 @@ class FlowDao(FlowBase):
                 )
             )
             app_select = app_select.where(
-                App.id.in_(
-                    [str(value) for value in (app_type_ids.get(FlowType.HOSTED_APP.value) or ()) if value is not None]
+                or_(
+                    and_(App.kind == "app", col(App.id).in_(app_type_ids.get(FlowType.HOSTED_APP.value) or [])),
+                    and_(App.kind == "external", col(App.id).in_(app_type_ids.get(FlowType.EXTERNAL_APP.value) or [])),
                 )
             )
 
@@ -919,6 +925,11 @@ class FlowDao(FlowBase):
         if app_clause is not None:
             app_select = app_select.where(app_clause)
 
+        # External websites cannot inherit the root tenant's readable catalog.
+        with strict_tenant_filter():
+            external_clause = build_tenant_filter_clause(App.tenant_id)
+        if external_clause is not None:
+            app_select = app_select.where(or_(App.kind != "external", external_clause))
         return flow_select.union_all(assistant_select, app_select).subquery()
 
     @classmethod

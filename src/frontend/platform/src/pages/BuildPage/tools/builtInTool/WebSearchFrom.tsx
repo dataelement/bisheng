@@ -408,8 +408,8 @@ const WebSearchForm = ({ isApi = false, toolId, onSaved, onSavingChange }: WebSe
 
     if (loading) {
         return (
-            <div className="flex h-40 items-center justify-center">
-                <LoadingIcon />
+            <div className="bs-loading-delay flex h-40 items-center justify-center">
+                <LoadingIcon className="size-10" />
             </div>
         );
     }

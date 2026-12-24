@@ -1,6 +1,7 @@
 /**
  * Single message bubble for user / assistant messages.
  */
+import { DataAnswer, toDataCall } from "./DataAnswer";
 import {
     BotIcon,
     ChevronLeftIcon,
@@ -572,6 +573,14 @@ function AssistantBubble({
         return { ...parseMessageText(message.text || ""), finalTextIdx: -1 };
     }, [message.text, message.events, isAgentNative]);
 
+    const dataCalls = useMemo(
+        () => (message.events ?? []).flatMap((event) =>
+            event.type === "tool_call" && event.tool_name === "query_data" && !event.error && !event.inflight
+                ? [toDataCall(event.args, event.results)]
+                : []),
+        [message.events],
+    );
+
     // True only when `regularContent` came from the events timeline's trailing
     // text block — i.e. it is a real answer the model streamed in. Every other
     // path falls back to `message.text`, which `onError` overwrites with the
@@ -738,16 +747,21 @@ function AssistantBubble({
                                 <span className="inline-block w-3 h-3 rounded-full bg-black animate-pulse-scale" />
                             </div>
                         ) : (
-                            <ClientChatMarkdown
-                                content={regularContent}
-                                webContent={webContent}
-                                citations={message.citations}
-                                messageId={message.messageId}
-                                onOpenCitationPanel={onOpenCitationPanel}
-                                readOnly={false}
-                                renderImage={knowledgeChatLayout ? renderCompactImage : undefined}
-                                renderLink={renderFileLink}
-                            />
+                            <DataAnswer content={regularContent} calls={dataCalls} streaming={Boolean(isStreaming && isLatest)}>
+                                {(extras) => (
+                                    <ClientChatMarkdown
+                                        content={regularContent}
+                                        webContent={webContent}
+                                        citations={message.citations}
+                                        messageId={message.messageId}
+                                        onOpenCitationPanel={onOpenCitationPanel}
+                                        readOnly={false}
+                                        renderImage={knowledgeChatLayout ? renderCompactImage : undefined}
+                                        renderLink={renderFileLink}
+                                        {...extras}
+                                    />
+                                )}
+                            </DataAnswer>
                         )}
                     </div>
                 )}

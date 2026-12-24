@@ -39,9 +39,12 @@ jest.mock('~/api/skillCenter', () => ({
   overwritePersonalSkill: jest.fn(),
   checkPersonalSkill: jest.fn(() => new Promise(() => undefined)),
 }));
+let mockCanUpload = true;
 jest.mock('./useSkillCenter', () => ({
-  useSkillCenter: () => ({ refresh: jest.fn() }),
+  useSkillCenter: () => ({ canUpload: mockCanUpload, refresh: jest.fn() }),
 }));
+
+beforeEach(() => { mockCanUpload = true; });
 
 function openDialog() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -60,6 +63,14 @@ function dropOnZone(files: File[]) {
   if (!zone) throw new Error('drop zone missing');
   fireEvent.drop(zone, { dataTransfer: { files: list } });
 }
+
+it('does not expose a stale open dialog or fetch quota without upload permission', () => {
+  mockCanUpload = false;
+  jest.mocked(getPersonalSkillUsage).mockClear();
+  openDialog();
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  expect(getPersonalSkillUsage).not.toHaveBeenCalled();
+});
 
 it('accepts one skill file dropped on the upload area', () => {
   openDialog();

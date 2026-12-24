@@ -97,6 +97,12 @@ def test_route_registry_matches_complete_key_authenticated_surface():
     assert {item for item in actual if item[0] == "WS"} == {("WS", "/api/v2/assistant/chat/{assistant_id}")}
 
 
+def test_statistics_are_absent_from_all_open_api_routes_and_scopes():
+    retired = "/api/v2/filelib/download_statistic"
+    assert all(path != retired for _, path in actual_v2_routes())
+    assert all(path != retired for scope in OPEN_API_SCOPES for _, path in scope.endpoints)
+
+
 def test_removed_chat_routes_are_not_registered():
     paths = {path for _method, path in actual_v2_routes()}
     assert paths.isdisjoint(REMOVED_CHAT_ROUTES)
@@ -106,10 +112,7 @@ def test_only_the_capability_faces_admit_a_hosted_application():
     """F055 AC-52 as a lockstep, because the scope alone is far too coarse.
 
     A hosted application's scopes come from its capability declaration, and one
-    declared knowledge base derives ``knowledge:read`` — which covers seven
-    routes. Six of them execute as the application's **owner**
-    (``get_open_api_operator``) or, in ``download_statistic``'s case, serve any
-    ``/app/data`` log file to whoever holds the scope. Only the retrieval route
+    declared knowledge base derives ``knowledge:read``. Only the retrieval route
     goes through ``CapabilityBusService``, which narrows to the declared
     whitelist ∩ the visiting user's own visibility.
 

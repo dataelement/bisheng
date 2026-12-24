@@ -1,13 +1,14 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useRecoilState, useRecoilValue } from "recoil";
 import { NotificationSeverity } from "~/common";
 import type { AppItem } from "~/@types/app";
 import { getFrequently, pinAppApi, recordUsedAppApi } from "~/api/apps";
 import { useToastContext } from "~/Providers";
-import { useLocalize } from "~/hooks";
-import { type AppTypeFilter, flowTypeForFilter } from "~/pages/apps/appTypes";
-import { getAppShareUrl } from "~/pages/apps/appUtils";
+import { EXTERNAL_APP_FLOW_TYPE } from "../appTypes";
+import { useLocalize, usePrefersMobileLayout } from "~/hooks";
+import type { AppCategoryId } from "../components/AgentNavigation";
+import { getAppShareUrl, hasAppShareEntry, openExternalApp } from "~/pages/apps/appUtils";
 import {
   appSearchQueryState,
   filteredAppsSelector,
@@ -42,6 +43,7 @@ function mergeAppsById(existing: AppItem[], incoming: AppItem[]) {
  */
 export function useAppCenter() {
   const navigate = useNavigate();
+  const mobile = usePrefersMobileLayout();
   const location = useLocation();
   const { showToast } = useToastContext();
   const localize = useLocalize();
@@ -59,9 +61,9 @@ export function useAppCenter() {
 
   const [, setRecentApps] = useRecoilState(recentAppsState);
   const [searchQuery, setSearchQuery] = useRecoilState(appSearchQueryState);
-  const apps = useRecoilValue(filteredAppsSelector);
+  const searchedApps = useRecoilValue(filteredAppsSelector);
 
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [loadError, setLoadError] = useState(false);
   const [loadMoreError, setLoadMoreError] = useState(false);
@@ -79,9 +81,16 @@ export function useAppCenter() {
       requestSeqRef.current += 1;
     };
   }, []);
-  // Kind filter (F001). A ref feeds fetchApps so switching kinds does not rebuild it.
-  const [typeFilter, setTypeFilterState] = useState<AppTypeFilter>("all");
-  const typeFilterRef = useRef<AppTypeFilter>("all");
+  const [category, setCategoryState] = useState<AppCategoryId>("all");
+  const categoryRef = useRef<AppCategoryId>("all");
+
+  // Keep matching cards in place during a switch; the server owns the final page.
+  const apps = useMemo(() => {
+    if (!loading || category === "all") return searchedApps;
+    return searchedApps.filter(({ tags }) => category === "uncategorized"
+      ? !tags?.length
+      : tags?.some((tag) => tag.id === category));
+  }, [searchedApps, category, loading]);
 
   /** Fetch apps with recent history */
   const fetchApps = useCallback(
@@ -96,12 +105,11 @@ export function useAppCenter() {
         setLoadingMore(false);
         setLoadError(false);
         setLoadMoreError(false);
-        appsRef.current = [];
-        setRecentApps([]);
       }
 
       try {
-        const res: unknown = await getFrequently(nextPage, APP_CENTER_PAGE_SIZE, flowTypeForFilter(typeFilterRef.current));
+        const tag = categoryRef.current;
+        const res: unknown = await getFrequently(nextPage, APP_CENTER_PAGE_SIZE, undefined, tag === "all" ? undefined : tag);
         if (requestId !== requestSeqRef.current) return;
 
         const payload = ((res as { data?: { list?: AppItem[]; total?: number } })?.data ?? {}) as {
@@ -116,7 +124,11 @@ export function useAppCenter() {
 
         if (nextApps.length < total && (list.length === 0 || (isAppend && uniqueAddedCount === 0))) {
           if (isAppend) setLoadMoreError(true);
-          else setLoadError(true);
+          else {
+            appsRef.current = [];
+            setRecentApps([]);
+            setLoadError(true);
+          }
           setHasMore(false);
           return;
         }
@@ -146,15 +158,23 @@ export function useAppCenter() {
     [setRecentApps],
   );
 
-  /** Show one kind of app; the list pages on the server, so the kind goes to the request. */
-  const setTypeFilter = useCallback(
-    (next: AppTypeFilter) => {
-      if (next === typeFilterRef.current) return;
-      typeFilterRef.current = next;
-      setTypeFilterState(next);
+  const setCategory = useCallback(
+    (next: AppCategoryId) => {
+      setSearchQuery("");
+      if (next === categoryRef.current) return;
+      categoryRef.current = next;
+      setCategoryState(next);
       fetchApps(1, false);
     },
-    [fetchApps],
+    [fetchApps, setSearchQuery],
+  );
+
+  const handleSearchChange = useCallback(
+    (value: string) => {
+      if (categoryRef.current !== "all" && value.trim()) setCategory("all");
+      setSearchQuery(value);
+    },
+    [setSearchQuery, setCategory],
   );
 
   const loadMore = useCallback(() => {
@@ -188,6 +208,7 @@ export function useAppCenter() {
   const continueChat = useCallback(
     (app: AppItem) => {
       if (blockDemoApp(app)) return;
+      if (app.flow_type === EXTERNAL_APP_FLOW_TYPE) return openExternalApp(app.id, mobile, navigate);
       // Hosted applications (flow_type 35) are web surfaces, not conversations:
       // they must open `/apps/{slug}` (served outside this SPA), not the chat route
       // they have none of. Open in a NEW tab so the app center stays put — a
@@ -217,38 +238,16 @@ export function useAppCenter() {
         },
       );
     },
-    [blockDemoApp, location.pathname, navigate],
+    [blockDemoApp, location.pathname, mobile, navigate],
   );
 
-  /** Create a new conversation and navigate */
-  const startChat = useCallback(
-    (app: AppItem) => {
-      if (blockDemoApp(app)) return;
-      const chatId = generateUUID(32);
-      const returnTo = normalizeAppChatReturn(location.pathname) ?? "/apps";
-      writeAppChatOrigin(chatId, "center");
-      if (returnTo === "/apps") writeAppChatReturnTo(chatId, returnTo);
-      try {
-        sessionStorage.setItem(appFlowOriginKey(String(app.id)), "center");
-        sessionStorage.setItem(appLastOriginKey, "center");
-      } catch {
-        // ignore storage failures
-      }
-      navigate(
-        `/app/${chatId}/${app.id}/${app.flow_type}?from=center&returnTo=${encodeURIComponent(returnTo)}`,
-        {
-          state: { appSurfaceReturn: returnTo },
-        },
-      );
-    },
-    [blockDemoApp, location.pathname, navigate],
-  );
+  const startChat = continueChat;
 
   /** Copy share link to clipboard */
   const shareApp = useCallback(
     async (app: AppItem) => {
-      if (app.can_share !== true) return;
-      const url = getAppShareUrl(app.id, app.flow_type);
+      if (app.can_share !== true || !hasAppShareEntry(app)) return;
+      const url = getAppShareUrl(app.id, app.flow_type, app.slug);
       try {
         await copyText(url);
         showToast?.({
@@ -268,14 +267,15 @@ export function useAppCenter() {
   return {
     apps,
     loading,
+    refreshing: loading && appsRef.current.length > 0 && apps.length > 0,
     loadingMore,
     loadError,
     loadMoreError,
     hasMore,
     searchQuery,
-    setSearchQuery,
-    typeFilter,
-    setTypeFilter,
+    setSearchQuery: handleSearchChange,
+    category,
+    setCategory,
     fetchApps,
     loadMore,
     togglePin,

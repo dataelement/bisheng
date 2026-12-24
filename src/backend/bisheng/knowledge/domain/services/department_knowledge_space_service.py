@@ -34,10 +34,7 @@ from bisheng.knowledge.domain.services.knowledge_space_service import (
     KnowledgeSpaceService,
 )
 from bisheng.permission.application.access import get_f048_resource_adapter
-from bisheng.permission.application.business_authorization import (
-    batch_check_business_actions,
-    check_business_action,
-)
+from bisheng.permission.application.business_authorization import check_business_action
 from bisheng.permission.application.identity import is_current_tenant_administrator
 from bisheng.user.domain.models.user import UserDao
 
@@ -487,17 +484,8 @@ class DepartmentKnowledgeSpaceService:
     ) -> list[KnowledgeRead]:
         all_bindings = await DepartmentKnowledgeSpaceDao.aget_all()
         candidate_ids = [int(binding.space_id) for binding in all_bindings]
-        action_map = await batch_check_business_actions(
-            login_user,
-            resource_type="knowledge_space",
-            resource_ids=candidate_ids,
-            actions=("visible",),
-        )
-        space_ids = [space_id for space_id in candidate_ids if "visible" in action_map.get(str(space_id), frozenset())]
-
-        if not space_ids:
-            return []
         svc = KnowledgeSpaceService(request=request, login_user=login_user)
+        space_ids = await svc.visible_department_ids(candidate_ids)
         return await svc._format_basic_spaces(space_ids, order_by)
 
     @classmethod

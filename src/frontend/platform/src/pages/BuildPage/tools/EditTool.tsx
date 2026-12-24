@@ -192,10 +192,16 @@ const EditTool = forwardRef((props: any, ref) => {
     const handleImportSchema = async (source: OpenApiSchemaSource) => {
         const res = await downloadToolSchema(source);
         if (!res) return;
-        fromDataRef.current = { ...res, id: fromDataRef.current.id };
+        const previous = fromDataRef.current;
+        const changedAddress = previous.server_host && previous.server_host !== res.server_host;
+        if (changedAddress && formState.apiKey && res.auth_method === 1) {
+            toast.show({ type: 'warning', message: t('api_errors:15043') });
+        }
+        fromDataRef.current = { ...res, id: previous.id };
         setFormState(prevState => ({
             ...prevState,
             schemaContent: res.openapi_schema,
+            apiKey: changedAddress ? "" : prevState.apiKey,
             authMethod: res.auth_method === 1 ? 'apikey' : 'none',
             authType: res.auth_type,
             apiLocation: res.api_location,
@@ -237,7 +243,7 @@ const EditTool = forwardRef((props: any, ref) => {
         // merge formState
         const data = {
             ...fromData,
-            api_key: formState.apiKey || fromData.api_key,
+            api_key: formState.authMethod === "apikey" ? formState.apiKey : "",
             auth_method: formState.authMethod === 'apikey' ? 1 : 0,
             auth_type: formState.authType,
             name: formState.toolName,

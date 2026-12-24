@@ -82,7 +82,8 @@ export function DailyFeaturedApps({ t, configuredAppIds }: DailyFeaturedAppsProp
         <div className="pr-1">
           {/* Two wide columns on every device: four columns in the 800px area made each card
               about 185px wide against a 142px fixed height, a near-square box whose short
-              content left the lower half empty. Height now follows the content. */}
+              content left the lower half empty. The card now carries the shared 140px
+              height, so 185px would still be too narrow for the footer's two actions. */}
           <div className="chat-welcome-app-grid grid grid-cols-2 gap-3 mb-3">
             {dailyApps.map((app) => (
               <AgentCard key={app.id} agent={app} onStartChat={handleCardClick} />

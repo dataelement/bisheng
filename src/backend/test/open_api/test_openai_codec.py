@@ -139,12 +139,44 @@ def test_parallel_tool_calls_keep_distinct_indices_when_upstream_sends_none():
 
     first = _payload(assembler.next(tool_chunk(name="read_file", args='{"p"', call_id="call_1")))
     first_more = _payload(assembler.next(tool_chunk(name=None, args=':"a.py"}', call_id=None)))
-    second = _payload(assembler.next(tool_chunk(name="list_dir", args="{}", call_id="call_2")))
+    second = _payload(assembler.next(tool_chunk(name="list_dir", args="{", call_id="call_2")))
+    second_more = _payload(assembler.next(tool_chunk(name=None, args="}", call_id=None)))
 
     assert first["choices"][0]["delta"]["tool_calls"][0]["index"] == 0
     assert first_more["choices"][0]["delta"]["tool_calls"][0]["index"] == 0
     assert second["choices"][0]["delta"]["tool_calls"][0]["index"] == 1
+    assert second_more["choices"][0]["delta"]["tool_calls"][0]["index"] == 1
     assert _payload(assembler.finish())["choices"][0]["finish_reason"] == "tool_calls"
+
+
+@pytest.mark.parametrize(
+    ("frames", "expected"),
+    [
+        ([(0, "X"), (0, None), (0, None)], [0, 0, 0]),
+        ([(0, "X"), (1, "Y"), (0, None), (1, None)], [0, 1, 0, 1]),
+        ([(0, "X"), (0, "X"), (1, "Y"), (1, "Y")], [0, 0, 1, 1]),
+        ([(7, None), (7, "X"), (None, "X"), (9, "Y")], [0, 0, 0, 1]),
+        ([(None, "X"), (0, "X"), (0, None)], [0, 0, 0]),
+    ],
+)
+def test_tool_indices_follow_the_call_across_fragments(frames, expected):
+    assembler = ChunkAssembler(model="m", request_id="chatcmpl-x")
+    calls = []
+    for index, call_id in frames:
+        event = _payload(assembler.next(tool_chunk(name=None, args="", call_id=call_id, index=index)))
+        calls.extend(event["choices"][0]["delta"]["tool_calls"])
+
+    assert [call["index"] for call in calls] == expected
+    assert [call["id"] for call in calls if call.get("id")] == list(dict.fromkeys(ref for _, ref in frames if ref))
+
+
+@pytest.mark.parametrize("index, call_id", [(0, "Y"), (0, "Z"), (2, "X"), (None, None)])
+def test_conflicting_or_ambiguous_tool_fragments_interrupt_the_stream(index, call_id):
+    assembler = ChunkAssembler(model="m", request_id="chatcmpl-x")
+    assembler.next(tool_chunk(name="catalog", args="", call_id="X", index=0))
+    assembler.next(tool_chunk(name="policy", args="", call_id="Y", index=1))
+    with pytest.raises(ModelFaceStreamInterruptedError):
+        assembler.next(tool_chunk(name=None, args="{}", call_id=call_id, index=index))
 
 
 def test_reasoning_only_chunks_are_emitted_and_empty_chunks_are_not():

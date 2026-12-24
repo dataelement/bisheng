@@ -1,3 +1,5 @@
+from typing import Literal
+
 from fastapi import APIRouter, Body
 from sqlmodel import select
 
@@ -98,6 +100,7 @@ async def get_uncategorized_chat(
     keyword: str | None = None,
     cursor: str | None = None,
     flow_type: int | None = None,
+    include_hosted_can_share: bool = False,
 ):
     """Untagged online apps (F027 cursor waterfall).
 
@@ -114,11 +117,19 @@ async def get_uncategorized_chat(
             keyword=keyword,
             flow_type=flow_type,
         )
+        if include_hosted_can_share:
+            await WorkFlowService.aenrich_apps_can_share(login_user, data.data, hosted_only=True)
     return resp_200(data=data)
 
 
 @router.get("/app/used")
-async def get_used_apps(login_user=LoginUserDep, page: int = 1, limit: int = 20, flow_type: int | None = None):
+async def get_used_apps(
+    login_user=LoginUserDep,
+    page: int = 1,
+    limit: int = 20,
+    flow_type: int | None = None,
+    tag_id: int | Literal["uncategorized"] | None = None,
+):
     """List the apps the user has recently used (pinned-first, then by last-used).
 
     The candidate set is the user's own used-app history — bounded per-user, so it
@@ -145,7 +156,7 @@ async def get_used_apps(login_user=LoginUserDep, page: int = 1, limit: int = 20,
     # opened shows up here alongside chatted-with workflows / assistants.
     recent_hosted_links = (
         UserLinkDao.get_user_link(login_user.user_id, [USED_APP_RECENT_TYPE])
-        if flow_type in (None, FlowType.HOSTED_APP.value)
+        if flow_type in (None, FlowType.HOSTED_APP.value, FlowType.EXTERNAL_APP.value)
         else []
     )
     for link in recent_hosted_links:
@@ -170,6 +181,18 @@ async def get_used_apps(login_user=LoginUserDep, page: int = 1, limit: int = 20,
         apps,
         "visible",
     )
+
+    if tag_id is not None:
+        with strict_tenant_filter():
+            tagged = await TagDao.aget_tagged_app_ids(
+                [app["id"] for app in apps],
+                WorkFlowService._tag_resource_types(),
+                None if tag_id == "uncategorized" else tag_id,
+            )
+        if tag_id == "uncategorized":
+            apps = [app for app in apps if app["id"] not in tagged]
+        else:
+            apps = [app for app in apps if app["id"] in tagged]
 
     def sort_key(app):
         app_id = app["id"]
@@ -245,6 +268,8 @@ async def pin_used_app(login_user=LoginUserDep, data: UsedAppPin = Body(..., des
         object_type = "assistant"
     elif app_info["flow_type"] == FlowType.WORKFLOW.value:
         object_type = "workflow"
+    elif app_info["flow_type"] == FlowType.EXTERNAL_APP.value:
+        object_type = "app"
     else:
         raise UsedAppNotFoundError(flow_id=flow_id)
 

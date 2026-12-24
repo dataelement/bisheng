@@ -1,0 +1,4 @@
+interface:
+  display_name: "BISHENG 界面设计"
+  short_description: "按 BISHENG 设计规范选用组件、实现页面并走查界面一致性"
+  default_prompt: "使用 $bisheng-design 走查当前页面，列出与设计规范的差异和依据，先不修改代码。"

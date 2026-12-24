@@ -1,4 +1,4 @@
-import { Switch, Tag, Tooltip } from '@bisheng/ui';
+import { Skeleton, SkeletonGroup, Switch, Tag, Tooltip } from '@bisheng/ui';
 import { Outlined } from 'bisheng-icons';
 import type { ReactNode } from 'react';
 import type { SkillRecord } from '~/components/Skills/types';
@@ -159,16 +159,16 @@ export function SkillList({ skills, sort, createdCount, providedCount, extraProv
 export function SkillListSkeleton() {
   const localize = useLocalize();
   return (
-    <div role="status" aria-label={localize('com_skill_center_loading')} className="flex w-full flex-col">
+    <SkeletonGroup label={localize('com_skill_center_loading')} className="flex w-full flex-col">
       {Array.from({ length: 6 }, (_, item) => (
-        <div key={item} className="flex items-center gap-3 border-b-[0.5px] border-border-base px-2 py-3 motion-safe:animate-pulse">
-          <div className="size-10 shrink-0 rounded-lg bg-fill-2" />
-          <div className="min-w-0 flex-1">
-            <div className="h-4 w-1/4 rounded bg-fill-2" />
-            <div className="mt-2 h-3 w-2/3 rounded bg-fill-1" />
+        <div key={item} className="flex items-center gap-3 border-b-[0.5px] border-border-base px-2 py-3">
+          <Skeleton width={40} height={40} radius={8} />
+          <div className="flex min-w-0 flex-1 flex-col gap-2">
+            <Skeleton width="60%" height={14} />
+            <Skeleton width="80%" />
           </div>
         </div>
       ))}
-    </div>
+    </SkeletonGroup>
   );
 }

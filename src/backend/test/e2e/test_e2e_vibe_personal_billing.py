@@ -43,7 +43,7 @@ from bisheng.dsh.domain.services.model import DshModelService
 from bisheng.dsh.domain.services.profile import profile_scope
 from bisheng.dsh.domain.services.usage import DshUsageService
 from bisheng.dsh.infrastructure.quota_redis import QuotaRedis
-from bisheng.dsh.infrastructure.quota_topology import QuotaTopology, create_quota_redis
+from bisheng.dsh.infrastructure.quota_topology import QuotaClient, QuotaTopology
 from bisheng.llm.domain.models.llm_server import LLMModel, LLMServer
 from bisheng.llm.domain.models.model_tenant_pricing import ModelTenantPricing
 from bisheng.llm.domain.services.llm import LLMService
@@ -150,7 +150,7 @@ async def vibe(managed_db, monkeypatch):
             )
         )
 
-    redis = create_quota_redis(os.environ["DSH_TEST_REDIS_URL"])
+    redis = QuotaClient.from_url(os.environ["DSH_TEST_REDIS_URL"])
     topology = QuotaTopology(redis, shared=True, automatic=True)
     quota = QuotaRedis(redis, topology, prefix="e2e_vibe_personal_" + uuid4().hex)
 
@@ -295,8 +295,6 @@ async def vibe(managed_db, monkeypatch):
             state.client = client
             yield state
     finally:
-        if redis.connection is not None:
-            redis.connection.recovery_connect_allowed = True
         keys = [key async for key in redis.scan_iter(quota.prefix + "*")]
         if keys:
             await redis.delete(*keys)

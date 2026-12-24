@@ -26,6 +26,8 @@ export interface ExpandableSearchFieldProps
     expandedWidthClassName?: string;
     /** Always show the full input (no icon-only collapsed state); better for mobile / app center */
     alwaysExpanded?: boolean;
+    /** Collapsed state drops the border, matching the borderless icon controls of a toolbar. */
+    borderlessWhenCollapsed?: boolean;
     showClearButton?: boolean;
     clearButtonLabel?: string;
     containerClassName?: string;
@@ -45,6 +47,7 @@ export const ExpandableSearchField = forwardRef<HTMLInputElement, ExpandableSear
             titleWhenCollapsed,
             expandedWidthClassName = "w-[220px]",
             alwaysExpanded = false,
+            borderlessWhenCollapsed = false,
             showClearButton = false,
             clearButtonLabel = "Clear search",
             className,
@@ -137,7 +140,10 @@ export const ExpandableSearchField = forwardRef<HTMLInputElement, ExpandableSear
                             expandedWidthClassName,
                             showActiveChrome ? "border-border-deep shadow-focus" : "border-border-base"
                         )
-                        : "w-8 border-border-base cursor-pointer hover:bg-fill-1",
+                        : cn(
+                            "w-8 cursor-pointer hover:bg-fill-1",
+                            borderlessWhenCollapsed ? "border-transparent" : "border-border-base"
+                        ),
                     disabled && "pointer-events-none opacity-50",
                     containerClassName
                 )}

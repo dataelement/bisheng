@@ -129,7 +129,8 @@ async def test_space_success_authorizes_before_fetch():
     async def permission(*args):
         events.append("authorize")
 
-    async def download(*args):
+    async def download(*args, allow_intranet):
+        assert allow_intranet is False
         events.append("download")
         return "/tmp/cached", "a.txt"
 
@@ -140,6 +141,7 @@ async def test_space_success_authorizes_before_fetch():
         KnowledgeTypeEnum=SimpleNamespace(SPACE=SimpleNamespace(value=3)),
         _build_space_service=lambda *args: space,
         _KB_TYPES=(0, 1),
+        ConfigService=SimpleNamespace(allow_intranet_import=AsyncMock(return_value=False)),
         async_file_download=download,
         resp_200=lambda **kwargs: kwargs,
         FileProcessBase=FileProcessBase,

@@ -136,7 +136,7 @@ export default function ECharts({ option }: { option: string }) {
                 {/* Active chart or source view. */}
                 <div className="">
                     {!echartsLib && mode === "chart" && (
-                        <LoadingState className="h-[400px]" />
+                        <LoadingState branded={false} className="h-[400px]" />
                     )}
                     <div ref={domRef} style={{ height: 400 }} className={mode === "chart" && echartsLib ? "block" : "hidden"} />
                     <div className={mode === "code" ? "block relative" : "hidden"}>

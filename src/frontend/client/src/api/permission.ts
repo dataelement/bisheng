@@ -22,6 +22,7 @@ export * from "./permissionTypes";
 
 interface PermissionRequestConfig {
   signal?: AbortSignal;
+  showError?: boolean;
 }
 
 // ── Helpers ──────────────────────────────────────────

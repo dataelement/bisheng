@@ -1,3 +1,4 @@
+import { TableSkeletonRows } from "@/components/bs-ui/table/TableSkeletonRows";
 import { Pagination, Button, SearchInput, Select, Tooltip, notification, toast } from "@bisheng/ui";
 // F035 (PRD §4.5): tenant custom skill management section, mounted in the
 // merged Daily tab of Build / Workbench Config (replaces the legacy SOP manual library).
@@ -51,14 +52,16 @@ export function SkillManagement({ scopeVersion = 0 }: SkillManagementProps) {
   const [keyword, setKeyword] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | "enabled" | "disabled">("all");
   const selectLabels = useSelectLabels();
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
 
   const [uploadOpen, setUploadOpen] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<SkillDetail | null>(null);
   const [detail, setDetail] = useState<SkillDetail | null>(null);
 
+  const listRequest = useRef(0);
   const loadSkills = useCallback((targetPage: number, kw: string, status: typeof statusFilter) => {
+    const request = ++listRequest.current;
     setLoading(true);
     skillApi
       .getSkillList({
@@ -68,11 +71,12 @@ export function SkillManagement({ scopeVersion = 0 }: SkillManagementProps) {
         page_size: PAGE_SIZE,
       })
       .then((res) => {
+        if (request !== listRequest.current) return;
         setSkills(res.data);
         setTotal(res.total);
       })
-      .catch(showApiError)
-      .finally(() => setLoading(false));
+      .catch(error => { if (request === listRequest.current) showApiError(error); })
+      .finally(() => { if (request === listRequest.current) setLoading(false); });
   }, []);
 
   useEffect(() => {
@@ -264,7 +268,8 @@ export function SkillManagement({ scopeVersion = 0 }: SkillManagementProps) {
               <TableHead className="w-8" />
             </TableRow>
           </TableHeader>
-          <TableBody>
+          <TableBody aria-busy={loading}>
+            {loading && !skills.length && <TableSkeletonRows widths={["68%", "76%", 36, 36, 36, 108, null, null]} />}
             {skills.length === 0 && !loading && (
               <TableRow>
                 <TableCell colSpan={8} className="text-center text-muted-foreground py-10">

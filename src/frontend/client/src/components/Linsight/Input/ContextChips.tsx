@@ -148,7 +148,7 @@ export function ContextChips({
                         key={group.key}
                         icon={
                             group.isUploading ? (
-                                <Loader2 className="mr-1 size-4 shrink-0 animate-spin text-[#999]" />
+                                <Loader2 className="mr-1 size-4 shrink-0 animate-spin text-text-3" />
                             ) : group.folderName ? (
                                 <Outlined.FolderClose size={16} className="mr-1 shrink-0 text-[#999]" />
                             ) : (

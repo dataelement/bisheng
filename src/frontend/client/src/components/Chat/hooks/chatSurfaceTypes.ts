@@ -32,6 +32,14 @@ export interface UseTaskWorkspaceStateOptions {
 
 export interface UseChatModelSelectionOptions {
   conversationId: string;
+  /** Identifies each new draft, so an explicit "new chat" picks its model afresh. */
+  draftIdentity?: string;
+  /**
+   * Visible models from the workbench config, passed only when the model list's last refresh
+   * failed and this config loaded: a new daily chat then starts only on one of these.
+   */
+  confirmedModels?: { id: string | number }[] | null;
+  catalogUpdatedAt?: number;
   bsConfig: ReturnType<typeof useGetBsConfig>["data"];
   user: ReturnType<typeof useAuthContext>["user"];
   setChatModel: Dispatch<SetStateAction<ChatModelSelection>>;

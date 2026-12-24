@@ -15,6 +15,7 @@ import logging
 from sqlmodel import select
 
 from bisheng.api.services.audit_log import AuditLogService
+from bisheng.common.errcode.permission import PermissionServiceUnavailableError
 from bisheng.common.errcode.role import (
     RoleBuiltinProtectedError,
     RoleNameDuplicateError,
@@ -25,7 +26,9 @@ from bisheng.core.context.tenant import DEFAULT_TENANT_ID, get_admin_scope_tenan
 from bisheng.core.database import get_async_db_session
 from bisheng.database.constants import AdminRole
 from bisheng.database.models.audit_log import EventType, ObjectType
+from bisheng.database.models.department import Department, DepartmentDao
 from bisheng.database.models.role import Role, RoleDao
+from bisheng.role.domain.menu import public_role_menu, stored_role_menu
 from bisheng.role.domain.repositories.role_definition_repository import RoleDefinitionRepository
 from bisheng.role.domain.schemas.role_schema import (
     RoleCreateRequest,
@@ -77,7 +80,7 @@ class RoleService:
         Shared definitions require an explicit type; local definitions use
         the admitted management target without changing the operator's Home.
         """
-        await cls._check_role_permission(login_user)
+        permission_level = await cls._check_role_permission(login_user)
 
         # Validate quota_config (AC-10c)
         if req.quota_config:
@@ -100,7 +103,7 @@ class RoleService:
         if req.department_id is not None:
             await cls._validate_department(req.department_id, owner_tenant_id if role_type != "global" else None)
 
-        await cls._ensure_create_scope(login_user, req.department_id)
+        await cls._ensure_create_scope(login_user, req.department_id, permission_level)
 
         role = Role(
             role_name=req.role_name,
@@ -124,7 +127,7 @@ class RoleService:
         req: RoleCreateRequest,
         login_user,
     ) -> Role:
-        await cls._check_role_permission(login_user)
+        permission_level = await cls._check_role_permission(login_user)
 
         if req.quota_config:
             QuotaService.validate_quota_config(req.quota_config)
@@ -143,7 +146,7 @@ class RoleService:
         if req.department_id is not None:
             await cls._validate_department(req.department_id, owner_tenant_id if role_type != "global" else None)
 
-        await cls._ensure_create_scope(login_user, req.department_id)
+        await cls._ensure_create_scope(login_user, req.department_id, permission_level)
 
         menu_ids = cls._normalize_menu_ids(req.menu_ids or [])
         role = Role(
@@ -173,67 +176,27 @@ class RoleService:
         Returns {data: List[RoleListResponse], total: int}.
         """
         department_ids = None
-        permission_level = "admin"
+        permission_level, admin_depts = await cls._resolve_role_scope(login_user)
         dept_subtree_ids: set[int] | None = None
 
-        if not cls._is_platform_admin(login_user):
-            from bisheng.database.models.department import DepartmentDao
-
-            try:
-                admin_depts = await DepartmentDao.aget_user_admin_departments(
-                    login_user.user_id,
-                )
-            except Exception:
-                logger.exception(
-                    "list_roles: aget_user_admin_departments failed user=%s",
-                    getattr(login_user, "user_id", None),
-                )
-                admin_depts = []
-
-            if admin_depts:
-                permission_level = "dept_admin"
-                subtree_ids: set[int] = set()
-                for d in admin_depts:
-                    path = getattr(d, "path", None) or ""
-                    if not path:
-                        if getattr(d, "id", None):
-                            subtree_ids.add(int(d.id))
-                        continue
-                    try:
-                        rows = await DepartmentDao.aget_subtree_ids(path)
-                    except Exception:
-                        logger.exception(
-                            "list_roles: aget_subtree_ids failed path=%s",
-                            path,
-                        )
-                        rows = []
-                    for row in rows or []:
-                        if isinstance(row, (list, tuple)):
-                            subtree_ids.add(int(row[0]))
-                        else:
-                            subtree_ids.add(int(row))
-                if not subtree_ids:
-                    subtree_ids = {int(d.id) for d in admin_depts if getattr(d, "id", None)}
-                department_ids = list(subtree_ids)
-                dept_subtree_ids = subtree_ids
-            else:
+        if permission_level == "dept_admin":
+            dept_subtree_ids = set()
+            for dept in admin_depts:
+                path = getattr(dept, "path", None) or ""
+                if not path:
+                    if getattr(dept, "id", None):
+                        dept_subtree_ids.add(int(dept.id))
+                    continue
                 try:
-                    from bisheng.permission.application import is_tenant_admin
-
-                    tenant_admin = await is_tenant_admin(
-                        login_user.user_id,
-                        int(login_user.tenant_id),
-                    )
+                    rows = await DepartmentDao.aget_subtree_ids(path)
                 except Exception:
-                    logger.exception(
-                        "list_roles: tenant admin check failed user=%s",
-                        getattr(login_user, "user_id", None),
-                    )
-                    tenant_admin = False
-                if tenant_admin:
-                    permission_level = "tenant_admin"
-                else:
-                    permission_level = "regular"
+                    logger.exception("list_roles: aget_subtree_ids failed path=%s", path)
+                    continue
+                for row in rows or []:
+                    dept_subtree_ids.add(int(row[0]) if isinstance(row, (list, tuple)) else int(row))
+            if not dept_subtree_ids:
+                dept_subtree_ids = {int(d.id) for d in admin_depts if getattr(d, "id", None)}
+            department_ids = list(dept_subtree_ids)
 
         from bisheng.core.context.tenant import get_admin_scope_tenant_id, is_management_all_tenants
 
@@ -481,10 +444,11 @@ class RoleService:
         await cls._ensure_role_mutation_access(role, login_user)
 
         new_menus = cls._normalize_menu_ids(menu_ids)
-        old_menus = {r.third_id for r in await RoleDefinitionRepository.menu(role)}
+        old_menus = set(public_role_menu(r.third_id for r in await RoleDefinitionRepository.menu(role)))
         await RoleDefinitionRepository.update(role, {}, new_menus)
-        added = ",".join(sorted(set(new_menus) - old_menus)) or "无"
-        removed = ",".join(sorted(old_menus - set(new_menus) - {"system_config"})) or "无"
+        visible = set(public_role_menu(new_menus))
+        added = ",".join(sorted(visible - old_menus)) or "无"
+        removed = ",".join(sorted(old_menus - visible - {"system_config"})) or "无"
         AuditLogService.record(
             operator_id=login_user.user_id,
             operator_name=login_user.user_name,
@@ -517,43 +481,43 @@ class RoleService:
 
         records = await RoleDefinitionRepository.menu(role)
         # System configuration is identity-granted and cannot be assigned by custom roles.
-        return [r.third_id for r in records if r.third_id != "system_config"]
+        return public_role_menu(r.third_id for r in records if r.third_id != "system_config")
 
     # ── Permission helpers ──
 
     @classmethod
-    async def _get_permission_level(cls, login_user) -> str:
-        """Determine user's permission level for role management.
-
-        Returns: 'admin', 'tenant_admin', 'dept_admin', or 'regular'.
-
-        Department administration takes precedence over tenant administration.
-        Checking tenant administration first would expose editable tenant-wide
-        roles to an operator whose role management is limited to a department subtree.
-        """
+    async def _resolve_role_scope(cls, login_user) -> tuple[str, list[Department]]:
+        """Use the same role-management scope for the catalog and individual operations."""
         if cls._is_platform_admin(login_user):
-            return "admin"
+            return "admin", []
 
-        dept_ids = await cls._get_user_admin_dept_ids(login_user)
-        if dept_ids:
-            return "dept_admin"
+        from bisheng.permission.application import is_tenant_admin
+
+        home = int(login_user.tenant_id)
+        if get_admin_scope_tenant_id() not in (None, home):
+            raise RolePermissionDeniedError()
 
         try:
-            from bisheng.permission.application import is_tenant_admin
+            tenant_admin = await is_tenant_admin(login_user.user_id, home)
+        except PermissionServiceUnavailableError:
+            logger.warning("Tenant admin check unavailable for user %s", login_user.user_id, exc_info=True)
+            tenant_admin = False
 
-            tenant_admin = await is_tenant_admin(
-                login_user.user_id,
-                int(login_user.tenant_id),
-            )
-            if tenant_admin:
-                return "tenant_admin"
-        except Exception as e:
-            logger.warning("Permission check failed for user %d: %s", login_user.user_id, e)
-
-        return "regular"
+        # Only child tenants give a verified tenant grant precedence over department limits.
+        if tenant_admin and home != DEFAULT_TENANT_ID:
+            return "tenant_admin", []
+        admin_depts = await DepartmentDao.aget_user_admin_departments(login_user.user_id)
+        if admin_depts:
+            return "dept_admin", admin_depts
+        return ("tenant_admin" if tenant_admin else "regular"), []
 
     @classmethod
-    async def _check_role_permission(cls, login_user) -> None:
+    async def _get_permission_level(cls, login_user) -> str:
+        level, _ = await cls._resolve_role_scope(login_user)
+        return level
+
+    @classmethod
+    async def _check_role_permission(cls, login_user) -> str:
         """Four-level permission check for role management (AC-10b).
 
         Raises RolePermissionDeniedError for regular users.
@@ -561,6 +525,7 @@ class RoleService:
         level = await cls._get_permission_level(login_user)
         if level == "regular":
             raise RolePermissionDeniedError()
+        return level
 
     @classmethod
     async def _check_list_permission(cls, login_user) -> str:
@@ -633,26 +598,9 @@ class RoleService:
         return permission_level == "admin"
 
     @classmethod
-    async def _get_user_admin_dept_ids(cls, login_user) -> list[int]:
-        """Get department IDs where user is admin."""
-        try:
-            from bisheng.database.models.department import DepartmentDao
-
-            depts = await DepartmentDao.aget_user_admin_departments(login_user.user_id)
-            return [int(d.id) for d in depts] if depts else []
-        except Exception:
-            logger.exception(
-                "Failed to query admin departments for user %s",
-                getattr(login_user, "user_id", None),
-            )
-            return []
-
-    @classmethod
     async def _get_dept_subtree_ids(cls, login_user) -> list[int] | None:
         """Get department subtree IDs for department admin filtering."""
         try:
-            from bisheng.database.models.department import DepartmentDao
-
             admin_depts = await DepartmentDao.aget_user_admin_departments(login_user.user_id)
             if not admin_depts:
                 return None
@@ -682,8 +630,6 @@ class RoleService:
         if not dept_ids:
             return {}
         try:
-            from bisheng.database.models.department import DepartmentDao
-
             depts = await DepartmentDao.aget_by_ids(list(set(dept_ids)))
             return {d.id: d.name for d in depts} if depts else {}
         except Exception as e:
@@ -698,8 +644,6 @@ class RoleService:
         if not unique:
             return {}
         try:
-            from bisheng.database.models.department import DepartmentDao
-
             depts = await DepartmentDao.aget_by_ids(unique)
             if not depts:
                 return {}
@@ -744,16 +688,16 @@ class RoleService:
                 continue
             if s not in out:
                 out.append(s)
-        return out
+        return stored_role_menu(out)
 
     @classmethod
     async def _ensure_create_scope(
         cls,
         login_user,
         department_id: int | None,
+        permission_level: str,
     ) -> None:
         """Department admins may only create roles inside their managed subtree."""
-        permission_level = await cls._get_permission_level(login_user)
         if permission_level != "dept_admin":
             return
 

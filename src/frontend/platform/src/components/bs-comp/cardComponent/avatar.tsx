@@ -3,7 +3,7 @@ import { Outlined } from "bisheng-icons";
 
 import { AppNumType } from "@/types/app";
 import { cn } from "@/utils";
-import { Boxes } from "lucide-react";
+import { Boxes, Globe } from "lucide-react";
 import { useMemo } from "react";
 
 const gradients = [
@@ -40,6 +40,7 @@ export default function AppAvator({ id = 1, flowType = '', url = '', className =
     const flowIcons = {
         [AppNumType.ASSISTANT]: <Outlined.Application className="" />,
         [AppNumType.FLOW]: <Outlined.BlocksAndArrows className="" />,
+        [AppNumType.EXTERNAL]: <Globe className="size-4" />,
         [AppNumType.HOSTED_APP]: <Boxes className="size-4 text-white" />
     }
 

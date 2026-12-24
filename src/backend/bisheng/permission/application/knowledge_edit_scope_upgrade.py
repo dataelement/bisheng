@@ -1,11 +1,8 @@
-"""Explicit file/folder edit scope upgrade through the existing Catalog publisher.
-
-Only two resource/action pairs are added. No Grant, assignee, mode, model
-selection, or authorization-model schema is rewritten by this maintenance path.
-"""
+"""Publish one fixed action scope increment without changing Grants or the OpenFGA schema."""
 
 from dataclasses import asdict, replace
 from datetime import timedelta
+from hashlib import sha256
 
 from loguru import logger
 
@@ -16,6 +13,7 @@ from bisheng.common.errcode.permission import (
 )
 from bisheng.permission.application.catalog_api import ZERO_CHECKSUM, SqlCatalogImpact, SqlCatalogState, _utc_now_naive
 from bisheng.permission.application.control_state import SqlPermissionControlState
+from bisheng.permission.domain.repositories.catalog_impact_repository import CatalogImpactRepository
 from bisheng.permission.domain.services.catalog_policy import calculate_action_impact, derive_action_release
 from bisheng.permission.domain.services.catalog_service import CatalogDraftBuildInput, CatalogService, _checksum
 from bisheng.permission.domain.services.model_policy import (
@@ -28,10 +26,10 @@ UPGRADE_KEY = "file-folder-edit-v1:"
 EDIT_TYPES = frozenset({"folder", "knowledge_file"})
 
 
-def publication_key(key: str) -> str:
+def publication_key(key: str, *, prefix: str = UPGRADE_KEY) -> str:
     if not isinstance(key, str) or not key.strip() or len(key) > 128:
         raise ValueError("A non-empty idempotency key of at most 128 characters is required")
-    return UPGRADE_KEY + _checksum(key)[:32]
+    return prefix + _checksum(key)[:32]
 
 
 def _selection(snapshot):
@@ -61,11 +59,11 @@ def _selection(snapshot):
     return customs, standard_policy, standard_actions
 
 
-def _target(snapshot):
+def _target(snapshot, code: str, scopes: frozenset[str]):
     if snapshot.action_release is None or snapshot.model_release is None:
         raise PermissionPublishNotReadyError(msg="Complete Catalog payload is required")
     actions = derive_action_release(
-        replace(action, resource_types=action.resource_types | EDIT_TYPES) if action.code == "edit" else action
+        replace(action, resource_types=action.resource_types | scopes) if action.code == code else action
         for action in snapshot.action_release.actions
     )
     customs, standard_policy, standard_actions = _selection(snapshot)
@@ -80,39 +78,81 @@ def _target(snapshot):
     return actions, models, customs, standard_policy, standard_actions
 
 
-class KnowledgeEditScopeUpgrade:
+async def _scope_impact(impact, before, actions, models):
+    action_impact = calculate_action_impact(
+        before.action_release,
+        actions,
+        custom_model_actions={
+            model.model_key: frozenset(model.selected_action_codes)
+            for model in before.model_release.models
+            if model.kind == "CUSTOM"
+        },
+    )
+    return await impact.analyze_draft(
+        action_impact=action_impact,
+        model_impact=calculate_model_impact(before.model_release, models, grant_references={}),
+        before_actions=before.action_release,
+        after_actions=actions,
+        before_models=before.model_release,
+        after_models=models,
+    )
+
+
+class _HostedAppShareImpact(SqlCatalogImpact):
+    def __init__(self, *, session_factory, confirmed=None):
+        super().__init__(session_factory=session_factory)
+        self.confirmed = confirmed
+
+    async def analyze_draft(self, *, model_impact, **kwargs):
+        impact = await super().analyze_draft(model_impact=model_impact, **kwargs)
+        if model_impact.changed_model_keys:
+            # A share-only standard loses its visibility-only app fallback. Bind its
+            # Grant references like describe(), but without loading all Grants into memory.
+            digest = sha256(impact.checksum.encode())
+            repository = CatalogImpactRepository(session_factory=self._session_factory)
+            async for page in repository.agrant_pages(model_impact.changed_model_keys):
+                for row in page:
+                    digest.update(
+                        repr((row.tenant_id, row.resource_type, row.resource_id, row.model_key, row.id)).encode()
+                        + b"\n"
+                    )
+            impact = replace(impact, checksum=digest.hexdigest())
+        # An unconfirmed draft must never become resumable via save_draft.
+        if self.confirmed is not None and impact.checksum != self.confirmed:
+            raise PermissionImpactExpiredError(msg="Upgrade impact changed before publication")
+        return impact
+
+    async def recalculate(self, draft):
+        before = await self._state.load_snapshot(draft.predecessor_release_id)
+        return (await _scope_impact(self, before, draft.action_release, draft.model_release)).checksum
+
+
+class _ActionScopeUpgrade:
+    code: str
+    scopes: frozenset[str]
+    prefix: str
+    label: str
+    impact_type = SqlCatalogImpact
+
     def __init__(self, *, state: SqlCatalogState, projector):
         self.state, self.projector = state, projector
-        self.impact = SqlCatalogImpact(session_factory=state._session_factory)
+        self.impact = self.impact_type(session_factory=state._session_factory)
         self.service = CatalogService(state=state, impact=self.impact, projector=projector)
         self.control = SqlPermissionControlState(session_factory=state._session_factory)
+
+    def _draft_service(self, confirmed: str):
+        return self.service
 
     async def plan(self):
         """Read-only: bind the complete baseline and current impact to a digest."""
         current = await self.control.current_catalog()
         before = await self.state.load_snapshot(current.release_id)
-        actions, models, _, _, _ = _target(before)
-        edit = next(action for action in before.action_release.actions if action.code == "edit")
-        missing = tuple(sorted(EDIT_TYPES - edit.resource_types))
-        action_impact = calculate_action_impact(
-            before.action_release,
-            actions,
-            custom_model_actions={
-                model.model_key: frozenset(model.selected_action_codes)
-                for model in before.model_release.models
-                if model.kind == "CUSTOM"
-            },
-        )
-        impact = await self.impact.analyze_draft(
-            action_impact=action_impact,
-            model_impact=calculate_model_impact(before.model_release, models, grant_references={}),
-            before_actions=before.action_release,
-            after_actions=actions,
-            before_models=before.model_release,
-            after_models=models,
-        )
+        actions, models, _, _, _ = _target(before, self.code, self.scopes)
+        action = next(row for row in before.action_release.actions if row.code == self.code)
+        missing = sorted(self.scopes - action.resource_types)
+        impact = await _scope_impact(self.impact, before, actions, models)
         payload = {
-            "upgrade": UPGRADE_KEY,
+            "upgrade": self.prefix,
             "base_release_id": current.release_id,
             "base_checksum": current.checksum,
             "store_id": current.store_id,
@@ -125,9 +165,9 @@ class KnowledgeEditScopeUpgrade:
         return {
             "event": "noop" if not missing else "plan",
             **payload,
-            "missing_scopes": [["edit", kind] for kind in missing],
-            "edit_active": edit.active,
-            "edit_level": edit.level,
+            "missing_scopes": [[self.code, kind] for kind in missing],
+            f"{self.code}_active": action.active,
+            f"{self.code}_level": action.level,
             "impact": asdict(impact),
             "plan_digest": _checksum(payload),
         }
@@ -135,7 +175,7 @@ class KnowledgeEditScopeUpgrade:
     async def apply(self, *, plan_digest: str, operator_id: int, idempotency_key: str):
         if type(operator_id) is not int or operator_id <= 0:
             raise ValueError("A positive audit operator ID is required")
-        key = publication_key(idempotency_key)
+        key = publication_key(idempotency_key, prefix=self.prefix)
         existing = await self.state.release_for_idempotency(key)
         if existing is not None and existing.draft_owner_id != operator_id:
             raise PermissionVersionConflictError(msg="Upgrade operator differs from the reserved operation")
@@ -152,13 +192,13 @@ class KnowledgeEditScopeUpgrade:
             idempotency_key=key,
             expires_at=_utc_now_naive() + timedelta(minutes=10),
         )
-        logger.info("File/folder edit upgrade reserved Catalog draft_id={}", reservation.release_id)
+        logger.info("{} upgrade reserved Catalog draft_id={}", self.label, reservation.release_id)
         if not reservation.complete:
             before = await self.state.load_snapshot(reservation.predecessor_id)
             if before.release_checksum != plan["base_checksum"]:
                 raise PermissionVersionConflictError(msg="Catalog baseline changed during reservation")
-            actions, _, customs, policy, standard_actions = _target(before)
-            draft = await self.service.build_draft(
+            actions, _, customs, policy, standard_actions = _target(before, self.code, self.scopes)
+            draft = await self._draft_service(plan["impact_checksum"]).build_draft(
                 CatalogDraftBuildInput(
                     release_id=reservation.release_id,
                     release_key=reservation.release_key,
@@ -184,13 +224,18 @@ class KnowledgeEditScopeUpgrade:
     async def resume(self, *, draft_id: int, operator_id: int, idempotency_key: str):
         """Resume only this operation; never commit a partially staged release."""
         row = await self.state.release_row(draft_id)
-        if row.idempotency_key != publication_key(idempotency_key) or row.draft_owner_id != operator_id:
+        if (
+            row.idempotency_key != publication_key(idempotency_key, prefix=self.prefix)
+            or row.draft_owner_id != operator_id
+        ):
             raise PermissionVersionConflictError(msg="Upgrade draft belongs to another operation or operator")
         draft = await self.state.load_snapshot(draft_id)
         before = await self.state.load_snapshot(draft.predecessor_release_id)
-        actions, models, _, _, _ = _target(before)
+        actions, models, _, _, _ = _target(before, self.code, self.scopes)
         if draft.action_release != actions or draft.model_release != models:
-            raise PermissionVersionConflictError(msg="Upgrade draft changes more than file/folder edit applicability")
+            raise PermissionVersionConflictError(
+                msg=f"Upgrade draft changes more than {self.label.lower()} applicability"
+            )
         current = await self.state.current_release()
         if current.id == draft_id and row.status == "CURRENT":
             return await self.verify()
@@ -215,12 +260,10 @@ class KnowledgeEditScopeUpgrade:
         """Check SQL integrity and the actual active OpenFGA Catalog pointer."""
         current = await self.control.current_catalog()
         snapshot = await self.state.load_snapshot(current.release_id)
-        edit = next(action for action in snapshot.action_release.actions if action.code == "edit")
-        # Runtime action scopes intentionally omit disabled actions; verify the
-        # persisted Catalog metadata without turning an admin-disabled edit on.
-        edit_scopes = edit.resource_types
-        if not EDIT_TYPES <= set(edit_scopes):
-            raise PermissionPublishNotReadyError(msg="File/folder edit scope upgrade is incomplete")
+        # The runtime intentionally omits disabled actions, so check the persisted scopes.
+        action = next(row for row in snapshot.action_release.actions if row.code == self.code)
+        if not self.scopes <= action.resource_types:
+            raise PermissionPublishNotReadyError(msg=f"{self.label} scope upgrade is incomplete")
         if await self.projector.read_active_release_keys() != frozenset({current.release_key}):
             raise PermissionPublishNotReadyError(msg="SQL and OpenFGA Catalog pointers differ")
         await self.projector.validate_required_actions(snapshot.required_action_codes)
@@ -231,7 +274,26 @@ class KnowledgeEditScopeUpgrade:
             "catalog_checksum": current.checksum,
             "store_id": current.store_id,
             "model_id": current.model_id,
-            "edit_scopes": sorted(edit_scopes),
-            "edit_active": edit.active,
-            "edit_level": edit.level,
+            f"{self.code}_scopes": sorted(action.resource_types),
+            f"{self.code}_active": action.active,
+            f"{self.code}_level": action.level,
         }
+
+
+class KnowledgeEditScopeUpgrade(_ActionScopeUpgrade):
+    code = "edit"
+    scopes = EDIT_TYPES
+    prefix = UPGRADE_KEY
+    label = "File/folder edit"
+
+
+class HostedAppShareUpgrade(_ActionScopeUpgrade):
+    code = "share"
+    scopes = frozenset({"app"})
+    prefix = "hosted-app-share-v1:"
+    label = "Hosted app share"
+    impact_type = _HostedAppShareImpact
+
+    def _draft_service(self, confirmed: str):
+        impact = self.impact_type(session_factory=self.state._session_factory, confirmed=confirmed)
+        return CatalogService(state=self.state, impact=impact, projector=self.projector)

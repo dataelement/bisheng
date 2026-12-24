@@ -16,12 +16,14 @@
  * - F002 (v3.1.0, 2026-11-26): `plugin_workbench` ("插件和工作台") and its
  *   sub-toggle `plugin_workbench_cloud` ("使用云端服务") move the enterprise
  *   plugin / workbench market under 构建 behind its own admin menu.
+ * - F011 (v3.2.0-beta2): `upload_personal_skill` is a default-on child of Home.
  */
 import {
   ADMIN_CHILD_MENUS,
   ADMIN_PARENT_ID,
   CHILD_DEPENDENTS,
   DEFAULT_ENABLED_MENU_IDS,
+  SKILL_UPLOAD_MENU_ID,
   TASK_MODE_MENU_ID,
   WORKBENCH_CHILD_MENUS,
   WORKBENCH_PARENT_ID,
@@ -47,41 +49,43 @@ describe("AC-37 — the role config screen's inventory is unchanged", () => {
       "knowledge_space",
     ])
     expect(TASK_MODE_MENU_ID).toBe("linsight_task_mode")
+    expect(SKILL_UPLOAD_MENU_ID).toBe("upload_personal_skill")
     expect([...ADMIN_CHILD_MENUS]).toEqual([
       "board",
       "model",
       "log",
       "knowledge",
       "create_knowledge",
+      "create_data_source",
       "build",
       "create_app",
       "plugin_workbench",
       "plugin_workbench_cloud",
       "evaluation",
-      "dataset",
       "mark_task",
     ])
   })
 
-  it("counts 19 selectable entries, none of them about hosted applications", () => {
+  it("counts 20 selectable entries, none of them about hosted applications", () => {
     const all = [
       WORKBENCH_PARENT_ID,
       ADMIN_PARENT_ID,
       ...WORKBENCH_CHILD_MENUS,
       TASK_MODE_MENU_ID,
+      SKILL_UPLOAD_MENU_ID,
       ...ADMIN_CHILD_MENUS,
     ]
-    expect(all).toHaveLength(19)
-    expect(new Set(all).size).toBe(19)
+    expect(all).toHaveLength(20)
+    expect(new Set(all).size).toBe(20)
     expect(all.filter((id) => /app_runtime|hosted|deploy|publish|square/i.test(id))).toEqual([])
   })
 
   it("keeps the nesting rules the editor cascades on", () => {
     expect(CHILD_DEPENDENTS).toEqual({
-      home: [TASK_MODE_MENU_ID],
+      home: [TASK_MODE_MENU_ID, SKILL_UPLOAD_MENU_ID],
       build: ["create_app"],
       plugin_workbench: ["plugin_workbench_cloud"],
-      knowledge: ["create_knowledge"],
+      knowledge: ["create_knowledge", "create_data_source"],
     })
   })
 
@@ -96,11 +100,13 @@ describe("AC-37 — the role config screen's inventory is unchanged", () => {
       "workstation",
       "home",
       "linsight_task_mode",
+      "upload_personal_skill",
       "apps",
       "subscription",
       "knowledge_space",
       "admin",
       "knowledge",
+      "create_data_source",
       "build",
     ])
   })
@@ -168,7 +174,6 @@ describe("AC-38 — three bearing surfaces, all of them existing pages", () => {
       "board",
       "build",
       "create_app",
-      "dataset",
       "evaluation",
       "knowledge",
       "log",

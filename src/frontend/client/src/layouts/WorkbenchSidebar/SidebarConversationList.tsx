@@ -1,3 +1,4 @@
+import { SidebarRowsSkeleton } from '~/components/SidebarRowsSkeleton';
 import type { MutableRefObject, ReactNode } from 'react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Convo from '~/components/Conversations/Convo';
@@ -98,6 +99,7 @@ export function SidebarConversationList({ leading, query, scrollPosition, onNavi
         >
           {leading}
           <SidebarSectionLabel>{localize('com_workbench_sidebar.conversations')}</SidebarSectionLabel>
+          {query.isInitialLoading && !conversations.length && <SidebarRowsSkeleton />}
           {query.isError && <ApiRequestFailure error={query.error} onRetry={query.refetch} />}
           {query.isSuccess && !conversations.length && (
             <p className="px-2 py-3 text-caption text-text-3">{localize('com_app_chat_sidebar_empty')}</p>
@@ -113,7 +115,7 @@ export function SidebarConversationList({ leading, query, scrollPosition, onNavi
               toggleNav={onNavigate}
             />
           ))}
-          {(isFetchingNextPage || showLoading) && (
+          {!!conversations.length && (isFetchingNextPage || showLoading) && (
             <Spinner className="m-1 mx-auto mb-4 h-4 w-4 text-text-1" />
           )}
         </div>

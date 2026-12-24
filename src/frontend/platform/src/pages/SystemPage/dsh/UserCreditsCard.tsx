@@ -22,7 +22,7 @@ export function UserCreditsCard({ userId }: UserCreditsCardProps) {
   if (!credits) {
     return (
       <p role={query.isError ? "alert" : "status"} className="flex items-center gap-2 text-sm text-muted-foreground">
-        {query.isError ? t("dsh.unified.creditsUnavailable") : <LoadingState label={t("dsh.loading")} />}
+        {query.isError ? t("dsh.unified.creditsUnavailable") : <LoadingState branded={false} label={t("dsh.loading")} />}
         {query.isError && (
           <Button variant="link" size="small" className="h-auto px-0" onClick={() => void query.refetch()}>
             {t("dsh.refresh")}

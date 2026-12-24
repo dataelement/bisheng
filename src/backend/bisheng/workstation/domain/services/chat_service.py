@@ -40,6 +40,7 @@ from bisheng.citation.domain.services.citation_prompt_helper import (
 from bisheng.citation.domain.services.daily_citation_scope import DailyCitationScope
 from bisheng.common.constants.enums.telemetry import ApplicationTypeEnum, BaseTelemetryTypeEnum
 from bisheng.common.dependencies.user_deps import UserPayload
+from bisheng.common.errcode.http_error import NotFoundError
 from bisheng.common.errcode.workstation import (
     ConversationNotFoundError,
     DepartmentDailyChatConcurrentLimitError,
@@ -1261,6 +1262,7 @@ async def _agent_initialize_chat(
         mark_session_content_violation(conversation_id)
         return ws_config, conversation, message, None, model_info, is_new_conversation
     bisheng_llm = await LLMService.get_bisheng_llm(
+        workbench_selection=True,
         model_id=data.model,
         app_id=ApplicationTypeEnum.DAILY_CHAT.value,
         app_name=ApplicationTypeEnum.DAILY_CHAT.value,
@@ -1343,6 +1345,10 @@ async def stream_chat_completion(
     from . import run_send
 
     if session_subject is None:
+        for item in data.files or []:
+            key = item.get("object_name")
+            if key is not None and key != "" and not ChatSessionService.owns_attachment_key(key, login_user):
+                raise NotFoundError.http_exception()
         return await run_send.unified_send(request, data, login_user, memory_register=memory_register)
     daily_data = data.model_copy(update={"skills": [], "task_mode": False})
     return await run_send.unified_send(request, daily_data, login_user, session_subject=session_subject)
@@ -1434,6 +1440,7 @@ def _to_linsight_submit(data: APIChatCompletion):
         organization_knowledge_ids=org_ids or None,
         knowledge_space_ids=space_ids or None,
         knowledge_space_tag_filters=(dict(ukb.knowledge_space_tag_filters) if ukb else None) or None,
+        data_source_id=data.data_source_id,
         model=data.model or None,
         files=submit_files,
         tools=submit_tools,

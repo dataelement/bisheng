@@ -5,9 +5,9 @@
  * Both list endpoints are F027 cursor waterfalls: the first page asks with a
  * `null` cursor and the answer is `{ list, hasMore, nextCursor }`.
  */
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
-const mockUser = { role: 'user', is_child_admin: false, is_global_super: false };
+const mockUser = { id: 'tester', role: 'user', is_child_admin: false, is_global_super: false };
 const mockGetChatOnlineApi = jest.fn();
 const mockGetHomeLabelApi = jest.fn();
 const mockGetUncategorized = jest.fn();
@@ -28,7 +28,8 @@ jest.mock('react-router-dom', () => ({
 jest.mock('~/Providers', () => ({ useToastContext: () => ({ showToast: jest.fn() }) }));
 jest.mock('~/hooks', () => ({
   useAuthContext: () => ({ user: mockUser }),
-  useLocalize: () => (key: string) => key,
+  usePrefersMobileLayout: () => false, useLocalize: () => (key: string) => key,
+  useFinePointer: () => false,
   useMediaQuery: () => false,
 }));
 jest.mock('~/hooks/queries/data-provider', () => ({ useGetBsConfig: () => ({ data: undefined }) }));
@@ -57,13 +58,14 @@ jest.mock('./components/AppSearchBar', () => ({
   ),
 }));
 
+import { AgentNavigation } from './components/AgentNavigation';
 import { ExplorePlaza } from './explore';
 
 const PAGE_SIZE = 20;
 
 async function selectTaggedTab() {
   fireEvent.mouseDown(await screen.findByRole('tab', { name: 'Finance' }));
-  await waitFor(() => expect(mockGetChatOnlineApi).toHaveBeenCalledWith(null, '', 7, PAGE_SIZE, 'visible'));
+  await waitFor(() => expect(mockGetChatOnlineApi).toHaveBeenCalledWith(null, '', 7, PAGE_SIZE, 'visible', undefined, true));
 }
 
 beforeAll(() => {
@@ -103,6 +105,13 @@ async function showLoader() {
 }
 
 describe('ExplorePlaza search scope', () => {
+  it('shows only category tabs alongside search', async () => {
+    render(<ExplorePlaza />);
+    await screen.findByRole('tab', { name: 'Finance' });
+    expect(screen.getByRole('tablist')).toHaveAccessibleName('com_nav_app_center');
+    expect(screen.getByTestId('search-input')).toBeInTheDocument();
+  });
+
   it('defaults to All and can return to it from a category', async () => {
     mockGetChatOnlineApi.mockImplementation(async (_cursor, _query, tagId) => ({
       list: tagId === -1
@@ -114,9 +123,9 @@ describe('ExplorePlaza search scope', () => {
     render(<ExplorePlaza />);
 
     await screen.findByText('Untagged app');
-    expect(mockGetChatOnlineApi).toHaveBeenNthCalledWith(1, null, '', -1, PAGE_SIZE, 'visible');
+    expect(mockGetChatOnlineApi).toHaveBeenNthCalledWith(1, null, '', -1, PAGE_SIZE, 'visible', undefined, true);
     const allTab = screen.getByRole('tab', { name: 'com_app.all', selected: true });
-    expect(screen.getAllByRole('tab')[0]).toBe(allTab);
+    expect(within(screen.getByRole('tablist', { name: 'com_nav_app_center' })).getAllByRole('tab')[0]).toBe(allTab);
 
     await selectTaggedTab();
     await waitFor(() => expect(screen.queryByText('Untagged app')).not.toBeInTheDocument());
@@ -124,15 +133,17 @@ describe('ExplorePlaza search scope', () => {
     fireEvent.keyDown(allTab, { key: 'Enter' });
     await screen.findByText('Untagged app');
     expect(screen.getByText('Categorized app')).toBeInTheDocument();
-    expect(mockGetChatOnlineApi).toHaveBeenLastCalledWith(null, '', -1, PAGE_SIZE, 'visible');
+    expect(mockGetChatOnlineApi).toHaveBeenLastCalledWith(null, '', -1, PAGE_SIZE, 'visible', undefined, true);
     expect(mockGetUncategorized).not.toHaveBeenCalled();
   });
 
-  it('loads the selected tab through the tag-filtered endpoint', async () => {
+  it('requests touch share permissions on both endpoints', async () => {
     render(<ExplorePlaza />);
-
     await selectTaggedTab();
     expect(mockGetUncategorized).not.toHaveBeenCalled();
+
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'com_app_uncategorized' }));
+    await waitFor(() => expect(mockGetUncategorized).toHaveBeenCalledWith(null, PAGE_SIZE, undefined, undefined, true));
   });
 
   it('drops the tag filter while a keyword is present so search spans every tab', async () => {
@@ -142,22 +153,23 @@ describe('ExplorePlaza search scope', () => {
     fireEvent.change(screen.getByTestId('search-input'), { target: { value: 'expense' } });
 
     await waitFor(() =>
-      expect(mockGetChatOnlineApi).toHaveBeenCalledWith(null, 'expense', -1, PAGE_SIZE, 'visible'),
+      expect(mockGetChatOnlineApi).toHaveBeenCalledWith(null, 'expense', -1, PAGE_SIZE, 'visible', undefined, true),
     );
     expect(mockGetUncategorized).not.toHaveBeenCalled();
-    expect(screen.queryByRole('tab', { selected: true })).not.toBeInTheDocument();
+    const categories = screen.getByRole('tablist', { name: 'com_nav_app_center' });
+    expect(within(categories).queryByRole('tab', { selected: true })).not.toBeInTheDocument();
   });
 
   it('searches across tabs from the uncategorized tab too', async () => {
     render(<ExplorePlaza />);
 
     fireEvent.mouseDown(screen.getByRole('tab', { name: 'com_app_uncategorized' }));
-    await waitFor(() => expect(mockGetUncategorized).toHaveBeenCalledWith(null, PAGE_SIZE));
+    await waitFor(() => expect(mockGetUncategorized).toHaveBeenCalledWith(null, PAGE_SIZE, undefined, undefined, true));
 
     fireEvent.change(screen.getByTestId('search-input'), { target: { value: 'expense' } });
 
     await waitFor(() =>
-      expect(mockGetChatOnlineApi).toHaveBeenCalledWith(null, 'expense', -1, PAGE_SIZE, 'visible'),
+      expect(mockGetChatOnlineApi).toHaveBeenCalledWith(null, 'expense', -1, PAGE_SIZE, 'visible', undefined, true),
     );
   });
 
@@ -167,12 +179,12 @@ describe('ExplorePlaza search scope', () => {
 
     fireEvent.change(screen.getByTestId('search-input'), { target: { value: 'expense' } });
     await waitFor(() =>
-      expect(mockGetChatOnlineApi).toHaveBeenCalledWith(null, 'expense', -1, PAGE_SIZE, 'visible'),
+      expect(mockGetChatOnlineApi).toHaveBeenCalledWith(null, 'expense', -1, PAGE_SIZE, 'visible', undefined, true),
     );
 
     fireEvent.mouseDown(screen.getByRole('tab', { name: 'com_app_uncategorized' }));
 
-    await waitFor(() => expect(mockGetUncategorized).toHaveBeenCalledWith(null, PAGE_SIZE));
+    await waitFor(() => expect(mockGetUncategorized).toHaveBeenCalledWith(null, PAGE_SIZE, undefined, undefined, true));
     expect(screen.getByTestId('search-input')).toHaveValue('');
     expect(screen.getByRole('tab', { name: 'com_app_uncategorized', selected: true })).toBeInTheDocument();
   });
@@ -196,12 +208,12 @@ describe('ExplorePlaza search scope', () => {
     });
 
     fireEvent.mouseDown(financeTab);
-    await waitFor(() => expect(mockGetChatOnlineApi).toHaveBeenCalledWith(null, '', 7, PAGE_SIZE, 'visible'));
+    await waitFor(() => expect(mockGetChatOnlineApi).toHaveBeenCalledWith(null, '', 7, PAGE_SIZE, 'visible', undefined, true));
 
     // Keyword typed while the tab's own page is still in flight.
     fireEvent.change(screen.getByTestId('search-input'), { target: { value: 'expense' } });
     await waitFor(() =>
-      expect(mockGetChatOnlineApi).toHaveBeenCalledWith(null, 'expense', -1, PAGE_SIZE, 'visible'),
+      expect(mockGetChatOnlineApi).toHaveBeenCalledWith(null, 'expense', -1, PAGE_SIZE, 'visible', undefined, true),
     );
     resolveFirstPage({ list: [{ id: '1', name: 'stale tab app' }], hasMore: false, nextCursor: null });
 
@@ -233,7 +245,7 @@ it.each([false, true])('pauses scroll after a request fails and retries the same
 
   fireEvent.click(retry);
   await screen.findByText('Recovered app');
-  expect(mockGetChatOnlineApi).toHaveBeenLastCalledWith(append ? 'next' : null, '', -1, PAGE_SIZE, 'visible');
+  expect(mockGetChatOnlineApi).toHaveBeenLastCalledWith(append ? 'next' : null, '', -1, PAGE_SIZE, 'visible', undefined, true);
 });
 
 describe('ExplorePlaza failed pages', () => {
@@ -275,7 +287,7 @@ describe('ExplorePlaza failed pages', () => {
     fireEvent.click(screen.getByRole('button', { name: 'com_ui_retry' }));
     await screen.findByText('Second app');
     expect(screen.getAllByTestId('agent')).toHaveLength(2);
-    expect(mockGetChatOnlineApi).toHaveBeenLastCalledWith('page-2', '', -1, PAGE_SIZE, 'visible');
+    expect(mockGetChatOnlineApi).toHaveBeenLastCalledWith('page-2', '', -1, PAGE_SIZE, 'visible', undefined, true);
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
@@ -341,14 +353,20 @@ describe('ExplorePlaza failed pages', () => {
     render(<ExplorePlaza />);
     await screen.findByText('Old result');
     await showLoader();
-    fireEvent.change(screen.getByTestId('search-input'), { target: { value: 'new' } });
+    await selectTaggedTab();
     await screen.findByText('New result');
     await showLoader();
     expect(mockGetChatOnlineApi).toHaveBeenCalledTimes(4);
+    expect(mockGetChatOnlineApi).toHaveBeenNthCalledWith(3, null, '', 7, PAGE_SIZE, 'visible', undefined, true);
+    expect(mockGetChatOnlineApi).toHaveBeenNthCalledWith(4, 'new-page', '', 7, PAGE_SIZE, 'visible', undefined, true);
     await act(async () => {
       resolveOld({ list: [{ id: '3', name: 'Stale append' }], hasMore: false, nextCursor: null });
     });
-    expect(screen.getByText('com_app_explore_loading_more')).toBeInTheDocument();
+    // Tail row is a muted 16px ring (组件-Loading加载.md §2.2) — the brand
+    // colour must not leak in from an ancestor class.
+    const loadingLabel = screen.getByText('com_app_explore_loading_more');
+    expect(loadingLabel).toHaveClass('text-text-3');
+    expect(loadingLabel.parentElement).not.toHaveClass('text-blue-500');
     await showLoader();
     expect(mockGetChatOnlineApi).toHaveBeenCalledTimes(4);
     await act(async () => {
@@ -369,4 +387,11 @@ it.each([
   render(<ExplorePlaza />);
   await screen.findByRole('tab', { name: 'Finance' });
   expect(Boolean(screen.queryByRole('button', { name: 'com_label_settings_title' }))).toBe(allowed);
+});
+
+it('shows square categories without settings by default even for admins', async () => {
+  mockUser.role = 'admin';
+  render(<AgentNavigation activeCategory="all" onCategoryChange={jest.fn()} />);
+  await screen.findByRole('tab', { name: 'Finance' });
+  expect(screen.queryByRole('button', { name: 'com_label_settings_title' })).toBeNull();
 });

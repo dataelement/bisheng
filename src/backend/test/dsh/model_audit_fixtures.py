@@ -12,6 +12,7 @@ from sqlmodel import Session, SQLModel
 
 from bisheng.core.context.tenant import set_current_tenant_id, strict_tenant_filter
 from bisheng.core.database import tenant_filter
+from bisheng.database.models.department import UserDepartment
 from bisheng.dsh.domain.models import model_audit_content, model_audit_request, model_audit_setting
 from bisheng.dsh.domain.models.content_safety_event import DshContentSafetyEvent
 from bisheng.dsh.domain.models.model_audit_conversation import DshModelAuditConversation
@@ -36,6 +37,8 @@ AUDIT_MODELS = (
     DshModelAuditConversation,
     model_audit_setting.DshModelAuditSetting,
     model_audit_setting.DshModelAuditSettingChange,
+    model_audit_setting.DshModelAuditDepartmentSetting,
+    model_audit_setting.DshModelAuditPolicyBatch,
     model_audit_request.DshModelAuditRequest,
     model_audit_request.DshModelAuditEvidence,
     model_audit_request.DshModelAuditManifest,
@@ -57,7 +60,9 @@ def audit_database():
     def begin_transaction(connection):
         connection.exec_driver_sql("BEGIN")
 
-    SQLModel.metadata.create_all(engine, tables=[model.__table__ for model in AUDIT_MODELS] + [User.__table__])
+    SQLModel.metadata.create_all(
+        engine, tables=[model.__table__ for model in AUDIT_MODELS] + [User.__table__, UserDepartment.__table__]
+    )
     previous_tables = set(tenant_filter._tenant_aware_tables)
     previous_initialized = tenant_filter._initialized
     with Session() as probe:

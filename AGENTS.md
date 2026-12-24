@@ -1,6 +1,6 @@
 # AGENTS.md
 
-**Before editing code:** Read and apply the [core Ponytail skill](.claude/skills/ponytail/SKILL.md) for every code change, including small fixes and hotfixes outside SDD. Follow the project's constitution and the selected track's required checks. Use the other [Ponytail skills](docs/SDD-Guide.md#11-ponytail-in-the-development-workflow) as needed.
+**Implementation:** Reuse existing code. Make the smallest complete change, avoid speculative abstractions, and verify the affected behavior in proportion to the risk. Follow the constitution and the selected track's required checks. [Ponytail skills](docs/SDD-Guide.md#11-ponytail-in-the-development-workflow) are optional. Do not load them by default for routine work.
 
 ---
 

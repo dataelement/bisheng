@@ -34,6 +34,7 @@ async def api(tmp_path, monkeypatch, mock_settings):
         conn.execute(text(TABLE_FLOW))
         conn.execute(text(TABLE_ASSISTANT))
         conn.execute(text("ALTER TABLE flow ADD COLUMN is_shared BOOLEAN DEFAULT 0"))
+        conn.execute(text("ALTER TABLE flow ADD COLUMN creation_state VARCHAR(16) NOT NULL DEFAULT 'READY'"))
         for column in [
             "guide_word TEXT",
             "guide_question JSON",
@@ -41,6 +42,7 @@ async def api(tmp_path, monkeypatch, mock_settings):
             "max_token INTEGER DEFAULT 32000",
             "is_shared BOOLEAN DEFAULT 0",
             "knowledge_auth BOOLEAN DEFAULT 0",
+            "data_source_config TEXT",
         ]:
             conn.execute(text(f"ALTER TABLE assistant ADD COLUMN {column}"))
         conn.execute(
@@ -137,7 +139,9 @@ async def api(tmp_path, monkeypatch, mock_settings):
     ]
     tokens = [(var, var.set(value)) for var, value in bindings]
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
-        yield SimpleNamespace(client=client, engine=engine, authorize=authorization, user=user)
+        yield SimpleNamespace(
+            client=client, engine=engine, async_engine=async_engine, authorize=authorization, user=user
+        )
     for var, token in reversed(tokens):
         var.reset(token)
     await async_engine.dispose()
@@ -154,6 +158,27 @@ def admin(*, super_admin=False, admin_tenants=frozenset({2})):
 async def test_list_only_current_tenant(api, kind):
     result = (await api.client.get("/api/v1/skill/template", params={"flow_type": kind})).json()
     assert [row["id"] for row in result["data"]] == [200 + kind]
+
+
+async def test_template_snapshot_is_loaded_only_for_detail(api):
+    from sqlalchemy import event
+
+    snapshot = {"nodes": [{"prompt": "x" * 524288}], "edges": []}
+    with api.engine.begin() as conn:
+        conn.execute(text("UPDATE template SET data=:data WHERE id=210"), {"data": json.dumps(snapshot)})
+
+    # Check the actual projection, not just the fields left after serialization.
+    columns = []
+
+    @event.listens_for(api.async_engine.sync_engine, "after_cursor_execute")
+    def record_columns(_conn, cursor, _statement, _parameters, _context, _many):
+        columns.append({col[0] for col in cursor.description})
+
+    rows = (await api.client.get("/api/v1/skill/template", params={"flow_type": 10})).json()["data"]
+    assert columns == [{"id", "name", "description", "order_num", "update_time"}]
+    assert set(rows[0]) == columns[0]
+    detail = (await api.client.get("/api/v1/skill/template", params={"flow_type": 10, "id": 210})).json()["data"]
+    assert detail[0]["data"] == snapshot
 
 
 @pytest.mark.parametrize("target", [110, 310, 999])

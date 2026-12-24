@@ -1,9 +1,10 @@
 import { Outlined } from 'bisheng-icons';
-import { forwardRef, useId, useRef, type ComponentProps, type ComponentPropsWithoutRef, type CSSProperties, type ReactNode } from 'react';
+import { Children, forwardRef, useId, useRef, type ComponentProps, type ComponentPropsWithoutRef, type CSSProperties, type ReactNode } from 'react';
 import cn from '../../utils/cn';
 import { useLoadingIndicatorRenderer } from '../../providers/LoadingIndicatorProvider';
 import { Dropdown } from '../Dropdown';
 import styles from './TreeNavigation.module.css';
+import { TreeNavigationLoading } from './TreeNavigationLoading';
 import { useTreeViewport } from './useTreeViewport';
 
 export interface TreeNavigationProps extends Omit<ComponentProps<'nav'>, 'aria-label'> {
@@ -27,24 +28,47 @@ export function TreeNavigation({ children, className, size = 'small', showLine =
   );
 }
 
-export function TreeNavigationList({ className, ...props }: ComponentProps<'ul'>) {
-  return <ul {...props} className={cn(styles.list, className)} />;
+export interface TreeNavigationListProps extends ComponentProps<'ul'> {
+  loading?: boolean;
+  loadingLabel?: string;
+  expandedRoot?: boolean;
+  depth?: number;
+}
+
+export function TreeNavigationList({
+  className, children, loading, loadingLabel, expandedRoot, depth, ...props
+}: TreeNavigationListProps) {
+  const pending = loading && !props.hidden && Children.toArray(children).length === 0;
+  return (
+    <ul {...props} className={cn(styles.list, className)}>
+      {pending ? <TreeNavigationLoading label={loadingLabel} depth={depth} expandedRoot={expandedRoot} /> : children}
+    </ul>
+  );
 }
 
 export interface TreeNavigationGroupProps {
   label: string;
   expanded: boolean;
-  onToggle: () => void;
+  onToggle: (button: HTMLButtonElement, bottomPinned: boolean) => void;
+  pin?: 'first' | 'middle' | 'last';
   actions?: ReactNode;
   children: ReactNode;
 }
 
-export function TreeNavigationGroup({ label, expanded, onToggle, actions, children }: TreeNavigationGroupProps) {
+export function TreeNavigationGroup({ label, expanded, onToggle, pin, actions, children }: TreeNavigationGroupProps) {
   const id = useId();
+  const anchor = useRef<HTMLDivElement>(null);
+  function toggle(button: HTMLButtonElement) {
+    const header = button.parentElement;
+    const bottomPinned = !!(pin && pin !== 'first' && header && anchor.current &&
+      anchor.current.getBoundingClientRect().top > header.getBoundingClientRect().top + 0.5);
+    onToggle(button, bottomPinned);
+  }
   return (
-    <section className={styles.group} aria-labelledby={`${id}-label`} data-tree-group="">
+    <section className={styles.group} aria-labelledby={`${id}-label`} data-tree-group="" data-tree-pin={pin}>
+      {pin && <div ref={anchor} data-tree-anchor="" aria-hidden="true" />}
       <div className={styles.groupHeader} data-tree-group-header="">
-        <button type="button" className={styles.groupToggle} aria-expanded={expanded} aria-controls={id} data-tree-group-toggle="" onClick={onToggle}>
+        <button type="button" className={styles.groupToggle} aria-expanded={expanded} aria-controls={id} data-tree-group-toggle="" onClick={(event) => toggle(event.currentTarget)}>
           <span id={`${id}-label`} className="truncate" title={label}>{label}</span>
           {expanded ? <Outlined.Down aria-hidden /> : <Outlined.Right aria-hidden />}
         </button>
@@ -65,7 +89,18 @@ export const TreeNavigationGroupAction = forwardRef<HTMLButtonElement, TreeNavig
   },
 );
 
+/** Keep the indentation slot, but never expose a toggle for a known leaf. */
+export function TreeNavigationDisclosure({ hasChildren, ...props }: ComponentPropsWithoutRef<'button'> & {
+  hasChildren?: boolean | null;
+}) {
+  return hasChildren === false
+    ? <span className={props.className} aria-hidden />
+    : <button type="button" {...props} />;
+}
+
 export interface TreeNavigationNodeProps {
+  /** Missing/null means unknown: preserve lazy expansion for older APIs. */
+  hasChildren?: boolean | null;
   name: string;
   depth?: number;
   icon: ReactNode;
@@ -78,14 +113,17 @@ export interface TreeNavigationNodeProps {
   disclosure?: { expanded: boolean; label: string; onToggle: () => void };
   hideLeafArrow?: boolean;
   actions?: ReactNode;
-  /** Child list items, including any branch loading, error or pagination state. */
+  loading?: boolean;
+  loadingLabel?: string;
+  /** Child list items, including any branch error or pagination state. */
   children?: ReactNode;
   /** `data-testid` of the row's select target. */
   testId?: string;
 }
 
 export function TreeNavigationNode({
-  name, depth = 0, icon, marker, current, disabled, href, onSelect, disclosure, hideLeafArrow, actions, children, testId,
+  name, depth = 0, icon, marker, current, disabled, href, onSelect, disclosure, hasChildren, hideLeafArrow, actions, children, testId,
+  loading, loadingLabel,
 }: TreeNavigationNodeProps) {
   const id = useId();
   const expanded = disclosure?.expanded ?? true;
@@ -117,18 +155,21 @@ export function TreeNavigationNode({
         data-actions={actions ? '' : undefined}
       >
         {disclosure ? (
-          <button type="button" className={styles.disclosure} data-tree-disclosure="" aria-label={disclosure.label}
+          <TreeNavigationDisclosure hasChildren={hasChildren} className={styles.disclosure} data-tree-disclosure="" aria-label={disclosure.label}
             aria-expanded={expanded} aria-controls={id} onClick={disclosure.onToggle}>
             {expanded ? <Outlined.Down aria-hidden /> : <Outlined.Right aria-hidden />}
-          </button>
-        ) : <span className={styles.disclosure} aria-hidden>{!hideLeafArrow && <Outlined.Right />}</span>}
+          </TreeNavigationDisclosure>
+        ) : <span className={styles.disclosure} aria-hidden>{hasChildren !== false && !hideLeafArrow && <Outlined.Right />}</span>}
         {href && !disabled
           ? <a {...targetProps} href={href}>{targetContent}</a>
           : <button {...targetProps} type="button" disabled={disabled}>{targetContent}</button>}
         {actions && <div className={styles.rowActions}>{actions}</div>}
       </div>
-      {(disclosure || children) && (
-        <TreeNavigationList id={id} hidden={!expanded || !children}>{expanded && children}</TreeNavigationList>
+      {hasChildren !== false && (disclosure || children || loading) && (
+        <TreeNavigationList id={id} hidden={!expanded || (!children && !loading)}
+          loading={loading} loadingLabel={loadingLabel} depth={depth + 1}>
+          {expanded && children}
+        </TreeNavigationList>
       )}
     </li>
   );

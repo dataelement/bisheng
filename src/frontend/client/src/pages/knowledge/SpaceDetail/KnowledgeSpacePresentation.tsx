@@ -1,11 +1,11 @@
-import { directoryLoadingStyles } from "@bisheng/knowledge";
+import { SkeletonGroup } from "@bisheng/ui";
 import { SpaceProcessingStatus } from "./SpaceProcessingStatus";
 import { BatchOperationDialog } from "./BatchOperationDialog";
 import { KnowledgeDeletionDialog } from "./KnowledgeDeletionDialog";
 import { Fragment } from "react";
 import { EmptyStateIllustration } from "~/components/illustrations";
 import { FolderPlus, Link2 } from "lucide-react";
-import { LoadingIcon } from "~/components/ui/icon/Loading";
+import { FileSkeletons } from "../FileSkeletons";
 import { FileType } from "~/api/knowledge";
 import { Outlined } from "bisheng-icons";
 import { Dropdown, DropdownItem, DropdownSeparator } from "@bisheng/ui";
@@ -144,16 +144,16 @@ export function KnowledgeSpacePresentation({ model }: KnowledgeSpacePresentation
             // Search page before any query — intentionally empty.
             <div className="min-h-0 flex-1" />
           ) : loading && displayFiles.length === 0 ? (
-            // Space switching / first load: show a spinner instead of the
-            // "no files here" empty illustration. The fileManager hook clears
-            // `files` immediately on activeSpace change, so this branch fires
-            // for the entire fetch window — the right pane no longer keeps
-            // showing the previous space's contents while the API responds.
-            // A folder upload no longer hits this branch: its placeholder card
-            // lives in the grid (displayFiles), keeping the rest interactive.
-            <div className={`${directoryLoadingStyles.frame} h-full flex-1 pb-[112px] pt-10`}>
-              <LoadingIcon className={directoryLoadingStyles.icon} />
-              <span>{localize("com_list_loading")}</span>
+            <div className="min-h-0 flex-1 overflow-hidden">
+              <div
+                ref={cardGridRef}
+                className={cn(desktopLayout.grid, "grid w-full min-w-0", effectiveViewMode === "card" ? "gap-2 px-2 pt-1" : "grid-cols-1 pt-4")}
+                style={effectiveViewMode === "card" ? { gridTemplateColumns: `repeat(${cardCols}, minmax(0, 1fr))` } : undefined}
+              >
+                <SkeletonGroup label={localize("com_list_loading")} className="contents">
+                  <FileSkeletons columns={effectiveViewMode === "card" ? cardCols : undefined} />
+                </SkeletonGroup>
+              </div>
             </div>
           ) : loadError && displayFiles.length === 0 ? (
             <div className="flex h-full flex-1 flex-col items-center justify-center pb-[112px] pt-10 text-center">

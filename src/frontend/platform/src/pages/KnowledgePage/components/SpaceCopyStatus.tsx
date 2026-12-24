@@ -2,7 +2,7 @@ import { Tag } from "@bisheng/ui";
 import { Outlined } from "bisheng-icons";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { LoadingIcon } from "@/components/bs-icons/loading";
+import { BrandTickSpinner } from "@/components/bs-icons/loading/BrandTickSpinner";
 import type { SpaceCopyTask } from "@/controllers/API/knowledgeCopy";
 import type { KnowledgeQueryScope } from "@/controllers/hooks/knowledge";
 import { SpaceProcessingProgress } from "./SpaceProcessingProgress";
@@ -130,7 +130,7 @@ export function SpaceCopyStatus({
       {!failed && (
         <div className="flex min-h-48 flex-1 flex-col items-center justify-center px-4 py-8 text-center">
           <div aria-hidden="true">
-            <LoadingIcon className="size-20 max-w-none [@media(max-height:479px)]:size-10" />
+            <BrandTickSpinner className="text-primary size-20 max-w-none [@media(max-height:479px)]:size-10" />
           </div>
           <p role="status" className="mt-4 text-body text-text-2">
             {t(`space_copy_ui.phase_${task.phase}`, {

@@ -12,7 +12,7 @@ import i18next from "i18next";
 import { ReactNode, createContext, useCallback, useLayoutEffect, useState } from "react";
 import { useCurrentIdentityRefresh, type CurrentIdentity } from '@/hooks/useCurrentIdentityRefresh';
 import { delComponentApi, getComponents, overridComponent, saveComponent } from "../controllers/API";
-import { LoadingIcon } from "../components/bs-icons/loading";
+import { StartupLoading } from "../components/bs-icons/loading/StartupLoading";
 import { getUserInfo, logoutApi } from "../controllers/API/user";
 import { getOnboardingState } from "../controllers/API/onboarding";
 import { platformAuth, markSessionKickAck, requestInterceptor } from "../controllers/request";
@@ -270,7 +270,8 @@ export function UserProvider({ children }: { children: ReactNode }) {
                         '/build/plugins': 'plugin_workbench',
                         '/build/apps': 'build',
                         '/filelib': 'knowledge',
-                        '/dataset': 'dataset',
+                        '/dataset': 'model',
+                        '/model/finetune': 'model',
                         '/model/management': 'model',
                         '/model/credits': 'model',
                         '/dsh': 'sys',
@@ -342,9 +343,7 @@ export function UserProvider({ children }: { children: ReactNode }) {
             {startupReady && authPhase === 'ready' ? children : (authPhase === 'unavailable' || authPhase === 'host') ? <div role="status">
                 {String(i18next.t(authPhase === 'host' ? 'platformAuth.hostReconnect' : 'platformAuth.serviceUnavailable'))}
                 <button type="button" onClick={() => authPhase === 'host' ? requestHostAuthRenewal() : location.reload()}>{String(i18next.t('platformAuth.retry'))}</button>
-            </div> : <div className='absolute w-full h-full top-0 left-0 flex justify-center items-center'>
-                <LoadingIcon className="size-20 max-w-none text-primary" />
-            </div>}
+            </div> : <StartupLoading />}
             </div>
         </userContext.Provider>
     );

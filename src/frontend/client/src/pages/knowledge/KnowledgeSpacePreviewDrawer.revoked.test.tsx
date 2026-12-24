@@ -110,3 +110,30 @@ it('a permission-service error preserves membership instead of inventing a revoc
     expect(await screen.findByRole('button', { name: 'com_knowledge.joined' })).toBeDisabled();
     expect(onStatusChange).not.toHaveBeenCalledWith('74', 'join');
 });
+
+it('keeps the same pending indicator through permission and file loading', async () => {
+    let allow!: () => void;
+    jest.mocked(checkResourceAction).mockImplementationOnce(() => new Promise(resolve => {
+        allow = () => resolve({ allowed: true } as never);
+    }));
+    let finish!: () => void;
+    jest.mocked(getSpaceChildrenApi).mockClear().mockImplementationOnce(() => new Promise(resolve => {
+        finish = () => resolve({ data: [], has_more: false, page_size: 20, next_cursor: null });
+    }));
+    render(<KnowledgeSpacePreviewDrawer spaceId="74" open onOpenChange={jest.fn()} />);
+    const first = screen.getByRole('status');
+    await screen.findByText(space.name);
+    expect(screen.getByRole('status')).toBe(first);
+    expect(screen.queryByText('com_knowledge.space_view_requires_approval')).toBeNull();
+    await waitFor(() => expect(document.querySelector('[data-slot="skeleton"]')).toBeInTheDocument());
+    const fileBlock = document.querySelector('[aria-hidden="true"].grid [data-slot="skeleton"]');
+    expect(fileBlock).toBeInTheDocument();
+    expect(getSpaceChildrenApi).not.toHaveBeenCalled();
+    allow();
+    await screen.findByText('com_knowledge.all_files');
+    expect(screen.getByRole('status')).toBe(first);
+    expect(fileBlock).toBeInTheDocument();
+    finish();
+    await screen.findByText('com_knowledge.no_files');
+    expect(screen.queryByRole('status')).toBeNull();
+});

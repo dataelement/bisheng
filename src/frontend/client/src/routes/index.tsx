@@ -24,7 +24,7 @@ import { useAuthContext } from "@/hooks";
 import MenuApprovalPluginGate from "@/layouts/MenuApprovalPluginGate";
 import { appsSectionLinkTarget } from "@/layouts/appModuleNavPaths";
 import { canOpenWorkbench } from "@/utils/platformAccess";
-import { LoadingIcon } from "~/components/ui/icon/Loading";
+import { PageLoading, PageLoadingBoundary } from "~/components/ui/icon/Loading/PageLoading";
 
 import { usePrefersMobileLayout } from "~/hooks";
 import { squareTypePath } from "~/pages/square/squarePaths";
@@ -37,6 +37,7 @@ const AppChat = lazy(() => import("@/pages/appChat"));
 const AppChatEntry = lazy(() => import("@/pages/appChat/AppChatEntry"));
 const AppCenter = lazy(() => import("@/pages/apps").then(module => ({ default: module.AppCenter })));
 const BishengApps = lazy(() => import("@/pages/apps/BishengApps").then(module => ({ default: module.BishengApps })));
+const ExternalAppEntry = lazy(() => import("@/pages/apps/ExternalAppEntry"));
 const ExplorePlaza = lazy(() => import("@/pages/apps/explore").then((module) => ({ default: module.ExplorePlaza })));
 const Share = lazy(() => import("@/pages/share"));
 const SkillCenterPage = lazy(() =>
@@ -87,13 +88,15 @@ const CapabilityCenterPage = lazy(() =>
 function RouteLoading() {
   return (
     <div className="flex h-full min-h-[50vh] w-full items-center justify-center">
-      <LoadingIcon className="size-16 text-blue-500" />
+      <PageLoading />
     </div>
   );
 }
 
 const suspended = (node: ReactNode) => (
-  <Suspense fallback={<RouteLoading />}>{node}</Suspense>
+  <PageLoadingBoundary>
+    <Suspense fallback={<RouteLoading />}>{node}</Suspense>
+  </PageLoadingBoundary>
 );
 
 function HomeEntryRedirect() {
@@ -228,7 +231,7 @@ export const router = createBrowserRouter(
                       path: "c/:conversationId?",
                       element: (
                         <MenuApprovalPluginGate pluginId="home">
-                          <ChatRoute />
+                          <PageLoadingBoundary><ChatRoute /></PageLoadingBoundary>
                         </MenuApprovalPluginGate>
                       ),
                     },
@@ -291,6 +294,10 @@ export const router = createBrowserRouter(
                   // the app center and square. Keep the address so bookmarks land on the app center.
                   path: "apps/cloud-workbenches",
                   element: <Navigate to="/apps" replace />,
+                },
+                {
+                  path: "external-apps/:id/open",
+                  element: suspended(<ExternalAppEntry />),
                 },
                 {
                   path: "apps/explore",

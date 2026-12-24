@@ -75,7 +75,7 @@ async def verify_hmac(request: Request) -> None:
     provided = (request.headers.get(header_name, "") or "").lower().strip()
     if not provided:
         logger.warning(
-            "F014 HMAC verification failed: missing %s header from %s on %s",
+            "F014 HMAC verification failed: missing {} header from {} on {}",
             header_name,
             getattr(request.client, "host", "?"),
             request.url.path,
@@ -105,7 +105,7 @@ async def verify_hmac(request: Request) -> None:
     )
     if not hmac.compare_digest(expected, provided):
         logger.warning(
-            "F014 HMAC verification failed: signature mismatch from %s on %s",
+            "F014 HMAC verification failed: signature mismatch from {} on {}",
             getattr(request.client, "host", "?"),
             request.url.path,
         )

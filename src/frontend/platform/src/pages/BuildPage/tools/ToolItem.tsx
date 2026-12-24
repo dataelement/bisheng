@@ -12,7 +12,6 @@ AccordionTrigger,
 
 import { Tag,Tooltip } from "@bisheng/ui";
 import type { ToolPricingItem } from "@/controllers/API/toolPricing";
-import { Loader2, Shield } from "lucide-react";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { currencySymbol } from "./ToolPriceDialog";
@@ -39,7 +38,6 @@ interface ToolGroupData {
     name: string;
     description?: string;
     is_preset?: number;
-    write?: boolean;
     children?: ToolChildItem[];
 }
 
@@ -47,12 +45,8 @@ interface ToolItemProps {
     type?: string;
     select?: Array<{ id: number | string }> | null;
     data: ToolGroupData;
-    onEdit?: (id: number | string) => void;
     onSelect?: (tool: ToolChildItem) => void;
-    onSetClick?: (() => void) | null;
-    onPermission?: ((tool: ToolGroupData) => void) | null;
-    onHoverPermissions?: ((tool: ToolGroupData) => void) | null;
-    permissionsLoading?: boolean;
+    rowMenu?: React.ReactNode;
     permissionBadge?: React.ReactNode;
     showPricing?: boolean;
     pricingMap?: Record<string, ToolPricingItem> | null;
@@ -61,16 +55,20 @@ interface ToolItemProps {
     headerAction?: React.ReactNode;
 }
 
+
+/** Smoke scripts address a group by its first tool_key: labels are translated or renamed. */
+export const toolGroupKey = (data: { id: string | number; is_preset?: number; children?: { id?: number; tool_key?: string }[] }) => {
+    const children = data.children ?? [];
+    const first = data.is_preset === 2 ? [...children].sort((a, b) => (a.id ?? 0) - (b.id ?? 0))[0] : children[0];
+    return first?.tool_key ?? String(data.id);
+};
+
 export default function ToolItem({
     type,
     select,
     data,
-    onEdit = () => { },
     onSelect,
-    onSetClick = null,
-    onPermission = null,
-    onHoverPermissions = null,
-    permissionsLoading = false,
+    rowMenu = null,
     permissionBadge = null,
     showPricing = false,
     pricingMap = null,
@@ -85,59 +83,26 @@ export default function ToolItem({
         }
         return [];
     }, [data.children]);
-    // Smoke scripts address a group by its first tool_key: labels are translated or renamed.
-    const groupKey = sortData[0]?.tool_key ?? String(data.id);
+    const groupKey = toolGroupKey(data);
 
     return <AccordionItem key={data.id} value={data.id} className="data-[state=open]:border-2 data-[state=open]:border-primary/20 data-[state=open]:rounded-md">
-        {/* The usage control sits outside the trigger button: inside it, a click would toggle the row. */}
-        <div className={headerAction ? "flex items-center gap-4 pr-4" : "flex items-center"}>
-        <div className="flex-1 min-w-0">
-        <AccordionTrigger className="min-w-0" data-testid={`tool-group-${groupKey}`} onMouseEnter={() => onHoverPermissions?.(data)}>
-            <div
-                className="group flex flex-1 w-full gap-2 text-start relative pr-4 min-w-0"
-                onMouseEnter={() => onHoverPermissions?.(data)}
-            >
-                <TitleIconBg className="w-8 h-8 min-w-8" id={data.id} ><Outlined.Hammer size={20} className="text-white" /></TitleIconBg>
-                <div className="flex-1 min-w-0">
-                    <div className="w-full text-sm font-medium leading-none flex items-center gap-2 min-w-0">
-                        <span className="truncate">
-                            {type ? data.name : t(`categories.${data.name}.name`, { defaultValue: data.name })}
-                        </span>
-                        {permissionBadge}
-                        {
-                            permissionsLoading && (
-                                <Loader2
-                                    className="w-3.5 h-3.5 animate-spin text-muted-foreground group-hover:opacity-100 opacity-0 shrink-0"
-                                    aria-label="loading-permissions"
-                                />
-                            )
-                        }
-                        {
-                            onPermission && <div
-                                className="group-hover:opacity-100 opacity-0 hover:bg-[#EAEDF3] dark:hover:bg-[#34353A] rounded cursor-pointer p-1"
-                                onClick={(e) => { e.stopPropagation(); onPermission(data) }}
-                            ><Shield className="w-4 h-4" /></div>
-                        }
-                        {
-                            ['edit', 'mcp'].includes(type) && data.write && <div
-                                className="group-hover:opacity-100 opacity-0 hover:bg-[#EAEDF3] rounded cursor-pointer"
-                                onClick={(e) => onEdit(data.id)}
-                            ><Outlined.Setting size={16} className="shrink-0" aria-label={t("edit", { ns: "bs" })} /></div>
-                        }
-                        {
-                            onSetClick && data.write && !['mcp'].includes(type) && <div
-                                data-testid={`tool-group-settings-${groupKey}`}
-                                className="group-hover:opacity-100 opacity-0 hover:bg-[#EAEDF3] rounded cursor-pointer"
-                                onClick={onSetClick}
-                            ><Outlined.Setting size={16} className="shrink-0" aria-label={t("edit", { ns: "bs" })} /></div>
-                        }
+        <div className="flex items-center gap-4 pr-4">
+            <AccordionTrigger data-testid={`tool-group-${groupKey}`} className="min-w-0 flex-1">
+                <div className="flex flex-1 w-full gap-2 text-start relative pr-4 min-w-0">
+                    <TitleIconBg className="w-8 h-8 min-w-8" id={data.id} ><Outlined.Hammer size={20} className="text-white" /></TitleIconBg>
+                    <div className="flex-1 min-w-0">
+                        <div className="w-full text-sm font-medium leading-none flex items-center gap-2 min-w-0">
+                            <span className="truncate">
+                                {type ? data.name : t(`categories.${data.name}.name`, { defaultValue: data.name })}
+                            </span>
+                            {permissionBadge}
+                        </div>
+                        <p className="text-sm text-muted-foreground mt-2">{type ? data.description : t(`categories.${data.name}.desc`, { defaultValue: data.description || '' })}</p>
                     </div>
-                    <p className="text-sm text-muted-foreground mt-2">{type ? data.description : t(`categories.${data.name}.desc`, { defaultValue: data.description || '' })}</p>
                 </div>
-            </div>
-        </AccordionTrigger>
-        </div>
-        {headerAction && <div className="w-[128px] shrink-0">{headerAction}</div>}
+            </AccordionTrigger>
+            {rowMenu}
+            {headerAction && <div className="w-[128px] shrink-0">{headerAction}</div>}
         </div>
         <AccordionContent className="">
             <div className="px-6 pb-4 space-y-2">

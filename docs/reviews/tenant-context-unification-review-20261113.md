@@ -2,7 +2,7 @@
 
 日期：2026-11-13（Asia/Taipei）。结论：**需修订。保留统一操作租户的方向，但原稿仍有执行身份遗漏，且整批范围超过最小修复。** 本评审不构成实施或历史数据修复授权。
 
-评审对象：[租户操作上下文统一方案](tenant-context-unification-proposal-20261113.md)。源码基线：`feat/3.1.0-beta1` / `3ce7e7ef3de81a06f57520a7ab74d6b9e253d8fc`。独立架构评审原文保存在[独立评审](../../architecture-critique-tenant-context-unification-20261113.md)。本轮未修改方案正文、业务代码、现场配置或业务数据。
+评审对象：[租户操作上下文统一方案](tenant-context-unification-proposal-20261113.md)。源码基线：`feat/3.1.0-beta1` / `3ce7e7ef3de81a06f57520a7ab74d6b9e253d8fc`。独立架构评审原文保存在[独立评审](architecture-critique-tenant-context-unification-20261113.md)。本轮未修改方案正文、业务代码、现场配置或业务数据。
 
 后续状态（2026-11-13）：用户要求按本评审修改方案，正文已修订并补上与[跨租户角色方案](tenant-role-minimal-change-plan-20261113.md)的联合边界。本报告保留初次评审证据及结论，不将修订视为独立复评已通过；上述“本轮未修改方案正文”指初次评审阶段。
 

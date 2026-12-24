@@ -147,7 +147,7 @@ const buttonStyles = cva(
         color: 'default',
         variant: 'outlined',
         class:
-          'border-btn-gray-border text-btn-gray-text hover:bg-btn-fill-1 data-[menu-open]:bg-btn-fill-1 coarse-pointer:active:bg-btn-fill-2',
+          'btn-brand-secondary border-btn-gray-border text-btn-gray-text hover:bg-btn-fill-1 data-[menu-open]:bg-btn-fill-1 coarse-pointer:active:bg-btn-fill-2',
       },
       {
         color: 'default',

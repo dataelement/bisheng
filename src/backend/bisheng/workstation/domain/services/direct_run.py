@@ -175,6 +175,7 @@ class DirectRunContext:
     tools: list = field(default_factory=list)
     skills: list = field(default_factory=list)
     knowledge: list = field(default_factory=list)
+    data_source_id: str | None = None
     files: list = field(default_factory=list)
     # Relay run: its input is the unread inbox of the conversation.
     relay: bool = False
@@ -1482,6 +1483,9 @@ class DirectRunner:
                 plan=plan,
                 channel=channel,
                 knowledge_bases_info=list(ctx.knowledge or []) or None,
+                data_source_id=ctx.data_source_id,
+                tenant_id=ctx.tenant_id,
+                app_id=ctx.conversation_id,
                 file_dir=file_dir if wants_code else None,
                 # The interpreter mirrors its files into workspace/{conversation_id}.
                 session_version_id=ctx.conversation_id if wants_code else None,

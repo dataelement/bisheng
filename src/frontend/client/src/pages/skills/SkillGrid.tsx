@@ -1,10 +1,9 @@
+import { ModuleCardSkeletons } from '~/components/ModuleHome/ModuleCardSkeletons';
 import { Outlined } from "bisheng-icons";
 import { useLocalize } from "~/hooks";
+import { MODULE_SQUARE_GRID } from "~/components/ModuleHome";
 import type { SkillRecord } from "~/components/Skills/types";
 import { DemoTag } from "~/mock/demo/DemoTag";
-
-/** Same card grid as the other module homes: fills the 1000px column, 3-up at full width. */
-const GRID = "grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-3";
 
 interface SkillCardProps {
   skill: SkillRecord;
@@ -53,7 +52,7 @@ interface SkillGridProps {
 
 export function SkillGrid({ skills, onSelect }: SkillGridProps) {
   return (
-    <div className={GRID}>
+    <div className={MODULE_SQUARE_GRID}>
       {skills.map((skill) => (
         <SkillCard key={skill.id} skill={skill} onSelect={onSelect} />
       ))}
@@ -61,18 +60,6 @@ export function SkillGrid({ skills, onSelect }: SkillGridProps) {
   );
 }
 
-/** First-load placeholder, same footprint as the real cards. */
 export function SkillGridSkeleton() {
-  const localize = useLocalize();
-  return (
-    <div role="status" aria-label={localize("com_skill_center_loading")} className={GRID}>
-      {Array.from({ length: 6 }, (_, item) => (
-        <div key={item} className="h-32 rounded-lg border border-border-base p-4 motion-safe:animate-pulse">
-          <div className="h-5 w-1/2 rounded bg-fill-2" />
-          <div className="mt-4 h-3 w-full rounded bg-fill-1" />
-          <div className="mt-2 h-3 w-3/4 rounded bg-fill-1" />
-        </div>
-      ))}
-    </div>
-  );
+  return <ModuleCardSkeletons kind="skill" />;
 }

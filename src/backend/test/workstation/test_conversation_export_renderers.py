@@ -1,14 +1,13 @@
 """F028 T009 — unit tests for renderers, image preprocessing, and filename rules.
 
 Scope: ``_render_markdown`` / ``_render_docx`` / ``_render_pdf`` / ``_render_txt``
-/ ``_preprocess_images`` / ``_fetch_image_bytes`` / ``_resolve_filename``.
+/ ``_embed_images_as_data_uri`` / ``_fetch_image_bytes`` / ``_resolve_filename``.
 
 Mocking strategy:
 - pypandoc → real subprocess (pandoc binary available on dev machines + base
   image). Verifies actual docx output structure.
-- LibreOffice (``convert_docx_to_pdf``) → monkeypatched; we can't depend on
-  soffice locally and we want failure paths to be deterministic.
-- HTTP image fetch → monkeypatched ``_fetch_image_bytes`` for fast tests.
+- Chromium → fake browser checks offline settings.
+- Image fetch → synthetic DNS and HTTP responses, using the real URL policy.
 
 AC coverage: AC-10, AC-11, AC-12, AC-13, AC-14, AC-29, AC-30
 """
@@ -17,13 +16,18 @@ from __future__ import annotations
 
 import base64
 import os
-import subprocess
+import secrets
+import socket
 import zipfile
 from datetime import datetime
 from io import BytesIO
-from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
+import httpx
 import pytest
+from minio import Minio
+from PIL import Image
 
 from bisheng.common.errcode.workstation import ConversationExportRenderFailedError
 from bisheng.database.models.session import MessageSession
@@ -32,7 +36,6 @@ from bisheng.workstation.domain.services.conversation_export_service import (
     ConversationExportService,
     ConversationTurn,
 )
-
 
 # --- Fixtures --------------------------------------------------------------
 
@@ -125,6 +128,12 @@ def _install_fake_playwright(monkeypatch, *, pdf_bytes=b'%PDF-1.4 fake pdf\n%%EO
     import types
 
     class _FakePage:
+        async def route(self, pattern, handler):
+            assert pattern == "**/*"
+            route = AsyncMock()
+            await handler(route)
+            route.abort.assert_awaited_once()
+
         async def set_content(self, html, wait_until='domcontentloaded'):
             self._html = html
 
@@ -134,7 +143,8 @@ def _install_fake_playwright(monkeypatch, *, pdf_bytes=b'%PDF-1.4 fake pdf\n%%EO
             return pdf_bytes
 
     class _FakeBrowser:
-        async def new_page(self):
+        async def new_page(self, *, java_script_enabled, offline):
+            assert offline and not java_script_enabled
             return _FakePage()
 
         async def close(self):
@@ -226,59 +236,147 @@ def test_render_txt_image_no_alt_uses_basename():
     assert '[图片：photo.jpg]' in out
 
 
-# --- _preprocess_images ----------------------------------------------------
+# --- image export ----------------------------------------------------------
 
 
-async def test_preprocess_images_replaces_url_with_local_file(monkeypatch, tmp_path):
-    """AD-06: ![](http://...) 被替换为 ![](file:///...) 指向本地下好的图片。"""
-    async def _fake_fetch(url, client):
-        return b'\x89PNG\r\nfake', 'png'
-
-    monkeypatch.setattr(ConversationExportService, '_fetch_image_bytes', staticmethod(_fake_fetch))
-
-    md = '前 ![alt](https://internal/minio/x.png) 后'
-    processed = await ConversationExportService._preprocess_images(md, str(tmp_path))
-
-    # Url replaced with file:// pointing into tmp_path
-    assert '![alt](file://' in processed
-    assert 'https://' not in processed
-    # The downloaded file actually exists on disk
-    images = list(tmp_path.glob('img_*.png'))
-    assert len(images) == 1
-    assert images[0].read_bytes() == b'\x89PNG\r\nfake'
+@pytest.fixture
+def png():
+    buffer = BytesIO()
+    Image.new("RGB", (16, 16), "red").save(buffer, format="PNG")
+    return buffer.getvalue()
 
 
-async def test_preprocess_images_fetch_failure_placeholder(monkeypatch, tmp_path):
-    """AC-29: 拉不到的图片被替换为 [图片加载失败：<url>] 占位。"""
-    async def _failing_fetch(url, client):
-        raise TimeoutError('boom')
+@pytest.fixture
+def images(monkeypatch, png):
+    calls = []
+    policy = AsyncMock(return_value=False)
+    monkeypatch.setattr(svc_mod.ConfigService, "allow_intranet_import", policy)
+    conf = SimpleNamespace(
+        public_bucket="bisheng",
+        tmp_bucket="tmp-dir",
+        share_schema=True,
+        sharepoint="storage.invalid",
+        access_key="fixture-access",
+        secret_key=secrets.token_hex(16),
+    )
+    storage = SimpleNamespace(
+        bucket=conf.public_bucket,
+        tmp_bucket=conf.tmp_bucket,
+        minio_config=conf,
+        get_minio_share_host=lambda: "https://storage.invalid",
+    )
+    monkeypatch.setattr(svc_mod, "settings", SimpleNamespace(get_minio_conf=lambda: conf))
+    monkeypatch.setattr(svc_mod, "get_minio_storage", AsyncMock(return_value=storage))
 
-    monkeypatch.setattr(ConversationExportService, '_fetch_image_bytes', staticmethod(_failing_fetch))
-    md = '![](http://broken.example.com/x.png)'
-    processed = await ConversationExportService._preprocess_images(md, str(tmp_path))
-    assert '[图片加载失败：http://broken.example.com/x.png]' in processed
-    assert '![](' not in processed
+    def dns(host, port, *args, **kwargs):
+        address = {"public.invalid": "8.8.8.8", "internal.invalid": "10.1.2.3"}[host]
+        return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (address, port))]
+
+    async def send(self, request, **kwargs):
+        calls.append(request.url)
+        stream = SimpleNamespace(get_extra_info=lambda name: (request.url.host, 443))
+        if request.url.path.endswith("redirect"):
+            return httpx.Response(302, headers={"Location": "https://internal.invalid/image"}, request=request)
+        body = b"not an image" if request.url.path.endswith("text") else png
+        return httpx.Response(200, content=body, request=request, extensions={"network_stream": stream})
+
+    monkeypatch.setattr(socket, "getaddrinfo", dns)
+    monkeypatch.setattr(httpx.AsyncClient, "send", send)
+    return SimpleNamespace(policy=policy, calls=calls, conf=conf)
 
 
-async def test_preprocess_images_data_url_decoded_in_process(tmp_path):
-    """data: URL 内联解码, 写到本地 file://, 不走网络。"""
-    png_bytes = b'\x89PNG\r\n\x1a\nfake-png-payload'
-    data_url = 'data:image/png;base64,' + base64.b64encode(png_bytes).decode('ascii')
-    md = f'![]({data_url})'
-    processed = await ConversationExportService._preprocess_images(md, str(tmp_path))
-    assert 'file://' in processed
-    assert 'data:' not in processed
-    images = list(tmp_path.glob('img_*.png'))
-    assert len(images) == 1
-    assert images[0].read_bytes() == png_bytes
+embed = ConversationExportService._embed_images_as_data_uri
 
 
-async def test_preprocess_images_no_images_passthrough(tmp_path):
-    """无 image markdown 时不写任何文件、原样返回。"""
-    md = '纯文本 no images here.'
-    result = await ConversationExportService._preprocess_images(md, str(tmp_path))
-    assert result == md
-    assert list(tmp_path.iterdir()) == []
+async def test_export_public_and_inline_images_deduplicated(images, png):
+    uri = "data:image/png;base64," + base64.b64encode(png).decode()
+    md = f"![a](https://public.invalid/img) ![b](https://public.invalid/img) ![c]({uri})"
+    out = await embed(md)
+    assert out == f"![a]({uri}) ![b]({uri}) ![c]({uri})"
+    assert [url.host for url in images.calls] == ["8.8.8.8"]
+    images.policy.assert_awaited_once()
+    with zipfile.ZipFile(BytesIO(ConversationExportService._render_docx(out))) as doc:
+        assert any(doc.read(name) == png for name in doc.namelist() if name.startswith("word/media/"))
+
+
+async def test_export_no_images_and_inline_only_do_not_read_policy(images, png):
+    uri = "data:image/png;base64," + base64.b64encode(png).decode()
+    for text in ["普通文字", f"![]({uri})"]:
+        assert await embed(text) == text
+    images.policy.assert_not_awaited()
+    assert not images.calls
+
+
+@pytest.mark.parametrize("fmt", ["jpeg", "gif", "webp", "svg+xml"])
+async def test_export_inline_image_formats(fmt):
+    if fmt == "svg+xml":
+        raw = b'<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><circle r="4"/></svg>'
+    else:
+        buffer = BytesIO()
+        Image.new("RGB", (16, 16), "blue").save(buffer, format=fmt)
+        raw = buffer.getvalue()
+    md = f"![image](data:image/{fmt};base64,{base64.b64encode(raw).decode()})"
+    assert await embed(md) == md
+
+
+async def test_export_oversize_and_bad_base64_do_not_abort_document(images, png, monkeypatch):
+    monkeypatch.setattr(svc_mod, "MAX_DOWNLOAD_BYTES", len(png) - 1)
+    inline = base64.b64encode(png).decode()
+    md = (
+        f"before ![](https://public.invalid/img) ![](data:image/png;base64,{inline}) ![](data:image/png;base64,?) after"
+    )
+    assert await embed(md) == "before [图片加载失败] [图片加载失败] [图片加载失败] after"
+
+
+@pytest.mark.parametrize("enabled", [False, True])
+async def test_export_intranet_switch_and_permanent_denials(images, enabled):
+    images.policy.return_value = enabled
+    output = await embed(
+        "前 ![](https://internal.invalid/x) ![](http://127.0.0.1/x) "
+        "![](http://169.254.169.254/x) ![](http://[::1]/x) ![](file:///unknown) 后"
+    )
+    assert output.startswith("前 ") and output.endswith(" 后")
+    assert output.count("[图片加载失败]") == (4 if enabled else 5)
+    assert [url.host for url in images.calls] == (["10.1.2.3"] if enabled else [])
+    assert ("data:image/png" in output) is enabled
+
+
+async def test_export_redirect_and_non_image_keep_rest_of_document(images):
+    result = await embed(
+        "前 ![](https://public.invalid/redirect) ![](https://public.invalid/text) ![ok](https://public.invalid/img) 后"
+    )
+    assert result.count("[图片加载失败]") == 2 and "![ok](data:image/png" in result
+    assert [url.host for url in images.calls] == ["8.8.8.8"] * 3
+
+
+@pytest.mark.parametrize("prefix", ["", "/object", "/workspace/object", "https://storage.invalid/object"])
+async def test_export_public_storage_images(images, prefix):
+    result = await embed(f"![]({prefix}/bisheng/knowledge/images/1/2/a.png) ![]({prefix}/bisheng/tmp/images/1/b.jpg)")
+    assert result.count("data:image/png") == 2
+    assert sorted(str(url) for url in images.calls) == [
+        "https://storage.invalid/bisheng/knowledge/images/1/2/a.png",
+        "https://storage.invalid/bisheng/tmp/images/1/b.jpg",
+    ]
+
+
+async def test_export_signed_upload_and_generated_image(images):
+    conf = images.conf
+    client = Minio(conf.sharepoint, conf.access_key, conf.secret_key, secure=True, region="us-east-1")
+    signed = client.presigned_get_object(conf.tmp_bucket, "generated/a b.png")
+    ref = "/object" + signed.split(conf.sharepoint)[1]
+    result = await embed(f"![]({signed}) ![]({ref}) ![]({ref.replace('generated', 'other')})")
+    assert result.count("data:image/png") == 2 and result.endswith("[图片加载失败]")
+    assert [str(url) for url in images.calls] == [signed, signed]
+
+
+async def test_export_storage_never_follows_redirect_or_reads_unsigned_private_paths(images):
+    images.policy.return_value = True
+    result = await embed(
+        "![](/object/bisheng/tmp/images/redirect) ![](/tmp-dir/private.png) "
+        "![](/object/bisheng/knowledge/images/%2e%2e/private) ![](/other/private)"
+    )
+    assert result == " ".join(["[图片加载失败]"] * 4)
+    assert [url.path for url in images.calls] == ["/bisheng/tmp/images/redirect"]
 
 
 # --- _resolve_filename -----------------------------------------------------
@@ -347,3 +445,46 @@ def test_get_template_path_points_to_real_docx():
     path = ConversationExportService._get_template_path()
     assert os.path.isfile(path)
     assert path.endswith('conversation_export_template.docx')
+
+
+@pytest.mark.skipif(not os.getenv("BISHENG_TEST_CHROMIUM"), reason="Requires Chromium and a local HTTP listener")
+async def test_real_renderers_embed_inline_image_without_network(monkeypatch, png):
+    """Use a disposable local image server to catch unexpected second-stage fetches."""
+    import asyncio
+    import threading
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+
+    import pymupdf
+    from playwright.async_api import BrowserType
+
+    launch = BrowserType.launch
+
+    async def launch_local(self, **kwargs):
+        return await launch(self, executable_path=os.environ["BISHENG_TEST_CHROMIUM"], **kwargs)
+
+    monkeypatch.setattr(BrowserType, "launch", launch_local)
+    requests = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            requests.append(self.path)
+            self.send_response(200)
+            self.send_header("Content-Type", "image/png")
+            self.end_headers()
+            self.wfile.write(png)
+
+    with HTTPServer(("127.0.0.1", 0), Handler) as server:
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            local = f"http://127.0.0.1:{server.server_port}/image.png"
+            uri = "data:image/png;base64," + base64.b64encode(png).decode()
+            md = f"![ok]({uri})\n\n![remote]({local})\n\n<img src='{local}'>"
+            with zipfile.ZipFile(BytesIO(ConversationExportService._render_docx(md))) as doc:
+                assert any(doc.read(key) == png for key in doc.namelist() if key.startswith("word/media/"))
+            with pymupdf.open(stream=await ConversationExportService._render_pdf(md), filetype="pdf") as pdf:
+                assert any(img[2:4] == (16, 16) for img in pdf[0].get_images())
+        finally:
+            await asyncio.to_thread(server.shutdown)
+            thread.join()
+    assert not requests

@@ -1,13 +1,14 @@
-import { Outlined } from 'bisheng-icons';
-import { LoadingIcon } from '~/components/ui/icon/Loading';
+import { ModuleCardSkeletons } from '~/components/ModuleHome/ModuleCardSkeletons';
+import { ListRefresh } from '~/components/ui/icon/Loading/ListRefresh';
 import { useCallback, useEffect, useRef, useState, type UIEvent } from 'react';
-import { Trans } from 'react-i18next';
-import { Link } from 'react-router-dom';
-import { MODULE_HOME_BODY, MODULE_HOME_INTRO } from '~/components/ModuleHome';
+import { MODULE_HOME_BODY, MODULE_HOME_COLUMN } from '~/components/ModuleHome';
 import { AgentCard } from './components/AgentCard';
+import { appCardGridClassName } from './components/appCardStyles';
+import { appCardLayoutDelay, useAppCardLayout } from './components/appCardMotion';
+import { AppCenterIntro } from './components/AppCenterIntro';
 import { AppEmptyState } from './components/AppEmptyState';
 import { AppSearchBar } from './components/AppSearchBar';
-import { AppTypeTabs } from './components/AppTypeTabs';
+import { AgentNavigation } from './components/AgentNavigation';
 import { useAppCenter } from './hooks/useAppCenter';
 import { useLocalize, usePrefersMobileLayout } from '~/hooks';
 import { cn } from '~/utils';
@@ -17,26 +18,29 @@ export function BishengApps() {
     const {
         apps,
         loading,
+        refreshing,
         loadingMore,
         loadError,
         loadMoreError,
         hasMore,
         searchQuery,
         setSearchQuery,
-        typeFilter,
-        setTypeFilter,
+        category,
+        setCategory,
         fetchApps,
         loadMore,
         togglePin,
         continueChat,
         shareApp,
     } = useAppCenter();
-    const showEmpty = !loading && !loadError && apps.length === 0;
+
+    // A category switch reflows the grid; the surviving cards glide to their new
+    // slots (the knowledge-space card motion, see appCardMotion).
+    const { animate: animateLayout, layoutOrder } = useAppCardLayout(apps.map((app) => app.id));
 
     const isMobileLayout = usePrefersMobileLayout();
     const appLastOriginKey = 'app-last-origin';
     const mainRef = useRef<HTMLElement | null>(null);
-    const appGridRef = useRef<HTMLDivElement | null>(null);
     const loadMoreSentinelRef = useRef<HTMLDivElement | null>(null);
     const loadMoreLockRef = useRef(false);
     const [isMainScrolling, setIsMainScrolling] = useState(false);
@@ -72,50 +76,6 @@ export function BishengApps() {
         if (!loadingMore) loadMoreLockRef.current = false;
     }, [loadingMore]);
 
-    const [appGridCols, setAppGridCols] = useState(() => {
-        if (typeof window === 'undefined') return 3;
-        const width = window.innerWidth;
-        if (isMobileLayout) {
-            return width < 480 ? 1 : 2;
-        }
-        if (width < 480) return 1;
-        if (width < 600) return 2;
-        return 3;
-    });
-
-    useEffect(() => {
-        // Prevent first-render flash: when entering on mobile, clamp columns
-        // from viewport width before ResizeObserver reports container width.
-        if (typeof window !== 'undefined' && isMobileLayout) {
-            const width = window.innerWidth;
-            setAppGridCols(width < 480 ? 1 : 2);
-        }
-
-        const el = appGridRef.current;
-        if (!el || typeof ResizeObserver === 'undefined') return;
-
-        const resolveCols = (width: number) => {
-            if (width < 480) return 1;
-            if (width < 600) return 2;
-            return 3;
-        };
-
-        const update = () => {
-            const width = el.clientWidth;
-            if (isMobileLayout) {
-                setAppGridCols(width < 480 ? 1 : 2);
-                return;
-            }
-            setAppGridCols(resolveCols(width));
-        };
-
-        update();
-
-        const observer = new ResizeObserver(update);
-        observer.observe(el);
-        return () => observer.disconnect();
-    }, [apps.length, isMobileLayout]);
-
     useEffect(() => {
         const root = mainRef.current;
         const target = loadMoreSentinelRef.current;
@@ -148,81 +108,79 @@ export function BishengApps() {
     }, []);
 
     return (
-        <div className="flex h-full min-h-0 flex-col">
-            <div className={cn('my-4 flex shrink-0 gap-3', isMobileLayout ? 'flex-col' : 'items-center justify-between')}>
-                <p className={cn(
-                    'flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1 text-text-2',
-                    isMobileLayout ? 'text-body-sm' : [MODULE_HOME_INTRO, 'text-body'],
-                )}>
-                    <span>{localize('com_app.recent_apps_hint')}</span>
-                    <span>
-                        <Trans
-                            i18nKey="com_app.explore_plaza"
-                            components={{
-                                cta: <Link to="/apps/explore" data-testid="apps-explore-link" className="inline-flex items-center gap-0.5 font-normal text-blue-500 hover:text-blue-600" />,
-                                arrow: <Outlined.ArrowRight aria-hidden className="size-3.5 shrink-0" />,
-                            }}
-                        />
-                    </span>
-                </p>
-                <div className="min-w-0 shrink-0">
-                    <AppTypeTabs className="dsh-home-tabs" value={typeFilter} onChange={setTypeFilter} />
+        <>
+            <div className={cn(MODULE_HOME_COLUMN, 'my-4 flex shrink-0 gap-3', isMobileLayout ? 'flex-col' : 'items-center justify-between')}>
+                {/* Wide layouts show this intro beside the page title (AppCenter header);
+                    the narrow shell owns the title, so the line stays above the tabs. */}
+                {isMobileLayout ? <AppCenterIntro className="text-body-sm" /> : null}
+                {/* Tabs yield width to the expanding search and scroll instead of pushing it out. */}
+                <div className={cn('min-w-0', isMobileLayout ? 'shrink-0' : 'flex-1')}>
+                    <AgentNavigation
+                        className="dsh-home-tabs"
+                        activeCategory={category}
+                        searchActive={Boolean(searchQuery.trim())}
+                        onCategoryChange={setCategory}
+                    />
                 </div>
                 <div className="min-w-0 shrink-0">
-                    <AppSearchBar query={searchQuery} onSearch={setSearchQuery} forceExpanded />
+                    <AppSearchBar query={searchQuery} onSearch={setSearchQuery} />
                 </div>
             </div>
 
             <main
                 ref={mainRef}
-                className={cn(!showEmpty && MODULE_HOME_BODY, 'relative flex min-h-0 w-full flex-1 flex-col items-center overflow-x-hidden overflow-y-auto scroll-on-scroll')}
+                className={cn(MODULE_HOME_BODY, 'relative flex min-h-0 w-full flex-1 flex-col items-center overflow-x-hidden overflow-y-auto scroll-on-scroll')}
                 onScroll={handleMainScroll}
                 data-scrolling={isMainScrolling ? 'true' : 'false'}
             >
-                <div className="flex w-full flex-1 flex-col items-start gap-[14px]">
-                    {loading ? (
-                        <div className="flex w-full flex-1 flex-col items-center justify-center gap-3 text-text-3">
-                            <LoadingIcon className="size-20 text-primary" />
-                            <span className="text-sm">{localize('com_list_loading')}</span>
-                        </div>
+                <div className={cn(MODULE_HOME_COLUMN, 'flex flex-1 flex-col items-start gap-[14px]')}>
+                    {loading && !refreshing ? (
+                        <ModuleCardSkeletons kind="app" grid={appCardGridClassName} />
                     ) : loadError ? (
                         <div className="flex w-full flex-1 items-center justify-center text-text-3">
                             <p className="text-[14px] font-normal">{localize('com_list_load_failed')}</p>
                         </div>
                     ) : apps.length === 0 ? (
-                        <AppEmptyState searching={Boolean(searchQuery) || typeFilter !== 'all'} />
+                        <AppEmptyState searching={Boolean(searchQuery) || category !== 'all'} />
                     ) : (
                         <>
                             <div
-                                ref={appGridRef}
+                                aria-busy={refreshing}
                                 data-testid="apps-recent-list"
-                                className="grid w-full relative items-start gap-4"
-                                style={{ gridTemplateColumns: `repeat(${appGridCols}, minmax(0, 1fr))` }}
+                                className={cn(appCardGridClassName, 'relative w-full')}
                             >
-                                {apps.map((agent) => (
+                                {apps.map((agent, index) => (
                                     <AgentCard
                                         key={agent.id}
                                         agent={agent}
                                         isPinned={!!agent.is_pinned}
                                         onTogglePin={togglePin}
                                         onStartChat={continueChat}
-                                        onShare={shareApp}
+                                        onShare={refreshing ? undefined : shareApp}
+                                        layoutOrder={layoutOrder}
+                                        layoutDelay={appCardLayoutDelay(animateLayout, index)}
                                     />
                                 ))}
                             </div>
+                            {/* The status row is always mounted, so a refresh reports itself
+                                here without moving a single card. */}
                             <div ref={loadMoreSentinelRef} className="flex h-12 w-full items-center justify-center text-[12px] text-text-4">
-                                {loadingMore
-                                    ? localize('com_list_loading_more')
-                                    : loadMoreError
-                                        ? localize('com_list_load_failed')
-                                        : !hasMore
-                                            ? localize('com_list_all_loaded')
-                                            : ''}
+                                {refreshing ? (
+                                    <ListRefresh label={localize('com_list_loading')} />
+                                ) : loadingMore ? (
+                                    <ListRefresh label={localize('com_list_loading_more')} delay={false} />
+                                ) : loadMoreError ? (
+                                    localize('com_list_load_failed')
+                                ) : !hasMore ? (
+                                    localize('com_list_all_loaded')
+                                ) : (
+                                    ''
+                                )}
                             </div>
                         </>
                     )}
                 </div>
             </main>
-        </div>
+        </>
     );
 }

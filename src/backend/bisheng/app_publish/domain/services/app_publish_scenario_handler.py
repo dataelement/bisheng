@@ -129,6 +129,7 @@ class AppPublishScenarioHandler:
             # -- structured body ------------------------------------------
             "app_id": str(payload.get("app_id") or req.business_resource_id),
             "app_slug": payload.get("app_slug"),
+            **({"external_url": payload["external_url"]} if payload.get("kind") == "external" else {}),
             "owner_user_id": payload.get("owner_user_id"),
             "owner_user_name": payload.get("owner_user_name"),
             "source": payload.get("source") or "cli",
@@ -155,6 +156,8 @@ class AppPublishScenarioHandler:
 
     async def build_business_link(self, req) -> dict[str, Any]:
         """Where an approver goes to see the application itself: the detail page's publish tab."""
+        if _payload(req).get("kind") == "external":
+            return {}
         app_id = str(_payload(req).get("app_id") or req.business_resource_id)
         return {"app_id": app_id, "tab": "publish", "path": f"/build/apps/{app_id}?tab=publish"}
 
@@ -223,6 +226,10 @@ class AppPublishScenarioHandler:
         docstring for the return-vs-raise rule; the branches below are its only
         application.
         """
+        if payload_snapshot.get("kind") == "external":
+            from bisheng.app_runtime.domain.services.external_app_service import ExternalAppService
+
+            return await ExternalAppService.finish(instance_id, payload_snapshot, True)
         from bisheng.app_publish.domain.services.publish_online_service import (
             STATUS_APP_DELETED,
             PublishOnlineService,
@@ -282,12 +289,22 @@ class AppPublishScenarioHandler:
         draft, an iteration keeps running its current version. That falls out
         for free because a rejected release never wrote ``pending_version_id``.
         """
+        if payload_snapshot.get("kind") == "external":
+            from bisheng.app_runtime.domain.services.external_app_service import ExternalAppService
+
+            await ExternalAppService.finish(instance_id, payload_snapshot, False)
+            return
         from bisheng.app_publish.domain.services.publish_terminal_service import PublishTerminalService
 
         await PublishTerminalService.on_rejected(payload_snapshot, reason=reason)
 
     async def on_withdrawn(self, instance_id: int, payload_snapshot: dict, reason: str | None) -> None:
         """Withdrawn by the owner. Notification of the approvers is the engine's job, not ours."""
+        if payload_snapshot.get("kind") == "external":
+            from bisheng.app_runtime.domain.services.external_app_service import ExternalAppService
+
+            await ExternalAppService.finish(instance_id, payload_snapshot, False)
+            return
         from bisheng.app_publish.domain.services.publish_terminal_service import PublishTerminalService
 
         await PublishTerminalService.on_withdrawn(payload_snapshot, reason=reason)
@@ -299,6 +316,11 @@ class AppPublishScenarioHandler:
         version list, so there is nothing for a fifth terminal value to be read
         from (design D6).
         """
+        if payload_snapshot.get("kind") == "external":
+            from bisheng.app_runtime.domain.services.external_app_service import ExternalAppService
+
+            await ExternalAppService.finish(instance_id, payload_snapshot, False)
+            return
         from bisheng.app_publish.domain.services.publish_terminal_service import PublishTerminalService
 
         await PublishTerminalService.on_cancelled(payload_snapshot, reason=reason)

@@ -836,6 +836,7 @@ class ApprovalCenterService:
     async def revoke_menu_grant(
         cls,
         *,
+        operator_tenant_id: int,
         instance_id: int,
         operator_user_id: int,
         operator_user_name: str | None = None,
@@ -843,10 +844,29 @@ class ApprovalCenterService:
         ip_address: str | None = None,
     ):
         instance = await ApprovalInstanceRepository.get_instance(instance_id)
-        if instance is None:
+        if instance is None or instance.tenant_id != operator_tenant_id:
+            raise ApprovalRequestPermissionDeniedError()
+        if instance.scenario_code != MenuAccessApprovalHandler.scenario_code or instance.status not in (
+            ApprovalInstanceStatus.APPROVED,
+            ApprovalInstanceStatus.EXECUTED,
+        ):
             raise ApprovalGrantNotRevokableError()
+
+        # An administrator can approve on behalf of the assigned task owner.
+        actions = await ApprovalInstanceRepository.list_action_logs(instance.id)
+        if not any(
+            action.tenant_id == operator_tenant_id
+            and action.action == "approved"
+            and action.operator_user_id == operator_user_id
+            for action in actions
+        ):
+            raise ApprovalRequestPermissionDeniedError()
+
         menu_key = (instance.payload_snapshot or {}).get("menu_key")
+        if not isinstance(menu_key, str) or not menu_key.strip() or menu_key != menu_key.strip():
+            raise ApprovalGrantNotRevokableError()
         rows = await UserMenuAccessService.revoke_menu_access(
+            grant_instance_id=instance.id,
             tenant_id=instance.tenant_id,
             user_id=instance.applicant_user_id,
             menu_key=menu_key,

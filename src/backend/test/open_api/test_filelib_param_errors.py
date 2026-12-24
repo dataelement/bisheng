@@ -10,7 +10,6 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 from fastapi import Depends, FastAPI
 from httpx import ASGITransport, AsyncClient
-from starlette.responses import Response
 
 from bisheng.open_api.api import dependencies
 from bisheng.open_api.api.exception_handlers import register_open_api_exception_handlers
@@ -39,6 +38,7 @@ async def api(monkeypatch):
     operator = AsyncMock(return_value=SimpleNamespace(user_id=12, tenant_id=9))
     monkeypatch.setattr(filelib, "get_open_api_operator_async", operator)
     monkeypatch.setattr(filelib.KnowledgeDao, "aquery_by_id", AsyncMock(return_value=SimpleNamespace(type=0)))
+    monkeypatch.setattr(filelib.KnowledgeService, "ajudge_knowledge_access", AsyncMock())
     save = Mock(return_value="/tmp/param-errors.txt")
     monkeypatch.setattr(filelib, "save_download_file", save)
     download = AsyncMock(return_value=("/tmp/param-errors.txt", "param-errors.txt"))
@@ -207,41 +207,47 @@ async def test_chunks_string_with_source_passes(api):
 
 
 # --------------------------------------------------------------------------- #
-# GET /filelib/download_statistic
+# Retired administrative operation
 # --------------------------------------------------------------------------- #
-@pytest.mark.parametrize(
-    "file_path",
-    [
-        "/app/data/stat.txt",
-        "/app/data/stat.log.bak",
-        "/etc/passwd.log",
-        "/app/data/../../etc/x.log",
-        "/app/data.v2/stat.log",
-        "/app/database/stat.log",
-        "app/data/stat.log",
-        "",
-    ],
-)
-async def test_download_statistic_bad_path_is_400(api, file_path):
-    response = await api.client.get("/api/v2/filelib/download_statistic", params={"file_path": file_path}, headers=AUTH)
-    _assert_400(response, "file_path")
+async def test_statistic_download_removed_even_with_knowledge_scope(api):
+    response = await api.client.get("/api/v2/filelib/download_statistic", headers=AUTH)
+    # The remaining DELETE /{knowledge_id} pattern yields 405 for an unregistered GET.
+    assert response.status_code in (404, 405)
 
 
-async def test_download_statistic_missing_file_is_404(api, monkeypatch):
-    monkeypatch.setattr(filelib.os.path, "isfile", lambda _p: False)
-    response = await api.client.get(
-        "/api/v2/filelib/download_statistic", params={"file_path": "/app/data/statistic/none.log"}, headers=AUTH
-    )
-    assert (response.status_code, response.json()["status_code"]) == (404, 404)
+@pytest.mark.parametrize("allow", [False, True])
+async def test_file_url_reads_policy_only_for_url_uploads(api, monkeypatch, allow):
+    from bisheng.common.services.config_service import ConfigService
 
-
-async def test_download_statistic_existing_file_is_returned(api, monkeypatch, tmp_path):
-    real = tmp_path / "stat.log"
-    real.write_text("line\n")
-    monkeypatch.setattr(filelib.os.path, "isfile", lambda _p: True)
-    monkeypatch.setattr(filelib, "FileResponse", lambda path, filename: Response(content=real.read_bytes()))
-    response = await api.client.get(
-        "/api/v2/filelib/download_statistic", params={"file_path": "/app/data/statistic/stat.log"}, headers=AUTH
+    policy = AsyncMock(return_value=allow)
+    monkeypatch.setattr(ConfigService, "allow_intranet_import", policy)
+    response = await api.client.post("/api/v2/filelib/file/7", files=_form({}), headers=AUTH)
+    assert response.status_code == 200
+    policy.assert_not_awaited()
+    url = "https://wiki.example/doc.pdf"
+    response = await api.client.post(
+        "/api/v2/filelib/file/7", files=_form({"file_url": url}, with_file=False), headers=AUTH
     )
     assert response.status_code == 200
-    assert response.content == b"line\n"
+    api.download.assert_awaited_once_with(url, allow_intranet=allow)
+
+
+async def test_file_url_policy_failure_is_actionable(api, monkeypatch):
+    monkeypatch.setattr(filelib.ConfigService, "allow_intranet_import", AsyncMock(return_value=False))
+    api.download.side_effect = filelib.IntranetImportDisabled()
+    form = _form({"file_url": "https://wiki.example/doc.pdf?secret=private"}, with_file=False)
+    response = await api.client.post("/api/v2/filelib/file/7", files=form, headers=AUTH)
+    _assert_400(response)
+    assert response.json()["status_message"] == "当前系统未开启内网地址访问，请联系管理员。"
+    api.process.assert_not_awaited()
+
+
+async def test_resource_permission_precedes_import_policy(api, monkeypatch):
+    policy = AsyncMock(return_value=True)
+    monkeypatch.setattr(filelib.ConfigService, "allow_intranet_import", policy)
+    filelib.KnowledgeService.ajudge_knowledge_access.side_effect = filelib.HTTPException(status_code=403)
+    form = _form({"file_url": "https://wiki.example/doc.pdf"}, with_file=False)
+    response = await api.client.post("/api/v2/filelib/file/7", files=form, headers=AUTH)
+    assert response.status_code == 403
+    policy.assert_not_awaited()
+    api.download.assert_not_awaited()

@@ -243,7 +243,7 @@
 | 6 | `LinsightQueue.index()` 对「已出队 / 已结束 / 不存在 / 续跑项」都返回 0（`linsight/worker.py:198-221`） | 把 0 当成「排第 0 位」 | 决策 12：0 → 空 |
 | 7 | v1 终止只拦 `completed` / `terminated`，会把「失败」改写成「已终止」 | v2 终止失败任务变成已终止 | 决策 13 |
 | 8 | 产物条目的 `file_path` 是 worker 本地绝对路径，`public_dump` 原样输出（`linsight/domain/utils.py:455-462`、`linsight_session_version.py:157-169`） | 泄露服务器路径 | 决策 12 投影不输出 |
-| 9 | v1 灵思端点多处不校验归属：`task-message-stream`、`queue-status`、`batch-download-files`、`download-md-to-pdf-or-docx`、`file-parsing-status`；且自身身份任务的兼容 `user_id` 是资源归属人，归属人凭 id 可经 v1 读到任务详情 | 越权读取 | **本期不修**（用户 2026-09-30 裁定与日常模式同类问题另行处理）；v2 端点不复用这些 v1 端点 |
+| 9 | v1 灵思端点多处不校验归属：`task-message-stream`、`queue-status`、`file-parsing-status`；且自身身份任务的兼容 `user_id` 是资源归属人，归属人凭 id 可经 v1 读到任务详情 | 越权读取 | **本期不修**（用户 2026-09-30 裁定与日常模式同类问题另行处理）；v2 端点不复用这些 v1 端点。3.2.0-beta2 已单独补齐批量下载和 Markdown 转换的文件归属校验 |
 | 10 | 上传返回的预签名链接标 7 天，临时桶实际 3 天回收 | 对外文档写错有效期 | 对外文档写「上传后 3 天内开始执行」，见第 16 条 |
 | 11 | 任务模式有意不读个人知识库开关（`task_exec.py:1556-1558`），个人知识库类型已下线 | 误开放个人知识库 | spec AC-15；schema 不含该字段 |
 | 12 | 自身身份下 LLM 调用的 `invoke_user_id` 是资源归属人（`agent_factory.py:1225`，外键约束） | 模型用量统计记在归属人名下 | 与日常模式一致；审计记录可查到服务账号，见 §8 |

@@ -20,6 +20,7 @@ BiSheng 后端采用 DDD（领域驱动设计）架构，将业务逻辑拆分�
 | message | `message/` | 消息收件箱 | `api/` + `domain/services/` + `domain/repositories/` + `domain/models/` |
 | user | `user/` | 用户管理、认证、RBAC | `api/` + `domain/services/` + `domain/repositories/` + `domain/models/` |
 | mcp_manage | `mcp_manage/` | MCP 协议集成（SSE/STDIO/Streamable） | `clients/` + `langchain/` + `manager.py` |
+| data_source | `data_source/` | 业务数据库连接、表/行/列规则、智能问数查询（唯一执行入口 `DataQueryService.execute`） | `api/` + `domain/services/` + `domain/repositories/` + `domain/models/` + `infrastructure/` + `tools.py` |
 | finetune | `finetune/` | 模型微调流水线 | `api/` + `domain/services/` + `domain/models/` |
 | share_link | `share_link/` | 公开分享链接管理 | `api/` + `domain/services/` + `domain/repositories/` + `domain/models/` |
 | telemetry_search | `telemetry_search/` | 遥测数据检索与可视化 | `api/` + `domain/services/` + `domain/repositories/` + `domain/models/` |

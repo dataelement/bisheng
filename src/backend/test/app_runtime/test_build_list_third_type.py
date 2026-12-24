@@ -396,3 +396,27 @@ async def test_hosted_rows_are_not_bucketed_as_workflows(build_list_env, tenant_
     by_type = dict(build_list_env.asked)
     assert by_type["app"] == ("app-1",)
     assert by_type["workflow"] == ("wf-1",)
+
+
+async def test_external_type_without_runtime(build_list_env, tenant_scope):
+    tenant_scope(ROOT_TENANT_ID)
+    app = build_list_env.seed_app(kind="external", name="Site")
+    build_list_env.seed_app(name="Hosted")
+    page = await _list(build_list_env, flow_type=FlowType.EXTERNAL_APP.value)
+    assert [(row["id"], row["flow_type"]) for row in page.data] == [(app.id, 40)]
+    assert "slug" not in page.data[0] and "external_url" not in page.data[0]
+
+
+async def test_external_square_only_online_and_scoped(build_list_env, tenant_scope):
+    from bisheng.api.services.workflow import WorkFlowService
+
+    tenant_scope(ROOT_TENANT_ID)
+    app = build_list_env.seed_app(kind="external")
+    build_list_env.seed_app(kind="external", state="stopped")
+    build_list_env.seed_app(kind="external", state="draft")
+    build_list_env.seed_app(kind="external", tenant_id=SUB_TENANT_ID)
+    tag = build_list_env.seed_tag_link(tag_name="Web", resource_id=app.id, resource_type=ResourceTypeEnum.HOSTED_APP.value)
+    for tag_id in (None, tag):
+        page = await WorkFlowService.get_online_flows_cursor(_payload(), None, 2, tag_id, 40)
+        assert [item["id"] for item in page.data] == [app.id]
+        assert "slug" not in page.data[0]

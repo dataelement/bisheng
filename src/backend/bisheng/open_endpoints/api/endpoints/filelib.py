@@ -1,11 +1,9 @@
 import json
-import os
 from typing import Literal
 
 from fastapi import APIRouter, BackgroundTasks, Body, Depends, File, Form, HTTPException, Query, Request, UploadFile
 from loguru import logger
 from starlette.concurrency import run_in_threadpool
-from starlette.responses import FileResponse
 
 from bisheng.api.services import knowledge_imp
 from bisheng.api.v1.schemas import (
@@ -24,14 +22,11 @@ from bisheng.common.constants.enums.telemetry import BaseTelemetryTypeEnum
 from bisheng.common.errcode.http_error import NotFoundError
 from bisheng.common.errcode.knowledge import KnowledgeTypeNotSupportedError
 from bisheng.common.services import telemetry_service
+from bisheng.common.services.config_service import ConfigService
 from bisheng.core.cache.utils import async_file_download, save_download_file
 from bisheng.core.database import get_async_db_session
+from bisheng.core.external.safe_download import ImportDestinationDenied, IntranetImportDisabled
 from bisheng.core.logger import trace_id_var
-from bisheng.knowledge.api.dependencies import (
-    get_knowledge_document_repository,
-    get_knowledge_document_version_repository,
-    get_knowledge_file_repository,
-)
 from bisheng.knowledge.application.deletion_compatibility import delete_legacy_files
 from bisheng.knowledge.application.file_processing_adapter import capture_legacy_processing_overrides
 from bisheng.knowledge.application.knowledge_deletion import get_deletion_application
@@ -58,6 +53,11 @@ from bisheng.knowledge.domain.schemas.retrieval_facade import (
 from bisheng.knowledge.domain.services.knowledge_service import KnowledgeService
 from bisheng.knowledge.domain.services.knowledge_space_service import KnowledgeSpaceService
 from bisheng.knowledge.domain.services.retrieval_facade_service import RetrievalFacadeService
+from bisheng.knowledge.repository_dependencies import (
+    get_knowledge_document_repository,
+    get_knowledge_document_version_repository,
+    get_knowledge_file_repository,
+)
 from bisheng.llm.domain.services.llm import LLMService
 from bisheng.open_api.domain.context import get_current_open_api_principal
 from bisheng.open_api.domain.scopes import open_api_scope
@@ -442,7 +442,13 @@ async def upload_file(
         raise HTTPException(status_code=400, detail="file or file_url is required")
     else:
         try:
-            file_path, file_name = await async_file_download(file_url)
+            file_path, file_name = await async_file_download(
+                file_url, allow_intranet=await ConfigService.allow_intranet_import()
+            )
+        except IntranetImportDisabled as exc:
+            raise HTTPException(status_code=400, detail="当前系统未开启内网地址访问，请联系管理员。") from exc
+        except ImportDestinationDenied as exc:
+            raise HTTPException(status_code=400, detail="不允许访问该目标地址。") from exc
         except ValueError as exc:
             # async_file_download raises ValueError only for caller-side causes:
             # malformed URL, a disallowed local path, or a remote host that is
@@ -703,23 +709,6 @@ async def post_string_chunks(request: Request, document: ChunkInput):
     res = await KnowledgeService.aingest_text_chunks(login_user, knowledge, process_files[0], document.documents)
 
     return resp_200(data=res)
-
-
-@router.get("/download_statistic")
-@open_api_scope("knowledge:read", modes=("S",))
-def download_statistic_file(
-    file_path: str = Query(
-        ...,
-        pattern=r"^/app/data/[^.]*\.log$",
-        description="Absolute path of a .log file under /app/data/; no '.' outside the extension",
-    ),
-):
-    # The pattern rejects any other directory, extension or a '..' segment (HTTP 400).
-    if not os.path.isfile(file_path):
-        raise NotFoundError.http_exception()
-
-    file_name = os.path.basename(file_path)
-    return FileResponse(file_path, filename=file_name)
 
 
 def _audit_open_qa(login_user, event_type: str, knowledge_id: int, note: str) -> None:

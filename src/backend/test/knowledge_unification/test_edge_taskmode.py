@@ -393,3 +393,24 @@ async def test_existing_workstation_and_worker_keep_migrated_original_ids_withou
     finally:
         reset_current_permission_actor(token)
     admission.fga.batch_check.assert_not_awaited()
+
+
+async def test_submit_rechecks_actual_space_in_legacy_slot_with_original_actor(admission, monkeypatch):
+    from bisheng.knowledge.domain.repositories import copy_repository, knowledge_compatibility_repository
+    from bisheng.linsight.domain.services.workbench_impl import LinsightWorkbenchImpl
+
+    monkeypatch.setattr(
+        knowledge_compatibility_repository, "get_async_db_session", admission.catalog.repository._session_factory
+    )
+    monkeypatch.setattr(copy_repository, "get_async_db_session", admission.catalog.repository._session_factory)
+    await admission.catalog.seed([row(1), row(2), row(3, tenant=102), row(4, kind=2), row(5, kind=0)])
+    admission.allowed.update(
+        {(admission.actor.fga_subject, "knowledge_space:1"), (admission.actor.fga_subject, "knowledge_library:5")}
+    )
+    submit = _to_linsight_submit(_req(knowledge_ids=[1, 5]).to_internal())
+    await LinsightWorkbenchImpl.validate_submitted_knowledge(submit, admission.operator)
+    assert {check["object"] for check in admission.checks} == {"knowledge_space:1", "knowledge_library:5"}
+    for denied in (2, 3, 4, 999):
+        submit.organization_knowledge_ids = [1, denied]
+        with pytest.raises(PermissionDeniedError):
+            await LinsightWorkbenchImpl.validate_submitted_knowledge(submit, admission.operator)

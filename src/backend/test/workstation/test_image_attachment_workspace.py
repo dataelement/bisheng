@@ -328,7 +328,7 @@ async def test_production_source_stores_the_original_under_its_name(monkeypatch:
         assert url in (PNG["filepath"], PNG_AGAIN["filepath"])
         return str(local), "downloaded.png"
 
-    monkeypatch.setattr(direct_attachments, "async_file_download", download)
+    monkeypatch.setattr(direct_attachments, "download_chat_attachment", download)
     store = _Store()
     source = direct_attachments.WorkspaceAttachmentSource(object_store=lambda: _async(store), **LIMITS)
     ctx = DirectRunContext(conversation_id=CID, run_id="r1", tenant_id=TENANT, user_id=USER, files=[PNG, PNG_AGAIN])

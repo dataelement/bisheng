@@ -169,15 +169,7 @@ async def test_kept_filter_per_row_type(square_env, tenant_scope):
 
 
 async def test_square_page_defers_can_share(square_env, tenant_scope):
-    """The square page carries no ``can_share`` for any type — the card resolves it lazily.
-
-    beta1 ``ffa1e9266``: ``useLazyAppSharePermission`` asks
-    ``checkResourceAction(..., "share")`` on first interaction, and only for
-    workflows and assistants — ``getAppPermissionResourceType`` maps a hosted
-    app to ``null``, so its card never asks and never shows the action (决议-6).
-    Emitting the field here again would make the client trust it
-    (``app.can_share ?? ...``) and quietly re-open the eager path.
-    """
+    """The default cursor scan defers sharing decisions for all three types."""
     tenant_scope(ROOT_TENANT_ID)
     square_env.seed_app(name="hosted")
     square_env.seed_flow(name="wf")
@@ -188,29 +180,77 @@ async def test_square_page_defers_can_share(square_env, tenant_scope):
     assert all("can_share" not in row for row in rows)
 
 
-async def test_can_share_false_for_app(square_env, tenant_scope):
-    """Wherever ``can_share`` *is* computed, a hosted app gets ``False`` without asking FGA.
+@pytest.mark.parametrize("entry", ["online", "uncategorized"])
+async def test_square_touch_share_only_checks_visible_online_hosted_page(square_env, tenant_scope, entry, monkeypatch):
+    """AC-05, AC-06: touch enrichment must not change visibility or cursor boundaries."""
+    import httpx
+    from fastapi import FastAPI
 
-    ``aenrich_apps_can_share`` is the server-side answer behind every list that
-    still pre-computes the field (application centre, frequently used, the
-    workbench strip). ``share`` is not a legal action for ``app``
-    (``catalog_policy.py``, design K6 / 决议-6): the bucket is never asked, so
-    the answer is ``False`` even when FGA would grant everything — asking would
-    fabricate a capability and come back as business code 25001 besides.
-    """
-    from bisheng.api.services.workflow import WorkFlowService
+    from bisheng.api.services import workflow
+    from bisheng.api.v1 import chat
+    from bisheng.common.dependencies.user_deps import UserPayload
+    from bisheng.core.context.tenant import is_strict_tenant_filter
+    from bisheng.workstation.api.endpoints import apps as workstation
 
     tenant_scope(ROOT_TENANT_ID)
-    square_env.seed_app(name="hosted")
-    square_env.seed_flow(name="wf")
-    rows = await _tagged_tab(square_env)
-    square_env.asked_actions.clear()
+    apps = [square_env.seed_app(name=f"hosted-{i}") for i in range(5)]
+    stopped = square_env.seed_app(state="stopped")
+    hidden = square_env.seed_app(name="hidden")
+    flow = square_env.seed_flow(name="wf")
+    square_env.only_allow([a.id for a in apps] + [flow.id, stopped.id], actions=("visible",))
+    square_env.allow([a.id for a in apps[::2]] + [stopped.id, hidden.id], actions=("share",))
+    checks = []
+    original = workflow.batch_check_business_actions
 
-    enriched = {row["flow_type"]: row for row in await WorkFlowService.aenrich_apps_can_share(_payload(), rows)}
+    async def track(user, *, resource_type, resource_ids, actions):
+        if "share" in actions:
+            assert is_strict_tenant_filter()
+            checks.append((resource_type, set(resource_ids)))
+        return await original(user, resource_type=resource_type, resource_ids=resource_ids, actions=actions)
 
-    assert enriched[HOSTED]["can_share"] is False
-    assert enriched[WORKFLOW]["can_share"] is True
-    assert dict(square_env.asked_actions) == {"workflow": ("share",)}, "the app bucket must never be asked for share"
+    monkeypatch.setattr(workflow, "batch_check_business_actions", track)
+    api = FastAPI()
+    api.include_router(chat.router, prefix="/api/v1")
+    api.include_router(workstation.router, prefix="/api/v1/workstation")
+    api.dependency_overrides[UserPayload.get_login_user] = lambda: _payload()
+    path = "/api/v1/chat/online" if entry == "online" else "/api/v1/workstation/app/uncategorized"
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=api), base_url="http://asgi", trust_env=False
+    ) as client:
+        first = (await client.get(path, params={"limit": 4})).json()["data"]
+        assert first["has_more"] and not checks and all("can_share" not in row for row in first["data"])
+        response = await client.get(path, params={"limit": 4, "include_hosted_can_share": True})
+        assert response.status_code == 200 and response.json()["status_code"] == 200
+        touch = response.json()["data"]
+    assert touch["next_cursor"] == first["next_cursor"]
+    assert [row["id"] for row in touch["data"]] == [row["id"] for row in first["data"]]
+    rows = {row["id"]: row for row in touch["data"]}
+    # Newest first: two hosted rows fit after the workflow and the stopped app.
+    assert hidden.id not in rows
+    assert "can_share" not in rows[flow.id]
+    assert rows[stopped.id]["can_share"] is False
+    assert rows[apps[4].id]["can_share"] is True
+    assert rows[apps[3].id]["can_share"] is False
+    assert checks == [("app", {apps[4].id, apps[3].id})]
+
+
+async def test_recent_hosted_app_requires_share_not_just_visibility(square_env, tenant_scope, monkeypatch):
+    from datetime import datetime
+    from types import SimpleNamespace
+
+    from bisheng.workstation.api.endpoints import apps
+
+    tenant_scope(ROOT_TENANT_ID)
+    app = square_env.seed_app(slug="recent")
+    link = SimpleNamespace(type_detail=app.id, update_time=datetime.now())
+    monkeypatch.setattr(
+        apps.UserLinkDao, "get_user_link", lambda _, kinds: [link] if apps.USED_APP_RECENT_TYPE in kinds else []
+    )
+    for granted in (True, False):
+        square_env.only_allow([app.id], actions=("visible", "share") if granted else ("visible",))
+        result = await apps.get_used_apps(login_user=_payload(), flow_type=HOSTED)
+        (row,) = result.data["list"]
+        assert row["slug"] == "recent" and row["can_share"] is granted
 
 
 # ---------------------------------------------------------------------------

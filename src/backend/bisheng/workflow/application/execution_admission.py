@@ -15,6 +15,7 @@ from bisheng.resource_reference.application.source_contracts import (
     canonical_payload_json,
 )
 from bisheng.workflow.application.reference_source_owner import _references, normalize_execution_graph
+from bisheng.workflow.domain.services.read_projection import workflow_graph_view
 
 
 @dataclass(frozen=True, slots=True)
@@ -99,7 +100,10 @@ async def _saved(session, runtime, identity, workflow_id, version_id, supplied_g
             node.get("data", {}).get("id", node.get("id")): skill_parameter(node)
             for node in executable.get("nodes", [])
         }
-        if before != after:
+        from bisheng.data_source.domain.services.app_binding import graph_bindings
+
+        # F017: a caller's override must not pick a data source, its tables or whose rights are used.
+        if before != after or graph_bindings(saved) != graph_bindings(executable):
             raise ResourceReferenceInvalidError(reason="workflow_override_changes_references")
     return _prepared(result.snapshot, graph=executable)
 
@@ -129,6 +133,9 @@ async def _preview(session, runtime, identity, workflow_id, graph, *, node_input
     normalized = await WorkflowAssistantSkills().preview(
         session, workflow_id, payload["graph"], identity, version_id=version_hint
     )
+    from bisheng.data_source.domain.services.app_binding import normalize_preview
+
+    normalized = await normalize_preview(session, workflow_id, normalized, identity, payload.get("version_id"))
     return _prepared(result.snapshot, graph=normalized)
 
 
@@ -222,8 +229,13 @@ async def prepare_initial(
                 raise ResourceReferenceInvalidError(reason="public_workflow_current_version_required")
             return await _saved(session, runtime, identity, workflow_id, None, None, None, scope=scope)
         candidate = json.loads(scope.snapshot.payload_json)["graph"]
-        if graph is None or normalize_execution_graph(graph) == candidate:
+        supplied = normalize_execution_graph(graph) if graph is not None else None
+        if supplied is None or supplied == candidate:
             return await _saved(session, runtime, identity, workflow_id, version, graph, None, scope=scope)
+        # Chat echoes the display graph. Only a matching view can select the
+        # saved path, and the server always revalidates the full saved graph.
+        if supplied == normalize_execution_graph(workflow_graph_view(candidate)):
+            return await _saved(session, runtime, identity, workflow_id, version, None, None, scope=scope)
         if execution_mode == "saved" or not allow_preview:
             raise ResourceReferenceInvalidError(reason="workflow_saved_graph_mismatch")
         return await _preview(session, runtime, identity, workflow_id, graph)

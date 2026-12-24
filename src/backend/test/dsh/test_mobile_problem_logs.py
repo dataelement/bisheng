@@ -23,7 +23,6 @@ from bisheng.dsh.domain.services.problem_log import (
     MinioProblemLogBucket,
     problem_object_name,
     redact_problem_message,
-    save_problem_report,
 )
 
 
@@ -31,8 +30,8 @@ class MemoryBucket:
     def __init__(self):
         self.objects = {}
 
-    async def put_if_absent(self, name, payload):
-        self.objects.setdefault(name, payload)
+    async def put(self, name, payload):
+        self.objects[name] = payload
 
     async def get(self, name):
         return self.objects.get(name)
@@ -100,8 +99,9 @@ def test_a_signed_in_user_can_submit_and_receive_the_report_id():
         "/api/v1/dsh/mobile/problem-logs",
         json={"reportId": "a" * 32, "records": [{"kind": "http", "path": "/other"}]},
     )
+    assert again.status_code == 200
     assert again.json()["data"]["reportId"] == "a" * 32
-    assert "/other" not in bucket.objects[problem_object_name("a" * 32, 3)].decode()
+    assert json.loads(bucket.objects[problem_object_name("a" * 32, 3)])["records"][0]["path"] == "/other"
 
 
 def test_a_missing_report_id_is_generated_and_a_bad_id_is_replaced():
@@ -290,26 +290,3 @@ def test_credential_values_are_removed_before_text_is_truncated(credential):
 def test_contact_details_are_removed_before_truncation():
     assert redact_problem_message("x" * 75 + " 13800138000") == "x" * 75
     assert redact_problem_message("x" * 75 + " user@example.com") == "x" * 75
-
-
-async def test_concurrent_report_submissions_use_a_single_atomic_write():
-    class Bucket(MemoryBucket):
-        def __init__(self):
-            super().__init__()
-            self.writes = []
-
-        async def put_if_absent(self, name, payload):
-            await asyncio.sleep(0)
-            if name not in self.objects:
-                self.writes.append(payload)
-            await super().put_if_absent(name, payload)
-
-    bucket = Bucket()
-    report_id = "b" * 32
-    results = await asyncio.gather(
-        save_problem_report(bucket, report_id, {"tenantId": 3, "records": ["first snapshot"]}),
-        save_problem_report(bucket, report_id, {"tenantId": 3, "records": ["retry snapshot"]}),
-    )
-    assert results == [report_id, report_id]
-    assert len(bucket.writes) == 1
-    assert bucket.objects[problem_object_name(report_id, 3)] == bucket.writes[0]

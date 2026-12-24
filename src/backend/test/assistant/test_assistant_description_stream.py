@@ -123,3 +123,14 @@ def test_create_request_accepts_an_empty_role():
 
     assert AssistantCreateReq(name="a", logo="").prompt == ""
     assert AssistantCreateReq(name="a", prompt="翻译助手", logo="").prompt == "翻译助手"
+
+
+def test_description_prompt_leaves_no_lead_in_for_the_model_to_echo():
+    from bisheng_langchain.gpts.prompts import BREIF_DES_PROMPT
+
+    system, human = BREIF_DES_PROMPT.format_messages(description="你是差旅助手")
+
+    # The old template put this line before every sample answer and told the model
+    # to follow that format, so models wrote it into the assistant's description.
+    assert "概括生成一段简要描述" not in system.content + human.content
+    assert human.content.strip().endswith("你是差旅助手")

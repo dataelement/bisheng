@@ -16,7 +16,8 @@ import { Outlined } from 'bisheng-icons';
 import { memo, useState, type FC } from 'react';
 import { useLocalize } from '~/hooks';
 import { cn } from '~/utils';
-import { toolCallDisplayName } from '~/utils/toolCallName';
+import { parseQueryResult, QueryDetail, toDataCall } from '~/components/Chat/DataAnswer';
+import { DATA_SOURCE_STEP_I18N, toolCallDisplayName } from '~/utils/toolCallName';
 import CollapsibleTimelineItem from './CollapsibleTimelineItem';
 import { ACCENT, BODY, MUTED } from './execTokens';
 import { detailTextCls, formatStepParams, stepTypeIcon } from './StepRow';
@@ -60,6 +61,8 @@ const INK_GLYPH = '[&>svg]:text-text-1';
 /** Resolve the running / finished verb-phrase title for a tool step. */
 function resolveTitle(step: MergedStep, localize: ReturnType<typeof useLocalize>): string {
     const key = (step.name || '').toLowerCase();
+    const dataStep = DATA_SOURCE_STEP_I18N[key];
+    if (dataStep) return localize(step.running ? dataStep.running : dataStep.done);
     const name = toolCallDisplayName(step.name || localize('com_tools_generic_fallback'));
     const verb = TOOL_VERB_I18N[key];
     if (step.running) {
@@ -99,6 +102,8 @@ const ToolRowLiteBase: FC<ToolRowLiteProps> = ({ step, memorySearches }) => {
         ? memoryHits.length > 0
         : !!(parseFailureInfo(step.extraInfo?.failure_info) || step.callReason || paramsText || step.output);
 
+    const dataResult = open && step.name === 'query_data' && step.output
+        ? parseQueryResult(toDataCall(step.params, step.output)) : null;
     const title = memoryStep ? memoryStepLabel(memoryStep, localize) : resolveTitle(step, localize);
     // Unified icon system (§1.3): running → Accent Loading spinner; done →
     // stepTypeIcon recolored to Ink via the descendant selector. Open-aware:
@@ -129,13 +134,14 @@ const ToolRowLiteBase: FC<ToolRowLiteProps> = ({ step, memorySearches }) => {
                 </div>
             )}
             {!isMemoryStep && step.callReason && <p className={DETAIL_TEXT} style={{ color: BODY }}>{step.callReason}</p>}
-            {paramsText && (
+            {dataResult && <QueryDetail query={dataResult} />}
+            {!dataResult && paramsText && (
                 <div className="mt-1">
                     <p className="text-xs font-medium" style={{ color: MUTED }}>{localize('com_linsight_step_input')}</p>
                     <p className={cn(detailTextCls, 'max-h-40 overflow-y-auto')} style={{ color: BODY }}>{paramsText}</p>
                 </div>
             )}
-            {!isMemoryStep && step.output && (
+            {!dataResult && !isMemoryStep && step.output && (
                 <div className="mt-1">
                     <p className="text-xs font-medium" style={{ color: MUTED }}>{localize('com_linsight_step_output')}</p>
                     <p className={cn(DETAIL_TEXT, 'max-h-40 overflow-y-auto')} style={{ color: BODY }}>{step.output}</p>

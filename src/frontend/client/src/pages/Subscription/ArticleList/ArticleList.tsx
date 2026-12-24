@@ -5,7 +5,8 @@ import { useLocalize, usePrefersMobileLayout } from "~/hooks";
 import { EmptyStateIllustration } from "~/components/illustrations";
 import { Article, Channel } from "~/api/channels";
 import { InfiniteScroll } from "~/components/InfiniteScroll";
-import { LoadingIcon } from "~/components/ui/icon/Loading";
+import { SkeletonGroup } from "@bisheng/ui";
+import { ArticleSkeletons } from "./ArticleSkeletons";
 import { ArticleCard } from "./ArticleCard";
 import { ChannelActionsMenu } from "./ChannelActionsMenu";
 import { ChannelSwitcher, SERIF_FONT_STACK } from "./ChannelSwitcher";
@@ -70,7 +71,6 @@ export function ArticleList({
     setMobileSourceFilterOpen,
     searchQuery,
     channelDetail,
-    isChannelDetailLoading,
     canOpenChannelShare,
     sourceOptions,
     subChannels,
@@ -395,11 +395,10 @@ export function ArticleList({
               onRetry={() => loadArticles(loadError ? 1 : currentPage + 1)}
             />
           ) : null}
-          {/* Show loading spinner while channel detail or initial article list is loading */}
-          {isChannelDetailLoading || (loading && articles.length === 0) ? (
-            <div className="flex flex-1 flex-col items-center justify-center gap-3 text-text-3">
-              <LoadingIcon className="size-20 text-primary" />
-            </div>
+          {loading && articles.length === 0 ? (
+            <SkeletonGroup label={localize("com_list_loading")} className="overflow-hidden">
+              <ArticleSkeletons grid={isGridMode} />
+            </SkeletonGroup>
           ) : articles.length === 0 ? (
             !loadError && (
               <div className="flex flex-1 flex-col items-center justify-center py-8 text-center">

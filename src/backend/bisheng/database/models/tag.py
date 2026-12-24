@@ -347,6 +347,29 @@ class TagDao(Tag):
             return (await session.exec(statement)).all()
 
     @classmethod
+    async def aget_tagged_app_ids(
+        cls, resource_ids: list[str], resource_types: list[ResourceTypeEnum], tag_id: int | None = None
+    ) -> set[str]:
+        """Match recent candidates against one square tag, or any application tag."""
+        if not resource_ids:
+            return set()
+        statement = (
+            select(TagLink.resource_id)
+            .join(Tag, Tag.id == TagLink.tag_id)
+            .where(
+                col(TagLink.resource_id).in_(resource_ids),
+                col(TagLink.resource_type).in_([item.value for item in resource_types]),
+                col(Tag.business_type).in_(TagBusinessTypeEnum.APPLICATION.storage_values),
+                Tag.business_id == TagBusinessTypeEnum.APPLICATION.value,
+            )
+            .distinct()
+        )
+        if tag_id is not None:
+            statement = statement.where(Tag.id == tag_id)
+        async with get_async_db_session() as session:
+            return set((await session.exec(statement)).all())
+
+    @classmethod
     async def aget_resource_tag_ids_batch(
         cls, resource_ids: list[str], resource_type: ResourceTypeEnum
     ) -> dict[str, list[int]]:

@@ -344,6 +344,7 @@ class BishengLLM(BishengBase, BaseChatModel):
     max_retries: int | None = Field(default=None, ge=0, description="Per-instance client retry override")
 
     llm: BaseChatModel | None = Field(default=None)
+    workbench_selection: bool = Field(default=False, exclude=True)
 
     @classmethod
     async def get_bisheng_llm(cls, **kwargs) -> Self:

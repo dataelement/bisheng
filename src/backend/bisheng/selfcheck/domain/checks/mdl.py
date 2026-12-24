@@ -83,7 +83,7 @@ SLOT_TEXT = {
     "model_id": "默认模型",
     "models": "可选模型",
     "linsight_default_model_id": "深度研究默认模型",
-    "chat_default_model_id": "日常模式默认模型",
+    "chat_default_model_id": "默认模型（用户可选模型页）",
     "asr_model": "语音转文字（ASR）模型",
     "tts_model": "文字转语音（TTS）模型",
     "chat_title_llm": "会话标题生成模型",
@@ -423,9 +423,9 @@ async def workbench_models(ctx):
         return Outcome("fail", "前台没有可选的对话模型")
     ids = [str(m.id) for m in config.models]
     if not config.chat_default_model_id:
-        return Outcome("fail", "前台没有选择日常模式默认模型")
+        return Outcome("fail", "「用户可选模型」页没有选择默认模型")
     if str(config.chat_default_model_id) not in ids:
-        return Outcome("fail", "日常模式默认模型不在前台的可选模型列表里")
+        return Outcome("fail", "「用户可选模型」页的默认模型不在可选模型列表里")
     problems = await _check_models(ctx, "linsight_llm", [f"models.{i}.id" for i in ids], "前台可选模型")
     if not problems and ctx.bot is not None:
         from bisheng.dsh.domain.services.model_catalog import user_workbench_models

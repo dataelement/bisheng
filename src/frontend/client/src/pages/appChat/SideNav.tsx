@@ -1,3 +1,4 @@
+import { SidebarRowsSkeleton } from '~/components/SidebarRowsSkeleton';
 import { ApiRequestFailure } from '~/components/ApiRequestFailure';
 import { ChevronLeft } from 'lucide-react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
@@ -106,6 +107,12 @@ export function SideNav({ compactHeader, onOpenConversation }: SideNavProps) {
                 )}
             >
                 {listError ? <ApiRequestFailure error={listError} onRetry={retryConversations} /> : null}
+                {loading && !listError && !conversations.length && (
+                    <>
+                        <SidebarSectionLabel>{localize('com_workbench_sidebar.conversations')}</SidebarSectionLabel>
+                        <SidebarRowsSkeleton />
+                    </>
+                )}
                 {conversations.length === 0 ? (!listError && !loading && (
                     <div className="flex flex-1 items-center justify-center min-h-[120px] px-0 py-6">
                         <p className="text-center text-[14px] leading-[19.5px] text-text-3">

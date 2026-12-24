@@ -9,6 +9,7 @@ from bisheng.common.errcode.permission import PermissionDeniedError
 from bisheng.common.errcode.tenant import NoTenantContextError
 from bisheng.common.services.config_service import settings
 from bisheng.core.context.tenant import DEFAULT_TENANT_ID, get_current_tenant_id
+from bisheng.data_source.domain.services.app_binding import reset_identity
 from bisheng.permission.application.business_authorization import require_business_action
 from bisheng.permission.application.identity import resolve_permission_actor
 
@@ -56,7 +57,10 @@ class TemplateService:
             action="visible",
         )
         data = {key: source[key] for key in ASSISTANT_FIELDS} if request.flow_type == 5 else source["data"]
-        return await TemplateRepository.create({**request.model_dump(), "data": deepcopy(data)})
+        data = deepcopy(data)
+        if request.flow_type != 5:
+            reset_identity(data)
+        return await TemplateRepository.create({**request.model_dump(), "data": data})
 
     @classmethod
     async def update(cls, user, template_id: int, request: TemplateUpdate):

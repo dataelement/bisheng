@@ -1,5 +1,5 @@
 import request from "@/controllers/request";
-import type { KnowledgeSpaceInfo } from "./knowledgeSpace";
+import type { KnowledgeSpaceInfo, PageData } from "./knowledgeSpace";
 
 export type SpaceSection = "department" | "created" | "joined";
 export type SpaceSort = "update_time" | "create_time" | "name";
@@ -10,13 +10,13 @@ const sectionPath: Record<SpaceSection, string> = {
   joined: "joined",
 };
 
-export function listNavigationSpaces(
-  section: SpaceSection,
-  orderBy: SpaceSort,
-): Promise<KnowledgeSpaceInfo[]> {
-  return request.get<unknown, KnowledgeSpaceInfo[]>(`/api/v1/knowledge/space/${sectionPath[section]}`, {
-    params: { order_by: orderBy },
-  });
+export const NAVIGATION_PAGE_SIZE = 50;
+
+export async function listNavigationSpaces(section: SpaceSection, orderBy: SpaceSort, page: number) {
+  return request.get<unknown, PageData<KnowledgeSpaceInfo> | KnowledgeSpaceInfo[]>(
+    `/api/v1/knowledge/space/${sectionPath[section]}`,
+    { params: { order_by: orderBy, page, page_size: NAVIGATION_PAGE_SIZE } },
+  );
 }
 
 export function setNavigationSpacePin(spaceId: number, pinned: boolean): Promise<boolean> {

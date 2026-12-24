@@ -163,7 +163,7 @@ async def ws_001_worker_queue(ctx):
     size = await queue_size()
     return Outcome(
         "fail",
-        f"没有在线的深度研究后台进程，有 {size} 个深度研究任务在排队等待。",  # noqa: RUF001
+        f"没有在线的深度研究后台进程，有 {size} 个深度研究任务在排队等待。",
         "后台进程在线",
     )
 
@@ -174,7 +174,7 @@ async def ws_003_code_sandbox(ctx):
     if kind is None:
         return Outcome(
             "fail",
-            "工具列表里没有代码执行器。请运维重启后端服务，让它重新创建内置工具。",  # noqa: RUF001
+            "工具列表里没有代码执行器。请运维重启后端服务，让它重新创建内置工具。",
         )
     if kind not in EXECUTOR_TYPES:
         return Outcome(
@@ -184,12 +184,12 @@ async def ws_003_code_sandbox(ctx):
         )
     if kind != "container":
         # local runs on the worker host and e2b is a cloud service: no runner to reach.
-        return Outcome("pass", f"代码执行器的执行方式是「{EXECUTOR_LABELS[kind]}」，不经过沙箱服务。")  # noqa: RUF001
+        return Outcome("pass", f"代码执行器的执行方式是「{EXECUTOR_LABELS[kind]}」，不经过沙箱服务。")
     results = await probe_sandbox()
     if not results:
         return Outcome(
             "fail",
-            "代码执行器的执行方式是「沙箱运行」，但没有填写沙箱服务地址。",  # noqa: RUF001
+            "代码执行器的执行方式是「沙箱运行」，但没有填写沙箱服务地址。",
             "沙箱地址",
         )
     bad = [
@@ -200,7 +200,7 @@ async def ws_003_code_sandbox(ctx):
     if bad:
         return Outcome(
             "fail",
-            "沙箱服务不可用: " + "；".join(bad) + "。",  # noqa: RUF001
+            "沙箱服务不可用: " + "；".join(bad) + "。",
             "沙箱连通",
         )
     return None
@@ -225,7 +225,7 @@ async def ws_004_builtin_skills(ctx):
     if problems:
         return Outcome(
             "fail",
-            "内置技能没有装好: " + "；".join(problems[:10]) + "。",  # noqa: RUF001
+            "内置技能没有装好: " + "；".join(problems[:10]) + "。",
         )
     return None
 
@@ -274,7 +274,7 @@ async def run_task(ctx, text: str, timeout: float = TASK_TIMEOUT, **fields):
         ) from None
     version = await latest_version(conversation_id)
     if version is None:
-        raise c.CheckFailed("任务结束了，但找不到任务记录。请运维查看深度研究后台进程的日志。", "任务记录")  # noqa: RUF001
+        raise c.CheckFailed("任务结束了，但找不到任务记录。请运维查看深度研究后台进程的日志。", "任务记录")
     status = getattr(version.status, "value", version.status)
     if status != "completed":
         error = (version.output_result or {}).get("error_message") or c.failure_of(events) or ""
@@ -299,7 +299,7 @@ async def ws_015_task_end_to_end(ctx):
         return e.outcome()
     files = final_files(version)
     if not files:
-        return Outcome("fail", "任务完成了，但没有交付文件。", "交付文件")  # noqa: RUF001
+        return Outcome("fail", "任务完成了，但没有交付文件。", "交付文件")
     texts = [(version.output_result or {}).get("answer") or ""]
     for item in files:
         if item.get("file_name", "").endswith(".md"):
@@ -307,7 +307,7 @@ async def ws_015_task_end_to_end(ctx):
     if not any("5050" in text for text in texts):
         return Outcome(
             "fail",
-            "任务要求用代码算出 1 到 100 的和，但答案和报告里都没有正确结果 5050。",  # noqa: RUF001
+            "任务要求用代码算出 1 到 100 的和，但答案和报告里都没有正确结果 5050。",
             "答案",
         )
     c.shared(ctx)["task"] = {"conversation_id": conversation_id, "version_id": version.id, "files": files}
@@ -334,7 +334,7 @@ async def ws_016_stop_task(ctx):
         )
     result = await stop_run(conversation_id)
     if result.get("status") not in ("stopping", "stopped"):
-        return Outcome("fail", f"发出停止请求后，返回的状态是「{result.get('status')}」，任务没有停止。", "停止")  # noqa: RUF001
+        return Outcome("fail", f"发出停止请求后，返回的状态是「{result.get('status')}」，任务没有停止。", "停止")
     deadline = time.monotonic() + 30
     while time.monotonic() < deadline:
         version = await latest_version(conversation_id)
@@ -343,7 +343,7 @@ async def ws_016_stop_task(ctx):
         await asyncio.sleep(1)
     return Outcome(
         "fail",
-        "发出停止请求后 30 秒内，任务没有变成已终止。",  # noqa: RUF001
+        "发出停止请求后 30 秒内，任务没有变成已终止。",
         "等待终止",
     )
 
@@ -445,7 +445,7 @@ async def ws_018_skill_reports(ctx):
             continue
         item = next((f for f in final_files(version) if f.get("file_name", "").lower().endswith(ext)), None)
         if item is None:
-            problems.append(f"{skill}: 任务完成了，但没有 {ext} 交付文件")  # noqa: RUF001
+            problems.append(f"{skill}: 任务完成了，但没有 {ext} 交付文件")
             continue
         data = await read_object(item["file_url"])
         if (ext == ".html" and not data.strip()) or (ext != ".html" and not _is_zip(data)):
@@ -455,7 +455,7 @@ async def ws_018_skill_reports(ctx):
     if problems:
         return Outcome(
             "fail",
-            "；".join(problems) + "。",  # noqa: RUF001
+            "；".join(problems) + "。",
         )
     return None
 
@@ -477,12 +477,12 @@ async def md_to_docx(md: str) -> bytes:
 async def ws_019_md_export(ctx):
     task = c.shared(ctx).get("task")
     if not task:
-        return Outcome("fail", f"{c.prerequisite('WS-015')}一项没有留下任务结果，本项无法检查。", "准备")  # noqa: RUF001
+        return Outcome("fail", f"{c.prerequisite('WS-015')}一项没有留下任务结果，本项无法检查。", "准备")
     item = next((f for f in task["files"] if f.get("file_name", "").endswith(".md")), None)
     if item is None:
         return Outcome(
             "fail",
-            f"{c.prerequisite('WS-015')}的任务没有产出 Markdown 文件，无法测试导出。",  # noqa: RUF001
+            f"{c.prerequisite('WS-015')}的任务没有产出 Markdown 文件，无法测试导出。",
             "准备",
         )
     md = (await read_object(item["file_url"])).decode("utf-8", "replace")
@@ -501,7 +501,7 @@ async def ws_019_md_export(ctx):
     if not (await md_to_docx(md)).startswith(b"PK"):
         return Outcome(
             "fail",
-            "Markdown 导出 Word 失败，生成的不是有效的 docx 文件。请运维查看后端服务日志。",  # noqa: RUF001
+            "Markdown 导出 Word 失败，生成的不是有效的 docx 文件。请运维查看后端服务日志。",
             "导出 Word",
         )
     return None
@@ -539,7 +539,7 @@ async def ws_020_pptx_preview(ctx):
     if not (await pptx_to_pdf(deck)).startswith(b"%PDF"):
         return Outcome(
             "fail",
-            "PPT 转 PDF 失败，PPT 交付物无法在线预览。",  # noqa: RUF001
+            "PPT 转 PDF 失败，PPT 交付物无法在线预览。",
             "PPT 转 PDF",
         )
     return None
@@ -579,6 +579,10 @@ async def upload_personal_skill(bot, filename: str, data: bytes):
 
 @check("WS-027", tier="smoke")
 async def ws_027_personal_skill(ctx):
+    from bisheng.role.domain.menu import UPLOAD
+
+    if not await c.has_menu(ctx.bot, UPLOAD):
+        return Outcome("disabled", "默认角色未开启「上传个人技能」，本项未执行。")
     name = _skill_name(ctx)
     archive = io.BytesIO()
     with zipfile.ZipFile(archive, "w") as z:

@@ -274,7 +274,7 @@ export function PreviewBody({ file, versionId, fileList, onArtifactPreview, cita
         if (slides.state !== 'ready') {
             return (
                 <div className="flex h-full flex-1 flex-col items-center justify-center gap-3">
-                    <LoadingIcon className="size-20 text-primary" />
+                    <LoadingIcon branded={false} className="size-20 text-primary" />
                     <div className="text-sm text-gray-500">{localize('com_linsight_preview_slides_generating')}</div>
                 </div>
             );
@@ -293,8 +293,8 @@ export function PreviewBody({ file, versionId, fileList, onArtifactPreview, cita
     }
     if (loading) {
         return (
-            <div className="flex h-full flex-1 items-center justify-center">
-                <LoadingIcon className="size-20 text-primary" />
+            <div className="bs-loading-delay flex h-full flex-1 items-center justify-center">
+                <LoadingIcon className="size-10 text-primary" />
             </div>
         );
     }

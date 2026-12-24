@@ -217,7 +217,6 @@ class ConfigService(Settings):
                 )
                 continue
             known_settings[key] = value
-            logger.debug(f"Loading {key} from {file_path}")
 
         # Validate in this exact model instance, not via model_dump/reparse:
         # the latter would feed already-decrypted credentials to validators.
@@ -520,6 +519,28 @@ class ConfigService(Settings):
         return yaml.safe_load(raw)
 
     @staticmethod
+    def allow_intranet_import_sync() -> bool:
+        # Workflow nodes run synchronously. Read the current value without the Redis settings cache.
+        try:
+            row = ConfigDao.get_config(ConfigKeyEnum.INIT_DB)
+            data = ConfigService._load_config_yaml(row.value) if row else None
+            return isinstance(data, dict) and data.get("allow_intranet_import") is True
+        except Exception:
+            logger.warning("Cannot read import policy, restricting imports to public addresses")
+            return False
+
+    @staticmethod
+    async def allow_intranet_import() -> bool:
+        # A stale cached "true" must not extend temporary access after an admin disables it.
+        try:
+            row = await ConfigDao.aget_config(ConfigKeyEnum.INIT_DB)
+            data = ConfigService._load_config_yaml(row.value) if row else None
+            return isinstance(data, dict) and data.get("allow_intranet_import") is True
+        except Exception:
+            logger.warning("Cannot read import policy, restricting imports to public addresses")
+            return False
+
+    @staticmethod
     def get_all_config():
 
         redis_key = "config:initdb_config"
@@ -649,8 +670,8 @@ class ConfigService(Settings):
                 return CofcoForwardingConf.model_validate(db_block)
             except Exception as exc:
                 logger.warning(
-                    "Invalid cofco forwarding config in DB: %s; falling back to YAML",
-                    exc,
+                    "Invalid cofco forwarding config in DB: {}; falling back to YAML",
+                    type(exc).__name__,
                 )
         return self.in_app_message_forwarding.cofco
 

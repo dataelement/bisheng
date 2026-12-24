@@ -27,6 +27,8 @@ import { useLocalize } from "~/hooks";
 import { STOPPED_TOOL_NOTE } from "~/hooks/unifiedRun";
 import { cn } from "~/utils";
 import { toolCallDisplayName } from "~/utils/toolCallName";
+import { DATA_SOURCE_STEP_I18N, DATA_SOURCE_TOOL_I18N } from "~/utils/toolCallName";
+import { parseQueryResult, QueryDetail, toDataCall } from "../DataAnswer";
 import { hasToolCodeOutput, ToolCodeOutput } from "./ToolCodeOutput";
 
 export interface ToolCallDisplayProps {
@@ -54,6 +56,7 @@ function classifyToolType(tc: AgentToolCall): "knowledge" | "web" | "tool" {
 // System-managed built-ins get a localized name; everything else falls back
 // to whatever the backend advertises (tool.name).
 const BUILTIN_TOOL_I18N: Record<string, string> = {
+    ...DATA_SOURCE_TOOL_I18N,
     search_knowledge_bases: "com_tools_knowledge_search",
     web_search: "com_tools_web_search",
     web_fetch: "com_tools_web_fetch",
@@ -359,6 +362,8 @@ const RegularToolCall: FC<ToolCallDisplayProps> = ({ toolCall: storedCall, showC
                     ? ((toolCall.tool_name || "").toLowerCase() === "web_fetch" ? "web_fetch" : "web_search")
                     : "tool";
         const state = toolCall.inflight ? "running" : toolCall.error ? "failed" : "done";
+        const dataStep = DATA_SOURCE_STEP_I18N[toolCall.tool_name];
+        if (dataStep && state !== "failed" && !stopped) return localize(dataStep[state]);
         return stopped
             ? localize("runMessage.toolStopped", { name })
             : localize(`com_tools_state_${phase}_${state}`, { name });
@@ -369,6 +374,8 @@ const RegularToolCall: FC<ToolCallDisplayProps> = ({ toolCall: storedCall, showC
     // use the existing parameters/output panel for their actual response.
     const hasCodeOutput =
         (variant === "tool" || (variant === "web" && resultCount === 0)) && hasToolCodeOutput(toolCall);
+    const dataResult = hasCodeOutput && toolCall.tool_name === "query_data"
+        ? parseQueryResult(toDataCall(toolCall.args, toolCall.results)) : null;
     const hasDetails =
         !!toolCall.error ||
         hasCodeOutput ||
@@ -456,7 +463,9 @@ const RegularToolCall: FC<ToolCallDisplayProps> = ({ toolCall: storedCall, showC
                             <div className="leading-[22px]">{toolCall.error}</div>
                         )}
 
-                        {hasCodeOutput && expanded && <ToolCodeOutput toolCall={toolCall} />}
+                        {hasCodeOutput && expanded && (dataResult
+                            ? <QueryDetail query={dataResult} />
+                            : <ToolCodeOutput toolCall={toolCall} />)}
 
                         {!toolCall.inflight && !toolCall.error && variant === "knowledge" && knowledgeChips.length > 0 && (
                             <div className="flex flex-wrap gap-2">

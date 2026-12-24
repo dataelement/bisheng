@@ -1,4 +1,5 @@
 // @ts-strict-ignore
+import { TableSkeletonRows } from "@/components/bs-ui/table/TableSkeletonRows";
 import { LoadingState } from "@/components/bs-icons/loading/LoadingState";
 import { Pagination, Button, SearchInput, toast } from '@bisheng/ui';
 import { Tag } from "@bisheng/ui";
@@ -60,7 +61,7 @@ export default function UserGroups() {
     const [total, setTotal] = useState(0)
     const [page, setPage] = useState(1)
     const [keyword, setKeyword] = useState("")
-    const [loading, setLoading] = useState(false)
+    const [loading, setLoading] = useState(true)
     const [userGroup, setUserGroup] = useState<UserGroupV2 | Record<string, never> | null>(null)
     const tempRef = useRef<UserGroupV2[]>([])
 
@@ -185,7 +186,8 @@ export default function UserGroups() {
                             </TableHead>
                         </TableRow>
                     </TableHeader>
-                    <TableBody>
+                    <TableBody aria-busy={loading}>
+                        {loading && !userGroups.length && <TableSkeletonRows widths={["64%", "52%", "72%", "42%", null]} />}
                         {userGroups.map((ug) => (
                             <TableRow key={ug.id}>
                                 <TableCell className="font-medium">{ug.group_name}</TableCell>
@@ -215,9 +217,9 @@ export default function UserGroups() {
                         </TableRow>}
                     </TableFooter>
                 </Table>
-                {loading && (
-                    <div className="absolute inset-0 z-10 flex items-center justify-center bg-white/60 dark:bg-blur-shared">
-                        <LoadingState label={t('loading', { ns: 'bs' })} />
+                {loading && !!userGroups.length && (
+                    <div className="absolute inset-0 z-10 flex items-center justify-center bs-loading-delay">
+                        <LoadingState size="inline" label={t('bench.loading')} />
                     </div>
                 )}
             </div>

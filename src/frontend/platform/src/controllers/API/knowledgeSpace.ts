@@ -86,6 +86,7 @@ export interface CursorPage<T> {
 }
 
 export interface KnowledgeSpaceInfo extends KnowledgeSpaceSummary {
+  has_child_folders?: boolean | null;
   user_id?: number | null;
   tenant_id?: number | null;
   type?: number;
@@ -121,6 +122,7 @@ export interface KnowledgeSpaceInfo extends KnowledgeSpaceSummary {
 }
 
 export interface KnowledgeSpaceChild {
+  has_child_folders?: boolean | null;
   id: number;
   knowledge_id: number;
   file_name: string;
@@ -181,10 +183,13 @@ export interface KnowledgePageQuery {
   page_size: number;
 }
 export interface KnowledgeAdminQuery extends KnowledgePageQuery {
+  space_kind?: KnowledgeSpaceInfo["space_kind"];
+  order_by?: "update_time" | "create_time" | "name";
   keyword?: string;
   has_abnormal?: boolean;
 }
 export interface KnowledgeVisibleQuery {
+  navigation?: boolean;
   has_abnormal?: boolean;
   keyword?: string;
   page_size?: number;

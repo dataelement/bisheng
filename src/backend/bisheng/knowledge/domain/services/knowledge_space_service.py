@@ -60,6 +60,7 @@ from bisheng.common.models.space_channel_member import (
     SpaceChannelMemberDao,
     UserRoleEnum,
 )
+from bisheng.common.services.config_service import ConfigService
 from bisheng.common.services.metric_log import emit_metric
 from bisheng.core.context.tenant import (
     get_admin_scope_tenant_id,
@@ -88,6 +89,7 @@ from bisheng.knowledge.domain.models.knowledge import (
     KnowledgeRead,
     KnowledgeState,
     KnowledgeTypeEnum,
+    assert_copy_ready,
 )
 from bisheng.knowledge.domain.models.knowledge_document_version import (
     KnowledgeDocumentVersion,
@@ -171,6 +173,7 @@ from bisheng.permission.application.initial_grant import (
     InitialGrantRequest,
 )
 from bisheng.permission.application.prospective_grant import ProspectiveGrantApplication
+from bisheng.permission.application.request_boundary import request_business_target
 from bisheng.permission.domain.services.permission_action_service import PermissionActor
 from bisheng.resource_reference.application.source_sync import notify_reference_sync
 from bisheng.role.domain.services.quota_service import QuotaResourceType, QuotaService
@@ -568,6 +571,71 @@ class KnowledgeSpaceService(KnowledgeUtils):
             for space in spaces
             if space.tenant_id is not None and space.user_id is not None
         )
+
+    async def add_child_folder_flags(self, items: list[dict], *, space_id: int | None = None) -> None:
+        """Mark Web roots by space ID, or folders within one space by exact child path."""
+        if space_id is None:
+            nodes = [(item["id"], item) for item in items]
+        else:
+            nodes = [
+                (f"{item['file_level_path'] or ''}/{item['id']}", item)
+                for item in items
+                if item["file_type"] == FileType.DIR.value
+            ]
+        if not nodes:
+            return
+
+        found = set()
+        limit = _CHILD_PERMISSION_SCAN_BATCH_SIZE
+        for offset in range(0, len(nodes), limit):
+            pending = {key for key, _ in nodes[offset : offset + limit]} - found
+            after_id = 0
+            before_id = None
+            probes = 0
+            while pending:
+                # Keep the first two short reads, probe the tail once, then exhaust the open interval.
+                # One lookahead row avoids an extra query at exact batch boundaries.
+                from_tail = probes == 2
+                size = limit if probes < 3 else 4 * limit
+                candidates = await self.space_listing_repository.alist_direct_folders(
+                    space_ids=list(pending) if space_id is None else [space_id],
+                    paths=None if space_id is None else list(pending),
+                    after_id=after_id,
+                    before_id=before_id,
+                    from_tail=from_tail,
+                    limit=size + 1,
+                )
+                batch = candidates[:size]
+                if not batch:
+                    break
+                folders = [folder for folder, _ in batch]
+                system_scope = self.login_user.is_global_super and not _f066_data_scope_narrowed()
+                if not system_scope:
+                    folders = await self._filter_visible_child_items(
+                        folders,
+                        space_id=space_id,
+                        context={"verified_space": [space for _, space in batch]},
+                        first_visible_folder=len(pending) == 1,
+                    )
+                for folder in folders:
+                    key = folder.knowledge_id if space_id is None else folder.file_level_path
+                    found.add(key)
+                    pending.discard(key)
+                if len(candidates) <= size:
+                    break
+                probes += 1
+                if from_tail:
+                    before_id = batch[-1][0].id
+                else:
+                    after_id = batch[-1][0].id
+
+        for key, item in nodes:
+            item["has_child_folders"] = key in found
+
+    async def decorate_web_space_list(self, spaces: Sequence[KnowledgeRead | KnowledgeSpaceListItemResp]) -> list[dict]:
+        items = await self.decorate_web_space_list_creators(spaces)
+        await self.add_child_folder_flags(items)
+        return items
 
     @classmethod
     async def decorate_web_space_list_creators(
@@ -2128,7 +2196,14 @@ class KnowledgeSpaceService(KnowledgeUtils):
         )
 
     async def list_admin_spaces(
-        self, *, keyword: str | None = None, page: int = 1, page_size: int = 20, has_abnormal: bool | None = None
+        self,
+        *,
+        keyword: str | None = None,
+        page: int = 1,
+        page_size: int = 20,
+        has_abnormal: bool | None = None,
+        space_kind: str | None = None,
+        order_by: str = "update_time",
     ) -> "PageData[KnowledgeSpaceAdminListItemResp]":
         """List one trusted management tenant without ordinary visibility filters."""
         from bisheng.common.schemas.api import PageData
@@ -2148,12 +2223,21 @@ class KnowledgeSpaceService(KnowledgeUtils):
         ):
             raise PermissionDeniedError()
         rows, total = await self.space_listing_repository.alist_admin(
-            keyword=keyword, page=page, page_size=page_size, has_abnormal=has_abnormal is True
+            keyword=keyword,
+            page=page,
+            page_size=page_size,
+            has_abnormal=has_abnormal is True,
+            space_kind=space_kind,
+            order_by=order_by,
         )
         if any(row.tenant_id != tenant_id or row.type != KnowledgeTypeEnum.SPACE.value for row in rows):
             raise SpaceNotFoundError()
         abnormal = await self.space_listing_repository.aexists_abnormal_files(space_ids=[row.id for row in rows])
-        bindings = await DepartmentKnowledgeSpaceDao.aget_by_space_ids([row.id for row in rows]) if rows else []
+        bindings = (
+            await DepartmentKnowledgeSpaceDao.aget_by_space_ids([row.id for row in rows])
+            if rows and space_kind is None
+            else []
+        )
         department_ids = {binding.space_id for binding in bindings}
         creator_ids = sorted({row.user_id for row in rows if row.user_id is not None})
         creators = await UserDao.aget_user_by_ids(creator_ids) if creator_ids else []
@@ -2164,7 +2248,7 @@ class KnowledgeSpaceService(KnowledgeUtils):
                     update={
                         "user_name": creator_names.get(row.user_id, ""),
                         "has_abnormal_files": row.id in abnormal,
-                        "space_kind": "department" if row.id in department_ids else "normal",
+                        "space_kind": space_kind or ("department" if row.id in department_ids else "normal"),
                     }
                 )
                 for row in rows
@@ -2410,6 +2494,129 @@ class KnowledgeSpaceService(KnowledgeUtils):
                 **{f"{name}_elapsed_ms": value for name, value in elapsed.items()},
             )
 
+    @staticmethod
+    def _joined_ids(object_ids: tuple[str, ...]) -> list[int]:
+        try:
+            return [int(resource_id) for resource_id in object_ids]
+        except (TypeError, ValueError) as exc:
+            raise PermissionEnumerationIncompleteError(
+                msg="Knowledge-space visible enumeration returned an invalid resource ID",
+                exception=exc,
+            ) from exc
+
+    async def decorate_navigation_search(self, result: "PageInfiniteCursorData[KnowledgeSpaceListItemResp]") -> dict:
+        """Classify visible hits even when their navigation pages haven't been fetched."""
+        payload = result.model_dump()
+        if not result.data:
+            return payload
+        bindings = await DepartmentKnowledgeSpaceDao.aget_by_space_ids([item.id for item in result.data])
+        departments = {binding.space_id for binding in bindings}
+        pins = await KnowledgeSpaceUserPinDao.list_pinned_space_ids(self.login_user.user_id)
+        for item in payload["data"]:
+            item["space_kind"] = "department" if item["id"] in departments else "normal"
+            item["is_pinned"] = item["id"] in pins
+        return payload
+
+    async def visible_department_ids(self, candidates: list[int]) -> list[int]:
+        if not candidates:
+            return []
+        actor = await self._permission_actor()
+        expected = request_business_target()
+        if actor.super_admin and actor.data_scope == DATA_SCOPE_ALL:
+            actions = await self._batch_actions("knowledge_space", candidates, ("visible",))
+            return [ident for ident in candidates if "visible" in actions.get(str(ident), ())]
+        if expected is not None and expected != actor.current_tenant_id:
+            return []
+        adapter = self.f048_permission_adapter or await self._resource_adapter("knowledge_space")
+        visible = []
+        for offset in range(0, len(candidates), 500):
+            ids = candidates[offset : offset + 500]
+            with strict_tenant_filter():
+                rows = await KnowledgeDao.aget_list_by_ids(ids)
+            for row in rows:
+                assert_copy_ready(row)
+            targets = await adapter.resolve_permission_targets_from_rows(
+                rows=rows, resource_type="knowledge_space", actor=actor
+            )
+            actions = await batch_check_verified_business_actions(actor=actor, targets=targets, actions=("visible",))
+            visible.extend(ident for ident in ids if "visible" in actions.get(("knowledge_space", str(ident)), ()))
+        return visible
+
+    async def navigation_page(self, section: str, order_by: str, page: int, page_size: int) -> "PageData[dict]":
+        from bisheng.common.schemas.api import PageData
+
+        if page < 1 or not 1 <= page_size <= 200:
+            raise ValueError("invalid navigation pagination")
+        members = {}
+        reused = False
+        exclude_creator_id = None
+        if section == "department":
+            candidates = [int(binding.space_id) for binding in await DepartmentKnowledgeSpaceDao.aget_all()]
+            ids = await self.visible_department_ids(candidates)
+        elif section == "created":
+            created = await SpaceChannelMemberDao.async_get_user_created_members(self.login_user.user_id)
+            members = {int(member.business_id): member for member in created}
+            ids = list(members)
+        elif section == "joined":
+            actor = await self._permission_actor()
+            if actor.current_tenant_id != get_current_tenant_id():
+                raise PermissionDeniedError()
+            runtime = await get_f048_runtime()
+            candidates, reused = await runtime.visible_page_candidates(
+                actor,
+                resource_type="knowledge_space",
+                max_results=_JOINED_VISIBLE_MAX_RESULTS,
+                page=page,
+                page_size=page_size,
+            )
+            ids = self._joined_ids(candidates)
+            if actor.subject_type == "user":
+                exclude_creator_id = actor.user_id
+        else:
+            raise ValueError("unknown navigation group")
+        if not ids:
+            return PageData(data=[], total=0)
+        pinned = set(await KnowledgeSpaceUserPinDao.list_pinned_space_ids(self.login_user.user_id))
+
+        async def load_page(space_ids):
+            return await self.space_listing_repository.navigation_page(
+                section=section,
+                space_ids=space_ids,
+                pinned=pinned,
+                order_by=order_by,
+                page=page,
+                page_size=page_size,
+                exclude_creator_id=exclude_creator_id,
+            )
+
+        rows, total = await load_page(ids)
+        if reused:
+            adapter = self.f048_permission_adapter or await self._resource_adapter("knowledge_space")
+            targets = await adapter.resolve_permission_targets_from_rows(
+                rows=rows, resource_type="knowledge_space", actor=actor
+            )
+            visible = await batch_check_verified_business_visible(actor=actor, targets=targets)
+            if not rows or not all(visible.get(("knowledge_space", str(row.id))) for row in rows):
+                # Lost grants shift page boundaries. Recompute the entire authorized order.
+                fresh, _ = await runtime.visible_page_candidates(
+                    actor,
+                    resource_type="knowledge_space",
+                    max_results=_JOINED_VISIBLE_MAX_RESULTS,
+                    page=1,
+                    page_size=page_size,
+                )
+                rows, total = await load_page(self._joined_ids(fresh))
+        items = []
+        for row in rows:
+            item = KnowledgeSpaceListItemResp.model_validate(row)
+            item.is_pinned = row.id in pinned
+            if section == "created":
+                item.user_role = members[row.id].user_role
+                item.subscription_status = SpaceSubscriptionStatusEnum.SUBSCRIBED
+                item.is_followed = True
+            items.append(item)
+        return PageData(data=await self.decorate_web_space_list(items), total=total)
+
     async def get_my_followed_spaces(self, order_by: str = "update_time") -> list[KnowledgeRead]:
         """Return complete personally visible spaces created by another user."""
 
@@ -2418,19 +2625,10 @@ class KnowledgeSpaceService(KnowledgeUtils):
         actor = await self._permission_actor()
         fga_started = perf_counter()
         visible = await runtime.list_visible_objects(
-            actor,
-            resource_type="knowledge_space",
-            max_results=_JOINED_VISIBLE_MAX_RESULTS,
+            actor, resource_type="knowledge_space", max_results=_JOINED_VISIBLE_MAX_RESULTS
         )
+        visible_ids = self._joined_ids(visible.object_ids)
         fga_elapsed_ms = (perf_counter() - fga_started) * 1000
-        try:
-            visible_ids = [int(resource_id) for resource_id in visible.object_ids]
-        except (TypeError, ValueError) as exc:
-            raise PermissionEnumerationIncompleteError(
-                msg="Knowledge-space visible enumeration returned an invalid resource ID",
-                exception=exc,
-            ) from exc
-
         spaces: list[Knowledge] = []
         db_started = perf_counter()
         for offset in range(0, len(visible_ids), _JOINED_DB_ID_BATCH_SIZE):
@@ -3006,8 +3204,9 @@ class KnowledgeSpaceService(KnowledgeUtils):
         self,
         items: list[KnowledgeFile],
         *,
-        space_id: int,
+        space_id: int | None,
         context: dict | None = None,
+        first_visible_folder: bool = False,
     ) -> list[KnowledgeFile]:
         if not items:
             return []
@@ -3042,11 +3241,19 @@ class KnowledgeSpaceService(KnowledgeUtils):
             ) + len(targets)
 
             decision_started_at = perf_counter()
-            action_map = await batch_check_verified_business_actions(
-                actor=actor,
-                targets=targets,
-                actions=("visible",),
-            )
+            if first_visible_folder and len(targets) > _CHILD_PERMISSION_SCAN_BATCH_SIZE:
+                # Only a single parent's existence probe can stop at the first positive decision.
+                size = _CHILD_PERMISSION_SCAN_BATCH_SIZE
+                for offset in range(0, len(targets), size):
+                    action_map = await batch_check_verified_business_actions(
+                        actor=actor, targets=targets[offset : offset + size], actions=("visible",)
+                    )
+                    if any("visible" in actions for actions in action_map.values()):
+                        break
+            else:
+                action_map = await batch_check_verified_business_actions(
+                    actor=actor, targets=targets, actions=("visible",)
+                )
             performance["decision_elapsed_ms"] = (
                 performance.get(
                     "decision_elapsed_ms",
@@ -3084,6 +3291,11 @@ class KnowledgeSpaceService(KnowledgeUtils):
             )
             in visible_keys
         ]
+        if space_id is None:
+            # Root markers span multiple spaces. File failure visibility needs a single owner scope.
+            if by_type["knowledge_file"]:
+                raise ValueError("File visibility requires a space ID")
+            return visible
         return await self._hide_others_failed_files(visible, space_id=space_id)
 
     async def _can_manage_space_cached(self, space_id: int) -> bool:
@@ -3926,7 +4138,9 @@ class KnowledgeSpaceService(KnowledgeUtils):
             parent_type = "folder"
             parent_resource_id = parent_id
 
-        import_result = await KnowledgeWebLinkImportService.fetch(url)
+        import_result = await KnowledgeWebLinkImportService.fetch(
+            url, allow_intranet=await ConfigService.allow_intranet_import()
+        )
         display_title = title or import_result.title
         file_name = self._normalize_web_link_display_name(display_title, import_result.final_url)
         markdown_bytes = import_result.markdown.encode("utf-8")

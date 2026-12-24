@@ -36,7 +36,7 @@ from typing import Any
 
 from loguru import logger
 
-from bisheng.core.cache.utils import async_file_download
+from bisheng.common.services.attachment_download import download_chat_attachment
 
 # Defaults of ``linsight.direct_attachment_inline_chars`` / ``..._inline_total_chars``.
 # NOT measured on real daily attachments. Basis: the per-file value is half of the
@@ -125,7 +125,7 @@ async def parse_uploaded(file_id: str, filepath: str, name: str, user_id: int) -
     from bisheng.linsight.domain.services.workbench_impl import LinsightWorkbenchImpl
 
     try:
-        local_path, _ = await async_file_download(filepath)
+        local_path, _ = await download_chat_attachment(filepath)
         result = await LinsightWorkbenchImpl._parse_file(user_id, file_id, local_path, name)
     except Exception as exc:
         logger.exception("parsing the uploaded attachment {!r} (file_id={}) failed", name, file_id)
@@ -270,7 +270,7 @@ class WorkspaceAttachmentSource:
     async def image_data_url(self, ctx: Any, file: dict) -> str:
         from bisheng.workstation.domain.services.chat_helpers import read_image_as_data_url
 
-        local_path, name = await async_file_download(file["filepath"])
+        local_path, name = await download_chat_attachment(file["filepath"])
         return await read_image_as_data_url(filepath=local_path, filename=name)
 
     async def store_image(self, ctx: Any, file: dict, used_names: set[str]) -> dict:
@@ -285,7 +285,7 @@ class WorkspaceAttachmentSource:
         from bisheng.linsight.domain.schemas.linsight_schema import SubmitFileSchema
         from bisheng.linsight.domain.services.workbench_impl import LinsightWorkbenchImpl
 
-        local_path, downloaded_name = await async_file_download(file["filepath"])
+        local_path, downloaded_name = await download_chat_attachment(file["filepath"])
         raw = await LinsightWorkbenchImpl._read_local_bytes(local_path)
         if raw is None:
             raise OSError(f"image bytes unavailable after download: {file_name_of(file)!r}")

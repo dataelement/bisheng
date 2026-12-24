@@ -7,12 +7,14 @@
  * finished, but they DO surface their own terminal banner (stopped / error)
  * the same way the active round does.
  */
+import { useMemo } from 'react';
 import { OctagonX } from 'lucide-react';
 import { SopStatus } from '~/store/linsight';
 import type { LinsightRoundSnapshot } from '~/store/linsight';
 import type { ArtifactFile } from '~/components/Linsight/Artifacts/artifactUtils';
 import { ResultSection } from '~/components/Linsight/Artifacts/ResultSection';
 import { useLocalize } from '~/hooks';
+import { collectDataCalls } from './dataCalls';
 import { ExecutionLiveContext } from './executionLive';
 import { ExecutionTimeline } from './ExecutionTimeline';
 import { ResultPanel } from './ResultPanel';
@@ -31,6 +33,10 @@ export function ConversationRound({ round, versionId, onPreview }: ConversationR
     const localize = useLocalize();
     const sessionSteps: ExecStepEventData[] = round.sessionSteps || [];
     const tasks: ExecTask[] = (round.tasks as any) || [];
+    const dataCalls = useMemo(
+        () => collectDataCalls(round.sessionSteps, ...((round.tasks as ExecTask[] | undefined) ?? []).map((task) => task.history)),
+        [round.sessionSteps, round.tasks],
+    );
     const files: ArtifactFile[] = (round.file_list as ArtifactFile[]) || [];
     const stopped = round.status === SopStatus.Stoped;
 
@@ -81,6 +87,7 @@ export function ConversationRound({ round, versionId, onPreview }: ConversationR
                         answer={round.output_result.answer}
                         files={files}
                         versionId={versionId}
+                        dataCalls={dataCalls}
                         citations={round.output_result?.citations}
                         citationAudit={round.output_result?.citation_audit}
                         onPreview={onPreview}

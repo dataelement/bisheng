@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, expect, it, vi } from 'vitest'
 import { EMPTY_ORG_SELECTION } from '@/controllers/API/log'
@@ -124,4 +124,24 @@ it('applies the organisation only when the query runs, and reset clears it', asy
     expect(mock.filter).toHaveBeenLastCalledWith(expect.objectContaining({ org: { ...EMPTY_ORG_SELECTION, deptIds: [2] } }))
     fireEvent.click(screen.getByRole('button', { name: 'log.resetButton' }))
     expect(mock.filter).toHaveBeenLastCalledWith(expect.objectContaining({ org: EMPTY_ORG_SELECTION }))
+})
+
+it('waits once before showing five rows matching the active audit columns', () => {
+    vi.useFakeTimers()
+    try {
+        mock.logs = []
+        mock.loading = true
+        mock.loaded = false
+        const { container } = renderPage()
+        act(() => vi.advanceTimersByTime(299))
+        expect(container.querySelector('[data-slot="skeleton"]')).toBeNull()
+        expect(screen.queryByText('log.emptyHint')).toBeNull()
+        act(() => vi.advanceTimersByTime(1))
+        const rows = container.querySelectorAll('tbody tr')
+        expect(rows).toHaveLength(5)
+        expect(rows[0].querySelectorAll('td')).toHaveLength(screen.getAllByRole('columnheader').length)
+        expect(container.querySelector('[data-page-loading]')).toBeNull()
+    } finally {
+        vi.useRealTimers()
+    }
 })

@@ -26,7 +26,7 @@ export function SkillMenuPanel({ selected, onChange, onUpload, onBack }: SkillMe
   const localize = useLocalize();
   const navigate = useNavigate();
   const [keyword, setKeyword] = useState('');
-  const { personal, platform } = useSkillCenter();
+  const { canUpload, personal, platform } = useSkillCenter();
   const mine = (personal.data ?? []).filter((skill) => skill.enabled);
   const labels = new Set(mine.map((skill) => skill.displayName.trim()));
   const provided = (platform.data ?? []).filter((skill) => skill.enabled && !labels.has(skill.displayName.trim()));
@@ -70,9 +70,11 @@ export function SkillMenuPanel({ selected, onChange, onUpload, onBack }: SkillMe
         </div>}
       </div>
       <DropdownMenuSeparator className="shrink-0" />
-      <DropdownMenuItem onSelect={onUpload} className="h-8 shrink-0 cursor-pointer gap-2 rounded-lg px-2 text-body-sm font-normal text-text-1">
-        <Outlined.Upload className="size-4 text-text-2" />{localize('com_skill_center_upload')}
-      </DropdownMenuItem>
+      {canUpload && (
+        <DropdownMenuItem onSelect={onUpload} className="h-8 shrink-0 cursor-pointer gap-2 rounded-lg px-2 text-body-sm font-normal text-text-1">
+          <Outlined.Upload className="size-4 text-text-2" />{localize('com_skill_center_upload')}
+        </DropdownMenuItem>
+      )}
       <DropdownMenuItem onSelect={() => navigate(skillCenterPath)} className="h-8 shrink-0 cursor-pointer gap-2 rounded-lg px-2 text-body-sm font-normal text-text-1">
         <Outlined.Setting className="size-4 text-text-2" />{localize('com_skill_center_manage')}
       </DropdownMenuItem>

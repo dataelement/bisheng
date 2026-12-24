@@ -2,7 +2,9 @@
 
 ## 交付状态和前提
 
-这是 3.2.0-beta1 标准安装源码，包含正式初始化命令及运行协议变更。**本轮为开发候选，配套正式镜像尚未发布，真实整套安装和双架构验收待执行。** 正式用户应使用包含 `files/image-set.json` 的发行 Chart，默认环境由 config.appImages 中五个镜像地址/tag 提供；不创建或挂载 official-catalog ConfigMap，不能将源码 Chart 配到旧版镜像。既有部署按 [F003 升级手册](../../../features/v3.2.0-beta1/003-vibe-deployment/deployment.md) 维护升级。
+这是 3.2.0-beta2 标准安装源码，包含正式初始化命令及运行协议变更。**本轮为开发候选，配套正式镜像尚未发布，真实整套安装和双架构验收待执行。** 正式用户应使用包含 `files/image-set.json` 的发行 Chart，默认环境由 config.appImages 中五个镜像地址/tag 提供；不创建或挂载 official-catalog ConfigMap，不能将源码 Chart 配到旧版镜像。
+
+既有部署按 [F003 升级手册](../../../features/v3.2.0-beta1/003-vibe-deployment/deployment.md) 维护升级。
 
 运行前提：Kubernetes 1.28+、Helm 3.14+，Linux amd64 或 arm64 节点；支持实际执行 NetworkPolicy 的 CNI；API Server 能到达 Admission HTTPS Service。运维提供本集群 Pod/Service CIDR、DNS/API/内部平台访问范围，以及可用的持久存储。Chart 不安装存储驱动、不探测后宣称网络隔离成立、不修改节点 cgroup/磁盘。
 

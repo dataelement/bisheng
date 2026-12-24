@@ -9,6 +9,8 @@ export interface GuestLinkWarnings {
   operator_is_admin: boolean
   default_not_in_tenant: boolean
   operator_inactive: boolean
+  /** The app queries a data source with its creator's rights, so guests can too (F017). */
+  queries_as_creator?: boolean
 }
 
 export interface GuestLinkSettings {

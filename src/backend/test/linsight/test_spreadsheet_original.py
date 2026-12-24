@@ -94,7 +94,7 @@ async def test_daily_upload_lands_only_the_original(tmp_path, monkeypatch):
     async def _download(_url):
         return path, "book.xlsx"
 
-    monkeypatch.setattr("bisheng.core.cache.utils.async_file_download", _download)
+    monkeypatch.setattr("bisheng.common.services.attachment_download.download_chat_attachment", _download)
     submit = SimpleNamespace(file_id="f1", file_name="销售.xlsx", file_url="http://x", relative_path=None)
 
     entry = await Impl._ingest_daily_file(submit, "chat1", minio, user_id=1, used_names=set())
@@ -128,7 +128,7 @@ async def test_daily_upload_over_the_ceiling_keeps_the_old_parse_path(tmp_path, 
     async def _download(_url):
         return path, "book.xlsx"
 
-    monkeypatch.setattr("bisheng.core.cache.utils.async_file_download", _download)
+    monkeypatch.setattr("bisheng.common.services.attachment_download.download_chat_attachment", _download)
     submit = SimpleNamespace(file_id="f2", file_name="big.xlsx", file_url="http://x", relative_path=None)
 
     entry = await Impl._ingest_daily_file(submit, "chat1", _FakeMinio(), user_id=1, used_names=set())

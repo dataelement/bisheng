@@ -1,3 +1,4 @@
+import { TableSkeletonRows } from "@/components/bs-ui/table/TableSkeletonRows";
 import { LoadingState } from "@/components/bs-icons/loading/LoadingState";
 import {
   Button,
@@ -147,6 +148,7 @@ export function MemberTableView({ controller }: MemberTableViewProps) {
         <SharedTooltipProvider delayDuration={200}>
           <Table
             containerClassName="min-h-0 flex-1 scroll-pt-11"
+            aria-busy={loading}
             className="table-fixed"
             style={{ ...SEARCH_RESULT_HIGHLIGHT_STYLE, minWidth: TABLE_MIN_WIDTH }}
           >
@@ -181,16 +183,9 @@ export function MemberTableView({ controller }: MemberTableViewProps) {
                 </TableHead>
               </TableRow>
             </TableHeader>
-            <TableBody>
-              {loading ? (
-                <TableRow>
-                  <TableCell
-                    colSpan={8}
-                    className="py-8 text-center text-muted-foreground"
-                  >
-                    <LoadingState label={t("loading")} />
-                  </TableCell>
-                </TableRow>
+            <TableBody aria-busy={loading}>
+              {loading && members.length === 0 ? (
+                <TableSkeletonRows widths={["60%", "60%", "72%", "56%", "62%", "50%", 36, null]} />
               ) : members.length === 0 ? (
                 <TableRow>
                   <TableCell
@@ -327,7 +322,7 @@ export function MemberTableView({ controller }: MemberTableViewProps) {
           </Table>
         </SharedTooltipProvider>
       <div className="mt-4 flex min-h-8 shrink-0 justify-end">
-        {!loading && (
+        {loading && members.length > 0 ? <LoadingState size="inline" className="bs-loading-delay" label={t("bench.loading", { ns: "bs" })} /> : !loading && (
           <Pagination
             locale={paginationLocale}
             current={page}

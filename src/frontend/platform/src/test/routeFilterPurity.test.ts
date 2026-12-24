@@ -16,7 +16,7 @@ const pathsOf = (routes: RouteNode[]): string[] =>
   routes.flatMap((route) => [route.path, ...(route.children ? pathsOf(route.children) : [])]).filter((path): path is string => typeof path === "string")
 
 describe("getPrivateRouter", () => {
-  it("keeps the dataset route for gzx01's tenant-admin permissions on 116", () => {
+  it("keeps the dataset address for gzx01's tenant-admin permissions on 116", () => {
     const permissions = resolveRoutePermissions({
       web_menu: ["admin", "home", "linsight_task_mode", "subscription", "apps", "workstation", "knowledge_space", "knowledge", "build"],
       is_department_admin: false,
@@ -27,7 +27,7 @@ describe("getPrivateRouter", () => {
     router.dispose()
   })
 
-  it.each([false, true])("requires a dataset grant for a non-tenant admin (department admin: %s)", (isDepartmentAdmin) => {
+  it.each([false, true])("requires the model grant for the dataset address for a non-tenant admin (department admin: %s)", (isDepartmentAdmin) => {
     const user = {
       web_menu: ["admin", "system_config"],
       is_department_admin: isDepartmentAdmin,
@@ -39,7 +39,7 @@ describe("getPrivateRouter", () => {
 
     const grantedRouter = getPrivateRouter(resolveRoutePermissions({
       ...user,
-      web_menu: [...user.web_menu, "dataset"],
+      web_menu: [...user.web_menu, "model"],
     }))
     expect(pathsOf(grantedRouter.routes as RouteNode[])).toContain("dataset")
     grantedRouter.dispose()

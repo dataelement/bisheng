@@ -137,7 +137,7 @@ export function PlatformPdfPreview({startIndex=1,drawfont=false,select=false,scr
   return <div className="flex h-full min-h-0 w-full flex-col overflow-hidden bg-gray-100 rounded-md py-4 px-2 relative" onContextMenu={event=>event.preventDefault()}>
     <div ref={viewport} className="file-view relative flex-1 min-h-0 overflow-hidden" onMouseDown={handleMouseDown}
       onClickCapture={event=>{if(suppressClick.current){event.stopPropagation();suppressClick.current=false;}}}>
-      {session.status==='loading' ? <div className="absolute inset-0 flex justify-center items-center"><LoadingIcon /></div>
+      {session.status==='loading' ? <div className="bs-loading-delay absolute inset-0 flex justify-center items-center"><LoadingIcon /></div>
         : session.status==='error'||renderError===pdf&&pdf!==null ? <div className="flex h-full w-full items-center justify-center text-gray-400">{t('file.previewNotAvailable')}</div>
         : pdf && size.width>0 && size.height>0 && <VariableSizeList ref={list} itemCount={pdf.numPages} itemSize={index=>layout[index].height}
           itemData={rowData} width={size.width} height={size.height} onScroll={handleScroll}>{PdfRow}</VariableSizeList>}

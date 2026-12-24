@@ -86,9 +86,12 @@ async def get_tool_list(
         action,
         include_management=view == "legacy",
     )
+    rows = await services.with_usage_modes(res)
     if view == "summary":
-        return resp_200(data=[row.model_dump(exclude={"actions", "write", "delete"}) for row in res])
-    return resp_200(data=await services.with_usage_modes(res))
+        for row in rows:
+            for field in ("actions", "write", "delete"):
+                row.pop(field, None)
+    return resp_200(data=rows)
 
 
 class ToolUsageModeUpdate(BaseModel):
@@ -105,6 +108,11 @@ async def set_tool_usage_mode(
     """F006: how users get this tool group in workbench chat; tenant admins only."""
     services = ToolServices(request=request, login_user=login_user)
     return resp_200(data=await services.set_usage_mode(tool_type_id, payload.usage_mode))
+
+
+@router.get("/{tool_type_id}/edit-detail")
+async def get_tool_edit_detail(tool_type_id: int, login_user: UserPayload = Depends(UserPayload.get_login_user)):
+    return resp_200(data=await ToolServices(login_user=login_user).get_edit_detail(tool_type_id))
 
 
 @router.post("")

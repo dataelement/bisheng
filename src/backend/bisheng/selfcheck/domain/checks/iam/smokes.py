@@ -27,6 +27,7 @@ from bisheng.approval.domain.repositories.approval_instance_repository import Ap
 from bisheng.approval.domain.repositories.approval_query_repository import ApprovalQueryRepository
 from bisheng.approval.domain.repositories.approval_scenario_repository import ApprovalScenarioRepository
 from bisheng.approval.domain.services.approval_center_service import ApprovalCenterService
+from bisheng.approval.domain.services.user_menu_access_service import UserMenuAccessService
 from bisheng.brand.domain.services.brand_service import BrandService
 from bisheng.common.dependencies.user_deps import UserPayload
 from bisheng.common.services.config_service import settings
@@ -69,7 +70,7 @@ from bisheng.utils.constants import CAPTCHA_PREFIX
 LOGIN_CLIENT = "bisheng-desktop"  # native client: no browser Origin check, token comes back in the body
 CAPTCHA_TEXT = "sc01"
 # Menus an ordinary role usually lacks; IAM-020 grants the first one the bot does not have yet.
-EXTRA_MENUS = ("dataset", "evaluation", "mark_task", "board", "tool", "mcp", "channel")
+EXTRA_MENUS = ("evaluation", "mark_task", "board", "tool", "mcp", "channel")
 MENU_APPLY_STATES = {
     **EXCEPTION_NAMES,
     "exception": "审批单进入了异常状态",
@@ -309,9 +310,17 @@ async def menu_access_request_pending(ctx):
     if result["decision"] == "pass":
         # The branch is set to pass straight through: the grant already exists, so take it back.
         async def revoke() -> str:
-            await ApprovalCenterService.revoke_menu_grant(
-                instance_id=instance_id, operator_user_id=bot.user_id, reason=f"{ctx.prefix} 自检收回"
+            rows = await UserMenuAccessService.revoke_menu_access(
+                tenant_id=bot.tenant_id,
+                user_id=bot.user_id,
+                menu_key=menu_key,
+                grant_source="approval_instance",
+                grant_instance_id=instance_id,
+                revoked_by_user_id=bot.user_id,
+                revoked_reason=f"{ctx.prefix} 自检收回",
             )
+            if not rows:
+                return "未找到本次自检的有效菜单授权，请核对异步审批执行结果。"  # noqa: RUF001
             return "审批记录不能删除，授予的菜单已收回。"  # noqa: RUF001
 
         ctx.register_cleanup("menu_grant", str(instance_id), revoke)

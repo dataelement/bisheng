@@ -26,6 +26,9 @@ from bisheng.citation.domain.services.citation_prompt_helper import (
     is_web_fetch_tool,
 )
 from bisheng.common.constants.enums.telemetry import ApplicationTypeEnum
+from bisheng.data_source.domain.services.app_binding import node_binding
+from bisheng.data_source.domain.services.identity import QueryCaller
+from bisheng.data_source.domain.services.tools import build_data_source_tools
 from bisheng.knowledge.domain.knowledge_rag import KnowledgeRag
 from bisheng.knowledge.domain.models.knowledge import KnowledgeDao
 from bisheng.knowledge.domain.services.knowledge_utils import KnowledgeUtils
@@ -45,6 +48,8 @@ agent_executor_dict = {
 _SQL_AGENT_DRIVERS = {
     "mysql": "mysql+pymysql",
     "db2": "db2+ibm_db",
+    "dm": "dm+dmPython",
+    "dm8": "dm+dmPython",
     "postgres": "postgresql+psycopg2",
     "postgresql": "postgresql+psycopg2",
     "gaussdb": "opengauss+psycopg2",
@@ -75,6 +80,10 @@ def build_sql_agent_url(engine: str, username: str, password: str, address: str,
     database_name = database
     if engine == "mysql":
         query = {"charset": "utf8mb4"}
+    elif driver == "dm+dmPython":
+        # dmPython accepts a schema, not a database path.
+        query = {"schema": database}
+        database_name = None
     elif engine == "oracle":
         query = {"service_name": database}
         database_name = None
@@ -241,7 +250,7 @@ class SqlAgentParams(BaseModel):
     """SQL Agent Param Model"""
 
     database_engine: str | None = Field(
-        "mysql", description="Database type, supportmysql, db2, postgres, gaussdb, oracle"
+        "mysql", description="Database engine for SQL queries, including DM8"
     )
     db_username: str
     db_password: str
@@ -255,9 +264,9 @@ class SqlAgentParams(BaseModel):
         # Convert to lowercase
         if v:
             v = v.lower()
-            if v not in ["mysql", "db2", "postgres", "gaussdb", "oracle", "postgresql"]:
+            if v not in _SQL_AGENT_DRIVERS:
                 raise ValueError(
-                    "Unsupported database engine. Supported engines are: MySQL, DB2, PostgreSql, GaussDB, Oracle."
+                    "Unsupported database engine. Supported engines are: MySQL, DB2, PostgreSQL, GaussDB, Oracle, DM8."
                 )
         return v
 
@@ -316,9 +325,11 @@ class AgentNode(BaseNode):
 
         # Supported or notnl2sql
         self._sql_agent_params = self.node_params.get("sql_agent", None)
+        # F017: a node uses either a managed data source or its own connection.
+        self._data_source = node_binding(self._sql_agent_params)
         self._sql_agent = (
             SqlAgentParams.model_validate(self.node_params["sql_agent"])
-            if (self._sql_agent_params and self._sql_agent_params.get("open", False))
+            if (self._sql_agent_params and self._sql_agent_params.get("open", False) and self._data_source is None)
             else None
         )
         self._sql_address = ""
@@ -524,6 +535,7 @@ class AgentNode(BaseNode):
         self._tool_invoke_list = []
         self._log_reasoning_content = []
         self._runtime_files = {}
+        self._runtime_deliverables = {}
         self._runtime_warnings = {}
 
         for one in self._system_variables:
@@ -584,10 +596,8 @@ class AgentNode(BaseNode):
 
         text_keys = list(ret)
         for key in text_keys:
-            ret[key + "_deliverables"] = "\n".join(
-                f"{item['file_name']} {item['file_url']}" for item in self._runtime_files.get(key, [])
-            )
-        logger.debug("agent_over result={}", ret)
+            ret[key + "_deliverables"] = self._runtime_deliverables.get(key, "")
+        logger.debug("agent_over output_keys={}", text_keys)
         if self._output_user:
             # Nonstream Mode, processing results
             for _k in text_keys:
@@ -727,8 +737,10 @@ class AgentNode(BaseNode):
         from bisheng.utils.async_utils import run_async_safe
 
         result = run_async_safe(self._invoke_runtime(chat_history, output_key, [llm_callback]), timeout=None)
-        self._runtime_files[output_key or "output"] = [item.model_dump() for item in result.files]
-        self._runtime_warnings[output_key or "output"] = result.warnings
+        key = output_key or "output"
+        self._runtime_files[key] = [item.model_dump() for item in result.files]
+        self._runtime_deliverables[key] = result.workflow_deliverables
+        self._runtime_warnings[key] = result.warnings
         result_messages = result.messages
         new_messages = [human_message]
         if len(result_messages) > len(chat_history):
@@ -781,6 +793,14 @@ class AgentNode(BaseNode):
             require_existing_context=require_context,
             debug_owner_id=self.user_id if source == "workflow_debug" else None,
         )
+        tools = list(self._runtime_tools)
+        if self._data_source is not None:
+            caller = QueryCaller.from_subject(
+                subject, app_type="workflow", app_id=str(self.workflow_id), app_name=self.workflow_name
+            )
+            tools += build_data_source_tools(
+                self._data_source.scope(caller, self.flow_user_id), context.source_tenant_id
+            )
         with tenant_execution_scope(context.source_tenant_id):
             async with get_async_db_session() as session:
                 bindings = await WorkflowAssistantSkills().resolve(
@@ -812,7 +832,7 @@ class AgentNode(BaseNode):
         return await AssistantRuntimeService().execute(
             context=context,
             model=self._llm,
-            tools=self._runtime_tools,
+            tools=tools,
             system_prompt=self._runtime_system_prompt,
             messages=messages,
             bindings=bindings,

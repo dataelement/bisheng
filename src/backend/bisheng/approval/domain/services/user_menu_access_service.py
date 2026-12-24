@@ -23,6 +23,7 @@ class UserMenuAccessService:
         "plugin_workbench": ("admin",),
         "plugin_workbench_cloud": ("admin", "plugin_workbench"),
         "create_knowledge": ("admin", "knowledge"),
+        "create_data_source": ("admin", "knowledge"),
     }
 
     @classmethod
@@ -86,6 +87,7 @@ class UserMenuAccessService:
         user_id: int,
         menu_key: str,
         grant_source: str,
+        grant_instance_id: int,
         revoked_by_user_id: int,
         revoked_reason: str | None = None,
     ) -> list[UserMenuAccess]:
@@ -96,9 +98,12 @@ class UserMenuAccessService:
                 user_id=user_id,
                 menu_key=key,
                 grant_source=grant_source,
+                grant_instance_id=grant_instance_id,
                 revoked_by_user_id=revoked_by_user_id,
                 revoked_reason=revoked_reason if key == menu_key else None,
             )
+            if not row and key == menu_key:
+                return []  # A stale approval must never revoke parent grants.
             if row:
                 rows.append(row)
         return rows

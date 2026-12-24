@@ -13,6 +13,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from bisheng.api.v1.schemas import UsedAppPin
 from bisheng.common.errcode.workstation import UsedAppNotFoundError, UsedAppNotOnlineError
 from bisheng.database.models import flow as flow_mod
+from bisheng.database.models import tag as tag_mod
 from bisheng.database.models import user_link as link_mod
 from bisheng.database.models.app import App
 from bisheng.database.models.assistant import Assistant
@@ -28,7 +29,11 @@ async def pin_store(tmp_path, monkeypatch):
     database = tmp_path / "pins.sqlite"
     engine = create_engine(f"sqlite:///{database}")
     SQLModel.metadata.create_all(
-        engine, tables=[Flow.__table__, Assistant.__table__, App.__table__, link_mod.UserLink.__table__]
+        engine,
+        tables=[
+            Flow.__table__, Assistant.__table__, App.__table__, link_mod.UserLink.__table__,
+            tag_mod.Tag.__table__, tag_mod.TagLink.__table__,
+        ],
     )
     with Session(engine) as session:
         session.add(Assistant(id="asst-1", name="Assistant", tenant_id=1, status=2))
@@ -37,6 +42,10 @@ async def pin_store(tmp_path, monkeypatch):
         session.add(Assistant(id="asst-other-tenant", name="Other", tenant_id=2, status=2))
         session.add(Flow(id="wf-1", name="Workflow", tenant_id=1, status=2, flow_type=10))
         session.add(Flow(id="unsupported", name="Other type", tenant_id=1, status=2, flow_type=20))
+        session.add(tag_mod.Tag(id=7, name="Finance", business_id="application", tenant_id=1))
+        session.add(tag_mod.TagLink(
+            resource_id="asst-1", resource_type=tag_mod.ResourceTypeEnum.ASSISTANT.value, tag_id=7, tenant_id=1
+        ))
         session.commit()
     async_engine = create_async_engine(f"sqlite+aiosqlite:///{database}")
 
@@ -50,6 +59,7 @@ async def pin_store(tmp_path, monkeypatch):
         with Session(engine) as session:
             yield session
 
+    monkeypatch.setattr(tag_mod, "get_async_db_session", async_session)
     monkeypatch.setattr(flow_mod, "get_async_db_session", async_session)
     monkeypatch.setattr(link_mod, "get_sync_db_session", sync_session)
     check = AsyncMock(return_value=True)
@@ -120,6 +130,13 @@ async def test_denied_assistant_preserves_empty_pin_store(pin_store):
     reply = await apps_mod.pin_used_app(login_user=pin_store.user, data=UsedAppPin(flow_id="asst-1"))
     assert reply.status_code == 403
     assert link_mod.UserLinkDao.get_user_link(pin_store.user.user_id, [apps_mod.USED_APP_PIN_TYPE]) == []
+
+
+@pytest.mark.parametrize("tag_id,expected", [(7, ["asst-1"]), (8, []), ("uncategorized", ["wf-1"])])
+async def test_recent_category_before_pagination(pin_store, tag_id, expected):
+    page = await apps_mod.get_used_apps(login_user=pin_store.user, limit=1, tag_id=tag_id)
+    assert [row["id"] for row in page.data["list"]] == expected
+    assert page.data["total"] == len(expected)
 
 
 @pytest.mark.parametrize("flow_type,expected", [(10, ["wf-1"]), (5, ["asst-1"]), (None, ["wf-1", "asst-1"])])

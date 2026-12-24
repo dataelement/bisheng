@@ -20,4 +20,4 @@ async def get_flow(request: Request, flow_id: UUID):
     logger.info(f"public_get_flow  ip: {request.client.host} flow_id:{flow_id}")
     default_user = get_open_api_operator()
 
-    return await FlowService.get_one_flow(default_user, flow_id)
+    return await FlowService.get_one_flow(default_user, flow_id, read_only=True)

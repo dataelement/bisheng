@@ -68,7 +68,7 @@ export function KnowledgeDeletionDialog({ operation }: KnowledgeDeletionDialogPr
           </DialogTitle>
         </DialogHeader>
         <div className="min-h-0 min-w-0 max-h-[60vh] overflow-y-auto space-y-4 text-body-sm">
-          {view.busy && <LoadingState label={tr("checking")} className="min-h-32" />}
+          {view.busy && <LoadingState branded={false} label={tr("checking")} className="min-h-32" />}
           {(view.error || view.code) && (
             <p role="alert">
               {view.code === 10999 && view.reason === "source_space_move_input_required"

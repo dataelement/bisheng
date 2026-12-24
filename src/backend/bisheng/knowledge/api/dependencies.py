@@ -12,15 +12,6 @@ from bisheng.knowledge.application.space_upload import SpaceUploadApplication
 from bisheng.knowledge.domain.repositories.implementations.knowledge_chat_session_repository_impl import (
     KnowledgeChatSessionRepositoryImpl,
 )
-from bisheng.knowledge.domain.repositories.implementations.knowledge_document_repository_impl import (
-    KnowledgeDocumentRepositoryImpl,
-)
-from bisheng.knowledge.domain.repositories.implementations.knowledge_document_version_repository_impl import (
-    KnowledgeDocumentVersionRepositoryImpl,
-)
-from bisheng.knowledge.domain.repositories.implementations.knowledge_file_repository_impl import (
-    KnowledgeFileRepositoryImpl,
-)
 from bisheng.knowledge.domain.repositories.implementations.knowledge_repository_impl import KnowledgeRepositoryImpl
 from bisheng.knowledge.domain.repositories.interfaces.knowledge_chat_session_repository import (
     KnowledgeChatSessionRepository,
@@ -36,6 +27,11 @@ from bisheng.knowledge.domain.repositories.interfaces.knowledge_repository impor
 from bisheng.knowledge.domain.services.knowledge_audit_telemetry_service import KnowledgeAuditTelemetryService
 from bisheng.knowledge.domain.services.knowledge_metadata_service import KnowledgeMetadataService
 from bisheng.knowledge.domain.services.knowledge_permission_service import KnowledgePermissionService
+from bisheng.knowledge.repository_dependencies import (
+    get_knowledge_document_repository,
+    get_knowledge_document_version_repository,
+    get_knowledge_file_repository,
+)
 from bisheng.message.api.dependencies import get_message_service as _get_message_service
 
 # Service imports are deferred to avoid circular imports
@@ -55,28 +51,8 @@ async def get_knowledge_repository(
     return KnowledgeRepositoryImpl(session)
 
 
-async def get_knowledge_file_repository(
-    session: AsyncSession = Depends(get_db_session),
-) -> "KnowledgeFileRepository":
-    """DapatkanKnowledgeFileRepositoryInstance Dependencies"""
-
-    return KnowledgeFileRepositoryImpl(session)
-
-
 async def get_knowledge_chat_session_repository() -> KnowledgeChatSessionRepository:
     return KnowledgeChatSessionRepositoryImpl()
-
-
-async def get_knowledge_document_repository(
-    session: AsyncSession = Depends(get_db_session),
-) -> KnowledgeDocumentRepository:
-    return KnowledgeDocumentRepositoryImpl(session)
-
-
-async def get_knowledge_document_version_repository(
-    session: AsyncSession = Depends(get_db_session),
-) -> KnowledgeDocumentVersionRepository:
-    return KnowledgeDocumentVersionRepositoryImpl(session)
 
 
 async def get_knowledge_metadata_service(

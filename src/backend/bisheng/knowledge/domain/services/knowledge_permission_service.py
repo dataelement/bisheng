@@ -145,7 +145,7 @@ class KnowledgePermissionService:
         filtered_ids = [
             knowledge_id for knowledge_id in normalized_ids if action in action_map.get(knowledge_id, set())
         ]
-        logger.info(
+        logger.debug(
             "[perf][knowledge.action_map] user_id=%s action=%s candidates=%s kept=%s took_ms=%.2f",
             getattr(login_user, "user_id", None),
             action,
@@ -887,7 +887,7 @@ class KnowledgeFilePermissionLoader(Protocol):
         self,
         rows: list[KnowledgeFile],
         *,
-        knowledge: Knowledge,
+        knowledge: Knowledge | list[Knowledge],
     ) -> tuple[KnowledgeFilePermissionRecord, ...]: ...
 
 
@@ -916,30 +916,29 @@ class KnowledgeFileDaoPermissionLoader:
         self,
         rows: list[KnowledgeFile],
         *,
-        knowledge: Knowledge,
+        knowledge: Knowledge | list[Knowledge],
     ) -> tuple[KnowledgeFilePermissionRecord, ...]:
         """Build canonical records from rows already loaded by the business list."""
 
         started_at = perf_counter()
-        if (
-            knowledge.id is None
-            or knowledge.tenant_id is None
-            or knowledge.type
-            not in {
-                KnowledgeTypeEnum.SPACE.value,
-                KnowledgeTypeEnum.NORMAL.value,
-                KnowledgeTypeEnum.QA.value,
-            }
-        ):
-            return ()
-
+        # A navigation page can contain roots of multiple spaces. Validate each
+        # folder against its own container before sharing one snapshot read.
+        containers = {
+            item.id: item
+            for item in (knowledge if isinstance(knowledge, list) else [knowledge])
+            if item.id is not None
+            and item.tenant_id is not None
+            and item.type in {KnowledgeTypeEnum.SPACE.value, KnowledgeTypeEnum.NORMAL.value, KnowledgeTypeEnum.QA.value}
+        }
         candidates = [
             row
             for row in rows
             if row.id is not None
-            and row.knowledge_id == knowledge.id
-            and int(row.tenant_id or 0) == int(knowledge.tenant_id)
+            and row.knowledge_id in containers
+            and int(row.tenant_id or 0) == int(containers[row.knowledge_id].tenant_id)
         ]
+        if not candidates:
+            return ()
         resource_keys = tuple(
             (
                 int(row.tenant_id or 0),
@@ -965,7 +964,7 @@ class KnowledgeFileDaoPermissionLoader:
                 continue
             if resource_type == "folder":
                 status = "ACTIVE"
-            parent_type, parent_id, ancestors = self._parent_scope(row, knowledge)
+            parent_type, parent_id, ancestors = self._parent_scope(row, containers[row.knowledge_id])
             context_version = sha256(
                 (f"{snapshot.context_version}|{row.update_time.isoformat() if row.update_time else '0'}").encode()
             ).hexdigest()[:64]
@@ -987,7 +986,7 @@ class KnowledgeFileDaoPermissionLoader:
         emit_metric(
             "permission",
             event="verified_target_build",
-            tenant_id=int(knowledge.tenant_id),
+            tenant_id=int(candidates[0].tenant_id),
             candidate_count=len(rows),
             valid_candidate_count=len(candidates),
             snapshot_count=len(snapshots),
@@ -1210,7 +1209,7 @@ class F048KnowledgeFilePermissionAdapter:
         self,
         *,
         rows: list[KnowledgeFile],
-        knowledge: Knowledge,
+        knowledge: Knowledge | list[Knowledge],
         actor: PermissionActor,
         action: str,
     ) -> tuple[VerifiedPermissionTarget, ...]:

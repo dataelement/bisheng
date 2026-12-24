@@ -71,6 +71,7 @@ function mount(path = "/filelib", user: Partial<User> = {}) {
       <userContext.Provider value={{ user: { user_id: 5, ...user }, setUser: vi.fn(), savedComponents: [], addSavedComponent: async () => undefined, checkComponentsName: () => false, delComponent: vi.fn() }}>
         <MemoryRouter initialEntries={[path]}>
           <Location />
+          <div id="knowledge-header-menu" />
           <Routes>
             <Route path="/filelib" element={<KnowledgePage />} />
             <Route path="/filelib/create" element={<KnowledgeSpaceCreatePage />} />
@@ -130,7 +131,7 @@ it("keeps the expanded tree and routes selected folders into the workspace file 
   expect(screen.queryByRole("button", { name: "sidebar.all_spaces" })).toBeNull();
 });
 
-it("opens management outside the two tabs and returns to QA", async () => {
+it("shows space management only in the spaces view", async () => {
   mount("/filelib/7?parent_id=9");
   expect(await screen.findByTestId("files")).toHaveTextContent('"parent":9');
   const tree = screen.getByRole("complementary");
@@ -138,24 +139,26 @@ it("opens management outside the two tabs and returns to QA", async () => {
   const path = await screen.findByRole("navigation", { name: "f118.current_folder" });
   expect(within(path).getByText("Finance")).toHaveAttribute("aria-current", "page");
   expect(mock.get.mock.calls.filter(([url]) => url.endsWith("/space/7/folders/9/parent"))).toHaveLength(1);
-  fireEvent.mouseDown(screen.getByRole("tab", { name: "lib.qaData" }), { button: 0, ctrlKey: false });
-  expect(await screen.findByText("qa-list")).toBeVisible();
-  expect(screen.getAllByRole("tab")).toHaveLength(2);
   fireEvent.click(screen.getByRole("button", { name: "f118.manage_spaces" }));
   expect(await screen.findByTestId("files")).toHaveTextContent('"view":"admin"');
-  expect(screen.queryByRole("tablist")).toBeNull();
-  expect(screen.getByRole("heading", { name: "f118.manage_spaces" })).toBeVisible();
+  expect(screen.getByRole("radio", { name: "f118.spaces" })).toBeChecked();
+  const sidebar = within(screen.getByRole("complementary"));
+  expect(sidebar.getByRole("heading", { name: "f118.manage_spaces" })).toBeVisible();
+  expect(sidebar.getByRole("button", { name: "backToKnowledge" })).toBeVisible();
   expect(screen.getByRole("complementary")).toBeVisible();
   expect(screen.getByRole("region", { name: "sidebar.personal" })).toBeVisible();
-  fireEvent.click(screen.getByRole("button", { name: "backToKnowledge" }));
+  fireEvent.click(screen.getByRole("radio", { name: "lib.qaData" }));
   expect(await screen.findByText("qa-list")).toBeVisible();
+  expect(screen.getAllByRole("radio")).toHaveLength(2);
+  expect(screen.queryByRole("button", { name: "f118.manage_spaces" })).toBeNull();
 });
 
 it("restores the original folder and filter after navigating in management", async () => {
   const folder = "/filelib/7?parent_id=9&fileStatus=abnormal";
   mount(folder);
   await screen.findByTestId("files");
-  fireEvent.click(screen.getByRole("button", { name: "f118.manage_spaces" }));
+  const header = screen.getByRole("navigation", { name: "f118.current_folder" }).closest("header")!;
+  fireEvent.click(within(header).getByRole("button", { name: "f118.manage_spaces" }));
   expect(await screen.findByTestId("files")).toHaveTextContent('"view":"admin"');
   fireEvent.click(await within(screen.getByRole("complementary")).findByRole("button", { name: "Finance" }));
   expect(screen.getByTestId("location").textContent).toBe("/filelib/7?view=admin&parent_id=9");
@@ -185,7 +188,7 @@ it.each(["cancel", "confirm"])("opens standalone space settings and returns to t
   expect(screen.getByTestId("location").textContent).toBe("/filelib/7/settings?parent_id=9&fileStatus=abnormal&keep=1");
   expect(screen.getByTestId("settings-scope")).toHaveTextContent('"view":"ordinary"');
   expect(screen.queryByRole("complementary")).toBeNull();
-  expect(screen.queryByRole("tab", { name: "f118.spaces" })).toBeNull();
+  expect(screen.queryByRole("radio", { name: "f118.spaces" })).toBeNull();
   expect(screen.queryByTestId("files")).toBeNull();
 
   fireEvent.click(screen.getByRole("button", { name: action }));
@@ -401,19 +404,15 @@ it("cancels a direct creation link back to the ordinary workspace", async () => 
   expect(screen.getByTestId("location")).toHaveTextContent(/^\/filelib\/7$/);
 });
 
-it("pages and searches all managed spaces within department and personal groups", async () => {
+it("opens the first department and searches managed spaces within department and personal groups", async () => {
   const fallback = mock.get.getMockImplementation()!;
-  mock.get.mockImplementation(async (url: string, options?: { params?: { page?: number; keyword?: string } }) => {
+  mock.get.mockImplementation(async (url: string, options?: { params?: { space_kind?: string; keyword?: string } }) => {
     if (!url.endsWith("/admin/list")) return fallback(url, options);
+    if (options?.params?.space_kind === "department") return options.params.keyword
+      ? { data: [], total: 0 }
+      : { data: [{ id: 8, name: "Department reports", tenant_id: 60, space_kind: "department" }], total: 1 };
     if (options?.params?.keyword) return { data: [{ id: 12, name: "Later personal", tenant_id: 60, space_kind: "normal" }], total: 1 };
-    if (options?.params?.page === 2) return { data: [{ id: 12, name: "Later personal", tenant_id: 60, space_kind: "normal" }], total: 201 };
-    return {
-      data: [
-        { id: 7, name: "Personal reports", tenant_id: 60, space_kind: "normal" },
-        { id: 8, name: "Department reports", tenant_id: 60, space_kind: "department" },
-      ],
-      total: 201,
-    };
+    return { data: [{ id: 7, name: "Personal reports", tenant_id: 60, space_kind: "normal" }], total: 1 };
   });
   mount("/filelib?view=admin", { is_child_admin: true });
   const files = await screen.findByTestId("files");
@@ -422,20 +421,17 @@ it("pages and searches all managed spaces within department and personal groups"
   expect(screen.getByTestId("location").textContent).toBe("/filelib/8?view=admin");
   const sidebar = within(screen.getByRole("complementary"));
   expect(sidebar.getByRole("region", { name: "sidebar.department" })).toHaveTextContent("Department reports");
+  await sidebar.findByRole("button", { name: "Personal reports" });
   expect(sidebar.getByRole("region", { name: "sidebar.personal" })).toHaveTextContent("Personal reports");
   expect(sidebar.queryByRole("region", { name: "sidebar.created" })).toBeNull();
   expect(sidebar.queryByRole("region", { name: "sidebar.joined" })).toBeNull();
   expect(sidebar.queryByRole("button", { name: "f118.create_space" })).toBeNull();
-  fireEvent.click(sidebar.getByRole("button", { name: "sidebar.more_spaces" }));
-  expect(await sidebar.findByRole("button", { name: "Later personal" })).toBeVisible();
-  expect(mock.get).toHaveBeenCalledWith("/api/v1/knowledge/space/admin/list", {
-    params: { page: 2, page_size: 200 },
-  });
-
+  expect(sidebar.queryByRole("button", { name: "sidebar.more_spaces" })).toBeNull();
+  fireEvent.click(sidebar.getByRole("button", { name: "sidebar.search" }));
   const search = sidebar.getByRole("searchbox", { name: "sidebar.search" });
   fireEvent.change(search, { target: { value: "Later" } });
   await waitFor(() => expect(mock.get).toHaveBeenCalledWith("/api/v1/knowledge/space/admin/list", {
-    params: { page: 1, page_size: 200, keyword: "Later" },
+    params: { page: 1, page_size: 50, space_kind: "normal", keyword: "Later" },
   }));
   await waitFor(() => expect(sidebar.queryByRole("button", { name: "Department reports" })).toBeNull());
   expect(await sidebar.findByRole("button", { name: "Later personal" })).toBeVisible();
@@ -487,6 +483,7 @@ it("opens metadata over the managed files and keeps sidebar search and focus on 
   mock.permissions.mockResolvedValue({ actions: ["edit"] });
   mount("/filelib?view=admin");
   const files = await screen.findByTestId("files");
+  fireEvent.click(within(screen.getByRole("complementary")).getByRole("button", { name: "sidebar.search" }));
   const search = within(screen.getByRole("complementary")).getByRole("searchbox", { name: "sidebar.search" });
   fireEvent.change(search, { target: { value: "Repo" } });
   const header = (await screen.findByRole("heading", { name: "Reports" })).closest("header")!;
@@ -565,7 +562,7 @@ it("does not let a late initial space redirect a user away from QA", async () =>
   const base = mock.get.getMockImplementation()!;
   mock.get.mockImplementation((url: string, options?: unknown) => url.endsWith("/department") ? delayed : base(url, options));
   mount();
-  fireEvent.mouseDown(screen.getByRole("tab", { name: "lib.qaData" }), { button: 0, ctrlKey: false });
+  fireEvent.click(screen.getByRole("radio", { name: "lib.qaData" }));
   await screen.findByText("qa-list");
   finish([{ id: 10, name: "Late department", tenant_id: 60 }]);
   await waitFor(() => expect(screen.getByTestId("location")).toHaveTextContent("/filelib?view=qa"));

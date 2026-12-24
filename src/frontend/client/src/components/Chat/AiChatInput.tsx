@@ -26,6 +26,7 @@ import { RecommendedSkills } from './RecommendedSkills';
 import { getSelectableSkills } from '~/api/linsight';
 import { ChatSkillSelector } from "./Input/ChatSkillSelector";
 import { ChatResourceMenu } from "~/components/Chat/Input/ChatResourceMenu";
+import type { ConversationDataSource } from "~/hooks/useConversationDataSource";
 
 import { ComposerEditor, readSentComposerReferences, type ComposerEditorActions } from "./Input/ComposerEditor";
 import { ComposerSendIcon } from "./Input/ComposerSendIcon";
@@ -51,6 +52,7 @@ import { useFileDropAndPaste } from "~/pages/appChat/useFileDropAndPaste";
 import { bishengConfState } from "~/pages/appChat/store/atoms";
 import { cn, removeFocusRings } from "~/utils";
 import AiModelSelect from "./AiModelSelect";
+import { DefaultModelNotice } from "./DefaultModelNotice";
 import type { AttachmentAsk } from "./chatAskHandoff";
 import type { ApplyChatWelcomeExample } from "./ChatWelcomeExamples";
 
@@ -103,6 +105,8 @@ interface AiChatInputProps {
     onModelChange?: (val: string) => void;
     /** Programmatic model-value repairs from AiModelSelect (not user picks). */
     onModelAutoChange?: (val: string) => void;
+    /** New daily conversation: may show the one-time default-model upgrade notice beside the picker. */
+    defaultModelNotice?: boolean;
     placeholder?: string;
     /** files: uploaded file list [{path, name}], null means still uploading */
     onSend: (text: string, files?: any[] | null, references?: SentComposerReference[]) => void | boolean | Promise<void | boolean>;
@@ -117,6 +121,8 @@ interface AiChatInputProps {
     selectedOrgKbs?: any[];
     knowledgeAccessMessage?: string;
     onSelectedOrgKbsChange?: (val: any[]) => void;
+    dataSource?: ConversationDataSource | null;
+    onDataSourceChange?: (value: ConversationDataSource | null) => void;
     /** Support Lingsi mode UI differences */
     isLingsi?: boolean;
     /**
@@ -160,6 +166,7 @@ const AiChatInput = memo(
         elevated = false,
         onModelChange,
         onModelAutoChange,
+        defaultModelNotice = false,
         onSend,
         onStop,
         onScrollToBottom,
@@ -169,6 +176,8 @@ const AiChatInput = memo(
         selectedOrgKbs = [],
         knowledgeAccessMessage,
         onSelectedOrgKbsChange,
+        dataSource,
+        onDataSourceChange,
         isLingsi = false,
         onSelectionPresenceChange,
         onToggleTaskMode,
@@ -475,11 +484,18 @@ const AiChatInput = memo(
 
         // ── Handed-over ask (chatAskHandoff): upload its file, then send unattended ──
         const startedAskKeyRef = useRef<string | null>(null);
+        const deferredAskKeyRef = useRef<string | null>(null);
         const [autoSendAskKey, setAutoSendAskKey] = useState<string | null>(null);
         useEffect(() => {
             if (!attachmentAsk || startedAskKeyRef.current === attachmentAsk.key) return;
+            if (deferredAskKeyRef.current !== attachmentAsk.key) setText(attachmentAsk.text);
+            // InputFiles ignores uploads while disabled. Keep the file on this
+            // draft until the composer can accept it, then require a manual send.
+            if (filesDisabled) {
+                deferredAskKeyRef.current = attachmentAsk.key;
+                return;
+            }
             startedAskKeyRef.current = attachmentAsk.key;
-            setText(attachmentAsk.text);
             if (!showUpload || !inputFilesRef.current?.upload) {
                 // Uploads are switched off for this deployment: leave the question in the
                 // box for the user to send rather than sending it stripped of its subject.
@@ -487,16 +503,31 @@ const AiChatInput = memo(
                 return;
             }
             inputFilesRef.current.upload([attachmentAsk.file]);
+            if (attachmentAsk.manualOnly || deferredAskKeyRef.current === attachmentAsk.key) {
+                onAttachmentAskDone?.();
+                return;
+            }
             setAutoSendAskKey(attachmentAsk.key);
-        }, [attachmentAsk, showUpload, setText, onAttachmentAskDone]);
+        }, [attachmentAsk, filesDisabled, showUpload, setText, onAttachmentAskDone]);
         useEffect(() => {
-            if (!autoSendAskKey) return;
+            if (!autoSendAskKey || autoSendAskKey !== attachmentAsk?.key) return;
+            // Parsing can outlive the selected model's availability. Never submit
+            // an article unattended with a replacement model.
+            const requested = attachmentAsk.modelId;
+            if (requested != null && (String(modelValue) !== String(requested) ||
+                !modelOptions?.some((model) => String(model.id) === String(requested)))) {
+                setAutoSendAskKey(null);
+                onAttachmentAskDone?.();
+                showToast?.({ message: localize('com_knowledge.ask_model_unavailable'), status: 'warning' });
+                return;
+            }
             const ready = (chatFiles?.length ?? 0) > 0 && uploadingFiles.length === 0 && !fileUploading && !filesParsing;
             if (!ready || !text.trim()) return;
             setAutoSendAskKey(null);
             handleSend();
             onAttachmentAskDone?.();
-        }, [autoSendAskKey, chatFiles, uploadingFiles.length, fileUploading, filesParsing, text, handleSend, onAttachmentAskDone]);
+        }, [autoSendAskKey, attachmentAsk, modelValue, modelOptions, showToast, localize, chatFiles, uploadingFiles.length,
+            fileUploading, filesParsing, text, handleSend, onAttachmentAskDone]);
 
         const handleKeyDown = useCallback(
             (e: KeyboardEvent<HTMLDivElement>) => {
@@ -742,6 +773,8 @@ const AiChatInput = memo(
                                     disabled={!!disabled}
                                     value={selectedOrgKbs}
                                     onChange={onSelectedOrgKbsChange}
+                                    dataSource={dataSource}
+                                    onDataSourceChange={onDataSourceChange}
                                     showFileUpload={showUpload}
                                     fileUploadDisabled={filesDisabled}
                                     fileUploadDisabledReason={runLocked ? localize('runComposer.uploadLocked') : undefined}
@@ -774,16 +807,21 @@ const AiChatInput = memo(
                                 </span>
                             )}
                             {/* Model select */}
-                            {modelSelect && modelOptions && !isLingsi && (
-                                <AiModelSelect
-                                    disabled={!!disabled || runLocked}
-                                    disabledReason={runLocked ? localize('runComposer.modelLocked') : undefined}
-                                    value={modelValue}
-                                    options={modelOptions}
-                                    onChange={onModelChange!}
-                                    onAutoChange={onModelAutoChange}
-                                />
-                            )}
+                            {modelSelect && modelOptions && !isLingsi && (() => {
+                                const picker = (
+                                    <AiModelSelect
+                                        disabled={!!disabled || runLocked}
+                                        disabledReason={runLocked ? localize('runComposer.modelLocked') : undefined}
+                                        value={modelValue}
+                                        options={modelOptions}
+                                        onChange={onModelChange!}
+                                        onAutoChange={onModelAutoChange}
+                                    />
+                                );
+                                return defaultModelNotice && !taskMode && !disabled
+                                    ? <DefaultModelNotice modelId={modelValue} options={modelOptions}>{picker}</DefaultModelNotice>
+                                    : picker;
+                            })()}
                             {isStreaming && (
                                 <button
                                     type="button"

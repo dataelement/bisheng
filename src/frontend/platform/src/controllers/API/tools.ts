@@ -47,7 +47,7 @@ export const getToolsApi = async (
     type: 'all' | 'default' | 'custom' | 'mcp',
     options: { action?: 'visible'; view?: 'summary' } = {}
 ): Promise<any> => {
-    const params = new URLSearchParams();
+    const params = new URLSearchParams({ view: 'summary' });
     const preset = {
         all: '',
         default: '1',
@@ -60,6 +60,16 @@ export const getToolsApi = async (
     const query = params.toString();
     return hidePlatformHiddenTools(await axios.get(`/api/v1/tool${query ? `?${query}` : ''}`));
 };
+
+interface ToolEditDetail {
+    id: string | number;
+    extra: string | null;
+    openapi_schema: string | null;
+    children?: { tool_key?: string }[];
+}
+
+export const getToolEditDetailApi = async (id: number | string): Promise<ToolEditDetail> =>
+    await axios.get<ToolEditDetail, ToolEditDetail>(`/api/v1/tool/${encodeURIComponent(id)}/edit-detail`);
 export type ToolUsageMode = 'optional' | 'default' | 'auto';
 
 export interface ToolUsageModeResult {

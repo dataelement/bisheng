@@ -11,7 +11,7 @@ from bisheng.dsh.domain.repositories.usage import DshUsageRepository
 from bisheng.dsh.domain.services.model import DshModelService
 from bisheng.dsh.domain.services.usage import DshUsageService
 from bisheng.dsh.infrastructure.quota_redis import QuotaRedis
-from bisheng.dsh.infrastructure.quota_topology import QuotaTopology, create_quota_redis
+from bisheng.dsh.infrastructure.quota_topology import QuotaTopology, get_quota_redis
 
 
 async def read_policy(user_id: int):
@@ -137,13 +137,13 @@ async def get_model_runtime(runtime) -> ModelRuntime:
     existing = getattr(runtime, "models", None)
     if existing is not None:
         return existing
-    # Construction has no await until publication, so concurrent requests share one instance.
+    redis = await get_quota_redis()
+    # Another request may have published the runtime during pool initialization.
+    if getattr(runtime, "models", None) is not None:
+        return runtime.models
     from bisheng.llm.domain.services.llm import LLMService
 
     config = runtime.settings
-    from bisheng.common.services.config_service import settings as application_settings
-
-    redis = create_quota_redis(application_settings.redis_url)
     quota = QuotaRedis(
         redis,
         QuotaTopology(redis, shared=True, automatic=True),
@@ -169,20 +169,16 @@ async def get_model_runtime(runtime) -> ModelRuntime:
     capabilities = desktop_model_capabilities
 
     from bisheng.dsh.audit_runtime import ModelAuditRuntime
+    from bisheng.dsh.domain.services.model_catalog import visible_workbench_model_ids
     from bisheng.dsh.domain.services.model_display import read_display_names
 
     audit = ModelAuditRuntime(config, redis)
 
-    async def read_visible_models(user_id: int) -> list[int]:
-        from bisheng.dsh.domain.services.model_catalog import visible_workbench_models
-
-        entries = await visible_workbench_models(user_id)
-        return [int(item["id"]) for item in entries]
-
     model = DshModelService(
         policy_reader=read_policy,
-        visible_models_reader=read_visible_models,
+        visible_models_reader=visible_workbench_model_ids,
         model_loader=LLMService.get_dsh_model_snapshot,
+        catalog_loader=LLMService.get_dsh_model_catalog_snapshots,
         llm_builder=build,
         capabilities_for=capabilities,
         usage=usage,

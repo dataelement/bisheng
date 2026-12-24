@@ -1,3 +1,4 @@
+import { ArticleBodySkeleton } from "./ArticleBodySkeleton";
 import { useLocalize, usePrefersMobileLayout } from "~/hooks";
 import { Button, Tooltip } from "@bisheng/ui";
 import {
@@ -405,9 +406,7 @@ export function ArticleDetail({
       {/* Iframe Content Area */}
       <div className={`${desktopLayout.articleContent} flex-1 bg-white relative`}>
         {loading ? (
-          <div className="flex items-center justify-center h-full text-text-3 text-sm">
-            {localize("com_subscription.loading")}
-          </div>
+          <ArticleBodySkeleton />
         ) : !articleHtml ? (
           <div className="flex items-center justify-center h-full text-text-3 text-sm">
             {localize("com_subscription.no_content")}

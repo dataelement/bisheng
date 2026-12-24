@@ -2,8 +2,8 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 
-old_version="3.1.0"
-new_version="3.2.0-beta1"
+old_version="3.2.0-alpha2"
+new_version="3.2.0-beta2"
 old_pattern=${old_version//./\\.}
 normalized_version=${new_version/-alpha/a}
 normalized_version=${normalized_version/-beta/b}
@@ -14,6 +14,7 @@ normalized_version=${normalized_version/-fix/+fix}
 # feature documents, independent packages and middleware versions keep their IDs.
 files=(
   docker/.env.example
+  docker/docker-compose.yml
   docker/bisheng-sandbox/Dockerfile
   docker/README.md
   docker/helm/README.md
@@ -23,7 +24,10 @@ files=(
   docker/helm/bisheng-sandbox/Chart.yaml
   docker/helm/bisheng-sandbox/values.yaml
   deploy/kubernetes/app-runtime/Chart.yaml
+  deploy/runtime-manager/README.md
   src/backend/bisheng/__init__.py
+  src/backend/bisheng/app_runtime/domain/schemas/runtime_images.py
+  src/runtime-manager/OPERATIONS.md
   src/runtime-manager/runtime_manager/__init__.py
   src/runtime-manager/runtime_manager/image_catalog.py
   src/app-proxy/app_proxy/__init__.py

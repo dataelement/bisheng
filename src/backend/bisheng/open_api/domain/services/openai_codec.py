@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import re
 import time
+from dataclasses import dataclass
 from typing import Any
 
 from langchain_core.messages import AIMessage, BaseMessage
@@ -158,6 +159,13 @@ def sse_line(payload: Any) -> str:
     return f"data: {json.dumps(payload, ensure_ascii=False)}\n\n"
 
 
+@dataclass
+class _StreamToolCall:
+    index: int
+    call_id: str | None = None
+    raw_index: int | None = None
+
+
 class ChunkAssembler:
     """Turns langchain chunks into OpenAI ``chat.completion.chunk`` lines.
 
@@ -173,8 +181,10 @@ class ChunkAssembler:
         self.created = int(time.time())
         self.last_chunk: Any = None
         self.saw_tool_call = False
-        self._tool_index: dict[Any, int] = {}
-        self._last_tool_key: Any = None
+        self._tools_by_id: dict[str, _StreamToolCall] = {}
+        self._tools_by_index: dict[int, _StreamToolCall] = {}
+        self._last_tool: _StreamToolCall | None = None
+        self._tool_count = 0
         self._sent_role = False
 
     def _chunk(self, delta: ChatCompletionDelta, finish_reason: str | None = None) -> ChatCompletionChunk:
@@ -192,19 +202,34 @@ class ChunkAssembler:
     def _resolve_tool_index(self, call: dict[str, Any]) -> int:
         call_id = call.get("id")
         raw_index = call.get("index")
+        if not call_id and raw_index is None:
+            # Qwen/Zhipu send consecutive fragments without indices. Never guess between indexed calls.
+            if self._last_tool is None or (self._tools_by_index and self._tool_count > 1):
+                raise ModelFaceStreamInterruptedError(msg="Ambiguous tool call fragment")
+            return self._last_tool.index
+
+        by_id = self._tools_by_id.get(call_id)
+        by_index = self._tools_by_index.get(raw_index)
+        tool = by_id or by_index
+        if tool is None:
+            tool = _StreamToolCall(self._tool_count)
+            self._tool_count += 1
+        elif (
+            (by_id and by_index and by_id is not by_index)
+            or (call_id and tool.call_id not in (None, call_id))
+            or (raw_index is not None and tool.raw_index not in (None, raw_index))
+        ):
+            raise ModelFaceStreamInterruptedError(msg="Conflicting tool call identifiers")
+
+        # The first fragment may carry both identifiers and later fragments only one.
         if call_id:
-            key: Any = ("id", call_id)
-        elif raw_index is not None:
-            key = ("index", raw_index)
-        elif self._last_tool_key is not None:
-            # A continuation fragment of the call we are already assembling.
-            key = self._last_tool_key
-        else:
-            key = ("position", 0)
-        if key not in self._tool_index:
-            self._tool_index[key] = len(self._tool_index)
-        self._last_tool_key = key
-        return self._tool_index[key]
+            tool.call_id = call_id
+            self._tools_by_id[call_id] = tool
+        if raw_index is not None:
+            tool.raw_index = raw_index
+            self._tools_by_index[raw_index] = tool
+        self._last_tool = tool
+        return tool.index
 
     def next(self, chunk: Any) -> str | None:
         """Render one upstream chunk, or ``None`` when it carries nothing."""
@@ -227,11 +252,14 @@ class ChunkAssembler:
         tool_call_chunks = getattr(message, "tool_call_chunks", None) or []
         tool_deltas = []
         for call in tool_call_chunks:
+            call_id = call.get("id")
+            # Clients concatenate delta IDs along with arguments.
+            first_id = call_id if call_id and call_id not in self._tools_by_id else None
             index = self._resolve_tool_index(call)
             tool_deltas.append(
                 ToolCallDelta(
                     index=index,
-                    id=call.get("id"),
+                    id=first_id,
                     type="function",
                     function=FunctionCall(name=call.get("name"), arguments=call.get("args") or ""),
                 )

@@ -249,16 +249,16 @@
           "file": "platform/src/pages/BuildPage/tools/index.tsx"
         },
         {
-          "id": "tool-group-{tool_key}",
+          "id": "tool-group-menu-{tool_key}",
           "app": "platform",
-          "file": "platform/src/pages/BuildPage/tools/ToolItem.tsx",
-          "match": "tool-group-${"
+          "file": "platform/src/pages/BuildPage/tools/index.tsx",
+          "match": "tool-group-menu-${"
         },
         {
-          "id": "tool-group-settings-{tool_key}",
+          "id": "tool-group-edit-{tool_key}",
           "app": "platform",
-          "file": "platform/src/pages/BuildPage/tools/ToolItem.tsx",
-          "match": "tool-group-settings-${"
+          "file": "platform/src/pages/BuildPage/tools/index.tsx",
+          "match": "tool-group-edit-${"
         },
         {
           "id": "code-exec-mode-local",
@@ -880,7 +880,7 @@
         {
           "id": "assistant-model-section",
           "app": "platform",
-          "file": "platform/src/pages/BuildPage/assistant/editAssistant/Setting.tsx"
+          "file": "platform/src/pages/BuildPage/assistant/editAssistant/sections/ModelSection.tsx"
         },
         {
           "id": "assistant-model-select",
@@ -895,7 +895,7 @@
         {
           "id": "assistant-tool-add",
           "app": "platform",
-          "file": "platform/src/pages/BuildPage/assistant/editAssistant/Setting.tsx"
+          "file": "platform/src/pages/BuildPage/assistant/editAssistant/sections/ToolSection.tsx"
         },
         {
           "id": "tools-sheet",
@@ -923,7 +923,7 @@
         {
           "id": "assistant-tool-row",
           "app": "platform",
-          "file": "platform/src/pages/BuildPage/assistant/editAssistant/Setting.tsx"
+          "file": "platform/src/pages/BuildPage/assistant/editAssistant/sections/ToolSection.tsx"
         },
         {
           "id": "chat-composer-input",
@@ -1125,7 +1125,7 @@
         {
           "id": "apps-explore-link",
           "app": "client",
-          "file": "client/src/pages/apps/BishengApps.tsx"
+          "file": "client/src/pages/apps/components/AppCenterIntro.tsx"
         },
         {
           "id": "apps-explore-link",

@@ -1,6 +1,6 @@
 import { ReactNode, useEffect, useState } from 'react';
 import { LoginHandoff } from '~/components/Auth';
-import { LoadingIcon } from '~/components/ui/icon/Loading';
+import { StartupLoading } from '~/components/ui/icon/Loading/StartupLoading';
 import { useAuthContext } from '~/hooks';
 import { buildReturnTo, redirectToLogin } from '~/utils/loginRedirect';
 
@@ -87,16 +87,7 @@ export function RequireLogin({ children }: { children: ReactNode }) {
     redirectToLogin(returnTo, { force: true });
   };
 
-  if (isUserLoading) {
-    // Same startup spinner as `routes/Root.tsx`, so the platform → client
-    // hand-off shows no size or position jump, and so the handoff card does not
-    // flash for the (common) already-authenticated visitor.
-    return (
-      <div className="flex h-[100dvh] w-full items-center justify-center bg-background">
-        <LoadingIcon className="w-48 text-primary" />
-      </div>
-    );
-  }
+  if (isUserLoading) return <StartupLoading />;
 
   if (!authed) {
     return <LoginHandoff state={blocked ? 'blocked' : 'pending'} onLogin={handleLogin} />;

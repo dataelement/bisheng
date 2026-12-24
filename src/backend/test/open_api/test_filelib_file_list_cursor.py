@@ -80,7 +80,7 @@ async def seeded(monkeypatch):
         return ids
 
     async def _query_by_id(_knowledge_id):
-        return SimpleNamespace(id=_knowledge_id, user_id=1)
+        return SimpleNamespace(id=_knowledge_id, user_id=1, type=0)
 
     async def _decorate(_db_knowledge, rows):
         return list(rows)

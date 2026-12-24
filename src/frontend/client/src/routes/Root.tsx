@@ -10,7 +10,7 @@ import {
 } from "~/Providers";
 import type { ContextType } from "~/common";
 import { Banner } from "~/components/Banners";
-import { LoadingIcon } from "~/components/ui/icon/Loading";
+import { StartupLoading } from "~/components/ui/icon/Loading/StartupLoading";
 import { MobileNav } from "~/components/Nav";
 import {
   useAgentsMap,
@@ -50,16 +50,7 @@ export default function Root() {
     }
   }, [isSmallScreen]);
 
-  if (isUserLoading) {
-    // Themed startup spinner — identical to the platform app's LoadingIcon
-    // (same BrandTickSpinner, size and centering) so the platform→client
-    // hand-off shows no size/position jump.
-    return (
-      <div className="dsh-chat-startup flex h-full w-full items-center justify-center">
-        <LoadingIcon className="w-48 text-primary" />
-      </div>
-    );
-  }
+  if (isUserLoading) return <StartupLoading />;
 
   if (!isAuthenticated) {
     return null;

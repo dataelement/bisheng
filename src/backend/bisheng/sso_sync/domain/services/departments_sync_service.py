@@ -296,8 +296,8 @@ class DepartmentsSyncService:
             )
             if decision == GuardDecision.SKIP_TS:
                 result.skipped_ts_conflict += 1
-                logger.info(
-                    "F014 upsert skipped by ts guard: external_id=%s incoming_ts=%s last=%s",
+                logger.debug(
+                    "F014 upsert skipped by ts guard: external_id={} incoming_ts={} last={}",
                     item.external_id,
                     incoming_ts,
                     getattr(existing, "last_sync_ts", 0),
@@ -317,9 +317,9 @@ class DepartmentsSyncService:
             # transient failure must not abort the whole batch; record and
             # move on.
             logger.warning(
-                "F014 upsert error for %s: %s",
+                "F014 upsert error for {}: {}",
                 item.external_id,
-                exc,
+                type(exc).__name__,
             )
             result.errors.append(
                 {
@@ -346,8 +346,8 @@ class DepartmentsSyncService:
             )
             if dept is None:
                 # Nothing to do; not an error. Happens on double-delete.
-                logger.info(
-                    "F014 remove skipped: external_id=%s not present",
+                logger.debug(
+                    "F014 remove skipped: external_id={} not present",
                     external_id,
                 )
                 return
@@ -360,8 +360,8 @@ class DepartmentsSyncService:
             )
             if decision == GuardDecision.SKIP_TS:
                 result.skipped_ts_conflict += 1
-                logger.info(
-                    "F014 remove skipped by ts guard: external_id=%s incoming_ts=%s last=%s",
+                logger.debug(
+                    "F014 remove skipped by ts guard: external_id={} incoming_ts={} last={}",
                     external_id,
                     incoming_ts,
                     dept.last_sync_ts,
@@ -396,9 +396,9 @@ class DepartmentsSyncService:
             )
         except Exception as exc:
             logger.warning(
-                "F014 remove error for %s: %s",
+                "F014 remove error for {}: {}",
                 external_id,
-                exc,
+                type(exc).__name__,
             )
             result.errors.append(
                 {
@@ -424,7 +424,7 @@ class DepartmentsSyncService:
             prefix = f"{prefix}/"
         if prefix in ("/", "//"):
             logger.warning(
-                "F014 cascade skipped: unsafe path prefix for dept_id=%s",
+                "F014 cascade skipped: unsafe path prefix for dept_id={}",
                 archived_parent_snapshot.id,
             )
             return
@@ -465,9 +465,9 @@ class DepartmentsSyncService:
                 result.applied_remove += 1
             except Exception as exc:
                 logger.warning(
-                    "F014 cascade archive failed dept_id=%s: %s",
+                    "F014 cascade archive failed dept_id={}: {}",
                     cid,
-                    exc,
+                    type(exc).__name__,
                 )
                 result.errors.append(
                     {

@@ -379,8 +379,11 @@ def menu_apply(monkeypatch, *, enabled=True, mode=True, decision="pending", visi
         calls.append(("withdraw", instance_id, operator_user_id))
         instance.status = "withdrawn"
 
-    async def revoke(*, instance_id, operator_user_id, reason=None):
-        calls.append(("revoke", instance_id))
+    async def revoke(*, grant_instance_id, user_id, revoked_by_user_id, menu_key, **kwargs):
+        assert user_id == revoked_by_user_id == BOT_ID
+        assert menu_key == "knowledge_space"
+        calls.append(("revoke", grant_instance_id))
+        return [menu_key]
 
     async def decide(*args, **kwargs):
         raise AssertionError("self-check must never approve (AC-30)")
@@ -390,7 +393,7 @@ def menu_apply(monkeypatch, *, enabled=True, mode=True, decision="pending", visi
     monkeypatch.setattr(sm.UserPayload, "compute_menu_approval_mode_for_menu", approval_mode)
     monkeypatch.setattr(sm.ApprovalCenterService, "apply_menu_access_request", apply)
     monkeypatch.setattr(sm.ApprovalCenterService, "withdraw_instance", withdraw)
-    monkeypatch.setattr(sm.ApprovalCenterService, "revoke_menu_grant", revoke)
+    monkeypatch.setattr(sm.UserMenuAccessService, "revoke_menu_access", revoke)
     monkeypatch.setattr(sm.ApprovalCenterService, "decide_task", decide, raising=False)
     monkeypatch.setattr(sm.ApprovalInstanceRepository, "list_tasks", list_tasks)
     monkeypatch.setattr(sm.ApprovalInstanceRepository, "get_instance", get_instance)

@@ -21,7 +21,7 @@ import { useVoiceDraft } from "@/hooks/useVoiceDraft";
 import { isBlockingChatError,resolveChatErrorMessage } from "./chatErrorMessage";
 import { useMessageStore } from "./messageStore";
 
-export default function ChatInput({ clear, form, inputForm, wsUrl, onBeforSend, onClickClear, composerAttachments }) {
+export default function ChatInput({ clear, form, inputForm, wsUrl, onBeforSend, onClickClear, composerAttachments, composerNotice = undefined, composerGuard = undefined, composerAppearance = undefined }) {
 
     const eventTarget = useMessageStore(state => state.eventTarget)
     const { t } = useTranslation(['bs', 'shared'])
@@ -280,10 +280,10 @@ export default function ChatInput({ clear, form, inputForm, wsUrl, onBeforSend, 
         }
     }, [inputLock.locked, showWhenLocked, voice.busy])
 
-    return <div className="absolute bottom-0 w-full z-10">
+    return <div className="absolute bottom-0 w-full z-10" {...composerGuard}>
         {formShow && <div className="relative"><div className="absolute left-0 border bottom-2 bg-background-login px-4 py-2 rounded-md w-[50%] min-w-80 z-40">{inputForm}</div></div>}
         <ConversationComposer inputRef={inputRef} canExecute inputDisabled={inputLock.locked} busy={audioOpening || voice.busy || composerAttachments?.busy}
-            attachments={composerAttachments?.view} onAttach={composerAttachments?.onAttach} hasAttachments={composerAttachments?.hasAttachments}
+            overlay={composerNotice} appearance={composerAppearance} attachments={composerAttachments?.view} onAttach={composerAttachments?.onAttach} hasAttachments={composerAttachments?.hasAttachments}
             showStop={stop.show} stopDisabled={stop.disable}
             labels={{ attach: t('shared:app_chat.attach'), send: t('shared:app_chat.send'), stop: t('shared:app_chat.stop'), restart: t('chat.runNewWorkflow') }}
             placeholder={inputLock.locked ? inputLock.reason : t('chat.inputPlaceholder')} hint={appConfig.dialogTips}

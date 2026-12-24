@@ -9,6 +9,8 @@ from langgraph.prebuilt import create_react_agent
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.engine.url import URL
 
+from .read_only import ReadOnlySQLDatabase
+
 _agent_system_prompt = """You are an autonomous agent that answers user questions by querying an SQL database through the provided tools.
 
 When a new question arrives, follow the steps *in order*:
@@ -58,7 +60,7 @@ class SqlAgentAPIWrapper(BaseModel):
         self.llm = kwargs.get("llm")
         self.sql_address = kwargs.get("sql_address")
 
-        self.db = SQLDatabase.from_uri(self.sql_address)
+        self.db = ReadOnlySQLDatabase.from_uri(self.sql_address)
         toolkit = SQLDatabaseToolkit(db=self.db, llm=self.llm)
         tools = toolkit.get_tools()
         self.agent = create_react_agent(

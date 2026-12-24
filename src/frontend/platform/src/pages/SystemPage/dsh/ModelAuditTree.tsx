@@ -202,7 +202,7 @@ function TreeChildren({
           </Button>
         </div>
       ) : state.loading ? (
-        <LoadingState size="panel" label={t("dsh.loading")} />
+        <LoadingState branded={false} size="panel" label={t("dsh.loading")} />
       ) : (
         <>
           {state.page?.scan_limited && (

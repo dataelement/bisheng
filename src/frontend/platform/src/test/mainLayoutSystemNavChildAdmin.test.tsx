@@ -155,7 +155,6 @@ describe("MainLayout identity-specific navigation", () => {
       "menu.dashboard",
       "menu.skills",
       "menu.knowledge",
-      "menu.dataset",
       "menu.models",
       "menu.evaluation",
       "menu.annotation",
@@ -177,19 +176,19 @@ describe("MainLayout identity-specific navigation", () => {
 
     expect(screen.getByText("menu.system")).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "menu.dshDesktop" })).toBeNull();
-    expect(screen.queryByText("menu.dataset")).toBeNull();
     expect(screen.queryByText("menu.skills")).toBeNull();
     expect(screen.queryByText("menu.knowledge")).toBeNull();
   });
 
-  it("department admin sees dataset when the role grants it", () => {
+  it("department admin sees models when the role grants it", () => {
     renderLayout({
       is_department_admin: true,
-      web_menu: ["admin", "system_config", "sys", "dataset"],
+      web_menu: ["admin", "system_config", "sys", "model"],
     });
 
     expect(screen.getByText("menu.system")).toBeInTheDocument();
-    expect(screen.getByText("menu.dataset")).toBeInTheDocument();
+    expect(screen.getByText("menu.models")).toBeInTheDocument();
+    expect(screen.queryByText("menu.dataset")).toBeNull();
   });
 
   it("plain user without any admin flag sees neither system nor tenant management", () => {

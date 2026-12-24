@@ -247,8 +247,8 @@ export function MemoryPane({ highlightItemId }: MemoryPaneProps) {
         )}
 
         {itemsLoading ? (
-          <div role="status" className="flex min-h-[320px] flex-col items-center justify-center gap-4 px-4 text-center text-body text-text-3">
-            <LoadingIcon className="size-20 [@media(max-height:479px)]:size-10" />
+          <div role="status" className="bs-loading-delay flex min-h-[320px] flex-col items-center justify-center gap-4 px-4 text-center text-body text-text-3">
+            <LoadingIcon className="size-10" />
             <span>{localize("com_list_loading")}</span>
           </div>
         ) : itemsQuery.isError ? (

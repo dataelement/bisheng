@@ -2,7 +2,6 @@ import { Button } from "@bisheng/ui"
 import * as AlertDialogPrimitive from "@radix-ui/react-alert-dialog"
 import { Outlined } from "bisheng-icons"
 import { showApiError } from "@/controllers/request"
-import { PlatformLoadingProvider } from "@/components/bs-icons/loading/PlatformLoadingProvider"
 import i18next from "i18next"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { createRoot } from "react-dom/client"
@@ -165,7 +164,7 @@ let confirmRoot: ReturnType<typeof createRoot> | null = null;
     if (!confirmRoot) {
         confirmRoot = createRoot(el);
     }
-    confirmRoot.render(<PlatformLoadingProvider><ConfirmWrapper /></PlatformLoadingProvider>);
+    confirmRoot.render(<ConfirmWrapper />);
 })();
 
 

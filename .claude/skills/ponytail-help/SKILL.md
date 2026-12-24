@@ -29,7 +29,7 @@ See `docs/SDD-Guide.md` for when to use each skill in BiSheng.
 | **Full** | `/ponytail` | The smallest complete change, a check where the logic needs one, and a reply that names what was skipped and any risk. Default. |
 | **Ultra** | `/ponytail ultra` | Also questions the request and pushes back before building. |
 
-Level sticks until changed or session end.
+In BiSheng, the level applies to the current task unless the user explicitly requests a session-wide mode.
 
 ## Skills
 

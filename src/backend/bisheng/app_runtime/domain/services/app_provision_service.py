@@ -73,11 +73,13 @@ class AppProvisionService:
         tenant_id: int,
         actor: PermissionActor,
         kind: str = "app",
+        external_url: str | None = None,
+        logo: str | None = None,
     ) -> str:
-        """Register a new hosted application and return its id.
+        """Register an application and return its id.
 
-        ``kind`` (F005) is ``app`` or ``workbench`` — the cloud service of a cloud
-        workbench — and is fixed at creation: every later publish must agree.
+        The kind (app, workbench or external) is fixed at creation.
+        External targets are stored in the same transaction as their parent.
 
         The application starts at ``draft``: it exists, it has an owner and an
         entry identity, and nothing is running. Everything after that (version
@@ -101,8 +103,15 @@ class AppProvisionService:
                 tenant_id=tenant_id,
                 state=AppState.DRAFT.value,
                 kind=kind,
+                logo=logo,
             )
             await AppDao.acreate(session, row)
+            if kind == "external":
+                from bisheng.app_runtime.domain.models.external_app import ExternalAppLink
+
+                if not external_url:
+                    raise ValueError("Missing external URL")
+                session.add(ExternalAppLink(app_id=row.id, tenant_id=tenant_id, draft_url=external_url))
             await session.commit()
             app_id = row.id
 
@@ -110,13 +119,16 @@ class AppProvisionService:
             await cls._project_owner(app_id=app_id, owner_user_id=owner_user_id, tenant_id=tenant_id, actor=actor)
             from bisheng.app_runtime.domain.services.app_authorization_service import AppAuthorizationService
 
-            await AppAuthorizationService.authorize_app(actor, app_id, "release_submit")
+            if kind == "external":
+                await AppAuthorizationService.authorize_loaded_app(actor, row, "release_submit", external=True)
+            else:
+                await AppAuthorizationService.authorize_app(actor, app_id, "release_submit")
         except Exception:
             logger.exception("app_runtime.create_draft owner projection failed app_id={} — rolling back", app_id)
             # Replay and invert the durable creation ledger before removing its business row.
             # An uncertain projection/rollback deliberately leaves the row fenced for recovery.
             await cls._rollback_owner(app_id, actor)
-            await cls._remove_orphan(app_id)
+            await cls._remove_orphan(app_id, external=kind == "external")
             raise
         logger.info(
             "app_runtime.create_draft app_id={} slug={} owner={} tenant={}", app_id, resolved, owner_user_id, tenant_id
@@ -211,10 +223,14 @@ class AppProvisionService:
         await adapter.rollback_created(record=record, actor=actor)
 
     @staticmethod
-    async def _remove_orphan(app_id: str) -> None:
+    async def _remove_orphan(app_id: str, *, external=False) -> None:
         try:
             with bypass_tenant_filter():
                 async with get_async_db_session() as session:
+                    if external:
+                        from bisheng.app_runtime.domain.repositories.external_app import remove_orphan_link
+
+                        await remove_orphan_link(session, app_id)
                     await AppDao.adelete_row(session, app_id)
                     await session.commit()
         except Exception:  # pragma: no cover - best effort, original error wins

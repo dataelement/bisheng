@@ -141,7 +141,7 @@ export function ApprovalStatusCard({
       actions={actions}
     >
       {loading && (
-        <LoadingState size="panel" label={t("hostedApp.publishStatus.loading")} className="text-sm text-muted-foreground" />
+        <LoadingState branded={false} size="panel" label={t("hostedApp.publishStatus.loading")} className="text-sm text-muted-foreground" />
       )}
 
       {!loading && forbidden && (

@@ -2,6 +2,7 @@ import asyncio
 import json
 import math
 import os
+import re
 from contextlib import nullcontext
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -151,6 +152,12 @@ class PreparedUpload:
     # False when the body came from a server-resolved PreviewSource: the
     # client-supplied file_path is then never used to delete objects.
     cleanup_source: bool = True
+
+
+def _download_label(name: str, fallback: str) -> str:
+    """Keep display names to one component in object keys and ZIP entries."""
+    label = re.sub(r"[/\\:\x00-\x1f\x7f]", "_", name or "")
+    return label if label.strip(" .") else fallback
 
 
 class KnowledgeService(KnowledgeUtils):
@@ -672,7 +679,7 @@ class KnowledgeService(KnowledgeUtils):
                     last_db.id,
                 ]
         db_elapsed_ms = (perf_counter() - filter_start) * 1000
-        logger.info(
+        logger.debug(
             "[perf][knowledge.list.filter] user_id={} action={} type={} sort_by={} page_size={} rows={} took_ms={:.2f}",
             login_user.user_id,
             action,
@@ -704,7 +711,7 @@ class KnowledgeService(KnowledgeUtils):
             res,
             action_map=action_map,
         )
-        logger.info(
+        logger.debug(
             "[perf][knowledge.list.enrich] user_id={} action={} type={} rows={} took_ms={:.2f}",
             login_user.user_id,
             action,
@@ -745,7 +752,7 @@ class KnowledgeService(KnowledgeUtils):
                 alert=("capacity_80_percent" if visible_count >= _LIBRARY_VISIBLE_MAX_RESULTS * 0.8 else None),
             )
 
-        logger.info(
+        logger.debug(
             "[perf][knowledge.list.total] user_id={} action={} type={} sort_by={} page_size={} rows={} "
             "has_more={} took_ms={:.2f} strategy={}",
             login_user.user_id,
@@ -3258,7 +3265,6 @@ class KnowledgeService(KnowledgeUtils):
 
         Permission: every returned file must allow the concrete ``download`` action.
         """
-        import os
         import tempfile
         import zipfile
         from pathlib import Path
@@ -3315,35 +3321,54 @@ class KnowledgeService(KnowledgeUtils):
 
         # ── 4. Multi-file: pack into ZIP, upload to tmp bucket, return URL ───────
         timestamp = datetime.now().strftime("%Y%m%d_%H%M")
-        zip_name = f"{knowledge.name}{timestamp}.zip"
+        zip_name = f"{_download_label(knowledge.name, 'download')}{timestamp}.zip"
         zip_uuid = generate_uuid()
 
         with tempfile.TemporaryDirectory() as tmp_dir:
-            zip_path = os.path.join(tmp_dir, zip_name)
+            # Business names are display labels only. Stage a complete file before
+            # adding it so an interrupted download cannot leave a partial entry.
+            zip_path = Path(tmp_dir) / f"{zip_uuid}.zip"
+            source = Path(tmp_dir) / "source"
+            used_names: dict[str, int] = {}
             with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
                 for file in db_files:
                     object_name = file.object_name
                     if not object_name:
                         continue
-                    local_path = os.path.join(tmp_dir, file.file_name)
+                    resp = None
                     try:
                         resp = minio_client.download_object_sync(object_name=object_name)
-                        with open(local_path, "wb") as fh:
+                        with source.open("wb") as fh:
                             for chunk in resp.stream(65536):
                                 fh.write(chunk)
-                        zf.write(local_path, arcname=file.file_name)
                     except Exception as exc:
-                        logger.warning(f"batch_download: skip file {file.id} due to error: {exc}")
+                        logger.warning("Batch download skipped file_id={} error={}", file.id, type(exc).__name__)
+                        continue
                     finally:
-                        try:
-                            resp.close()
-                            resp.release_conn()
-                        except Exception:
-                            pass
+                        if resp is not None:
+                            try:
+                                resp.close()
+                                resp.release_conn()
+                            except Exception as exc:
+                                logger.warning(
+                                    "Batch download cleanup failed file_id={} error={}", file.id, type(exc).__name__
+                                )
+
+                    label = _download_label(file.file_name, f"file-{file.id}")
+                    entry = label
+                    counter = used_names.get(label, 0)
+                    if counter:
+                        stem, suffix = os.path.splitext(label)
+                        while entry in used_names:
+                            counter += 1
+                            entry = f"{stem} ({counter}){suffix}"
+                        used_names[label] = counter
+                    used_names[entry] = 1
+                    zf.write(source, arcname=entry)
 
             # ── 5. Upload ZIP to MinIO tmp bucket ────────────────────────────────
             minio_object_name = f"download/{zip_uuid}/{zip_name}"
-            await minio_client.put_object_tmp(minio_object_name, Path(zip_path), content_type="application/zip")
+            await minio_client.put_object_tmp(minio_object_name, zip_path, content_type="application/zip")
             share_url = await minio_client.get_share_link(
                 minio_object_name,
                 bucket=minio_client.tmp_bucket,

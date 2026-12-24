@@ -1,6 +1,7 @@
-import { Button, Segmented, Tooltip } from "@bisheng/ui";
+import { Button, Segmented, Tooltip, TreeNavigationLoading } from "@bisheng/ui";
+import { SidebarRowsSkeleton } from "~/components/SidebarRowsSkeleton";
 import { Outlined } from "bisheng-icons";
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
 import { getKnowledgeListTab } from "../knowledgeListNavigation";
 import type { KnowledgeSpace, SpaceSortType } from "~/api/knowledge";
@@ -22,6 +23,8 @@ export type KnowledgeSpaceSection = {
     type: SpaceSectionType;
     title: string;
     spaces: KnowledgeSpace[];
+    loadMore?: () => void;
+    loading?: boolean;
     collapsed: boolean;
     onToggle: () => void;
     sortValue: SpaceSortType;
@@ -37,6 +40,24 @@ interface KnowledgeSpaceSectionsProps {
     compactMode: boolean;
     mobilePageMode: boolean;
     pageGrid: boolean;
+}
+
+function SpaceListEnd({ loadMore }: { loadMore: () => void }) {
+    const ref = useRef<HTMLDivElement>(null);
+    const localize = useLocalize();
+    useEffect(() => {
+        if (!ref.current || typeof IntersectionObserver === "undefined") return;
+        const observer = new IntersectionObserver(([entry]) => {
+            if (entry.isIntersecting) loadMore();
+        }, { rootMargin: "0px 0px 300px" });
+        observer.observe(ref.current);
+        return () => observer.disconnect();
+    }, [loadMore]);
+    return (
+        <div ref={ref}>
+            <Button variant="text" onClick={() => loadMore()}>{localize("com_permission.load_more")}</Button>
+        </div>
+    );
 }
 
 export function KnowledgeSpaceSections({
@@ -135,7 +156,8 @@ export function KnowledgeSpaceSections({
                         />
                     )}
                     {section.spaces.map((space) => renderSpaceItem(space, section.type))}
-                    {section.type === "department" && section.spaces.length === 0 && renderEmptyState(false)}
+                    {section.loadMore && <SpaceListEnd loadMore={section.loadMore} />}
+                    {section.type === "department" && !section.loading && section.spaces.length === 0 && renderEmptyState(false)}
                 </div>
             </section>
         );
@@ -169,7 +191,13 @@ export function KnowledgeSpaceSections({
                                 stretch && "flex flex-1 flex-col",
                             )}>
                                 {section.spaces.map((space) => renderSpaceItem(space, section.type))}
-                                {section.spaces.length === 0 && renderEmptyState(stretch)}
+                                {section.loadMore && <SpaceListEnd loadMore={section.loadMore} />}
+                                {!section.spaces.length && section.loading && (
+                                    compactMode || mobilePageMode
+                                        ? <SidebarRowsSkeleton />
+                                        : <TreeNavigationLoading as="div" label={localize("com_list_loading")} />
+                                )}
+                                {!section.spaces.length && !section.loading && renderEmptyState(stretch)}
                             </div>
                         )}
                     </div>

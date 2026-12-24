@@ -186,13 +186,15 @@ async def ws_010_credit_admission(ctx):
         return Outcome("fail", "自检账号不可用, 无法以普通用户身份检查积分额度。", "准备")
     model, _ = await c.default_models()
     if not model:
-        return Outcome("fail", "没有设置「日常模式默认模型」。请到「模型 → 系统模型设置 → 用户可选模型」选择。", "准备")
+        return Outcome(
+            "fail", "没有设置默认模型。请到「模型 → 系统模型设置 → 用户可选模型」的「默认模型」中选择。", "准备"
+        )
     try:
         await admit_daily_chat(ctx.bot, model)
     except BaseErrorCode as e:
         return Outcome(
             "fail",
-            f"普通用户用日常模式默认模型对话时被积分拦下: {e.message}",
+            f"普通用户用默认模型对话时被积分拦下: {e.message}",
             "积分准入",
         )
     return None

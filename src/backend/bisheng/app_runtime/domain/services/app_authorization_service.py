@@ -88,13 +88,17 @@ class AppAuthorizationService:
         return await cls.authorize_loaded_app(identity, app, operation, resume=resume)
 
     @classmethod
-    async def authorize_loaded_app(cls, identity, app, operation: AppOperation | str, *, resume: bool = False):
+    async def authorize_loaded_app(cls, identity, app, operation: AppOperation | str, *, resume: bool = False, external: bool = False):
         try:
             purpose = AppOperation(operation)
         except ValueError as exc:
             raise PermissionDeniedError(reason="unsupported_operation") from exc
         actor = await cls.resolve_actor(identity)
         cls.validate_facts(app, actor)
+        if getattr(app, "kind", None) == "external" and not external and purpose not in (
+            AppOperation.GRANT_MANAGE, AppOperation.WITHDRAW,
+        ):
+            raise AppNotFoundError()
         if is_cloud_workbench(app):
             # F007: the cloud service of a cloud workbench is governed by the enterprise
             # workbench it is bound to. Its own grant management is closed so the two

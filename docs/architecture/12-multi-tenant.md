@@ -478,6 +478,8 @@ v3.1.0 F005 起，子租户的系统模型设置**不再读时回落 Root**，�
 
 应用启动 lifespan 中 `common/init_data.py`：`_init_default_tenant()`、`_init_default_root_department()`，均包在 `bypass_tenant_filter()` 内。
 
+从 3.2.0-alpha2 起，新建根租户和子租户时，`tenant/application/market_defaults.py` 在创建事务内写入本租户的公开市场设置，默认向员工显示公开插件市场和公开工作台市场。首次安装、API 启动补建根租户、部门挂载和 SSO 创建均使用同一逻辑。子租户的初始值独立于根租户。升级或重启保留已有设置，未保存过设置的老租户仍按两个开关关闭处理。
+
 单→多租户流程：跑迁移 → 开 `enabled=true` → 重启 → `POST /departments/{id}/mount-tenant` 建首个 Child。
 
 ---

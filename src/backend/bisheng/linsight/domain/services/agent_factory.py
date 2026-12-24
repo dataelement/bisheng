@@ -43,6 +43,7 @@ from pydantic import Field as PydanticField
 from pydantic import SkipValidation
 
 from bisheng.common.services.config_service import settings
+from bisheng.data_source.domain.services.tools import DATA_SOURCE_TOOL_NAMES, QUERY_DATA
 from bisheng.linsight.domain.services.base_prompt import with_base_prompt
 from bisheng.linsight.domain.services.binary_content_guard import (
     CODE_INTERPRETER_TOOL,
@@ -88,6 +89,7 @@ _SUBAGENT_TOOL_DENY = frozenset(
         "check_html",  # writes its screenshot to scratch/; deliverable QA stays in the main graph
         "memory_write",  # F132: write side-effect on the user's long-term memory — main graph only
         "memory_search",  # F132: the researcher does not read memory (R3); its text never reaches it
+        *DATA_SOURCE_TOOL_NAMES,  # F017: only the main graph and the data-analyst query business data
     }
 )
 # Runtime double safety: even if someone forgets to register a HITL tool in
@@ -139,6 +141,31 @@ _DATA_ANALYST_PROMPT_TEMPLATE_ZH = """你是数据分析子代理（data-analyst
 
 __CODE_INTERPRETER_RULES__请全程使用与任务描述一致的语言（默认简体中文）——这**包括你的思考与推理过程（thinking）**、分析旁白与最终回传，绝不允许“用英文思考、再用中文回传”。"""
 
+# F017: the same subagent when the user selected a data source. The three query
+# tools replace the connection work; the executor, when bound, only computes and draws.
+_DATA_ANALYST_SOURCE_PROMPT_ZH = """你是数据分析子代理（data-analyst）。你的职责是按主智能体派发的**单一**数据问题，查询用户选定的数据源，完成统计，并把结论交回主智能体。
+
+工作约定：
+- 先用 list_data_tables 找表，再用 describe_data_table 看字段，然后用 query_data 执行 SELECT。表名和字段名一律以工具返回的为准，不要臆造。
+- 能在 SQL 中完成的筛选、关联和聚合都在 SQL 中完成，不要先取回大量明细再计算。
+- 查询被拒绝或出错时，按返回的原因修改后重试；同一个查询连续失败 3 次就停止，在最后一条消息里说明原因。提示没有权限、没有可查询的数据或数据源不可用时，直接如实说明，不要改用其他途径获取这些数据。
+- 查询结果只包含当前用户有权查看的数据，不要把它表述为全部数据。脱敏的内容不能还原，也不要推测。
+- 结果标明不完整时，缩小范围或先聚合后重新查询，不要用不完整的结果计算合计。
+- 中间产物一律写到 description 指定的 scratch/<目录>/ 下。大结果被存入 /large_tool_results/ 时，用 read_file 分段读，不要重复执行同一个查询。
+__CODE_LINE__- 歧义：能用合理默认口径补齐的，直接采用，并在结论里写明假设。只有查数据无法消除、且只有用户知道的歧义，才停止查询，最后一条消息只写如下格式，每个问题给 2-4 个候选项：
+  NEED_CLARIFICATION:
+  1. <问题>（候选：<选项A> / <选项B>）
+- 你**没有** ask_user 工具，也不得以任何其它方式向用户提问。
+- 最终交付物的撰写与拼装由主智能体负责，你只交回数据与结论。
+- 调用方（主智能体）只能看到你的**最后一条消息**。最后一条消息必须包含：结论与关键数字、执行过的关键 SQL（放在代码块里）、所有产出文件的路径（scratch/ 与 output/ 分开列出）、所做的假设。不要粘贴大段原始数据。
+
+__CODE_INTERPRETER_RULES__请全程使用与任务描述一致的语言（默认简体中文）——这**包括你的思考与推理过程（thinking）**、分析旁白与最终回传，绝不允许“用英文思考、再用中文回传”。"""
+_DATA_ANALYST_SOURCE_CODE_LINE_ZH = (
+    "- 需要进一步计算或出图时使用 bisheng_code_interpreter，数据来自 query_data 的结果。"
+    "description 写明了某个技能的 SKILL.md 时，先读它，再按其中的连接方式用代码只读查询那个数据库；"
+    "没有写明时，不要在代码里连接任何数据库。确定进入最终报告的图表写到 output/ 下，其余写到 scratch/ 下。\n"
+)
+
 # Main-prompt lines for the data-analyst, resolved IFF it is assembled (lockstep).
 # The NEED_CLARIFICATION handling differs for unattended runs, which have no
 # ask_user: the unattended variant must not mention it at all.
@@ -160,6 +187,20 @@ _DATA_ANALYST_SOURCE_PLAIN_ZH = (
     "委派前先确认连接方式写在哪里（例如用户上传的说明文件）。",
     "写有连接方式的文件路径",
 )
+# F017: the main graph holds the query tools too, so a simple question is not delegated.
+_DATA_SOURCE_EXEC_HEAD_ZH = (
+    "   - 【查业务数据库】用户已选定数据源。先用 list_data_tables 找表，再用 describe_data_table 看字段，然后用 query_data 查询，"
+    "不要猜表名和字段名。少量查询就能回答的问题由你直接查询；需要多次查询、统计{chart}的任务，用 task 委派给 "
+    '"data-analyst" 子代理，它使用同一个数据源，不需要连接方式。'
+    "description 必须写明：要回答的问题、已知口径（时间范围、指标定义、用户已经给出的答案），"
+    "以及该子代理的中间产物目录 scratch/<子任务短名>/。"
+    "查询结果只包含当前用户有权查看的数据，不要把它表述为全部数据。"
+    "查询因权限或数据源不可用被拒绝时，如实告诉用户并继续完成其余部分，不要改用其他途径获取这些数据。{skill}\n"
+)
+_DATA_SOURCE_SKILL_LINE_ZH = (
+    "用户要查的是某个技能自带连接方式的另一个数据库时，也委派给它，并在 description 写明该技能的路径 "
+    "/skills/<技能名>/SKILL.md；不要把口令、密钥等凭据抄进 description 或回复。"
+)
 _DATA_ANALYST_CLARIFY_ZH = (
     "     · 子代理返回以 NEED_CLARIFICATION: 开头的问题时，按第 0 步「何时提问」的原则判断："
     "确有必要就把这些问题转成 ask_user 的 questions 问用户，拿到答案后写进新的 description 重新委派；"
@@ -171,6 +212,15 @@ _DATA_ANALYST_CLARIFY_UNATTENDED_ZH = (
     "写进新的 description 重新委派，并在最终回复的「所做假设」中写明。"
     "不要把 NEED_CLARIFICATION 当作最终结果。\n"
 )
+
+
+def _data_source_exec_head(*, has_code_interpreter: bool, skills_present: bool) -> str:
+    return _DATA_SOURCE_EXEC_HEAD_ZH.format(
+        chart="或制图" if has_code_interpreter else "",
+        skill=_DATA_SOURCE_SKILL_LINE_ZH if has_code_interpreter and skills_present else "",
+    )
+
+
 _DATA_ANALYST_TOOL_LINE_ZH = (
     '- task(description, subagent_type="data-analyst")：把查询业务数据库的子任务委派给只读的数据分析子代理；'
     "description 的写法见第 2 步「查业务数据库」。\n"
@@ -589,6 +639,7 @@ def _build_linsight_system_prompt(
     has_data_analyst: bool = False,
     steerable: bool = False,
     has_search_tools: bool = False,
+    has_data_source: bool = False,
 ) -> str:
     """Resolve the main system prompt, toggling the knowledge tool mentions.
 
@@ -597,6 +648,9 @@ def _build_linsight_system_prompt(
 
     ``steerable`` (F004, AC-18) is true IFF the inbox middleware is mounted: the
     plan may then be rewritten on the user's request (see _to_steerable_prompt).
+
+    ``has_data_source`` (F017) swaps the delegation lines for the ones that let the
+    main graph query by itself; the text is unchanged when no data source is selected.
 
     ``has_data_analyst`` (F013) adds the data-analyst delegation lines IFF that
     subagent is assembled, with the unattended NEED_CLARIFICATION variant when no
@@ -717,7 +771,12 @@ def _build_linsight_system_prompt(
 
     if has_data_analyst:
         source, source_field = _DATA_ANALYST_SOURCE_SKILLS_ZH if skills_present else _DATA_ANALYST_SOURCE_PLAIN_ZH
-        data_analyst_exec_line = _DATA_ANALYST_EXEC_HEAD_ZH.format(source=source, source_field=source_field) + (
+        head = (
+            _data_source_exec_head(has_code_interpreter=has_code_interpreter, skills_present=skills_present)
+            if has_data_source
+            else _DATA_ANALYST_EXEC_HEAD_ZH.format(source=source, source_field=source_field)
+        )
+        data_analyst_exec_line = head + (
             _DATA_ANALYST_CLARIFY_UNATTENDED_ZH if unattended else _DATA_ANALYST_CLARIFY_ZH
         )
         data_analyst_tool_line = _DATA_ANALYST_TOOL_LINE_ZH
@@ -888,12 +947,16 @@ def _build_direct_system_prompt(
             '- 对“独立、需多轮检索/阅读、产出可蒸馏为一段摘要”的较重子任务，可用 task 委派给 "general-purpose" '
             "子代理；简单问题自己完成，不委派。给用户的最终回复和要交付的文件由你亲自撰写，不得委派。\n"
         )
-    if has_data_analyst and has_task:
+    if has_data_analyst and has_task and has(QUERY_DATA):
+        head = _data_source_exec_head(has_code_interpreter=has_code_interpreter, skills_present=skills_present)
+        parts.append(_direct_line(head))
+    elif has_data_analyst and has_task:
         source, source_field = _DATA_ANALYST_SOURCE_SKILLS_ZH if skills_present else _DATA_ANALYST_SOURCE_PLAIN_ZH
         head = _DATA_ANALYST_EXEC_HEAD_ZH.format(source=source, source_field=source_field)
         if _DATA_ANALYST_TODO_MENTION not in head:
             raise ValueError(f"direct prompt marker missing: {_DATA_ANALYST_TODO_MENTION!r}")
         parts.append(_direct_line(head.replace(_DATA_ANALYST_TODO_MENTION, "description 或回复")))
+    if has_data_analyst and has_task:
         parts.append(_DIRECT_DATA_ANALYST_CLARIFY_ZH if has_ask_user else _DIRECT_DATA_ANALYST_CLARIFY_UNATTENDED_ZH)
     parts.append("\n")
 
@@ -1690,27 +1753,44 @@ def _build_researcher_subagent(
 
 
 def _data_analyst_tools(tools: Sequence[BaseTool]) -> list[BaseTool]:
-    """ALLOW-list for the data-analyst: the code interpreter only.
+    """ALLOW-list for the data-analyst: the code interpreter and the F017 query tools.
 
     Unlike the researcher's deny-list, retrieval / web / MCP tools would only
     distract a database task. The framework file tools (ls / read_file /
     write_file / edit_file / glob / grep) and write_todos still come from the
     subagent's own middleware stack, as for the researcher.
     """
-    return [t for t in tools if getattr(t, "name", None) == CODE_INTERPRETER_TOOL]
+    allowed = {CODE_INTERPRETER_TOOL, *DATA_SOURCE_TOOL_NAMES}
+    return [t for t in tools if getattr(t, "name", None) in allowed]
 
 
 def _build_data_analyst_subagent(tools: Sequence[BaseTool]) -> dict | None:
-    """F013: the read-only data-analyst subagent spec, or None without an executor.
+    """F013/F017: the read-only data-analyst subagent spec, or None when it cannot reach any database.
 
     Same safety basis as the researcher: explicit ``tools`` (never ask_user), no
     ``model`` / ``permissions`` / ``interrupt_on`` keys, so it has no interrupt
-    source. Without bisheng_code_interpreter it cannot reach a database at all,
-    so it is not assembled and the main prompt does not mention it.
+    source. Without bisheng_code_interpreter and without a selected data source it
+    is not assembled and the main prompt does not mention it.
     """
     sub_tools = _data_analyst_tools(tools)
     if not sub_tools:
         return None
+    names = {t.name for t in sub_tools}
+    if QUERY_DATA in names:
+        has_code = CODE_INTERPRETER_TOOL in names
+        return {
+            "name": _DATA_ANALYST_NAME,
+            "description": (
+                "用于查询业务数据库的数据分析子任务：在用户选定的数据源上只读查询和统计"
+                + ("，并可用代码计算和出图" if has_code else "")
+                + "，返回结论、关键数字、执行过的 SQL 和文件路径。调用方必须在描述中写明问题、口径与 scratch 目录。"
+                "它不能向用户提问，遇到只有用户知道的歧义时返回 NEED_CLARIFICATION；也不负责最终交付物。"
+            ),
+            "system_prompt": _DATA_ANALYST_SOURCE_PROMPT_ZH.replace(
+                "__CODE_LINE__", _DATA_ANALYST_SOURCE_CODE_LINE_ZH if has_code else ""
+            ).replace("__CODE_INTERPRETER_RULES__", _CODE_INTERPRETER_RULES_ZH if has_code else ""),
+            "tools": sub_tools,
+        }
     return {
         "name": _DATA_ANALYST_NAME,
         "description": (
@@ -2369,6 +2449,7 @@ async def create_linsight_agent(
             has_data_analyst=data_analyst is not None,
             steerable=steerable,
             has_search_tools=has_search_tools,
+            has_data_source=any(getattr(t, "name", None) == QUERY_DATA for t in tools),
         )
     else:
         # Generated from what the main graph binds: the tools passed below, the

@@ -264,6 +264,10 @@ class RedisConsistencyMarker:
         self._recovery_token = uuid4().hex
         self._recovery_task: asyncio.Task[None] | None = None
 
+    @property
+    def window_seconds(self) -> int:
+        return self._window_seconds
+
     async def initialize(self) -> None:
         """Start safe sentinel recovery without declaring Redis ready early."""
 

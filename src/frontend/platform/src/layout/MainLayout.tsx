@@ -2,7 +2,7 @@ import { HeaderTenantScope } from "@/components/HeaderTenantScope";
 // @ts-strict-ignore
 import { resolveUserAvatarUrl } from '@bisheng/identity';
 import { notification, Button, Dropdown, DropdownChevron, DropdownItem, DropdownSeparator, Select, UserAvatar } from '@bisheng/ui';
-import { LoadingIcon } from "@/components/bs-icons/loading";
+import { LoadingState, PageLoadingBoundary } from "@/components/bs-icons/loading/LoadingState";
 
 import { GithubIcon } from "@/components/bs-icons";
 import { Outlined } from "bisheng-icons";
@@ -37,7 +37,6 @@ const INSET_PAGE_PATHS = new Set([
     "/build/tools",
     "/build/plugins",
     "/filelib",
-    "/dataset",
     "/model/management",
     "/model/finetune",
     "/model/credits",
@@ -289,17 +288,6 @@ export default function MainLayout() {
                                     <span>{t("menu.knowledge")}</span>
                                 </NavLink>
                             )}
-                            {isMenu("dataset") && (
-                                <>
-                                    <NavLink
-                                        to="/dataset"
-                                        className={SIDEBAR_LINK_CLASS}
-                                    >
-                                        <Outlined.File />
-                                        <span>{t("menu.dataset")}</span>
-                                    </NavLink>
-                                </>
-                            )}
                             {showAdminNav("model") && (
                                 <NavLink
                                     to={isMenu("model") ? "/model" : "/menu-pending?menu=model"}
@@ -436,16 +424,12 @@ export default function MainLayout() {
                     by the scrollbar width and forced a horizontal document scrollbar
                     (which then cost vertical space and produced a second, outer scrollbar). */}
                     {/* Clip child backgrounds to the shared radius without creating a scroll container. */}
-                    <div className={`flex-1 min-w-0 bg-background-main-content rounded-lg${hasInsetPanel ? " mr-4 mb-4 overflow-clip" : ""}`}>
-                        <Suspense
-                            fallback={
-                                <div className="flex items-center justify-center h-full">
-                                    <LoadingIcon />
-                                </div>
-                            }
-                        >
-                            <Outlet />
-                        </Suspense>
+                    <div className={`relative flex-1 min-w-0 bg-background-main-content rounded-lg${hasInsetPanel ? " mr-4 mb-4 overflow-clip" : ""}`}>
+                        <PageLoadingBoundary>
+                            <Suspense fallback={<LoadingState size="page" />}>
+                                <Outlet />
+                            </Suspense>
+                        </PageLoadingBoundary>
                     </div>
                 </div>
             </div>

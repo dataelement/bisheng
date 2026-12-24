@@ -49,15 +49,146 @@ export default function DepartmentNavigation() {
                   return next;
                 }),
               }}>
-              <TreeNavigationNode name={child} icon={<Outlined.City />} depth={1}
+              <TreeNavigationNode name={child} icon={<Outlined.City />} depth={1} hasChildren={false}
                 current={child === current} onSelect={() => setCurrent(child)} />
-              {added && <TreeNavigationNode name={`${child}二组`} icon={<Outlined.City />} depth={1}
+              {added && <TreeNavigationNode name={`${child}二组`} icon={<Outlined.City />} depth={1} hasChildren={false}
                 current={`${child}二组` === current} onSelect={() => setCurrent(`${child}二组`)} />}
             </TreeNavigationNode>
           );
         })}
       </TreeNavigationList>
     </TreeNavigation>
+  );
+}
+```
+
+## 无子节点时隐藏箭头
+
+「产品文档」有子文件夹，可以展开和收起。「会议纪要」只有文件，不显示箭头，仍可点击选中。试试给「会议纪要」新增或删除子文件夹，观察箭头变化和同级图标的对齐。
+
+```tsx
+import { useState } from 'react';
+import { Outlined } from 'bisheng-icons';
+import { Button, TreeNavigation, TreeNavigationList, TreeNavigationNode } from '@bisheng/ui';
+
+export default function FolderArrows() {
+  const [current, setCurrent] = useState('会议纪要');
+  const [expanded, setExpanded] = useState(new Set(['产品文档']));
+  const [hasMinutes, setHasMinutes] = useState(false);
+  const folders = [
+    { name: '产品文档', child: '需求说明', has_child_folders: true },
+    { name: '会议纪要', child: '项目周会', has_child_folders: hasMinutes },
+  ];
+
+  return (
+    <div>
+      <TreeNavigation aria-label="知识空间目录" style={{ width: '17rem', maxWidth: '100%', minHeight: '7rem' }}>
+        <TreeNavigationList>
+          {folders.map(({ name, child, has_child_folders }) => {
+            const open = expanded.has(name);
+            return (
+              <TreeNavigationNode key={name} name={name} hasChildren={has_child_folders}
+                icon={open ? <Outlined.FolderOpen /> : <Outlined.FolderClose />}
+                current={current === name} onSelect={() => setCurrent(name)}
+                disclosure={{
+                  expanded: open,
+                  label: `${open ? '收起' : '展开'}${name}`,
+                  onToggle: () => setExpanded((keys) => {
+                    const next = new Set(keys);
+                    if (open) next.delete(name);
+                    else next.add(name);
+                    return next;
+                  }),
+                }}>
+                {open && <TreeNavigationNode name={child} depth={1} hasChildren={false}
+                  icon={<Outlined.FolderClose />} current={current === child} onSelect={() => setCurrent(child)} />}
+              </TreeNavigationNode>
+            );
+          })}
+        </TreeNavigationList>
+      </TreeNavigation>
+      <Button color="default" onClick={() => {
+        setHasMinutes(!hasMinutes);
+        setCurrent('会议纪要');
+        const next = new Set(expanded);
+        if (hasMinutes) next.delete('会议纪要');
+        else next.add('会议纪要');
+        setExpanded(next);
+      }}>
+        {hasMinutes ? '删除「项目周会」' : '在「会议纪要」下新增子文件夹'}
+      </Button>
+    </div>
+  );
+}
+```
+
+将接口的 `has_child_folders` 直接传给 `hasChildren`。只有明确返回 `false` 时才隐藏箭头并保留占位。字段缺失或为 `null` 时沿用原有展开逻辑，不要把尚未加载的节点当作空目录。
+
+## 加载状态
+
+先看整棵树的占位，再点「连续加载」。上级部门出现时，下面两行原地等待，直到子部门就绪。试试在等待时收起分支，或点「快速返回」模拟一次 120ms 的请求。
+
+```tsx
+import { useEffect, useState } from 'react';
+import { Outlined } from 'bisheng-icons';
+import { Button, TreeNavigation, TreeNavigationList, TreeNavigationLoadingScope, TreeNavigationNode } from '@bisheng/ui';
+
+export default function LoadingTree() {
+  const [run, setRun] = useState(0);
+  const [stage, setStage] = useState('preview');
+  const [expanded, setExpanded] = useState(true);
+  const [current, setCurrent] = useState('产品研发中心');
+  const root = stage === 'preview' || stage === 'slow' || stage === 'fast';
+  const branch = stage === 'children' || stage === 'manual';
+
+  useEffect(() => {
+    if (stage === 'preview' || stage === 'ready' || stage === 'closed') return;
+    const timer = window.setTimeout(() => {
+      setStage(stage === 'slow' ? 'children' : 'ready');
+    }, stage === 'fast' ? 120 : 1600);
+    return () => window.clearTimeout(timer);
+  }, [stage, run]);
+
+  function replay(next: string) {
+    setRun(n => n + 1);
+    setCurrent('产品研发中心');
+    setExpanded(true);
+    setStage(next);
+  }
+
+  return (
+    <div style={{ display: 'grid', gap: 16 }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+        <Button onClick={() => replay('slow')}>连续加载</Button>
+        <Button color="default" onClick={() => replay('fast')}>快速返回</Button>
+        <Button color="default" onClick={() => replay('manual')}>仅加载子部门</Button>
+      </div>
+      <TreeNavigation aria-label="部门加载示例" size="medium" showLine
+        style={{ width: '17rem', maxWidth: '100%', minHeight: '6.25rem' }}>
+        <TreeNavigationLoadingScope label="正在加载部门" initialLoading={root || stage === 'children'}>
+          <TreeNavigationList loading={root} expandedRoot>
+            {!root && (
+              <TreeNavigationNode name="产品研发中心" icon={<Outlined.City />}
+                current={current === '产品研发中心'} onSelect={() => setCurrent('产品研发中心')}
+                loading={branch}
+                disclosure={{
+                  expanded, label: expanded ? '收起产品研发中心' : '展开产品研发中心',
+                  onToggle: () => {
+                    setExpanded(!expanded);
+                    if (branch) setStage('closed');
+                    if (stage === 'closed') setStage('manual');
+                  },
+                }}>
+                {stage === 'ready' && ['产品设计部', '研发部'].map(name => (
+                  <TreeNavigationNode key={name} name={name} icon={<Outlined.City />}
+                    depth={1} hasChildren={false} current={current === name} onSelect={() => setCurrent(name)} />
+                ))}
+              </TreeNavigationNode>
+            )}
+          </TreeNavigationList>
+        </TreeNavigationLoadingScope>
+      </TreeNavigation>
+    </div>
   );
 }
 ```
@@ -136,6 +267,7 @@ export default function KnowledgeNavigation() {
         key={name}
         name={name}
         depth={depth}
+        hasChildren={Boolean(children?.length)}
         icon={isSpace
           ? (department ? <Outlined.City /> : <Outlined.Notebook />)
           : (open ? <Outlined.FolderOpen /> : <Outlined.FolderClose />)}
@@ -193,9 +325,11 @@ export default function KnowledgeNavigation() {
 | `TreeNavigation` | 提供 `aria-label`、`size` 及容器宽高。传入 `showLine` 显示层级竖线，默认关闭。更新 `revealKey` 可再次定位当前节点 |
 | `TreeNavigationGroup` | 分组使用 `label`、`expanded` 和 `onToggle`。排序、新建等操作放入 `actions` |
 | `TreeNavigationGroupAction` | 分组标题的图标按钮，传入 `aria-label`，可作为 `Dropdown` 的触发器 |
-| `TreeNavigationList` | 承载根节点或组内的节点列表 |
-| `TreeNavigationNode` | 传入 `name`、`icon`、`depth` 和 `current`。同页导航传 `onSelect`，页面跳转传 `href`。传 `disclosure` 启用展开按钮，子节点直接嵌套 |
+| `TreeNavigationList` | 首次加载时传 `loading`，保留已有节点。传 `expandedRoot` 预留自动展开的首层 |
+| `TreeNavigationNode` | 传入 `name`、`icon`、`depth` 和 `current`。同页导航传 `onSelect`，页面跳转传 `href`。传 `disclosure` 启用展开按钮。`hasChildren={false}` 隐藏箭头并保留占位，节点仍可选中。子节点直接嵌套。传 `loading` 只在展开后的空分支显示骨架，缩进随父节点层级变化 |
 | `TreeNavigationMenu` | 传入带节点名称的 `label` 和 `DropdownItem` 菜单，放在节点的 `actions` 中 |
-| `TreeNavigationStatus` | 在列表内显示加载、错误、重试、空状态或后续分页入口。加载时传 `loading` |
+| `TreeNavigationLoadingScope` | 根节点与首层连续请求时，用 `initialLoading` 标记这段等待，共用 `label` 和一次计时。独立的列表或节点可直接传 `loadingLabel` |
+| `TreeNavigationLoading` | 子目录自己请求数据时，在分支内传 `depth`。自定义行容器用 `as="div"`，单独使用时传 `label` |
+| `TreeNavigationStatus` | 承载错误、重试、空状态和后续分页入口。追加数据时用 `loading` 在末尾显示小型加载图标 |
 
 节点数据、权限、展开状态和当前节点由调用方管理。完整尺寸和交互规则见[树形结构规范](/组件-TreeNavigation树形导航)。

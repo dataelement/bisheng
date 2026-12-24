@@ -877,7 +877,9 @@ class WorkStationService(BaseService):
         from bisheng.tool.domain.services.user_availability import usage_mode_of
 
         tools = []
-        for group in await ToolServices(login_user=login_user).get_tool_list(action="visible", include_management=False):
+        for group in await ToolServices(login_user=login_user).get_tool_list(
+            action="visible", include_management=False
+        ):
             children = [tool for tool in group.children or [] if not tool.is_delete]
             if not children or any(tool.tool_key == DEDICATED_ENTRY_TOOL_KEY for tool in children):
                 continue
@@ -1300,17 +1302,17 @@ class WorkStationService(BaseService):
             except Exception as exc:
                 # Treat unexpected probe failure as not-visible — fail closed.
                 logger.warning(
-                    "[queryChunksFromDB] is_space_visible probe failed for kb_id=%s reason=%s",
+                    "[queryChunksFromDB] is_space_visible probe failed for kb_id={} reason={}",
                     kb_id,
-                    exc,
+                    type(exc).__name__,
                 )
                 visible = False
             if visible:
                 kept.append(kb_id)
             else:
                 skipped.append(kb_id)
-                logger.info(
-                    "[queryChunksFromDB] skipped_kb_id=%s reason=no_view_space",
+                logger.debug(
+                    "[queryChunksFromDB] skipped_kb_id={} reason=no_view_space",
                     kb_id,
                 )
 

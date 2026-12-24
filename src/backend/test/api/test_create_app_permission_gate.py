@@ -71,6 +71,7 @@ def _login_user_dependency(file: Path, func_name: str) -> str:
     "file, func_name",
     [
         (_BACKEND_ROOT / "api" / "v1" / "workflow.py", "create_flow"),
+        (_BACKEND_ROOT / "api" / "v1" / "workflow.py", "get_copy_source"),
         (_BACKEND_ROOT / "api" / "v1" / "assistant.py", "create_assistant"),
     ],
 )

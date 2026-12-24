@@ -3,7 +3,7 @@
  * workbench. It is the hosted-application page (the service behind the workbench)
  * rendered in cloud mode; the enterprise workbench record decides the actions.
  */
-import { LoadingIcon } from "@/components/bs-icons/loading";
+import { LoadingState } from "@/components/bs-icons/loading/LoadingState";
 import { getMarketContext } from "@/controllers/API/dshMarket";
 import { getMarketWorkbench, type MarketWorkbenchDetail } from "@/controllers/API/dshWorkbenches";
 import type { HostedAppBoundWorkbench } from "@/controllers/API/hostedApp";
@@ -62,7 +62,7 @@ export function CloudWorkbenchDetailPage() {
         </div>;
     }
     if (!workbench || tenant === null || !workbench.cloud?.app_id) {
-        return <div className="flex h-full items-center justify-center"><LoadingIcon /></div>;
+        return <div className="flex h-full items-center justify-center"><LoadingState size="page" /></div>;
     }
     return <HostedAppDetail
         appId={workbench.cloud.app_id}

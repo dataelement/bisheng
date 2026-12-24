@@ -5,6 +5,7 @@ import { SkillDetails } from '~/components/Skills/SkillDetails';
 import { useSkillCenter } from '~/components/Skills/useSkillCenter';
 import { matchesSkillSearch } from '~/components/Skills/localization';
 import { useLocalize } from '~/hooks';
+import { MODULE_SQUARE_LIST, MODULE_SQUARE_SCROLL, MODULE_SQUARE_TOOLBAR } from '~/components/ModuleHome';
 import { SquareBanner } from '~/pages/square/SquareBanner';
 import { SkillGrid, SkillGridSkeleton } from './SkillGrid';
 
@@ -43,24 +44,26 @@ export function SkillSquarePane() {
         title={localize('com_skill_center_square_title')}
         description={localize('com_skill_center_square_description')}
       />
-      <div className="mb-5 mt-6 w-full max-w-[480px] shrink-0 max-[767px]:px-4">
-        <SearchInput
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          onClear={() => setSearch('')}
-          placeholder={localize('com_skill_center_search')}
-          aria-label={localize('com_skill_center_search')}
-        />
+      <div className={MODULE_SQUARE_TOOLBAR}>
+        <div className="mx-auto w-full max-w-[480px]">
+          <SearchInput
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            onClear={() => setSearch('')}
+            placeholder={localize('com_skill_center_search')}
+            aria-label={localize('com_skill_center_search')}
+          />
+        </div>
       </div>
-      <main className="scrollbar-os flex min-h-0 w-full flex-1 flex-col items-center overflow-y-auto">
-        <div className="flex w-full max-w-[1000px] flex-1 flex-col px-5 pb-5">
+      <main className={MODULE_SQUARE_SCROLL}>
+        <div className={MODULE_SQUARE_LIST}>
           {failed && (
             <div role="alert" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border-base p-3 text-body-sm text-text-2">
               <p>{localize(identity.isError ? 'com_skill_center_error_identity' : 'com_skill_center_error_platform')}</p>
               <Button color="default" variant="outlined" size="small" loading={loading} onClick={handleRetry}>{localize('com_skill_center_retry')}</Button>
             </div>
           )}
-          {loading && skills.length === 0 ? <SkillGridSkeleton /> : filtered.length ? (
+          {platform.isLoading && skills.length === 0 ? <SkillGridSkeleton /> : filtered.length ? (
             <SkillGrid skills={filtered} onSelect={(skill) => handleSelect(String(skill.id))} />
           ) : (
             <div className="flex flex-1 items-center justify-center py-10">

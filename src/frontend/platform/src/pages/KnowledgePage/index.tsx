@@ -1,11 +1,14 @@
-import { Button, Tabs, Tooltip } from "@bisheng/ui";
+import { Button, Segmented } from "@bisheng/ui";
 import { Outlined } from "bisheng-icons";
+import { Database } from "lucide-react";
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useKnowledgePageScope } from "@/hooks/useKnowledgePageScope";
 import { LoadingState } from "@/components/bs-icons/loading/LoadingState";
 import { KnowledgeScopeUnavailable } from "./components/KnowledgeScopeUnavailable";
+import { DataSourcePage } from "@/pages/DataSourcePage";
 import KnowledgeQa from "./KnowledgeQa";
 import { KnowledgeSpaceWorkspace } from "./KnowledgeSpaceWorkspace";
 
@@ -18,6 +21,7 @@ export default function KnowledgePage() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const { scopes, isLoading, canManage, retry } = useKnowledgePageScope();
+  const [headerTarget, setHeaderTarget] = useState<HTMLElement | null>(null);
   const [toolbarTarget, setToolbarTarget] = useState<HTMLDivElement | null>(
     null,
   );
@@ -37,10 +41,11 @@ export default function KnowledgePage() {
   const activeKey =
     requested === "admin" && canManage
       ? "admin"
-      : requested === "qa" && id === undefined
-        ? "qa"
+      : (requested === "qa" || requested === "source") && id === undefined
+        ? requested
         : "file";
   useEffect(() => {
+    setHeaderTarget(document.getElementById("knowledge-header-menu"));
     delete pageWindow.LibPage;
   }, []);
   const unavailable = isLoading ? (
@@ -52,79 +57,64 @@ export default function KnowledgePage() {
   );
   const managing = activeKey === "admin";
   const scope = managing ? scopes?.admin : scopes?.ordinary;
+  const scopeKey = JSON.stringify(scopes?.ordinary);
+  const handleManage = () => {
+    const path = location.pathname + location.search + location.hash;
+    setReturnTo({ scope: scopeKey, path });
+    setInitialTab("file");
+    navigate("/filelib?view=admin");
+  };
+  const manageAction = canManage && activeKey === "file" ? (
+    <Button variant="outlined" color="default" icon={<Outlined.Setting aria-hidden />} onClick={handleManage}>
+      {t("f118.manage_spaces")}
+    </Button>
+  ) : null;
+  // A direct link or a tenant change must not restore another scope's folder.
+  const destination = returnTo && returnTo.scope === scopeKey ? returnTo.path : "/filelib";
   const workspace = scope ? (
     <KnowledgeSpaceWorkspace
       key={JSON.stringify(scope)}
       scope={scope}
       routeId={id}
+      manageAction={manageAction}
+      onBackToKnowledge={managing ? () => navigate(destination, { replace: true }) : undefined}
       active={activeKey !== "qa"}
     />
   ) : unavailable;
-  const scopeKey = JSON.stringify(scopes?.ordinary);
-  const handleManage = () => {
-    const path = activeKey === "qa" ? "/filelib?view=qa" : location.pathname + location.search + location.hash;
-    setReturnTo({ scope: scopeKey, path });
-    setInitialTab("file");
-    navigate("/filelib?view=admin");
-  };
-  if (managing) {
-    // A direct link or a tenant change must not restore another scope's folder.
-    const destination = returnTo && returnTo.scope === scopeKey ? returnTo.path : "/filelib";
-    return (
-      <div className="flex h-full min-w-0 flex-col px-2 pt-4">
-        <header className="mx-2 flex h-8 shrink-0 items-center gap-3">
-          <Tooltip content={t("backToKnowledge")}>
-            <Button
-              variant="text"
-              color="default"
-              iconOnly
-              aria-label={t("backToKnowledge")}
-              onClick={() => navigate(destination, { replace: true })}
-            >
-              <Outlined.ArrowLeft aria-hidden />
-            </Button>
-          </Tooltip>
-          <span aria-hidden className="h-3 w-px bg-border-base" />
-          <h1 className="text-body font-medium text-text-1">{t("f118.manage_spaces")}</h1>
-        </header>
-        <div className="min-h-0 flex-1">{workspace}</div>
-      </div>
-    );
-  }
   return (
-    <div className="relative h-full w-full px-2 pt-4">
-      <Tabs
-        activeKey={activeKey}
-        onChange={(key) => {
-          setInitialTab("file");
-          navigate(key === "file" ? "/filelib" : `/filelib?view=${key}`);
-        }}
-        extra={
-          <div className="flex min-w-0 flex-wrap items-center justify-end gap-x-4 gap-y-2 pr-2">
-            <div ref={setToolbarTarget} className="min-w-0 empty:hidden" />
-            {canManage && (
-              <Button variant="outlined" color="default" icon={<Outlined.Setting aria-hidden />} onClick={handleManage}>
-                {t("f118.manage_spaces")}
-              </Button>
-            )}
-          </div>
-        }
-        className="flex h-full w-full flex-col [&>div:first-child]:mx-2 [&>div:first-child]:shrink-0 [&>div:first-child]:flex-wrap [&>div:first-child]:gap-y-2 [&>div:first-child>div:last-child]:max-w-full [&>[role=tabpanel]]:min-h-0 [&>[role=tabpanel]]:flex-1"
-        items={[
-          {
-            key: "file",
-            label: t("f118.spaces"),
-            icon: <Outlined.Books aria-hidden="true" />,
-            children: workspace,
-          },
-          {
-            key: "qa",
-            label: t("lib.qaData", { ns: "bs" }),
-            icon: <Outlined.BookOpenText aria-hidden="true" />,
-            children: <KnowledgeQa toolbarTarget={toolbarTarget} />,
-          },
-        ]}
-      />
+    <div className={`relative flex h-full w-full flex-col${activeKey === "qa" ? " px-2" : ""}`}>
+      {headerTarget && createPortal(
+        <Segmented
+          size="large"
+          className="rounded-full [&>span[aria-hidden]]:rounded-full"
+          aria-label={t("menu.knowledge", { ns: "bs" })}
+          value={managing ? "file" : activeKey}
+          onChange={(key) => {
+            setInitialTab("file");
+            navigate(key === "file" ? "/filelib" : `/filelib?view=${key}`);
+          }}
+          options={[
+            { value: "file", label: t("f118.spaces"), icon: <Outlined.Books aria-hidden /> },
+            { value: "qa", label: t("lib.qaData", { ns: "bs" }), icon: <Outlined.BookOpenText aria-hidden /> },
+            { value: "source", label: t("dataSources", { ns: "bs" }), icon: <Database aria-hidden /> },
+          ]}
+        />,
+        headerTarget,
+      )}
+      {activeKey === "qa" && (
+        <div className="mx-2 flex shrink-0 flex-wrap items-center justify-end gap-x-4 gap-y-2 pr-2 pt-4">
+          <div ref={setToolbarTarget} className="min-w-0 empty:hidden" />
+        </div>
+      )}
+      <div className="min-h-0 flex-1">
+        {activeKey === "qa" ? (
+          <KnowledgeQa toolbarTarget={toolbarTarget} />
+        ) : activeKey === "source" ? (
+          <DataSourcePage />
+        ) : (
+          workspace
+        )}
+      </div>
     </div>
   );
 }

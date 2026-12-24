@@ -241,6 +241,7 @@ async def test_snapshot_with_no_usable_model_leaves_everything_empty_and_reports
     pending = await subject.asnapshot_child_model_defaults(CHILD, login_user=object())
 
     assert (await own(world, CHILD, "evaluation_llm"))["model_id"] is None
+    assert (await own(world, CHILD, "linsight_llm"))["models"] == []
     assert {item.key for item in pending} == {
         "knowledge_llm",
         "assistant_llm",

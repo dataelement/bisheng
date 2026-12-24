@@ -50,6 +50,7 @@ from bisheng.dev_toolkit.api.router import router as dev_toolkit_router
 from bisheng.dsh.api.router import router as dsh_router
 from bisheng.dsh_market.api.router import router as dsh_market_router
 from bisheng.evaluation.api.router import router as evaluation_router
+from bisheng.data_source.api.endpoints.data_source import router as data_source_router
 from bisheng.finetune.api.finetune import router as finetune_router
 from bisheng.finetune.api.server import router as server_router
 from bisheng.knowledge.api.router import (
@@ -184,6 +185,7 @@ router.include_router(qa_router, request_scope=S.TENANT)
 router.include_router(variable_router, request_scope=S.TENANT)
 router.include_router(report_router, request_scope=S.TENANT)
 router.include_router(finetune_router, request_scope=S.TENANT)
+router.include_router(data_source_router, request_scope=S.TENANT)
 router.include_router(assistant_runtime_router, request_scope=S.TENANT)
 router.include_router(assistant_router, request_scope=S.TENANT)
 router.include_router(group_router, request_scope=S.TENANT)

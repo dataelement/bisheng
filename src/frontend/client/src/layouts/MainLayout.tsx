@@ -12,7 +12,7 @@ import { useGetBsConfig } from "~/hooks/queries/data-provider";
 import { bishengConfState } from "~/pages/appChat/store/atoms";
 import { useAuthContext, useLocalize, useWorkbenchMenuNames } from "~/hooks";
 import { Button } from "~/components/ui/Button";
-import { LoadingIcon } from "~/components/ui/icon/Loading";
+import { StartupLoading } from "~/components/ui/icon/Loading/StartupLoading";
 import {
   Dialog,
   DialogContent,
@@ -186,16 +186,7 @@ export default function MainLayout() {
     setNoticeDismissed(true);
   };
 
-  // Themed startup spinner while the user query is in flight — identical to the
-  // platform app's LoadingIcon (same size/centering) so the platform→client
-  // hand-off shows no size/position jump, instead of a blank flash.
-  if (isUserLoading) {
-    return (
-      <div className="dsh-chat-startup flex h-full w-full items-center justify-center">
-        <LoadingIcon className="w-48 text-primary" />
-      </div>
-    );
-  }
+  if (isUserLoading) return <StartupLoading />;
 
   // Don't render any page content until the user is authenticated.
   // This prevents the flash of empty-state pages for unauthenticated visitors.

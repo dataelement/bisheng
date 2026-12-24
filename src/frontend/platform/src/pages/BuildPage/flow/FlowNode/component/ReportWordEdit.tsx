@@ -1,5 +1,6 @@
 // @ts-strict-ignore
 import { Button, toast } from '@bisheng/ui';
+import { Loader2 } from "lucide-react";
 import { LoadingIcon } from "@/components/bs-icons/loading";
 
 import { DialogClose } from "@/components/bs-ui/dialog";
@@ -67,8 +68,8 @@ export default function ReportWordEdit({ versionKey, nodeId, onChange }) {
         }
     }
 
-    if (pageLoading) return <div className="absolute w-full h-full top-0 left-0 flex justify-center items-center z-10 bg-primary/20">
-        <LoadingIcon />
+    if (pageLoading) return <div className="bs-loading-delay absolute w-full h-full top-0 left-0 flex justify-center items-center z-10 bg-primary/20">
+        <LoadingIcon className="size-10" />
     </div>
 
     // new
@@ -95,7 +96,7 @@ export default function ReportWordEdit({ versionKey, nodeId, onChange }) {
 
     return <div className="relative size-full">
         {loading && <div className="absolute w-full h-full top-0 left-0 flex justify-center items-center z-10 bg-primary/20">
-            <LoadingIcon />
+            <Loader2 className="size-4 animate-spin text-primary" />
         </div>}
         <div className="flex h-full">
             <div ref={iframeRef} className="relative flex-1 border bg-accent">

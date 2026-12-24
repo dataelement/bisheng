@@ -13,7 +13,8 @@ import {
 import { useNavigate } from "react-router-dom";
 
 import { checkSassUrl } from "@/components/bs-comp/FileView";
-import { LoadingIcon } from "@/components/bs-icons/loading";
+import { Loader2 } from "lucide-react";
+import { TableSkeletonRows } from "@/components/bs-ui/table/TableSkeletonRows";
 import { bsConfirm } from "@/components/bs-ui/alertDialog/useConfirm";
 import { Tag, Tooltip } from "@bisheng/ui";
 import { Outlined } from "bisheng-icons";
@@ -86,9 +87,9 @@ export default function EvaluationPage() {
 
   return (
     <div className="relative h-full w-full px-2 py-4">
-      {loading && (
-        <div className="absolute left-0 top-0 z-10 flex h-full w-full items-center justify-center bg-[rgba(255,255,255,0.6)] dark:bg-blur-shared">
-          <LoadingIcon />
+      {loading && !!datalist.length && (
+        <div className="absolute left-0 top-0 z-10 flex h-full w-full items-center justify-center bs-loading-delay">
+          <Loader2 className="size-4 animate-spin text-primary" />
         </div>
       )}
       <div className="h-full overflow-y-auto pb-10">
@@ -123,7 +124,8 @@ export default function EvaluationPage() {
                 </TableRow>
               </TableHeader>
 
-              <TableBody>
+              <TableBody aria-busy={loading}>
+                  {loading && !datalist.length && <TableSkeletonRows widths={[32, "72%", "60%", 44, "60%", 112, null]} />}
                 {datalist.map((el: Evaluation) => (
                   <TableRow key={el.id}>
                     <TableCell className="font-medium">{el.id}</TableCell>

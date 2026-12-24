@@ -32,7 +32,7 @@ function sameScope(a: AdminScopeResponse, b: AdminScopeResponse): boolean {
 export function useAdminScope(options?: UseAdminScopeOptions): UseAdminScopeResult {
     const enabled = options?.enabled ?? true
     const [scope, setScopeState] = useState<AdminScopeResponse>(EMPTY_SCOPE)
-    const [loading, setLoading] = useState<boolean>(false)
+    const [loading, setLoading] = useState<boolean>(enabled)
 
     const refresh = useCallback(async (): Promise<void> => {
         if (!enabled) return

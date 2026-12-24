@@ -113,6 +113,7 @@ export interface KnowledgeSpace {
     state?: number | null;
     role: SpaceRole;
     isPinned: boolean;
+    hasChildFolders?: boolean | null;
     createdAt: string;            // mapped from create_time
     updatedAt: string;            // mapped from update_time
     tags: string[];
@@ -244,6 +245,7 @@ export interface RawKnowledgeSpace {
     role?: string;
     user_role?: string;
     is_pinned?: boolean;
+    has_child_folders?: boolean | null;
     create_time?: string;
     update_time?: string;
     tags?: string[];
@@ -365,6 +367,7 @@ export function mapSpace(raw: RawKnowledgeSpace): KnowledgeSpace {
         state: raw.state,
         role: (raw.user_role as SpaceRole) || (raw.role as SpaceRole) || SpaceRole.MEMBER,
         isPinned: raw.is_pinned ?? false,
+        hasChildFolders: raw.has_child_folders,
         createdAt: raw.create_time || "",
         updatedAt: raw.update_time || "",
         tags: Array.isArray(raw.tags) ? raw.tags : [],
@@ -751,6 +754,42 @@ function mapRawFile(raw: RawKnowledgeFile): KnowledgeFile {
 // ─────────────────────────────────────────────
 // API functions — Space management
 // ─────────────────────────────────────────────
+
+export type SpaceSection = "mine" | "joined" | "department";
+export type SpaceListOrder = "create_time" | "update_time" | "name";
+export interface SpacePage {
+    rows: KnowledgeSpace[];
+    total: number;
+    next?: number;
+}
+
+const SPACE_PAGE_SIZE = 50;
+
+export async function getKnowledgeSpacePage(
+    section: SpaceSection, order: SpaceListOrder, page: number, globalSearch = false,
+): Promise<SpacePage> {
+    // Cache positions count 50-row pages. Only combine pages when the server offset stays identical.
+    const offset = (page - 1) * SPACE_PAGE_SIZE;
+    const pageSize = globalSearch && offset > 0
+        ? [200, 100].find((size) => offset % size === 0) ?? SPACE_PAGE_SIZE
+        : SPACE_PAGE_SIZE;
+    const res = await request.get<ApiResponse<RawKnowledgeSpace[] | { data: RawKnowledgeSpace[]; total: number }>>(
+        `/api/v1/knowledge/space/${section}`,
+        { params: { order_by: order, page: offset / pageSize + 1, page_size: pageSize } },
+    );
+    const rows = extractKnowledgeSpaceList(res).map((raw): KnowledgeSpace => ({
+        ...mapSpace(raw),
+        spaceKind: section === "department" ? "department" : "normal",
+    }));
+    // Legacy servers ignore page and return the complete array.
+    if (Array.isArray(res.data) || res.data?.total == null) return { rows, total: rows.length };
+    const total = res.data.total;
+    const end = offset + pageSize;
+    if (rows.length < pageSize && offset + rows.length < total) {
+        throw new Error("Incomplete knowledge space page");
+    }
+    return { rows, total, next: end < total ? end / SPACE_PAGE_SIZE + 1 : undefined };
+}
 
 /**
  * Get spaces created by the current user
@@ -1236,6 +1275,7 @@ export async function pinSpaceApi(space_id: string, is_pined: boolean): Promise<
 
 /** Folder node returned by the directory-tree API (file_type=0 filter) */
 export interface KnowledgeFolderNode {
+    has_child_folders?: boolean | null;
     id: number;
     file_name: string;
     /** 0 = directory, 1 = file */
@@ -1287,6 +1327,7 @@ export async function listKnowledgeFolders(params: {
     const items: KnowledgeFolderNode[] = list.map((raw: any) => ({
         id: Number(raw?.id ?? 0),
         file_name: String(raw?.name ?? raw?.file_name ?? ""),
+        has_child_folders: raw?.has_child_folders,
         file_type: (raw?.file_type === 0 || raw?.type === "folder") ? 0 : 1,
         file_size: raw?.file_size ?? raw?.size ?? null,
         created_at: raw?.create_time,

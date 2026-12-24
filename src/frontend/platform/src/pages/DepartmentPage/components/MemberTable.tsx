@@ -74,7 +74,7 @@ export function useMemberTableController({
   const [page, setPage] = useState(1);
   const pageRef = useRef(1);
   const requestRef = useRef<object | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [highlightUserId, setHighlightUserId] = useState<number | null>(null);
   const [addOpen, setAddOpen] = useState(false);
   const [editMember, setEditMember] = useState<DepartmentMember | null>(null);

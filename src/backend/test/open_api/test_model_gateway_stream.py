@@ -143,6 +143,36 @@ async def test_a_tool_calling_stream_round_trips_with_usage(monkeypatch, records
     assert records[0].total_tokens == 15
 
 
+async def test_interleaved_tool_calls_reassemble_by_index_and_reset_per_request(monkeypatch, records):
+    fake = install_fake_llm(
+        monkeypatch,
+        FakeBishengLLM(
+            stream_script=[
+                tool_chunk(index=0, call_id="X", name="catalog", args=""),
+                tool_chunk(index=1, call_id="Y", name="policy", args=""),
+                tool_chunk(index=1, call_id=None, name=None, args='{"tier":"T1"}'),
+                tool_chunk(index=0, call_id=None, name=None, args='{"edition":"GS"}'),
+            ]
+        ),
+    )
+    response = await _post({**BODY, "stream": True})
+    calls = {}
+    for event in _events(response.text):
+        for part in event["choices"][0]["delta"].get("tool_calls", []):
+            call = calls.setdefault(part["index"], {"id": "", "name": "", "args": ""})
+            call["id"] += part.get("id", "")
+            call["name"] += part["function"].get("name", "")
+            call["args"] += part["function"]["arguments"]
+    assert calls == {
+        0: {"id": "X", "name": "catalog", "args": '{"edition":"GS"}'},
+        1: {"id": "Y", "name": "policy", "args": '{"tier":"T1"}'},
+    }
+
+    fake.stream_script = [tool_chunk(index=0, call_id="Z", name="policy", args="{}")]
+    response = await _post({**BODY, "stream": True})
+    assert _events(response.text)[1]["choices"][0]["delta"]["tool_calls"][0]["index"] == 0
+
+
 async def test_usage_is_recorded_even_when_the_caller_did_not_ask_for_it(monkeypatch, records):
     install_fake_llm(monkeypatch, FakeBishengLLM(stream_script=[text_chunk("hi"), usage_chunk(prompt=2, completion=1)]))
 

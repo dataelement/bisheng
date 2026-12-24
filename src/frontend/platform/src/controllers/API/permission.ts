@@ -21,6 +21,8 @@ export type PermissionResourceType =
   // F022 enterprise market plugins and workbenches; same twin rule as "app".
   | "dsh_market_plugin"
   | "dsh_market_workbench"
+  // F017 data sources; use and manage only.
+  | "data_source"
 
 export type PermissionActionLevel = 1 | 2 | 3 | 4
 export type PermissionModelKind = "STANDARD" | "CUSTOM"
@@ -402,6 +404,16 @@ export async function getMyResourcePermissionsApi(
     `${permissionResourcePath(resourceType, resourceId)}/my-permissions`,
     config,
   )
+}
+
+export async function getMyResourceActionsApi(
+  resourceType: PermissionResourceType,
+  resourceId: string,
+  actions: readonly string[],
+): Promise<{ actions: string[] }> {
+  const params = new URLSearchParams()
+  for (const action of actions) params.append("actions", action)
+  return await axios.get(`${permissionResourcePath(resourceType, resourceId)}/my-permissions?${params}`)
 }
 
 export async function mutateResourceGrantsApi(

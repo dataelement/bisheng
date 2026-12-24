@@ -1,6 +1,7 @@
 import { KnowledgeDeletionDialog } from "../SpaceDetail/KnowledgeDeletionDialog";
 import { ApiRequestFailure } from "~/components/ApiRequestFailure";
-import { useKnowledgeSpaceLists } from "../hooks/useKnowledgeSpaceLists";
+import { KNOWLEDGE_SPACE_FILES_REFRESH_EVENT, type KnowledgeSpaceFilesRefreshEventDetail } from "../hooks/useFileManager";
+import { useKnowledgeSpaceLists, type SpaceListCache } from "../hooks/useKnowledgeSpaceLists";
 import { ChevronDown, Plus, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -179,23 +180,38 @@ export function KnowledgeSpaceSidebar({
 
   const queryClient = useQueryClient();
 
-  // Fetch "my created" space list — re-fetched whenever sort changes
+  const lists = useKnowledgeSpaceLists({
+    mineOrder: createdSortBy,
+    joinedOrder: joinedSortBy,
+    departmentOrder: departmentSortBy,
+  });
   const {
     mine: { data: createdSpaces = [], isLoading: isCreatedLoading },
     joined: { data: joinedSpaces = [], isLoading: isJoinedLoading },
     department: { data: departmentSpaces = [], isLoading: isDepartmentLoading },
     error: spacesError,
     retry: retrySpaces,
-  } = useKnowledgeSpaceLists({
-    mineOrder: createdSortBy,
-    joinedOrder: joinedSortBy,
-    departmentOrder: departmentSortBy,
-  });
+  } = lists;
+
+  // A leaf has no mounted folder tree to receive the first-child refresh.
+  useEffect(() => {
+    const refreshRoots = (event: Event) => {
+      const id = (event as CustomEvent<KnowledgeSpaceFilesRefreshEventDetail>).detail?.spaceId;
+      void queryClient.invalidateQueries({
+        queryKey: ["knowledgeSpaces"],
+        predicate: ({ state }) => !!(state.data as SpaceListCache | undefined)?.pages.some((page) =>
+          page.rows.some((space) => space.hasChildFolders != null && (id == null || space.id === String(id))),
+        ),
+      });
+    };
+    window.addEventListener(KNOWLEDGE_SPACE_FILES_REFRESH_EVENT, refreshRoots);
+    return () => window.removeEventListener(KNOWLEDGE_SPACE_FILES_REFRESH_EVENT, refreshRoots);
+  }, [queryClient]);
 
   // Filter department spaces out of other sections to avoid duplication
-  const departmentSpaceIds = new Set(departmentSpaces.map((s) => s.id));
-  const filteredCreatedSpaces = createdSpaces.filter((s) => !departmentSpaceIds.has(s.id));
-  const filteredJoinedSpaces = joinedSpaces.filter((s) => !departmentSpaceIds.has(s.id));
+  const departmentSpaceIds = useMemo(() => new Set(departmentSpaces.map((s) => s.id)), [departmentSpaces]);
+  const filteredCreatedSpaces = useMemo(() => createdSpaces.filter((s) => !departmentSpaceIds.has(s.id)), [createdSpaces, departmentSpaceIds]);
+  const filteredJoinedSpaces = useMemo(() => joinedSpaces.filter((s) => !departmentSpaceIds.has(s.id)), [joinedSpaces, departmentSpaceIds]);
   const fillListHeight = !compactMode && !pageGrid;
   const permissionSpaceIds = useMemo(
     () =>
@@ -225,9 +241,6 @@ export function KnowledgeSpaceSidebar({
   // CRUD operations with optimistic updates (mirrors useChannelActions)
   const { deletion, handleUpdateSpace, handleDeleteSpace, handleLeaveSpace, handlePinSpace } = useSpaceActions({
     activeSpaceId,
-    createdSortBy,
-    joinedSortBy,
-    departmentSortBy,
     createdSpaces: filteredCreatedSpaces,
     joinedSpaces: filteredJoinedSpaces,
     departmentSpaces,
@@ -336,25 +349,31 @@ export function KnowledgeSpaceSidebar({
       type: "department",
       title: localize("com_knowledge.department_spaces"),
       spaces: departmentSpaces,
+      loading: isDepartmentLoading,
       collapsed: departmentCollapsed,
       onToggle: () => setDepartmentCollapsed(!departmentCollapsed),
       sortValue: departmentSortBy,
+      loadMore: lists.department.loadMore,
     },
     {
       type: "created",
       title: localize("com_knowledge.created_by_me"),
       spaces: filteredCreatedSpaces,
+      loading: isCreatedLoading,
       collapsed: createdCollapsed,
       onToggle: () => setCreatedCollapsed(!createdCollapsed),
       sortValue: createdSortBy,
+      loadMore: lists.mine.loadMore,
     },
     {
       type: "joined",
       title: localize("com_knowledge.joined_by_me"),
       spaces: filteredJoinedSpaces,
+      loading: isJoinedLoading,
       collapsed: joinedCollapsed,
       onToggle: () => setJoinedCollapsed(!joinedCollapsed),
       sortValue: joinedSortBy,
+      loadMore: lists.joined.loadMore,
     },
   ];
 

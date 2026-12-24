@@ -77,6 +77,24 @@ class DirectoryRepository:
             raise DepartmentPermissionDeniedError()
 
     @staticmethod
+    async def session_limit(department_id: int, *, new_limit: int | None = None) -> int:
+        """Read or update the limit only within the selected business subtree."""
+        if current_directory_scope.get() is None:
+            raise DepartmentPermissionDeniedError()
+        async with get_async_db_session() as session:
+            stmt = select(Department).where(Department.id == department_id, directory_condition())
+            if new_limit is not None:
+                stmt = stmt.with_for_update()
+            dept = (await session.exec(stmt)).first()
+            if dept is None:
+                raise DepartmentPermissionDeniedError()
+            if new_limit is None:
+                return int(dept.concurrent_session_limit or 0)
+            dept.concurrent_session_limit = new_limit
+            await session.commit()
+            return new_limit
+
+    @staticmethod
     async def children_existence(ids, include_archived=False):
         async with get_async_db_session() as session:
             rows = (

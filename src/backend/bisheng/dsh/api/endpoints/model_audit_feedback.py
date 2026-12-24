@@ -11,12 +11,11 @@ from bisheng.common.errcode.dsh import DshInternalErrorError, DshInvalidRequestE
 from bisheng.dsh.api.dependencies import get_settings
 from bisheng.dsh.api.endpoints.models import desktop_principal
 from bisheng.dsh.api.responses import DshRoute
+from bisheng.dsh.audit_policy_runtime import read_user_audit_snapshot
 from bisheng.dsh.domain.repositories.model_audit_feedback import DshModelAuditFeedbackRepository
-from bisheng.dsh.domain.repositories.model_audit_setting import DshModelAuditSettingRepository
 from bisheng.dsh.domain.schemas.model_audit_feedback import AuditMessageFeedbackUpdate
 from bisheng.dsh.domain.services.model_audit_feedback import DshModelAuditFeedbackService
 from bisheng.dsh.domain.services.model_audit_setting import DshModelAuditSettingService
-from bisheng.dsh.infrastructure.model_audit_blocking import run_audit_blocking
 from bisheng.dsh.operations_runtime import repository_scope
 
 router = APIRouter(route_class=DshRoute)
@@ -24,14 +23,9 @@ _MAX_BODY_BYTES = 16 * 1024
 
 
 def feedback_service(settings=Depends(get_settings)):
-    async def read():
-        def load():
-            with repository_scope(DshModelAuditSettingRepository) as repository:
-                return repository.read()
-
-        return await run_audit_blocking(load)
-
-    modes = DshModelAuditSettingService(read, timeout_seconds=settings.audit_mode_read_timeout_seconds)
+    modes = DshModelAuditSettingService(
+        read_user_audit_snapshot, timeout_seconds=settings.audit_mode_read_timeout_seconds
+    )
     return DshModelAuditFeedbackService(modes, lambda: repository_scope(DshModelAuditFeedbackRepository))
 
 

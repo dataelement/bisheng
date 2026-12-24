@@ -129,9 +129,9 @@ def decrypt_database_url(value: str) -> str:
 
 
 class LoggerConf(BaseModel):
-    """Looger Config"""
+    """Console defaults and optional Loguru file handlers."""
 
-    level: str = "DEBUG"
+    level: str = "INFO"
     format: str = "<level>[{level.name} process-{process.id}-{thread.id} {name}:{line}]</level> - <level>trace={extra[trace_id]} {message}</level>"
     handlers: list[dict] = Field(default_factory=list, description="Log Processor")
 
@@ -165,7 +165,7 @@ class PasswordConf(BaseModel):
     )
     login_error_time_window: int | None = Field(default=0, description="Login error time window,minutes unit")
     max_error_times: int | None = Field(
-        default=0, description="Maximum number of errors, after which the user will be banned"
+        default=10, description="Maximum number of errors, after which the user will be banned"
     )
 
 

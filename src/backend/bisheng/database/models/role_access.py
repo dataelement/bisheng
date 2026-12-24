@@ -52,6 +52,7 @@ class WebMenuResource(Enum):
     PLUGIN_WORKBENCH_CLOUD = "plugin_workbench_cloud"  # "使用云端服务" (sub-toggle of PLUGIN_WORKBENCH)
     KNOWLEDGE = "knowledge"  # Knowledge management
     CREATE_KNOWLEDGE = "create_knowledge"  # Admin KB list: "创建" (doc/QA lib); sub-toggle of KNOWLEDGE
+    CREATE_DATA_SOURCE = "create_data_source"  # "创建数据源"; sub-toggle of KNOWLEDGE, on by default (F017)
     KNOWLEDGE_SPACE = "knowledge_space"  # Knowledge space
     MODEL = "model"  # Model management
     TOOL = "tool"  # Tool management
@@ -59,7 +60,6 @@ class WebMenuResource(Enum):
     CHANNEL = "channel"  # Channel management
     # Level-2 menus — evaluation / data
     EVALUATION = "evaluation"  # Model evaluation
-    DATASET = "dataset"  # Dataset management
     MARK_TASK = "mark_task"  # Annotation tasks
     BOARD = "board"  # Dashboard / kanban
     # System management
@@ -67,6 +67,7 @@ class WebMenuResource(Enum):
     # Workbench sidebar (user portal) — granular toggles under ``workstation``
     HOME = "home"  # Chat / 首页
     LINSIGHT_TASK_MODE = "linsight_task_mode"  # 灵思任务模式 (sub-toggle under 首页, F035)
+    UPLOAD_PERSONAL_SKILL = "upload_personal_skill"
     APPS = "apps"  # 应用中心 / Agent hub
     # Deprecated (AD-07, kept for backward compat)
     FRONTEND = "frontend"  # deprecated

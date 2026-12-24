@@ -16,7 +16,7 @@ import { alertContext } from "./contexts/alertContext";
 import { locationContext } from "./contexts/locationContext";
 import { userContext } from "./contexts/userContext";
 import { getAdminRouter, getPrivateRouter, publicRouter, resolveRoutePermissions } from "./routes";
-import { LoadingIcon } from "./components/bs-icons/loading";
+import { StartupLoading } from "./components/bs-icons/loading/StartupLoading";
 
 import { clearLoginReturn } from "@bisheng/api-client";
 import { getLoginReturnTo, isLoginLanding } from "./utils/loginReturnTo";
@@ -204,24 +204,11 @@ export default function App() {
   return (
     //need parent component with width and height
     <div className="flex h-full flex-col">
-      {(user?.user_id || noAuthPages.includes(path)) && router ?
-        <Suspense fallback={
-          <div className='absolute w-full h-full top-0 left-0 flex justify-center items-center z-10 bg-[rgba(255,255,255,0.6)] dark:bg-blur-shared'>
-            <LoadingIcon className="size-20 max-w-none text-primary" />
-          </div>
-        }>
-          <RouterProvider router={router} />
-        </Suspense>
-        : user ? <div className='absolute w-full h-full top-0 left-0 flex justify-center items-center z-10 bg-[rgba(255,255,255,0.6)] dark:bg-blur-shared'>
-          <LoadingIcon className="size-20 max-w-none text-primary" />
-        </div>
-          : <Suspense fallback={
-            <div className='absolute w-full h-full top-0 left-0 flex justify-center items-center z-10 bg-[rgba(255,255,255,0.6)] dark:bg-blur-shared'>
-              <LoadingIcon className="size-20 max-w-none text-primary" />
-            </div>
-          }>
-            <RouterProvider router={publicRouter} />
-          </Suspense>}
+      <Suspense fallback={<StartupLoading />}>
+        {(user?.user_id || noAuthPages.includes(path)) && router
+          ? <RouterProvider router={router} />
+          : user ? <StartupLoading /> : <RouterProvider router={publicRouter} />}
+      </Suspense>
       <div></div>
       <div className="app-div" style={{ zIndex: 1000 }}>
         {alertsList.map((alert) => (

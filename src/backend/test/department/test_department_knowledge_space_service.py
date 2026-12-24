@@ -525,9 +525,9 @@ async def test_get_user_department_spaces_uses_department_binding_without_member
             return_value=[binding],
         ),
         patch(
-            "bisheng.knowledge.domain.services.department_knowledge_space_service.batch_check_business_actions",
+            "bisheng.knowledge.domain.services.department_knowledge_space_service.KnowledgeSpaceService.visible_department_ids",
             new_callable=AsyncMock,
-            return_value={"101": frozenset({"visible"})},
+            return_value=[101],
         ),
         patch(
             "bisheng.knowledge.domain.services.department_knowledge_space_service.KnowledgeSpaceService._format_basic_spaces",
@@ -569,12 +569,9 @@ async def test_get_user_department_spaces_super_admin_sees_all_departments():
             return_value=all_bindings,
         ),
         patch(
-            "bisheng.knowledge.domain.services.department_knowledge_space_service.batch_check_business_actions",
+            "bisheng.knowledge.domain.services.department_knowledge_space_service.KnowledgeSpaceService.visible_department_ids",
             new_callable=AsyncMock,
-            return_value={
-                "101": frozenset({"visible"}),
-                "202": frozenset({"visible"}),
-            },
+            return_value=[101, 202],
         ) as mock_batch_check,
         patch(
             "bisheng.knowledge.domain.services.department_knowledge_space_service.KnowledgeSpaceService._format_basic_spaces",
@@ -589,12 +586,7 @@ async def test_get_user_department_spaces_super_admin_sees_all_departments():
         )
 
     assert result == expected
-    mock_batch_check.assert_awaited_once_with(
-        login_user,
-        resource_type="knowledge_space",
-        resource_ids=[101, 202],
-        actions=("visible",),
-    )
+    mock_batch_check.assert_awaited_once_with([101, 202])
     mock_format.assert_awaited_once()
     assert sorted(mock_format.await_args.args[0]) == [101, 202]
     assert mock_format.await_args.args[1] == "name"

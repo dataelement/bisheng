@@ -1,9 +1,10 @@
+import { LoadingState } from "@/components/bs-icons/loading/LoadingState";
 import { userContext } from "@/contexts/userContext";
 import { useKnowledgePageScope } from "@/hooks/useKnowledgePageScope";
 import { canManageModelSettings } from "./manage/permissions";
 import { Pagination } from "@bisheng/ui";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/bs-ui/dialog";
-import { useContext, useEffect, useState } from "react";
+import { type ReactNode, useContext, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { usePaginationLocale } from "@/hooks/usePaginationLocale";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../../components/bs-ui/table";
@@ -16,14 +17,14 @@ import { FinetuneHead } from "./components/FinetuneHead";
 import { RTConfig } from "./components/RTConfig";
 import { CpuDetail } from "./cpuInfo";
 
-export const Finetune = () => {
-    const { scopes } = useKnowledgePageScope();
+export const Finetune = ({ leading }: { leading?: ReactNode }) => {
+    const { scopes, isLoading } = useKnowledgePageScope();
     const scope = scopes?.ordinary;
-    if (!scope) return null;
-    return <FinetuneContent key={`${scope.identityKey}:${scope.tenantId}:${scope.managementTenantId}`} />;
+    if (!scope) return isLoading ? <LoadingState size="page" /> : null;
+    return <FinetuneContent key={`${scope.identityKey}:${scope.tenantId}:${scope.managementTenantId}`} leading={leading} />;
 };
 
-function FinetuneContent() {
+function FinetuneContent({ leading }: { leading?: ReactNode }) {
     const { user } = useContext(userContext);
     const canManageServices = canManageModelSettings(user);
     const { setSuccessData } = useContext(alertContext);
@@ -41,7 +42,7 @@ function FinetuneContent() {
         show: false
     })
 
-    const { page, pageSize, data: tasks, total, setPage, search, reload, filterData } = useTable({}, (param) =>
+    const { page, pageSize, data: tasks, loading, total, setPage, search, reload, filterData } = useTable({}, (param) =>
         getTasksApi({
             page: param.page,
             limit: param.pageSize,
@@ -73,11 +74,12 @@ function FinetuneContent() {
         setTaskId(id)
     }, 600, false)
 
-    return <div className="relative bg-background-main-content pt-2">
+    return <div className="relative h-full bg-background-main-content pt-2">
+        {loading && !tasks.length && <LoadingState size="page" className="absolute inset-0" />}
         <div className={createOpen ? 'hidden' : 'block'}>
-            <FinetuneHead onSearch={search} onFilter={filterData} rtClick={canManageServices ? () => setRTOpen(true) : undefined} onCreate={() => setCreateOpen(true)}></FinetuneHead>
+            <FinetuneHead leading={leading} onSearch={search} onFilter={filterData} rtClick={canManageServices ? () => setRTOpen(true) : undefined} onCreate={() => setCreateOpen(true)}></FinetuneHead>
             {/* body */}
-            {tasks?.length === 0 ?
+            {loading && !tasks.length ? null : tasks?.length === 0 ?
                 <div className="mt-6 text-center text-gray-400">{t('finetune.noData')}</div>
                 : <div className="flex gap-4 mt-4">
                     <div className="w-[40%] relative">

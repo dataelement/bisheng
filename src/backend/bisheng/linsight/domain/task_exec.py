@@ -1956,6 +1956,9 @@ class LinsightWorkflowTask:
                 file_dir=self.file_dir,
                 session_version_id=session_model.id,
                 app_type=ApplicationTypeEnum.LINSIGHT,
+                data_source_id=session_model.data_source_id,
+                tenant_id=session_model.tenant_id,
+                app_id=session_model.session_id,
             )
         )
 
@@ -2197,9 +2200,18 @@ class LinsightWorkflowTask:
 
         try:
             kbs = await self._resolve_user_knowledge_bases(session_model)
-            info = _knowledge_bases_info(kbs, getattr(session_model, "knowledge_space_tag_filters", None))
-            login_user = await self._knowledge_search_user(session_model, {str(kb["id"]) for kb in info})
-            if not info or login_user is None:
+            login_user = await self._knowledge_search_user(session_model, {str(kb.id) for kb in kbs})
+            if not kbs or login_user is None:
+                return []
+
+            # Queued and resumed runs may outlive a grant. Filter before building model-visible metadata.
+            from bisheng.knowledge.domain.knowledge_rag import KnowledgeRag
+
+            allowed = await KnowledgeRag.afilter_usable_knowledge_ids(login_user, [kb.id for kb in kbs])
+            info = _knowledge_bases_info(
+                [kb for kb in kbs if kb.id in allowed], getattr(session_model, "knowledge_space_tag_filters", None)
+            )
+            if not info:
                 return []
             tool = await _build_knowledge_search_tool(
                 info,

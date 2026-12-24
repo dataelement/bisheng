@@ -1,23 +1,16 @@
-"""AC-27 — getting an unauthenticated visitor to the login page and back.
-
-The hard part is not the redirect, it is coming *back* to the same address.
-Two facts make the obvious 302 impossible (坑 11):
-
-* a URL fragment is never sent to a server, so ``/apps/foo?a=1#b`` arrives here
-  as ``/apps/foo?a=1`` — the ``#b`` a QR code carried is already gone;
-* the platform login page consumes **only** ``localStorage.LOGIN_PATHNAME`` +
-  ``LOGIN_PATHNAME_AT``. It does not read ``?redirect=``, so there is nothing
-  to hand a return address to server-side.
-
-Hence a tiny inline-JS handoff page: the browser is the only party that can
-still see the full address, so it is the one that writes it down.
-"""
+"""F054 AC-27 / F010 AC-08: the platform login must receive the full app URL in this tab."""
 
 from __future__ import annotations
+
+import json
+import shutil
+import subprocess
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from starlette.websockets import WebSocketDisconnect
 
+from app_proxy.config import load_config, set_config
 from tests.conftest import NAVIGATE_HEADERS, XHR_HEADERS
 from tests.fakes import deny_response
 
@@ -28,6 +21,22 @@ def anonymous(proxy_client, fake_backend):
     return proxy_client
 
 
+def _redirect(body: str, target: str, *, storage: bool = False) -> dict:
+    """Run the emitted JS with or without tab storage. Node is optional for Python-only environments."""
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("Node is required to execute the browser handoff script")
+    script = body.split("<script>", 1)[1].split("</script>", 1)[0]
+    stub = f"""
+    const location = new URL({json.dumps(target)});
+    const saved = {{}};
+    if ({json.dumps(storage)}) globalThis.sessionStorage = {{setItem: (k, v) => saved[k] = JSON.parse(v)}};
+    location.replace = url => console.log(JSON.stringify({{url: String(url), saved}}));
+    """
+    result = subprocess.run([node, "-e", stub + script], capture_output=True, text=True, check=True, timeout=5)
+    return json.loads(result.stdout)
+
+
 class TestHandoffPage:
     def test_navigation_gets_inline_js_handoff(self, anonymous):
         response = anonymous.get("/apps/foo", headers=NAVIGATE_HEADERS)
@@ -36,45 +45,49 @@ class TestHandoffPage:
         assert response.headers["content-type"].startswith("text/html")
         body = response.text
         assert "<script>" in body
-        assert "localStorage" in body
-        assert "location.replace" in body
+        assert "localStorage" not in body and "LOGIN_PATHNAME" not in body
+        assert "return_to" in body and "location.replace" in body
+        assert 'href="/"' in body
 
-    def test_query_and_hash_preserved(self, anonymous):
-        """The stored value must be ``location.href``, evaluated in the browser.
+    @pytest.mark.parametrize(
+        ("configured", "landing"),
+        [("", "/"), ("/admin", "/"), ("/custom/admin/", "/custom/"), ("/custom/admin-login", "/custom/admin-login")],
+    )
+    def test_login_url_preserves_query_and_fragment(self, anonymous, wired, monkeypatch, configured, landing):
+        """AC-08: preserve the fragment that never reaches the proxy, even without storage."""
+        monkeypatch.setenv("APP_PROXY_LOGIN_PATH", configured)
+        set_config(wired.with_overrides(login_path=load_config().login_path))
+        body = anonymous.get("/apps/foo/?a=1", headers=NAVIGATE_HEADERS).text
+        assert "/apps/foo/" not in body
+        target = "https://site.test:8443/apps/foo/?a=1&next=%2Ffoo%3Fa%3D2&return_to=other#tab?x=1&y=2"
+        login = urlsplit(_redirect(body, target)["url"])
+        assert (login.scheme, login.netloc, login.path) == ("https", "site.test:8443", landing)
+        assert parse_qs(login.query) == {"return_to": [target]}
+        assert not login.fragment
 
-        Anything the server renders into the page is missing the fragment by
-        construction, so this asserts the *mechanism*, not a string: had we
-        templated the request URL in, ``#b`` would be silently lost and the
-        symptom ("scanned link opens a blank app after login") would surface
-        only on links that carry parameters.
-        """
-        body = anonymous.get("/apps/foo?a=1", headers=NAVIGATE_HEADERS).text
+    def test_login_override_replaces_stale_targets_without_injecting_markup(self, anonymous, wired):
+        path = '/admin-login?lang=en&return_to=old&return_to=old2&title="</script>#form'
+        set_config(wired.with_overrides(login_path=path))
+        body = anonymous.get("/apps/foo/", headers=NAVIGATE_HEADERS).text
+        assert body.count("</script>") == 1
+        target = "https://site.test/apps/foo/"
+        login = urlsplit(_redirect(body, target)["url"])
+        assert login.path == "/admin-login" and login.fragment == "form"
+        assert parse_qs(login.query) == {"lang": ["en"], "return_to": [target], "title": ['"</script>']}
 
-        assert "location.href" in body
-        assert "/apps/foo?a=1" not in body, "the return address must not be server-rendered"
-
-    def test_key_names_and_ttl_match_platform_contract(self, anonymous):
-        """Cross-SPA contract with ``platform/utils/loginReturnTo.ts``.
-
-        Key names, the millisecond timestamp and the ``/admin`` destination are
-        all load bearing: the consumer drops the value if the stamp is older
-        than 10 minutes, and it is the *only* reader of these keys.
-        """
-        body = anonymous.get("/apps/foo", headers=NAVIGATE_HEADERS).text
-
-        assert "LOGIN_PATHNAME" in body
-        assert "LOGIN_PATHNAME_AT" in body
-        assert "Date.now()" in body
-        assert "/admin" in body
-
-    def test_handoff_page_survives_disabled_storage(self, anonymous):
-        """Private mode with storage blocked must still reach the login page.
-
-        Losing the return address is a papercut; a JS exception before
-        ``location.replace`` leaves the visitor staring at a blank page.
-        """
-        body = anonymous.get("/apps/foo", headers=NAVIGATE_HEADERS).text
-        assert "try" in body and "catch" in body
+    @pytest.mark.parametrize("storage", [True, False])
+    def test_external_login_keeps_return_only_in_this_tab(self, anonymous, wired, storage):
+        login = "https://idp.test/login?tenant=one"
+        set_config(wired.with_overrides(login_path=login))
+        body = anonymous.get("/apps/foo/", headers=NAVIGATE_HEADERS).text
+        target = "https://site.test/apps/foo/?a=1#details"
+        result = _redirect(body, target, storage=storage)
+        assert result["url"] == login
+        if storage:
+            saved = result["saved"]["bisheng:login-return"]
+            assert saved["target"] == target and saved["at"] > 0
+        else:
+            assert not result["saved"]
 
     def test_handoff_page_is_not_indexable_and_has_no_external_asset(self, anonymous):
         body = anonymous.get("/apps/foo", headers=NAVIGATE_HEADERS).text

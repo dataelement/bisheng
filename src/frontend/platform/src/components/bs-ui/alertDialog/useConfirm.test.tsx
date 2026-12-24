@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event'
 
 vi.mock('@/controllers/request', () => ({ showApiError: vi.fn() }))
 
-it('uses the configured loading asset in the independent confirmation root', async () => {
+it('keeps the standard button spinner in the independent confirmation root', async () => {
     const originalBrand = window.BRAND_CONFIG
     let finish: () => void = () => undefined
     try {
@@ -14,8 +14,9 @@ it('uses the configured loading asset in the independent confirmation root', asy
             finish = () => { next(); resolve() }
         }) }) })
         fireEvent.click(await screen.findByRole('button', { name: 'Save fixture' }))
-        await waitFor(() => expect(screen.getByRole('button', { name: 'Save fixture' }).querySelector('img'))
-            .toHaveAttribute('src', 'https://assets.test/confirm-loading.svg'))
+        const button = screen.getByRole('button', { name: 'Save fixture' })
+        await waitFor(() => expect(button.querySelector('svg')).not.toBeNull())
+        expect(button.querySelector('img')).toBeNull()
         expect(screen.getByRole('button', { name: 'Save fixture' })).toBeDisabled()
         await act(async () => { finish() })
         await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())

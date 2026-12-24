@@ -44,11 +44,12 @@ jest.mock("./ArticleList/ArticleList", () => ({
   }: {
     onArticleSelect: (article: unknown) => void;
   }) => (
-    <button onClick={() => onArticleSelect(mockArticle)}>Read article</button>
+    <button onClick={(event) => onArticleSelect(event.shiftKey ? { ...mockArticle, id: "second" } : mockArticle)}>Read article</button>
   ),
 }));
 jest.mock("./Article/ArticleDetail", () => ({
   ArticleDetail: ({
+    loading,
     compactMode,
     onBack,
     onFullScreen,
@@ -56,6 +57,7 @@ jest.mock("./Article/ArticleDetail", () => ({
     onExitEmbeddedFullscreen,
     fullscreenDisabled,
   }: {
+    loading: boolean;
     compactMode: boolean;
     onBack?: () => void;
     onFullScreen?: () => void;
@@ -64,7 +66,7 @@ jest.mock("./Article/ArticleDetail", () => ({
     fullscreenDisabled?: boolean;
   }) => (
     <div>
-      <output>{compactMode ? "single" : "split"}</output>
+      <output aria-busy={loading}>{compactMode ? "single" : "split"}</output>
       <input aria-label="Article AI draft" />
       <button onClick={onBack}>Back</button>
       {embeddedFullscreen ? (
@@ -223,4 +225,21 @@ it.each([
   } finally {
     window.innerWidth = previousViewportWidth;
   }
+});
+
+it("keeps the second Web article pending when an earlier request finishes", async () => {
+  mockChannel = "web";
+  let first!: () => void;
+  let second!: () => void;
+  mockGetDetail
+    .mockImplementationOnce(() => new Promise(resolve => { first = () => resolve({}); }))
+    .mockImplementationOnce(() => new Promise(resolve => { second = () => resolve({}); }));
+  render(<ChannelLayout channel={{ id: "channel" } as never} />);
+  fireEvent.click(screen.getByText("Read article"));
+  fireEvent.click(screen.getByText("Read article"), { shiftKey: true });
+  expect(mockGetDetail).toHaveBeenLastCalledWith("second", "channel");
+  await act(async () => first());
+  expect(screen.getByText("split")).toHaveAttribute("aria-busy", "true");
+  await act(async () => second());
+  expect(screen.getByText("split")).toHaveAttribute("aria-busy", "false");
 });

@@ -1,0 +1,117 @@
+---
+status: draft
+component: Skeleton
+statusNote: v0.2
+---
+
+# 骨架屏 Skeleton
+
+切换「卡片」「列表」「表格」，再切换「加载中」和「已就绪」。观察图标、名称和表头的位置。两种状态共用同一套排版，只有等待数据的部分发生变化。
+
+示例使用组件库的 `Skeleton`，设计规则见 [组件-Skeleton骨架屏.md](../组件-Skeleton骨架屏.md)。为方便比较，示例会停留在所选状态，省略实际请求的防闪等待。
+
+树形列表使用 Tree 自带的加载状态。到[树形结构的加载示例](/components/tree-navigation#加载状态)体验连续加载和单个分支展开。
+
+## 1. 比较加载前后
+
+```tsx
+import React, { useState } from 'react';
+import { Segmented, Skeleton } from '@bisheng/ui';
+
+const records = [
+  ['合同审阅', '提取关键条款，整理待确认事项', '智能助手', '今天 10:32'],
+  ['会议纪要', '整理讨论结论和后续行动', '工作流', '今天 09:18'],
+  ['产品问答', '查询产品手册，定位使用说明', '智能助手', '昨天 16:40'],
+  ['周报整理', '汇总一周进展和下周安排', '工作流', '昨天 14:20'],
+  ['工单分类', '按问题类型分配处理团队', '工作流', '周一 11:26'],
+  ['入职指引', '查找入职流程和常用表单', '智能助手', '周一 09:12'],
+];
+
+export default function SkeletonPreview() {
+  const [layout, setLayout] = useState('卡片');
+  const [state, setState] = useState('加载中');
+  const loading = state === '加载中';
+  const card = layout === '卡片';
+  const list = layout === '列表';
+  const group = { display: 'flex', gap: 12, alignItems: 'center' };
+  const size = card ? 38 : 32;
+  const title = { minWidth: 0, flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', lineHeight: '22px' };
+  const caption = { fontSize: 12, lineHeight: '20px', color: 'rgb(var(--text-3))' };
+
+  return (
+    <div className="bs-skeleton-preview" style={{ width: '100%', color: 'rgb(var(--text-1))', fontSize: 14 }}>
+      <style>{`
+        .bs-skeleton-preview .tinted { background: rgb(var(--fill-1)) }
+        .bs-skeleton-preview .cards {
+          display: grid; gap: 24px; max-width: 948px; grid-template-columns: repeat(auto-fill,minmax(min(100%,300px),1fr));
+        }
+        .bs-skeleton-preview .cards > div { border-radius: 24px; min-width: 0 }
+        .bs-skeleton-preview .stage { container-type: inline-size; white-space: nowrap }
+        @container (width < 624px) {
+          .bs-skeleton-preview .cards > :nth-child(n+4) { display: none }
+        }
+        @container (624px <= width < 948px) {
+          .bs-skeleton-preview .cards > :nth-child(n+5) { display: none }
+        }
+        .bs-skeleton-preview table { display: table; width: 100%; min-width: 420px; margin: 0; table-layout: fixed; border-collapse: collapse }
+        .bs-skeleton-preview table :is(th,td) { padding: 0 16px; border: 0; text-align: left; background: transparent; vertical-align: middle }
+        .bs-skeleton-preview table tr { height: 56px; border: 0 }
+        .bs-skeleton-preview table tr:not(.tinted) { background: rgb(var(--bg-page)) }
+        .bs-skeleton-preview table thead tr { height: 44px }
+      `}</style>
+      <div style={{ ...group, justifyContent: 'space-between', flexWrap: 'wrap', marginBottom: 20 }}>
+        <Segmented aria-label="展示形式" value={layout} onChange={setLayout} options={['卡片', '列表', '表格']} />
+        <Segmented aria-label="示例状态" value={state} onChange={setState} options={['加载中', '已就绪']} />
+      </div>
+      <div className="stage" aria-busy={loading}>
+        {card || list ? (
+          <div className={card ? 'cards' : undefined}>
+            {records.slice(0, card ? 6 : 5).map(([name, summary, type, time]) => (
+              <div key={name} className={card ? 'tinted' : undefined} aria-hidden={loading}>
+                <div style={card ? {
+                  height: 140, boxSizing: 'border-box', padding: 16, display: 'flex', flexDirection: 'column',
+                } : { ...group, minHeight: 56, padding: '0 16px', borderBottom: '1px solid rgb(var(--border-base))' }}>
+                  <div style={{ ...group, gap: 8, flex: card ? undefined : 1, minWidth: 0 }}>
+                    {loading ? <Skeleton width={size} height={size} radius={card ? 12 : 8} /> :
+                      <span aria-hidden="true" style={{ width: size, lineHeight: size + 'px', borderRadius: card ? 12 : 8,
+                        background: 'rgb(var(--fill-3))', textAlign: 'center' }}>{name[0]}</span>}
+                    <div style={{ ...title, fontWeight: 500 }}>
+                      {loading ? <Skeleton width="60%" height={14} /> : name}
+                    </div>
+                  </div>
+                  {card && <div style={{ ...title, marginTop: 8, flex: '0 0 22px', color: 'rgb(var(--text-2))' }}>
+                    {loading ? <div style={{ paddingTop: 5 }}><Skeleton width="80%" height={12} /></div> : summary}
+                  </div>}
+                  <div style={{ ...group, ...caption, justifyContent: 'space-between', marginTop: card ? 'auto' : 0, height: 24 }}>
+                    {card && (loading ? <Skeleton width={64} height={10} /> : <span>{type}</span>)}
+                    {loading ? <Skeleton width={64} height={10} /> : <span>{time}</span>}
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div style={{ overflowX: 'auto' }}>
+            <table aria-label="应用列表">
+              <thead><tr className="tinted">{['应用名称', '类型', '更新时间'].map(label =>
+                <th scope="col" key={label}>{label}</th>)}</tr></thead>
+              <tbody>{records.slice(0, 5).map(([name, , type, time], index) =>
+                <tr key={name} aria-hidden={loading} className={index % 2 ? 'tinted' : undefined}>
+                  <td>{loading ? <Skeleton width="60%" height={14} /> : name}</td>
+                  <td>{loading ? <Skeleton width="80%" height={12} /> : type}</td>
+                  <td>{loading ? <Skeleton width={64} height={10} /> : time}</td>
+                </tr>)}</tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+```
+
+## 2. 检查位置
+
+- 卡片只替换内部信息。改变窗口宽度，观察每排卡片数量和标题位置。
+- 列表的图标和名称始终在同一行，右侧时间靠右对齐。
+- 表格保留三列标题。缩小窗口时只在表格内部横向滚动。

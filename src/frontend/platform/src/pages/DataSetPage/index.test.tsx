@@ -105,3 +105,25 @@ it('offers only the unified dataset import entry', async () => {
   expect(screen.getAllByRole('button', { name: 'finetune.datasetImport' })).toHaveLength(1);
   expect(screen.queryByRole('button', { name: 'finetune.addTextDataset' })).not.toBeInTheDocument();
 });
+
+it('delays only the first table placeholders and releases them as soon as the list arrives', async () => {
+  vi.useFakeTimers();
+  try {
+    let finish!: (value: { data: never[]; total: number }) => void;
+    mocks.list.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    const { container } = render(<DataSetPage />);
+    const table = screen.getByRole('table');
+    expect(screen.getAllByRole('columnheader')).toHaveLength(6);
+    expect(container.querySelector('[data-page-loading]')).toBeNull();
+    act(() => vi.advanceTimersByTime(299));
+    expect(container.querySelector('[data-slot="skeleton"]')).toBeNull();
+    act(() => vi.advanceTimersByTime(1));
+    expect(table.querySelectorAll('tbody tr[aria-hidden="true"]')).toHaveLength(5);
+    expect(screen.queryByText('finetune.datasetEmpty')).toBeNull();
+    await act(async () => finish({ data: [], total: 0 }));
+    expect(container.querySelector('[data-slot="skeleton"]')).toBeNull();
+    expect(screen.getByText('finetune.datasetEmpty')).toBeVisible();
+  } finally {
+    vi.useRealTimers();
+  }
+});

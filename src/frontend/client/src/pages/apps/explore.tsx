@@ -1,19 +1,22 @@
 import { ArrowLeft } from "lucide-react";
+import { Outlined } from "bisheng-icons";
 import { Button, StateView } from "@bisheng/ui";
-import { LoadingIcon } from "~/components/ui/icon/Loading";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ModuleCardSkeletons } from "~/components/ModuleHome/ModuleCardSkeletons";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useToastContext } from "~/Providers";
 import { getChatOnlineApi, getUncategorized, recordUsedAppApi } from "~/api/apps";
 import { NotificationSeverity } from "~/common";
 import { EmptyStateIllustration } from "~/components/illustrations";
-import { useLocalize, useMediaQuery } from "~/hooks";
+import { useAuthContext, useFinePointer, useLocalize, usePrefersMobileLayout } from "~/hooks";
 import { useGetBsConfig } from "~/hooks/queries/data-provider";
+import { MODULE_SQUARE_GRID, MODULE_SQUARE_LIST, MODULE_SQUARE_SCROLL, MODULE_SQUARE_TOOLBAR } from "~/components/ModuleHome";
 import { SquareBanner } from "~/pages/square/SquareBanner";
 import { cn, copyText } from "~/utils";
-import { HOSTED_APP_FLOW_TYPE } from "./appTypes";
-import { getAppShareUrl } from "./appUtils";
+import { EXTERNAL_APP_FLOW_TYPE, HOSTED_APP_FLOW_TYPE } from "./appTypes";
+import { getAppShareUrl, hasAppShareEntry, openExternalApp } from "./appUtils";
 import { AgentCard } from "./components/AgentCard";
+import { appCardLayoutDelay, useAppCardLayout } from "./components/appCardMotion";
 import { AppSearchBar } from "./components/AppSearchBar";
 import { AgentNavigation, type AppCategoryId } from "./components/AgentNavigation";
 import { squareTypePath } from "~/pages/square/squarePaths";
@@ -41,23 +44,21 @@ export function ExplorePlaza() {
   const listSeqRef = useRef(0);
 
   const navigate = useNavigate();
+  const mobile = usePrefersMobileLayout();
   const location = useLocation();
   const isUnifiedSquare = location.pathname === "/square";
   const { showToast } = useToastContext();
   const localize = useLocalize();
   const { data: bsConfig } = useGetBsConfig();
-  const isAtLeast768 = useMediaQuery("(min-width: 768px)");
-  const isAtLeast1024 = useMediaQuery("(min-width: 1024px)");
+  const { user } = useAuthContext();
+  const canHover = useFinePointer();
   const bannerTitle = bsConfig?.applicationCenterWelcomeMessage?.trim() || localize("com_app_center_welcome");
   const bannerDescription =
     bsConfig?.applicationCenterDescription?.trim() || localize("com_app_center_description");
 
-  const exploreCols = useMemo(() => {
-    // md: 2 列（与应用中心一致）；lg+: 3 列（应用中心 4 列减 1）
-    if (isAtLeast1024) return 3;
-    if (isAtLeast768) return 2;
-    return 1;
-  }, [isAtLeast768, isAtLeast1024]);
+  // A type switch reflows the grid; the surviving cards glide to their new
+  // slots (the knowledge-space card motion, see appCardMotion).
+  const { animate: animateLayout, layoutOrder } = useAppCardLayout(agents.map((agent) => agent.id));
 
   // Fetch one cursor page. `cursor === null` starts a fresh list (first page).
   const fetchAgents = useCallback(
@@ -73,8 +74,8 @@ export function ExplorePlaza() {
         const keyword = query.trim();
         const tagId = !keyword && typeof tab === "number" ? tab : ALL_TAGS;
         const result = !keyword && tab === "uncategorized"
-          ? await getUncategorized(cursor, PAGE_SIZE)
-          : await getChatOnlineApi(cursor, keyword, tagId, PAGE_SIZE, "visible");
+          ? await getUncategorized(cursor, PAGE_SIZE, undefined, undefined, !canHover)
+          : await getChatOnlineApi(cursor, keyword, tagId, PAGE_SIZE, "visible", undefined, !canHover);
 
         if (seq !== listSeqRef.current) return;
         const pageData = result.list || [];
@@ -87,9 +88,17 @@ export function ExplorePlaza() {
           id: item.id || item.agentId || item.flowId,
           // Normalize so the shared AgentCard (which reads flow_type) renders correctly.
           flow_type: item.flow_type ?? item.type,
+          listSeq: seq,
         }));
 
-        setAgents((prev) => (isAppend ? [...prev, ...formattedResults] : formattedResults));
+        setAgents((prev) => {
+          if (!isAppend) return formattedResults;
+          // A cursor page can repeat an app the list already shows; the cards key
+          // on the app id (so the layout animation can follow them across a tab
+          // switch), which needs one row per app.
+          const seen = new Set(prev.map((app) => String(app.id)));
+          return [...prev, ...formattedResults.filter((app) => !seen.has(String(app.id)))];
+        });
         cursorRef.current = result.nextCursor;
         setHasMore(!!result.hasMore);
       } catch (error) {
@@ -108,7 +117,7 @@ export function ExplorePlaza() {
         }
       }
     },
-    [],
+    [canHover],
   );
 
   useEffect(() => {
@@ -116,7 +125,7 @@ export function ExplorePlaza() {
     setHasMore(true);
     loadMoreLockRef.current = false;
     void fetchAgents(searchQuery, category, null, false);
-  }, [searchQuery, category, fetchAgents]);
+  }, [searchQuery, category, fetchAgents, user?.id, user?.tenant_id, user?.role]);
 
   useEffect(() => {
     if (!loadingMore) {
@@ -154,6 +163,7 @@ export function ExplorePlaza() {
   const handleCardClick = (agent: any) => {
     const flowId = agent.id;
     const flowType = agent.flow_type || agent.type;
+    if (Number(flowType) === EXTERNAL_APP_FLOW_TYPE) return openExternalApp(String(flowId), mobile, navigate);
     if (flowType === HOSTED_APP_FLOW_TYPE) {
       // Hosted apps live outside this SPA at `/apps/{slug}` (served by the
       // app proxy). Open them in a NEW tab so the app square stays put and
@@ -188,8 +198,8 @@ export function ExplorePlaza() {
   };
 
   const handleShare = async (agent: any) => {
-    if (agent.can_share !== true) return;
-    const shareUrl = getAppShareUrl(agent.id, agent.flow_type || agent.type);
+    if (agent.can_share !== true || !hasAppShareEntry(agent)) return;
+    const shareUrl = getAppShareUrl(agent.id, agent.flow_type, agent.slug);
     try {
       await copyText(shareUrl);
       showToast?.({
@@ -232,12 +242,10 @@ export function ExplorePlaza() {
         )}
       </SquareBanner>
 
-      <div className="z-10 flex w-full max-w-[1000px] shrink-0 items-center justify-between gap-3 px-5 py-5 max-[576px]:flex-col max-[576px]:items-stretch">
-        <div className="order-2 shrink-0 max-[576px]:order-1">
-          <AppSearchBar query={searchQuery} onSearch={setSearchQuery} />
-        </div>
-        <div className="order-1 min-w-0 flex-1 max-[576px]:order-2">
+      <div className={`${MODULE_SQUARE_TOOLBAR} z-10 gap-3 max-[576px]:flex-col max-[576px]:items-stretch`}>
+        <div className="min-w-0 flex-1">
           <AgentNavigation
+            showSettings
             activeCategory={category}
             searchActive={!!searchQuery.trim()}
             onCategoryChange={(id) => {
@@ -246,21 +254,26 @@ export function ExplorePlaza() {
             }}
           />
         </div>
+        <div className="shrink-0 max-[576px]:order-first">
+          <AppSearchBar square query={searchQuery} onSearch={setSearchQuery} />
+        </div>
       </div>
 
-      {/* 智能体网格：滚动区占满整宽（滚动条贴最右），内容居中约束在 1000px */}
-      <main className="flex min-h-0 w-full flex-1 flex-col items-center overflow-x-hidden overflow-y-auto scrollbar-os">
-        <div className="flex w-full max-w-[1000px] flex-1 flex-col px-5 pb-5">
-          <div
-            className="grid w-full items-start gap-4"
-            style={{ gridTemplateColumns: `repeat(${exploreCols}, minmax(0, 1fr))` }}
-          >
+      <main className={MODULE_SQUARE_SCROLL}>
+        <div className={MODULE_SQUARE_LIST}>
+          {loading && agents.length === 0 && <ModuleCardSkeletons kind="app" />}
+          <div className={MODULE_SQUARE_GRID}>
             {agents.map((agent, idx) => (
               <AgentCard
-                key={`${agent.id}-${idx}`}
+                // A stable key per app: a position-based key would remount the card
+                // on every reorder and the layout animation could never run.
+                key={String(agent.id)}
                 agent={agent}
                 onStartChat={handleCardClick}
-                onShare={handleShare}
+                onShare={loading ? undefined : handleShare}
+                listSeq={agent.listSeq}
+                layoutOrder={layoutOrder}
+                layoutDelay={appCardLayoutDelay(animateLayout, idx)}
               />
             ))}
           </div>
@@ -270,23 +283,14 @@ export function ExplorePlaza() {
             ref={loaderRef}
             className={cn(
               "flex w-full flex-col items-center",
-              // Empty/loading: fill the region and place content via flex spacers at a
-              // region-relative height (not viewport vh): ~40% on mobile, ~45% on PC.
-              loading || agents.length === 0 ? "flex-1" : "py-10",
+              agents.length === 0 ? "flex-1" : "py-10",
             )}
           >
-            {(loading || agents.length === 0) && <div className="flex-[8] md:flex-[9]" aria-hidden />}
-            {loading ? (
-              <div className="flex flex-col items-center gap-3 text-blue-500">
-                <LoadingIcon className="size-20 text-primary" />
-                <span className="text-sm font-['PingFang_SC'] text-[#999999]">
-                  {localize("com_app_explore_loading_more")}
-                </span>
-              </div>
-            ) : loadingMore ? (
-              <div className="flex items-center gap-2 text-blue-500">
-                <LoadingIcon className="size-6 text-primary" />
-                <span className="text-sm font-['PingFang_SC'] text-[#999999]">
+            {agents.length === 0 && <div className="flex-1" aria-hidden />}
+            {(loading && agents.length > 0) || loadingMore ? (
+              <div className="flex items-center gap-2">
+                <Outlined.Loading aria-hidden="true" size={16} className="shrink-0 animate-spin text-text-3" />
+                <span className="text-sm font-['PingFang_SC'] text-text-3">
                   {localize("com_app_explore_loading_more")}
                 </span>
               </div>
@@ -311,19 +315,19 @@ export function ExplorePlaza() {
               </div>
             )}
             {!hasMore && !loadError && agents.length > 0 && (
-              <p className="text-[#a9aeb8] text-[12px] font-['PingFang_SC'] mt-4">
+              <p className="text-text-4 text-[12px] font-['PingFang_SC'] mt-4">
                 {localize("com_app_explore_end_of_list")}
               </p>
             )}
             {!loading && !loadError && agents.length === 0 && (
               <div className="flex flex-col items-center">
                 <EmptyStateIllustration className="size-[120px] mb-4" />
-                <p className="text-[#a9aeb8] text-[14px] font-['PingFang_SC']">
+                <p className="text-text-4 text-[14px] font-['PingFang_SC']">
                   {localize("com_app_explore_no_agents")}
                 </p>
               </div>
             )}
-            {(loading || agents.length === 0) && <div className="flex-[12] md:flex-[11]" aria-hidden />}
+            {agents.length === 0 && <div className="flex-1" aria-hidden />}
           </div>
         </div>
       </main>

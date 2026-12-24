@@ -142,7 +142,8 @@ class ModelDefaultApplication:
         # A default is copied into a space only when that space is created.
         # Saving it never reads or rewrites existing Knowledge roots or R2 slots.
         await lock_root(session)
-        old_references = extract_model_default_references(key, json.loads(own.payload_json)) if own is not None else ()
+        previous = json.loads(own.payload_json) if own is not None else {}
+        old_references = extract_model_default_references(key, previous) if own is not None else ()
         await require_new_models(session, references, old_references)
         states = await repository.aread_slot_models(
             session, tuple(int(reference.target.target_id) for reference in references)
@@ -152,8 +153,13 @@ class ModelDefaultApplication:
         require_callable_default_models(key, existing, states)
         await cls._authorize(login_user, tenant)
         stored = config.model_dump(mode="json")
+        # A legacy child snapshot with no chat models already contains [] and null.
+        # Remember a clear in the stored JSON only, independent of optional model labels.
+        if key == "linsight_llm" and config.chat_default_model_id is None:
+            if previous.get("chat_default_model_id") or previous.get("chat_default_cleared") or previous.get("models"):
+                stored["chat_default_cleared"] = True
         if key == "assistant_llm" and own is not None:
-            stored["llm_list"] = json.loads(own.payload_json).get("llm_list", [])
+            stored["llm_list"] = previous.get("llm_list", [])
         await repository.aput(session, key, canonical_payload_json(stored))
         return config
 

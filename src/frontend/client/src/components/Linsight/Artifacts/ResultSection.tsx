@@ -3,12 +3,13 @@
  * Rendered in the ExecutionFlow `execution-artifacts` slot once the run
  * completes: report link row → answer markdown → output files card.
  */
-import { useCallback, type ReactNode } from 'react';
+import { useCallback, useMemo, type ReactNode } from 'react';
 import { Outlined } from 'bisheng-icons';
 import { Badge } from '@bisheng/ui';
 import type { ChatCitation } from '~/api/chatApi';
 import { ClientChatMarkdown } from '~/pages/appChat/components/ClientChatMarkdown';
 import { useLocalize } from '~/hooks';
+import { DataAnswer, type DataCall } from '~/components/Chat/DataAnswer';
 import '~/markdown.css';
 import { type ArtifactFile, resolveDeliverableLink, stripWorkspacePaths } from './artifactUtils';
 import { NewTabHint } from './NewTabHint';
@@ -29,7 +30,11 @@ interface ResultSectionProps {
     /** output_result.citation_audit (F069) — completion-time verdict on whether the
         run cited the sources it retrieved. Only `uncited` is surfaced to the user. */
     citationAudit?: CitationAudit | null;
+    /** `query_data` calls of this run; numbers in the answer link to their results */
+    dataCalls?: DataCall[];
 }
+
+const NO_CALLS: DataCall[] = [];
 
 /** Subset of `output_result.citation_audit` the result panel reads. */
 export interface CitationAudit {
@@ -45,6 +50,7 @@ export function ResultSection({
     citations,
     messageId,
     citationAudit,
+    dataCalls = NO_CALLS,
 }: ResultSectionProps) {
     const localize = useLocalize();
     const renderLink = useCallback(
@@ -52,6 +58,9 @@ export function ResultSection({
             renderDeliverableLink(href, children, (target) => resolveDeliverableLink(files, target), onPreview),
         [files, onPreview],
     );
+    // strip internal output/ · scratch/ paths the model may have echoed from a tool
+    // result — users don't need the workspace zone
+    const answerText = useMemo(() => stripWorkspacePaths(answer ?? ''), [answer]);
     // Primary deliverable = files[0] (spec §5: report link row). The backend ranks
     // the list by file TYPE then recency, so [0] is the headline artifact (a report
     // outranks the charts it rendered afterwards), not just the newest write.
@@ -108,15 +117,18 @@ export function ResultSection({
                 report-link row above (no card chrome), matching the delivery design. */}
             {answer && (
                 <div className="bs-mkdown text-sm leading-6 text-gray-800 [&_p:last-child]:mb-0">
-                    {/* strip internal output/ · scratch/ paths the model may have
-                        echoed from a tool result — users don't need the workspace zone */}
-                    <ClientChatMarkdown
-                        content={stripWorkspacePaths(answer)}
-                        readOnly={false}
-                        citations={citations}
-                        messageId={messageId}
-                        renderLink={renderLink}
-                    />
+                    <DataAnswer content={answerText} calls={dataCalls}>
+                        {(extras) => (
+                            <ClientChatMarkdown
+                                content={answerText}
+                                readOnly={false}
+                                citations={citations}
+                                messageId={messageId}
+                                renderLink={renderLink}
+                                {...extras}
+                            />
+                        )}
+                    </DataAnswer>
                 </div>
             )}
 

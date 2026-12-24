@@ -1,0 +1,34 @@
+/* Card surfaces in the desktop host's dark theme. Copied from the knowledge-space
+ * card (pages/knowledge/home/vnext/KnowledgeHomeCard.module.css, `.squareCard`):
+ * the surface is mixed from the page colour and 7% of the ink instead of the
+ * flat `fill-1`, and hover takes one more step (10%).
+ *
+ * Why it exists: in dark, `fill-1` is #17171A against a #121212 page — a
+ * five-level step that reads as "no card at all" in the workbench. The space
+ * cards, the app cards and the subscription cards all sit in that same grid, so
+ * all three wear the same recipe; the app card additionally re-colours its
+ * description the way the space card does.
+ *
+ * Light mode, the browser surface and every non-desktop host keep the plain
+ * token values. Colour-mix is ignored by browsers that predate it; the card then
+ * simply stays on `bg-fill-1`, which is why this can ship as an enhancement.
+ */
+:root[data-bisheng-surface='desktop']:is(.dark, [data-dsh-host-theme='dark']) .app-card,
+:root[data-bisheng-surface='desktop']:is(.dark, [data-dsh-host-theme='dark']) .channel-card {
+  background-color: color-mix(in srgb, rgb(var(--bg-page)), rgb(var(--text-1)) 7%);
+}
+
+@media (hover: hover) {
+  :root[data-bisheng-surface='desktop']:is(.dark, [data-dsh-host-theme='dark']) .app-card:hover,
+  :root[data-bisheng-surface='desktop']:is(.dark, [data-dsh-host-theme='dark']) .channel-card:hover {
+    background-color: color-mix(in srgb, rgb(var(--bg-page)), rgb(var(--text-1)) 10%);
+  }
+}
+
+:root[data-bisheng-surface='desktop']:is(.dark, [data-dsh-host-theme='dark']) .app-card .app-card-description {
+  color: rgb(var(--text-2));
+}
+
+:root[data-bisheng-surface='desktop']:is(.dark, [data-dsh-host-theme='dark']) .app-card .app-card-description-empty {
+  color: rgb(var(--text-2) / 0.88);
+}

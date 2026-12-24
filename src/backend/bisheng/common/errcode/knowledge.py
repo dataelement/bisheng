@@ -117,6 +117,16 @@ class KnowledgeMediaNoRecognizableAudioError(BaseErrorCode):
     Msg: str = "No recognizable audio detected"
 
 
+class KnowledgeIntranetImportDisabledError(BaseErrorCode):
+    Code: int = 10957
+    Msg: str = "Intranet imports are disabled. Contact your administrator."
+
+
+class KnowledgeImportDestinationDeniedError(BaseErrorCode):
+    Code: int = 10958
+    Msg: str = "Import from this destination is not allowed."
+
+
 class KnowledgeWebLinkImportError(BaseErrorCode):
     Code: int = 10955
     Msg: str = "Web link import failed"

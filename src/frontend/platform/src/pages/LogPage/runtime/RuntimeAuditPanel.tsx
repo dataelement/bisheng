@@ -1,3 +1,4 @@
+import { TableSkeletonRows } from "@/components/bs-ui/table/TableSkeletonRows";
 import { LoadingState } from "@/components/bs-icons/loading/LoadingState";
 import { useContext, useState } from 'react'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
@@ -161,14 +162,16 @@ function RuntimeAuditRecords({ kind, tenantId, scopeKey, onResetTenant }: Record
         </div>
       </div>
       {query.isError ? <div role="alert">{t('log.runtime.loadFailed')} <Button onClick={() => void query.refetch()}>{t('log.runtime.refresh')}</Button></div>
-        : query.isInitialLoading ? <LoadingState size="panel" label={t('log.runtime.loading')} />
-          : <>
+        : <>
             <Table containerClassName={query.data?.items.length ? 'min-h-0 flex-1' : 'shrink-0'}>
               <TableHeader className="sticky top-0 z-10 bg-background-main">
                 <TableRow>
                   {fields.map(field => <TableHead key={field} scope="col" className="whitespace-nowrap">{t(`log.runtime.fields.${field}`)}</TableHead>)}
                 </TableRow>
               </TableHeader>
+              {query.isInitialLoading && <TableBody aria-busy="true">
+                <TableSkeletonRows widths={fields.map(() => 64)} />
+              </TableBody>}
               {!!query.data?.items.length && <TableBody>
                 {query.data.items.map(row => <TableRow key={String(row.id)}>{fields.map(field => <TableCell key={field}><RuntimeAuditCell kind={kind} field={field} row={row} /></TableCell>)}</TableRow>)}
               </TableBody>}

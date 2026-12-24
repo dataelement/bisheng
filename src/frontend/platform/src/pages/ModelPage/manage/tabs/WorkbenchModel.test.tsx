@@ -1,7 +1,7 @@
-import { fireEvent, render, screen, waitFor, within } from '@/test/test-utils'
+import { act, fireEvent, render, screen, waitFor, within } from '@/test/test-utils'
 import { beforeEach, expect, it, vi } from 'vitest'
 import WorkbenchModel from './WorkbenchModel'
-const mocks = vi.hoisted(() => ({ get: vi.fn(), save: vi.fn(), message: vi.fn(), t: (key: string) => key, dshEnabled: true }))
+const mocks = vi.hoisted(() => ({ get: vi.fn(), save: vi.fn(), message: vi.fn(), t: (key: string) => key, dshEnabled: true, visibility: vi.fn() }))
 vi.mock('@/components/bs-icons/loading', () => ({ LoadingIcon: () => null, LoadIcon: () => null }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: mocks.t }) }))
 vi.mock('@/hooks/useDshBrowserConfig', () => ({ useDshBrowserConfig: () => ({ config: { enabled: mocks.dshEnabled } }) }))
@@ -22,6 +22,7 @@ vi.mock('@/controllers/API/modelPricing', () => ({
     saveCreditSettings: vi.fn(),
 }))
 vi.mock('../dsh/ModelAccessDialog', () => ({ ModelAccessDialog: () => null }))
+vi.mock('@/controllers/API/dshUnified', () => ({ getModelVisibility: mocks.visibility }))
 const config = {
     models: [{ id: '42', displayName: 'Original', description: 'Retained' }, { id: '99', displayName: 'Hidden' }],
     embedding_model: { id: '3' }, chat_default_model_id: '99', linsight_default_model_id: '42',
@@ -33,6 +34,7 @@ beforeEach(() => {
     mocks.dshEnabled = true
     mocks.get.mockResolvedValue({ data: config })
     mocks.save.mockResolvedValue(true)
+    mocks.visibility.mockResolvedValue({ version: 1, everyone: true, subjects: [] })
 })
 it('saves edited names with hidden rows, descriptions and defaults', async () => {
     render(<WorkbenchModel data={data} onBack={vi.fn()} />)
@@ -60,18 +62,38 @@ it('keeps the draft available after a failed save', async () => {
     expect(mocks.message).not.toHaveBeenCalledWith(expect.objectContaining({ variant: 'success' }))
 })
 
-it('exposes both mode defaults in other model settings', async () => {
+it('shows the tenant default above the table and keeps only the task default in other settings', async () => {
     render(<WorkbenchModel data={data} onBack={vi.fn()} />)
     await screen.findByRole('button', { name: 'model.save' })
+    expect(screen.getByRole('combobox', { name: 'model.defaultModel' })).toBeInTheDocument()
+    expect(screen.getByText('model.defaultModelHelp')).toBeInTheDocument()
     expect(screen.getAllByLabelText('model.linsightDefaultModel').length).toBeGreaterThan(0)
-    expect(screen.getAllByLabelText('model.dailyDefaultModel').length).toBeGreaterThan(0)
+    expect(screen.queryByLabelText('model.dailyDefaultModel')).not.toBeInTheDocument()
+})
+
+it('warns without blocking save when the default model is not visible to everyone', async () => {
+    mocks.visibility.mockResolvedValue({ version: 2, everyone: false, subjects: [{ kind: 'ROLE', id: 3 }] })
+    render(<WorkbenchModel data={data} onBack={vi.fn()} />)
+    expect(await screen.findByText('model.defaultModelPartiallyVisible')).toBeInTheDocument()
+    expect(mocks.visibility).toHaveBeenCalledWith(99, expect.anything())
+    fireEvent.click(screen.getByRole('button', { name: 'model.save' }))
+    await waitFor(() => expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ chat_default_model_id: '99' })))
+})
+
+it('clears the tenant default', async () => {
+    render(<WorkbenchModel data={data} onBack={vi.fn()} />)
+    await screen.findByRole('button', { name: 'model.save' })
+    const picker = screen.getByRole('combobox', { name: 'model.defaultModel' })
+    fireEvent.click(within(picker).getByRole('button', { name: 'sharedUi.clear' }))
+    expect(screen.queryByText('model.defaultModelPartiallyVisible')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'model.save' }))
+    await waitFor(() => expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ chat_default_model_id: null })))
 })
 
 it('adds a newly chosen default to the saved selectable catalog', async () => {
     render(<WorkbenchModel data={data} onBack={vi.fn()} />)
     await screen.findByRole('button', { name: 'model.save' })
-    fireEvent.click(screen.getByText('model.otherModelSettings'))
-    fireEvent.click(screen.getByRole('combobox', { name: 'model.dailyDefaultModel' }))
+    fireEvent.click(screen.getByRole('combobox', { name: 'model.defaultModel' }))
     fireEvent.click((await screen.findAllByText('Provider')).at(-1)!)
     fireEvent.click(await screen.findByText('New model'))
     fireEvent.click(screen.getByRole('button', { name: 'model.save' }))
@@ -134,4 +156,30 @@ it('can replace the saved image-reading reference with an available LLM', async 
     fireEvent.click(await screen.findByText('New model'))
     fireEvent.click(screen.getByRole('button', { name: 'model.save' }))
     await waitFor(() => expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ image_read_model: { id: '7' } })))
+})
+
+it('names models in the default picker as employees see them, leaving other pickers alone', async () => {
+    mocks.get.mockResolvedValue({ data: { ...config, models: [...config.models, { id: '7', displayName: 'Shown seven' }] } })
+    render(<WorkbenchModel data={data} onBack={vi.fn()} />)
+    await screen.findByRole('button', { name: 'model.save' })
+    expect(screen.getByRole('combobox', { name: 'model.defaultModel' })).toHaveTextContent('Hidden')
+    fireEvent.click(screen.getByRole('combobox', { name: 'model.defaultModel' }))
+    fireEvent.click((await screen.findAllByText('Provider')).at(-1)!)
+    expect(await screen.findByText('Shown seven')).toBeInTheDocument()
+    expect(screen.queryByText('New model')).not.toBeInTheDocument()
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+    fireEvent.click(screen.getByText('model.otherModelSettings'))
+    fireEvent.click(screen.getByRole('combobox', { name: 'model.linsightDefaultModel' }))
+    fireEvent.click((await screen.findAllByText('Provider')).at(-1)!)
+    expect(await screen.findByText('New model')).toBeInTheDocument()
+})
+
+it('locks the default model picker while the page saves', async () => {
+    let finish: () => void = () => undefined
+    mocks.save.mockImplementation(() => new Promise<void>(resolve => { finish = resolve }))
+    render(<WorkbenchModel data={data} onBack={vi.fn()} />)
+    await screen.findByRole('button', { name: 'model.save' })
+    fireEvent.click(screen.getByRole('button', { name: 'model.save' }))
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'model.defaultModel' })).toHaveAttribute('aria-disabled', 'true'))
+    await act(async () => finish())
 })

@@ -165,9 +165,9 @@ class UserService:
             await UserDao.aincrement_token_version(user_id)
         except Exception as exc:
             logger.warning(
-                "aincrement_token_version failed after account disabled user_id=%s: %s",
+                "aincrement_token_version failed after account disabled user_id={}: {}",
                 user_id,
-                exc,
+                type(exc).__name__,
             )
         try:
             from bisheng.database.models.tenant import UserTenantDao
@@ -828,9 +828,9 @@ class UserService:
                 raise
             except Exception as exc:
                 logger.debug(
-                    "tenant blacklist check skipped for tenant %s: %s",
+                    "tenant blacklist check skipped for tenant {}: {}",
                     tenant_id,
-                    exc,
+                    type(exc).__name__,
                 )
 
         from bisheng.user.domain.schemas.password_identity import PasswordLoginIdentity

@@ -25,6 +25,7 @@ async def get_online_chat(
     cursor: str | None = None,
     sort_by: str | None = None,
     search_description: bool | None = False,
+    include_hosted_can_share: bool = False,
     action: str = Query(
         default="visible",
         pattern="^visible$",
@@ -32,7 +33,7 @@ async def get_online_chat(
     ),
     user: UserPayload = Depends(UserPayload.get_login_user),
 ):
-    """Access to online workflows and assistants (F027 cursor waterfall).
+    """List visible applications. Touch clients can request hosted sharing flags for this page.
 
     Response shape (PageInfiniteCursorData): ``{data, page_size, has_more, next_cursor}``.
     Pass the previous response's ``next_cursor`` as ``cursor``; omit (or empty) for the
@@ -76,8 +77,10 @@ async def get_online_chat(
                 search_description=bool(search_description),
                 action=action,
             )
+            if include_hosted_can_share:
+                await WorkFlowService.aenrich_apps_can_share(user, result.data, hosted_only=True)
 
-    logger.info(
+    logger.debug(
         "[perf][chat.online.total] user_id={} flow_type={} sort_by={} limit={} rows={} "
         "action={} has_more={} took_ms={:.2f}",
         user.user_id,

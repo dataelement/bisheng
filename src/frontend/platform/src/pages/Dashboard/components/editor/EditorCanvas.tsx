@@ -1,7 +1,7 @@
 // @ts-strict-ignore
 import { notification } from '@bisheng/ui';
 
-import { LoadingIcon } from "@/components/bs-icons/loading"
+import { LoadingState } from "@/components/bs-icons/loading/LoadingState"
 import { bsConfirm } from "@/components/bs-ui/alertDialog/useConfirm"
 
 import { copyComponentTo, getDashboards } from "@/controllers/API/dashboard"
@@ -224,7 +224,7 @@ export function EditorCanvas({ isLoading, isPreviewMode }: EditorCanvasProps) {
     // loading
     if (isLoading || !currentDashboard) {
         return <div className="w-full h-full flex justify-center items-center z-10">
-            <LoadingIcon />
+            <LoadingState size="page" />
         </div>
     }
 

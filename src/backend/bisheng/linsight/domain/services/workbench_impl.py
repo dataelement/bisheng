@@ -28,6 +28,7 @@ from bisheng.common.errcode.linsight import (
     LinsightFolderFileCountExceededError,
     LinsightFolderTotalSizeExceededError,
 )
+from bisheng.common.errcode.permission import PermissionDeniedError
 from bisheng.common.errcode.sandbox import SandboxConfigurationError
 from bisheng.common.schemas.telemetry.event_data_schema import NewMessageSessionEventData
 from bisheng.common.services import telemetry_service
@@ -268,6 +269,24 @@ class LinsightWorkbenchImpl:
 
         return processed_files
 
+    @staticmethod
+    async def validate_submitted_knowledge(submit_obj: LinsightQuestionSubmitSchema, login_user: UserPayload) -> None:
+        """Validate the whole selection before creating a turn or promoting files."""
+        ids = list(
+            dict.fromkeys((submit_obj.organization_knowledge_ids or []) + (submit_obj.knowledge_space_ids or []))
+        )
+        if not set(submit_obj.knowledge_space_tag_filters or {}).issubset(ids):
+            raise PermissionDeniedError()
+        if not ids:
+            return
+
+        from bisheng.knowledge.domain.knowledge_rag import KnowledgeRag
+
+        # The permission service resolves actual types, including migrated spaces in the legacy list.
+        allowed = await KnowledgeRag.afilter_usable_knowledge_ids(login_user, ids)
+        if not allowed.issuperset(ids):
+            raise PermissionDeniedError()
+
     @classmethod
     async def submit_user_question(
         cls,
@@ -326,6 +345,7 @@ class LinsightWorkbenchImpl:
             # codes the frontend branches on, which a deferred ingest could only
             # report minutes later as a generic task failure.
             cls.validate_submitted_files(submit_obj.files)
+            await cls.validate_submitted_knowledge(submit_obj, login_user)
             # Continue an existing session when session_id is supplied, else
             # start a fresh one. Continuing reuses the MessageSession and only
             # appends a new version, so follow-up rounds stay in one 会话 (F035).
@@ -411,6 +431,7 @@ class LinsightWorkbenchImpl:
                 organization_knowledge_ids=submit_obj.organization_knowledge_ids,
                 knowledge_space_ids=submit_obj.knowledge_space_ids,
                 knowledge_space_tag_filters=submit_obj.knowledge_space_tag_filters,
+                data_source_id=submit_obj.data_source_id,
                 files=processed_files,
                 pending_files=pending_files,
                 model=submit_obj.model,
@@ -763,25 +784,25 @@ class LinsightWorkbenchImpl:
             still shows it (user decision); mark ``valid=False`` for the chip.
         """
         from bisheng.api.v1.schemas import FileProcessBase
-        from bisheng.core.cache.utils import async_file_download
+        from bisheng.common.services.attachment_download import download_chat_attachment
+        from bisheng.core.external.safe_download import ImportDestinationDenied
         from bisheng.knowledge.rag.temp_file_pipeline import TempFilePipeline
 
         # 1) Download the raw daily-bucket file. A download failure can't be
-        # recovered (no bytes for a fallback) — log the full traceback and skip.
+        # recovered. Do not log the submitted URL or its signature.
         try:
-            local_path, dl_name = await async_file_download(submit_file.file_url)
+            local_path, dl_name = await download_chat_attachment(submit_file.file_url)
         except Exception as e:
-            logger.exception(
-                f"daily file download failed (name={submit_file.file_name!r} "
-                f"url={submit_file.file_url!r} chat_id={chat_id})"
-            )
+            logger.warning("Attachment download failed: chat_id={} reason={}", chat_id, type(e).__name__)
             return {
                 "file_id": submit_file.file_id,
                 "original_filename": submit_file.file_name,
                 "relative_path": submit_file.relative_path,
                 "parsing_status": "failed",
                 "valid": False,
-                "error_message": FailureContextAdapter.safe_detail(e),
+                "error_message": str(e)
+                if isinstance(e, ImportDestinationDenied)
+                else FailureContextAdapter.safe_detail(e),
                 **({"failure_info": info} if (info := FailureContextAdapter.from_error(e)) else {}),
             }
 
@@ -1004,17 +1025,13 @@ class LinsightWorkbenchImpl:
         # Case 1. Same shape as a never-parsed passthrough file, so it goes through
         # the same builder rather than a parallel one that would drift from it.
         if cls._original_is_text(file_name):
-            logger.info(
-                "parse failed for {} but it is readable as text; using the original directly ({})",
-                file_name,
-                error,
-            )
+            logger.warning("Text parsing failed, using original file_id={}", submit_file.file_id)
             return await cls._finalize_passthrough(
                 submit_file, file_name, chat_id, minio_client, raw, used_names, degraded_from=error
             )
         # An image without a text view is still the picture the user uploaded.
         if cls._is_image_filename(file_name):
-            logger.info("parse failed for image {}; landing the original without a text view ({})", file_name, error)
+            logger.warning("Image parsing failed, using original file_id={}", submit_file.file_id)
             return await cls._finalize_passthrough(
                 submit_file,
                 file_name,
@@ -1295,9 +1312,8 @@ class LinsightWorkbenchImpl:
             if not temp_info or not temp_info.get("markdown_file_path"):
                 # Temp metadata expired and no formal product: do not silently drop.
                 logger.warning(
-                    "linsight attachment %s (%s) has no formal product and expired temp metadata",
+                    "linsight attachment {} has no formal product and expired temp metadata",
                     submit_file.file_id,
-                    submit_file.file_name,
                 )
                 return {
                     "file_id": submit_file.file_id,
@@ -2320,9 +2336,8 @@ class LinsightWorkbenchImpl:
         Returns:
             Parsing results
         """
-        logger.info(f"Start parsing files: {upload_result}")
-
         file_id = upload_result["file_id"]
+        logger.debug("File parsing started file_id={}", file_id)
         original_filename = upload_result["original_filename"]
         file_path = upload_result["file_path"]
         try:
@@ -2332,9 +2347,9 @@ class LinsightWorkbenchImpl:
             # Cache Result
             await cls._cache_parse_result(file_id, parse_result)
 
-            logger.info(f"File analysis complete: {parse_result}")
+            logger.debug("File parsing finished file_id={} status={}", file_id, parse_result.get("parsing_status"))
         except Exception as e:
-            logger.error(f"File parsing failed: file_id={file_id}, error={e!s}")
+            logger.exception("File parsing failed file_id={}", file_id)
             parse_result = {
                 "file_id": file_id,
                 "original_filename": original_filename,
@@ -2468,7 +2483,7 @@ class LinsightWorkbenchImpl:
                 fallback = await cls._image_original_parse_result(file_id, file_path, original_filename, e)
                 if fallback is not None:
                     return fallback
-            logger.error(f"File parsing failed: file_id={file_id}, error={e!s}")
+            logger.exception("File parsing failed file_id={}", file_id)
             return {
                 "file_id": file_id,
                 "original_filename": original_filename,
@@ -2490,9 +2505,7 @@ class LinsightWorkbenchImpl:
         raw_bytes = await cls._read_local_bytes(file_path)
         if not raw_bytes:
             return None
-        logger.info(
-            "image parse failed, keeping the original without a text view: file_id={} error={!s}", file_id, error
-        )
+        logger.warning("Image parsing failed, using original file_id={} error_type={}", file_id, type(error).__name__)
         minio_client = await get_minio_storage()
         tmp_key = f"{file_id}{os.path.splitext(original_filename)[1].lower()}"
         await minio_client.put_object_tmp(tmp_key, raw_bytes)
@@ -2616,8 +2629,8 @@ class LinsightWorkbenchImpl:
         object_name = file_info.file_url
         bucket = minio_client.bucket
         for prefix in (f"/object/{bucket}/", f"/{bucket}/"):
-            if prefix in object_name:
-                object_name = object_name.replace(prefix, "", 1)
+            if object_name.startswith(prefix):
+                object_name = object_name.removeprefix(prefix)
                 break
         from bisheng.linsight.domain.services.skill_store import is_skill_object_key
 

@@ -18,7 +18,7 @@ import {
 } from "~/components/permission/PermissionDraftPickerDialog";
 import { SettingsFooter } from "~/components/permission/UnifiedPermissionControls";
 import type { PermissionDraftRow } from "~/components/permission/usePermissionDraft";
-import { LoadingIcon } from "~/components/ui/icon/Loading";
+import { PageLoading } from "~/components/ui/icon/Loading/PageLoading";
 import { useAuthContext } from "~/hooks";
 import { useConfirm, useToastContext } from "~/Providers";
 import { CrawlFeedbackDialog } from "../CreateChannel/CrawlFeedbackDialog";
@@ -146,7 +146,7 @@ export function ChannelSettingsPage() {
   if (settings.isLoading) {
     return (
       <div className="flex h-full items-center justify-center">
-        <LoadingIcon />
+        <PageLoading />
       </div>
     );
   }

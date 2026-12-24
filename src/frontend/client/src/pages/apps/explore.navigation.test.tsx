@@ -18,6 +18,7 @@ jest.mock('~/hooks', () => ({
   useWorkbenchMenuNames: () => ({ apps: 'Apps' }),
   usePrefersMobileLayout: () => mockMobile,
   useMediaQuery: (query: string) => mockMobile && query === '(max-width: 1023px)',
+  useFinePointer: () => !mockMobile,
   useScrollRevealRef: () => ({ current: null }),
 }));
 jest.mock('~/hooks/queries/data-provider', () => ({ useGetBsConfig: () => ({ data: {} }) }));
@@ -28,6 +29,7 @@ jest.mock('~/hooks/useClientEnvironment', () => ({
     layout: { isNarrowViewport: mockMobile, isCompactViewport: mockMobile },
   }),
 }));
+jest.mock('~/hooks/useAppRuntimeEnabled', () => ({ useAppRuntimeEnabled: () => true }));
 jest.mock('~/components/Chat/desktopEmbedding', () => ({ isDesktopEmbedded: () => true }));
 jest.mock('~/api/apps', () => ({
   getBysConfigApi: async () => ({ data: {} }),

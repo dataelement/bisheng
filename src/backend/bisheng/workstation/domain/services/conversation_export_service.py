@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import asyncio
 import base64
-import binascii
 import importlib.resources
 import json
 import os
@@ -26,11 +25,14 @@ from datetime import datetime
 from io import BytesIO
 from pathlib import Path
 from typing import Optional
+from urllib.parse import quote, unquote, urlsplit
 
 import httpx
 import pypandoc
 from fastapi import UploadFile
 from loguru import logger
+from lxml import etree
+from PIL import Image, UnidentifiedImageError
 
 from bisheng.citation.domain.services.citation_handle_service import strip_citation_handles
 from bisheng.common.errcode.knowledge_space import (
@@ -53,7 +55,12 @@ from bisheng.common.errcode.workstation import (
     ConversationMessageNotFoundError,
     ConversationMessageNotOwnedError,
 )
+from bisheng.common.services.config_service import ConfigService, settings
 from bisheng.core.cache.utils import save_uploaded_file
+from bisheng.core.external.safe_download import MAX_DOWNLOAD_BYTES, public_astream, same_origin
+from bisheng.core.storage.browser_object_path import parse_browser_object_reference
+from bisheng.core.storage.minio.minio_manager import get_minio_storage
+from bisheng.core.storage.minio.signed_reference import verify_signed_reference
 from bisheng.database.models.flow import FlowType
 from bisheng.database.models.message import ChatMessage, ChatMessageDao
 from bisheng.database.models.session import MessageSession, MessageSessionDao
@@ -603,7 +610,7 @@ class ConversationExportService:
                     "docx",
                     format="markdown+lists_without_preceding_blankline+hard_line_breaks",
                     outputfile=out_path,
-                    extra_args=["--reference-doc=" + template],
+                    extra_args=["--sandbox", "--reference-doc=" + template],
                 )
             except (RuntimeError, OSError) as e:
                 # Full pandoc detail goes to the log only — the user-facing
@@ -679,6 +686,8 @@ class ConversationExportService:
         return (
             "<!DOCTYPE html>"
             '<html lang="zh-CN"><head><meta charset="utf-8">'
+            '<meta http-equiv="Content-Security-Policy" '
+            "content=\"default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'\">"
             f"<style>{cls._PDF_CSS}</style>"
             f"</head><body>{body}</body></html>"
         )
@@ -701,10 +710,8 @@ class ConversationExportService:
                     args=["--no-sandbox", "--disable-dev-shm-usage"],
                 )
                 try:
-                    page = await browser.new_page()
-                    # ``domcontentloaded`` is enough — we have no external
-                    # network resources to wait for (pre-fetched images are
-                    # embedded as data URLs by an earlier step).
+                    page = await browser.new_page(java_script_enabled=False, offline=True)
+                    await page.route("**/*", lambda route: route.abort())
                     await page.set_content(html, wait_until="domcontentloaded")
                     return await page.pdf(
                         format="A4",
@@ -767,144 +774,68 @@ class ConversationExportService:
     # Image preprocessing (AD-06)
     # ----------------------------------------------------------------------
 
-    # Image extension → MIME for data: URIs.
-    _IMAGE_MIME = {
-        "jpg": "image/jpeg",
-        "png": "image/png",
-        "gif": "image/gif",
-        "webp": "image/webp",
-        "svg": "image/svg+xml",
-    }
-
     @classmethod
     async def _embed_images_as_data_uri(cls, markdown: str) -> str:
-        """Download every ``![](url)`` image and rewrite the link to an inline
-        ``data:`` base64 URI.
-
-        Used by the docx (pandoc) and pdf (chromium) renderers: both embed
-        ``data:`` URIs directly, so we avoid temp files / pandoc resource-path /
-        ``file://`` quirks, and — crucially — handle the root-relative
-        ``/bisheng/...`` image paths that are otherwise only reachable through
-        the frontend nginx proxy (resolved to MinIO in ``_fetch_image_bytes``).
-
-        Per-image failures fall back to a ``[图片加载失败：url]`` placeholder
-        (AC-29) instead of dropping the whole export. md/txt skip this step.
-        """
-        matches = list(_IMAGE_PATTERN.finditer(markdown))
-        if not matches:
+        """Resolve images once before rendering. A failed image never aborts the document."""
+        urls = sorted({m.group(2) for m in _IMAGE_PATTERN.finditer(markdown)})
+        if not urls:
             return markdown
-
-        unique_urls = sorted({m.group(2) for m in matches})
+        remote = any(url.startswith(("http://", "https://")) for url in urls)
+        allow_intranet = await ConfigService.allow_intranet_import() if remote else False
         sem = asyncio.Semaphore(_IMAGE_FETCH_CONCURRENCY)
-        minio_host = await cls._resolve_minio_host()
 
-        async with httpx.AsyncClient(timeout=_IMAGE_FETCH_TIMEOUT_SECONDS) as client:
+        async def embed(url: str) -> str | None:
+            try:
+                async with sem, asyncio.timeout(_IMAGE_FETCH_TIMEOUT_SECONDS):
+                    raw = await cls._fetch_image_bytes(url, allow_intranet)
+                    mime = await asyncio.to_thread(_image_mime, raw)
+                    return f"data:{mime};base64,{base64.b64encode(raw).decode('ascii')}"
+            except Exception as exc:
+                # Signed URLs and transport errors can contain credentials.
+                logger.warning("Export image unavailable ({})", type(exc).__name__)
+                return None
 
-            async def _wrap(url: str):
-                async with sem:
-                    return await cls._fetch_image_bytes(url, client, minio_host)
+        replacements = dict(zip(urls, await asyncio.gather(*(embed(url) for url in urls)), strict=True))
 
-            results = await asyncio.gather(
-                *(_wrap(u) for u in unique_urls),
-                return_exceptions=True,
-            )
+        def replace(match: re.Match) -> str:
+            alt, url = match.groups()
+            data = replacements[url]
+            return f"![{alt}]({data})" if data else "[图片加载失败]"
 
-        replacements: dict[str, Optional[str]] = {}
-        for url, result in zip(unique_urls, results, strict=False):
-            if isinstance(result, BaseException):
-                logger.warning("image fetch failed url={} reason={}", url, result)
-                replacements[url] = None
-                continue
-            raw, ext = result
-            mime = cls._IMAGE_MIME.get(ext, "image/png")
-            b64 = base64.b64encode(raw).decode("ascii")
-            replacements[url] = f"data:{mime};base64,{b64}"
-
-        def _replace(m: re.Match) -> str:
-            alt = m.group(1)
-            url = m.group(2)
-            data_uri = replacements.get(url)
-            if data_uri:
-                return f"![{alt}]({data_uri})"
-            return f"[图片加载失败：{url}]"  # AC-29
-
-        return _IMAGE_PATTERN.sub(_replace, markdown)
+        return _IMAGE_PATTERN.sub(replace, markdown)
 
     @staticmethod
-    async def _fetch_image_bytes(
-        url: str,
-        client: httpx.AsyncClient,
-        minio_host: Optional[str] = None,
-    ) -> tuple[bytes, str]:
-        """Fetch image bytes + extension hint. Raises on failure.
-
-        Protocol families:
-
-        - ``data:`` URLs: decoded in-process (no network).
-        - ``http(s)://``: shared AsyncClient (caller's timeout governs).
-        - root-relative ``/bisheng/...``: a path the browser resolves through
-          the frontend nginx proxy. The backend has no such proxy, so we
-          rebuild the absolute MinIO URL from the share host and fetch that.
-        - everything else: raises ValueError → caller substitutes placeholder.
-
-        MinIO internal URLs are HTTP, so they go through the same client. The
-        bisheng backend network reaches both internal MinIO and external HTTPS
-        endpoints; no protocol switching is required.
-        """
+    async def _fetch_image_bytes(url: str, allow_intranet: bool) -> bytes:
         if url.startswith("data:"):
-            try:
-                header, payload = url.split(",", 1)
-            except ValueError as e:
-                raise ValueError(f"malformed data URL: {url[:60]}") from e
-            ext = "png"
-            if "jpeg" in header or "jpg" in header:
-                ext = "jpg"
-            elif "gif" in header:
-                ext = "gif"
-            elif "webp" in header:
-                ext = "webp"
-            elif "svg" in header:
-                ext = "svg"
-            try:
-                raw = base64.b64decode(payload)
-            except binascii.Error as e:
-                raise ValueError("invalid base64 payload") from e
-            return raw, ext
+            header, payload = url.split(",", 1)
+            if not header.lower().endswith(";base64") or len(payload) > 4 * ((MAX_DOWNLOAD_BYTES + 2) // 3):
+                raise ValueError("Invalid inline image")
+            return base64.b64decode(payload, validate=True)
 
-        # Root-relative path (nginx-proxied on the frontend, e.g.
-        # "/bisheng/knowledge/images/..."): rebuild the absolute MinIO URL.
-        if url.startswith("/") and not url.startswith("//") and minio_host:
-            path = url[len("/object") :] if url.startswith("/object/") else url
-            url = minio_host.rstrip("/") + path
+        conf = settings.get_minio_conf()
+        origin = f"{'https' if conf.share_schema else 'http'}://{conf.sharepoint}"
+        if (url.startswith("/") and not url.startswith("//")) or same_origin(url, origin):
+            # Only canonical storage paths may bypass the remote download policy.
+            parts = urlsplit(url)
+            ref = parse_browser_object_reference(parts.path, conf.public_bucket, conf.tmp_bucket)
+            if not ref:
+                raise ValueError("Unknown object path")
+            bucket, key = ref
+            key = unquote(key, errors="strict")
+            if any(part in {"", ".", ".."} for part in key.split("/")) or "\\" in key:
+                raise ValueError("Invalid object path")
+            public = bucket == conf.public_bucket and key.startswith(("knowledge/images/", "tmp/images/"))
+            target = f"{origin}/{bucket}/{quote(key, safe='/')}"
+            if not public or "X-Amz-" in parts.query:
+                verify_signed_reference(url, await get_minio_storage())
+                target += "?" + parts.query
+            # Anonymous GET respects bucket policy. Never attach SDK credentials or follow redirects.
+            async with httpx.AsyncClient(trust_env=False, follow_redirects=False) as client:
+                async with client.stream("GET", target) as response:
+                    return await _read_image(response)
 
-        if url.startswith(("http://", "https://")):
-            resp = await client.get(url)
-            resp.raise_for_status()
-            ext = _guess_ext_from_content_type(resp.headers.get("content-type", ""))
-            if ext == "bin":
-                # MinIO serves images as application/octet-stream — fall back to
-                # the URL path suffix so the local file carries a real image
-                # extension and pandoc/Word embeds it instead of dropping it.
-                suffix = url.split("?", 1)[0].rsplit(".", 1)[-1].lower()
-                if suffix in {"png", "jpg", "jpeg", "gif", "webp", "svg"}:
-                    ext = "jpg" if suffix == "jpeg" else suffix
-            return resp.content, ext
-
-        raise ValueError(f"unsupported image URL scheme: {url[:40]}")
-
-    @staticmethod
-    async def _resolve_minio_host() -> Optional[str]:
-        """Best-effort MinIO share host for rebuilding nginx-proxied image
-        paths. Returns None when MinIO context is unavailable (the images then
-        fall back to the load-failure placeholder)."""
-        try:
-            from bisheng.core.storage.minio.minio_manager import get_minio_storage
-
-            storage = await get_minio_storage()
-            return storage.get_minio_share_host()
-        except Exception:  # — best-effort; missing host is non-fatal
-            logger.warning("resolve minio host failed; relative image URLs unfetchable")
-            return None
+        async with public_astream(url, allow_intranet=allow_intranet) as response:
+            return await _read_image(response)
 
     # ----------------------------------------------------------------------
     # Filename (AC-10)
@@ -1190,17 +1121,27 @@ class ConversationExportService:
 # ---------------------------------------------------------------------------
 
 
-def _guess_ext_from_content_type(ct: str) -> str:
-    """Map an HTTP Content-Type to a sensible file extension."""
-    ct = (ct or "").lower()
-    if "png" in ct:
-        return "png"
-    if "jpeg" in ct or "jpg" in ct:
-        return "jpg"
-    if "gif" in ct:
-        return "gif"
-    if "webp" in ct:
-        return "webp"
-    if "svg" in ct:
-        return "svg"
-    return "bin"
+async def _read_image(response: httpx.Response) -> bytes:
+    response.raise_for_status()
+    data = bytearray()
+    async for chunk in response.aiter_bytes():
+        if len(data) + len(chunk) > MAX_DOWNLOAD_BYTES:
+            raise ValueError("Image exceeds download limit")
+        data.extend(chunk)
+    return bytes(data)
+
+
+def _image_mime(raw: bytes) -> str:
+    """Inspect bytes, since object storage may return application/octet-stream."""
+    if len(raw) > MAX_DOWNLOAD_BYTES:
+        raise ValueError("Image exceeds download limit")
+    try:
+        with Image.open(BytesIO(raw), formats=("PNG", "JPEG", "GIF", "WEBP", "BMP", "TIFF")) as image:
+            mime = Image.MIME[image.format]
+            image.verify()
+            return mime
+    except UnidentifiedImageError:
+        root = etree.fromstring(raw, parser=etree.XMLParser(resolve_entities=False, no_network=True))
+        if root.tag not in {"svg", "{http://www.w3.org/2000/svg}svg"} or root.getroottree().docinfo.doctype:
+            raise ValueError("Not an image")
+        return "image/svg+xml"

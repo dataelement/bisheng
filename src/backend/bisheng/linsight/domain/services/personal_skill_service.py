@@ -155,10 +155,9 @@ class PersonalSkillService:
         return row
 
     async def _load_center_skill(self, user_id: int, skill_id: int) -> LinsightSkill:
-        """A skill the center can open: this user's copy, or a tenant skill they may use.
+        """Open the user's own copy or an enabled, visible tenant skill.
 
-        The same ``use`` check the center list applies, so an id cannot open a skill
-        the list hides. A skill the user switched off stays readable.
+        A user's personal switch affects execution only, not access to details.
         """
         row = await LinsightSkillDao.get_by_id(skill_id)
         if row is None:
@@ -166,7 +165,7 @@ class PersonalSkillService:
         if row.owner_user_id == 0:
             from bisheng.linsight.domain.services.user_skills import UserSkillsService
 
-            if not await UserSkillsService(user_id).records(False, candidates=[row]):
+            if not row.enabled or not await UserSkillsService(user_id).records(False, candidates=[row]):
                 raise SkillNotFoundError()
             return row
         return await self._load_own_skill(user_id, skill_id, action="edit")

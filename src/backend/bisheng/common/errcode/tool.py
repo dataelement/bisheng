@@ -131,3 +131,8 @@ class ToolUsageModeReadOnlyError(BaseErrorCode):
 class ToolUsageModeMigratingError(BaseErrorCode):
     Code: int = 15042
     Msg: str = "Upgrade migration in progress. Try again later."
+
+
+class ToolCredentialTargetChangedError(BaseErrorCode):
+    Code: int = 15043
+    Msg: str = "The tool service address changed. Re-enter credentials for the new address before saving."

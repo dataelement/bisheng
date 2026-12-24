@@ -13,6 +13,7 @@ vi.mock('@/components/bs-comp/selectComponent/knowledge', () => ({ default: () =
 vi.mock('@/components/bs-comp/sheets/ToolsSheet', () => ({ default: () => null }));
 vi.mock('../ModelSelect', () => ({ default: () => null }));
 vi.mock('@/components/bs-comp/formFields/AssistantSkillSelect', () => ({ AssistantSkillSelect: () => null }));
+vi.mock('@/components/bs-comp/dataSource/DataSourceField', () => ({ DataSourceField: () => null }));
 vi.mock('../Temperature', () => ({ default: () => null }));
 
 function renderSetting() {

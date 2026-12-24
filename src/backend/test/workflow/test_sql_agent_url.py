@@ -34,6 +34,8 @@ def _address_url(engine: str, password: str = "p@ss", address: str = "10.0.0.1:3
         ("postgresql", "postgresql+psycopg2"),
         ("gaussdb", "opengauss+psycopg2"),
         ("oracle", "oracle+oracledb"),
+        ("DM8", "dm+dmPython"),
+        ("dm", "dm+dmPython"),
     ],
 )
 @pytest.mark.parametrize("password", ["p@ss", "a#b", "a/b", "a?b", "100%", "a b", "secret"])
@@ -109,3 +111,10 @@ def test_from_uri_receives_the_url_object(monkeypatch):
     SqlAgentAPIWrapper(llm=GenericFakeChatModel(messages=iter(())), sql_address=url)
     assert captured["uri"] is url
     assert captured["uri"].password == "p@ss"
+
+
+def test_dm_uses_schema_instead_of_database_path():
+    url = _address_url("DM8", address="dm.example.com:5236", database="REPORTING")
+    assert url.database is None
+    assert url.port == 5236
+    assert url.query == {"schema": "REPORTING"}

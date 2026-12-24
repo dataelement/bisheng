@@ -1,6 +1,5 @@
 // @ts-strict-ignore
-import { Alert, Button, SearchInput, Tooltip, notification, toast } from '@bisheng/ui';
-import { LoadingIcon } from "@/components/bs-icons/loading";
+import { Alert, Button, Dropdown, DropdownItem, SearchInput, Skeleton, SkeletonGroup, Tooltip, notification, toast } from '@bisheng/ui';
 import { Outlined } from "bisheng-icons";
 
 
@@ -13,18 +12,19 @@ import { Accordion } from "@/components/bs-ui/accordion";
 import { userContext } from "@/contexts/userContext";
 import { refreshMcpApi } from "@/controllers/API/assistant";
 import { getToolPricingApi } from "@/controllers/API/toolPricing";
-import { getToolsApi, getUsageModesMigratingApi, setToolUsageModeApi } from "@/controllers/API/tools";
+import { getToolEditDetailApi, getToolsApi, getUsageModesMigratingApi, setToolUsageModeApi } from "@/controllers/API/tools";
+import { managementRequestScope } from "@/controllers/managementScope";
+import { handleUiRequest, showApiError } from "@/controllers/request";
 import { ToolUsageHelp, ToolUsageSelect, toolUsageOf, type ToolUsage } from "@/components/LinSight/ToolUsageSelect";
-import { showApiError } from "@/controllers/request";
 import { useDshBrowserConfig } from "@/hooks/useDshBrowserConfig";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CpuIcon,Sparkles,Star,User } from "lucide-react";
-import { useCallback,useContext,useEffect,useMemo,useRef,useState } from "react";
+import { useCallback,useContext,useEffect,useLayoutEffect,useMemo,useRef,useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router-dom";
 import McpServerDialog from "./EditMcp";
 import EditTool from "./EditTool";
-import ToolItem from "./ToolItem";
+import ToolItem, { toolGroupKey } from "./ToolItem";
 import { ToolPriceDialog, type PricedToolChild } from "./ToolPriceDialog";
 import ToolSet from "./ToolSet";
 import { SkillManagement } from "@/components/LinSight/skill/SkillManagement";
@@ -74,7 +74,7 @@ const TabTools = ({ select = null, onSelect }: TabToolsProps) => {
     const mcpDialogRef = useRef(null);
 
     useToolType(setType)
-    const [loading, setLoading] = useState(false)
+    const [loading, setLoading] = useState(true)
 
     // Permission management state
     const [permDialogOpen, setPermDialogOpen] = useState(false);
@@ -82,46 +82,47 @@ const TabTools = ({ select = null, onSelect }: TabToolsProps) => {
     const isBuiltinTool = type === "";
     const {
         actions: lazyActions,
+        errors: lazyActionErrors,
         loading: lazyActionLoading,
         load: loadToolActions,
-    } = useLazyResourceActions('tool', ['edit', 'delete', 'manage_permission']);
-    const resolveToolActions = useCallback(
-        (tool: { id?: string | number; actions?: string[] }) => {
-            if (Array.isArray(tool?.actions)) return tool.actions;
-            return tool?.id == null ? undefined : lazyActions[String(tool.id)];
-        },
-        [lazyActions],
-    );
-    const canManageTool = (tool: { id?: string | number; actions?: string[] }) =>
-        resolveToolActions(tool)?.includes('manage_permission') ?? false;
-    const handleHoverToolPermissions = useCallback((tool) => {
-        if (!tool?.id || Array.isArray(tool.actions)) return;
-        void loadToolActions(String(tool.id));
-    }, [loadToolActions]);
+    } = useLazyResourceActions('tool', ['edit', 'delete', 'manage_permission'], true);
 
-    const loadData = useCallback(async (_type = "custom") => {
-        await getToolsApi(_type, { action: 'visible' }).then((res) => {
-            setAllData(res);
-        });
-        void queryClient.invalidateQueries({ queryKey: ['dsh-tool-pricing'] });
-        setLoading(false)
-    }, [queryClient]);
-    const loadMcpData = useCallback(async () => {
-        await getToolsApi('mcp', { action: 'visible' }).then((res) => {
-            setAllData(res);
-        });
-        void queryClient.invalidateQueries({ queryKey: ['dsh-tool-pricing'] });
-        setLoading(false)
-    }, [queryClient]);
-    useEffect(() => {
-        if (type === 'skill') { setLoading(false); return; }
-        setLoading(true)
-        if (type === 'mcp') {
-            void loadMcpData()
-        } else {
-            void loadData(type === "" ? "default" : "custom");
+    const editScopeKey = JSON.stringify([user?.user_id, user?.leaf_tenant_id, managementRequestScope(), type]);
+    const editScope = useRef<string | null>(editScopeKey);
+    editScope.current = editScopeKey;
+    const editRequest = useRef(0);
+    useEffect(() => () => { editRequest.current += 1; }, [editScopeKey]);
+    const openEditor = handleUiRequest(async (id: number | string, canDelete: boolean) => {
+        const requestId = ++editRequest.current;
+        const detail = await getToolEditDetailApi(id);
+        if (editScope.current !== editScopeKey || requestId !== editRequest.current) return;
+        const target = { ...detail, delete: canDelete };
+        if (isBuiltinTool) toolsetRef.current.edit(target);
+        else if (type === 'mcp') mcpDialogRef.current.open(target);
+        else editRef.current.edit(target);
+    });
+
+    const requestId = useRef(0)
+    const loadData = useCallback(async (kind = "custom") => {
+        const id = ++requestId.current
+        try {
+            const tools = await getToolsApi(kind, { action: 'visible' })
+            if (id !== requestId.current) return
+            setAllData(tools)
+            void queryClient.invalidateQueries({ queryKey: ['dsh-tool-pricing'] })
+        } catch (error) {
+            if (id === requestId.current) showApiError(error)
+        } finally {
+            if (id === requestId.current) setLoading(false)
         }
-    }, [type, loadData, loadMcpData]);
+    }, [queryClient])
+    useLayoutEffect(() => {
+        if (type === 'skill') { setLoading(false); return; }
+        setAllData([])
+        setLoading(true)
+        void loadData(type === 'mcp' ? 'mcp' : type === '' ? 'default' : 'custom')
+        return () => { requestId.current += 1 }
+    }, [type, loadData])
 
     const options = useMemo(() => {
         return allData.filter((el) => {
@@ -132,22 +133,53 @@ const TabTools = ({ select = null, onSelect }: TabToolsProps) => {
                 return el.name + el.desc + param
             }).join("-") || ''}`
             return targetStr.toLowerCase().includes(keyword.trim().toLowerCase());
-        }).map((el) => {
-            const rowActions = resolveToolActions(el);
-            return {
-                ...el,
-                write: isBuiltinTool
-                    ? canConfigureBuiltinTool(rowActions)
-                    : (rowActions?.includes('edit') ?? false),
-                delete: !isBuiltinTool && (rowActions?.includes('delete') ?? false),
-            };
         });
-    }, [allData, isBuiltinTool, keyword, resolveToolActions, type]);
+    }, [allData, keyword, type]);
 
-    const hasSet = (el) => {
-        if (!isBuiltinTool || !el.write) return false
-        return MANAGED_TOOLS.includes(el.name) || hasManagedToolKey(el.children)
-    }
+    const renderToolMenu = (tool: { id: string | number; name: string; is_preset?: number; children?: { id?: number; tool_key?: string }[] }) => {
+        const id = String(tool.id);
+        const groupKey = toolGroupKey(tool);
+        const actions = lazyActions[id] ?? [];
+        const canEdit = isBuiltinTool
+            ? canConfigureBuiltinTool(actions) && (MANAGED_TOOLS.includes(tool.name) || hasManagedToolKey(tool.children))
+            : actions.includes('edit');
+        const canManage = actions.includes('manage_permission');
+        const loadActions = () => { void loadToolActions(id); };
+        return (
+            <Dropdown align="end" onOpenChange={(open) => { if (open) loadActions(); }} menu={
+                lazyActionLoading[id] ? (
+                    <DropdownItem disabled>{t('knowledgeRowActions.loading', { ns: 'permission' })}</DropdownItem>
+                ) : lazyActionErrors[id] ? (
+                    <DropdownItem onSelect={loadActions}>
+                        {t('error.checkFailed', { ns: 'permission' })}
+                    </DropdownItem>
+                ) : (
+                    <>
+                        {canEdit && (
+                            <DropdownItem data-testid={`tool-group-edit-${groupKey}`} onSelect={() => void openEditor(tool.id, !isBuiltinTool && actions.includes('delete'))}>
+                                {t('edit', { ns: 'bs' })}
+                            </DropdownItem>
+                        )}
+                        {canManage && (
+                            <DropdownItem onSelect={() => {
+                                setPermTarget({ id, name: tool.name, systemPreset: tool.is_preset === 1 });
+                                setPermDialogOpen(true);
+                            }}>
+                                {t('managePermission', { ns: 'permission' })}
+                            </DropdownItem>
+                        )}
+                        {!canEdit && !canManage && (
+                            <DropdownItem disabled>{t('knowledgeRowActions.empty', { ns: 'permission' })}</DropdownItem>
+                        )}
+                    </>
+                )
+            }>
+                <Button color="default" variant="text" iconOnly data-testid={`tool-group-menu-${groupKey}`} aria-label={`${t('more', { ns: 'bs' })} ${tool.name}`}>
+                    <Outlined.More />
+                </Button>
+            </Dropdown>
+        );
+    };
 
     const toolsetRef = useRef(null)
     const { loading: btnLoading, refresh } = useMcpRefrensh(t)
@@ -259,11 +291,6 @@ const TabTools = ({ select = null, onSelect }: TabToolsProps) => {
                 </div>
                 <div className="relative h-full min-w-0 flex-1 overflow-auto p-5 pb-20 pt-2 scrollbar-hide">
                     {type === 'skill' ? <SkillManagement /> : <>
-                    {
-                        loading && <div className="absolute inset-0 z-10 flex items-center justify-center">
-                            <LoadingIcon className="size-24" />
-                        </div>
-                    }
                     {showUsage && usageModesMigrating && (
                         <div className="mt-4"><Alert type="warning" description={String(t('capabilityUsage.migrating'))} /></div>
                     )}
@@ -276,14 +303,26 @@ const TabTools = ({ select = null, onSelect }: TabToolsProps) => {
                         </Button>}
                         {type === 'mcp' && <Button variant="outlined" disabled={btnLoading} className="mt-4 ml-4" onClick={async () => {
                                 await refresh()
-                                loadMcpData()
+                                loadData("mcp")
                             }} color="default" loading={btnLoading}>
 
                             {t("tools.refresh")}
                         </Button>}
                     </div>
                     {
-                        !loading && <Accordion type="single" collapsible className="w-full" data-testid="tool-list">
+                        loading ? (
+                            <SkeletonGroup label={t('bench.loading')}>
+                                {Array.from({ length: 5 }, (_, index) => (
+                                    <div key={index} className="flex items-center gap-2 border-b border-border-base py-4">
+                                        <Skeleton width={32} height={32} radius={8} />
+                                        <div className="flex flex-1 flex-col gap-2">
+                                            <Skeleton width="20%" height={14} />
+                                            <Skeleton width="50%" />
+                                        </div>
+                                    </div>
+                                ))}
+                            </SkeletonGroup>
+                        ) : <Accordion type="single" collapsible className="w-full" data-testid="tool-list">
                             {showUsage && options.length > 0 && (
                                 <div className="flex justify-end pr-4 pb-1 text-xs text-muted-foreground">
                                     <Tooltip content={<ToolUsageHelp kind="tool" />} contentClassName="max-w-[340px]">
@@ -301,16 +340,7 @@ const TabTools = ({ select = null, onSelect }: TabToolsProps) => {
                                         select={select}
                                         data={el}
                                         onSelect={onSelect}
-                                        onSetClick={hasSet(el) ? () => toolsetRef.current.edit(el) : null}
-                                        onEdit={() => {
-                                            type === 'mcp' ? mcpDialogRef.current.open(el) :
-                                                editRef.current.edit(el)
-                                        }}
-                                        onPermission={canManageTool(el)
-                                            ? (tool) => { setPermTarget({ id: String(tool.id), name: tool.name, systemPreset: tool.is_preset === 1 }); setPermDialogOpen(true); }
-                                            : null}
-                                        onHoverPermissions={handleHoverToolPermissions}
-                                        permissionsLoading={!Array.isArray(el.actions) && !!lazyActionLoading[String(el.id)]}
+                                        rowMenu={select === null ? renderToolMenu(el) : null}
                                         showPricing={showToolPricing}
                                         pricingMap={toolPricing?.items ?? null}
                                         onSetPrice={canEditToolPricing ? setPriceTarget : null}
@@ -339,21 +369,11 @@ const TabTools = ({ select = null, onSelect }: TabToolsProps) => {
             <McpServerDialog
                 ref={mcpDialogRef}
                 existingNames={options.map((el) => el.name)}
-                onReload={loadMcpData}
+                onReload={() => loadData("mcp")}
                 onSuccess={() => { }}
             />
 
-            <ToolSet ref={toolsetRef} onChange={(saved?: { id?: number | string; extra?: string }) => {
-                // Apply the saved row immediately: the list endpoint re-runs the
-                // whole permission batch, so waiting for it leaves the dialog
-                // showing the previous configuration when reopened.
-                if (saved?.extra) {
-                    setAllData((rows) => rows.map((row) => (
-                        String(row.id) === String(saved.id) ? { ...row, extra: saved.extra } : row
-                    )))
-                }
-                void loadData("default")
-            }} />
+            <ToolSet ref={toolsetRef} onChange={() => { void loadData("default"); }} />
 
             <ToolPriceDialog
                 tool={priceTarget}

@@ -2,6 +2,7 @@
 import { captureQaOperation, type QaOperation } from '@bisheng/chat/core';
 import { Pagination, Button, Input, toast } from '@bisheng/ui';
 import { QaKnowledgeSelect } from "@/components/bs-comp/selectComponent/QaKnowledgeSelect";
+import { Loader2 } from "lucide-react";
 import { LoadingIcon } from "@/components/bs-icons/loading";
 
 import { Checkbox } from "@bisheng/ui";
@@ -136,8 +137,8 @@ const AddSimilarQuestions = forwardRef<AnnotationFormHandle, AnnotationFormProps
                     </div>
                     <div className="relative">
                         {loading && (
-                            <div className="absolute w-full h-full top-0 left-0 flex justify-center items-center z-10 bg-[rgba(255,255,255,0.6)] dark:bg-blur-shared">
-                                <LoadingIcon />
+                            <div className="bs-loading-delay absolute w-full h-full top-0 left-0 flex justify-center items-center z-10 bg-[rgba(255,255,255,0.6)] dark:bg-blur-shared">
+                                {datalist?.length ? <Loader2 className="size-4 animate-spin text-primary" /> : <LoadingIcon className="size-10" />}
                             </div>
                         )}
                         <div className="h-[510px] overflow-y-auto">

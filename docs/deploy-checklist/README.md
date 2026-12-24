@@ -71,7 +71,7 @@ QA 维护「验什么」。改功能的研发维护「产品内怎么查」，�
 
 ## 合入 release 后的自动自检
 
-Drone 的 `cicd` 流水线把 `release` 部署到 116 以后，`release_selfcheck` 流水线在后端容器里运行 `scripts/run_selfcheck.py --report-only`，只跑必备检查。结果在两处查看：Drone 的 `selfcheck` 步骤日志，以及 116 管理端的「系统自检」报告。作为发起人的超级管理员还会收到一条站内信。
+Drone 的 `cicd` 流水线把 `release` 部署到 116 以后，`release_selfcheck` 流水线在后端容器里运行 `scripts/run_selfcheck.py --report-only`，只跑必备检查。结果在两处查看：Drone 的 `selfcheck` 步骤日志，以及 116 管理端的「系统自检」报告。日志最后一行是报告页链接（`http://192.168.106.116:3001/system-check?run=<编号>`），提测邮件附这个链接。作为发起人的超级管理员还会收到一条站内信，站内信里也有这个链接。
 
 | 流水线结果 | 含义 |
 |---|---|
@@ -86,4 +86,4 @@ Drone 的 `cicd` 流水线把 `release` 部署到 116 以后，`release_selfchec
 
 v3.2.0 由 `reports/deploy-checklist/e2e.json` 和 `reports/deploy-checklist/selfcheck/merged.json`（2026-12-09）迁入，迁入时做了三处改动。第一，原清单中有 13 个技术检查项没有关联任何用例，迁入时按「失败时影响哪个用例」补了关联，并同步写进 `e2e.json` 两侧：INF-012、INF-015、INF-016、INF-022、INF-027、INF-035、IAM-011、IAM-032、MDL-017、MDL-023、MDL-031、KB-002、OPN-003。第二，用例分组改名，与检查组一致：「客户网络入口」改为「网络入口」，「特定类型的模型」改为「可选模型」，「默认关闭的功能」改为「默认关闭的开关」。第三，`merged.json` 的 `external` 改名为 `ops`。
 
-迁入时共 232 项，之后增加了 13 个在浏览器里操作页面的检查。现在共 245 项：必备 160 项，其中 155 项在产品内运行，5 项是 `ops`；可选 85 项，分在 12 个组。
+迁入时共 232 项，之后增加了 14 项，其中 13 项是在浏览器里操作页面的检查。现在共 246 项：必备 161 项，其中 156 项在产品内运行，5 项是 `ops`；可选 85 项，分在 12 个组。

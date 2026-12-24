@@ -1,3 +1,4 @@
+import { refreshNavigation } from "../sidebar/refreshNavigation";
 import WebLinkImportDialog from "./WebLinkImportDialog";
 import { knowledgeUploadCapabilities } from "../knowledgeUploadCapabilities";
 import { useKnowledgeBatch } from "../hooks/useKnowledgeBatch";
@@ -17,7 +18,6 @@ import { knowledgeQueryKeys, type KnowledgeQueryScope } from "@/controllers/hook
 import { showApiError } from "@/controllers/request";
 import { isErrorEnvelope } from "@bisheng/api-client";
 import { SpaceDirectoryOverlays } from "./SpaceDirectoryOverlays";
-import { SpaceDirectoryLoading } from "./SpaceDirectoryLoading";
 import { SpaceDirectoryLoadMore } from "./SpaceDirectoryLoadMore";
 import { KnowledgeScopeUnavailable } from "./KnowledgeScopeUnavailable";
 import { KnowledgeDeletionDialog } from "./KnowledgeDeletionDialog";
@@ -313,6 +313,7 @@ function Directory({ scope, spaceId, parentId: initialParent, onOpenFolder, pres
         type: "success",
         message: t(token.item ? "renameSuccess" : "f118.folder_created"),
       });
+      if (!token.item && parentId == null) void refreshNavigation(client, scope, spaceId, { root: true });
       await client.invalidateQueries({ queryKey: base });
       if (editToken.current === token && isCurrent(token)) closeEdit();
     } catch (error) {
@@ -373,7 +374,12 @@ function Directory({ scope, spaceId, parentId: initialParent, onOpenFolder, pres
     scopeKey: JSON.stringify([...base, parentId, keyword, statuses, page, sortField, sortDirection]),
     rows,
     isCurrent: isDirectoryCurrent,
-    onDeleted: () => client.invalidateQueries({ queryKey: base }),
+    onDeleted: (items) => {
+      if (items.some((item) => item.file_type === 0)) {
+        void refreshNavigation(client, scope, spaceId, { root: parentId == null });
+      }
+      return client.invalidateQueries({ queryKey: base });
+    },
   });
   const selectedActions = useDirectorySelectionActions({ prefix: epoch.prefix, rows: selectedRows });
   const similar = useDirectorySimilarDocuments({ epoch, scope, spaceId, selectedRows });
@@ -456,7 +462,6 @@ function Directory({ scope, spaceId, parentId: initialParent, onOpenFolder, pres
   const directoryEmpty = !active.isInitialLoading && !active.error && !rows.length && !hasMore;
   const directoryStatus = (
     <>
-      {active.isInitialLoading && <SpaceDirectoryLoading fill={workspace} />}
       {directoryEmpty && (workspace ? (
         <StateView size="page" title={t("f118.directory_empty")} image={<EmptyStateIllustration />} />
       ) : <p>{t("f118.directory_empty")}</p>)}
@@ -525,6 +530,7 @@ function Directory({ scope, spaceId, parentId: initialParent, onOpenFolder, pres
         } : undefined}
       />
       <SpaceDirectoryView
+        loading={active.isInitialLoading && !rows.length}
         workspace={workspace}
         viewMode={viewMode}
         onViewModeChange={setViewMode}

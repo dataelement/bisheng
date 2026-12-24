@@ -1,5 +1,6 @@
 """Tenant-local template storage. Every operation uses a fresh strict session."""
 
+from sqlalchemy.orm import load_only
 from sqlmodel import select
 
 from bisheng.common.errcode.flow import FlowTemplateNameError
@@ -18,7 +19,21 @@ class TemplateRepository:
     async def list(*, flow_type=None, name=None, page_size=None, page_name=None):
         with strict_tenant_filter():
             async with get_async_db_session() as session:
-                stmt = select(Template).where(Template.flow_type.in_([5, 10]))
+                # Large template snapshots can exhaust MySQL's filesort buffer (1038).
+                stmt = (
+                    select(Template)
+                    .options(
+                        load_only(
+                            Template.id,
+                            Template.name,
+                            Template.description,
+                            Template.order_num,
+                            Template.update_time,
+                            raiseload=True,
+                        )
+                    )
+                    .where(Template.flow_type.in_([5, 10]))
+                )
                 if flow_type is not None:
                     stmt = stmt.where(Template.flow_type == flow_type)
                 if name:
