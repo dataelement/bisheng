@@ -717,6 +717,9 @@ importers:
 
   packages/chat:
     dependencies:
+      '@bisheng/diagram-runtime':
+        specifier: workspace:*
+        version: link:../diagram-runtime
       '@bisheng/file-viewers':
         specifier: workspace:*
         version: link:../file-viewers
@@ -789,6 +792,10 @@ importers:
         version: 3.2.7(@types/debug@4.1.13)(@types/node@20.19.43)(jiti@2.7.0)(jsdom@25.0.1(canvas@2.11.2))(sass-embedded@1.100.0)(sass@1.100.0)(terser@5.49.0)
 
   packages/diagram-runtime:
+    dependencies:
+      json5:
+        specifier: ^2.2.3
+        version: 2.2.3
     devDependencies:
       jsdom:
         specifier: ^25.0.0

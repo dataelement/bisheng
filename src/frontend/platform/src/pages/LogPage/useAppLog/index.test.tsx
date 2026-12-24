@@ -203,3 +203,20 @@ it('keeps the applied filters after returning from a detail page and exports wit
         Reflect.deleteProperty(window, 'LogPage')
     }
 })
+
+it('exports the comment of a disliked answer and leaves out withdrawn dislikes and interruption markers', async () => {
+    const row = { message: 'Answer', category: 'answer', create_time: '2026-10-20T10:00:00', sensitive_status: 1 }
+    mock.exportApi.mockResolvedValueOnce({ data: [{ chat_id: 'chat-1', flow_name: 'Assistant', create_time: '2026-10-20T10:00:00', user_groups: [], messages: [
+        { ...row, liked: 2, remark: '=Wrong figure' },
+        { ...row, liked: 0, remark: 'Withdrawn' },
+        { ...row, liked: 2, remark: 'break_answer' },
+    ] }] })
+    render(<MemoryRouter><AppUseLog /></MemoryRouter>)
+    fireEvent.click(screen.getByRole('button', { name: 'log.exportButton' }))
+    await waitFor(() => expect(mock.csv).toHaveBeenCalled())
+    const [header, ...lines] = mock.csv.mock.calls[0][0]
+    const column = header.indexOf('log.csvHeaders.dislikeComment')
+    expect(column).toBe(header.indexOf('log.csvHeaders.dislike') + 1)
+    expect(lines.map((line: string[]) => line[column])).toEqual(["'=Wrong figure", '', ''])
+    expect(lines.every((line: string[]) => line.length === header.length)).toBe(true)
+})

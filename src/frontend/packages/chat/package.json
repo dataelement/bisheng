@@ -49,6 +49,7 @@
     "@radix-ui/react-popover": "catalog:",
     "lucide-react": "^0.544.0",
     "@radix-ui/react-dialog": "catalog:",
+    "@bisheng/diagram-runtime": "workspace:*",
     "@bisheng/file-viewers": "workspace:*"
   }
 }

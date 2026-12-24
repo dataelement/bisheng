@@ -97,3 +97,26 @@ it('renders the file Q&A separator variants as badges without leaking source key
   expect(container.textContent).not.toContain(id);
   expect(container.textContent).not.toMatch(/[\ue200-\ue202]/);
 });
+
+it('shows script configs as copyable text and resumes chart rendering with valid data', async () => {
+  const api = services();
+  const chart = { setOption: vi.fn(), dispose: vi.fn(), resize: vi.fn() };
+  const init = vi.fn(() => chart);
+  api.loadDiagramLibrary = vi.fn().mockResolvedValue({ init });
+  const diagram = (source: string) => <ChatMarkdown services={api} content={`~~~echarts\n${source}\n~~~`} />;
+  const custom = '{label:{formatter: x => x}}';
+  const view = render(diagram(custom));
+  expect(screen.getByText(custom, { selector: 'code' })).toBeTruthy();
+  expect(api.loadDiagramLibrary).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'shared:app_chat.copy_code' }));
+  expect(api.copyText).toHaveBeenCalledWith(custom + "\n");
+  const data = { series: [{ type: 'bar', data: [1, 2] }] };
+  view.rerender(diagram(JSON.stringify(data)));
+  await waitFor(() => expect(chart.setOption).toHaveBeenCalledWith(data));
+  fireEvent.click(screen.getByRole('button', { name: 'shared:app_chat.code' }));
+  expect(screen.getByText(JSON.stringify(data))).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'shared:app_chat.chart' }));
+  expect(screen.queryByText(JSON.stringify(data))).toBeNull();
+  view.rerender(diagram(custom));
+  expect(chart.dispose).toHaveBeenCalledTimes(init.mock.calls.length);
+});

@@ -10,6 +10,7 @@ import { useMessageStore } from './messageStore';
 export default function ChatMessages({
     canExecute = false,
     mark = false,
+    showFeedback = false,
     logo,
     useName,
     title = '',
@@ -28,7 +29,7 @@ export default function ChatMessages({
     const messagesList = guideWord && !messages.some(message => message.category === 'guide_word') ? [{ category: 'guide_word', message: guideWord }, ...messages] : [...messages]
     return <div id="message-panne" data-testid="flow-preview-messages" ref={messagesRef} className="h-full overflow-y-auto scrollbar-hide pt-2 pb-44 px-4">
         <PlatformConversationMessages mode="workflow" sessionKey={chatId} messages={messagesList}
-            canExecute={canExecute} canAnnotate={mark} title={title} logo={logo} userName={useName} version={version}
+            canExecute={canExecute} canAnnotate={mark} showFeedback={showFeedback} title={title} logo={logo} userName={useName} version={version}
             onMarkClick={onMarkClick}
             onChoice={(message, value) => {
                 const payload = asRecord(message.payload);

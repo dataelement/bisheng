@@ -5,6 +5,7 @@ import { useContext, useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, UserAvatar } from '@bisheng/ui';
 import { FlagIcon } from '@/components/bs-icons';
+import { DislikeFeedback } from './DislikeFeedback';
 import { PrivacyBadge } from './PrivacyBadge';
 import { userContext } from '@/contexts/userContext';
 import type { User } from '@/types/api/user';
@@ -23,6 +24,8 @@ interface PlatformConversationMessagesProps {
     messages: readonly unknown[];
     canExecute: boolean;
     canAnnotate: boolean;
+    /** Audit only: show the user's dislike and comment under the answer. */
+    showFeedback?: boolean;
     logo?: ReactNode;
     title?: string;
     runCatalog?: unknown;
@@ -32,7 +35,7 @@ interface PlatformConversationMessagesProps {
     onChoice?: (message: ChatMessage, value: string) => void | Promise<void>;
 }
 /** Authenticated host operations surround the same client-based message renderer. */
-export function PlatformConversationMessages({ mode, sessionKey, messages: rows, canExecute, canAnnotate, logo, title = '', runCatalog, userName = '', version, onMarkClick, onChoice }: PlatformConversationMessagesProps) {
+export function PlatformConversationMessages({ mode, sessionKey, messages: rows, canExecute, canAnnotate, showFeedback = false, logo, title = '', runCatalog, userName = '', version, onMarkClick, onChoice }: PlatformConversationMessagesProps) {
     const { t } = useTranslation(['bs', 'shared']);
     const { user }: { user: Partial<User> | null } = useContext(userContext);
     // F132 (AC-09): a memory run shows what it did (op, result, count), never the memory text
@@ -78,7 +81,7 @@ export function PlatformConversationMessages({ mode, sessionKey, messages: rows,
                     }
                     if (message.kind === 'user') return canAnnotate && id ? <><span /><div className="mt-2 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity"><Button size="small" variant="solid" color="primary" onClick={() => handleMark(message)}><FlagIcon className="size-3.5" />{t('addSimilarQuestion')}</Button></div></> : null;
                     const { referenceText, webContent } = splitMessageContent(message.text);
-                    return <>
+                    const actions = <>
                         <div>
                             <CitationReferencesDrawer content={referenceText} webContent={webContent} citations={normalizeCitationItems(message.raw)} allowRemoteCitationResolve />
                             <SourceEntry extra={asRecord(parsePayload(message.raw.extra))} end={message.final} source={message.raw.source} onSource={() => sourceRef.current?.openModal({ chatId: sessionKey, messageId: id, message: referenceText })} />
@@ -89,6 +92,12 @@ export function PlatformConversationMessages({ mode, sessionKey, messages: rows,
                             {canAnnotate && id && message.kind === 'answer' && message.text.trim() && <Button size="small" variant="solid" color="primary" onClick={() => handleMark(message)}><FlagIcon className="size-3.5" />{t('addQa')}</Button>}
                         </div>
                     </>;
+                    if (!showFeedback || message.kind !== 'answer') return actions;
+                    return <div className="min-w-0 flex-1">
+                        {/* ml-12 lines up with the answer text: bubble padding + logo + gap */}
+                        <DislikeFeedback liked={message.raw.liked} remark={message.raw.remark} className="ml-12" />
+                        <div className="flex justify-between">{actions}</div>
+                    </div>;
                 },
             }} />
         <ResouceModal ref={sourceRef} />

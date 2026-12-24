@@ -250,6 +250,8 @@ _JOINED_VISIBLE_MAX_RESULTS = 5_000
 _JOINED_DB_ID_BATCH_SIZE = 500
 _MANAGED_VISIBLE_MAX_RESULTS = 5_000
 _MANAGED_PERMISSION_BATCH_SIZE = 100
+_SEARCH_PROBE_MIN_JOINED = 50
+_SEARCH_PROBE_TIMEOUT_SECONDS = 0.05
 # F040: keyword-search batch-scan window. A batch shrunk by ReBAC visibility
 # filtering is refilled from the next OFFSET window, so this only bounds per-round
 # DB fetch + visibility evaluation, not the page size.
@@ -2360,11 +2362,11 @@ class KnowledgeSpaceService(KnowledgeUtils):
         return await result(False)
 
     @staticmethod
-    async def _complete_visible_space_ids(actor: PermissionActor, runtime) -> list[int]:
+    async def _complete_visible_space_ids(
+        actor: PermissionActor, runtime, *, max_results: int = _MANAGED_VISIBLE_MAX_RESULTS
+    ) -> list[int]:
         """Validate complete enumeration before using it as a list candidate set."""
-        visible = await runtime.list_visible_objects(
-            actor, resource_type="knowledge_space", max_results=_MANAGED_VISIBLE_MAX_RESULTS
-        )
+        visible = await runtime.list_visible_objects(actor, resource_type="knowledge_space", max_results=max_results)
         if visible.resource_type != "knowledge_space" or visible.status != "NORMAL":
             raise PermissionEnumerationIncompleteError(msg="Knowledge-space enumeration is incomplete")
         try:
@@ -2373,9 +2375,9 @@ class KnowledgeSpaceService(KnowledgeUtils):
             raise PermissionEnumerationIncompleteError(
                 msg="Knowledge-space enumeration returned an invalid ID", exception=exc
             ) from exc
-        if any(str(int(value)) != value or int(value) <= 0 for value in visible.object_ids):
+        if any(str(int(value)) != value or not 0 < int(value) <= 2**63 - 1 for value in visible.object_ids):
             raise PermissionEnumerationIncompleteError(msg="Knowledge-space enumeration returned an invalid ID")
-        if len(visible_ids) > _MANAGED_VISIBLE_MAX_RESULTS:
+        if len(visible_ids) > max_results:
             raise PermissionEnumerationIncompleteError(msg="Knowledge-space enumeration exceeded capacity")
         return visible_ids
 
@@ -2600,6 +2602,8 @@ class KnowledgeSpaceService(KnowledgeUtils):
         items = []
         sources = {}
         next_cursor = None
+        joined_ids = None
+        can_probe = actor.data_scope == DATA_SCOPE_ALL
         limit = page_size + 1
         while True:
             batch = await self.space_listing_repository.navigation_candidates(
@@ -2611,6 +2615,7 @@ class KnowledgeSpaceService(KnowledgeUtils):
                 pinned=pinned,
                 start_at=start_at,
                 limit=limit + 1,
+                joined_ids=joined_ids,
             )
             if any(row.tenant_id != tenant or row.type != KnowledgeTypeEnum.SPACE.value for row, _ in batch):
                 raise SpaceNotFoundError()
@@ -2653,6 +2658,18 @@ class KnowledgeSpaceService(KnowledgeUtils):
                 sources[row.id] = source
             if next_cursor or len(batch) <= limit:
                 break
+            # Try one complete reverse lookup only for a sparse personal batch (<= 10% visible).
+            # This is a candidate filter, never a grant. Recheck every survivor as above.
+            if can_probe and len(joined) >= _SEARCH_PROBE_MIN_JOINED and sum(visible.values()) * 10 <= len(joined):
+                can_probe = False
+                try:
+                    async with asyncio.timeout(_SEARCH_PROBE_TIMEOUT_SECONDS):
+                        joined_ids = await self._complete_visible_space_ids(
+                            actor, await get_f048_runtime(), max_results=_JOINED_VISIBLE_MAX_RESULTS
+                        )
+                except (PermissionEnumerationIncompleteError, TimeoutError):
+                    # An incomplete, oversized or slow enumeration cannot exclude any row.
+                    joined_ids = None
             # The unread SQL row stays internal until its visibility is established.
             start_at = position(batch[limit][0])
             limit = 100

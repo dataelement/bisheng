@@ -5,7 +5,7 @@ import { SuggestedQuestions, useConversationScroll } from '@bisheng/chat';
 import { messagesForPresentation } from '@bisheng/chat/core';
 import { useMessageStore } from './messageStore';
 
-export default function MessagePanne({ canExecute = false, mark = false, logo, useName, guideWord, questions = [], loadMore,chat, version,onMarkClick = undefined, intro = undefined }) {
+export default function MessagePanne({ canExecute = false, mark = false, showFeedback = false, logo, useName, guideWord, questions = [], loadMore,chat, version,onMarkClick = undefined, intro = undefined }) {
     const { chatId, messages, hisMessages, running, historyEnd, inputLocked, showGuideQuestion, setShowGuideQuestion, eventTarget } = useMessageStore()
 
     const questionKey = questions.join("\n");
@@ -23,7 +23,7 @@ export default function MessagePanne({ canExecute = false, mark = false, logo, u
         {isEmpty && intro}
         <PlatformConversationMessages mode="assistant" sessionKey={chatId}
             messages={guideWord ? [{ category: 'guide_word', message: guideWord }, ...messagesList] : messagesList}
-            canExecute={canExecute} canAnnotate={mark} logo={logo} title={chat?.name ?? ''} runCatalog={chat} userName={useName} version={version} onMarkClick={onMarkClick} />
+            canExecute={canExecute} canAnnotate={mark} showFeedback={showFeedback} logo={logo} title={chat?.name ?? ''} runCatalog={chat} userName={useName} version={version} onMarkClick={onMarkClick} />
         {/* The chips indent past a message avatar; under the intro there is none. */}
         <div className={isEmpty && intro ? '-ml-8' : undefined}>
         <SuggestedQuestions questions={questions} canExecute={canExecute && !inputLocked && showGuideQuestion}

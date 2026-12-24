@@ -128,3 +128,16 @@ it('shows the commercial privacy shield beside the affected question', async () 
     expect(screen.getByText(/privacy-request/)).toBeVisible()
     expect(screen.getByText(/privacy.originalSent/)).toBeVisible()
 })
+
+it('shows the dislike comment under the rated answer only', async () => {
+    mock.history.mockResolvedValue([
+        { messageId: 'a1', isCreatedByUser: false, sender: 'Assistant', text: 'First', liked: 2, remark: 'Wrong figure' },
+        { messageId: 'a2', isCreatedByUser: false, sender: 'Assistant', text: 'Second', liked: 0, remark: 'Withdrawn' },
+        { messageId: 'a3', isCreatedByUser: false, sender: 'Assistant', text: 'Third', liked: 2 },
+    ])
+    render(<MemoryRouter initialEntries={['/log/chatlog/chat-1']}><Routes><Route path="/log/chatlog/:cid" element={<DailyChatDetail />} /></Routes></MemoryRouter>)
+    expect(await screen.findByText('Wrong figure')).toBeVisible()
+    expect(screen.queryByText('Withdrawn')).not.toBeInTheDocument()
+    expect(screen.getAllByRole('note')).toHaveLength(2)
+    expect(screen.getByText('log.noDislikeComment')).toBeVisible()
+})

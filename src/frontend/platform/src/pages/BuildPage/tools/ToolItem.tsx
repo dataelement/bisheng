@@ -87,20 +87,24 @@ export default function ToolItem({
 
     return <AccordionItem key={data.id} value={data.id} className="data-[state=open]:border-2 data-[state=open]:border-primary/20 data-[state=open]:rounded-md">
         <div className="flex items-center gap-4 pr-4">
-            <AccordionTrigger data-testid={`tool-group-${groupKey}`} className="min-w-0 flex-1">
-                <div className="flex flex-1 w-full gap-2 text-start relative pr-4 min-w-0">
-                    <TitleIconBg className="w-8 h-8 min-w-8" id={data.id} ><Outlined.Hammer size={20} className="text-white" /></TitleIconBg>
-                    <div className="flex-1 min-w-0">
-                        <div className="w-full text-sm font-medium leading-none flex items-center gap-2 min-w-0">
-                            <span className="truncate">
-                                {type ? data.name : t(`categories.${data.name}.name`, { defaultValue: data.name })}
-                            </span>
-                            {permissionBadge}
+            {/* The trigger's own flex-1 only applies inside its Header, so this wrapper is what
+                fills the row and keeps the menu and usage columns aligned. */}
+            <div className="min-w-0 flex-1">
+                <AccordionTrigger data-testid={`tool-group-${groupKey}`} className="min-w-0">
+                    <div className="flex flex-1 w-full gap-2 text-start relative pr-4 min-w-0">
+                        <TitleIconBg className="w-8 h-8 min-w-8" id={data.id} ><Outlined.Hammer size={20} className="text-white" /></TitleIconBg>
+                        <div className="flex-1 min-w-0">
+                            <div className="w-full text-sm font-medium leading-none flex items-center gap-2 min-w-0">
+                                <span className="truncate">
+                                    {type ? data.name : t(`categories.${data.name}.name`, { defaultValue: data.name })}
+                                </span>
+                                {permissionBadge}
+                            </div>
+                            <p className="text-sm text-muted-foreground mt-2">{type ? data.description : t(`categories.${data.name}.desc`, { defaultValue: data.description || '' })}</p>
                         </div>
-                        <p className="text-sm text-muted-foreground mt-2">{type ? data.description : t(`categories.${data.name}.desc`, { defaultValue: data.description || '' })}</p>
                     </div>
-                </div>
-            </AccordionTrigger>
+                </AccordionTrigger>
+            </div>
             {rowMenu}
             {headerAction && <div className="w-[128px] shrink-0">{headerAction}</div>}
         </div>

@@ -1,15 +1,9 @@
 import { asRecord } from '../core/normalizeHistory';
 export interface MermaidRuntime { initialize: (options: Record<string, unknown>) => void; run: (options: { nodes: HTMLElement[] }) => void | Promise<void> }
-export interface ChartInstance { setOption: (option: unknown) => void; dispose: () => void; resize: () => void }
-export interface EchartsRuntime { init: (node: HTMLElement) => ChartInstance }
 export function readMermaidRuntime(value: unknown): MermaidRuntime {
   const raw = asRecord(value);
   if (typeof raw.initialize !== 'function' || typeof raw.run !== 'function') throw new Error('Mermaid runtime is unavailable');
   return value as MermaidRuntime;
-}
-export function readEchartsRuntime(value: unknown): EchartsRuntime {
-  if (typeof asRecord(value).init !== 'function') throw new Error('Echarts runtime is unavailable');
-  return value as EchartsRuntime;
 }
 export function normalizeMindmapIndent(code: string): string {
   const lines = code.split('\n'); const index = lines.findIndex(line => line.trim() === 'mindmap');

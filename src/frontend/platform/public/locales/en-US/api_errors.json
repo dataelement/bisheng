@@ -715,7 +715,7 @@
   "26118": "Tenant unavailable",
   "26119": "Model is not authorized or unavailable",
   "26120": "Authorization conflict; start a new sign-in",
-  "26121": "Monthly token limit reached",
+  "26121": "Monthly credits used up. Ask an administrator to adjust your credit limit.",
   "26122": "Too many requests; try again later",
   "26123": "Upstream model request failed",
   "26124": "Upstream model request timed out",

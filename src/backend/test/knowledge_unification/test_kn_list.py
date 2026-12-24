@@ -1,5 +1,6 @@
 """Real SQL paging and bounded loaded-row F048 checks for unified lists."""
 
+import asyncio
 from contextlib import asynccontextmanager
 from datetime import datetime
 from types import SimpleNamespace
@@ -741,6 +742,16 @@ async def home_search(catalog, monkeypatch):
     monkeypatch.setattr(
         "bisheng.knowledge.domain.models.knowledge.get_async_db_session", catalog.repository._session_factory
     )
+
+    async def complete_ids(actor, *, resource_type, max_results):
+        assert catalog.facts.open_sessions == 0
+        assert actor.current_tenant_id == 101 and resource_type == "knowledge_space" and max_results == 5000
+        return SimpleNamespace(
+            resource_type=resource_type, status="NORMAL", object_ids=tuple(map(str, catalog.allowed))
+        )
+
+    catalog.runtime.list_visible_objects.side_effect = complete_ids
+    monkeypatch.setattr(service, "get_f048_runtime", AsyncMock(return_value=catalog.runtime))
     return catalog.service.search_navigation
 
 
@@ -845,7 +856,7 @@ async def test_home_search_only_denied_tail_has_no_cursor(catalog, home_search, 
     page = await home_search(keyword="hit", order_by="name")
     assert [r["id"] for r in page.data] == list(range(10, 60))
     assert not page.has_more and page.next_cursor is None
-    catalog.runtime.list_visible_objects.assert_not_awaited()
+    assert catalog.runtime.list_visible_objects.await_count == int(tail > 1)
 
 
 async def test_home_search_incomplete_joined_snapshot_is_retryable(catalog, home_search):
@@ -913,6 +924,21 @@ async def test_home_search_web_cursor_contract(catalog, home_search):
         for invalid in ({"category": "admin"}, {"page_size": 51}, {"order_by": "invalid"}):
             assert (await client.get(path, params={**params, **invalid})).status_code == 422
 
+        sparse = [row(i, name="e2e-adaptive") for i in range(100, 300)]
+        for item in sparse:
+            item.state = 1
+        await catalog.seed(sparse)
+        catalog.allowed.update(range(245, 300))
+        params = {"keyword": "e2e-adaptive", "order_by": "name"}
+        for expected, more in [(range(245, 295), True), (range(295, 300), False)]:
+            response = (await client.get(path, params=params)).json()
+            assert response["status_code"] == 200 and response["status_message"] == "SUCCESS"
+            page = response["data"]
+            assert page["has_more"] is more and "total" not in page
+            assert [(r["id"], r["source"]) for r in page["data"]] == [(i, "joined") for i in expected]
+            params["cursor"] = page["next_cursor"]
+        catalog.runtime.list_visible_objects.assert_awaited_once()
+
 
 async def test_home_search_checks_one_more_personal_result_without_enumeration(catalog, home_search):
     rows = [row(i, name="İtem") for i in range(10, 111)]
@@ -933,3 +959,144 @@ async def test_home_search_checks_one_more_personal_result_without_enumeration(c
     catalog.service._permission_actor.return_value = PermissionActor(user_id=7, current_tenant_id=202)
     with pytest.raises(PermissionDeniedError):
         await home_search(keyword="i")
+
+
+async def seed_search_rows(catalog, count):
+    rows = [row(i, name="hit") for i in range(10, 10 + count)]
+    for item in rows:
+        item.state = 1
+    await catalog.seed(rows)
+
+
+@pytest.mark.parametrize("grants", [[], [1009], [11, 501, 1009]])
+async def test_home_search_sparse_uses_complete_ids_and_checks_survivors(catalog, home_search, grants):
+    await seed_search_rows(catalog, 1000)
+    catalog.allowed.update(grants)
+    page = await home_search(keyword="hit", order_by="name", category="joined")
+    assert [item["id"] for item in page.data] == grants
+    assert not page.has_more and page.next_cursor is None
+    catalog.runtime.list_visible_objects.assert_awaited_once()
+    assert [i for batch in catalog.checked for i in batch] == [*range(10, 61), *(i for i in grants if i >= 61)]
+
+
+@pytest.mark.parametrize(
+    "failure", ["overflow", "partial", "malformed", "timeout", "wrong_type", "oversized", "huge_id"]
+)
+async def test_home_search_unusable_enumeration_continues_from_first_unread_row(catalog, home_search, failure):
+    await seed_search_rows(catalog, 350)
+    catalog.allowed.update([61, 359])
+    probe = catalog.runtime.list_visible_objects
+    probe.side_effect = None
+    if failure == "overflow":
+        probe.side_effect = PermissionEnumerationIncompleteError()
+    elif failure == "timeout":
+
+        async def stalled(*args, **kwargs):
+            await asyncio.sleep(1)
+            pytest.fail("the reverse lookup exceeded its time budget")
+
+        probe.side_effect = stalled
+    else:
+        probe.return_value = SimpleNamespace(
+            status="PARTIAL" if failure == "partial" else "NORMAL",
+            resource_type="workflow" if failure == "wrong_type" else "knowledge_space",
+            object_ids={
+                "malformed": ("bad",),
+                "oversized": tuple(map(str, range(1000, 6001))),
+                "huge_id": (str(2**63),),
+            }.get(failure, ()),
+        )
+    page = await home_search(keyword="hit", order_by="name")
+    assert [item["id"] for item in page.data] == [61, 359] and not page.has_more
+    assert [i for batch in catalog.checked for i in batch] == list(range(10, 360))
+    probe.assert_awaited_once()
+
+
+async def test_home_search_reverse_lookup_cannot_grant_or_mask_pending_visibility(catalog, home_search):
+    await seed_search_rows(catalog, 300)
+    catalog.allowed.add(309)
+    probe = catalog.runtime.list_visible_objects
+    probe.side_effect = None
+    probe.return_value = SimpleNamespace(status="NORMAL", resource_type="knowledge_space", object_ids=("308", "309"))
+    page = await home_search(keyword="hit", order_by="name")
+    assert [item["id"] for item in page.data] == [309] and catalog.checked[-1] == (308, 309)
+    snapshots = catalog.service.f048_permission_adapter._loader._versions.get_permission_snapshots
+    original = snapshots.side_effect
+
+    async def pending(keys):
+        return {key: value for key, value in (await original(keys)).items() if key[2] != "309"}
+
+    snapshots.side_effect = pending
+    with pytest.raises(PermissionEnumerationIncompleteError):
+        await home_search(keyword="hit", order_by="name")
+
+
+async def test_home_search_empty_personal_set_preserves_other_sources_and_tenant(catalog, home_search):
+    await seed_search_rows(catalog, 150)
+    rows = [row(i, name="hit z") for i in (1, 2, 3, 4, 5)]
+    for item in rows:
+        item.state = 1
+    rows[-1].tenant_id = 202
+    await catalog.seed(rows)
+    catalog.service._permission_actor.return_value = PermissionActor(
+        user_id=7, current_tenant_id=101, tenant_admin_tenant_ids=frozenset({101})
+    )
+    page = await home_search(keyword="hit", order_by="name")
+    assert [(r["id"], r["source"]) for r in page.data] == [(1, "department"), (2, "department"), (3, "created")]
+    assert not page.has_more and catalog.checked == [tuple(range(10, 61))]
+    catalog.runtime.list_visible_objects.assert_awaited_once()
+
+
+async def test_home_search_large_dense_personal_visibility_keeps_all_pages(catalog, home_search):
+    await seed_search_rows(catalog, 5001)
+    catalog.allowed.update(range(10, 5011))
+    ids = []
+    cursor = None
+    for _ in range(101):
+        page = await home_search(keyword="hit", order_by="name", cursor=cursor)
+        ids.extend(item["id"] for item in page.data)
+        if not page.has_more:
+            break
+        cursor = page.next_cursor
+    assert ids == list(range(10, 5011)) and not page.has_more
+    catalog.runtime.list_visible_objects.assert_not_awaited()
+
+
+async def test_home_search_full_capacity_keeps_one_order_and_rechecks_new_grants(catalog, home_search):
+    await seed_search_rows(catalog, 1200)
+    catalog.allowed.update([61, 604, 1209, *range(2000, 6997)])
+    first = await home_search(keyword="hit", category="joined", order_by="name")
+    assert [item["id"] for item in first.data] == [61, 604, 1209]
+    assert catalog.checked[-1] == (61, 604, 1209)
+    assert len(catalog.allowed) == 5000
+    catalog.allowed.remove(604)
+    catalog.allowed.add(900)
+    again = await home_search(keyword="hit", order_by="name")
+    assert [item["id"] for item in again.data] == [61, 900, 1209]
+    assert catalog.runtime.list_visible_objects.await_count == 2
+
+
+async def test_home_search_restricted_scope_never_replaces_batch_checks(catalog, home_search):
+    await seed_search_rows(catalog, 200)
+    catalog.allowed.add(209)
+    catalog.service._permission_actor.return_value = PermissionActor(
+        user_id=7, current_tenant_id=101, data_scope=DATA_SCOPE_PERSONAL
+    )
+    page = await home_search(keyword="hit", order_by="name")
+    assert [item["id"] for item in page.data] == [209]
+    catalog.runtime.list_visible_objects.assert_not_awaited()
+
+
+async def test_home_search_does_not_hide_final_decision_errors(catalog, home_search):
+    await seed_search_rows(catalog, 200)
+    catalog.allowed.add(209)
+    probe = catalog.runtime.list_visible_objects
+    original = probe.side_effect
+
+    async def revoke_service(*args, **kwargs):
+        catalog.runtime.batch_check_actions.side_effect = PermissionDeniedError()
+        return await original(*args, **kwargs)
+
+    probe.side_effect = revoke_service
+    with pytest.raises(PermissionDeniedError):
+        await home_search(keyword="hit", order_by="name")

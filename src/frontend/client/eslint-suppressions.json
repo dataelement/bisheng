@@ -414,17 +414,6 @@
       "count": 1
     }
   },
-  "src/components/Chat/Messages/Content/Echarts.tsx": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 2
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
-    "no-console": {
-      "count": 1
-    }
-  },
   "src/components/Chat/Messages/Content/EditMessage.tsx": {
     "no-restricted-imports": {
       "count": 1
