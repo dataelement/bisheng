@@ -7,6 +7,7 @@ import { useLocalize } from '~/hooks';
 import type { TaskModeSkill } from '~/store/linsight';
 import { useSkillCenter } from './useSkillCenter';
 import { skillCenterPath, type SkillRecord } from './types';
+import { toggleSkill } from '../Linsight/Input/toggleSkill';
 import { SkillMenuRow } from './SkillMenuRow';
 import { matchesSkillSearch } from './localization';
 
@@ -26,16 +27,16 @@ export function SkillMenuPanel({ selected, onChange, onUpload, onBack }: SkillMe
   const navigate = useNavigate();
   const [keyword, setKeyword] = useState('');
   const { personal, platform } = useSkillCenter();
-  // Both enabled copies stay visible. The task copy later keeps the personal bundle.
-  const skills = [...(personal.data ?? []), ...(platform.data ?? [])]
-    .filter((skill) => skill.enabled)
+  const mine = (personal.data ?? []).filter((skill) => skill.enabled);
+  const labels = new Set(mine.map((skill) => skill.displayName.trim()));
+  const provided = (platform.data ?? []).filter((skill) => skill.enabled && !labels.has(skill.displayName.trim()));
+  const skills = [...mine, ...provided]
     .sort((left, right) => left.displayName.localeCompare(right.displayName) || left.id - right.id);
   const filteredSkills = skills.filter((skill) => matchesSkillSearch(skill, keyword));
   const loading = personal.isLoading || platform.isLoading;
   const failed = personal.isError || platform.isError;
   const toggle = (skill: SkillRecord) => {
-    const checked = selected.some((item) => item.id === skill.id);
-    onChange(checked ? selected.filter((item) => item.id !== skill.id) : [...selected, toTaskSkill(skill)]);
+    onChange(toggleSkill(selected, toTaskSkill(skill)));
   };
 
   return (

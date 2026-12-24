@@ -16,6 +16,12 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  runtime_images:
+    uses: ./.github/workflows/runtime-images.yml
+    with:
+      version: dev-${{ github.sha }}
+    secrets: inherit
+
   build:
     runs-on: ubuntu-latest
     #if: startsWith(github.event.ref, 'refs/tags')

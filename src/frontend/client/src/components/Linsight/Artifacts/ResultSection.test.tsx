@@ -19,9 +19,8 @@ jest.mock('@bisheng/ui', () => ({
     Badge: ({ children }: { children?: React.ReactNode }) => <span>{children}</span>,
 }));
 
-jest.mock('~/components/Chat/Messages/Content/Markdown', () => ({
-    __esModule: true,
-    default: ({ content }: { content: string }) => <div data-testid="markdown">{content}</div>,
+jest.mock('~/pages/appChat/components/ClientChatMarkdown', () => ({
+    ClientChatMarkdown: ({ content }: { content: string }) => <div data-testid="markdown">{content}</div>,
 }));
 
 jest.mock('./SaveAsButton', () => ({ SaveAsButton: () => null }));

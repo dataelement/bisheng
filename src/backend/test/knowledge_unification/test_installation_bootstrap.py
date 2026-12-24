@@ -5,13 +5,16 @@ import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import create_async_engine
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from bisheng.common.init_data import _init_default_tenant
 from bisheng.core.context.tenant import tenant_execution_scope
 from bisheng.database.models.tenant import Tenant
+from bisheng.dsh_market.domain.models import MarketInstallPolicy
 from bisheng.knowledge.domain.models.knowledge_unification_run import KnowledgeUnificationRun as Run
 from bisheng.resource_reference.domain.models.business_reference_set import BusinessReferenceSet
 from bisheng.resource_reference.domain.models.business_resource_reference import BusinessResourceReference
 from bisheng.resource_reference.domain.models.resource_reference_tombstone import ResourceReferenceTombstone
 from bisheng.tenant.application.installation import initialize_installation
+from bisheng.tenant.application.market_defaults import initialize_public_markets
 from bisheng.tenant.domain.models.installation_bootstrap import InstallationBootstrap
 from test.knowledge_unification.test_migration_inventory_repository import TABLES
 from test.knowledge_unification.test_migration_inventory_repository import storage as storage
@@ -53,17 +56,34 @@ async def test_fresh_install_and_api_tenant_startup_are_idempotent(installation)
     # Root already exists before migrations and API startup consume it.
     with engine.begin() as connection:
         assert connection.execute(sa.select(sa.func.count()).select_from(Tenant.__table__)).scalar_one() == 1
-    from bisheng.common.init_data import _init_default_tenant
-    from bisheng.knowledge.application.unification_coverage import bootstrap_created_root
 
     with tenant_execution_scope(1):
+        async with sessions() as session, session.begin():
+            policy = await session.get(MarketInstallPolicy, 1)
+            assert policy.allow_third_party_plugins and policy.allow_third_party_workbenches
+            policy.allow_third_party_workbenches = False
         async with sessions() as session:
-            await _init_default_tenant(session, reference_bootstrap=bootstrap_created_root)
+            await _init_default_tenant(session, reference_bootstrap=initialize_public_markets)
         async with sessions() as session, session.begin():
             assert not (await session.execute(sa.select(Run.id))).all()
     assert (await initialize_installation(engine=engine, metadata=metadata, sessions=sessions, apply=True))[
         "mode"
     ] == "already_initialized"
+    with tenant_execution_scope(1):
+        async with sessions() as session:
+            policy = await session.get(MarketInstallPolicy, 1)
+            assert policy.allow_third_party_plugins and not policy.allow_third_party_workbenches
+
+
+async def test_api_startup_seeds_markets_when_it_creates_root(installation):
+    engine, metadata, sessions = installation
+    metadata.create_all(engine)
+    async with sessions() as session:
+        await _init_default_tenant(session, reference_bootstrap=initialize_public_markets)
+    with tenant_execution_scope(1):
+        async with sessions() as session:
+            policy = await session.get(MarketInstallPolicy, 1)
+            assert policy.allow_third_party_plugins and policy.allow_third_party_workbenches
 
 
 async def test_existing_database_never_gets_empty_provenance(installation):
@@ -74,7 +94,10 @@ async def test_existing_database_never_gets_empty_provenance(installation):
     assert (await initialize_installation(engine=engine, metadata=metadata, sessions=sessions, apply=True))[
         "mode"
     ] == "existing_database"
+    async with sessions() as session:
+        await _init_default_tenant(session, reference_bootstrap=initialize_public_markets)
     with engine.connect() as connection:
+        assert connection.execute(sa.select(MarketInstallPolicy.__table__)).first() is None
         assert connection.execute(sa.select(InstallationBootstrap.__table__)).first() is None
         assert connection.execute(sa.select(Run.__table__)).first() is None
 
@@ -95,6 +118,7 @@ async def test_interrupted_root_creation_retries_atomically_without_reference_ce
     with engine.connect() as connection:
         assert connection.execute(sa.select(InstallationBootstrap.__table__.c.state)).scalar_one() == "pending"
         assert connection.execute(sa.select(Tenant.__table__)).first() is None
+        assert connection.execute(sa.select(MarketInstallPolicy.__table__)).first() is None
         assert connection.execute(sa.select(Run.__table__)).first() is None
     monkeypatch.setattr(AsyncSession, "flush", original)
     assert (await initialize_installation(engine=engine, metadata=metadata, sessions=sessions, apply=True))[

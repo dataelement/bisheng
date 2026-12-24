@@ -4,7 +4,7 @@
   "webFetchMaxCharsHint": "When a page body is longer than this, only the beginning is returned and the model is told that the content was cut.",
   "providerOfficialLabel": "Official cloud",
   "addMcpServer": "Add MCP Server",
-  "imageViewNoVisualModel": "No model is marked as a vision model yet. Turn on the vision switch for a workbench model first.",
+  "imageViewNoVisualModel": "Image input has not been enabled for any model. Turn on Image input under System model settings → User-selectable models.",
   "refreshSuccess": "Refresh Successful",
   "executionE2bLabel": "Run in E2B sandbox",
   "siliconflowApiKeyLabel": "SiliconFlow API Key",
@@ -98,7 +98,7 @@
       "params": {
         "python_code": "The pure Python script to evaluate. It will be placed in main.py. Do not use Markdown."
       },
-      "desc": "Execute Python or shell code and return results within 600 seconds; suitable for math, programming, images, files, etc.",
+      "desc": "Runs Python and shell code. Each run is subject to the configured time limit.",
       "name": "Code Interpreter"
     },
     "macro_china_ppi": {
@@ -194,13 +194,6 @@
       },
       "desc": "Crawl target website and all accessible subpages",
       "name": "Deep Crawl (Crawl Mode)"
-    },
-    "bing_search": {
-      "params": {
-        "query": "Search query"
-      },
-      "desc": "Search Bing and return results",
-      "name": "Bing Web Search"
     },
     "ding_send_message": {
       "params": {
@@ -381,10 +374,6 @@
       "desc": "Get the current time",
       "name": "Time"
     },
-    "Bing web搜索": {
-      "desc": "Search the internet using Bing, e.g., for weather, exchange rates, or news",
-      "name": "Bing Web Search"
-    },
     "联网搜索": {
       "desc": "Search the internet with configurable engines such as Bing, Bochacha, Jina Deep Search, SerpApi, and Tavily",
       "name": "Web Search"
@@ -432,6 +421,10 @@
   "sandboxTestTokenRejected": "Token rejected",
   "toolFetchFailed": "Failed to fetch tool",
   "executionModeLabel": "Code execution mode",
+  "codeExecutionTimeLimit": "Time limit per run (seconds)",
+  "codeExecutionTimeLimitRange": "Range: 10–3600",
+  "codeExecutionTimeLimitHint": "Code execution stops if a run exceeds this time limit.\nThe agent can set a shorter time limit for a run, but cannot exceed this value.\nAll three execution modes share this limit. Changes apply from the next turn or run after saving.",
+  "codeExecutionTimeLimitInvalid": "Enter a whole number from 10 to 3600 seconds.",
   "smtpPortLabel": "smtp_port (SMTP server port)",
   "sandboxAddressHint": "Put each replica on its own line. Do not enter only a load balancer address. Each address must start with http or https and include a hostname and a legal port. A saved change applies within about 60 seconds, or on the next run. An assistant that is already open uses the new address on its next turn without reconnecting. A linsight task that is already running keeps the previous replica until that task finishes.",
   "sandboxAdminOnlyHint": "The sandbox connection settings are shared by the whole deployment. Only a platform super administrator can view or change them; this tenant uses the addresses and token from the deployment setting. The execution mode can still be saved.",
@@ -467,7 +460,7 @@
   },
   "pricing": {
     "title": "Set Price",
-    "dialogDesc": "Configure pricing by call count. Each call rounds up to credits based on tenant settings.",
+    "dialogDesc": "Configure pricing by call count. Each call rounds up to credits based on the credit settings.",
     "setPrice": "Set Price",
     "free": "Free",
     "mode": "Pricing Mode",

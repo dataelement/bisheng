@@ -1,0 +1,21 @@
+{
+  "scope": "real configured ContainerExecutor + MySQL + MinIO component; no LLM and not application E2E",
+  "tenant_id": 2,
+  "turns": [
+    {
+      "exitcode": 0,
+      "actual_bytes_match": true,
+      "sha256": "9827460cf1581695ce4acbbc092eab2cd601d033047c86227a14d7023b95ae48",
+      "file_id": "11a983952a284afba16892b4abab007e"
+    },
+    {
+      "exitcode": 0,
+      "actual_bytes_match": true,
+      "sha256": "47812d25d67c4a0c81bd96ad94f235ab7f5a7b1b54f8ab4a22572a0a1abd0da3",
+      "file_id": "11a983952a284afba16892b4abab007e"
+    }
+  ],
+  "context_id": "c30f5e56714a4739b41feff7bf15381b",
+  "executor_type": "ContainerExecutor",
+  "stable_file_id": true
+}

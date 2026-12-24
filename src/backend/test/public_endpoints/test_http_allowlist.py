@@ -4,6 +4,8 @@ from bisheng.main import app
 
 EXPECTED_HTTP = {
     ("GET", "/api/v3/assistant/info/{assistant_id}"),
+    ("POST", "/api/v3/assistant/{assistant_id}/contexts"),
+    ("POST", "/api/v3/assistant/{assistant_id}/contexts/{context_id}/attachments"),
     ("GET", "/api/v3/flows/{flow_id}"),
     ("GET", "/api/v3/chat/history"),
     ("POST", "/api/v3/chat/gen_title"),

@@ -1,0 +1,489 @@
+{
+  "case_id": "Q01",
+  "repeat": 3,
+  "build": "8d91a3d309097531d9d1c77ee085dd541ef5b74a",
+  "request": {
+    "flow_id": "c9fa1583986547319b48797dbe39c2ef",
+    "chat_id": "",
+    "chatHistory": [],
+    "inputs": {
+      "input": "Call bisheng_code_interpreter exactly once to execute Python print(37+72). Return exactly RESULT=109, without extra text. Do not compute mentally; execute the configured tool."
+    }
+  },
+  "started_at": "2026-12-14T06:11:30.774794+00:00",
+  "final_answer": "",
+  "checks": {
+    "normal_termination": true,
+    "no_error_frame": false,
+    "tool_executed_once": false,
+    "tool_name": true,
+    "tool_result": true,
+    "builder_format": false
+  },
+  "elapsed_s": 89.271,
+  "functional_pass": false,
+  "raw_artifact_sha256": "ac579c2168142fc62bf6bd5c810b59eaeafd8075fb9eea1cb04f43b572ee86c0",
+  "frame_counts": {
+    "processing:begin": 1,
+    "processing:start": 25,
+    "processing:stream": 637,
+    "processing:end": 25,
+    "tool:start": 24,
+    "tool:end": 24,
+    "system:start": 1,
+    "error:end": 1,
+    "processing:close": 1
+  },
+  "event_projection": [
+    {
+      "category": "tool",
+      "type": "start",
+      "message": {
+        "tool_key": "bisheng_code_interpreter",
+        "input_str": "{'python_code': 'print(37+72)'}"
+      },
+      "extra": "{\"run_id\": \"01a2732d8c177f11b07717d0a445dd8d\"}"
+    },
+    {
+      "category": "tool",
+      "type": "end",
+      "message": {
+        "tool_key": "bisheng_code_interpreter",
+        "output": "{'exitcode': 0, 'log': '\\n109\\n', 'file_list': []}"
+      },
+      "extra": "{\"run_id\": \"01a2732d8c177f11b07717d0a445dd8d\"}"
+    },
+    {
+      "category": "tool",
+      "type": "start",
+      "message": {
+        "tool_key": "bisheng_code_interpreter",
+        "input_str": "{'python_code': 'print(37+72)'}"
+      },
+      "extra": "{\"run_id\": \"01a2732d984d7bb0b9b60bc007296ba1\"}"
+    },
+    {
+      "category": "tool",
+      "type": "end",
+      "message": {
+        "tool_key": "bisheng_code_interpreter",
+        "output": "{'exitcode': 0, 'log': '\\n109\\n', 'file_list': []}"
+      },
+      "extra": "{\"run_id\": \"01a2732d984d7bb0b9b60bc007296ba1\"}"
+    },
+    {
+      "category": "tool",
+      "type": "start",
+      "message": {
+        "tool_key": "bisheng_code_interpreter",
+        "input_str": "{'python_code': 'print(37+72)'}"
+      },
+      "extra": "{\"run_id\": \"01a2732da4c67a428be0378d995baa0b\"}"
+    },
+    {
+      "category": "tool",
+      "type": "end",
+      "message": {
+        "tool_key": "bisheng_code_interpreter",
+        "output": "{'exitcode': 0, 'log': '\\n109\\n', 'file_list': []}"
+      },
+      "extra": "{\"run_id\": \"01a2732da4c67a428be0378d995baa0b\"}"
+    },
+    {
+      "category": "tool",
+      "type": "start",
+      "message": {
+        "tool_key": "bisheng_code_interpreter",
+        "input_str": "{'python_code': 'print(37+72)'}"
+      },
+      "extra": "{\"run_id\": \"01a2732db5d172d0894ec5103f304bd9\"}"
+    },
+    {
+      "category": "tool",
+      "type": "end",
+      "message": {
+        "tool_key": "bisheng_code_interpreter",
+        "output": "{'exitcode': 0, 'log': '\\n109\\n', 'file_list': []}"
+      },
+      "extra": "{\"run_id\": \"01a2732db5d172d0894ec5103f304bd9\"}"
+    },
+    {
+      "category": "tool",
+      "type": "start",
+      "message": {
+        "tool_key": "bisheng_code_interpreter",
+        "input_str": "{'python_code': 'print(37+72)'}"
+      },
+      "extra": "{\"run_id\": \"01a2732dc1917223ba30b2e0d7a33639\"}"
+    },
+    {
+      "category": "tool",
+      "type": "end",
+      "message": {
+        "tool_key": "bisheng_code_interpreter",
+        "output": "{'exitcode': 0, 'log': '\\n109\\n', 'file_list': []}"
+      },
+      "extra": "{\"run_id\": \"01a2732dc1917223ba30b2e0d7a33639\"}"
+    },
+    {
+      "category": "tool",
+      "type": "start",
+      "message": {
+        "tool_key": "bisheng_code_interpreter",
+        "input_str": "{'python_code': 'print(37+72)'}"
+      },
+      "extra": "{\"run_id\": \"01a2732dd3827023a79a759971ecf715\"}"
+    },
+    {
+      "category": "tool",
+      "type": "end",
+      "message": {
+        "tool_key": "bisheng_code_interpreter",
+        "output": "{'exitcode': 0, 'log': '\\n109\\n', 'file_list': []}"
+      },
+      "extra": "{\"run_id\": \"01a2732dd3827023a79a759971ecf715\"}"
+    },
+    {
+      "category": "tool",
+      "type": "start",
+      "message": {
+        "tool_key": "bisheng_code_interpreter",
+        "input_str": "{'python_code': 'print(37+72)'}"
+      },
+      "extra": "{\"run_id\": \"01a2732ddfee7942a87f3248fe65b4fe\"}"
+    },
+    {
+      "category": "tool",
+      "type": "end",
+      "message": {
+        "tool_key": "bisheng_code_interpreter",
+        "output": "{'exitcode': 0, 'log': '\\n109\\n', 'file_list': []}"
+      },
+      "extra": "{\"run_id\": \"01a2732ddfee7942a87f3248fe65b4fe\"}"
+    },
+    {
+      "category": "tool",
+      "type": "start",
+      "message": {
+        "tool_key": "bisheng_code_interpreter",
+        "input_str": "{'python_code': 'print(37+72)'}"
+      },
+      "extra": "{\"run_id\": \"01a2732deb3a778090bf93ab589ada98\"}"
+    },
+    {
+      "category": "tool",
+      "type": "end",
+      "message": {
+        "tool_key": "bisheng_code_interpreter",
+        "output": "{'exitcode': 0, 'log': '\\n109\\n', 'file_list': []}"
+      },
+      "extra": "{\"run_id\": \"01a2732deb3a778090bf93ab589ada98\"}"
+    },
+    {
+      "category": "tool",
+      "type": "start",
+      "message": {
+        "tool_key": "bisheng_code_interpreter",
+        "input_str": "{'python_code': 'print(37+72)'}"
+      },
+      "extra": "{\"run_id\": \"01a2732df8347aa3b10f1f18e7c65825\"}"
+    },
+    {
+      "category": "tool",
+      "type": "end",
+      "message": {
+        "tool_key": "bisheng_code_interpreter",
+        "output": "{'exitcode': 0, 'log': '\\n109\\n', 'file_list': []}"
+      },
+      "extra": "{\"run_id\": \"01a2732df8347aa3b10f1f18e7c65825\"}"
+    },
+    {
+      "category": "tool",
+      "type": "start",
+      "message": {
+        "tool_key": "bisheng_code_interpreter",
+        "input_str": "{'python_code': 'print(37+72)'}"
+      },
+      "extra": "{\"run_id\": \"01a2732e03ed7a83a587e4396e0b8e6d\"}"
+    },
+    {
+      "category": "tool",
+      "type": "end",
+      "message": {
+        "tool_key": "bisheng_code_interpreter",
+        "output": "{'exitcode': 0, 'log': '\\n109\\n', 'file_list': []}"
+      },
+      "extra": "{\"run_id\": \"01a2732e03ed7a83a587e4396e0b8e6d\"}"
+    },
+    {
+      "category": "tool",
+      "type": "start",
+      "message": {
+        "tool_key": "bisheng_code_interpreter",
+        "input_str": "{'python_code': 'print(37+72)'}"
+      },
+      "extra": "{\"run_id\": \"01a2732e13a37bc3ba438ac3cafd1882\"}"
+    },
+    {
+      "category": "tool",
+      "type": "end",
+      "message": {
+        "tool_key": "bisheng_code_interpreter",
+        "output": "{'exitcode': 0, 'log': '\\n109\\n', 'file_list': []}"
+      },
+      "extra": "{\"run_id\": \"01a2732e13a37bc3ba438ac3cafd1882\"}"
+    },
+    {
+      "category": "tool",
+      "type": "start",
+      "message": {
+        "tool_key": "bisheng_code_interpreter",
+        "input_str": "{'python_code': 'print(37+72)'}"
+      },
+      "extra": "{\"run_id\": \"01a2732e1d1f76919a1bbdd319a6c16d\"}"
+    },
+    {
+      "category": "tool",
+      "type": "end",
+      "message": {
+        "tool_key": "bisheng_code_interpreter",
+        "output": "{'exitcode': 0, 'log': '\\n109\\n', 'file_list': []}"
+      },
+      "extra": "{\"run_id\": \"01a2732e1d1f76919a1bbdd319a6c16d\"}"
+    },
+    {
+      "category": "tool",
+      "type": "start",
+      "message": {
+        "tool_key": "bisheng_code_interpreter",
+        "input_str": "{'python_code': 'print(37+72)'}"
+      },
+      "extra": "{\"run_id\": \"01a2732e2d387e618a8602f2f068a38f\"}"
+    },
+    {
+      "category": "tool",
+      "type": "end",
+      "message": {
+        "tool_key": "bisheng_code_interpreter",
+        "output": "{'exitcode': 0, 'log': '\\n109\\n', 'file_list': []}"
+      },
+      "extra": "{\"run_id\": \"01a2732e2d387e618a8602f2f068a38f\"}"
+    },
+    {
+      "category": "tool",
+      "type": "start",
+      "message": {
+        "tool_key": "bisheng_code_interpreter",
+        "input_str": "{'python_code': 'print(37+72)'}"
+      },
+      "extra": "{\"run_id\": \"01a2732e3adf7412891a1418be22992f\"}"
+    },
+    {
+      "category": "tool",
+      "type": "end",
+      "message": {
+        "tool_key": "bisheng_code_interpreter",
+        "output": "{'exitcode': 0, 'log': '\\n109\\n', 'file_list': []}"
+      },
+      "extra": "{\"run_id\": \"01a2732e3adf7412891a1418be22992f\"}"
+    },
+    {
+      "category": "tool",
+      "type": "start",
+      "message": {
+        "tool_key": "bisheng_code_interpreter",
+        "input_str": "{'python_code': 'print(37+72)'}"
+      },
+      "extra": "{\"run_id\": \"01a2732e492c734181ff1e6085a562bb\"}"
+    },
+    {
+      "category": "tool",
+      "type": "end",
+      "message": {
+        "tool_key": "bisheng_code_interpreter",
+        "output": "{'exitcode': 0, 'log': '\\n109\\n', 'file_list': []}"
+      },
+      "extra": "{\"run_id\": \"01a2732e492c734181ff1e6085a562bb\"}"
+    },
+    {
+      "category": "tool",
+      "type": "start",
+      "message": {
+        "tool_key": "bisheng_code_interpreter",
+        "input_str": "{'python_code': 'print(37+72)'}"
+      },
+      "extra": "{\"run_id\": \"01a2732e55647e128d8aad5d1da9af0c\"}"
+    },
+    {
+      "category": "tool",
+      "type": "end",
+      "message": {
+        "tool_key": "bisheng_code_interpreter",
+        "output": "{'exitcode': 0, 'log': '\\n109\\n', 'file_list': []}"
+      },
+      "extra": "{\"run_id\": \"01a2732e55647e128d8aad5d1da9af0c\"}"
+    },
+    {
+      "category": "tool",
+      "type": "start",
+      "message": {
+        "tool_key": "bisheng_code_interpreter",
+        "input_str": "{'python_code': 'print(37+72)'}"
+      },
+      "extra": "{\"run_id\": \"01a2732e62497653b83dc3764f6bd0df\"}"
+    },
+    {
+      "category": "tool",
+      "type": "end",
+      "message": {
+        "tool_key": "bisheng_code_interpreter",
+        "output": "{'exitcode': 0, 'log': '\\n109\\n', 'file_list': []}"
+      },
+      "extra": "{\"run_id\": \"01a2732e62497653b83dc3764f6bd0df\"}"
+    },
+    {
+      "category": "tool",
+      "type": "start",
+      "message": {
+        "tool_key": "bisheng_code_interpreter",
+        "input_str": "{'python_code': 'print(37+72)'}"
+      },
+      "extra": "{\"run_id\": \"01a2732e73907751a08e3def3dc3c08c\"}"
+    },
+    {
+      "category": "tool",
+      "type": "end",
+      "message": {
+        "tool_key": "bisheng_code_interpreter",
+        "output": "{'exitcode': 0, 'log': '\\n109\\n', 'file_list': []}"
+      },
+      "extra": "{\"run_id\": \"01a2732e73907751a08e3def3dc3c08c\"}"
+    },
+    {
+      "category": "tool",
+      "type": "start",
+      "message": {
+        "tool_key": "bisheng_code_interpreter",
+        "input_str": "{'python_code': 'print(37+72)'}"
+      },
+      "extra": "{\"run_id\": \"01a2732e7f197240b31644b0ac0454e4\"}"
+    },
+    {
+      "category": "tool",
+      "type": "end",
+      "message": {
+        "tool_key": "bisheng_code_interpreter",
+        "output": "{'exitcode': 0, 'log': '\\n109\\n', 'file_list': []}"
+      },
+      "extra": "{\"run_id\": \"01a2732e7f197240b31644b0ac0454e4\"}"
+    },
+    {
+      "category": "tool",
+      "type": "start",
+      "message": {
+        "tool_key": "bisheng_code_interpreter",
+        "input_str": "{'python_code': 'print(37+72)'}"
+      },
+      "extra": "{\"run_id\": \"01a2732e908f7de386b3025724af01b8\"}"
+    },
+    {
+      "category": "tool",
+      "type": "end",
+      "message": {
+        "tool_key": "bisheng_code_interpreter",
+        "output": "{'exitcode': 0, 'log': '\\n109\\n', 'file_list': []}"
+      },
+      "extra": "{\"run_id\": \"01a2732e908f7de386b3025724af01b8\"}"
+    },
+    {
+      "category": "tool",
+      "type": "start",
+      "message": {
+        "tool_key": "bisheng_code_interpreter",
+        "input_str": "{'python_code': 'print(37+72)'}"
+      },
+      "extra": "{\"run_id\": \"01a2732ea5457b0184df6686903a1b52\"}"
+    },
+    {
+      "category": "tool",
+      "type": "end",
+      "message": {
+        "tool_key": "bisheng_code_interpreter",
+        "output": "{'exitcode': 0, 'log': '\\n109\\n', 'file_list': []}"
+      },
+      "extra": "{\"run_id\": \"01a2732ea5457b0184df6686903a1b52\"}"
+    },
+    {
+      "category": "tool",
+      "type": "start",
+      "message": {
+        "tool_key": "bisheng_code_interpreter",
+        "input_str": "{'python_code': 'print(37+72)'}"
+      },
+      "extra": "{\"run_id\": \"01a2732eb3487f539231ba81eb53f5e1\"}"
+    },
+    {
+      "category": "tool",
+      "type": "end",
+      "message": {
+        "tool_key": "bisheng_code_interpreter",
+        "output": "{'exitcode': 0, 'log': '\\n109\\n', 'file_list': []}"
+      },
+      "extra": "{\"run_id\": \"01a2732eb3487f539231ba81eb53f5e1\"}"
+    },
+    {
+      "category": "tool",
+      "type": "start",
+      "message": {
+        "tool_key": "bisheng_code_interpreter",
+        "input_str": "{'python_code': 'print(37+72)'}"
+      },
+      "extra": "{\"run_id\": \"01a2732ec1897361a624484d3ca2c19a\"}"
+    },
+    {
+      "category": "tool",
+      "type": "end",
+      "message": {
+        "tool_key": "bisheng_code_interpreter",
+        "output": "{'exitcode': 0, 'log': '\\n109\\n', 'file_list': []}"
+      },
+      "extra": "{\"run_id\": \"01a2732ec1897361a624484d3ca2c19a\"}"
+    },
+    {
+      "category": "tool",
+      "type": "start",
+      "message": {
+        "tool_key": "bisheng_code_interpreter",
+        "input_str": "{'python_code': 'print(37+72)'}"
+      },
+      "extra": "{\"run_id\": \"01a2732ecfe476a09f2f6f70c2fd450a\"}"
+    },
+    {
+      "category": "tool",
+      "type": "end",
+      "message": {
+        "tool_key": "bisheng_code_interpreter",
+        "output": "{'exitcode': 0, 'log': '\\n109\\n', 'file_list': []}"
+      },
+      "extra": "{\"run_id\": \"01a2732ecfe476a09f2f6f70c2fd450a\"}"
+    },
+    {
+      "category": "error",
+      "type": "end",
+      "message": {
+        "status_code": 10499,
+        "status_message": "Assistant Service Exception",
+        "data": {
+          "exception": "model=gpt-6.2-sol: Our servers are currently overloaded. Please try again later."
+        }
+      }
+    },
+    {
+      "category": "processing",
+      "type": "close",
+      "message": "",
+      "extra": "{\"client_key\": \"1f7b18959f5b49eaae4f49d3abd471f7\"}"
+    }
+  ],
+  "projection_note": "Tool inputs/outputs, terminal answers/errors/close retained; verbose duplicate chain frames omitted. Raw artifact SHA256 retained."
+}

@@ -40,8 +40,22 @@ class OpenTaskSubmitReq(BaseModel):
     text: str = Field(min_length=1, max_length=TASK_TEXT_MAX_LENGTH)
     instructions: str | None = Field(default=None, max_length=TASK_INSTRUCTIONS_MAX_LENGTH)
     model: str = Field(min_length=1)
-    skills: list[str] | None = Field(default=None, max_length=TASK_SKILLS_MAX_ITEMS)
-    tools: list[OpenDailyToolPayload] | None = None
+    skills: list[str] | None = Field(
+        default=None,
+        max_length=TASK_SKILLS_MAX_ITEMS,
+        description=(
+            "Skill names from `skills` of GET /api/v2/workstation/config?run_mode=task. Only these skills are "
+            "loaded; personal switches do not apply."
+        ),
+    )
+    tools: list[OpenDailyToolPayload] | None = Field(
+        default=None,
+        description=(
+            "Tools for this run. Each must appear in `tools[].children` of GET /api/v2/workstation/config. "
+            "Only these tools are mounted: auto-enabled tools are not added and there is no tool search. "
+            "Personal switches do not apply."
+        ),
+    )
     knowledge_ids: list[int] | None = Field(default=None, max_length=TASK_KNOWLEDGE_MAX_ITEMS)
     knowledge_space_ids: list[int] | None = Field(default=None, max_length=TASK_KNOWLEDGE_MAX_ITEMS)
     files: list[OpenTaskFileRef] | None = Field(default=None, max_length=TASK_FILES_MAX_ITEMS)

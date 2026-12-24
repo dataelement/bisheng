@@ -44,6 +44,7 @@ class ToolUsageEvent(BaseModel):
     engine: str | None = Field(default=None, max_length=64)
     pricing_snapshot: ToolPricingSnapshot | dict | None = None
     billed_tokens: int = Field(ge=0, le=INT64_MAX)
+    counts_toward_allowance: bool | None = None
     cost_micro: int | None = Field(default=None, ge=0, le=INT64_MAX)
     currency: Literal["CNY", "USD"] | None = None
     result: Literal["success", "failed", "timeout", "cancelled"] = "success"
@@ -52,6 +53,10 @@ class ToolUsageEvent(BaseModel):
     source_id: str | None = Field(default=None, max_length=64)
     started_at: datetime
     ended_at: datetime | None = None
+
+    @property
+    def quota_tokens(self) -> int:
+        return 0 if self.counts_toward_allowance is False else self.billed_tokens
 
     @model_validator(mode="after")
     def normalize_timestamps(self):
@@ -77,6 +82,7 @@ class UsageEvent(DshTokenUsage):
     credit_rate: int = Field(default=100, ge=1, le=100000, strict=True)
     # F016: prices frozen when the call started; None only on pre-F016 events.
     pricing: PricingSnapshot | None = None
+    counts_toward_allowance: bool | None = None
     usage_month: str = Field(pattern=r"^\d{4}-(0[1-9]|1[0-2])$")
     billing_timezone: str = Field(min_length=1, max_length=64)
     policy_version: int = Field(gt=0)
@@ -106,6 +112,11 @@ class UsageEvent(DshTokenUsage):
             # Pre-F016 events keep their original rule so recovery can still rebuild their month.
             return (self.total_tokens * self.credit_rate + 99) // 100
         return price_usage(self, self.pricing).billed
+
+    @property
+    def quota_tokens(self) -> int | None:
+        billed = self.billed_tokens
+        return 0 if billed is not None and self.counts_toward_allowance is False else billed
 
     @property
     def cost_micro(self) -> int | None:

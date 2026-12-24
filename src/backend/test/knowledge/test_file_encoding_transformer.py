@@ -149,3 +149,31 @@ async def test_encoding_uses_registered_worker_loop_and_native_async_loop(monkey
     assert await asyncio.to_thread(transformer.transform_documents, []) == []
     assert await transformer.atransform_documents([]) == []
     assert seen == [loop, loop]
+
+
+def test_transform_documents_runs_on_registered_bridge_loop():
+    """The Celery worker's bridge loop owns the process-wide DB / Redis clients.
+    The transformer must use that loop, not a private one: a private loop drove
+    those clients from a second loop on test env H ("attached to a different loop")."""
+    import asyncio
+    import threading
+
+    from bisheng.utils.async_utils import set_preferred_bridge_loop
+
+    worker_loop = asyncio.new_event_loop()
+    threading.Thread(target=worker_loop.run_forever, daemon=True).start()
+    set_preferred_bridge_loop(worker_loop)
+    seen = {}
+
+    async def fake_conf(self):
+        seen["loop"] = asyncio.get_running_loop()
+        return SimpleNamespace(enabled=False, prefix=None)
+
+    kf = SimpleNamespace(id=1, file_encoding=None, knowledge_id=10, create_time=datetime(2026, 4, 15))
+    try:
+        with patch.object(type(_enc_mod.bisheng_settings), "aget_shougang_conf", fake_conf):
+            FileEncodingTransformer(invoke_user_id=42, knowledge_file=kf).transform_documents([])
+        assert seen["loop"] is worker_loop
+    finally:
+        set_preferred_bridge_loop(None)
+        worker_loop.call_soon_threadsafe(worker_loop.stop)

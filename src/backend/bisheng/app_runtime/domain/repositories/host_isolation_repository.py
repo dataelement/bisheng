@@ -117,7 +117,9 @@ class HostIsolationRepository:
                 for k in ("engine_id", "network_id", "config_digest", "rule_digest", "revision", "status", "checks")
             }
             values["descriptor"] = deepcopy(descriptor)
-            values.update(checked_at=now, valid_until=now + timedelta(seconds=60))
+            # MySQL DATETIME can round fractional seconds into the future and block routing.
+            checked_at = now.replace(microsecond=0)
+            values.update(checked_at=checked_at, valid_until=checked_at + timedelta(seconds=60))
             if row is None:
                 row = RuntimeHostIsolationReport(id=identity.node_id, **values)
             else:

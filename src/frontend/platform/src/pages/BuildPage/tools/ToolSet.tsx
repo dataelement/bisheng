@@ -4,7 +4,6 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/b
 import { updateToolApi } from "@/controllers/API/tools";
 import { forwardRef, useImperativeHandle, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import BingToolForm from "./builtInTool/BingSearch";
 import CodeExecutor from "./builtInTool/CodeExecutor";
 import CrawlerConfigForm from "./builtInTool/CrawlerConfig";
 import ImageGeneration from "./builtInTool/ImageGeneration";
@@ -92,8 +91,6 @@ const ToolSet = forwardRef(function ToolSet({ onChange }, ref) {
                 return <EmailConfigForm formData={formData} onSubmit={handleSubmit} />;
             case '飞书消息':
                 return <FeishuConfigForm formData={formData} onSubmit={handleSubmit} />;
-            case 'Bing web搜索':
-                return <BingToolForm formData={formData} onSubmit={handleSubmit} />;
             case '天眼查':
                 return <TianyanchaToolForm formData={formData} onSubmit={handleSubmit} />;
             case '联网搜索':
@@ -107,9 +104,15 @@ const ToolSet = forwardRef(function ToolSet({ onChange }, ref) {
         }
     };
 
+    const dialogClass = toolKeys.includes("web_search")
+        ? "sm:max-w-[600px] max-h-[calc(100dvh-64px)] flex flex-col bg-background-login"
+        : name === "代码执行器"
+            ? "sm:max-w-[600px] max-h-[calc(100dvh-24px)] overflow-y-auto gap-5 px-7 bg-background-login"
+            : "sm:max-w-[625px] bg-background-login";
+
     return (
         <Dialog open={open} onOpenChange={setOpen}>
-            <DialogContent className={toolKeys.includes("web_search") ? "sm:max-w-[600px] max-h-[calc(100dvh-64px)] flex flex-col bg-background-login" : "sm:max-w-[625px] bg-background-login"}>
+            <DialogContent className={dialogClass}>
                 <DialogHeader>
                     <DialogTitle>{t('build.editTool')}</DialogTitle>
                 </DialogHeader>

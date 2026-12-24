@@ -1,0 +1,48 @@
+{
+  "root_config_hashes": {
+    "knowledge_llm": "fabef1948c30b563da399b3586ddf2b5b254221df6d562eeff0fcd63bfd910c6",
+    "assistant_llm": "cf43851b53305c080b3b93399f100fa4071a6df1759972e0b8196245623a59fc",
+    "evaluation_llm": "ff8676a6401dc7bcd235d272e03d01c23779080bfdb01fb060ba96c711b90b0c",
+    "workflow_llm": "ff8676a6401dc7bcd235d272e03d01c23779080bfdb01fb060ba96c711b90b0c",
+    "linsight_llm": "72d06cc547890c619c6123070ab1f674918f5b17d27bd7e3b497e12fd75c09e3"
+  },
+  "all_unchanged": true,
+  "matching_serializations": {
+    "knowledge_llm": [
+      "raw",
+      "(False, False, True)",
+      "(False, True, True)",
+      "(True, False, True)",
+      "(True, True, True)"
+    ],
+    "assistant_llm": [
+      "raw",
+      "(False, False, True)",
+      "(False, True, True)",
+      "(True, False, True)",
+      "(True, True, True)"
+    ],
+    "evaluation_llm": [
+      "raw",
+      "(False, False, True)",
+      "(False, True, True)",
+      "(True, False, True)",
+      "(True, True, True)"
+    ],
+    "workflow_llm": [
+      "raw",
+      "(False, False, True)",
+      "(False, True, True)",
+      "(True, False, True)",
+      "(True, True, True)"
+    ],
+    "linsight_llm": [
+      "raw",
+      "(False, False, True)",
+      "(False, True, True)",
+      "(True, False, True)",
+      "(True, True, True)"
+    ]
+  },
+  "table": "tenant_system_model_config, explicit tenant_id=1"
+}

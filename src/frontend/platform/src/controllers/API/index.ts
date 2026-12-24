@@ -783,10 +783,6 @@ export async function getLinsightTools(): Promise<any> {
   return await axios.get("/api/v1/tool/linsight/preset");
 }
 
-// 获取个人知识库信息
-export async function getPersonalKnowledgeInfo(): Promise<any> {
-  return await axios.get("/api/v1/knowledge/personal_knowledge_info");
-}
 
 /**
  * 删除知识库下文件

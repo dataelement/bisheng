@@ -69,7 +69,7 @@ class BishengInformationClient:
 
     def _build_request_options(self) -> tuple[str, dict, ClientTimeout | None]:
         conf = self.conf
-        if not conf.api_key or not conf.base_url:
+        if not conf.is_configured():
             raise BishengInformationNotConfiguredError()
         return conf.base_url.rstrip("/"), {"X-API-Key": conf.api_key}, self._build_timeout(conf)
 

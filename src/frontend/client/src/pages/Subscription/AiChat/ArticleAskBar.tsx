@@ -35,6 +35,7 @@ export function ArticleAskBar({ article, model }: ArticleAskBarProps) {
     const handleSend = (text: string) => {
         parkChatAsk({
             text,
+            modelId: model.value,
             attachment: buildArticleAskFile(article, {
                 source: localize("com_subscription.ask_file_source"),
                 link: localize("com_subscription.ask_file_link"),

@@ -1,0 +1,81 @@
+{
+  "builtin_label": {
+    "frontend_source_commit": "5f7f5d868becf8994668954724d816f7338f2851",
+    "image_id": "sha256:39844987d8d5437629b1d1c15f409bf9ab2bc4aa9fefa3d3b4bf40e44be0c304",
+    "previous_tag": "local/bisheng-assistant-frontend:43f34a06a4",
+    "image_tag": "local/bisheng-assistant-frontend:5f7f5d868b",
+    "platform_and_client_rebuilt": true,
+    "backend_source_commit": "727bae96afbd381c750fb3f6a8b2508580152819",
+    "nginx_checks_passed": true,
+    "only_services_recreated": [
+      "frontend",
+      "frontend_native_acceptance"
+    ]
+  },
+  "placeholder": {
+    "frontend_source_commit": "8391664fa352cf21524c8c388a7a3dc83956388b",
+    "image_id": "sha256:f1b1cfc04e2813468f42b0e4f1d3e7e8a43fece1ce64002d543a89f6a20174a0",
+    "image_tag": "local/bisheng-assistant-frontend:8391664fa3",
+    "changed_artifacts": "Only platform locales/{zh-Hans,en-US,ja}/flow.json; JS and client stay at 5f7f5d868b",
+    "backend_source_commit": "727bae96afbd381c750fb3f6a8b2508580152819",
+    "nginx_checks_passed": true
+  },
+  "local_checks": [
+    {
+      "name": "shared-lint",
+      "exit_code": 0
+    },
+    {
+      "name": "shared-typecheck",
+      "exit_code": 0
+    },
+    {
+      "name": "platform-typecheck",
+      "exit_code": 0
+    },
+    {
+      "name": "client-typecheck",
+      "exit_code": 0
+    },
+    {
+      "name": "locales-check",
+      "exit_code": 0
+    },
+    {
+      "name": "i18n-check",
+      "exit_code": 0
+    }
+  ],
+  "production_builds": [
+    {
+      "app": "bisheng",
+      "exit_code": 0
+    },
+    {
+      "app": "bishengchat",
+      "exit_code": 0
+    }
+  ],
+  "builtin_label_regression": {
+    "red": {
+      "failed": 8,
+      "passed": 1
+    },
+    "green": {
+      "passed": 24,
+      "describeRun": 9,
+      "history": 15
+    }
+  },
+  "placeholder_live": {
+    "raw_i18n_key_before": "node.agent.input_files.placeholder",
+    "visible_after_hard_reload": "选择上游文件变量",
+    "raw_key_absent": true
+  },
+  "language_live": {
+    "zh_Hans": "已使用 读取文件",
+    "en_US": "Used Read file",
+    "restored": "zh-Hans",
+    "ja": "Existing runtime disableJa=true; not enabled for testing"
+  }
+}

@@ -133,20 +133,34 @@ export function ChatErrorCard({
     surface,
 }: ChatErrorCardProps) {
     const localize = useLocalize();
-    const failure = parseFailureInfo(failureInfo);
+    const parsed = parseFailureInfo(failureInfo);
+    const privacy = errorCode === 10815 || errorCode === 10816 || parsed?.category === 'privacy';
+    // Older records can attribute a privacy block to the model provider.
+    const failure = privacy && parsed
+        ? { ...parsed, category: 'privacy' as const, service: undefined, service_name: undefined, operation: undefined }
+        : parsed;
+    const blocked = errorCode === 10816 || (errorCode !== 10815 && !!failure?.rule_kinds);
     // Preserve the release line's actionable credit/context feedback.
     const serviceFailure = ['credit_exhausted', 'context_overflow', 'context_compress_failed'].includes(errorType ?? '')
         ? undefined : failure;
 
     const key = errorCopyKey(errorType, surface);
     const descKey = surface === 'chat' && CHAT_DESC_TYPES.has(key) ? `chat_${key}` : key;
-    const title = serviceFailure ? localize(`api_errors.failure_${serviceFailure.category}`) : localize(`com_linsight_error_title_${key}`);
-    const desc = serviceFailure ? undefined : localizedBusinessFailure(errorCode, localize) ?? description ?? localize(`com_linsight_error_desc_${descKey}`);
-    const hint = serviceFailure || hideHint ? '' : localize(`com_linsight_error_hint_${key}`);
-    const rawDetail = detail || fallbackMessage || '';
+    let title: string;
+    if (privacy) {
+        const message = blocked
+            ? (failure?.rule_kinds ? localize('api_errors.10816', { kinds: failure.rule_kinds }) : localize('api_errors.privacy_blocked'))
+            : localize('api_errors.10815');
+        title = localize('api_errors.failure_privacy_title', { message });
+    } else {
+        title = serviceFailure ? localize(`api_errors.failure_${serviceFailure.category}`) : localize(`com_linsight_error_title_${key}`);
+    }
+    const desc = privacy || serviceFailure ? undefined : localizedBusinessFailure(errorCode, localize) ?? description ?? localize(`com_linsight_error_desc_${descKey}`);
+    const hint = privacy || serviceFailure || hideHint ? '' : localize(`com_linsight_error_hint_${key}`);
+    const rawDetail = privacy ? '' : detail || fallbackMessage || '';
 
     // Transient → calm neutral notice (with retry where the surface wires it).
-    if (TRANSIENT_TYPES.has(key)) {
+    if (!privacy && TRANSIENT_TYPES.has(key)) {
         const isRateLimit = key === 'rate_limit';
         return (
             <ServiceBusyNotice
@@ -169,12 +183,12 @@ export function ChatErrorCard({
     // and text ramp as ServiceBusyNotice — the warning-orange is confined to
     // the icon, so a wall of failed turns doesn't read as a wall of color.
     return (
-        <div className="my-2 rounded-2xl border border-border bg-bg-page p-4 text-sm">
+        <div role={privacy ? 'alert' : undefined} className="my-2 rounded-2xl border border-border bg-bg-page p-4 text-sm">
             <div className="flex items-start gap-2.5">
                 <Outlined.Attention size={16} className="mt-0.5 shrink-0 text-warning" />
                 <div className="min-w-0 flex-1">
                     <div className="font-medium text-text-2">{title}</div>
-                    <p className="mt-1 whitespace-pre-wrap break-words leading-relaxed text-text-3">{desc}</p>
+                    {desc && <p className="mt-1 whitespace-pre-wrap break-words leading-relaxed text-text-3">{desc}</p>}
                     {hint && <p className="mt-1.5 leading-relaxed text-text-3">{hint}</p>}
 
                     <FailureInfoDetails failureInfo={failure} referenceId={referenceId} detail={rawDetail} />

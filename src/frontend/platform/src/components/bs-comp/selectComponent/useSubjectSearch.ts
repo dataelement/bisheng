@@ -27,6 +27,8 @@ interface SearchOptions<T> {
   emptyByDefault?: boolean;
   delay?: number;
   retainRowsOnAppend?: boolean;
+  /** Keep the previous keyword's rows until the new ones arrive; compare `resultKeyword` before acting on them. */
+  retainRowsOnSearch?: boolean;
   scopeKey?: string;
 }
 
@@ -38,10 +40,12 @@ export function useSubjectSearch<T>({
   delay = 300,
   scopeKey = "",
   retainRowsOnAppend = false,
+  retainRowsOnSearch = false,
 }: SearchOptions<T>) {
   const [keyword, setKeyword] = useState("");
   const [rows, setRows] = useState<T[]>([]);
   const [total, setTotal] = useState(0);
+  const [resultKeyword, setResultKeyword] = useState("");
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -82,10 +86,18 @@ export function useSubjectSearch<T>({
         };
         setRows((prev) => (append ? [...prev, ...result.data] : result.data));
         setTotal(result.total);
+        setResultKeyword(query);
       } catch {
         if (!controller.signal.aborted) {
           if (append && retainRowsOnAppend) setLoadMoreFailed(true);
-          else setFailed(true);
+          else {
+            setFailed(true);
+            if (retainRowsOnSearch) {
+              setRows([]);
+              setTotal(0);
+              setResultKeyword("");
+            }
+          }
         }
       } finally {
         if (!controller.signal.aborted) {
@@ -95,7 +107,7 @@ export function useSubjectSearch<T>({
         }
       }
     },
-    [retainRowsOnAppend],
+    [retainRowsOnAppend, retainRowsOnSearch],
   );
 
   const changeKeyword = useCallback(
@@ -108,7 +120,7 @@ export function useSubjectSearch<T>({
         count: 0,
         total: 0,
       };
-      setRows([]);
+      if (!retainRowsOnSearch) setRows([]);
       setLoadingMore(false);
       setLoadMoreFailed(false);
       setFailed(false);
@@ -120,21 +132,26 @@ export function useSubjectSearch<T>({
           (!emptyByDefault || !!normalizeSubjectKeyword(value)),
       );
     },
-    [emptyByDefault],
+    [emptyByDefault, retainRowsOnSearch],
   );
 
   useEffect(() => {
     request.current?.abort();
+    // Rows from another scope may be out of bounds here, so only a keyword edit keeps them.
+    const keepRows =
+      retainRowsOnSearch && enabled && loadedScope.current === scopeKey && !!normalized && !tooLong;
     loadedScope.current = scopeKey;
     current.current = { keyword: normalized, page: 1, loading: true, count: 0, total: 0 };
-    setRows([]);
-    setTotal(0);
+    if (!keepRows) {
+      setRows([]);
+      setTotal(0);
+      setResultKeyword("");
+    }
     setLoadingMore(false);
     setLoadMoreFailed(false);
     setFailed(false);
     if (!enabled || composing.current || tooLong || (emptyByDefault && !normalized)) {
       setLoading(false);
-      setRows([]);
       return;
     }
     setLoading(true);
@@ -143,7 +160,7 @@ export function useSubjectSearch<T>({
       clearTimeout(timer);
       request.current?.abort();
     };
-  }, [enabled, normalized, revision, tooLong, emptyByDefault, delay, scopeKey, load]);
+  }, [enabled, normalized, revision, tooLong, emptyByDefault, delay, scopeKey, load, retainRowsOnSearch]);
 
   const loadMore = useCallback(() => {
     const state = current.current;
@@ -176,6 +193,7 @@ export function useSubjectSearch<T>({
     tooLong,
     rows: scopeChanged ? [] : rows,
     total: scopeChanged ? 0 : total,
+    resultKeyword: scopeChanged ? "" : resultKeyword,
     loading: (enabled && scopeChanged) || loading,
     failed: !scopeChanged && failed,
     changeKeyword,
@@ -187,7 +205,7 @@ export function useSubjectSearch<T>({
       onCompositionStart: () => {
         composing.current = true;
         request.current?.abort();
-        setRows([]);
+        if (!retainRowsOnSearch) setRows([]);
         setLoading(false);
         setRevision((value) => value + 1);
       },

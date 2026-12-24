@@ -87,7 +87,7 @@ export function LocationProvider({ children }: { children: ReactNode }) {
           chatPrompt: !!res.application_usage_tips,
           noFace: !res.show_github_and_help,
           register: !!res.enable_registration,
-          uploadFileMaxSize: res.uploaded_files_maximum_size || 50,
+          uploadFileMaxSize: res.uploaded_files_maximum_size || 200,
           uploadMediaMaxSize: res.uploaded_media_maximum_size ?? 1024,
           enableMediaUpload: !!res.enable_media_upload,
           enableEtl4lm: res.enable_etl4lm,
@@ -104,6 +104,8 @@ export function LocationProvider({ children }: { children: ReactNode }) {
           // personal-token management tabs on the system page.
           personalTokenEnabled: !!res.personal_token_enabled,
           openApiManagementEnabled: !!res.open_api_management_enabled,
+          // Invite-code tab is only useful while task submission consumes invite uses.
+          inviteCodeEnabled: !!res.linsight_invitation_code,
           // Off unless an operator turned it on: the builder marks the node as
           // disabled rather than letting the author discover it at run time.
           codeNodeEnabled: !!res.workflow?.code_node_enabled,

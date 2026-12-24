@@ -37,7 +37,7 @@ def skills(monkeypatch):
     monkeypatch.setattr(business, "get_f048_runtime", AsyncMock(return_value=runtime))
     checks = AsyncMock(wraps=business.batch_check_business_actions)
     monkeypatch.setattr(business, "batch_check_business_actions", checks)
-    account = SimpleNamespace(disabled_ids=AsyncMock(return_value=set()), save=AsyncMock())
+    account = SimpleNamespace(explicit_states=AsyncMock(return_value={}), save=AsyncMock())
     actor = PermissionActor(user_id=7, tenant_id=101)
     token = set_current_permission_actor(actor)
     try:
@@ -61,7 +61,7 @@ async def test_runtime_candidates_require_enabled_in_addition_to_visibility(skil
 
 
 async def test_management_visibility_keeps_disabled_and_account_off_rows(skills):
-    skills.account.disabled_ids.return_value = {1}
+    skills.account.explicit_states.return_value = {1: False}
     result = await skills.service.records(False, candidates=skills.rows, actor=object())
     assert [(row.id, enabled) for row, enabled in result] == [(1, False), (2, True)]
     assert await skills.service.records(candidates=skills.rows, actor=object()) == []

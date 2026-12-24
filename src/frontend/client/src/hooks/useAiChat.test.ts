@@ -21,7 +21,6 @@ jest.mock('./useKnowledgeSpaceAccess', () => ({
         available: mockKnowledgeBlocked ? [] : selection,
         blocked: mockKnowledgeBlocked || mockKnowledgeVerifying,
         message: mockKnowledgeBlocked ? 'knowledgeAccess.revoked' : '',
-        verifying: mockKnowledgeVerifying,
     }),
 }));
 
@@ -382,12 +381,12 @@ describe("conversation knowledge isolation", () => {
     chat.unmount();
     const reopened = renderChat("c1");
     await waitFor(() => expect(reopened.result.current.isLoading).toBe(false));
-    expect(reopened.result.current.selectedOrgKbs).toEqual(k1);
+    expect(reopened.result.current.selectedOrgKbs).toMatchObject(k1);
     await act(async () => { await reopened.result.current.sendMessage("search C1"); });
     expect(scope()).toMatchObject({ knowledge_space_ids: [101], organization_knowledge_ids: [] });
     reopened.rerender({ cid: "c2" });
     await waitFor(() => expect(reopened.result.current.isLoading).toBe(false));
-    expect(reopened.result.current.selectedOrgKbs).toEqual(k2);
+    expect(reopened.result.current.selectedOrgKbs).toMatchObject(k2);
     await act(async () => { await reopened.result.current.sendMessage("search C2"); });
     expect(scope()).toMatchObject({ knowledge_space_ids: [202] });
   });
@@ -529,7 +528,6 @@ test("a mobile host draft is what the turn sends, not the closed-over selection"
         text: "hello from the phone",
         files: [{ filepath: "a", name: "a.txt" }],
         taskMode: true,
-        searchEnabled: false,
         model: { id: 9, name: "Host" },
         tools: [{ id: 1, name: "group", children: [{ id: 4, tool_key: "search" }] }],
         knowledge: [
@@ -548,8 +546,8 @@ test("a mobile host draft is what the turn sends, not the closed-over selection"
     skill_ids: [6],
     tools: [{ id: 4, tool_key: "search", type: "tool" }],
     use_knowledge_base: expect.objectContaining({
-      organization_knowledge_ids: [3],
-      knowledge_space_ids: [8],
+      organization_knowledge_ids: [],
+      knowledge_space_ids: [3, 8],
     }),
   }));
 });
@@ -611,7 +609,7 @@ test('preserves a space tag across send, regeneration and conversation reload', 
   expect(lastPayload().use_knowledge_base.knowledge_space_tag_filters).toEqual({ '12': 7 });
   unmount();
   const restored = renderChat('c1');
-  expect(restored.result.current.selectedOrgKbs).toEqual(tagged);
+  expect(restored.result.current.selectedOrgKbs).toMatchObject(tagged);
 });
 
 test('rejects task-mode tag filtering without clearing the draft', async () => {

@@ -9,7 +9,6 @@ import pymysql
 from dotenv import load_dotenv
 from langchain_community.tools.arxiv.tool import ArxivQueryRun
 from langchain_community.tools.bearly.tool import BearlyInterpreterTool
-from langchain_community.utilities.bing_search import BingSearchAPIWrapper
 from langchain_core.callbacks import BaseCallbackManager, Callbacks
 from langchain_core.language_models import BaseLanguageModel
 from langchain_core.tools import BaseTool, Tool
@@ -17,9 +16,9 @@ from mypy_extensions import Arg, KwArg
 
 from bisheng_langchain.gpts.tools.api_tools import ALL_API_TOOLS
 from bisheng_langchain.gpts.tools.bing_search.self_arxiv import ArxivAPIWrapperSelf
-from bisheng_langchain.gpts.tools.bing_search.tool import BingSearchResults
 from bisheng_langchain.gpts.tools.calculator.tool import calculator
 from bisheng_langchain.gpts.tools.code_interpreter.factory import build_code_executor
+from bisheng_langchain.gpts.tools.code_interpreter.runtime_limit import runtime_limit
 from bisheng_langchain.gpts.tools.code_interpreter.tool import CodeInterpreterTool
 from bisheng_langchain.gpts.tools.get_current_time.tool import get_current_time
 from bisheng_langchain.gpts.tools.image_generation.tool import build_image_generation_tool
@@ -57,10 +56,6 @@ _EXTRA_LLM_TOOLS: dict[
 ] = {}
 
 
-def _get_bing_search(**kwargs: Any) -> BaseTool:
-    return BingSearchResults(api_wrapper=BingSearchAPIWrapper(**kwargs))
-
-
 def _get_web_search(**kwargs: Any) -> BaseTool:
     """Get a web search tool."""
     tool_name = kwargs.get("type", "")
@@ -84,8 +79,10 @@ def _get_bearly_code_interpreter(**kwargs: Any) -> Tool:
 def _get_native_code_interpreter(**kwargs: Any) -> BaseTool:
     """Read the tool's kind, then build the executor. ``run`` stays on the tool."""
     kind = kwargs.pop("type", None) or "local"
+    max_runtime_s = runtime_limit(kwargs)
+    kwargs["max_runtime_s"] = max_runtime_s
     executor = build_code_executor(kind, **kwargs)
-    return CodeInterpreterTool(executor=executor, description=executor.description)
+    return CodeInterpreterTool(executor=executor, description=executor.description, max_runtime_s=max_runtime_s)
 
 
 # Required and optional initialization parameters for each tool.
@@ -101,8 +98,7 @@ _EXTRA_PARAM_TOOLS: dict[str, tuple[Callable[[KwArg(Any)], BaseTool], list[str |
         ["openai_api_key"],
         ["openai_api_base", "openai_proxy", "model", "provider", "azure_endpoint", "upload_image"],
     ),
-    "bing_search": (_get_bing_search, ["bing_subscription_key", "bing_search_url"], []),
-    "bisheng_code_interpreter": (_get_native_code_interpreter, ["minio"], ["config", "type"]),
+    "bisheng_code_interpreter": (_get_native_code_interpreter, ["minio"], ["config", "type", "max_runtime_s"]),
     "bisheng_rag": (
         BishengRAGTool.get_rag_tool,
         ["name", "description"],

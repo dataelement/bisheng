@@ -22,7 +22,7 @@ def runtime_permission_scope(monkeypatch):
         return [row for row in await FakeSkillDao.list_enabled() if getattr(row, "owner_user_id", 0) == owner_user_id]
 
     monkeypatch.setattr(LinsightSkillDao, "list_enabled", enabled)
-    monkeypatch.setattr(SkillAvailabilityRepository, "disabled_ids", AsyncMock(return_value=set()))
+    monkeypatch.setattr(SkillAvailabilityRepository, "explicit_states", AsyncMock(return_value={}))
     monkeypatch.setattr("bisheng.utils.http_middleware._check_is_global_super", AsyncMock(return_value=False))
     allowed = {"enabled": True}
 

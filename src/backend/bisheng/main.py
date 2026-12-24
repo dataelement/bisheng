@@ -1,6 +1,7 @@
 import asyncio
 import os
 from contextlib import AsyncExitStack, asynccontextmanager
+from urllib.parse import urlsplit
 
 from fastapi import FastAPI, HTTPException, Request, status
 from fastapi.encoders import jsonable_encoder
@@ -28,13 +29,14 @@ from bisheng.open_api.domain.services.model_call_record_writer import model_call
 from bisheng.open_mcp.server import OpenMcpDispatchMiddleware, create_open_mcp_runtime
 from bisheng.public_endpoints.api.exception_handlers import register_public_exception_handlers
 from bisheng.public_endpoints.api.router import router_public
+from bisheng.utils.async_utils import set_preferred_bridge_loop
 from bisheng.utils.http_middleware import CustomMiddleware, WebSocketLoggingMiddleware
 from bisheng.utils.mask_data import redact_validation_errors
 from bisheng.utils.threadpool import thread_pool
 
 
 def handle_http_exception(req: Request, exc: Exception) -> JSONResponse:
-    http_status = status.HTTP_200_OK
+    path = urlsplit(str(req.url)).path
     if isinstance(exc, HTTPException):
         detail = exc.detail
         msg = {
@@ -47,16 +49,28 @@ def handle_http_exception(req: Request, exc: Exception) -> JSONResponse:
         data = {"exception": str(exc), **exc.kwargs} if exc.kwargs else {"exception": str(exc)}
         msg = {"status_code": exc.code, "status_message": exc.message, "data": data}
     else:
-        logger.exception("Unhandled exception")
+        logger.opt(exception=exc).error("Unhandled exception method={} path={}", req.method, path)
         msg = {"status_code": 500, "status_message": str(exc)}
-        http_status = status.HTTP_500_INTERNAL_SERVER_ERROR
-    log_path = req.url.path if req.url.path.startswith("/api/v1/auth/") else req.url
-    logger.error(f"{req.method} {log_path} {exc!s}")
-    return JSONResponse(status_code=http_status, content=msg)
+        return JSONResponse(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, content=msg)
+
+    code = msg["status_code"]
+    cause = exc.exception if isinstance(exc, BaseErrorCode) else None
+    level = "ERROR" if 500 <= code < 600 or cause is not None else "WARNING"
+    logger.log(
+        level,
+        "Request failed method={} path={} code={} type={} cause={}",
+        req.method,
+        path,
+        code,
+        type(exc).__name__,
+        type(cause).__name__ if cause is not None else "-",
+    )
+    return JSONResponse(content=msg)
 
 
 def handle_request_validation_error(req: Request, exc: RequestValidationError) -> JSONResponse:
-    if req.url.path.startswith("/api/v1/auth/"):
+    path = urlsplit(str(req.url)).path
+    if path.startswith("/api/v1/auth/"):
         from bisheng.common.errcode.platform_auth import PlatformAuthError
 
         error = PlatformAuthError("invalid_auth_request")
@@ -67,7 +81,7 @@ def handle_request_validation_error(req: Request, exc: RequestValidationError) -
         {"status_code": status.HTTP_422_UNPROCESSABLE_ENTITY, "status_message": errors},
         custom_encoder={ValueError: str},
     )
-    logger.error(f"{req.method} {req.url} {str(errors)[:100]}")
+    logger.warning("Request validation failed method={} path={} code=422 errors={}", req.method, path, len(errors))
     return JSONResponse(content=msg)
 
 
@@ -150,14 +164,27 @@ async def _prepare_native_reference_permissions() -> None:
     await get_f048_process_runtime()
 
 
+def _log_usage_mode_backfill(task: asyncio.Task) -> None:
+    if not task.cancelled() and task.exception() is not None:
+        logger.opt(exception=task.exception()).error("capability usage modes backfill failed; resumes on next start")
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     from bisheng.admin.application.request_admission import install_request_admission
     from bisheng.telemetry.composition import register as register_telemetry
+    from bisheng.tenant.application.market_defaults import initialize_public_markets
 
+    set_logger_config(settings.logger_conf)
     register_telemetry()
     install_request_admission(app)
+    # The async DB / Redis / OpenFGA clients are process-wide and bound to the loop
+    # that opened each connection. Make this serving loop the process's only bridge
+    # loop, so sync code in plain threads (run_async_safe) and LangChain callbacks
+    # (run_on_bridge_loop) never open or reuse a pooled connection on another loop.
+    set_preferred_bridge_loop(asyncio.get_running_loop())
     async with AsyncExitStack() as stack:
+        stack.callback(set_preferred_bridge_loop, None)
         await stack.enter_async_context(app.state.open_mcp_runtime.lifespan())
         await stack.enter_async_context(app.state.work_mcp_runtime.run())
         await initialize_app_context(config=settings)
@@ -174,7 +201,8 @@ async def lifespan(app: FastAPI):
         # by a face a local coding agent calls in a loop.
         model_call_record_writer.start()
         try:
-            await init_default_data()
+            # This hook runs only if API startup inserts the root tenant itself.
+            await init_default_data(reference_bootstrap=initialize_public_markets)
             # F035 task-mode compatibility data remains unrelated to F048 resource
             # authorization and is safe to maintain independently.
             try:
@@ -218,8 +246,17 @@ async def lifespan(app: FastAPI):
                 await seed_builtin_skills()
             except Exception:
                 logger.exception("built-in linsight skill seeding failed; continuing startup")
+            # F006: per-tenant usage-mode upgrade in the background; readers keep the old meaning until done.
+            from bisheng.workstation.domain.services.capability_usage_mode_backfill import run_startup_backfill
+
+            usage_mode_backfill = asyncio.create_task(run_startup_backfill())
+            usage_mode_backfill.add_done_callback(_log_usage_mode_backfill)
             # LangfuseInstance.update()
-            yield
+            try:
+                yield
+            finally:
+                usage_mode_backfill.cancel()
+                await asyncio.gather(usage_mode_backfill, return_exceptions=True)
         finally:
             await open_api_call_audit_service.stop()
             await model_call_record_writer.stop()
@@ -356,7 +393,5 @@ app = create_app()
 
 if __name__ == "__main__":
     import uvicorn
-
-    set_logger_config(settings.logger_conf)
 
     uvicorn.run(app, host="0.0.0.0", port=7860, workers=1, log_config=None)

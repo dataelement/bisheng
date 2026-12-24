@@ -15,21 +15,28 @@ from bisheng.dsh.domain.schemas.unified_policy import (
 
 
 def test_visibility_is_independent_of_credit_balance():
-    visibility = ModelVisibilityInput(version=0, subjects=[PolicySubject(kind="ROLE", id=8)])
-    assert visibility.permits(user_id=3, departments=set(), roles={8})
-    assert effective_token_limit(user_id=3, departments=set(), roles={8}, rules=[]) == UNLIMITED_TOKEN_LIMIT
-    assert not visibility.permits(user_id=3, departments={8}, roles=set())
+    visibility = ModelVisibilityInput(version=0, subjects=[PolicySubject(kind="GROUP", id=8)])
+    assert visibility.permits(user_id=3, departments=set(), groups={8})
+    assert effective_token_limit(user_id=3, departments=set(), groups={8}, rules=[]) == UNLIMITED_TOKEN_LIMIT
+    assert not visibility.permits(user_id=3, departments={8}, groups=set())
 
 
 def test_membership_changes_and_everyone():
     policy = ModelVisibilityInput(version=2, subjects=[PolicySubject(kind="DEPARTMENT", id=4)])
-    assert policy.permits(user_id=3, departments={4, 5}, roles=set())
-    assert not policy.permits(user_id=3, departments={6}, roles=set())
-    assert ModelVisibilityInput(version=0, everyone=True).permits(user_id=3, departments=set(), roles=set())
+    assert policy.permits(user_id=3, departments={4, 5}, groups=set())
+    assert not policy.permits(user_id=3, departments={6}, groups=set())
+    assert ModelVisibilityInput(version=0, everyone=True).permits(user_id=3, departments=set(), groups=set())
+
+
+def test_role_subjects_are_retired():
+    """AC-32: role subjects can no longer be created or changed."""
+    # F030: role-based credits and model grants no longer exist; only legacy rows remain in storage.
+    with pytest.raises(ValidationError):
+        PolicySubject(kind="ROLE", id=8)
 
 
 @pytest.mark.parametrize(
-    "personal,department,role,expected",
+    "personal,department,group,expected",
     [
         (10000, 5000, 8000, 10000),
         (1000, 5000, 8000, 8000),
@@ -38,13 +45,13 @@ def test_membership_changes_and_everyone():
         (5000, 5000, 5000, 5000),
     ],
 )
-def test_matching_credit_allowances_use_maximum(personal, department, role, expected):
+def test_matching_credit_allowances_use_maximum(personal, department, group, expected):
     rules = [
         {"subject_type": "USER", "subject_id": 3, "enabled": True, "monthly_token_limit": personal * 1_000_000},
         {"subject_type": "DEPARTMENT", "subject_id": 4, "enabled": True, "monthly_token_limit": department * 1_000_000},
-        {"subject_type": "ROLE", "subject_id": 8, "enabled": True, "monthly_token_limit": role * 1_000_000},
+        {"subject_type": "GROUP", "subject_id": 8, "enabled": True, "monthly_token_limit": group * 1_000_000},
     ]
-    assert effective_token_limit(user_id=3, departments={4}, roles={8}, rules=rules) == expected * 1_000_000
+    assert effective_token_limit(user_id=3, departments={4}, groups={8}, rules=rules) == expected * 1_000_000
 
 
 def test_only_enabled_matching_allowances_contribute():
@@ -52,18 +59,24 @@ def test_only_enabled_matching_allowances_contribute():
         {"subject_type": "USER", "subject_id": 3, "enabled": False, "monthly_token_limit": 10000},
         {"subject_type": "USER", "subject_id": 9, "enabled": True, "monthly_token_limit": 20000},
         {"subject_type": "DEPARTMENT", "subject_id": 4, "enabled": True, "monthly_token_limit": 5000},
-        {"subject_type": "ROLE", "subject_id": 8, "enabled": True, "monthly_token_limit": 8000},
+        {"subject_type": "GROUP", "subject_id": 8, "enabled": True, "monthly_token_limit": 8000},
     ]
-    assert effective_token_limit(user_id=3, departments={4}, roles={8}, rules=rules) == 8000
-    assert effective_token_limit(user_id=3, departments={4}, roles=set(), rules=rules) == 5000
-    assert effective_token_limit(user_id=3, departments=set(), roles=set(), rules=rules) == UNLIMITED_TOKEN_LIMIT
+    assert effective_token_limit(user_id=3, departments={4}, groups={8}, rules=rules) == 8000
+    assert effective_token_limit(user_id=3, departments={4}, groups=set(), rules=rules) == 5000
+    assert effective_token_limit(user_id=3, departments=set(), groups=set(), rules=rules) == UNLIMITED_TOKEN_LIMIT
+
+
+def test_legacy_role_rules_never_match():
+    # A stored ROLE rule with the same id as the user's group must not leak into the group's allowance.
+    rules = [{"subject_type": "ROLE", "subject_id": 8, "enabled": True, "monthly_token_limit": 8000}]
+    assert effective_token_limit(user_id=3, departments=set(), groups={8}, rules=rules) == UNLIMITED_TOKEN_LIMIT
 
 
 def test_unconfigured_user_is_uncapped_but_a_matching_zero_still_denies():
     zero = [{"subject_type": "USER", "subject_id": 3, "enabled": True, "monthly_token_limit": 0}]
-    assert effective_token_limit(user_id=3, departments=set(), roles=set(), rules=zero) == 0
+    assert effective_token_limit(user_id=3, departments=set(), groups=set(), rules=zero) == 0
     disabled = [{**zero[0], "enabled": False}]
-    assert effective_token_limit(user_id=3, departments=set(), roles=set(), rules=disabled) == UNLIMITED_TOKEN_LIMIT
+    assert effective_token_limit(user_id=3, departments=set(), groups=set(), rules=disabled) == UNLIMITED_TOKEN_LIMIT
 
 
 def test_conversion_preserves_small_usage_and_allows_negative_remaining():

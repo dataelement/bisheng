@@ -46,7 +46,6 @@ class DshManagementService:
         sessions=None,
         authorize,
         profiles,
-        policy,
         policy_view,
         now,
         model_users_view=None,
@@ -59,7 +58,7 @@ class DshManagementService:
         subject_grant=None,
     ):
         self.repository_scope, self.sessions_service, self.authorize = repository_scope, sessions, authorize
-        self.profiles, self.policy, self.policy_view, self.now = profiles, policy, policy_view, now
+        self.profiles, self.policy_view, self.now = profiles, policy_view, now
         self.model_users_view = model_users_view
         self.model_user_permissions_view = model_user_permissions_view
         self.model_policy_view = model_policy_view
@@ -240,16 +239,6 @@ class DshManagementService:
         _actor, tenant = await self.authorize(actor_id, tenant_id, user_id)
         with profile_scope(tenant):
             return await self.model_policy_view(user_id, model_id)
-
-    async def update_policy(self, actor_id, user_id, request, *, model_id: int, tenant_id=None):
-        _actor, tenant = await self.authorize(actor_id, tenant_id, user_id)
-        with profile_scope(tenant):
-            return await self.policy.update_policy(
-                user_id=user_id,
-                actor_user_id=actor_id,
-                model_id=model_id,
-                request=request,
-            )
 
     def _read(self, operation_id):
         with self.repository_scope() as repository:

@@ -6,6 +6,8 @@ import { SkillMethod } from "./appUtils/skillMethod";
 import { chatFileState, chatIdState, currentChatState, runningState, submitDataState, tabsState, bishengConfState } from "./store/atoms";
 import { ActionType } from "./useWebsocket";
 import { fileAcceptToInputAccept, normalizeFileAccept } from "./fileAcceptUtils";
+import { showApiError } from '~/api/request';
+import type { RuntimeContextReceipt } from '@bisheng/chat';
 
 const eventTarget = new EventTarget();
 const AREA_TEXT_EVENT = 'AREA_TEXT_EVENT'
@@ -27,7 +29,7 @@ export const FileTypes = {
     MEDIA: ['.MP3', '.WAV', '.M4A', '.AAC', '.FLAC', '.OGG', '.MP4', '.MOV', '.AVI', '.MKV', '.WEBM'],
 }
 
-export const useAreaText = () => {
+export const useAreaText = (getAssistantContext?: () => Promise<RuntimeContextReceipt | undefined>) => {
     const textareaRef = useRef<HTMLTextAreaElement>(null)
     const [_, setSubmitDataState] = useRecoilState(submitDataState)
     const [__, setRunningState] = useRecoilState(runningState)
@@ -38,6 +40,12 @@ export const useAreaText = () => {
     const bishengConfig = useRecoilValue(bishengConfState)
 
     const [accepts, setAccepts] = useState('')
+    const [preparingSend, setPreparingSend] = useState(false);
+    const preparingRef = useRef(false);
+    const contextGetter = useRef(getAssistantContext);
+    contextGetter.current = getAssistantContext;
+    const activeChat = useRef(chatId);
+    activeChat.current = chatId;
 
     const handleInput = () => {
         const textarea = textareaRef.current
@@ -48,9 +56,19 @@ export const useAreaText = () => {
     }
 
     // 发送输入(引导词)
-    const handleSendClick = (msg = '') => {
+    const handleSendClick = async (msg = '') => {
+        if (preparingRef.current) return false;
         if (!msg && textareaRef.current?.value.trim() === "" && chatFile.length === 0) return
         const message = msg || textareaRef.current?.value || ""
+        let context: RuntimeContextReceipt | undefined;
+        if (chatState.flow.flow_type === FLOW_TYPES.ASSISTANT && contextGetter.current) {
+            preparingRef.current = true;
+            setPreparingSend(true);
+            try { context = await contextGetter.current(); }
+            catch (error) { showApiError(error); return false; }
+            finally { preparingRef.current = false; setPreparingSend(false); }
+            if (activeChat.current !== chatId) return false;
+        }
 
         if (chatState.flow.flow_type === FLOW_TYPES.WORK_FLOW) {
             setSubmitDataState({
@@ -62,10 +80,15 @@ export const useAreaText = () => {
             })
         } else {
             const data = SkillMethod.getSendParam({ tabs, flow: chatState.flow, chatId, message })
+            if (chatState.flow.flow_type === FLOW_TYPES.ASSISTANT) {
+                data.inputs.files = chatFile.map(file => ({ ...file, file_url: file.file_url ?? file.filepath, file_name: file.file_name ?? file.name }));
+                data.inputs.context_id = context?.context_id ?? chatFile[0]?.context_id;
+            }
             setSubmitDataState({
                 input: message,
                 action: ActionType.SKILL_INPUT,
-                data
+                data,
+                files: data.inputs.files,
             })
         }
         if (textareaRef.current) {
@@ -86,7 +109,10 @@ export const useAreaText = () => {
             },
         }))
         setChatFileState([])
+        return true;
     }
+    const sendLatest = useRef(handleSendClick);
+    sendLatest.current = handleSendClick;
 
     const handleStopClick = () => {
         setSubmitDataState({
@@ -193,11 +219,11 @@ export const useAreaText = () => {
                     })
                     break;
                 case EVENT_TYPE.INPUT_SUBMIT:
-                    handleSendClick(event.detail.data)
+                    void sendLatest.current(event.detail.data)
                     break;
                 case EVENT_TYPE.RE_ENTER:
                     if (event.detail.autoSend) {
-                        handleSendClick(event.detail.text)
+                        void sendLatest.current(event.detail.text)
                     } else if (textareaRef.current) {
                         textareaRef.current.value = event.detail.text
                     }
@@ -239,7 +265,9 @@ export const useAreaText = () => {
         handleRestart,
         setChatFiles: setChatFileState,
         accepts,
-        chatState
+        chatState,
+        chatId,
+        preparingSend
     }
 }
 

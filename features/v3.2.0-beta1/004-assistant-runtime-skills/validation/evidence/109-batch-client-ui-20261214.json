@@ -1,0 +1,96 @@
+{
+  "assistant_id": "78959c516a7a43299d096921871ad714",
+  "status": 1,
+  "debug_contexts": [
+    "5acf695124a249d1a4c887388852ce52",
+    "0aa57c15351141e994da81c545918270",
+    "9de98caa8435427c86413a8644296671"
+  ],
+  "consumer_contexts": [
+    "37f5b79ab0db4a1c940083c2ee641111",
+    "94c7d0c161244c6ba44ee5379d266cb2"
+  ],
+  "chats": [
+    "fe9f08749122e30a1e2a4e600744fdfc",
+    "2a0363e3ab9c51a97329141348895d20"
+  ],
+  "owner_upload": {
+    "file_id": "8e4740c63ced48cd82ce6c6c2cd18e50",
+    "file_name": "e2e-assistant-ui-owner.txt",
+    "file_url": "/api/v1/assistant/runtime/files/8e4740c63ced48cd82ce6c6c2cd18e50",
+    "content_hash": "6842400539d45c1fa70f552fa06ca996f3c03c5d722cd3a7ab40b05e15034d40",
+    "size": 6600
+  },
+  "second_owner_upload": {
+    "file_id": "50798b031ce84fe7bd9f084aeefc1206",
+    "file_name": "e2e-assistant-ui-owner.txt",
+    "file_url": "/api/v1/assistant/runtime/files/50798b031ce84fe7bd9f084aeefc1206",
+    "content_hash": "de1f63fc4dfc7880bf29b9d35945087b8f24d4ac268ff466d753655b2e894e0b",
+    "size": 289
+  },
+  "two_windows_initial_bytes_verified": true,
+  "refresh_revoked_first_window_only": true,
+  "native_page_close_revoked_second_window": true,
+  "native_first_preview_text": "UI_NATIVE_EXECUTOR_109",
+  "native_debug_first_generation_passed": true,
+  "native_file_id": "233c5e5d8f5b429da1784ff6c1e808cb",
+  "native_second_generation_passed": true,
+  "old_card_preview_text": "UI_NATIVE_EXECUTOR_SECOND_109",
+  "old_card_preview_refreshed": true,
+  "native_second_file_metadata": {
+    "file_id": "233c5e5d8f5b429da1784ff6c1e808cb",
+    "content_hash": "e2212fcfc6f6c3b276afbf02a0655529ab6eaccc201dedf44b8473b97858a9de",
+    "size": 29
+  },
+  "native_old_card_bytes_verified": true,
+  "pre_fix_consumer_failure": {
+    "wrong_endpoint": "contexts/undefined/attachments",
+    "classification": "code",
+    "fixed_in": "43f34a06a4",
+    "empty_chat_deleted": true
+  },
+  "consumer_upload_then_remove_all_ui_passed": true,
+  "owner_browser_logged_out_and_closed": true,
+  "consumer_original_file_id": "78c3dabb8aff4120bf2d3f462145fd26",
+  "consumer_remove_then_reupload_same_context": true,
+  "client_source_commit": "43f34a06a4da4148eb0809ebd77eb072cf557175",
+  "consumer_files": [
+    {
+      "file_id": "78c3dabb8aff4120bf2d3f462145fd26",
+      "file_name": "e2e-assistant-ui-consumer.txt",
+      "content_hash": "3f0c081492f4d8c946f37eb44cb9db098f17d4fb3529e3968a4afa3c904e3624",
+      "size": 5250,
+      "warning": null
+    },
+    {
+      "file_id": "2f3b392c9ad941fa9d89c950ae5ce203",
+      "file_name": "e2e-assistant-ui-consumer-copy.txt",
+      "content_hash": "3f0c081492f4d8c946f37eb44cb9db098f17d4fb3529e3968a4afa3c904e3624",
+      "size": 5250,
+      "warning": null
+    }
+  ],
+  "consumer_copy_bytes_match_original": true,
+  "consumer_first_message_with_attachment_passed": true,
+  "consumer_output_preview_line_count": 210,
+  "owner_navigation_revoked_debug_output": true,
+  "collaborator_without_session_grant_denied": true,
+  "tenant_admin_formal_session_read_allowed": true,
+  "consumer_refresh_preserved_history": true,
+  "consumer_history_output_preview_line_count": 210,
+  "native_os_file_picker_covered": false,
+  "upload_method": "Synthetic browser File via the real input change handler; no local file access",
+  "chats_deleted_and_get_none": true,
+  "session_deletion_revoked_both_files_for_consumer_and_admin": true,
+  "owned_contexts_closed": true,
+  "app_status_and_semantics_restored": true,
+  "consumer_browser_logged_out_and_closed": true,
+  "pre_fix_pending_context_closed_via_normal_api": true,
+  "backend_source_commit": "727bae96afbd381c750fb3f6a8b2508580152819",
+  "platform_source_tree": "f8b43f7948",
+  "consumer_source_commit": "43f34a06a4da4148eb0809ebd77eb072cf557175",
+  "model_kind": "real",
+  "model_id": 6,
+  "preview_accessibility_label": "image_preview reused for text; text preview functional",
+  "pre_fix_script_permission_pair_correction": "The tenant administrator can read a formal session through its existing audit scope; collaborator without session rights is refused. No authorization code changed."
+}

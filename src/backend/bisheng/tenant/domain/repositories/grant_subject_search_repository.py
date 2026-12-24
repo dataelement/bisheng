@@ -41,7 +41,7 @@ class GrantSubjectSearchRepository:
             statement = statement.where(membership.exists())
         if keyword:
             statement = statement.where(
-                subject_match_condition(User.user_id, User.user_name, User.external_id, keyword, name_prefix=True)
+                subject_match_condition(User.user_id, User.user_name, User.external_id, keyword, name_prefix=False)
             )
         return statement
 

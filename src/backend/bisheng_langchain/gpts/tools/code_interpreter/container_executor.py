@@ -11,6 +11,9 @@ import signal
 import stat
 import tarfile
 import tempfile
+import threading
+import time
+import uuid
 from collections.abc import Iterator
 from typing import Any
 
@@ -22,6 +25,7 @@ from bisheng.common.errcode.sandbox import (
     SandboxCopyInLimitError,
     SandboxExecTimeoutError,
     SandboxProtocolError,
+    SandboxTerminationUnknownError,
     SandboxUnreachableError,
 )
 from bisheng_langchain.gpts.tools.code_interpreter.base_executor import path_namespace_rules
@@ -32,6 +36,7 @@ from bisheng_langchain.gpts.tools.code_interpreter.local_executor import (
     TASK_ENDED_MSG,
     LocalExecutor,
 )
+from bisheng_langchain.gpts.tools.code_interpreter.runtime_limit import record_script_duration, script_budget
 
 _LEASE_FIELDS = ("session_id", "lease_token", "lease_expires_at")
 _BLOCK = 64 * 1024
@@ -39,6 +44,20 @@ _DEFAULT_COPY_IN = 50 * 1024 * 1024
 _DEFAULT_COPY_IN_TOTAL = 512 * 1024 * 1024
 _DEFAULT_TIMEOUT = 600
 _ACQUIRE_TIMEOUT = 30
+_EXEC_RESPONSE_MARGIN_S = 60
+_STOP_REQUEST_TIMEOUT_S = 5
+_CLEAR_EXECUTION = """
+if redis.call('GET', KEYS[1]) == ARGV[1] then
+    return redis.call('DEL', KEYS[1])
+end
+return 0
+"""
+_UPDATE_EXECUTION = """
+if redis.call('GET', KEYS[1]) == ARGV[1] then
+    return redis.call('SET', KEYS[1], ARGV[2])
+end
+return 0
+"""
 # The copy-in tar is built in memory up to this size, then spills to a temp file.
 _SPOOL_BYTES = 8 * 1024 * 1024
 # Session-scoped calls whose 404 means the runner no longer has this session.
@@ -74,10 +93,8 @@ KILL_NOTICE_SIGKILL_UNKNOWN = (
     "per run."
 )
 TIMEOUT_NOTICE = (
-    "[SYSTEM NOTICE] Execution timed out: the script hit the wall-clock timeout of "
-    "{timeout}s and was killed. It did not finish, so nothing it was about to write "
-    "exists. Scope the next attempt down instead of rerunning it unchanged: an "
-    "unbounded loop, a long sleep or a scan of a huge directory cannot finish here."
+    "[SYSTEM NOTICE] Execution timed out after {timeout:g}s and the script was stopped. "
+    "No files from this call were delivered. Try again with a smaller scope."
 )
 COPY_IN_TOTAL_NOTICE = (
     "These workspace files were not available to this run because the workspace "
@@ -195,6 +212,9 @@ class ContainerExecutor(LocalExecutor):
         # Bumped by close(). A run that started under an older generation was
         # stopped from another thread and must not re-acquire or copy out.
         self._generation = 0
+        self._run_lock = threading.Lock()
+        self._pending_stop: tuple[str, str, str | None] | None = None
+        self._persist_execution = kwargs.get("max_runtime_s") is not None
 
     @property
     def description(self) -> str:
@@ -215,12 +235,13 @@ class ContainerExecutor(LocalExecutor):
     def execute_code(
         self,
         code: str | None = None,
-        timeout: int | None = None,
+        timeout: float | None = None,
         filename: str | None = None,
         work_dir: str | None = None,
         lang: str | None = "python",
     ) -> tuple[int, str, str]:
-        timeout_s = int(timeout or self.timeout)
+        timeout_s = self.timeout if timeout is None else timeout
+        self._check_pending_stop()
         # None / missing dir = code-only (workflow code node). Never fall back
         # to os.getcwd(): Celery's cwd is /app and would tar the backend tree.
         workspace = work_dir if work_dir and os.path.isdir(work_dir) else None
@@ -257,7 +278,7 @@ class ContainerExecutor(LocalExecutor):
                 self._release()
 
     def _run_once(
-        self, code: str, lang: str, timeout_s: int, workspace: str | None, generation: int
+        self, code: str, lang: str, timeout_s: float, workspace: str | None, generation: int
     ) -> tuple[int, str, str]:
         """One lease + copy-in + exec + copy-out pass. Raises ``_LeaseLost`` on 404."""
         self.copy_in_bytes = 0
@@ -276,16 +297,44 @@ class ContainerExecutor(LocalExecutor):
             self._copy_in(workspace)
             if self._generation != generation:
                 return self._stop_after_acquire(lease)
-        result = self._exec(code, lang, timeout_s)
-        if self._generation != generation:
-            return 1, TASK_STOPPED_MSG, ""
+        redis, key = self._execution_record()
+        record = None
+        if redis is not None:
+            record = json.dumps([time.time() + timeout_s + _EXEC_RESPONSE_MARGIN_S, lease, uuid.uuid4().hex])
+            if not redis.set(key, record, nx=True):
+                raise SandboxTerminationUnknownError()
+        try:
+            result = self._exec(code, lang, timeout_s)
+        except (_LeaseLost, SandboxCapacityExceededError):
+            if record is not None:
+                redis.eval(_CLEAR_EXECUTION, 1, key, record)
+            raise
+        except (SandboxTerminationUnknownError, SandboxProtocolError) as exc:
+            self._stop_after_unknown(lease, redis, key, record)
+            raise SandboxTerminationUnknownError() from exc
         exitcode = _normalize_exitcode(result["exitcode"])
         reason = _killed_reason(result, exitcode)
+        if record is not None and (reason != "timeout" or result.get("termination_confirmed") is True):
+            redis.eval(_CLEAR_EXECUTION, 1, key, record)
+        if self._generation != generation:
+            return 1, TASK_STOPPED_MSG, ""
+        duration_ms = result.get("script_duration_ms", result.get("duration_ms"))
+        if isinstance(duration_ms, (int, float)) and duration_ms >= 0:
+            record_script_duration(duration_ms / 1000)
         logs = self._logs_from(result, exitcode)
         skip_notice = self._skip_notice()
         if reason == "timeout":
+            if result.get("termination_confirmed") is not True:
+                self._stop_after_unknown(lease, redis, key, record)
+                raise SandboxTerminationUnknownError()
+            if result.get("workspace_reset") is True:
+                self._md5_index.clear()
+            else:
+                self._release()
             logger.warning("sandbox exec timed out after {}s session={}", timeout_s, self._session_id)
-            raise SandboxExecTimeoutError(msg=self._timeout_message(logs, timeout_s) + skip_notice)
+            budget = script_budget.get()
+            total = budget.seconds if budget is not None else timeout_s
+            raise SandboxExecTimeoutError(msg=self._timeout_message(logs, total) + skip_notice)
         if exitcode == 0:
             if workspace:
                 self._copy_out(workspace)
@@ -297,13 +346,81 @@ class ContainerExecutor(LocalExecutor):
         return exitcode, logs + notice + skip_notice, ""
 
     @staticmethod
-    def _timeout_message(logs: str, timeout_s: int) -> str:
+    def _timeout_message(logs: str, timeout_s: float) -> str:
         message = TIMEOUT_NOTICE.format(timeout=timeout_s)
         partial = logs.strip()
         if not partial:
             return message
         budget = MAX_FAILURE_LOG_CHARS - len(message) - len(PARTIAL_OUTPUT_HEADER)
         return message + PARTIAL_OUTPUT_HEADER + LocalExecutor._tail(partial, budget)
+
+    def run(self, code: str, *, timeout: float | None = None) -> dict:
+        with self._run_lock:
+            return super().run(code, timeout=timeout)
+
+    def _requires_staging(self) -> bool:
+        return False
+
+    def _discard_staged_run(self) -> None:
+        self._release()
+
+    def _stop_after_unknown(self, lease, redis, key, record) -> None:
+        self._request_stop_for(*lease)
+        if record is not None:
+            if self._pending_stop is None:
+                redis.eval(_CLEAR_EXECUTION, 1, key, record)
+            else:
+                pending = json.loads(record)
+                pending[0] = 0
+                redis.eval(_UPDATE_EXECUTION, 1, key, record, json.dumps(pending))
+
+    def _request_stop_for(self, url: str, session_id: str, token: str | None) -> None:
+        self._pending_stop = (url, session_id, token)
+        if self._session_id == session_id:
+            self._forget_lease()
+        if self._confirm_pending_stop():
+            self._pending_stop = None
+
+    def _confirm_pending_stop(self) -> bool:
+        url, session_id, token = self._pending_stop
+        headers = self._bearer()
+        if token:
+            headers["X-Lease-Token"] = token
+        try:
+            response = self._request(
+                "DELETE",
+                f"{url}/v1/sessions/{session_id}?confirm=true",
+                headers=headers,
+                timeout=_STOP_REQUEST_TIMEOUT_S,
+                op="release",
+            )
+            return self._json_object(response).get("termination_confirmed") is True
+        except (_Unreachable, SandboxProtocolError):
+            logger.warning("sandbox did not confirm termination session={}", session_id)
+            return False
+
+    def _check_pending_stop(self) -> None:
+        redis, key = self._execution_record()
+        record = redis.get(key) if redis is not None else None
+        if record is not None:
+            check_after, lease, _ = json.loads(record)
+            if time.time() < check_after:
+                raise SandboxTerminationUnknownError()
+            self._pending_stop = tuple(lease)
+        if self._pending_stop is not None:
+            if not self._confirm_pending_stop():
+                raise SandboxTerminationUnknownError()
+            self._pending_stop = None
+            if record is not None:
+                redis.eval(_CLEAR_EXECUTION, 1, key, record)
+
+    def _execution_record(self):
+        if not self._persist_execution or not self.workspace_prefix:
+            return None, None
+        from bisheng.core.cache.redis_manager import get_redis_client_sync
+        from bisheng.core.context.tenant import get_current_tenant_id
+
+        return get_redis_client_sync().connection, f"code-execution:{get_current_tenant_id()}:{self.workspace_prefix}"
 
     def close(self) -> None:
         """Release the lease. Safe to call while ``execute_code`` blocks in another thread.
@@ -407,15 +524,22 @@ class ContainerExecutor(LocalExecutor):
             if rel not in self._skipped and rel not in self._skipped_total:
                 self._md5_index[rel] = digest
 
-    def _exec(self, code: str, lang: str, timeout_s: int) -> dict[str, Any]:
+    def _exec(self, code: str, lang: str, timeout_s: float) -> dict[str, Any]:
         resp = self._request(
             "POST",
             self._session_url("/exec"),
             headers=self._lease_headers(),
             json={"code": code, "lang": lang, "timeout_s": timeout_s},
-            timeout=float(timeout_s) + 5.0,
+            timeout=timeout_s + _EXEC_RESPONSE_MARGIN_S,
             op="exec",
         )
+        if resp.status_code == 503:
+            try:
+                busy = resp.json() == {"error": "exec_queue_timeout"}
+            except ValueError:
+                busy = False
+            if busy:
+                raise SandboxCapacityExceededError()
         return self._json_object(resp, required=("exitcode",))
 
     def _copy_out(self, work_dir: str) -> None:
@@ -523,13 +647,11 @@ class ContainerExecutor(LocalExecutor):
         except SandboxExecTimeoutError:
             raise
         except Exception as exc:
-            if op == "exec" and _is_timeout(exc):
-                # The runner did not even answer within timeout + 5s.
-                wall = int(timeout - 5) if timeout else self.timeout
-                raise SandboxExecTimeoutError(msg=TIMEOUT_NOTICE.format(timeout=wall)) from exc
             if op == "release":
                 raise _Unreachable() from exc
             if _is_timeout(exc) or isinstance(exc, (OSError, ConnectionError, httpx.TransportError)):
+                if op == "exec":
+                    raise SandboxTerminationUnknownError() from exc
                 if op in {"acquire"}:
                     raise _Unreachable() from exc
                 raise SandboxUnreachableError() from exc

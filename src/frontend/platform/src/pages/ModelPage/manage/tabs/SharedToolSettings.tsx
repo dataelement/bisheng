@@ -3,7 +3,7 @@ import { useContext, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/bs-ui/dialog';
 import { userContext } from '@/contexts/userContext';
-import { getToolsApi, updateToolApi } from '@/controllers/API/tools';
+import { getToolEditDetailApi, getToolsApi, updateToolApi } from '@/controllers/API/tools';
 import { showApiError } from '@/controllers/request';
 import { managementRequestScope } from '@/controllers/managementScope';
 import ImageGeneration from '@/pages/BuildPage/tools/builtInTool/ImageGeneration';
@@ -42,7 +42,7 @@ export function SharedToolSettings({ disabled = false }: SharedToolSettingsProps
             if (matches.length !== 1 || !matches[0].id) {
                 throw new Error(t('model.sharedToolUnavailable'));
             }
-            const tool = matches[0];
+            const tool: SavedTool = await getToolEditDetailApi(matches[0].id);
             let config: unknown;
             try {
                 config = tool.extra ? JSON.parse(tool.extra) : {};

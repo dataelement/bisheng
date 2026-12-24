@@ -38,6 +38,7 @@ async def config(settings: DshSettings = Depends(get_settings)):
         "audit_context": {"fields": list(AUDIT_FIELDS)},
         "audit_conversation_title": {"version": 1},
         "audit_message_feedback": {"version": 1},
+        "default_model": {"version": 1},
         **({"usage_telemetry": {"version": 1}} if application_settings.client_usage_telemetry.enabled is True else {}),
     }
 

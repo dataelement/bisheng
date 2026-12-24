@@ -29,6 +29,31 @@ async def test_new_input_defaults_to_bundle_but_stored_document_stays_legacy(man
     assert stored.manifest_version == 1
     assert stored.delivery_mode == "source-image"
     assert "delivery" not in stored.model_dump()
+    assert "health" not in stored.model_dump()
+
+
+async def test_manifest_preserves_health_in_version_snapshot(manifest_validator):
+    health = {"path": "/healthz", "timeout": 5, "startup_timeout": 180}
+    outcome = await manifest_validator.validate_manifest(yaml.safe_dump({**BASE, "health": health}))
+    assert outcome.manifest.model_dump(mode="json")["health"] == health
+
+
+@pytest.mark.parametrize(
+    "health",
+    [
+        {"path": "https://example.test/ready"},
+        {"path": "//example.test"},
+        {"timeout": 0},
+        {"timeout": 11},
+        {"startup_timeout": 0},
+        {"startup_timeout": 1801},
+    ],
+)
+async def test_manifest_rejects_invalid_probe_configuration(manifest_validator, health):
+    from bisheng.common.errcode.app_publish import AppManifestInvalidError
+
+    with pytest.raises(AppManifestInvalidError):
+        await manifest_validator.validate_manifest(yaml.safe_dump({**BASE, "health": health}))
 
 
 async def test_explicit_legacy_input_keeps_source_image(manifest_validator):

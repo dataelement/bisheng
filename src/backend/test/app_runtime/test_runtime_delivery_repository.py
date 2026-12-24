@@ -35,7 +35,6 @@ async def runtime_repo(monkeypatch):
         connection.exec_driver_sql("BEGIN")
 
     from bisheng.app_runtime.domain.models.runtime_host_isolation import RuntimeHostIsolationReport
-    from bisheng.app_runtime.domain.repositories.host_isolation_repository import REQUIRED
     from bisheng.common.services.config_service import settings
 
     monkeypatch.setattr(
@@ -61,26 +60,11 @@ async def runtime_repo(monkeypatch):
             platform="linux/arm64",
             memory_budget_mb=1024,
             cpu_budget_millicores=2000,
+            capabilities={"execution_trust_model": "trusted-code"},
             heartbeat_at=datetime.utcnow(),
         )
     )
-    # Other ledger tests assume a verified node. This synthetic evidence is
-    # not a host-firewall test; test_host_isolation separately removes it.
-    async with repo.transaction() as session:
-        session.add(
-            RuntimeHostIsolationReport(
-                id="node-a",
-                engine_id="engine-a",
-                network_id="network-a",
-                config_digest="a" * 64,
-                rule_digest="b" * 64,
-                revision=1,
-                checked_at=datetime.utcnow(),
-                valid_until=datetime.utcnow() + timedelta(seconds=60),
-                status="valid",
-                checks=dict.fromkeys(REQUIRED, True),
-            )
-        )
+    # Standard trusted-code ledgers deliberately have no host proof records.
     yield repo
     await engine.dispose()
     current_tenant_id.reset(token)

@@ -74,7 +74,7 @@ async def _seed_task(publish_db, *, app, version_id: str, approver_user_id: int)
         instance = ApprovalInstance(
             tenant_id=ROOT_TENANT_ID,
             scenario_code=SCENARIO_CODE,
-            scenario_name="应用发布",
+            scenario_name="托管应用发布",
             handler_key="app_publish",
             business_key=f"dep-{version_id}",
             business_resource_type="app",

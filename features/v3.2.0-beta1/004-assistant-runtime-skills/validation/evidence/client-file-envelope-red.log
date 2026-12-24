@@ -1,0 +1,172 @@
+FAIL src/api/assistantRuntime.test.ts
+  ✕ unwraps the real response envelope for v1 context creation (3 ms)
+  ✕ unwraps the real response envelope for v3 context creation (1 ms)
+  ✕ uploads multipart bytes and unwraps the v1 file response (1 ms)
+  ✕ uploads multipart bytes and unwraps the v3 file response
+  ✓ uses the browser scope for signed-in context creation
+  ✕ unwraps current metadata so an old card can preview the current file
+  ✓ uses the scoped public endpoint for public context creation
+  ✕ preserves the request wrapper denial and upload cancellation
+
+  ● unwraps the real response envelope for v1 context creation
+
+    expect(received).toEqual(expected) // deep equality
+
+    - Expected  - 0
+    + Received  + 3
+
+      Object {
+    +   "data": Object {
+          "context_id": "ctx",
+          "expires_at": "",
+          "upload_receipt": null,
+    +   },
+    +   "status_code": 200,
+      }
+
+       8 |     const context = { context_id: 'ctx', expires_at: '', upload_receipt: version === 'v3' ? 'short-receipt' : null };
+       9 |     (request.post as jest.Mock).mockResolvedValue({ status_code: 200, data: context });
+    > 10 |     expect(await createAssistantRuntimeContext('app', version)).toEqual(context);
+         |                                                                 ^
+      11 | });
+      12 |
+      13 | it.each(['v1', 'v3'])('uploads multipart bytes and unwraps the %s file response', async version => {
+
+      at toEqual (src/api/assistantRuntime.test.ts:10:65)
+
+  ● unwraps the real response envelope for v3 context creation
+
+    expect(received).toEqual(expected) // deep equality
+
+    - Expected  - 0
+    + Received  + 3
+
+      Object {
+    +   "data": Object {
+          "context_id": "ctx",
+          "expires_at": "",
+          "upload_receipt": "short-receipt",
+    +   },
+    +   "status_code": 200,
+      }
+
+       8 |     const context = { context_id: 'ctx', expires_at: '', upload_receipt: version === 'v3' ? 'short-receipt' : null };
+       9 |     (request.post as jest.Mock).mockResolvedValue({ status_code: 200, data: context });
+    > 10 |     expect(await createAssistantRuntimeContext('app', version)).toEqual(context);
+         |                                                                 ^
+      11 | });
+      12 |
+      13 | it.each(['v1', 'v3'])('uploads multipart bytes and unwraps the %s file response', async version => {
+
+      at toEqual (src/api/assistantRuntime.test.ts:10:65)
+
+  ● uploads multipart bytes and unwraps the v1 file response
+
+    expect(received).toEqual(expected) // deep equality
+
+    - Expected  - 4
+    + Received  + 6
+
+      Object {
+    -   "content_hash": "hash",
+    -   "file_id": "original",
+    -   "file_name": "one.txt",
+    -   "file_url": "/api/v1/assistant/runtime/files/original",
+    +   "data": Object {
+    +     "context_id": "ctx",
+    +     "expires_at": "",
+    +     "upload_receipt": "short-receipt",
+    +   },
+    +   "status_code": 200,
+      }
+
+      16 |     const file = new File(['data'], 'one.txt');
+      17 |     const context = { context_id: 'ctx', expires_at: '', upload_receipt: 'short-receipt' };
+    > 18 |     expect(await uploadAssistantRuntimeFile('app', version, context, file)).toEqual(uploaded);
+         |                                                                             ^
+      19 |     const [url, form, options] = (request.postMultiPart as jest.Mock).mock.calls[0];
+      20 |     expect(url).toBe(version === 'v3' ? '/api/v3/assistant/app/contexts/ctx/attachments' : '/api/v1/assistant/runtime/contexts/ctx/attachments');
+      21 |     expect(form.get('file')).toBe(file);
+
+      at toEqual (src/api/assistantRuntime.test.ts:18:77)
+
+  ● uploads multipart bytes and unwraps the v3 file response
+
+    expect(received).toEqual(expected) // deep equality
+
+    - Expected  - 4
+    + Received  + 6
+
+      Object {
+    -   "content_hash": "hash",
+    -   "file_id": "original",
+    -   "file_name": "one.txt",
+    -   "file_url": "/api/v1/assistant/runtime/files/original",
+    +   "data": Object {
+    +     "context_id": "ctx",
+    +     "expires_at": "",
+    +     "upload_receipt": "short-receipt",
+    +   },
+    +   "status_code": 200,
+      }
+
+      16 |     const file = new File(['data'], 'one.txt');
+      17 |     const context = { context_id: 'ctx', expires_at: '', upload_receipt: 'short-receipt' };
+    > 18 |     expect(await uploadAssistantRuntimeFile('app', version, context, file)).toEqual(uploaded);
+         |                                                                             ^
+      19 |     const [url, form, options] = (request.postMultiPart as jest.Mock).mock.calls[0];
+      20 |     expect(url).toBe(version === 'v3' ? '/api/v3/assistant/app/contexts/ctx/attachments' : '/api/v1/assistant/runtime/contexts/ctx/attachments');
+      21 |     expect(form.get('file')).toBe(file);
+
+      at toEqual (src/api/assistantRuntime.test.ts:18:77)
+
+  ● unwraps current metadata so an old card can preview the current file
+
+    expect(received).toEqual(expected) // deep equality
+
+    - Expected  - 0
+    + Received  + 3
+
+      Object {
+    +   "data": Object {
+          "content_hash": "current-hash",
+          "file_id": "file",
+          "file_name": "one.txt",
+          "file_url": "/api/v1/assistant/runtime/files/file",
+    +   },
+    +   "status_code": 200,
+      }
+
+      33 |     const file = { file_id: 'file', file_name: 'one.txt', file_url: '/api/v1/assistant/runtime/files/file', content_hash: 'current-hash' };
+      34 |     (request.get as jest.Mock).mockResolvedValue({ status_code: 200, data: file });
+    > 35 |     expect(await getAssistantRuntimeFile('file')).toEqual(file);
+         |                                                   ^
+      36 |     expect(request.get).toHaveBeenCalledWith('/api/v1/assistant/runtime/files/file/metadata');
+      37 | });
+      38 |
+
+      at Object.toEqual (src/api/assistantRuntime.test.ts:35:51)
+
+  ● preserves the request wrapper denial and upload cancellation
+
+    expect(received).rejects.toBe()
+
+    Received promise resolved instead of rejected
+    Resolved to value: {"data": {"context_id": "ctx"}, "status_code": 200}
+
+      49 |     const controller = new AbortController();
+      50 |     (request.postMultiPart as jest.Mock).mockRejectedValue(denied);
+    > 51 |     await expect(uploadAssistantRuntimeFile('app', 'v1', { context_id: 'ctx', expires_at: '' }, new File(['data'], 'one.txt'), controller.signal)).rejects.toBe(denied);
+         |           ^
+      52 |     expect(request.postMultiPart).toHaveBeenCalledWith(expect.any(String), expect.any(FormData), expect.objectContaining({ signal: controller.signal }));
+      53 | });
+      54 |
+
+      at expect (../node_modules/.pnpm/expect@29.7.0/node_modules/expect/build/index.js:113:15)
+      at Object.expect (src/api/assistantRuntime.test.ts:51:11)
+
+Test Suites: 1 failed, 1 total
+Tests:       6 failed, 2 passed, 8 total
+Snapshots:   0 total
+Time:        1.015 s
+Ran all test suites matching /src\/api\/assistantRuntime.test.ts/i.

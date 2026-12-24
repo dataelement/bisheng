@@ -8,8 +8,9 @@ from bisheng.workstation.api.endpoints import apps
 
 
 async def test_app_categories_exclude_root_tags(monkeypatch):
-    local_tag = SimpleNamespace(id=7)
-    root_tag = SimpleNamespace(id=1)
+    app = tag.TagBusinessTypeEnum.APPLICATION
+    local_tag = SimpleNamespace(id=7, business_type=app, business_id=app.value)
+    root_tag = SimpleNamespace(id=1, business_type=app, business_id=app.value)
     monkeypatch.setattr(tag.ConfigDao, "aget_config", AsyncMock(return_value=SimpleNamespace(value="[1, 7]")))
     monkeypatch.setattr(tag.TenantWorkstationConfigDao, "aget", AsyncMock(return_value=None))
 

@@ -1,5 +1,6 @@
 import { generateUUID } from "@/components/bs-ui/utils";
 import { ensureMemoryStartGroup } from "@/util/workflowMemory";
+import { ensureAssistantRuntimeParameters } from '@/util/workflowAssistant';
 
 // 历史版本工作流转换脚本
 export const flowVersionCompatible = (flow) => {
@@ -371,6 +372,7 @@ const comptibleInput = (node) => {
 
 
 const comptibleAgent = (node) => {
+    ensureAssistantRuntimeParameters(node);
     if (!node.v) {
         if (node.group_params[1].params[0].type === 'bisheng_model') {
             node.group_params[1].params[0].type = 'agent_model'

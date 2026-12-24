@@ -65,7 +65,7 @@ knowledges:
   loader_provider: "mineru_v4"  # 切换时显式修改；默认仍为 etl4lm
   mineru_v4:
     api_url: "http://mineru-v4.example:8000"  # /v1 之前的根地址
-    api_key_env: "MINERU_V4_API_KEY"           # 只存环境变量名；匿名内网服务可留空
+    api_key: ""                               # 直接填 API Key；匿名内网服务可留空
     tier: "standard"                          # 上线时按目标硬件显式选择
     ocr_mode: "auto"
     connect_timeout_seconds: 10
@@ -75,7 +75,7 @@ knowledges:
     poll_interval_seconds: 3
 ```
 
-`api_url`、`tier`、各超时和轮询间隔应有类型与范围校验。`api_key_env` 只表示密钥所在环境变量名，API 进程和知识 Celery Worker 都需要能读取该变量；若配置了变量名但运行时未设置，立即报配置错误。不要把明文 Key 写入仓库、DB 系统配置或日志。`MineruV4Conf` 字段默认值应使旧 DB 配置无需新增节点也能被读取，但选择 `mineru_v4` 后，空 `api_url` 或不可用档位必须明确失败，不能悄悄退到 `LocalPdfLoader`。
+`api_url`、`tier`、各超时和轮询间隔应有类型与范围校验。`api_key` 直接写在系统配置里，和 `paddle_ocr.auth_token` 一致（2026-12-17 研发决定，替代原「只存环境变量名」的设计）。3.1.0 安装里已有的 `api_key_env` 在 `api_key` 为空时仍会被读取，并记一条弃用警告，下一个小版本删除。不要把 Key 写入仓库或日志。`MineruV4Conf` 字段默认值应使旧 DB 配置无需新增节点也能被读取，但选择 `mineru_v4` 后，空 `api_url` 或不可用档位必须明确失败，不能悄悄退到 `LocalPdfLoader`。
 
 `initdb_config.yaml` 中加入默认禁用的 `mineru_v4` 示例块。既有安装由 `ConfigService.merge_missing_config()` 向 `knowledges` 补入缺失的子块，不覆盖旧值；实际切换需更新 DB 配置中的 `loader_provider`。读取路径有约 100 秒 Redis 缓存，部署验证必须确认最终生效值。`KnowledgeConf.image_parser_enabled` 增加 `mineru_v4` 判断；`_build_pdf_loader()` 增加一条显式分支。旧 `mineru` 节点和默认提供方不变。
 

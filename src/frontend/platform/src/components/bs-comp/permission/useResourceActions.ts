@@ -2,7 +2,7 @@ import { notification } from '@bisheng/ui';
 
 import { userContext } from "@/contexts/userContext"
 import { managementRequestScope } from "@/controllers/managementScope"
-import { getMyResourcePermissionsApi } from "@/controllers/API/permission"
+import { getMyResourceActionsApi, getMyResourcePermissionsApi } from "@/controllers/API/permission"
 import { useCallback, useContext, useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import type { ResourceType } from "./types"
@@ -34,22 +34,28 @@ async function getResourceActionSet(
   userId: string,
   resourceType: ResourceType,
   resourceId: string,
+  requestedActions?: readonly string[],
 ): Promise<string[]> {
-  const key = cacheKey(userId, resourceType, resourceId)
-  const cached = actionCache.get(key)
+  const baseKey = cacheKey(userId, resourceType, resourceId)
+  const key = requestedActions ? JSON.stringify([baseKey, requestedActions]) : baseKey
+  const cached = requestedActions ? undefined : actionCache.get(key)
   if (cached && cached.expiresAt > Date.now()) return cached.actions
   if (cached) actionCache.delete(key)
 
   const inFlight = actionRequests.get(key)
   if (inFlight) return inFlight
 
-  const request = getMyResourcePermissionsApi(resourceType, resourceId)
+  const request = (requestedActions
+    ? getMyResourceActionsApi(resourceType, resourceId, requestedActions)
+    : getMyResourcePermissionsApi(resourceType, resourceId))
     .then((result) => {
       const actions = Array.from(new Set(result.actions))
-      actionCache.set(key, {
-        expiresAt: Date.now() + ACTION_CACHE_TTL_MS,
-        actions,
-      })
+      if (!requestedActions) {
+        actionCache.set(key, {
+          expiresAt: Date.now() + ACTION_CACHE_TTL_MS,
+          actions,
+        })
+      }
       return actions
     })
     .finally(() => {
@@ -122,13 +128,14 @@ function emptyLazyResourceActionsState(scopeKey: string): LazyResourceActionsSta
 export function useLazyResourceActions(
   resourceType: ResourceType,
   requestedActions: readonly string[],
+  exact = false,
 ): LazyResourceActionsResult {
   const { user } = useContext(userContext)
   const userId = user?.user_id == null ? "" : JSON.stringify([
     user.user_id, user.leaf_tenant_id, managementRequestScope(),
   ])
   const requestedActionsKey = requestedActions.join("\u0000")
-  const scopeKey = JSON.stringify([userId, resourceType, requestedActionsKey])
+  const scopeKey = JSON.stringify([userId, resourceType, requestedActionsKey, exact])
   const [state, setState] = useState<LazyResourceActionsState>(() =>
     emptyLazyResourceActionsState(scopeKey))
   const scopeRef = useRef(scopeKey)
@@ -171,6 +178,7 @@ export function useLazyResourceActions(
         userId,
         resourceType,
         resourceId,
+        exact ? Array.from(actionFilter).sort() : undefined,
       )).filter((action) => actionFilter.has(action))
       if (scopeRef.current !== requestScope) return { actions: [], hasError: true }
       if (scopeRef.current === requestScope) {
@@ -197,7 +205,7 @@ export function useLazyResourceActions(
         } : current)
       }
     }
-  }, [requestedActionsKey, resourceType, scopeKey, userId])
+  }, [exact, requestedActionsKey, resourceType, scopeKey, userId])
 
   if (state.scopeKey !== scopeKey) {
     return { actions: {}, errors: {}, loading: {}, load }

@@ -307,13 +307,14 @@ export default function VarInput({
 
     return (
         <div
+            data-testid={`flow-param-${itemKey}`}
             className={`nodrag mt-2 flex flex-col w-full relative rounded-md border bg-search-input text-sm shadow-sm ${error ? 'border-red-500' : 'border-input'
                 }`}
         >
             {mini ?
                 <div className="absolute top-2 right-2 flex gap-1">
                     <SelectVar ref={selectVarRef} nodeId={nodeId} itemKey={itemKey} onBeforeOpen={rememberInsertionRange} onSelect={handleInsertVariable}>
-                        <span className="text-muted-foreground hover:text-gray-800 text-xs"  >{"{x}"}</span>
+                        <span className="text-muted-foreground hover:text-gray-800 text-xs" data-testid="flow-var-insert">{"{x}"}</span>
                     </SelectVar>
                 </div>
                 : <div className="flex justify-between gap-1 border-b dark:border-gray-600 px-2 py-1" onClick={() => textareaRef.current.focus()}>
@@ -324,7 +325,7 @@ export default function VarInput({
                     <div className="flex gap-2">
                         <SelectVar ref={selectVarRef} nodeId={nodeId} itemKey={itemKey} onBeforeOpen={rememberInsertionRange} onSelect={handleInsertVariable}>
                             <Tip content={t('insertVariable')} side={"top"}>
-                                <span className="text-muted-foreground hover:text-gray-800 text-xs"  >{"{x}"}</span>
+                                <span className="text-muted-foreground hover:text-gray-800 text-xs" data-testid="flow-var-insert">{"{x}"}</span>
                             </Tip>
                         </SelectVar>
                         {onUpload && (

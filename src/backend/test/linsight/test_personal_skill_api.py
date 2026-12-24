@@ -92,8 +92,8 @@ def api(tmp_path, monkeypatch):
 
     monkeypatch.setattr("bisheng.permission.application.business_authorization.batch_check_business_actions", permitted)
     monkeypatch.setattr(
-        "bisheng.linsight.domain.services.user_skills.SkillAvailabilityRepository.disabled_ids",
-        AsyncMock(return_value=set()),
+        "bisheng.linsight.domain.services.user_skills.SkillAvailabilityRepository.explicit_states",
+        AsyncMock(return_value={}),
     )
 
     monkeypatch.setattr(
@@ -122,6 +122,8 @@ def api(tmp_path, monkeypatch):
     )
 
     monkeypatch.setattr("bisheng.utils.http_middleware._check_is_global_super", AsyncMock(return_value=False))
+    # AuthJwt otherwise reads the signing key from the application database.
+    monkeypatch.setattr("bisheng.user.domain.services.jwt_secret.resolve_jwt_secret", lambda: "skill-test-only")
     logged_in = _app()
 
     async def end_user():
@@ -157,6 +159,13 @@ class TestPersonalSkillApi:
     def test_logged_out_request_is_rejected(self, api):
         resp = api.anonymous.get(f"{BASE}/center")
         assert resp.status_code == 401
+        assert api.anonymous.patch(f"{BASE}/pdf/recommended", json={"recommended": True}).status_code == 401
+
+    def test_member_cannot_recommend(self, api, monkeypatch):
+        monkeypatch.setattr(UserPayload, "get_login_user", AsyncMock(return_value=SimpleNamespace(user_id=USER)))
+        monkeypatch.setattr("bisheng.common.permission_identity.check_tenant_admin", AsyncMock(return_value=False))
+        resp = api.anonymous.patch(f"{BASE}/pdf/recommended", json={"recommended": True})
+        assert resp.json()["status_code"] == 19801
 
     def test_literal_paths_are_not_read_as_skill_names(self, api):
         center = api.client.get(f"{BASE}/center").json()
@@ -189,13 +198,23 @@ class TestPersonalSkillApi:
             "description",
             "enabled",
             "default_checked",
+            "auto_enabled",
+            "recommended",
             "source",
             "create_time",
             "update_time",
         }
         selectable = api.client.get(f"{BASE}/selectable").json()["data"]
         assert {row["name"] for row in selectable} == {"he-tong", "pdf"}
-        assert set(selectable[0]) == {"name", "display_name", "description", "default_checked"}
+        assert set(selectable[0]) == {
+            "id",
+            "name",
+            "display_name",
+            "description",
+            "default_checked",
+            "recommended",
+            "enabled",
+        }
 
         center = api.client.get(f"{BASE}/center").json()["data"]
         assert [row["name"] for row in center["personal"]] == ["pdf"]
@@ -208,8 +227,12 @@ class TestPersonalSkillApi:
         candidates = api.client.get(f"{BASE}/candidates").json()["data"]
         assert {row["id"] for row in candidates} == {created["data"]["id"], personal["id"]}
 
+        saved = api.client.patch(f"{BASE}/he-tong/recommended", json={"recommended": True}).json()
+        assert saved["data"] == {"ok": True}
+        selectable = api.client.get(f"{BASE}/selectable").json()["data"]
+        assert [row["name"] for row in selectable if row["recommended"]] == ["he-tong"]
         toggled = api.client.patch(f"{BASE}/he-tong/status", json={"enabled": False}).json()
-        assert toggled["data"] == {"ok": True}
+        assert toggled["data"] == {"ok": True, "recommendation_cleared": True}
         assert [row["name"] for row in api.client.get(f"{BASE}/selectable").json()["data"]] == ["pdf"]
         assert api.client.get(f"{BASE}/candidates").json()["data"][0]["id"] == personal["id"]
         assert api.client.delete(f"{BASE}/he-tong").json()["data"] == {"ok": True}

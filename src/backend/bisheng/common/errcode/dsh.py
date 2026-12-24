@@ -421,6 +421,16 @@ class DshModelPricingMissingError(BaseErrorCode):
     ErrorType: str = "service_unavailable_error"
 
 
+class DshDefaultModelUnavailableError(BaseErrorCode):
+    """An employee picked a default model that is not visible to them."""
+
+    Code: int = 26177
+    Msg: str = "This model is not available to you and cannot be set as the default"
+    HttpStatus: int = 400
+    ClientCode: str = "default_model_unavailable"
+    ErrorType: str = "invalid_request_error"
+
+
 DSH_ERROR_TYPES = (
     DshContentSafetyAuthError,
     DshContentSafetyInvalidEventError,
@@ -429,6 +439,7 @@ DSH_ERROR_TYPES = (
     DshContentSafetyUnavailableError,
     DshContentSafetyTooLargeError,
     DshModelPricingMissingError,
+    DshDefaultModelUnavailableError,
     DshToolNotFoundError,
     DshToolPermissionDeniedError,
     DshToolUnsupportedError,

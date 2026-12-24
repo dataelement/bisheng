@@ -1,5 +1,6 @@
 """F115 current execution facts: AC-01 through AC-10, never historical guesses."""
 
+from contextlib import nullcontext
 from copy import deepcopy
 from types import SimpleNamespace
 
@@ -48,7 +49,7 @@ def docker_service(tmp_path, monkeypatch):
     executor = DockerExecutor(config, Platform(), Docker())
     service = SimpleNamespace(config=config, platform=executor.platform, docker=executor.docker, runtime=executor)
     monkeypatch.setattr(platform_observe, "executor", lambda: service)
-    monkeypatch.setattr(httpx, "get", lambda *a, **kw: SimpleNamespace(status_code=200))
+    monkeypatch.setattr(httpx, "stream", lambda *a, **kw: nullcontext(SimpleNamespace(status_code=200)))
     return service, raw, scope
 
 
@@ -72,7 +73,7 @@ async def test_missing_count_is_unknown_not_zero(docker_service):
 
 @pytest.mark.asyncio
 async def test_failed_probe_is_not_healthy(docker_service, monkeypatch):
-    monkeypatch.setattr(httpx, "get", lambda *a, **kw: SimpleNamespace(status_code=503))
+    monkeypatch.setattr(httpx, "stream", lambda *a, **kw: nullcontext(SimpleNamespace(status_code=503)))
     result = await platform_observe.status("app-a")
     assert result["health"] == "unhealthy"
 
@@ -115,9 +116,26 @@ async def test_changed_binding_cannot_mix_facts(docker_service, monkeypatch):
 def test_observe_never_counts_native_health_as_application_success(docker_service, monkeypatch):
     service, raw, _ = docker_service
     raw["State"]["Health"] = {"Status": "healthy"}
-    monkeypatch.setattr(httpx, "get", lambda *a, **kw: SimpleNamespace(status_code=503))
+    monkeypatch.setattr(httpx, "stream", lambda *a, **kw: nullcontext(SimpleNamespace(status_code=503)))
     observed = service.runtime.observe("container-a")
     assert not observed["ready"] and observed["probe_state"] == "failed"
+
+
+def test_observe_uses_version_health_configuration(docker_service, monkeypatch):
+    service, _, _ = docker_service
+    operation = service.platform.operation("op-a")
+    operation["payload"]["health"] = {"path": "/healthz", "timeout": 5, "startup_timeout": 180}
+    monkeypatch.setattr(service.platform, "operation", lambda _: operation)
+
+    def stream(method, url, *, timeout, trust_env, follow_redirects):
+        assert method == "GET"
+        assert url == "http://127.0.0.2:8080/healthz"
+        assert timeout == 5
+        assert trust_env is False and follow_redirects is False
+        return nullcontext(SimpleNamespace(status_code=200))
+
+    monkeypatch.setattr(httpx, "stream", stream)
+    assert service.runtime.observe("container-a")["ready"]
 
 
 def test_stopped_instance_does_not_keep_a_failed_probe_phase():

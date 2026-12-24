@@ -148,7 +148,7 @@ cd src/backend
 
 ## 手动验证清单
 
-生成位置: `features/v2.5.0/{NNN}-{name}/e2e-checklist.md`
+生成位置: `<feature_dir>/e2e-checklist.md`
 覆盖 AC: AC-05, AC-06, ...
 
 ## 整体状态: PASS / PARTIAL / FAIL
@@ -160,7 +160,7 @@ cd src/backend
 
 当 AC 涉及 UI 交互时，生成结构化验证清单。
 
-**文件位置**：`features/v2.5.0/{NNN}-{name}/e2e-checklist.md`
+**文件位置**：`<feature_dir>/e2e-checklist.md`
 
 ```markdown
 # E2E 验证清单: {feature_name}
@@ -197,7 +197,7 @@ cd src/backend
 
 ## 参考文件
 
-生成测试前**必须阅读**以下参考文件：
+按下表「何时阅读」一列的时机读参考文件：
 
 | 文件 | 用途 | 何时阅读 |
 |------|------|---------|

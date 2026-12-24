@@ -1,0 +1,368 @@
+{
+  "audit_only": true,
+  "captured_at_utc": "2026-12-14T03:09:12.959Z",
+  "cutoff_utc": "2026-12-13T03:09:12.959Z",
+  "candidates": [
+    {
+      "path": "/tmp/xpie-attachment-0TQ2JW",
+      "file_path": "/tmp/xpie-attachment-0TQ2JW/.resource.download.2732132533.tmp",
+      "bytes": 1383743317,
+      "directory_inode": 6293089,
+      "file_inode": 6293090,
+      "file_mtime_utc": "2026-12-12T07:59:16.407Z",
+      "file_extension": ".tmp"
+    },
+    {
+      "path": "/tmp/xpie-attachment-1IGm8p",
+      "file_path": "/tmp/xpie-attachment-1IGm8p/.resource.download.3780606095.tmp",
+      "bytes": 1275068416,
+      "directory_inode": 6299651,
+      "file_inode": 6293351,
+      "file_mtime_utc": "2026-12-12T23:40:33.049Z",
+      "file_extension": ".tmp"
+    },
+    {
+      "path": "/tmp/xpie-attachment-2krE64",
+      "file_path": "/tmp/xpie-attachment-2krE64/.resource.download.876901138.tmp",
+      "bytes": 1174405120,
+      "directory_inode": 6293091,
+      "file_inode": 6293092,
+      "file_mtime_utc": "2026-12-12T13:03:52.154Z",
+      "file_extension": ".tmp"
+    },
+    {
+      "path": "/tmp/xpie-attachment-2tLx5Q",
+      "file_path": "/tmp/xpie-attachment-2tLx5Q/.resource.download.4072508686.tmp",
+      "bytes": 1040187392,
+      "directory_inode": 6293317,
+      "file_inode": 6293318,
+      "file_mtime_utc": "2026-12-12T14:52:39.535Z",
+      "file_extension": ".tmp"
+    },
+    {
+      "path": "/tmp/xpie-attachment-3oETUs",
+      "file_path": "/tmp/xpie-attachment-3oETUs/.resource.download.443503935.tmp",
+      "bytes": 1045256447,
+      "directory_inode": 6299654,
+      "file_inode": 6293354,
+      "file_mtime_utc": "2026-12-12T23:56:45.169Z",
+      "file_extension": ".tmp"
+    },
+    {
+      "path": "/tmp/xpie-attachment-50ozkG",
+      "file_path": "/tmp/xpie-attachment-50ozkG/.resource.download.3020451594.tmp",
+      "bytes": 1376832919,
+      "directory_inode": 6293344,
+      "file_inode": 6293345,
+      "file_mtime_utc": "2026-12-12T22:01:07.705Z",
+      "file_extension": ".tmp"
+    },
+    {
+      "path": "/tmp/xpie-attachment-5CPxU6",
+      "file_path": "/tmp/xpie-attachment-5CPxU6/.resource.download.3789066206.tmp",
+      "bytes": 1365972136,
+      "directory_inode": 6293334,
+      "file_inode": 6293335,
+      "file_mtime_utc": "2026-12-12T18:04:05.033Z",
+      "file_extension": ".tmp"
+    },
+    {
+      "path": "/tmp/xpie-attachment-FT4W1M",
+      "file_path": "/tmp/xpie-attachment-FT4W1M/.resource.download.4005735293.tmp",
+      "bytes": 998668776,
+      "directory_inode": 6293321,
+      "file_inode": 6293322,
+      "file_mtime_utc": "2026-12-12T15:03:08.998Z",
+      "file_extension": ".tmp"
+    },
+    {
+      "path": "/tmp/xpie-attachment-GVex2L",
+      "file_path": "/tmp/xpie-attachment-GVex2L/.resource.download.28659749.tmp",
+      "bytes": 1347461403,
+      "directory_inode": 6299655,
+      "file_inode": 6293360,
+      "file_mtime_utc": "2026-12-13T00:06:28.162Z",
+      "file_extension": ".tmp"
+    },
+    {
+      "path": "/tmp/xpie-attachment-GpFsaF",
+      "file_path": "/tmp/xpie-attachment-GpFsaF/.resource.download.1864299699.tmp",
+      "bytes": 1140850688,
+      "directory_inode": 6293085,
+      "file_inode": 6293086,
+      "file_mtime_utc": "2026-12-12T06:34:53.283Z",
+      "file_extension": ".tmp"
+    },
+    {
+      "path": "/tmp/xpie-attachment-HrRYGv",
+      "file_path": "/tmp/xpie-attachment-HrRYGv/.resource.download.3506342621.tmp",
+      "bytes": 1272620677,
+      "directory_inode": 6293325,
+      "file_inode": 6293326,
+      "file_mtime_utc": "2026-12-12T16:35:44.332Z",
+      "file_extension": ".tmp"
+    },
+    {
+      "path": "/tmp/xpie-attachment-Nu1YRp",
+      "file_path": "/tmp/xpie-attachment-Nu1YRp/.resource.download.4001034038.tmp",
+      "bytes": 1241513984,
+      "directory_inode": 6293330,
+      "file_inode": 6293331,
+      "file_mtime_utc": "2026-12-12T17:23:41.890Z",
+      "file_extension": ".tmp"
+    },
+    {
+      "path": "/tmp/xpie-attachment-OGWEi7",
+      "file_path": "/tmp/xpie-attachment-OGWEi7/.resource.download.2538039487.tmp",
+      "bytes": 1305215999,
+      "directory_inode": 6293308,
+      "file_inode": 6293309,
+      "file_mtime_utc": "2026-12-12T13:39:54.837Z",
+      "file_extension": ".tmp"
+    },
+    {
+      "path": "/tmp/xpie-attachment-POBee7",
+      "file_path": "/tmp/xpie-attachment-POBee7/.resource.download.1331628955.tmp",
+      "bytes": 1289381359,
+      "directory_inode": 6293340,
+      "file_inode": 6293341,
+      "file_mtime_utc": "2026-12-12T19:09:57.530Z",
+      "file_extension": ".tmp"
+    },
+    {
+      "path": "/tmp/xpie-attachment-PzXmWb",
+      "file_path": "/tmp/xpie-attachment-PzXmWb/.resource.download.825415835.tmp",
+      "bytes": 1257435439,
+      "directory_inode": 6293087,
+      "file_inode": 6293088,
+      "file_mtime_utc": "2026-12-12T07:07:02.126Z",
+      "file_extension": ".tmp"
+    },
+    {
+      "path": "/tmp/xpie-attachment-QJ26gC",
+      "file_path": "/tmp/xpie-attachment-QJ26gC/.resource.download.3753470147.tmp",
+      "bytes": 1073741824,
+      "directory_inode": 6299650,
+      "file_inode": 6293350,
+      "file_mtime_utc": "2026-12-12T23:37:31.013Z",
+      "file_extension": ".tmp"
+    },
+    {
+      "path": "/tmp/xpie-attachment-QOBvaE",
+      "file_path": "/tmp/xpie-attachment-QOBvaE/.resource.download.4088897750.tmp",
+      "bytes": 1169483867,
+      "directory_inode": 6292393,
+      "file_inode": 6292394,
+      "file_mtime_utc": "2026-12-12T06:10:50.070Z",
+      "file_extension": ".tmp"
+    },
+    {
+      "path": "/tmp/xpie-attachment-QxNA8v",
+      "file_path": "/tmp/xpie-attachment-QxNA8v/.resource.download.109465993.tmp",
+      "bytes": 1250914207,
+      "directory_inode": 6293327,
+      "file_inode": 6293329,
+      "file_mtime_utc": "2026-12-12T16:56:30.488Z",
+      "file_extension": ".tmp"
+    },
+    {
+      "path": "/tmp/xpie-attachment-RUY96t",
+      "file_path": "/tmp/xpie-attachment-RUY96t/.resource.download.1842946010.tmp",
+      "bytes": 1289913824,
+      "directory_inode": 6293315,
+      "file_inode": 6293316,
+      "file_mtime_utc": "2026-12-12T14:49:38.138Z",
+      "file_extension": ".tmp"
+    },
+    {
+      "path": "/tmp/xpie-attachment-RySleS",
+      "file_path": "/tmp/xpie-attachment-RySleS/.resource.download.1230215816.tmp",
+      "bytes": 1181454102,
+      "directory_inode": 6293083,
+      "file_inode": 6293084,
+      "file_mtime_utc": "2026-12-12T06:31:54.427Z",
+      "file_extension": ".tmp"
+    },
+    {
+      "path": "/tmp/xpie-attachment-SK8bo2",
+      "file_path": "/tmp/xpie-attachment-SK8bo2/.resource.download.3922355325.tmp",
+      "bytes": 1174405120,
+      "directory_inode": 6293323,
+      "file_inode": 6293324,
+      "file_mtime_utc": "2026-12-12T15:06:09.426Z",
+      "file_extension": ".tmp"
+    },
+    {
+      "path": "/tmp/xpie-attachment-UE8gnj",
+      "file_path": "/tmp/xpie-attachment-UE8gnj/.resource.download.3484225606.tmp",
+      "bytes": 1241513984,
+      "directory_inode": 6293332,
+      "file_inode": 6293333,
+      "file_mtime_utc": "2026-12-12T17:36:28.683Z",
+      "file_extension": ".tmp"
+    },
+    {
+      "path": "/tmp/xpie-attachment-Z3bswh",
+      "file_path": "/tmp/xpie-attachment-Z3bswh/.resource.download.3780766875.tmp",
+      "bytes": 1271193779,
+      "directory_inode": 6292608,
+      "file_inode": 6292610,
+      "file_mtime_utc": "2026-12-12T06:13:50.833Z",
+      "file_extension": ".tmp"
+    },
+    {
+      "path": "/tmp/xpie-attachment-aLMhMc",
+      "file_path": "/tmp/xpie-attachment-aLMhMc/.resource.download.2362774383.tmp",
+      "bytes": 1140850688,
+      "directory_inode": 6299653,
+      "file_inode": 6293353,
+      "file_mtime_utc": "2026-12-12T23:53:44.084Z",
+      "file_extension": ".tmp"
+    },
+    {
+      "path": "/tmp/xpie-attachment-b1QOpi",
+      "file_path": "/tmp/xpie-attachment-b1QOpi/.resource.download.3572817377.tmp",
+      "bytes": 1241513984,
+      "directory_inode": 6293306,
+      "file_inode": 6293307,
+      "file_mtime_utc": "2026-12-12T13:36:54.475Z",
+      "file_extension": ".tmp"
+    },
+    {
+      "path": "/tmp/xpie-attachment-bGi5za",
+      "file_path": "/tmp/xpie-attachment-bGi5za/.resource.download.1365639744.tmp",
+      "bytes": 1236605227,
+      "directory_inode": 6299657,
+      "file_inode": 6293365,
+      "file_mtime_utc": "2026-12-13T02:09:56.603Z",
+      "file_extension": ".tmp"
+    },
+    {
+      "path": "/tmp/xpie-attachment-bHAj0g",
+      "file_path": "/tmp/xpie-attachment-bHAj0g/.resource.download.64895459.tmp",
+      "bytes": 1375449478,
+      "directory_inode": 6293312,
+      "file_inode": 6293313,
+      "file_mtime_utc": "2026-12-12T14:07:07.845Z",
+      "file_extension": ".tmp"
+    },
+    {
+      "path": "/tmp/xpie-attachment-blH5mB",
+      "file_path": "/tmp/xpie-attachment-blH5mB/.resource.download.389280516.tmp",
+      "bytes": 1241513984,
+      "directory_inode": 6293310,
+      "file_inode": 6293311,
+      "file_mtime_utc": "2026-12-12T13:42:56.584Z",
+      "file_extension": ".tmp"
+    },
+    {
+      "path": "/tmp/xpie-attachment-cFHEJ7",
+      "file_path": "/tmp/xpie-attachment-cFHEJ7/.resource.download.4009207499.tmp",
+      "bytes": 1291925591,
+      "directory_inode": 6293304,
+      "file_inode": 6293305,
+      "file_mtime_utc": "2026-12-12T13:31:13.963Z",
+      "file_extension": ".tmp"
+    },
+    {
+      "path": "/tmp/xpie-attachment-cTmkKz",
+      "file_path": "/tmp/xpie-attachment-cTmkKz/.resource.download.2515866645.tmp",
+      "bytes": 1225914847,
+      "directory_inode": 6299652,
+      "file_inode": 6293352,
+      "file_mtime_utc": "2026-12-12T23:43:34.025Z",
+      "file_extension": ".tmp"
+    },
+    {
+      "path": "/tmp/xpie-attachment-mKEHvX",
+      "file_path": "/tmp/xpie-attachment-mKEHvX/.resource.download.718090757.tmp",
+      "bytes": 1380864963,
+      "directory_inode": 6299656,
+      "file_inode": 6293363,
+      "file_mtime_utc": "2026-12-13T01:34:01.793Z",
+      "file_extension": ".tmp"
+    },
+    {
+      "path": "/tmp/xpie-attachment-tmvnkd",
+      "file_path": "/tmp/xpie-attachment-tmvnkd/.resource.download.371512627.tmp",
+      "bytes": 1308622848,
+      "directory_inode": 6299649,
+      "file_inode": 6293349,
+      "file_mtime_utc": "2026-12-12T23:03:58.790Z",
+      "file_extension": ".tmp"
+    },
+    {
+      "path": "/tmp/xpie-attachment-u1wk7Q",
+      "file_path": "/tmp/xpie-attachment-u1wk7Q/.resource.download.4042617841.tmp",
+      "bytes": 1370642292,
+      "directory_inode": 6293342,
+      "file_inode": 6293343,
+      "file_mtime_utc": "2026-12-12T21:24:13.261Z",
+      "file_extension": ".tmp"
+    },
+    {
+      "path": "/tmp/xpie-attachment-w5Vd0o",
+      "file_path": "/tmp/xpie-attachment-w5Vd0o/.resource.download.1157737470.tmp",
+      "bytes": 1305516559,
+      "directory_inode": 6293346,
+      "file_inode": 6293347,
+      "file_mtime_utc": "2026-12-12T22:51:20.772Z",
+      "file_extension": ".tmp"
+    },
+    {
+      "path": "/tmp/xpie-attachment-x3nGRP",
+      "file_path": "/tmp/xpie-attachment-x3nGRP/.resource.download.2619204116.tmp",
+      "bytes": 912119893,
+      "directory_inode": 6293319,
+      "file_inode": 6293320,
+      "file_mtime_utc": "2026-12-12T15:00:08.067Z",
+      "file_extension": ".tmp"
+    },
+    {
+      "path": "/tmp/xpie-attachment-yc78zs",
+      "file_path": "/tmp/xpie-attachment-yc78zs/.resource.download.1753704162.tmp",
+      "bytes": 1297202079,
+      "directory_inode": 6293338,
+      "file_inode": 6293339,
+      "file_mtime_utc": "2026-12-12T18:10:07.949Z",
+      "file_extension": ".tmp"
+    },
+    {
+      "path": "/tmp/xpie-attachment-yiZg30",
+      "file_path": "/tmp/xpie-attachment-yiZg30/.resource.download.3754836744.tmp",
+      "bytes": 1152437460,
+      "directory_inode": 6293336,
+      "file_inode": 6293337,
+      "file_mtime_utc": "2026-12-12T18:07:06.385Z",
+      "file_extension": ".tmp"
+    },
+    {
+      "path": "/tmp/xpie-attachment-zYqKHI",
+      "file_path": "/tmp/xpie-attachment-zYqKHI/.resource.download.1924314108.tmp",
+      "bytes": 1291147983,
+      "directory_inode": 6292831,
+      "file_inode": 6292834,
+      "file_mtime_utc": "2026-12-12T06:28:53.672Z",
+      "file_extension": ".tmp"
+    },
+    {
+      "path": "/tmp/xpie-attachment-zmLRfN",
+      "file_path": "/tmp/xpie-attachment-zmLRfN/.resource.download.3164277798.tmp",
+      "bytes": 1374994795,
+      "directory_inode": 6292391,
+      "file_inode": 6292392,
+      "file_mtime_utc": "2026-12-12T05:01:19.089Z",
+      "file_extension": ".tmp"
+    }
+  ],
+  "total_bytes": 48314557450,
+  "rejected_count": 49,
+  "open_file_count": 1,
+  "source_search_exit": 0,
+  "source_fragments": [
+    {
+      "file": "/xpie/server/xpie/communication/adapter/bridge.mjs",
+      "fragment": "r.verifyIdentity(c);\n      if(actual.id!==c.principal.id)throw Error('account_changed');\n      const directory=await mkdtemp(join(tmpdir(),'xpie-attachment-'));\n      const path=join(directory,'resource.download');\n      try {\n        await driver.cli(c,['im','+messages-resources-download','--message-id',request.messageId,\n          '--file-key',request.key,'--type',request.type,'--as','user','--output',path]);\n        if((await stat(path)).size>100*1024*1024)throw Error('attachment_too_large');\n        send({path});\n      } catch(error) {await unlink(path).catch(()=>{});await rmdir(directory).catch(()=>{});throw error;}\n    }\n    else if(action === 'collect') {\n      for await (const batch of driver.collect(c,request,{cursor:()=>null,jobId:id})) send(batch)\n    } else process.exit(2)\n    // A successful operation near access expiry may have refreshed the token.\n    const accessExpiry = Date.parse(managedOutcome?.access_expires_at)\n    if(managedOutcome?.mode==='renewable' &&\n        (action==='status' || !Number.isFinite(accessExpiry) || accessExpiry<=Date.now()+renewalProbeWindowMs)){\n      await recordRenewal(await curr"
+    }
+  ]
+}

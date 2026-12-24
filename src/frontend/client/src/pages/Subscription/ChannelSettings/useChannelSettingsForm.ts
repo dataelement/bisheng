@@ -215,6 +215,7 @@ export function useChannelSettingsForm(channelId?: string) {
   const finish = useCallback(async (id: string) => {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ["channels"] }),
+      queryClient.invalidateQueries({ queryKey: ["channelHomeDetail", id] }),
       queryClient.invalidateQueries({ queryKey: ["channel-settings", id] }),
     ]);
     navigate(`/channel/${id}`, { replace: true });

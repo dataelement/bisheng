@@ -109,7 +109,11 @@ async def gen_title(
     title = await generate_conversation_title_async(question=human, llm=title_llm)
     session = await MessageSessionDao.async_get_one(conversation_id)
     if session:
-        await MessageSessionDao.update_session_name(chat_id=session.chat_id, name=title)
+        # The user may have renamed or deleted the conversation while the model was answering.
+        if await MessageSessionDao.update_session_name(
+            chat_id=session.chat_id, name=title, only_if_default=True, tenant_id=session.tenant_id
+        ):
+            session.name = title
         await AuditLogService.create_chat_message(
             user=login_user,
             ip_address=get_request_ip(request),

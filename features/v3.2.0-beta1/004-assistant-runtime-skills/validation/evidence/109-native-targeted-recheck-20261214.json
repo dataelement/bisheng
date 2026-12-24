@@ -1,0 +1,26 @@
+{
+  "source_commit": "fd48cb95049033355738aa362a8e85598171a3db",
+  "model_turn_pause_seconds": 60,
+  "passed": 2,
+  "failed": 0,
+  "cases": [
+    {
+      "case": "test_real_model_delivers_and_overwrites_stable_file",
+      "status": "passed",
+      "seconds": "141.872",
+      "properties": {
+        "FIRST_CONTENT": "{\"file_name\": \"e2e-assistant-62439af5.txt\", \"file_url\": \"/api/v1/assistant/runtime/files/915325c935574f83991d23902242dfa8\", \"file_id\": \"915325c935574f83991d23902242dfa8\", \"content_hash\": \"f132592f90ad8eb3696529d7ef3c8c911e37d6e77c03c2ee5934d817d00768c8\", \"size\": 13, \"warning\": null, \"frame_count\": 99}",
+        "SECOND_CONTENT": "{\"file_name\": \"e2e-assistant-62439af5.txt\", \"file_url\": \"/api/v1/assistant/runtime/files/915325c935574f83991d23902242dfa8\", \"file_id\": \"915325c935574f83991d23902242dfa8\", \"content_hash\": \"c54ec16dc740a6dfd40ddf66ff164fdc3bc9932a0bbdbffea6e03d86cf529c4a\", \"size\": 14, \"warning\": null, \"frame_count\": 113}",
+        "debug_heartbeat_count": "4"
+      }
+    },
+    {
+      "case": "test_workflow_worker_executes_sandbox_and_passes_deliverables[False-api]",
+      "status": "passed",
+      "seconds": "90.294",
+      "properties": {
+        "workflow_sandbox": "{\"flow_id\": \"179159773af64bef84f83abc1748e5eb\", \"context_id\": \"ff9b7142977c4ebdb8eeb88a4952ac0a\", \"output_user\": false, \"execution\": \"api\", \"node_execution_id\": null, \"output\": {\"file_name\": \"e2e-assistant-worker-b7d14431.txt\", \"file_url\": \"/api/v1/assistant/runtime/files/ef56c07844014fbbb2db04d8d0c3f05c\", \"file_id\": \"ef56c07844014fbbb2db04d8d0c3f05c\", \"content_hash\": \"1ea59247274190156470f193a1d836f1ffd934b990d6c5afe8de4dbcdeefd34b\", \"size\": 32, \"warning\": null}, \"frame_count\": 0}"
+      }
+    }
+  ]
+}

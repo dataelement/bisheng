@@ -109,6 +109,11 @@ class LinsightSessionVersionBase(SQLModelSerializable):
     knowledge_space_ids: list[int] | None = Field(
         None, description="Selected knowledge space ids", sa_column=Column(JsonType, nullable=True)
     )
+    # F002: the tag the user pinned on a space, {space_id: tag_id}. Deep research
+    # searches only that tag's files, like daily chat does.
+    knowledge_space_tag_filters: dict[int, int] | None = Field(
+        None, description="Pinned tag per knowledge space", sa_column=Column(JsonType, nullable=True)
+    )
     files: list[dict] | None = Field(
         None, description="Uploaded files list:", sa_column=Column(JsonType, nullable=True)
     )

@@ -42,7 +42,7 @@ describe("F048 file preview and download boundary", () => {
 
     expect(mockedRequest.get).not.toHaveBeenCalled();
     fireEvent.click(
-      screen.getByRole("button", { name: "preview.download" }),
+      screen.getByRole("button", { name: "app_chat.download" }),
     );
     expect(onDownload).toHaveBeenCalledTimes(1);
   });

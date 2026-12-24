@@ -4,8 +4,8 @@ import { userContext } from "@/contexts/userContext";
 import { useDshBrowserConfig } from "@/hooks/useDshBrowserConfig";
 import { Tabs } from "@bisheng/ui";
 import { Outlined } from "bisheng-icons";
-// TODO(bisheng-icons): Replace these fallbacks when credit and content moderation icons are available.
-import { Coins, Download, ShieldAlert } from "lucide-react";
+// TODO(bisheng-icons): Replace these fallbacks when content moderation and download icons are available.
+import { Download, ShieldAlert } from "lucide-react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { lazy, Suspense, useContext, useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -18,7 +18,6 @@ import { DSH_SECTIONS, LEGACY_PLUGINS_SECTION, resolveDshSection, type DshSectio
 const UsageAnalysisLive = lazy(async () => ({ default: (await import("./usage-analysis/UsageAnalysisLive")).UsageAnalysisLive }));
 
 const SECTION_ICONS: Record<DshSection, ReactNode> = {
-  credits: <Coins aria-hidden="true" />,
   "usage-analysis": <Outlined.Dashboard aria-hidden="true" />,
   "model-audit": <Outlined.FileSearch aria-hidden="true" />,
   "content-safety": <ShieldAlert aria-hidden="true" />,
@@ -37,13 +36,8 @@ export function DshPage() {
   const canManageDsh = user?.role === "admin" || !!user?.is_global_super || !!user?.is_child_admin;
   const canViewUsageAnalysis = user?.role === "admin" || user?.is_global_super === true;
   const canManageSafety = canManageDsh && appConfig.isPro === true;
-  const creditBillingEnabled = config?.credit_billing_enabled ?? config?.enabled ?? true;
-  const sections = DSH_SECTIONS.filter(({ value }) => {
-    if (!creditBillingEnabled && value === "credits") {
-      return false;
-    }
-    return (value !== "content-safety" || canManageSafety) && (value !== "usage-analysis" || canViewUsageAnalysis);
-  });
+  const sections = DSH_SECTIONS.filter(({ value }) =>
+    (value !== "content-safety" || canManageSafety) && (value !== "usage-analysis" || canViewUsageAnalysis));
   const section = resolveDshSection(
     location.search,
     sections.map(({ value }) => value satisfies DshSection),
@@ -64,6 +58,8 @@ export function DshPage() {
     return <Navigate to="/build/plugins" replace />;
   if (!canManageDsh) return <Navigate to="/403" replace />;
   const requestedTab = new URLSearchParams(location.search).get("tab");
+  // F030: credit settings moved to the model menu.
+  if (requestedTab === "credits") return <Navigate to="/model/credits" replace />;
   if (!canViewUsageAnalysis && (requestedTab === "usage-analysis" || requestedTab === "usage"))
     return <Navigate to="/403" replace />;
   if (

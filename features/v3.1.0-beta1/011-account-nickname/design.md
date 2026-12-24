@@ -148,7 +148,7 @@
 | `LoginPage/RegistrationForm.tsx` | 继续当前 medium、320px、两项强度、显隐及确认密码错误样式；共享校验替代本地重复规则。账号与昵称问号悬浮/焦点显示规则，点击可展开规则文本，触屏可读，Esc/再次点击收起；不修改共享 Tooltip 的触屏规范。 |
 | `DepartmentPage/components/CreateLocalMemberDialog.tsx` | 独立账号、昵称、初始密码；共享规则、空白过滤、红框及具体原因；保留角色选择、创建返回账号和既有凭据操作。 |
 | `OrganizationMemberEditDialog.tsx` | 显示「昵称」、只读「账号」；说明「修改后，该用户在系统内显示的昵称都会更新。」；保留历史原值，只有改变后才校验；保存中阻止重复操作，失败保留草稿。 |
-| `MemberTableView.tsx` / `MemberTable.tsx` | 昵称、账号独立列，全文可查看和复制；当前部门内的搜索框按 Enter 查询昵称或账号，清除恢复列表，切换部门清除查询。账号中的 . _ - @ 作为原文搜索。组织树的名称检索保留 F012 合同。可编辑成员行打开编辑，按钮、开关、选择及重置密码停止行事件，原不可编辑条件不变。 |
+| `MemberTableView.tsx` / `MemberTable.tsx` | 昵称、账号独立列，全文可查看和复制；昵称和账号搜索由左侧统一搜索提供（F012 AC-01），覆盖当前可管理的全部部门；成员表内不再设搜索框（2026-12-14 修订）。账号中的 . _ - @ 作为原文搜索。可编辑成员行打开编辑，按钮、开关、选择及重置密码停止行事件，原不可编辑条件不变。 |
 | `SystemPage/components/CreateUser.tsx` | 先追踪现有路由是否可达；可达则使用独立账号/昵称及统一规则；即便页面不可达，兼容后端入口仍不得绕过新规则。 |
 | client `AccountSection.tsx` | 默认查看账号与昵称；「修改昵称」展开输入、计数、规则及「保存后，你在系统内显示的昵称都会更新。」；取消/Esc 丢弃草稿。账号提示为「账号用于登录，不可修改。」，可选中复制。 |
 | client `AccountPane`、`DesktopSettingsPane` | 从真实用户资料向共用 AccountSection 传账号；移动和桌面使用同一改名逻辑，不用 `admin` 或昵称伪造账号。 |

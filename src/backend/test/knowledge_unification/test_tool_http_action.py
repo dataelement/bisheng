@@ -23,7 +23,7 @@ def tool_http(monkeypatch):
 
     def service(*, login_user):
         identities.append(login_user)
-        return SimpleNamespace(get_tool_list=listing)
+        return SimpleNamespace(get_tool_list=listing, with_usage_modes=AsyncMock(side_effect=lambda items: items))
 
     monkeypatch.setattr(module, "ToolServices", service)
     app = FastAPI()
@@ -47,7 +47,7 @@ async def test_tool_query_preserves_filters_identity_and_envelope(tool_http, act
         response = await client.get("/api/v1/tool", params=params)
     assert response.status_code == 200
     assert response.json() == {"status_code": 200, "status_message": "SUCCESS", "data": case.rows}
-    case.listing.assert_awaited_once_with(is_preset, "visible")
+    case.listing.assert_awaited_once_with(is_preset, "visible", include_management=True)
     assert len(case.identities) == 1 and case.identities[0] is case.user
 
 

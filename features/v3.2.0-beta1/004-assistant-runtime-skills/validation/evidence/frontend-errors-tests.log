@@ -1,0 +1,14 @@
+
+> @bisheng/api-client@0.1.0 test /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/packages/api-client
+> vitest run --maxWorkers=1 --minWorkers=1 src/referenceErrors.test.ts
+
+
+ RUN  v3.2.7 /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/packages/api-client
+
+ ✓ src/referenceErrors.test.ts (20 tests) 17ms
+
+ Test Files  1 passed (1)
+      Tests  20 passed (20)
+   Start at  19:48:54
+   Duration  272ms (transform 85ms, setup 0ms, collect 92ms, tests 17ms, environment 0ms, prepare 43ms)
+

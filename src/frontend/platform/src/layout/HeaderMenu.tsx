@@ -1,7 +1,10 @@
 import { Segmented } from "@bisheng/ui";
 import { Outlined } from "bisheng-icons";
+// TODO(bisheng-icons): replace with the credit icon when bisheng-icons ships one.
+import { Coins } from "lucide-react";
 
 import { userContext } from "@/contexts/userContext";
+import { useDshBrowserConfig } from "@/hooks/useDshBrowserConfig";
 import { canManageWorkbenchConfig } from "@/pages/ModelPage/manage/permissions";
 import { canManagePluginWorkbench } from "@/pages/BuildPage/dsh/permissions";
 import { useContext, useMemo } from "react";
@@ -24,6 +27,8 @@ export function HeaderMenu() {
         Boolean(user.web_menu?.includes("build")) ||
         Boolean(user.web_menu?.includes("create_app"));
     const canManageWorkbench = canManageWorkbenchConfig(user);
+    const { config: dshConfig } = useDshBrowserConfig();
+    const showCredits = canManageWorkbench && dshConfig?.credit_billing_enabled === true;
     const canOpenPlugins = canManagePluginWorkbench(user);
 
     if (
@@ -41,8 +46,8 @@ export function HeaderMenu() {
                     onChange={(value) => navigate(`/build/${value}`)}
                     options={[
                         ...(canOpenBuild ? [
-                            { value: "apps", label: t("build.app"), icon: <Outlined.Application aria-hidden="true" /> },
-                            { value: "tools", label: t("build.tools"), icon: <Outlined.Hammer aria-hidden="true" /> },
+                            { value: "apps", testId: "build-tab-apps", label: t("build.app"), icon: <Outlined.Application aria-hidden="true" /> },
+                            { value: "tools", testId: "build-tab-tools", label: t("build.tools"), icon: <Outlined.Hammer aria-hidden="true" /> },
                         ] : []),
                         ...(canOpenPlugins ? [{ value: "plugins", label: t("build.pluginWorkbench"), icon: <Outlined.Layer aria-hidden="true" /> }] : []),
                         ...(canManageWorkbench ? [{ value: "client", label: t("build.workbench"), icon: <Outlined.DeviceDesktopExchange aria-hidden="true" /> }] : []),
@@ -52,7 +57,7 @@ export function HeaderMenu() {
         );
     }
 
-    if (["/model/management", "/model/finetune"].includes(location.pathname.replace(__APP_ENV__.BASE_URL, ""))) {
+    if (["/model/management", "/model/finetune", "/model/credits"].includes(location.pathname.replace(__APP_ENV__.BASE_URL, ""))) {
         return (
             <div className="build-tab flex justify-center h-16 items-center relative">
                 <Segmented
@@ -62,8 +67,9 @@ export function HeaderMenu() {
                     value={location.pathname.replace(__APP_ENV__.BASE_URL, "").split("/").pop()}
                     onChange={(value) => navigate(`/model/${value}`)}
                     options={[
-                        { value: "management", label: t("model.modelManagement"), icon: <Outlined.BlocksAndArrows aria-hidden="true" /> },
+                        { value: "management", testId: "model-tab-management", label: t("model.modelManagement"), icon: <Outlined.BlocksAndArrows aria-hidden="true" /> },
                         { value: "finetune", label: t("model.modelFineTune"), icon: <Outlined.Setting aria-hidden="true" /> },
+                        ...(showCredits ? [{ value: "credits", label: t("dsh.unified.credits"), icon: <Coins aria-hidden="true" /> }] : []),
                     ]}
                 />
             </div>

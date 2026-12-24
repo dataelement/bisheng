@@ -4,6 +4,7 @@ set -xe
 export PYTHONPATH="./"
 
 start_mode=${1:-api}
+export BISHENG_LOG_SERVICE="${BISHENG_LOG_SERVICE:-$start_mode}"
 
 start_knowledge(){
   # 知识库解析的celery worker

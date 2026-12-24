@@ -3,7 +3,6 @@ import concurrent.futures
 import contextvars
 import threading
 import time
-from typing import Dict, List, Set, Tuple
 
 from loguru import logger
 
@@ -11,14 +10,14 @@ from bisheng.core.logger import trace_id_var
 
 
 class ThreadPoolManager:
-
-    def __init__(self, max_workers, thread_name_prefix='pool'):
+    def __init__(self, max_workers, thread_name_prefix="pool"):
         self.thread_group = thread_name_prefix
         self.executor = concurrent.futures.ThreadPoolExecutor(
-            max_workers=max_workers, thread_name_prefix=thread_name_prefix)
+            max_workers=max_workers, thread_name_prefix=thread_name_prefix
+        )
         # Design one syndication per sync thread
-        self.future_dict: Dict[str, List[concurrent.futures.Future]] = {}
-        self.async_task: Dict[str, List[concurrent.futures.Future]] = {}
+        self.future_dict: dict[str, list[concurrent.futures.Future]] = {}
+        self.async_task: dict[str, list[concurrent.futures.Future]] = {}
         self.lock = threading.Lock()
 
     def submit(self, key: str, fn, *args, **kwargs):
@@ -38,34 +37,31 @@ class ThreadPoolManager:
                 # already snapshots Context, so only the sync path needs this.
                 ctx = contextvars.copy_context()
                 future = self.executor.submit(
-                    ctx.run, self.context_wrapper, fn, *args, **kwargs,
+                    ctx.run,
+                    self.context_wrapper,
+                    fn,
+                    *args,
+                    **kwargs,
                 )
                 self.future_dict[key].append(future)
             return future
 
     async def acontext_wrapper(self, func, *args, **kwargs):
-        start_wait = time.time()
-        kwargs.pop('trace_id', '2')
+        started = time.perf_counter()
+        kwargs.pop("trace_id", "2")
         result = await func(*args, **kwargs)
-        end_wait = time.time()  # Time when the task actually started
-        logger.info(
-            f'aTask_waited={end_wait - start_wait:.2f} seconds and {func.__name__} executed={time.time() - end_wait:.2f} seconds',
-        )
+        logger.debug("Thread pool task completed mode=async duration_ms={:.2f}", (time.perf_counter() - started) * 1000)
         return result
 
     def context_wrapper(self, func, *args, **kwargs):
-        trace_id = kwargs.pop('trace_id', '2')
-        start_wait = time.time()
+        trace_id = kwargs.pop("trace_id", "2")
+        started = time.perf_counter()
         trace_id_var.set(trace_id)
         result = func(*args, **kwargs)
-        end_wait = time.time()  # Time when the task actually started
-        logger.info(
-            f'Task_waited={end_wait - start_wait:.2f} seconds and executed={time.time() - end_wait:.2f} seconds',
-        )
+        logger.debug("Thread pool task completed mode=sync duration_ms={:.2f}", (time.perf_counter() - started) * 1000)
         return result
 
-    async def as_completed(self,
-                           key_list: Set[str]) -> List[Tuple[str, concurrent.futures.Future]]:
+    async def as_completed(self, key_list: set[str]) -> list[tuple[str, concurrent.futures.Future]]:
         with self.lock:
             completed_futures = []
             for k, lf in list(self.future_dict.items()):
@@ -90,21 +86,20 @@ class ThreadPoolManager:
                 if len(lf) == 0:
                     self.async_task.pop(k)
             if pending_count > 0:
-                logger.info('async_wait_count={}', pending_count)
+                logger.debug("Thread pool pending_tasks={}", pending_count)
             return completed_futures
 
     # async def async_done_callback(self, future):
     #     self.async_task_result.append(future)
 
-    def cancel_task(self, key_list: List[str]):
+    def cancel_task(self, key_list: list[str]):
         res = [False] * len(key_list)
         with self.lock:
             for index, key in enumerate(key_list):
                 if self.async_task.get(key):
                     for task in self.async_task.get(key):
                         cancel_res = task.cancel()
-                        logger.info('clean_pending_task key={} task={} res={}', key, task,
-                                    cancel_res)
+                        logger.debug("Thread pool cancellation key={} cancelled={}", key, cancel_res)
                         res[index] = cancel_res
                 if self.future_dict.get(key):
                     for task in self.future_dict.get(key):
@@ -120,21 +115,20 @@ class ThreadPoolManager:
 # Create a thread pool manager
 thread_pool = ThreadPoolManager(5)
 
-if __name__ == '__main__':
-    def wait_(name: str):
-        logger.info('{} enter wait {}', threading.current_thread(), name)
-        time.sleep(10)
-        logger.info('{} done {}', threading.current_thread(), name)
+if __name__ == "__main__":
 
+    def wait_(name: str):
+        logger.info("{} enter wait {}", threading.current_thread(), name)
+        time.sleep(10)
+        logger.info("{} done {}", threading.current_thread(), name)
 
     async def await_(name: str = 1):
-        logger.info('{} enter wait {}', threading.current_thread(), name)
+        logger.info("{} enter wait {}", threading.current_thread(), name)
         await asyncio.sleep(10)
-        logger.info('{} done {}', threading.current_thread(), name)
+        logger.info("{} done {}", threading.current_thread(), name)
 
-
-    thread_pool.submit('ABB', wait_, 'NO.1')
-    thread_pool.submit('AAA', await_)
+    thread_pool.submit("ABB", wait_, "NO.1")
+    thread_pool.submit("AAA", await_)
     # time.sleep(3)
     # thread_pool.submit("AA", wait_, "~~~~~~~~~~~~")
     # thread_pool.submit("AA", await_, "NO.3")

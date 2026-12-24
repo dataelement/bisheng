@@ -60,7 +60,7 @@ from bisheng.core.storage.chat_attachment import promote_chat_attachments
 from bisheng.database.models.flow import FlowType
 from bisheng.database.models.message import ChatMessage, ChatMessageDao
 from bisheng.database.models.session import MessageSession, MessageSessionDao, SensitiveStatus
-from bisheng.knowledge.domain.models.knowledge import KnowledgeDao
+from bisheng.knowledge.domain.models.knowledge import KnowledgeDao, KnowledgeTypeEnum
 from bisheng.llm.domain import LLMService
 from bisheng.memory.domain.services.activity import MemoryActivity
 from bisheng.tool.domain.models.gpts_tools import GptsToolsDao
@@ -86,7 +86,7 @@ from .daily_memory import (
     MemoryRegister,
     register_session,
 )
-from .workstation_service import WorkStationService
+from .workstation_service import NO_SCOPED_FILES_ERROR, WorkStationService
 
 # --------------------------------------------------------------------------- #
 # v2.5 Agent Mode Helper Functions
@@ -133,6 +133,7 @@ class DailyChatCitationToolWrapper(BaseTool):
             name=tool.name,
             description=tool.description,
             args_schema=tool.args_schema,
+            response_format="content_and_artifact" if is_web_citation_tool(tool) else "content",
             tool=tool,
             citation_collector=citation_collector,
             image_registry=image_registry,
@@ -227,9 +228,10 @@ class DailyChatCitationToolWrapper(BaseTool):
 
     def _run(self, query: str = "", config=None, **kwargs: Any) -> Any:
         if is_web_fetch_tool(self.tool):
-            return self._append_fetch_citation(self.tool.invoke({"url": kwargs.get("url", "")}, config=config))
+            output = self._append_fetch_citation(self.tool.invoke({"url": kwargs.get("url", "")}, config=config))
+            return self._web_output(output)
         if self._is_web_search_tool():
-            return self._append_web_citation(self.tool.invoke({"query": query}, config=config))
+            return self._web_output(self._append_web_citation(self.tool.invoke({"query": query}, config=config)))
         if not self._has_knowledge_rag_tool():
             return self.tool.invoke({"query": query}, config=config)
 
@@ -241,16 +243,22 @@ class DailyChatCitationToolWrapper(BaseTool):
 
     async def _arun(self, query: str = "", config=None, **kwargs: Any) -> Any:
         if is_web_fetch_tool(self.tool):
-            return await self._aappend_fetch_citation(
+            output = await self._aappend_fetch_citation(
                 await self.tool.ainvoke({"url": kwargs.get("url", "")}, config=config)
             )
+            return self._web_output(output)
         if self._is_web_search_tool():
-            return await self._aappend_web_citation(await self.tool.ainvoke({"query": query}, config=config))
+            output = await self._aappend_web_citation(await self.tool.ainvoke({"query": query}, config=config))
+            return self._web_output(output)
         if not self._has_knowledge_rag_tool():
             return await self.tool.ainvoke({"query": query}, config=config)
 
         retrieval_result = await self.tool.knowledge_retriever_tool._arun(query)
         return await self._aformat_knowledge_results(retrieval_result)
+
+    def _web_output(self, output: Any) -> Any:
+        # Budget middleware can offload content; the UI still needs the complete sources.
+        return (output, output) if self.response_format == "content_and_artifact" else output
 
 
 CODE_INTERPRETER_TOOL_KEY = "bisheng_code_interpreter"
@@ -490,15 +498,23 @@ def _parse_tool_results(raw_output, tool_name: str):
     if raw_output is None:
         return []
     if isinstance(raw_output, (list, dict)):
+        if (
+            tool_name in _WEB_SEARCH_TOOL_NAMES
+            and isinstance(raw_output, dict)
+            and isinstance(raw_output.get("web_results"), list)
+            and raw_output["web_results"]
+        ):
+            raw_output = raw_output["web_results"]
         return _json_safe(raw_output)
     if isinstance(raw_output, str):
         s = raw_output.strip()
         if not s:
             return []
         try:
-            return json.loads(s)
+            parsed = json.loads(s)
         except (json.JSONDecodeError, ValueError):
             return [{"text": raw_output}]
+        return _parse_tool_results(parsed, tool_name) if isinstance(parsed, (list, dict)) else parsed
     content = getattr(raw_output, "content", None)
     if content is not None and content is not raw_output:
         return _parse_tool_results(content, tool_name)
@@ -632,6 +648,64 @@ def _parse_model_tool_argument(value: Any) -> Any:
     return current
 
 
+async def _agent_search_conf():
+    """``knowledges.agent_search`` of the system config (F002), read per tool build."""
+    from bisheng.common.services.config_service import settings as bisheng_settings
+
+    return (await bisheng_settings.async_get_knowledge()).agent_search
+
+
+async def _knowledge_tags(knowledge_bases_info: list[dict], limit: int) -> dict[str, tuple[list[str], int]]:
+    """Tags each knowledge base can be filtered by (all files, most used first), best effort."""
+    from bisheng.knowledge.domain.services.knowledge_space_tag_filter_service import KnowledgeSpaceTagFilterService
+
+    tag_service = KnowledgeSpaceTagFilterService()
+    result: dict[str, tuple[list[str], int]] = {}
+    for kb in knowledge_bases_info:
+        try:
+            result[str(kb["id"])] = await tag_service.list_available_tags(int(kb["id"]), limit)
+        except Exception:
+            # The tool still works without the tag hint; the model just cannot filter by tag.
+            logger.opt(exception=True).warning("[search_kb] tag listing failed kb={}", kb.get("id"))
+    return result
+
+
+async def _rerank_documents(
+    docs: list,
+    query: str,
+    *,
+    user_id: int,
+    app_type: ApplicationTypeEnum,
+    candidate_size: int,
+) -> tuple[list, bool, str | None]:
+    """Reorder merged chunks with the tenant's knowledge rerank model (F002 decision 6).
+
+    Returns (docs, reranked, note). No configured model means no rerank and no note;
+    any failure keeps the fused order and says so (AC-21).
+    """
+    if not docs:
+        return docs, False, None
+    try:
+        config = await LLMService.aget_knowledge_llm(slots=("rerank_model_id",))
+        if not config.rerank_model_id:
+            return docs, False, None
+        rerank = await LLMService.get_bisheng_rerank(
+            model_id=config.rerank_model_id,
+            app_id=app_type.value,
+            app_name=app_type.value,
+            app_type=app_type,
+            user_id=user_id,
+        )
+        head = list(await rerank.acompress_documents(docs[:candidate_size], query))
+        return head + docs[candidate_size:], True, None
+    except Exception:
+        logger.opt(exception=True).warning("[search_kb] rerank failed; keeping fused order")
+        return docs, False, RERANK_SKIPPED_NOTE
+
+
+RERANK_SKIPPED_NOTE = "Results were not reordered by the rerank model this time; they keep the fused retrieval order."
+
+
 async def _build_knowledge_search_tool(
     knowledge_bases_info: list[dict],
     login_user: UserPayload,
@@ -639,51 +713,50 @@ async def _build_knowledge_search_tool(
     image_registry: ImageRegistry | None = None,
     citation_scope: DailyCitationScope | None = None,
     kb_image_stage: KbImageStage | None = None,
+    app_type: ApplicationTypeEnum = ApplicationTypeEnum.DAILY_CHAT,
 ) -> StructuredTool | None:
-    """StructuredTool wrapper around WorkStationService.queryChunksFromDB.
+    """The one knowledge search tool of the workstation agent, daily and deep research (F002).
 
-    Tool signature (matches v2.5 Agent spec):
-      - `knowledge_base_ids`: list[str]  (required)
-      - `query`: str                     (required)
-      - `filters.knowledge_base_filters`: optional per-KB tag filters with
-        tag_match_mode ∈ {ANY, ALL}.
+    ``knowledge_bases_info`` is the user's selection for this turn
+    (``_knowledge_bases_info``): ``{id, name, description, source, selected_tag_id?}``.
+    The selection is the whitelist; per-file permission is checked in
+    ``WorkStationService.queryChunksFromDB``.
 
-    Output is a JSON-serialised list of strings, each wrapping one chunk:
-      "{<chunk_id>...</chunk_id>
-        <file_title>...</file_title>
-        <file_abstract>...</file_abstract>
-        <paragraph_content>...</paragraph_content>}"
+    Output: a JSON array, one item per line. The first item is
+    ``{"retrieval_summary": {...}}``, then per-KB ``<retrieval_error>`` items, then
+    the chunks ("{<ref>..</ref><knowledge_base_id>..<file_title>..<paragraph_content>..}").
     """
     if not knowledge_bases_info:
         return None
+    from bisheng.knowledge.domain.services.knowledge_space_tag_filter_service import KnowledgeSpaceTagFilterService
+    from bisheng.linsight.domain.services.tool_assembly import KNOWLEDGE_SEARCH_TOOL_NAME
 
+    search_conf = await _agent_search_conf()
     selected_tag_filters = {
         int(kb["id"]): int(kb["selected_tag_id"])
         for kb in knowledge_bases_info
-        if kb.get("source") == "space" and kb.get("selected_tag_id") is not None
+        if kb.get("selected_tag_id") is not None
     }
     kb_id_whitelist = [str(kb["id"]) for kb in knowledge_bases_info]
-    # Space-type KBs skip auth check in queryChunksFromDB; org-type go
-    # through KnowledgeDao.ajudge_knowledge_permission. Preserve the
-    # distinction the caller captured in `source` so a single LLM-chosen
-    # subset still routes each id through the correct path.
     space_id_set: set[int] = {int(kb["id"]) for kb in knowledge_bases_info if kb.get("source") == "space"}
-    # kb_id (str) → display name. Used by _format_chunk to embed the source KB
-    # name on every chunk, so the frontend can group/dedupe by KB instead of
-    # surfacing one chip per file.
+    # kb_id (str) → display name, embedded on every chunk so the frontend groups by KB.
     kb_name_by_id: dict[str, str] = {str(kb["id"]): (kb.get("name") or "") for kb in knowledge_bases_info}
+    tags_by_kb = await _knowledge_tags(knowledge_bases_info, search_conf.tag_list_limit)
     desc_lines = []
     for kb in knowledge_bases_info:
-        tags = kb.get("tags") or []
+        tags, omitted = tags_by_kb.get(str(kb["id"]), ([], 0))
         tag_hint = f" tags={tags}" if tags else ""
+        if omitted:
+            tag_hint += f" (+{omitted} more tags not listed)"
         desc_lines.append(
             f"  - id={kb.get('id')} name={kb.get('name', '')} desc={kb.get('description', '') or ''}{tag_hint}"
         )
     description = (
-        "Search content in the user-selected knowledge bases. Supports querying "
-        "one or more of the available knowledge bases, with optional per-KB tag "
-        "filtering (tag_match_mode=ANY|ALL). Call this tool when the user "
-        "question can be answered by information in these knowledge bases.\n"
+        "Search content in the user-selected knowledge bases (keyword + semantic hybrid search). "
+        "Supports querying one or more of the available knowledge bases, with optional per-KB tag "
+        "filtering (tag_match_mode=ANY|ALL) that limits the search to the tagged files. "
+        f"Returns the best top_k chunks (default {search_conf.default_top_k}, at most "
+        f"{search_conf.max_top_k}); the first result item reports how many chunks matched.\n"
         "Available knowledge bases (with file-level tags you may filter by):\n" + "\n".join(desc_lines)
     )
 
@@ -716,7 +789,7 @@ async def _build_knowledge_search_tool(
         @PydanticFieldValidator("tag_match_mode", mode="before")
         @classmethod
         def _coerce_tag_match_mode(cls, value):
-            return str(value or "ANY").upper()
+            return "ALL" if str(value or "ANY").upper() == "ALL" else "ANY"
 
     class _Filters(PydanticBaseModel):
         knowledge_base_filters: list[_KbFilter] | None = PydanticField(
@@ -753,6 +826,13 @@ async def _build_knowledge_search_tool(
             default=None,
             description="Optional search filters (per-KB tag filters).",
         )
+        top_k: int | None = PydanticField(
+            default=None,
+            description=(
+                f"How many chunks to return (default {search_conf.default_top_k}, at most "
+                f"{search_conf.max_top_k}). Raise it when more evidence is needed."
+            ),
+        )
 
         @PydanticFieldValidator("knowledge_base_ids", mode="before")
         @classmethod
@@ -781,85 +861,26 @@ async def _build_knowledge_search_tool(
                 return {"knowledge_base_filters": parsed}
             return None
 
+        @PydanticFieldValidator("top_k", mode="before")
+        @classmethod
+        def _coerce_top_k(cls, value):
+            # A malformed count degrades to the default instead of failing the call.
+            try:
+                number = int(_parse_model_tool_argument(value))
+            except (TypeError, ValueError):
+                return None
+            return number if number > 0 else None
+
     def _format_chunk(doc) -> str:
-        # Shared formatter (unwrap stored wrapper + preserve citation_key + aligned
-        # tag format) lives in KnowledgeUtils so the workstation and the workflow
-        # agent knowledge tool can't drift. kb_name resolution stays caller-side.
+        # Shared formatter lives in KnowledgeUtils; kb_name resolution stays caller-side.
         meta = getattr(doc, "metadata", {}) or {}
         kb_id_raw = meta.get("knowledge_id") or meta.get("kb_id") or ""
         kb_id = str(kb_id_raw) if kb_id_raw not in (None, "") else ""
         kb_name = kb_name_by_id.get(kb_id, "")
         return knowledge_imp.KnowledgeUtils.format_retrieved_chunk(doc, kb_name)
 
-    async def _resolve_tag_filter_file_ids(
-        kb_filters: list[_KbFilter],
-    ) -> dict[int, set[int]] | None:
-        """Resolve {kb_id: allowed_file_ids_set} from tag-name filters.
-
-        Empty dict ⇒ no filter active. None ⇒ filters resolved but yielded
-        zero allowed files (caller should short-circuit to empty results).
-        """
-        if not kb_filters:
-            return {}
-        try:
-            from bisheng.database.models.group_resource import ResourceTypeEnum
-            from bisheng.database.models.tag import TagDao
-            from bisheng.knowledge.domain.models.knowledge_file import KnowledgeFileDao
-        except Exception as exc:
-            logger.warning(f"[search_kb] tag-filter unavailable: {exc}")
-            return {}
-
-        allowed: dict[int, set[int]] = {}
-        for f in kb_filters:
-            try:
-                kb_id = int(f.knowledge_base_id)
-            except (TypeError, ValueError):
-                continue
-            tag_names = [t for t in (f.tags or []) if t]
-            if not tag_names:
-                continue
-
-            # File-level tag filters are resolved against the KB's file set.
-            try:
-                files = await KnowledgeFileDao.aget_file_by_filters(
-                    knowledge_id=kb_id,
-                    page=1,
-                    page_size=10000,
-                )
-            except Exception:
-                files = []
-            kb_file_ids = [str(fl.id) for fl in files]
-            if not kb_file_ids:
-                allowed[kb_id] = set()
-                continue
-            # Space KBs store file tags under SPACE_FILE; org KBs under
-            # KNOWLEDGE_FILE. get_tags_by_resource is strict on resource_type,
-            # so route per source — otherwise the LLM's tag filter silently
-            # returns zero files for org KBs.
-            resource_type = ResourceTypeEnum.SPACE_FILE if kb_id in space_id_set else ResourceTypeEnum.KNOWLEDGE_FILE
-            tag_map = TagDao.get_tags_by_resource(
-                resource_type,
-                kb_file_ids,
-            )
-            wanted = set(tag_names)
-            mode = (f.tag_match_mode or "ANY").upper()
-            matching: set[int] = set()
-            for fid, tags in tag_map.items():
-                names = {t.name for t in tags if t.name}
-                if mode == "ALL":
-                    if wanted.issubset(names):
-                        try:
-                            matching.add(int(fid))
-                        except (TypeError, ValueError):
-                            continue
-                else:  # ANY
-                    if names & wanted:
-                        try:
-                            matching.add(int(fid))
-                        except (TypeError, ValueError):
-                            continue
-            allowed[kb_id] = matching
-        return allowed
+    def _summary(matched: int, returned: int, reranked: bool, notes: list[str]) -> dict:
+        return {"retrieval_summary": {"matched": matched, "returned": returned, "reranked": reranked, "notes": notes}}
 
     async def _search(
         knowledge_base_ids: list[str],
@@ -868,95 +889,101 @@ async def _build_knowledge_search_tool(
         # runs get_type_hints(func) and would raise NameError if we annotate it.
         # Runtime type still comes from args_schema=_SearchKbArgs.
         filters: Any = None,
+        top_k: int | None = None,
     ) -> tuple[str, str]:
+        from bisheng.linsight.domain.services.context_budget import json_array_lines
         from bisheng.workstation.domain.schemas.chat import UseKnowledgeBaseParam
 
         logger.info(
-            f"[search_kb] invoke user={login_user.user_id}"
-            f" kb_ids={knowledge_base_ids} query={query!r}"
-            f" filters={filters.model_dump() if filters else None}"
+            "[search_kb] invoke user={} kb_ids={} query={!r} filters={} top_k={}",
+            login_user.user_id,
+            knowledge_base_ids,
+            query,
+            filters.model_dump() if filters else None,
+            top_k,
         )
-
-        allowed = set(kb_id_whitelist)
-        kb_ids_int: list[int] = []
-        for kid in knowledge_base_ids or []:
-            if str(kid) in allowed:
-                try:
-                    kb_ids_int.append(int(kid))
-                except (TypeError, ValueError):
-                    continue
+        limit = min(top_k or search_conf.default_top_k, search_conf.max_top_k)
+        notes: list[str] = []
+        requested = list(dict.fromkeys(str(kid) for kid in knowledge_base_ids or []))
+        rejected = [kid for kid in requested if kid not in kb_id_whitelist]
+        kb_ids_int = [int(kid) for kid in requested if kid in kb_id_whitelist]
+        if rejected:
+            # AC-03: refuse ids outside this turn's selection, never swap in other bases.
+            notes.append(
+                f"Knowledge base ids {rejected} are not available in this conversation; "
+                f"available ids: {kb_id_whitelist}."
+            )
         if not kb_ids_int:
-            kb_ids_int = [int(k) for k in kb_id_whitelist]
-            logger.info(f"[search_kb] hallucinated kb_ids; falling back to whitelist={kb_ids_int}")
+            text = json_array_lines([_summary(0, 0, False, notes)])
+            return text, text
 
-        # Fixed user tags are enforced before retrieval; model filters cannot replace them.
-        model_filters = [
-            item
+        # Tags (the pinned tag first, the model's tags narrowing it) become each base's file scope.
+        model_filters = {
+            int(item.knowledge_base_id): item
             for item in ((filters.knowledge_base_filters if filters else None) or [])
             if str(item.knowledge_base_id).isdigit()
-            if int(item.knowledge_base_id) not in selected_tag_filters
-        ]
-        # Resolve tag filters into {kb_id: allowed_file_ids}. Applied as a
-        # post-retrieval filter on the docs returned by queryChunksFromDB so
-        # we don't have to plumb file-id filters into the milvus/es layer.
-        try:
-            file_filter = await _resolve_tag_filter_file_ids(
-                model_filters,
-            )
-        except Exception as exc:
-            logger.warning(f"[search_kb] tag resolution failed: {exc}")
-            file_filter = {}
+        }
+        tag_service = KnowledgeSpaceTagFilterService()
+        candidate_file_ids: dict[int, list[int]] = {}
+        scope_failures: list[dict] = []
+        for kb_id in kb_ids_int:
+            kb_filter = model_filters.get(kb_id)
+            if kb_filter is None and kb_id not in selected_tag_filters:
+                continue
+            try:
+                scope = await tag_service.resolve_candidate_file_ids(
+                    kb_id,
+                    kb_filter.tags if kb_filter else None,
+                    kb_filter.tag_match_mode if kb_filter else "ANY",
+                    selected_tag_filters.get(kb_id),
+                )
+            except Exception as exc:
+                # Fail this base only: searching it unscoped would widen the tag range.
+                logger.opt(exception=True).warning(f"[search_kb] tag scope failed kb={kb_id}: {exc}")
+                scope_failures.append({"id": kb_id, "name": "", "error": "Tag filter could not be resolved"})
+                continue
+            if scope is not None:
+                candidate_file_ids[kb_id] = scope
+        scope_failed_ids = {f["id"] for f in scope_failures}
+        search_ids = [i for i in kb_ids_int if i not in scope_failed_ids]
 
-        # Split back into the two buckets so queryChunksFromDB picks the
-        # right auth-check behaviour per KB source.
-        space_bucket = [i for i in kb_ids_int if i in space_id_set]
-        org_bucket = [i for i in kb_ids_int if i not in space_id_set]
-        failures: list[dict] = []
         try:
-            _formatted, finally_docs, failures = await WorkStationService.queryChunksFromDB(
-                question=query,
-                use_knowledge_param=UseKnowledgeBaseParam(
-                    knowledge_space_ids=space_bucket,
-                    organization_knowledge_ids=org_bucket,
-                    knowledge_space_tag_filters={
-                        space_id: selected_tag_filters[space_id]
-                        for space_id in space_bucket
-                        if space_id in selected_tag_filters
-                    },
-                ),
-                # No character cap: an oversized result is offloaded to the
-                # workspace by ToolResultBudgetMiddleware instead (F028).
-                max_token=None,
-                login_user=login_user,
-                # Fused rank order, so the chunks shown inline are the best ones.
-                sort_by_source_and_index=False,
-            )
+            if search_ids:
+                _formatted, finally_docs, failures = await WorkStationService.queryChunksFromDB(
+                    question=query,
+                    use_knowledge_param=UseKnowledgeBaseParam(
+                        knowledge_space_ids=[i for i in search_ids if i in space_id_set],
+                        organization_knowledge_ids=[i for i in search_ids if i not in space_id_set],
+                    ),
+                    # No character cap: an oversized result is offloaded to the
+                    # workspace by ToolResultBudgetMiddleware instead (F028).
+                    max_token=None,
+                    login_user=login_user,
+                    # Fused rank order, so the chunks shown inline are the best ones.
+                    sort_by_source_and_index=False,
+                    candidate_file_ids=candidate_file_ids or None,
+                )
+            else:
+                finally_docs, failures = [], []
         except Exception as exc:
             logger.exception(f"[search_kb] queryChunksFromDB failed: {exc}")
             error = _handle_agent_tool_error(exc)
             return error, error
 
         docs = list(finally_docs or [])
-        if file_filter:
-
-            def _doc_allowed(doc) -> bool:
-                meta = getattr(doc, "metadata", {}) or {}
-                try:
-                    kb_id = int(meta.get("knowledge_id") or meta.get("kb_id") or 0)
-                    file_id = int(meta.get("document_id") or meta.get("file_id") or 0)
-                except (TypeError, ValueError):
-                    return True
-                if kb_id not in file_filter:
-                    return True  # no filter set for this KB
-                return file_id in file_filter[kb_id]
-
-            pre = len(docs)
-            docs = [d for d in docs if _doc_allowed(d)]
-            logger.info(
-                f"[search_kb] tag-filter applied docs={pre}->{len(docs)}"
-                f" allow_map={{kb: [n_files]}}="
-                f"{ {k: len(v) for k, v in file_filter.items()} }"
-            )
+        matched = len(docs)
+        started = time.monotonic()
+        docs, reranked, rerank_note = await _rerank_documents(
+            docs,
+            query,
+            user_id=login_user.user_id,
+            app_type=app_type,
+            candidate_size=search_conf.rerank_candidate_size,
+        )
+        rerank_ms = int((time.monotonic() - started) * 1000)
+        if rerank_note:
+            notes.append(rerank_note)
+        docs = docs[:limit]
 
         docs = annotate_rag_documents_with_citations(docs)
         citation_items = collect_rag_citation_registry_items(docs)
@@ -966,17 +993,18 @@ async def _build_knowledge_search_tool(
         chunks = await handles_for_chunks(citation_scope, citation_items, [_format_chunk(doc) for doc in docs])
         results = [_annotate_retrieved_chunk(chunk, image_registry, kb_image_stage) for chunk in chunks]
 
-        # Surface per-KB failures as synthetic chunks carrying
-        # <retrieval_error>. The frontend detects these and renders the KB
-        # chip in an error state with the error message, so users see which
-        # KB failed and why instead of the tool silently dropping them.
-        # They go first: an oversized result shows the model only its head.
+        # Per-KB failures as synthetic chunks carrying <retrieval_error>; the
+        # frontend renders those KB chips in an error state. They go right after the
+        # summary: an oversized result shows the model only its head.
         failed: list = []
-        for f in failures or []:
-            kb_name = f.get("name") or ""
-            if not kb_name:
-                # fall back to the name we resolved earlier
-                kb_name = kb_name_by_id.get(str(f.get("id", "")), "")
+        for f in scope_failures + list(failures or []):
+            kb_name = f.get("name") or kb_name_by_id.get(str(f.get("id", "")), "")
+            if f.get("error") == NO_SCOPED_FILES_ERROR:
+                # AC-16: an empty tag scope is a normal "no result", not a retrieval failure.
+                notes.append(
+                    f"No searchable files carry the requested tags in knowledge base {kb_name or f.get('id')}."
+                )
+                continue
             err_text = str(f.get("error") or "").replace("</retrieval_error>", "")
             failed.append(
                 "{"
@@ -987,29 +1015,53 @@ async def _build_knowledge_search_tool(
             )
             if info := FailureContextAdapter.validate(f.get("failure_info")):
                 failed.append({"error": "Knowledge retrieval failed.", "failure_info": info})
-        results = failed + results
+        results = [_summary(matched, len(results), reranked, notes), *failed, *results]
 
         logger.info(
-            f"[search_kb] returning {len(results)} chunks"
-            f" (ok={len(results) - len(failures or [])} failed={len(failures or [])})"
-            f" total_chars={sum(len(r) for r in results)}"
+            "[search_kb] kb_ids={} scoped={} matched={} returned={} reranked={} rerank_ms={} failed={} total_chars={}",
+            kb_ids_int,
+            {k: len(v) for k, v in candidate_file_ids.items()},
+            matched,
+            len(docs),
+            reranked,
+            rerank_ms,
+            [f.get("id") for f in failures or []],
+            sum(len(r) for r in results if isinstance(r, str)),
         )
         # A JSON array with one item per line, so an offloaded copy pages by line.
         # The artifact keeps the full text for the UI and history after the
         # model-facing content has been offloaded (ToolResultBudgetMiddleware).
-        from bisheng.linsight.domain.services.context_budget import json_array_lines
-
         text = json_array_lines(results)
         return text, text
 
     return StructuredTool.from_function(
         func=None,
         coroutine=_search,
-        name="search_knowledge_bases",
+        name=KNOWLEDGE_SEARCH_TOOL_NAME,
         description=description,
         args_schema=_SearchKbArgs,
         response_format="content_and_artifact",
     )
+
+
+def _knowledge_bases_info(kbs: list, tag_filters: dict | None) -> list[dict]:
+    """The knowledge search tool's view of the user's selection (both modes).
+
+    The retired personal knowledge base (type=2) is never searchable. ``source``
+    follows the row's actual type, never the request list an id arrived in.
+    """
+    pinned = {int(k): int(v) for k, v in (tag_filters or {}).items()}
+    return [
+        {
+            "id": kb.id,
+            "name": kb.name,
+            "description": kb.description or "",
+            "source": "space" if kb.type == KnowledgeTypeEnum.SPACE.value else "organization",
+            **({"selected_tag_id": pinned[kb.id]} if kb.id in pinned else {}),
+        }
+        for kb in kbs
+        if kb.type != KnowledgeTypeEnum.PRIVATE.value
+    ]
 
 
 async def _resolve_user_kb_selection(data: APIChatCompletion) -> list[dict]:
@@ -1017,9 +1069,7 @@ async def _resolve_user_kb_selection(data: APIChatCompletion) -> list[dict]:
 
     Returns [] if the user hasn't picked any KB. Used both for building the
     `search_knowledge_bases` tool and for composing the user prompt's
-    <selected_knowledge_bases> section. Each KB dict carries the set of tag
-    names attached to files inside it (aggregated), so the model can pick
-    meaningful tag filters when calling search_knowledge_bases.
+    <selected_knowledge_bases> section.
     """
     ukb = data.use_knowledge_base
     if not ukb:
@@ -1027,89 +1077,19 @@ async def _resolve_user_kb_selection(data: APIChatCompletion) -> list[dict]:
     from bisheng.knowledge.domain.services.knowledge_space_tag_filter_service import KnowledgeSpaceTagFilterService
 
     await KnowledgeSpaceTagFilterService().validate_selection(ukb.knowledge_space_tag_filters)
-    org_ids = list(ukb.organization_knowledge_ids or [])
-    space_ids = list(ukb.knowledge_space_ids or [])
-    ids = org_ids + space_ids
+    ids = list(ukb.organization_knowledge_ids or []) + list(ukb.knowledge_space_ids or [])
     if not ids:
         return []
-    # Preserve the bucket each ID came from so `queryChunksFromDB` can route
-    # space-type KBs past the auth check (they're personal) while org-type
-    # still enforce permissions.
-    space_id_set = set(space_ids)
+    # The request's two id lists are only a legacy selector shape: since F118
+    # every document knowledge base is a space (type=3), so routing follows the
+    # row's actual type, never the list an id arrived in.
     try:
         kbs = await KnowledgeDao.aget_list_by_ids(ids)
     except Exception as exc:
         logger.warning(f"Failed to load Knowledge rows for {ids}: {exc}")
         return []
-
-    # Best-effort aggregation of file-level tags per KB. A KB with many files
-    # can have a large tag set; we cap the total tags advertised per KB at 50
-    # to avoid prompt bloat.
-    tags_by_kb: dict[int, list[str]] = {}
-    try:
-        from bisheng.database.models.group_resource import ResourceTypeEnum
-        from bisheng.database.models.tag import TagDao
-        from bisheng.knowledge.domain.models.knowledge_file import KnowledgeFileDao
-
-        for kb in kbs:
-            try:
-                files = await KnowledgeFileDao.aget_file_by_filters(
-                    knowledge_id=kb.id,
-                    page=1,
-                    page_size=500,
-                )
-            except Exception:
-                files = []
-            file_ids = [str(f.id) for f in files] if files else []
-            if not file_ids:
-                tags_by_kb[kb.id] = []
-                continue
-            try:
-                # Route by KB source: knowledge space files use SPACE_FILE,
-                # organization knowledge base files use KNOWLEDGE_FILE. Without
-                # this, tags on org-KB files never reach the prompt.
-                resource_type = (
-                    ResourceTypeEnum.SPACE_FILE if kb.id in space_id_set else ResourceTypeEnum.KNOWLEDGE_FILE
-                )
-                tag_map = TagDao.get_tags_by_resource(resource_type, file_ids)
-                seen: set[str] = set()
-                names: list[str] = []
-                for tags in tag_map.values():
-                    for tag in tags:
-                        if tag.name and tag.name not in seen:
-                            seen.add(tag.name)
-                            names.append(tag.name)
-                            if len(names) >= 50:
-                                break
-                    if len(names) >= 50:
-                        break
-                tags_by_kb[kb.id] = names
-            except Exception as exc:
-                logger.warning(f"Failed to aggregate tags for kb={kb.id}: {exc}")
-                tags_by_kb[kb.id] = []
-    except Exception as exc:
-        logger.warning(f"Tag aggregation unavailable: {exc}")
-
-    resolved = [
-        {
-            "id": kb.id,
-            "name": kb.name,
-            "description": kb.description or "",
-            "tags": tags_by_kb.get(kb.id, []),
-            "source": "space" if kb.id in space_id_set else "organization",
-            **(
-                {"selected_tag_id": ukb.knowledge_space_tag_filters[kb.id]}
-                if kb.id in ukb.knowledge_space_tag_filters
-                else {}
-            ),
-        }
-        for kb in kbs
-    ]
-    logger.info(
-        f"[resolve_user_kb] resolved {len(resolved)} kbs"
-        f" ids={[kb['id'] for kb in resolved]}"
-        f" tag_counts={[len(kb['tags']) for kb in resolved]}"
-    )
+    resolved = _knowledge_bases_info(kbs or [], ukb.knowledge_space_tag_filters)
+    logger.info(f"[resolve_user_kb] resolved {len(resolved)} kbs ids={[kb['id'] for kb in resolved]}")
     return resolved
 
 
@@ -1209,7 +1189,7 @@ async def _agent_initialize_chat(
         conversation_id = uuid4().hex
         new_session = MessageSession(
             chat_id=conversation_id,
-            name="New Chat",
+            name="",  # empty = title pending
             flow_type=FlowType.WORKSTATION.value,
             user_id=login_user.user_id,
         )
@@ -1281,6 +1261,7 @@ async def _agent_initialize_chat(
         mark_session_content_violation(conversation_id)
         return ws_config, conversation, message, None, model_info, is_new_conversation
     bisheng_llm = await LLMService.get_bisheng_llm(
+        workbench_selection=True,
         model_id=data.model,
         app_id=ApplicationTypeEnum.DAILY_CHAT.value,
         app_name=ApplicationTypeEnum.DAILY_CHAT.value,
@@ -1385,7 +1366,7 @@ def _to_linsight_submit(data: APIChatCompletion):
 
     - **Tools**: daily ``ToolPayload`` ids live in the SAME ``GptsTools`` table as
       linsight (both resolve via ``ToolExecutor``); the linsight per-app config
-      whitelist is dropped (see ``init_linsight_config_tools``), so the user's
+      whitelist is dropped (see ``tool_assembly.plan_run_tools``), so the user's
       daily tool selection binds directly. We wrap the flat ids into the grouped
       linsight tool shape (``_extract_tool_ids`` reads ``children[].id``).
     - **Files**: threaded as linsight-resolvable refs (see below).
@@ -1453,6 +1434,7 @@ def _to_linsight_submit(data: APIChatCompletion):
         org_knowledge_enabled=bool(org_ids),
         organization_knowledge_ids=org_ids or None,
         knowledge_space_ids=space_ids or None,
+        knowledge_space_tag_filters=(dict(ukb.knowledge_space_tag_filters) if ukb else None) or None,
         model=data.model or None,
         files=submit_files,
         tools=submit_tools,

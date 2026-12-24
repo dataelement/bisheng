@@ -109,21 +109,17 @@ class PersonalSkillService:
         return SkillCenter(shown_personal, shown_enterprise, len(personal), len(enterprise))
 
     async def list_candidates(self, user_id: int) -> list[LinsightSkill]:
-        """Enabled tenant skills and enabled personal skills.
-
-        An enabled personal skill hides the tenant skill of the same name.
-        """
+        """Enabled personal skills and remaining enterprise skills."""
         personal, enterprise = await self._center_rows(user_id)
-        covered = {row.name for row in personal if bool(row.enabled)}
-        candidates = [row for row in personal if bool(row.enabled)]
-        candidates.extend(row for row in enterprise if row.name not in covered)
-        return candidates
+        return [row for row in personal if row.enabled] + enterprise
 
     async def _center_rows(self, user_id: int) -> tuple[list[LinsightSkill], list[LinsightSkill]]:
+        from bisheng.linsight.domain.services.user_skills import unshadowed_enterprise
+
         rows = await LinsightSkillDao.list_visible(user_id)
         personal = [row for row in rows if row.owner_user_id == user_id]
         enterprise = [row for row in rows if row.owner_user_id == 0 and bool(row.enabled)]
-        return personal, enterprise
+        return personal, unshadowed_enterprise(enterprise, personal)
 
     async def usage(self, user_id: int) -> PersonalSkillUsage:
         count, total = await LinsightSkillDao.personal_usage(user_id)
@@ -159,15 +155,19 @@ class PersonalSkillService:
         return row
 
     async def _load_center_skill(self, user_id: int, skill_id: int) -> LinsightSkill:
-        """A skill the center can open: this user's copy, or a tenant skill.
+        """A skill the center can open: this user's copy, or a tenant skill they may use.
 
-        Tenant skills are not checked with ``require_business_action``. Using
-        one does not depend on the owner written when it was created.
+        The same ``use`` check the center list applies, so an id cannot open a skill
+        the list hides. A skill the user switched off stays readable.
         """
         row = await LinsightSkillDao.get_by_id(skill_id)
         if row is None:
             raise SkillNotFoundError()
         if row.owner_user_id == 0:
+            from bisheng.linsight.domain.services.user_skills import UserSkillsService
+
+            if not await UserSkillsService(user_id).records(False, candidates=[row]):
+                raise SkillNotFoundError()
             return row
         return await self._load_own_skill(user_id, skill_id, action="edit")
 

@@ -90,6 +90,7 @@ jest.mock("recoil", () => ({
 }));
 jest.mock("~/components/Chat/Input/AgentToolSelector", () => ({
   useAgentToolPreferences: noop,
+  useDailySkillPreferences: noop,
 }));
 jest.mock("~/utils", () => ({
   cn: (...values: unknown[]) => values.filter(Boolean).join(" "),

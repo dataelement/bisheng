@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+from typing import Annotated, Literal
+
 from fastapi import APIRouter, Depends, Query
 
 from bisheng.common.dependencies.user_deps import UserPayload
 from bisheng.common.errcode.base import BaseErrorCode
 from bisheng.common.errcode.open_api import ServiceAccountOperationForbiddenError
+from bisheng.common.errcode.permission import InvalidCatalogActionError, PermissionDeniedError
 from bisheng.common.schemas.api import UnifiedResponseModel, resp_200
+from bisheng.core.context.tenant import DEFAULT_TENANT_ID, get_current_tenant_id
 from bisheng.permission.api.actors import permission_actor
 from bisheng.permission.api.dependencies import (
     PermissionResourceNormalizerPort,
@@ -16,6 +20,8 @@ from bisheng.permission.api.dependencies import (
     get_resource_permission_api,
 )
 from bisheng.permission.api.responses import permission_error_response
+from bisheng.permission.application.access import get_f048_resource_registry
+from bisheng.permission.application.business_authorization import batch_check_business_actions
 from bisheng.permission.domain.schemas import (
     GrantMutationRequest,
     PermissionModeApplyRequest,
@@ -111,9 +117,41 @@ async def get_my_resource_permissions(
     login_user: UserPayload = Depends(UserPayload.get_login_user),
     api: ResourcePermissionApiPort = Depends(get_resource_permission_api),
     resources: PermissionResourceNormalizerPort = Depends(get_permission_resource_normalizer),
+    actions: Annotated[list[Literal["edit", "delete", "manage_permission"]] | None, Query(max_length=3)] = None,
 ) -> UnifiedResponseModel:
     try:
         resource_type = await resources.anormalize_permission_resource(resource_type, resource_id)
+        if actions is not None:
+            if resource_type != "tool":
+                raise InvalidCatalogActionError()
+            actor = await permission_actor(login_user)
+            allowed = await batch_check_business_actions(
+                login_user,
+                resource_type=resource_type,
+                resource_ids=(resource_id,),
+                actions=("visible", *actions),
+            )
+            allowed_actions = allowed.get(resource_id, frozenset())
+            if "visible" not in allowed_actions:
+                raise PermissionDeniedError()
+            registry = await get_f048_resource_registry()
+            target = await registry.resolve(
+                resource_type=resource_type, resource_id=resource_id, actor=actor, action="visible"
+            )
+            if target.tenant_id != (get_current_tenant_id() or DEFAULT_TENANT_ID):
+                raise PermissionDeniedError()
+            # Resource-level restrictions still apply to actions granted by an admin shortcut.
+            result = []
+            for action in dict.fromkeys(actions):
+                if action in allowed_actions:
+                    try:
+                        await registry.resolve(
+                            resource_type=resource_type, resource_id=resource_id, actor=actor, action=action
+                        )
+                    except InvalidCatalogActionError:
+                        continue
+                    result.append(action)
+            return resp_200({"actions": result})
         data = await api.get_my_permissions(
             resource_type=resource_type,
             resource_id=resource_id,

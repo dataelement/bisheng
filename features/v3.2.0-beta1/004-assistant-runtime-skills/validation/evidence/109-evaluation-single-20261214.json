@@ -1,0 +1,54 @@
+{
+  "status": "BLOCKED_THIRD_PARTY_MODEL",
+  "attempts": [
+    {
+      "channel": "assistant_evaluation",
+      "model_kind": "real",
+      "ac": [
+        12,
+        42,
+        46,
+        53,
+        66,
+        68
+      ],
+      "checks": {},
+      "evaluation_id": 1,
+      "assistant_model_id": "6",
+      "grader_model_id": 3,
+      "task_status": 2,
+      "failure_classification": "third_party_model_overloaded",
+      "cleanup": {
+        "evaluation_deleted": true,
+        "owned_dataset_and_result_objects_removed": true
+      },
+      "exit_code": 1,
+      "source_commit": "727bae96afbd381c750fb3f6a8b2508580152819"
+    },
+    {
+      "channel": "assistant_evaluation",
+      "model_kind": "real",
+      "ac": [
+        12,
+        42,
+        46,
+        53,
+        66,
+        68
+      ],
+      "checks": {},
+      "evaluation_id": 2,
+      "assistant_model_id": "6",
+      "grader_model_id": 3,
+      "task_status": 2,
+      "failure_classification": "third_party_model_overloaded",
+      "cleanup": {
+        "evaluation_deleted": true,
+        "owned_dataset_and_result_objects_removed": true
+      },
+      "exit_code": 1,
+      "source_commit": "727bae96afbd381c750fb3f6a8b2508580152819"
+    }
+  ],
+  "retry_policy": "serial single row, 60-second initial pause; stopped after two upstream overloads; no stub substituted"
+}

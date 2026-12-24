@@ -21,6 +21,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
 import { managementRequestScope } from '@/controllers/managementScope';
+import { getModelVisibility } from "@/controllers/API/dshUnified";
 import { useModel } from "..";
 import { UserSelectableModels } from "../UserSelectableModels";
 import { updateModelMetadata } from "../userModelMetadata";
@@ -35,6 +36,8 @@ export const ModelSelect = ({
   options,
   onChange,
   placeholder = "",
+  disabled = false,
+  testId = undefined,
 }) => {
   const { t } = useTranslation();
   const selectLabels = useSelectLabels();
@@ -42,7 +45,7 @@ export const ModelSelect = ({
   const cascaderValue = useMemo(() => toModelCascaderValue(value, options, true), [options, value]);
 
   return (
-    <div className="min-w-0">
+    <div className="min-w-0" data-testid={testId}>
       <Label className="bisheng-label inline-flex items-center">
         <span>{label}</span>
         {required && <span className="text-red-500 text-xs">*</span>}
@@ -54,6 +57,7 @@ export const ModelSelect = ({
         options={cascaderOptions}
         value={cascaderValue}
         allowClear={close}
+        disabled={disabled}
         onChange={(path) => onChange(fromModelCascaderValue(path))}
         placeholder={placeholder || t("build.selectModel")}
         aria-label={typeof label === "string" && label ? label : t("build.selectModel")}
@@ -64,6 +68,36 @@ export const ModelSelect = ({
     </div>
   );
 };
+
+/** Tenant default for new conversations; saved with the rest of this page. */
+function ChatDefaultModelField({ value, options, models, onChange, disabled }) {
+  const { t } = useTranslation("model");
+  // Show the names employees see (configured display name, else the model name); other pickers keep theirs.
+  const labeled = useMemo(() => {
+    const names = new Map(models.filter((model) => model.displayName?.trim()).map((model) => [String(model.id), model.displayName.trim()]));
+    return options.map((group) => ({
+      ...group,
+      children: group.children?.map((child) => ({ ...child, label: names.get(String(child.value)) ?? child.label })),
+    }));
+  }, [models, options]);
+  const modelId = value ? Number(value) : null;
+  const visibility = useQuery({
+    queryKey: ["model-visibility", managementRequestScope(), modelId],
+    queryFn: ({ signal }) => getModelVisibility(modelId, signal),
+    enabled: !!modelId,
+    retry: false,
+  });
+  return (
+    <div className="max-w-[880px] space-y-1">
+      <ModelSelect close label={t("model.defaultModel")} value={value} options={labeled} onChange={onChange} disabled={disabled} />
+      <p className="text-xs text-muted-foreground">{t("model.defaultModelHelp")}</p>
+      {/* Only a reminder: employees who cannot see it keep their last pick. */}
+      {modelId && visibility.data && !visibility.data.everyone && (
+        <p role="status" className="text-xs text-warning">{t("model.defaultModelPartiallyVisible")}</p>
+      )}
+    </div>
+  );
+}
 
 export default function WorkbenchModel({ data, onBack }) {
   const { config: enterpriseConfig } = useDshBrowserConfig();
@@ -79,6 +113,7 @@ export default function WorkbenchModel({ data, onBack }) {
     chatTitleLlmId: null,
     memoryLlmId: null,
     imageReadModelId: null,
+    assistantOptimizationModelId: null,
     models: [],
   });
 
@@ -122,6 +157,7 @@ export default function WorkbenchModel({ data, onBack }) {
       chatTitleLlmId,
       memoryLlmId,
       imageReadModelId,
+      assistantOptimizationModelId,
       models,
     } = form;
     setSaveLoad(true);
@@ -143,6 +179,10 @@ export default function WorkbenchModel({ data, onBack }) {
         // Model that consolidates long-term memory; empty falls back to the first daily-chat model.
         memory_llm: memoryLlmId ? { id: String(memoryLlmId) } : null,
         image_read_model: imageReadModelId ? { id: String(imageReadModelId) } : null,
+        ...(assistantOptimizationModelId &&
+          String(assistantOptimizationModelId) !== String(linsightConfig?.assistant_optimization_model_id)
+          ? { assistant_optimization_model_id: Number(assistantOptimizationModelId) }
+          : {}),
       };
 
       await updateLinsightModelConfig(data);
@@ -166,6 +206,7 @@ export default function WorkbenchModel({ data, onBack }) {
         chatTitleLlmId: newConfig?.chat_title_llm?.id || null,
         memoryLlmId: newConfig?.memory_llm?.id || null,
         imageReadModelId: newConfig?.image_read_model?.id || null,
+        assistantOptimizationModelId: newConfig?.assistant_optimization_model_id ?? null,
         knowledgeSpaceLlmId: newConfig?.knowledge_space_llm?.id || null,
         models: newConfig?.models || [],
       });
@@ -212,6 +253,7 @@ export default function WorkbenchModel({ data, onBack }) {
         chatTitleLlmId: linsightConfig.chat_title_llm?.id || null,
         memoryLlmId: linsightConfig.memory_llm?.id || null,
         imageReadModelId: linsightConfig.image_read_model?.id || null,
+        assistantOptimizationModelId: linsightConfig.assistant_optimization_model_id ?? null,
         knowledgeSpaceLlmId: linsightConfig.knowledge_space_llm?.id || null,
         models: linsightConfig.models || [],
       });
@@ -231,6 +273,16 @@ export default function WorkbenchModel({ data, onBack }) {
         configuredModels={form.models}
         enterpriseEnabled={!!(enterpriseConfig?.credit_billing_enabled ?? enterpriseConfig?.enabled)}
         disabled={saveload || !linsightConfig}
+        defaultModel={
+          <ChatDefaultModelField
+            value={form.chatDefaultModelId}
+            options={llmOptions}
+            models={form.models}
+            // A pick made while saving would be overwritten by the refresh after the save.
+            disabled={saveload || !linsightConfig}
+            onChange={(val) => handleDefaultModelChange("chatDefaultModelId", val)}
+          />
+        }
         onMetadataChange={(model, changes) =>
           setForm((prev) => ({
             ...prev,
@@ -238,7 +290,7 @@ export default function WorkbenchModel({ data, onBack }) {
           }))
         }
       />
-      {unavailableConfiguredModels.length > 0 && <section className="space-y-2 rounded-md border p-4">
+      {unavailableConfiguredModels.length > 0 && <section className="space-y-2 rounded-md border p-4" data-testid="system-model-unavailable">
         <h3 className="text-sm font-medium">{t("model.unavailableConfiguredModels")}</h3>
         <ul className="space-y-2">
           {unavailableConfiguredModels.map((model) => {
@@ -255,7 +307,7 @@ export default function WorkbenchModel({ data, onBack }) {
         </ul>
       </section>}
       <details className="mt-2 border-t pt-4">
-        <summary className="cursor-pointer text-sm text-muted-foreground">
+        <summary className="cursor-pointer text-sm text-muted-foreground" data-testid="system-model-other-settings">
           {t("model.otherModelSettings")}
         </summary>
         <div className="mt-4 max-w-[880px] space-y-4">
@@ -266,14 +318,6 @@ export default function WorkbenchModel({ data, onBack }) {
             value={form.linsightDefaultModelId}
             options={llmOptions}
             onChange={(val) => handleDefaultModelChange("linsightDefaultModelId", val)}
-          />
-          <ModelSelect
-            close
-            label={t("model.dailyDefaultModel")}
-            tooltipText={`${t("model.dailyDefaultModelTooltip")} ${t("model.defaultModelVisibilityNote")}`}
-            value={form.chatDefaultModelId}
-            options={llmOptions}
-            onChange={(val) => handleDefaultModelChange("chatDefaultModelId", val)}
           />
           <h3 className="bisheng-label">{t("model.workbenchVoiceModel")}</h3>
           <div className="border rounded-lg p-4 -mt-3 space-y-4">
@@ -318,13 +362,20 @@ export default function WorkbenchModel({ data, onBack }) {
             onChange={(val) => setForm({ ...form, imageReadModelId: val })}
           />
           <SharedToolSettings disabled={saveload || !linsightConfig} />
+          <ModelSelect
+            label={t("model.assistantAutoOptimizationModel")}
+            testId="system-model-assistant-optimization"
+            value={form.assistantOptimizationModelId}
+            options={llmOptions}
+            onChange={(value) => setForm({ ...form, assistantOptimizationModelId: value })}
+          />
         </div>
       </details>
       <div className="mt-6 flex justify-end gap-4">
         <Button variant="outlined" color="default" onClick={onBack}>
           {t("model.cancel")}
         </Button>
-        <Button disabled={saveload || !linsightConfig} onClick={handleSave} loading={saveload}>
+        <Button disabled={saveload || !linsightConfig} onClick={handleSave} loading={saveload} data-testid="system-model-save-workbench">
           {t("model.save")}
         </Button>
       </div>

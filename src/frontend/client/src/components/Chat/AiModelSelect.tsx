@@ -8,7 +8,7 @@ import type { BsConfig, ModelPricingHint } from "~/types/chat";
  * Credit ratio after the model name: "3.00x" or "Free"; nothing when the server sent none.
  * The base model reads "1.00x" without a word: picker cells are narrow and truncate long labels.
  */
-function modelRatioText(hint: ModelPricingHint | null | undefined, free: string): string {
+export function modelRatioText(hint: ModelPricingHint | null | undefined, free: string): string {
   if (!hint) return "";
   if (hint.free) return free;
   return hint.ratio ? `${hint.ratio}x` : "";
@@ -108,6 +108,7 @@ const AiModelSelect = memo(({ options, value, disabled, disabledReason, onChange
       backLabel={localize("modelPicker.back")}
       searchPlaceholder={localize("com_ui_select_search_model")}
       aria-label={localize("com_ui_select_model")}
+      data-testid="chat-model-select"
       className="min-w-0 max-w-[min(50vw,288px)] touch-mobile:max-w-[min(60vw,200px)]"
     />
   );

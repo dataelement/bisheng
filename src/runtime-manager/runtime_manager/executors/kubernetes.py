@@ -25,6 +25,7 @@ from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
 from runtime_manager.deployment_policy import HELPERS, DeploymentPolicy
 from runtime_manager.executors.protocol import ExecutorError
+from runtime_manager.health_probe import HealthProbe
 from runtime_manager.k8s_admission import template_projection
 from runtime_manager.k8s_client import KubernetesAPIError, KubernetesClient
 from runtime_manager.k8s_lifecycle import StopIdentity, finish_stop, request_stop
@@ -434,7 +435,8 @@ class KubernetesExecutor:
         command = startup.get("command") or []
         if not isinstance(command, (list, tuple)) or any(not isinstance(x, str) for x in command):
             raise ExecutorError("frozen_command_invalid")
-        tier, health = payload.get("tier", {}), payload.get("health", {})
+        tier = payload.get("tier", {})
+        health = HealthProbe.model_validate(payload.get("health", {}))
         reference = reference or _ref(operation, purpose)
         pvc = (
             ""
@@ -452,7 +454,7 @@ class KubernetesExecutor:
                 version_id=operation.get("version_id", ""),
                 version_no=payload.get("version_no"),
                 port=payload.get("port", 8080),
-                health_path=health.get("path", "/"),
+                health_path=health.path,
                 base_path=payload.get("base_path", ""),
                 language=profile.get("language") or payload.get("runtime", ""),
             )
@@ -513,7 +515,9 @@ class KubernetesExecutor:
             mode=mode,
             runtime_language=profile.get("language", ""),
             port=payload.get("port", 8080),
-            health_path=health.get("path", "/"),
+            health_path=health.path,
+            health_timeout=health.timeout,
+            health_startup_timeout=health.startup_timeout,
             env=defaults,
             schema_plan=tuple(payload.get("migration_plan", [])) if purpose in {"probe", "preview"} else (),
             temporary_mb=inputs.get("temporary_storage_mb", 4096),
@@ -767,9 +771,11 @@ class KubernetesExecutor:
         return deadline
 
     def _startup_window(self, operation, row, pod):
-        policy_raw = operation.get("payload", {}).get("execution_policy_json")
+        payload = operation.get("payload", {})
+        policy_raw = payload.get("execution_policy_json")
         timeouts = json.loads(policy_raw).get("timeouts", {}) if policy_raw else {}
-        init_window, health_window = timeouts.get("init_phase", 90), timeouts.get("health", 90)
+        init_window = timeouts.get("init_phase", 90)
+        health_window = payload.get("health", {}).get("startup_timeout") or timeouts.get("health", 90)
         now = self.clock.time()
 
         def timestamp(raw):
@@ -870,7 +876,7 @@ class KubernetesExecutor:
             row = self.platform.resource(plan.resource_ref)
             pod = self._fresh(row)
             try:
-                deadline, initialized = self._startup_window(expected, row, pod)
+                deadline, initialized = self._startup_window(operation, row, pod)
             except ExecutorError as exc:
                 raise ExecutorError(str(exc), tail=self._diagnostic(operation, plan.resource_ref)) from None
             deadline = min(deadline, operation_deadline)
@@ -1488,7 +1494,20 @@ class KubernetesExecutor:
                             not isinstance(image, dict)
                             or set(image) != set(target)
                             or image["role"] != target["role"]
-                            or image["reference"] != target["reference"]
+                            or not re.fullmatch(
+                                r"[A-Za-z0-9][A-Za-z0-9./:_-]*@sha256:[a-f0-9]{64}", image.get("reference", "")
+                            )
+                            or (
+                                image["reference"] != target["reference"]
+                                and not (
+                                    target["role"] in {"runtime", "preparer"}
+                                    and not target["image_id"]
+                                    and "@sha256:" not in target["reference"]
+                                    and image["reference"].startswith(
+                                        target["reference"].rsplit(":", 1)[0] + "@sha256:"
+                                    )
+                                )
+                            )
                             or not re.fullmatch(r"sha256:[a-f0-9]{64}", image.get("image_id", ""))
                             or (target["image_id"] and image["image_id"] != target["image_id"])
                         ):
@@ -1501,6 +1520,15 @@ class KubernetesExecutor:
             if self.clock.time() >= limit:
                 raise ExecutorError("image_check_timeout")
             self.clock.sleep(min(1, limit - self.clock.time()))
+
+    def resolve_profile(self, operation):
+        profile = dict(operation["payload"]["profile"])
+        result = self._image_check(operation)
+        for image in result["images"]:
+            if image["role"] in {"runtime", "preparer"}:
+                profile[image["role"] + "_image"] = image["reference"]
+                profile[image["role"] + "_image_id"] = image["image_id"]
+        return profile
 
     def prepare(self, operation):
         if operation["kind"] != "prepare":
@@ -1525,7 +1553,8 @@ class KubernetesExecutor:
             }
         if mode not in {"bundle", "source-image"}:
             raise ExecutorError("preparation_mode_unavailable")
-        self._image_check(operation)
+        if not payload.get("profile_images_resolved"):
+            self._image_check(operation)
         document = {
             key: copy.deepcopy(payload[key]) for key in ("tenant_id", "source_artifact_id", "profile", "delivery")
         }

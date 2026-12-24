@@ -124,3 +124,58 @@ async def test_chat_wrapper_uses_bounded_client_without_mutating_original():
         assert execution.llm is wrapper and inner.http_async_client is http and not http.is_closed
         assert observed[0].headers["x-client-request-id"] == "22222222-2222-4222-8222-222222222222"
         assert observed[0].extensions["timeout"]["read"] == 240
+
+
+@pytest.mark.parametrize("streaming", [False, True])
+async def test_responses_keeps_privacy_preparation_and_network_deadlines(monkeypatch, streaming):
+    from bisheng.dsh.infrastructure import responses_adapter as adapter
+
+    monkeypatch.setattr(network, "FIRST_RESPONSE_SECONDS", 0.01)
+    monkeypatch.setattr(network, "STREAM_IDLE_SECONDS", 0.01)
+    execution = adapter.ResponsesExecution(None, SimpleNamespace(model="synthetic"), {"input": []})
+    calls = []
+
+    async def prepare():
+        calls.append("privacy")
+        execution.parameters["instructions"] = "redacted"
+
+    async def invoke():
+        assert execution.parameters["instructions"] == "redacted"
+        calls.append("sent")
+        try:
+            await asyncio.Event().wait()
+        finally:
+            calls.append("closed")
+
+    async def stream():
+        assert execution.parameters["instructions"] == "redacted"
+        calls.append("sent")
+        try:
+            yield {"type": "response.created"}
+            await asyncio.Event().wait()
+        finally:
+            calls.append("closed")
+
+    real = network.stream_model if streaming else network.invoke_model
+
+    def bounded(subject):
+        calls.append("network")
+        return real(subject)
+
+    monkeypatch.setattr(execution, "_prepare_privacy", prepare)
+    monkeypatch.setattr(execution, "_invoke", invoke)
+    monkeypatch.setattr(execution, "_stream", stream)
+    monkeypatch.setattr(adapter, "stream_model" if streaming else "invoke_model", bounded)
+
+    async def run():
+        if streaming:
+            async for _ in execution.stream():
+                pass
+        else:
+            await execution.invoke()
+
+    with pytest.raises(TimeoutError):
+        await asyncio.wait_for(run(), timeout=1)
+    assert calls.count("network") == 1
+    assert calls.index("privacy") < calls.index("sent")
+    assert calls[-1] == "closed"

@@ -2,6 +2,7 @@
 {{- if ne .Values.gateway.contractVersion "2.0.0" }}{{ fail "bundled Gateway SQL/config contract is 2.0.0; use its matching image or deliver a new versioned contract" }}{{ end -}}
 {{- $host := .Values.gateway.database.host -}}{{- if not $host }}{{ $host = include "bisheng.host" (list . "mysql") }}{{ end -}}
 {{- $configName := default (include "bisheng.component" (list . "gateway-config")) .Values.gateway.config.existingConfigMap -}}
+{{- $workflowNodeDebugTimeoutMs := 3900000 -}}
 {{- if not .Values.gateway.config.existingConfigMap }}
 apiVersion: v1
 kind: ConfigMap
@@ -30,6 +31,14 @@ data:
               predicates:
                 - Path=/api/v1/dsh/mobile/attach
                 - Header=Upgrade, (?i)websocket
+            - id: bisheng-workflow-node-debug
+              order: -5
+              uri: http://{{ include "bisheng.backendService" . }}:{{ .Values.backend.service.port }}
+              predicates: ["Path=/api/v1/workflow/run_once"]
+              metadata: {response-timeout: {{ $workflowNodeDebugTimeoutMs }}}
+              filters:
+                - name: CacheRequestBody
+                  args: {bodyClass: java.lang.String}
             - id: bisheng-http
               uri: http://{{ include "bisheng.backendService" . }}:{{ .Values.backend.service.port }}
               predicates: ["Path=/api/v1/**,/api/v2/**,/api/v3/**"]
@@ -135,7 +144,7 @@ spec:
   template:
     metadata:
       annotations:
-        checksum/gateway: {{ dict "gateway" .Values.gateway "redis" .Values.redis "backend" .Values.backend "publicUrl" .Values.publicUrl | toJson | sha256sum }}
+        checksum/gateway: {{ dict "gateway" .Values.gateway "redis" .Values.redis "backend" .Values.backend "publicUrl" .Values.publicUrl "workflowNodeDebugTimeoutMs" $workflowNodeDebugTimeoutMs | toJson | sha256sum }}
         deployment.bisheng.io/config-revision: {{ .Values.global.configRevision | quote }}
       labels:
         {{- include "bisheng.selectorLabels" . | nindent 8 }}

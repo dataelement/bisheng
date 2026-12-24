@@ -1,5 +1,5 @@
 // @ts-strict-ignore
-import { managementStreamUrl } from "@/controllers/request";
+import { managementStreamUrl, showApiError } from "@/controllers/request";
 import { LoadingState } from "@/components/bs-icons/loading/LoadingState";
 import { Button, Textarea, notification, toast } from '@bisheng/ui';
 import { TitleIconBg } from "@/components/bs-comp/cardComponent";
@@ -33,20 +33,36 @@ export default function AutoPromptDialog({ onOpenChange }) {
     const { assistantState, dispatchAssistant } = useAssistantStore()
 
     const eventSourceRef = useRef<EventSource | null>(null)
+    const generationRef = useRef(0)
     const init = async () => {
+        const generation = ++generationRef.current
         // A retry replaces the previous run instead of letting both stream into the dialog
         eventSourceRef.current?.close()
         const prompt = areaRef.current?.value || assistantState.prompt
-        const res = await getAssistantOptimizeTaskApi(id, prompt)
+        setLoading(LoadType.Prompt)
+        const res = await getAssistantOptimizeTaskApi(id, prompt).catch((error: unknown) => {
+            if (generation === generationRef.current) {
+                setLoading(0)
+                setStoppedAt(LoadType.Prompt)
+                showApiError(error)
+            }
+            return null
+        })
+        if (!res || generation !== generationRef.current) return
         const apiUrl = `${__APP_ENV__.BASE_URL}/api/v1/assistant/auto?task_id=${res.task_id}`;
         const eventSource = new EventSource(managementStreamUrl(apiUrl));
         eventSourceRef.current = eventSource
         setStoppedAt(0)
         if (areaRef.current) areaRef.current.value = ''
+        if (guideAreaRef.current) guideAreaRef.current.value = ''
+        setQuestion([])
+        setTools([])
+        setFlows([])
         let queue: number = LoadType.Prompt
         setLoading(queue)
 
         eventSource.onmessage = (event) => {
+            if (generation !== generationRef.current) return
             // If the event is parseable, return
             if (!event.data) {
                 return;
@@ -82,6 +98,7 @@ export default function AutoPromptDialog({ onOpenChange }) {
         };
 
         eventSource.onerror = (error: any) => {
+            if (generation !== generationRef.current) return
             console.error("EventSource failed:", error);
             eventSource.close();
             // The stream is over either way (normal close after the last step, or a dropped connection)
@@ -99,7 +116,10 @@ export default function AutoPromptDialog({ onOpenChange }) {
     useEffect(() => {
         // api
         init()
-        return () => eventSourceRef.current?.close()
+        return () => {
+            generationRef.current += 1
+            eventSourceRef.current?.close()
+        }
     }, [])
 
     const [loading, setLoading] = useState(0)

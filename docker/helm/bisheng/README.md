@@ -2,7 +2,9 @@
 
 ## 交付状态和前提
 
-这是 3.2.0-alpha1 标准安装源码，包含正式初始化命令及运行协议变更。**本轮只完成代码与部署文件；配套镜像尚未构建，真实安装和双架构验收尚未执行。** 正式用户应使用包含 `files/image-set.json`、`files/runtime-catalog/catalog.json` 及锁文件的发行 Chart，不能将源码 Chart 配到旧版镜像。
+这是 3.2.0-alpha2 标准安装源码，包含正式初始化命令及运行协议变更。**本轮为开发候选，配套正式镜像尚未发布，真实整套安装和双架构验收待执行。** 正式用户应使用包含 `files/image-set.json` 的发行 Chart，默认环境由 config.appImages 中五个镜像地址/tag 提供；不创建或挂载 official-catalog ConfigMap，不能将源码 Chart 配到旧版镜像。
+
+既有部署按 [F003 升级手册](../../../features/v3.2.0-beta1/003-vibe-deployment/deployment.md) 维护升级。
 
 运行前提：Kubernetes 1.28+、Helm 3.14+，Linux amd64 或 arm64 节点；支持实际执行 NetworkPolicy 的 CNI；API Server 能到达 Admission HTTPS Service。运维提供本集群 Pod/Service CIDR、DNS/API/内部平台访问范围，以及可用的持久存储。Chart 不安装存储驱动、不探测后宣称网络隔离成立、不修改节点 cgroup/磁盘。
 
@@ -77,7 +79,7 @@ runtime:
 ## 3. 安装和初始化
 
 ```bash
-helm upgrade --install demo ./bisheng-0.2.0.tgz \
+helm upgrade --install demo ./bisheng-0.3.0.tgz \
   --namespace demo --create-namespace -f company-values.yaml \
   --wait --wait-for-jobs --timeout 20m
 kubectl -n demo get pods,jobs
@@ -89,12 +91,12 @@ kubectl -n demo get pods,jobs
 
 1. 使用内置 MySQL 时，专属 Job 仅建立本安装配置的库、账号和库级授权；外部 MySQL 不传 root、不建库。内置 OpenFGA 先等待其专用库并执行官方 datastore migrate。
 2. 平台初始化 Job 执行现有 Alembic、全新环境 OpenFGA/权限 Catalog 初始化，以及启用 Vibe 时的可信官方运行目录缺项初始化。遇到已有但不匹配的授权状态报错，不能覆盖未知业务库。不存在“整套版本初始化已完成”的新表或总标记。
-3. API、Worker 等只读等待实际 schema/权限/catalog 状态，然后进入正常服务入口。Job 与应用可同时创建，通过有限等待处理启动先后。Gateway 开启时另行初始化固定版本专用 SQL，JVM 等待其就绪。
+3. API、Worker 等只读等待实际 schema/权限/默认环境登记状态，然后进入正常服务入口。Job 与应用可同时创建，通过有限等待处理启动先后。Gateway 开启时另行初始化固定版本专用 SQL，JVM 等待其就绪。
 4. 打开网页登录并正常注册。**第一个注册用户成为超管**；没有预置 admin、密码或伪造账号。其他默认业务数据沿用服务正常启动逻辑。
 
 初始化失败查看该 Job 日志并修复真实配置后重试；不要手工伪造完成标记。普通生产 API/Worker 不获得授权模型写权限。`bootstrap.timeoutSeconds/activeDeadlineSeconds` 决定有限等待，`helm --timeout` 应覆盖初始化和镜像拉取时间。
 
-官方运行目录来自发行包内固定文件，系统来源没有用户身份，升级只补缺项、不覆盖用户语言默认选择，不改已经冻结的应用组合。人工导入/选择全局运行环境仍走既有超管 API/CLI；本次不新增模板管理页面。
+官方运行目录来自配套后端镜像内固定数据，系统来源没有用户身份，升级只补缺项、不覆盖用户语言默认选择，不改已经冻结的应用组合。人工导入/选择全局运行环境仍走既有超管 API/CLI；本次不新增模板管理页面。
 
 ## 4. 外部依赖与混合部署
 
@@ -188,7 +190,7 @@ python scripts/verify_k8s_runtime.py --context company \
 
 ## 8. 升级、卸载与故障
 
-标准 Chart 尚未对外发布，本期不提供既有 122/其他手工安装迁入路径。未来同一标准 release 升级使用原 `--namespace/release`、原 values 和原 Secret；保留用户 false、语言默认、已冻结组合和 PVC。先备份数据库/对象/卷及凭据，检查兼容 image-set/catalog 后执行普通 `helm upgrade --wait --wait-for-jobs`。不靠重装来升级授权模型，不自动改变原出网策略。
+标准 Chart 尚未对外发布，本期不提供既有 122/其他手工安装迁入路径。未来同一标准 release 升级使用原 `--namespace/release`、原 values 和原 Secret；保留用户 false、语言默认、已冻结组合和 PVC。先备份数据库/对象/卷及凭据，检查兼容 image-set 和镜像配置 后执行普通 `helm upgrade --wait --wait-for-jobs`。不靠重装来升级授权模型，不自动改变原出网策略。
 
 卸载或关闭 Vibe 前先经正常平台流程停止应用、确认数据写入者已停止并备份。应用 Pod/数据不是 Helm 管理的控制器，`helm uninstall` 不等于停止应用或数据回滚。执行 namespace、PVC/PV、签名根、公钥、执行空间拒绝网络和 Admission 配置保留；Admission 服务删除后其执行域变更按 failurePolicy Fail 拒绝。运维在确认没有活动/未知写入者后，才单独审查清理这些保留资源。不要移除隔离规则后遗留运行 Pod。
 
@@ -196,9 +198,9 @@ python scripts/verify_k8s_runtime.py --context company \
 
 ## 9. 维护者发行流程
 
-`python scripts/package_helm.py --image-set release/image-set.json --catalog release/runtime-catalog --output dist/helm` 只打包 Chart，**不构建镜像、不访问集群**。清单 schema 1 需包含 release/source_revision、runtime_contract=2、gateway_sql_contract=2.0.0；images 必须覆盖平台、基础组件、Gateway、沙箱及全部 runtime/Helper，记录实际 digest、双架构和源码镜像相同 source_revision。catalog_images 必须完整覆盖官方目录的 runtime/preparer 材料。
+python scripts/package_helm.py --image-set release/image-set.json --output dist/helm 只打包 Chart，不构建镜像、不访问集群。image-set.app_images 包含 BISHENG_APP_PYTHON_IMAGE、BISHENG_APP_PYTHON_PREPARER_IMAGE、BISHENG_APP_NODE_IMAGE、BISHENG_APP_NODE_PREPARER_IMAGE、BISHENG_APP_STATIC_IMAGE 的地址/tag，写入 config.appImages。无需 --catalog、目录锁或 backend 指纹；服务镜像的来源、架构和合同检查保留。
 
-目录锁文件记录 schema_version=1、release、catalog_sha256；profiles 遵守 RuntimeProfileDefinition，包含 Python3.11、Node20、Static 双架构及合法默认引用。包带完整 image-set/catalog/本地子 Chart 并生成 SHA256 文件。CI 只做源码矩阵检查，使用明确的虚构 fixture，不发布伪造正式包。真实镜像来源、原生架构运行、隔离与持久化证据仍由正式发行流水线另行验证。
+应用基础镜像在实际构建时解析并记录身份。镜像缺失或架构不匹配在该构建中报错，不阻断 backend 启动。包内保留 image-set 和本地子 Chart，并生成 SHA256 文件。
 
 发行脚本还要求 image-set 的 source_revision 等于当前 Git HEAD，且镜像/Chart 源码干净；目录按随包 RuntimeProfileDefinition JSON Schema 校验。打包工具依赖 PyYAML 和 jsonschema。测试内虚构清单只验证拒绝/归档路径，不能作为正式镜像证据。
 
