@@ -115,7 +115,7 @@ function props() {
 }
 beforeEach(() => { mockSetSkills.mockClear(); mockAvailableSkills = mockSkills; mockSelectedTools = []; mockUseRealUploader = false; });
 
-test('the workbench chat audit indicator stays visible from the landing page through streaming', async () => {
+test('workbench audit changes from a grey tooltip to one persistent caption after sending', async () => {
   const user = userEvent.setup();
   const input = props();
   const name = 'runComposer.contentAudit';
@@ -127,8 +127,13 @@ test('the workbench chat audit indicator stays visible from the landing page thr
   expect(await screen.findByRole('tooltip')).toHaveTextContent(name);
   await user.keyboard('{Escape}');
   await waitFor(() => expect(screen.queryByRole('tooltip')).toBeNull());
-  view.rerender(<AiChatInput {...input} composerIdentity="conversation" allowConfiguration={false} isStreaming />);
-  expect(screen.getByRole('img', { name })).toBe(indicator);
+  expect(indicator).toHaveClass('text-text-3');
+  for (const streaming of [true, false]) {
+    view.rerender(<AiChatInput {...input} composerIdentity="conversation" auditBelowInput allowConfiguration={false} isStreaming={streaming} features={{ taskMode: true }} />);
+    expect(screen.queryByRole('img', { name })).toBeNull();
+    expect(screen.getByText(name).parentElement).toHaveClass('text-text-3');
+    expect(view.container.querySelectorAll('.dsh-chat-audit-indicator')).toHaveLength(1);
+  }
   expect(input.onSend).not.toHaveBeenCalled();
   expect(input.onStop).not.toHaveBeenCalled();
 });

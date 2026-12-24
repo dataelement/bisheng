@@ -115,6 +115,7 @@ body[data-dsh-chat-theme=dark] .dsh-web-chat .dsh-history-new-chat { background:
 }
 .dsh-chat-content { max-width:calc(clamp(680px,64%,920px) + 32px); max-width:calc(clamp(680px,64cqw,920px) + 32px); padding-inline:16px; }
 .dsh-chat-composer-seat { max-width:calc(clamp(680px,64%,920px) + 64px); max-width:calc(clamp(680px,64cqw,920px) + 64px); padding:8px 16px 20px; }
+.dsh-chat-composer-seat:has(.dsh-chat-input-shell > .dsh-chat-audit-indicator) { padding-bottom:max(2px,env(safe-area-inset-bottom)); }
 @supports not (margin-inline:auto) {
   .dsh-chat-content,
   .dsh-chat-composer-seat {

@@ -87,6 +87,7 @@ interface AiChatInputProps {
     composerIdentity?: string;
     size?: '' | 'mini';
     /** False on an established conversation: only switches the placeholder to the follow-up wording. */
+    auditBelowInput?: boolean;
     allowConfiguration?: boolean;
     features?: AiChatInputFeatures;
     disabled?: boolean;
@@ -152,6 +153,7 @@ const AiChatInput = memo(
     ({
         size = '',
         composerIdentity = '',
+        auditBelowInput = false,
         allowConfiguration = true,
         features,
         disabled = false,
@@ -802,13 +804,13 @@ const AiChatInput = memo(
                                     {localize('com_chat.media_parsing')}
                                 </span>
                             )}
-                            {runComposer && (
+                            {runComposer && !auditBelowInput && (
                                 <Tooltip content={auditLabel}>
                                     <span
                                         role="img"
                                         tabIndex={0}
                                         aria-label={auditLabel}
-                                        className="dsh-chat-audit-indicator inline-flex shrink-0 cursor-help items-center text-warning"
+                                        className="dsh-chat-audit-indicator inline-flex shrink-0 cursor-help items-center text-text-3"
                                     >
                                         <ShieldAlert aria-hidden="true" className="size-4" />
                                     </span>
@@ -889,6 +891,12 @@ const AiChatInput = memo(
                         </div>
                     </div>
                 </div>
+                {runComposer && auditBelowInput && (
+                    <div className="dsh-chat-audit-indicator mt-1 flex items-center justify-center gap-1.5 text-xs leading-5 text-text-3">
+                        <ShieldAlert aria-hidden="true" className="size-3.5 shrink-0" />
+                        <span>{auditLabel}</span>
+                    </div>
+                )}
             </div>
         );
     }
