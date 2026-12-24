@@ -139,16 +139,22 @@ it("copies a visible workflow from the sanitized source and restores the managed
   await waitFor(() => expect(latestQuery().get("managed")).toBe("true"))
 })
 
-it("publishes the current external revision without calling a hosted deployment", async () => {
+it.each([
+  ["draft", "publish"],
+  ["stopped", "publish"],
+  ["online", "stop"],
+])("toggles an external app directly from %s without approval controls", async (state, action) => {
   const user = userEvent.setup()
-  mocks.get.mockImplementation(async (url: string) => {
-    if (url === "/api/v1/external-apps/site") return { revision: 4 }
-    const data = [{ id: "site", name: "Portal", flow_type: 40, tags: [], app_state: "draft", allowed_actions: ["edit", "publish"] }]
-    return { data, page_size: 14, has_more: false, next_cursor: null }
-  })
+  const data = [{ id: "site", name: "Portal", flow_type: 40, tags: [], app_state: state, pending: true,
+    allowed_actions: ["edit", "publish", "unpublish"] }]
+  mocks.get.mockResolvedValue({ data, page_size: 14, has_more: false, next_cursor: null })
   render(<MemoryRouter><Apps /></MemoryRouter>)
   await selectOption(user, "build.appTypeFilter", "flow:externalApp")
   await waitFor(() => expect(latestQuery().get("flow_type")).toBe("40"))
-  await user.click(await screen.findByText("flow:externalPublish"))
-  await waitFor(() => expect(mocks.post).toHaveBeenCalledWith("/api/v1/external-apps/site/publish", { revision: 4 }))
+  const badge = screen.getAllByText("flow:externalApp").find(node => node.closest(".absolute.bottom-0.right-0"))
+  expect(badge).toBeTruthy()
+  expect(screen.queryByText(/flow:external(Publish|Withdraw|Pending)/)).toBeNull()
+  await user.click(await screen.findByRole("switch", { checked: state === "online" }))
+  await waitFor(() => expect(mocks.post).toHaveBeenCalledWith(`/api/v1/external-apps/site/${action}`, {}))
+  expect(mocks.get).not.toHaveBeenCalledWith("/api/v1/external-apps/site")
 })

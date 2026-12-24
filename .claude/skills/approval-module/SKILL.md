@@ -213,7 +213,7 @@ ApprovalCenterService.decide_task()
 
 ### 4.4 应用发布审批 (`app_publish_request`) — F055
 
-F016 外部应用：`POST /api/v1/external-apps/{id}/publish` 经 `publish_approval_service.submit_external` 复用此场景。申请人是实际提交用户，business_key 为独立的 release_id。明确关闭审批时直接生效，配置缺失仍报错。启用时走原路由和候选人校验。快照 kind=external 带目标链接和修订号，Handler 将终态分派到 ExternalAppService.finish，按租户、应用、审批实例、发布 ID 和修订号核对后写入 external_app_link，不产生托管部署。撤回走 POST /api/v1/external-apps/{id}/withdraw。以下部署约定适用于托管应用。
+F016 外部应用与工作流一样直接切换上下线，不进入该场景。历史 kind=external 快照仅供查阅，所有终态回调均不得修改应用。
 - **入口**：`app_publish/domain/services/publish_approval_service.py`（`bisheng deploy` 管线的审批节点；preset `condition_fields=["publish_app"]`、`pass_requires_condition=True`：**免审分支必须指定应用、申请人账号或身份**，见 §2；提交时传 `defer_dispatch=True`）
 - **Handler**：`AppPublishScenarioHandler`（`app_publish/domain/services/app_publish_scenario_handler.py`，**不在 `approval/` 下**）
 - **审批人来源**：`department_admin`（owner 的**主部门**管理员）**∪** `tenant_admin`，同一 OR 节点或签；preset 另放行 `direct_user`，否则管理员改配后再也放不回一个具名审批人（管理页的来源下拉就是从 `approver_source_types` 建的）

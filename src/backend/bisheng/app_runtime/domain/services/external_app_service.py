@@ -16,7 +16,7 @@ from bisheng.common.errcode.app_factory import (
     AppOnlineCannotDeleteError,
     AppStateConflictError,
 )
-from bisheng.core.context.tenant import get_current_tenant_id, tenant_execution_scope
+from bisheng.core.context.tenant import get_current_tenant_id
 from bisheng.database.models.user_link import UserLinkDao
 from bisheng.permission.application.access import get_f048_resource_adapter
 from bisheng.permission.application.business_authorization import check_business_action
@@ -28,7 +28,7 @@ def _tenant(user):
 
 
 def _check_revision(link, revision):
-    if link.pending_release_id or revision != link.revision:
+    if revision != link.revision:
         raise AppStateConflictError()
 
 
@@ -37,7 +37,14 @@ async def _authorize(user, app, operation):
 
 
 def _status(app, link):
-    return {"id": app.id, "state": app.state, "revision": link.revision, "pending": bool(link.pending_release_id)}
+    return {"id": app.id, "state": app.state, "revision": link.revision}
+
+
+async def _cancel_legacy_request(instance_id):
+    if instance_id:
+        from bisheng.approval.domain.services.approval_center_service import ApprovalCenterService
+
+        await ApprovalCenterService.cancel_instance_by_business(instance_id=instance_id, reason="external_app_updated")
 
 
 class ExternalAppService:
@@ -62,6 +69,11 @@ class ExternalAppService:
             await _authorize(user, app, "metadata_edit")
             if data is not None:
                 _check_revision(link, data.revision)
+                if app.state == "online" and data.external_url != link.published_url:
+                    await _authorize(user, app, "approved_start")
+                    link.published_url = data.external_url
+                pending = link.approval_instance_id
+                link.pending_release_id = link.approval_instance_id = None
                 app.name, app.description, app.logo = data.name.strip(), data.description, data.logo
                 link.draft_url = data.external_url
                 link.revision += 1
@@ -74,6 +86,7 @@ class ExternalAppService:
                 external_url=link.draft_url,
             )
         if data is not None:
+            await _cancel_legacy_request(pending)
             await AppStateService._audit(AppAuditAction.META_UPDATE, app, user)
         return result
 
@@ -95,69 +108,9 @@ class ExternalAppService:
         return {"url": url}
 
     @staticmethod
-    async def publish(user, app_id, revision):
-        from bisheng.app_publish.domain.services.publish_approval_service import dispatch, submit_external
-
-        async with external_app(app_id, _tenant(user), write=True) as (app, link):
-            await _authorize(user, app, "release_submit")
-            _check_revision(link, revision)
-            url = validate_target(link.draft_url)
-            release_id = uuid4().hex
-            approval = await submit_external(app, user, url, revision, release_id)
-            if approval is None or approval.decision == "pass":
-                link.published_url = url
-                AppStateService.transition_external(app, link, "online")
-            else:
-                link.pending_release_id = release_id
-                link.approval_instance_id = approval.instance_id
-            result = _status(app, link)
-        if approval and approval.outbox_id:
-            dispatch(approval.outbox_id)
-        await AppStateService._audit(
-            AppAuditAction.PUBLISH_PENDING if result["pending"] else AppAuditAction.PUBLISH, app, user
-        )
-        return result
-
-    @staticmethod
-    async def finish(instance_id, payload, approved):
-        tenant_id = int(payload["tenant_id"])
-        with tenant_execution_scope(tenant_id):
-            try:
-                async with external_app(payload["app_id"], tenant_id, write=True) as (app, link):
-                    if (
-                        link.pending_release_id != payload["release_id"]
-                        or link.approval_instance_id != instance_id
-                        or link.revision != payload["revision"]
-                    ):
-                        return {"status": "obsolete"}
-                    if approved:
-                        if link.draft_url != payload["external_url"]:
-                            raise AppStateConflictError()
-                        link.published_url = validate_target(link.draft_url)
-                        AppStateService.transition_external(app, link, "online")
-                    else:
-                        link.pending_release_id = link.approval_instance_id = None
-                    return {"status": app.state}
-            except AppNotFoundError:
-                return {"status": "deleted"}
-
-    @staticmethod
-    async def change_state(user, app_id, action):
-        from bisheng.approval.domain.services.approval_center_service import ApprovalCenterService
-
-        if action == "withdraw":
-            async with external_app(app_id, _tenant(user)) as (app, link):
-                await _authorize(user, app, "withdraw")
-                if not link.approval_instance_id:
-                    raise AppStateConflictError()
-                instance_id = link.approval_instance_id
-            await ApprovalCenterService.withdraw_instance(
-                instance_id=instance_id, operator_user_id=user.user_id, operator_user_name=user.user_name
-            )
-            async with external_app(app_id, _tenant(user)) as (app, link):
-                return _status(app, link)
-
+    async def change_state(user, app_id, action, revision=None):
         operation, target, audit = {
+            "publish": ("approved_start", "online", AppAuditAction.PUBLISH),
             "resume": ("approved_start", "online", AppAuditAction.RESUME),
             "stop": ("stop", "stopped", AppAuditAction.STOP),
             "delete": ("destroy", "deleted", AppAuditAction.DELETE),
@@ -165,8 +118,12 @@ class ExternalAppService:
         record = None
         async with external_app(app_id, _tenant(user), write=True) as (app, link):
             await _authorize(user, app, operation)
-            if action == "resume" and (app.state != "stopped" or link.pending_release_id):
-                raise AppStateConflictError()
+            if revision is not None:
+                _check_revision(link, revision)
+            if target == "online":
+                if app.state not in ("draft", "stopped") or (action == "resume" and app.state != "stopped"):
+                    raise AppStateConflictError()
+                link.published_url = validate_target(link.draft_url)
             if action == "delete":
                 if app.state == "online":
                     raise AppOnlineCannotDeleteError()
@@ -180,7 +137,6 @@ class ExternalAppService:
             result = _status(app, link)
         if record:
             await adapter.cleanup_deleted(record=record, actor=await AppAuthorizationService.resolve_actor(user))
-        if pending:
-            await ApprovalCenterService.cancel_instance_by_business(instance_id=pending, reason=action)
+        await _cancel_legacy_request(pending)
         await AppStateService._audit(audit, app, user)
         return result

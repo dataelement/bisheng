@@ -32,14 +32,6 @@ async def external_app(app_id: str, tenant_id: int, *, write=False):
             await session.commit()
 
 
-async def pending_app_ids(ids):
-    async with get_async_db_session() as session:
-        query = select(ExternalAppLink.app_id).where(
-            ExternalAppLink.app_id.in_(ids), ExternalAppLink.pending_release_id.is_not(None)
-        )
-        return set((await session.exec(query)).all())
-
-
 async def remove_orphan_link(session, app_id: str) -> None:
     link = await session.get(ExternalAppLink, app_id)
     if link is not None:

@@ -1,4 +1,4 @@
-"""The published target is independent of edits awaiting approval."""
+"""External targets. Approval columns are retained for pre-upgrade requests only."""
 
 from sqlalchemy import Column, Text
 from sqlmodel import Field, SQLModel

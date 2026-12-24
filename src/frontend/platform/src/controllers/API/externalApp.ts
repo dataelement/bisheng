@@ -11,7 +11,6 @@ interface ExternalFields {
 interface ExternalDetail extends ExternalFields {
     id: string
     revision: number
-    pending: boolean
 }
 
 export function validExternalUrl(input: string) {
@@ -33,7 +32,7 @@ export async function saveExternalApp(fields: ExternalFields, id?: string, revis
     return id ? axios.patch(`${base}/${id}`, { ...fields, revision }) : axios.post(base, fields)
 }
 
-export async function changeExternalApp(id: string, action: 'publish' | 'resume' | 'stop' | 'withdraw' | 'delete', revision?: number) {
+export async function changeExternalApp(id: string, action: 'publish' | 'stop' | 'delete') {
     if (action === 'delete') return axios.delete(`${base}/${id}`)
-    return axios.post(`${base}/${id}/${action}`, action === 'publish' ? { revision } : {})
+    return axios.post(`${base}/${id}/${action}`, {})
 }
