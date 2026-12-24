@@ -783,26 +783,91 @@ async def test_home_search_literal_membership_order_and_continuation(catalog, ho
     assert not any("count(" in sql.lower() for sql, _ in catalog.queries)
 
 
-async def test_home_search_sparse_empty_continuation_and_cursor_isolation(catalog, home_search):
-    rows = [row(i, name="Last hit") for i in range(10, 1062)]
+@pytest.mark.parametrize("revoke", [False, True])
+async def test_home_search_sparse_seek_and_cursor_isolation(catalog, home_search, monkeypatch, revoke):
+    stop = 1062 if revoke else 1061
+    rows = [row(i, name="Last hit") for i in range(10, stop)]
     for item in rows:
         item.state = 1
         item.create_time = datetime(2026, 11, 6)
     await catalog.seed(rows)
-    catalog.allowed.update(range(1010, 1062))
+    catalog.allowed.update(range(1010, stop))
+
+    fetch = catalog.repository.navigation_candidates
+
+    async def delete_scanned_row(**kwargs):
+        batch = await fetch(**kwargs)
+        if kwargs["start_at"] is None:
+            async with catalog.repository._session_factory() as db:
+                await db.exec(sa.delete(Knowledge).where(Knowledge.tenant_id == 101, Knowledge.id == 10))
+                await db.commit()
+        return batch
+
+    monkeypatch.setattr(catalog.repository, "navigation_candidates", delete_scanned_row)
     page = await home_search(keyword="hit")
-    assert page.has_more and page.data == []
+    assert page.has_more and [r["id"] for r in page.data] == list(range(1010, 1060))
+    assert max(map(len, catalog.checked)) <= 100
     for change in ({"keyword": "other"}, {"category": "joined"}, {"order_by": "name"}, {"cursor": "bad"}):
         with pytest.raises(KnowledgeSpaceInvalidCursorError):
             await home_search(**({"keyword": "hit", "cursor": page.next_cursor} | change))
-    second = await home_search(keyword="hit", cursor=page.next_cursor)
-    assert [r["id"] for r in second.data] == list(range(1010, 1060))
-    catalog.allowed.remove(1060)
-    last = await home_search(keyword="hit", cursor=second.next_cursor)
-    assert not last.has_more and [r["id"] for r in last.data] == [1061]
+    if revoke:
+        catalog.allowed.remove(1060)
+    last = await home_search(keyword="hit", cursor=page.next_cursor)
+    assert not last.has_more and [r["id"] for r in last.data] == [stop - 1]
     catalog.service._permission_actor.return_value = PermissionActor(user_id=8, current_tenant_id=101)
     with pytest.raises(KnowledgeSpaceInvalidCursorError):
-        await home_search(keyword="hit", cursor=second.next_cursor)
+        await home_search(keyword="hit", cursor=page.next_cursor)
+
+
+async def test_home_search_does_not_rescan_denied_gap_or_trust_the_probe(catalog, home_search):
+    rows = [row(i, name="hit") for i in range(10, 1062)]
+    for item in rows:
+        item.state = 1
+    await catalog.seed(rows)
+    catalog.allowed.update([*range(10, 60), 1060, 1061])
+    first = await home_search(keyword="hit", order_by="name")
+    assert [r["id"] for r in first.data] == list(range(10, 60))
+    assert first.has_more and first.next_cursor
+    catalog.allowed.remove(1060)
+    catalog.checked.clear()
+    last = await home_search(keyword="hit", order_by="name", cursor=first.next_cursor)
+    assert catalog.checked == [(1060, 1061)]
+    assert not last.has_more and [r["id"] for r in last.data] == [1061]
+
+
+@pytest.mark.parametrize("tail", [1, 1001])
+async def test_home_search_only_denied_tail_has_no_cursor(catalog, home_search, tail):
+    rows = [row(i, name="hit") for i in range(10, 60 + tail)]
+    for item in rows:
+        item.state = 1
+    await catalog.seed(rows)
+    catalog.allowed.update(range(10, 60))
+    page = await home_search(keyword="hit", order_by="name")
+    assert [r["id"] for r in page.data] == list(range(10, 60))
+    assert not page.has_more and page.next_cursor is None
+    catalog.runtime.list_visible_objects.assert_not_awaited()
+
+
+async def test_home_search_incomplete_joined_snapshot_is_retryable(catalog, home_search):
+    rows = [row(i, name="hit") for i in (10, 11, 12)]
+    for item in rows:
+        item.state = 1
+    await catalog.seed(rows)
+    catalog.allowed.update([10, 11])
+    snapshots = catalog.service.f048_permission_adapter._loader._versions.get_permission_snapshots
+    original = snapshots.side_effect
+
+    async def missing(keys):
+        return {key: snapshot for key, snapshot in (await original(keys)).items() if key[2] != "11"}
+
+    snapshots.side_effect = missing
+    with pytest.raises(PermissionEnumerationIncompleteError):
+        await home_search(keyword="hit", category="joined")
+    snapshots.side_effect = original
+    page = await home_search(keyword="hit", category="joined", order_by="name")
+    assert [r["id"] for r in page.data] == [10, 11]
+    assert not page.has_more
+    catalog.runtime.list_visible_objects.assert_not_awaited()
 
 
 async def test_home_search_admin_department_only_no_joined_bypass(catalog, home_search):
@@ -849,7 +914,7 @@ async def test_home_search_web_cursor_contract(catalog, home_search):
             assert (await client.get(path, params={**params, **invalid})).status_code == 422
 
 
-async def test_home_search_does_not_expand_personal_visibility_or_check_the_next_page(catalog, home_search):
+async def test_home_search_checks_one_more_personal_result_without_enumeration(catalog, home_search):
     rows = [row(i, name="İtem") for i in range(10, 111)]
     for item in rows:
         item.state = 1
@@ -862,7 +927,7 @@ async def test_home_search_does_not_expand_personal_visibility_or_check_the_next
     )
     page = await home_search(keyword="i", order_by="update_time", category="joined")
     assert page.has_more and len(page.data) == 50
-    assert catalog.checked == [tuple(range(10, 60))]
+    assert catalog.checked == [tuple(range(10, 61))]
     assert catalog.runtime.batch_check_actions.await_args.args[0].data_scope == DATA_SCOPE_PERSONAL
     catalog.runtime.list_visible_objects.assert_not_awaited()
     catalog.service._permission_actor.return_value = PermissionActor(user_id=7, current_tenant_id=202)

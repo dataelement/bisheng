@@ -2,7 +2,7 @@ import { useInfiniteQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { searchKnowledgeSpaces } from '~/api/knowledge';
 import { useAuthContext } from '~/hooks';
-import { groupHomeSpaces, type HomeCategory, type HomeSort } from '../home/vnext/homeSpaces';
+import type { HomeCategory, HomeSort, HomeSpace } from '../home/vnext/homeSpaces';
 
 export function useKnowledgeSpaceSearch(keyword: string, category: HomeCategory, sort: HomeSort, enabled: boolean) {
   const { user } = useAuthContext();
@@ -27,12 +27,19 @@ export function useKnowledgeSpaceSearch(keyword: string, category: HomeCategory,
     getNextPageParam: (page) => page.next ?? undefined,
   });
   const groups = useMemo(() => {
-    const rows = query.data?.pages.flatMap((page) => page.rows) ?? [];
-    return groupHomeSpaces(
-      rows.filter((row) => row.source === 'created'),
-      rows.filter((row) => row.source === 'joined'),
-      rows.filter((row) => row.source === 'department'),
-    );
+    // The server resolves the source before pagination. Preserve its cross-group cursor order.
+    const result: Record<HomeCategory, HomeSpace[]> = { all: [], department: [], created: [], joined: [] };
+    const seen = new Set<string>();
+    for (const page of query.data?.pages ?? []) {
+      for (const space of page.rows) {
+        if (seen.has(space.id)) continue;
+        seen.add(space.id);
+        const item = { space, source: space.source };
+        result.all.push(item);
+        result[item.source].push(item);
+      }
+    }
+    return result;
   }, [query.data]);
   return {
     groups, error: query.error, retry: () => { void query.refetch(); },

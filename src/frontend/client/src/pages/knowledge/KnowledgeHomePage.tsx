@@ -128,10 +128,10 @@ export function KnowledgeHomePage({ enabled = true, category: controlledCategory
   const loadMore = keyword ? searchPage.loadMore : browseMore;
   const visible = useMemo(() => {
     if (needAll && cutoff !== -Infinity) return [];
-    const sorted = sortHomeSpaces(results[category], sort, stablePinOrder);
+    const sorted = sortHomeSpaces(results[category], keyword ? 'server' : sort, stablePinOrder);
     return cutoff === -Infinity ? sorted : sorted.filter(({ space }) =>
       space.isPinned || homeTimestamp(sort === 'create_time' ? space.createdAt : space.updatedAt) > cutoff);
-  }, [results, category, sort, stablePinOrder, cutoff, needAll]);
+  }, [results, category, sort, stablePinOrder, cutoff, needAll, keyword]);
   useEffect(() => {
     if (!visible.length) loadMore?.();
   }, [visible.length, loadMore]);

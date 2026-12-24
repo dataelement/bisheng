@@ -688,6 +688,27 @@ it('fetches the next search page only on advance, without partial totals or over
   expect(mockSearch).toHaveBeenCalledTimes(2);
 });
 
+it('appends name search pages in server order across groups and different collations', async () => {
+  window.localStorage.setItem('knowledge-home-sort:test-user', 'name');
+  const rows = Array.from({ length: 50 }, (_, i) => ({
+    ...row(String(i + 10), 'Search Z0' + (i + 10)), source: ['joined', 'created', 'department'][i % 3],
+  }));
+  const tail = { ...row('60', 'Search apple'), source: 'department' };
+  mockSearch.mockResolvedValueOnce({ rows, next: 'next' }).mockResolvedValueOnce({ rows: [rows[49], tail] });
+  mount();
+  const name = 'com_knowledge.home_next.search_by_name';
+  await userEvent.click(screen.getByRole('button', { name }));
+  fireEvent.change(screen.getByRole('textbox', { name }), { target: { value: 'Search' } });
+  const last = await screen.findByRole('link', { name: rows[23].name });
+  expect(mockSearch).toHaveBeenCalledWith('search', 'all', 'name', undefined, expect.anything());
+  act(() => last.focus());
+  await screen.findByRole('tab', { name: 'com_knowledge.home_next.all 51' });
+  act(() => screen.getByRole('link', { name: rows[47].name }).focus());
+  const links = screen.getAllByRole('link', { name: /^Search / });
+  expect(links).toHaveLength(51);
+  [...rows, tail].forEach((item, index) => expect(links[index]).toHaveAccessibleName(item.name));
+});
+
 it('retries a failed search and never interprets an error as no results', async () => {
   mockSearch.mockRejectedValueOnce(new Error('failed'));
   mount();

@@ -122,8 +122,7 @@ class KnowledgeSpaceListingRepository:
         user_id: int,
         exclude_creator_id: int | None,
         pinned: set[int],
-        after: tuple | None,
-        skipped: int,
+        start_at: tuple | None,
         limit: int,
     ) -> list[tuple[Knowledge, str]]:
         """Seek a bounded name-matching batch. Classify each ID once before category filtering."""
@@ -170,17 +169,17 @@ class KnowledgeSpaceListingRepository:
                 # Normalize both order and seek so tied rows cannot repeat across pages.
                 if order_by != "name" and get_dialect_name(session.get_bind()) == "sqlite":
                     field = case((func.length(field) == 19, cast(field, String) + ".000000"), else_=field)
-                if after:
-                    rank, value, ident = after
+                if start_at:
+                    rank, value, ident = start_at
                     if value is None:
-                        later = and_(field.is_(None), Knowledge.id > ident)
+                        at_or_later = and_(field.is_(None), Knowledge.id >= ident)
                     else:
-                        later = or_(
+                        at_or_later = or_(
                             field > value if order_by == "name" else field < value,
-                            and_(field == value, Knowledge.id > ident),
+                            and_(field == value, Knowledge.id >= ident),
                             field.is_(None),
                         )
-                    query = query.where(or_(pin > rank, and_(pin == rank, later)))
+                    query = query.where(or_(pin > rank, and_(pin == rank, at_or_later)))
                 order = (
                     pin,
                     case((field.is_(None), 1), else_=0),
@@ -188,7 +187,7 @@ class KnowledgeSpaceListingRepository:
                     Knowledge.id.asc(),
                 )
                 # Keep large JSON columns out of the candidate sort, as in joined pagination.
-                window = query.order_by(*order).offset(skipped).limit(limit).subquery()
+                window = query.order_by(*order).limit(limit).subquery()
                 statement = (
                     select(Knowledge, window.c.source).join(window, window.c.id == Knowledge.id).order_by(*order)
                 )
