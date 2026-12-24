@@ -1027,10 +1027,13 @@ class KnowledgeDao(KnowledgeBase):
         space_ids: list[int],
         *,
         tenant_id: int,
-        exclude_creator_id: int,
+        exclude_creator_id: int | None,
         order_by: str = "update_time",
     ) -> list[Knowledge]:
-        """Load one bounded joined-space ID chunk under canonical DB filters."""
+        """Load one bounded joined-space ID chunk under canonical DB filters.
+
+        ``exclude_creator_id=None`` keeps spaces of every creator.
+        """
 
         if not space_ids:
             return []
@@ -1048,9 +1051,10 @@ class KnowledgeDao(KnowledgeBase):
                 Knowledge.tenant_id == tenant_id,
                 Knowledge.type == KnowledgeTypeEnum.SPACE.value,
                 Knowledge.state == KnowledgeState.PUBLISHED.value,
-                Knowledge.user_id != exclude_creator_id,
             )
         )
+        if exclude_creator_id is not None:
+            statement = statement.where(Knowledge.user_id != exclude_creator_id)
         statement = cls._exclude_department_spaces(statement)
         statement = cls._apply_space_order(statement, order_by)
         async with get_async_db_session() as session:

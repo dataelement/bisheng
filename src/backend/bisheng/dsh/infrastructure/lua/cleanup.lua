@@ -1,5 +1,7 @@
 -- A restorer owns the request inventory while the shared gate is frozen.
-local gate=string.gsub(KEYS[2],':request:[^:]+$',':gate')
+local base=string.gsub(KEYS[2],':request:[^:]+$','')
+local gate=base..':gate'
+if not index_usable(base) then return 0 end
 if redis.call('HGET',gate,'state')~='READY' then return 0 end
 -- Deletion is conservative: only the exact SQL-confirmed reliable state, retained long enough.
 if redis.call('TYPE',KEYS[1]).ok~='stream' or redis.call('TYPE',KEYS[2]).ok~='hash' then return 0 end
@@ -27,6 +29,11 @@ local retained=tonumber(redis.call('HGET',KEYS[2],'retained_stream_count'))
 if not latest or not retained or retained<1 then return 0 end
 local removed=redis.call('XDEL',KEYS[1],ARGV[2])
 if removed==1 then
-  if retained==1 then redis.call('DEL',KEYS[2]) else redis.call('HINCRBY',KEYS[2],'retained_stream_count',-1) end
+  if retained==1 then
+    redis.call('DEL',KEYS[2])
+    index_remove(base,string.sub(KEYS[2],#base+2))
+  else
+    redis.call('HINCRBY',KEYS[2],'retained_stream_count',-1)
+  end
 end
 return removed

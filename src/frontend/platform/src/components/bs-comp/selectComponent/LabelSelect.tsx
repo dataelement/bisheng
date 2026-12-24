@@ -32,6 +32,7 @@ export default function LabelSelect({ labels, all, children, resource, onUpdate 
     const [open, setOpen] = useState(false)
     const [data, setData] = useState([])
     const { user } = useContext(userContext)
+    const canManageLabels = user.role === 'admin' || user.is_global_super || user.is_child_admin
     const dataRef = useRef([])
 
     const { t } = useTranslation()
@@ -176,12 +177,12 @@ export default function LabelSelect({ labels, all, children, resource, onUpdate 
             <div>
                 <SearchInput placeholder={t('chat.searchLabels')} value={keyword} onChange={handleSearch} onKeyDown={(e) => {
                         if (e.key === 'Enter') {
-                            (!data.length && user.role === 'admin') ? handleAdd() : null
+                            (!data.length && canManageLabels) ? handleAdd() : null
                         }
                     }} className={"w-[240px]"} />
             </div>
             <div className="mt-4 h-[200px] overflow-y-auto">
-                {data.map(d => <div className="flex group justify-between h-8 rounded-sm px-2 hover:bg-[#EBF0FF] dark:hover:bg-gray-700">
+                {data.map(d => <div key={d.value} className="flex group justify-between h-8 rounded-sm px-2 hover:bg-[#EBF0FF] dark:hover:bg-gray-700">
                     <div className="flex place-items-center space-x-2">
                         <Checkbox className="peer" id={d.value} checked={d.selected} onCheckedChange={() => handleChecked(d.value)} />
                         {
@@ -190,12 +191,12 @@ export default function LabelSelect({ labels, all, children, resource, onUpdate 
                                 : <Label htmlFor={d.value} className="cursor-pointer">{d.label}</Label>
                         }
                     </div>
-                    {user.role === 'admin' && <div className="flex place-items-center gap-2 opacity-0 group-hover:opacity-100">
+                    {canManageLabels && <div className="flex place-items-center gap-2 opacity-0 group-hover:opacity-100">
                         <SquarePen className="size-4 cursor-pointer text-muted-foreground" onClick={() => handleEdit(d.value)} />
                         <TrashIcon className="cursor-pointer text-muted-foreground" onClick={() => handleDelete(d)} />
                     </div>}
                 </div>)}
-                {(keyword && showAdd && user.role === 'admin') && <div onClick={handleAdd}
+                {(keyword && showAdd && canManageLabels) && <div onClick={handleAdd}
                     className="flex group items-center h-8 rounded-sm bg-[#EBF0FF] dark:bg-gray-700 cursor-pointer">
                     <Plus className="mx-2 text-[#727C8F]" />
                     <span>{t('create')}”{keyword}”</span>

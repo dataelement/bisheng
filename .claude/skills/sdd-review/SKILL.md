@@ -94,7 +94,7 @@ design.md 是"现状快照 + 关键决策"文档，决定新 agent 接手时能�
 - `<feature_dir>/design.md`（已确认的技术方案，所选流程要求时）
 - 当前版本的 `release-contract.md`（领域归属和不变量）
 
-按 `references/tasks-checklist.md` 中的检查清单执行 21 项检查。
+按 `references/tasks-checklist.md` 中的检查清单执行 22 项检查。
 
 **第三步（tasks）：处理审查结果**
 

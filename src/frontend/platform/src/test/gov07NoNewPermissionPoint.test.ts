@@ -139,10 +139,14 @@ describe("AC-35 / AC-36 — the build page's create entry, and everything that i
     // AC-36: someone with `build` but no `create_app` keeps run / access /
     // iterate / detail-page management. Those are per-resource ReBAC actions,
     // so the create-app switch cannot reach them.
+    const appActions = source("pages/BuildPage/useBuildAppActions.ts")
+    expect(appsPage).toContain("useBuildAppActions()")
     for (const action of ["'manage_permission'", "'delete'", "'unpublish'", "'publish'", "'edit'"]) {
-      expect(appsPage).toContain(`hasResourceAction(resourceActions, id, ${action})`)
+      expect(appsPage).toContain(`appActions.can(item, ${action})`)
     }
+    expect(appActions).toContain('bucket(item).actions[String(item.id)]?.includes(action) ?? false')
     expect(appsPage).not.toMatch(/canCreateApp\s*&&\s*can(Manage|Delete|Publish)/)
+    expect(appActions).not.toContain("canCreateApp")
   })
 })
 

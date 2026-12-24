@@ -1,6 +1,6 @@
 # Isolation-environment image: backend venv + office binaries + runner HTTP.
 # Build from the repository root (same Dockerfile for amd64 / arm64):
-#   docker build -f docker/bisheng-sandbox/Dockerfile -t dataelement/bisheng-sandbox:v3.2.0-alpha1 .
+#   docker build -f docker/bisheng-sandbox/Dockerfile -t dataelement/bisheng-sandbox:v3.2.0-alpha2 .
 #
 # Derived from src/backend/base.Dockerfile: full uv.lock venv, LibreOffice, pandoc,
 # fonts, ffmpeg, plus the PPTD engine at /opt/pptd-runtime. Does NOT copy
@@ -120,6 +120,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 COPY --from=pptd-runtime /opt/pptd-runtime /opt/pptd-runtime
 
 COPY --chmod=0555 src/sandbox-runner /opt/sandbox-runner
+COPY --chmod=0555 docker/bisheng-sandbox/soffice /usr/local/bin/soffice
 ENV PYTHONPATH="/opt/sandbox-runner"
 
 # Session uids (10000-10999) need passwd / group entries, or getpass.getuser()

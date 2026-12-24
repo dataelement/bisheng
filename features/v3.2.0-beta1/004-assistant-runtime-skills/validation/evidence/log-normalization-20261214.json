@@ -1,0 +1,41 @@
+{
+  "normalization": "Only trailing spaces, tabs and CR removed per line; assertions, results and warning content retained. Raw inputs remain in task-specific private temporary logs.",
+  "logs": [
+    {
+      "file": "109-live-initial-20261214.log",
+      "raw_sha256": "291f7794bd2d8547f6b082a51095470a365608d08e1e74f8c04de281d98929da",
+      "archived_sha256": "291f7794bd2d8547f6b082a51095470a365608d08e1e74f8c04de281d98929da",
+      "changed": false
+    },
+    {
+      "file": "109-live-no-model-20261214.log",
+      "raw_sha256": "44a9bab42e88ecb854d65ea9bc8e9ceb470e0e7c1f638cbe1b56c0741b987d8d",
+      "archived_sha256": "44a9bab42e88ecb854d65ea9bc8e9ceb470e0e7c1f638cbe1b56c0741b987d8d",
+      "changed": false
+    },
+    {
+      "file": "collation-fix-regression.log",
+      "raw_sha256": "188b87a3ce141fee0a7506a10751fc5f120b52b1d24b023de6923761a5076ae8",
+      "archived_sha256": "705a3f9c909e658bd509f98354ebe9273008f0e4059bfa4b70ba502e8a70e032",
+      "changed": true
+    },
+    {
+      "file": "tag-collation-before-fix.log",
+      "raw_sha256": "dd1842386ba5b94c474e71aa1121be6ae7ba7fb8cdafffc0d0dda504efb4ddfc",
+      "archived_sha256": "301d2c9ebb4f10a2380a51d79208687f56e3a00196642f520008f995d21a8a28",
+      "changed": true
+    },
+    {
+      "file": "reference-advisory-regression-20261214.log",
+      "raw_sha256": "dd866a60a9e803b7b3907886d90765be30c675aa31d25b33bcf8fb40a079990c",
+      "archived_sha256": "19f20af91ab92893cfc4953e285f9536ac057c343c55507168bb329aad7c39f6",
+      "changed": true
+    },
+    {
+      "file": "office-launcher-regression-20261214.log",
+      "raw_sha256": "41985ab58be53609a97705c0bfbb1929b972554006c5254cf6de50039739a985",
+      "archived_sha256": "41985ab58be53609a97705c0bfbb1929b972554006c5254cf6de50039739a985",
+      "changed": false
+    }
+  ]
+}

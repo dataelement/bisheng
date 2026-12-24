@@ -1,4 +1,9 @@
-"""Task infrastructure is authorized and workspace-bound independently of UI selection."""
+"""Task infrastructure is authorized and workspace-bound independently of UI selection.
+
+F006: deep research binds its tools through ``assemble_tools`` with a run plan
+(``assemble_planned_tools`` is gone). ``_bind`` pins the session's selection the
+way ``plan_run_tools`` does; a tool that fails is reported, not raised (AC-40).
+"""
 
 from __future__ import annotations
 
@@ -9,7 +14,15 @@ from unittest.mock import AsyncMock
 import pytest
 
 from bisheng.api.v1.schemas import ToolConfig
+from bisheng.common.constants.enums.telemetry import ApplicationTypeEnum
 from bisheng.linsight.domain.models.linsight_session_version import LinsightSessionVersion
+from bisheng.linsight.domain.services.tool_assembly import (
+    CODE_INTERPRETER_TOOL_KEY,
+    PinnedTool,
+    RunToolPlan,
+    ToolAssemblyRequest,
+    assemble_tools,
+)
 from bisheng.linsight.domain.services.workbench_impl import LinsightWorkbenchImpl
 from bisheng.tool.domain.models.gpts_tools import GptsTools, GptsToolsDao
 from bisheng.tool.domain.services.executor import ToolExecutor
@@ -26,6 +39,35 @@ def _session_with_tools(tool_ids: list[int] | None = None) -> LinsightSessionVer
         tenant_id=7,
         tools=[{"children": [{"id": tid} for tid in (tool_ids or [100])]}],
     )
+
+
+async def _assemble(session: LinsightSessionVersion, file_dir: str):
+    ids = LinsightWorkbenchImpl._extract_tool_ids(session.tools or [])
+    plan = RunToolPlan(
+        pinned=[PinnedTool(i, True, CODE_INTERPRETER_TOOL_KEY if i == CODE_TOOL_ID else None) for i in ids]
+    )
+    return await assemble_tools(
+        ToolAssemblyRequest(
+            user_id=session.user_id,
+            plan=plan,
+            file_dir=file_dir,
+            session_version_id=session.id,
+            app_type=ApplicationTypeEnum.LINSIGHT,
+        )
+    )
+
+
+async def _bind(session: LinsightSessionVersion, file_dir: str) -> list:
+    return (await _assemble(session, file_dir)).tools
+
+
+def _by_id_calls(init_one) -> list:
+    """Tool ids initialised one by one (the code interpreter is built from its row)."""
+    return [c.kwargs["tool_id"] for c in init_one.await_args_list if c.kwargs.get("tool_id")]
+
+
+def _row_calls(init_one) -> list:
+    return [c for c in init_one.await_args_list if c.kwargs.get("tool") is not None]
 
 
 def _fake_code_tool_row() -> GptsTools:
@@ -51,13 +93,11 @@ async def test_code_interpreter_automatically_bound_when_not_selected(monkeypatc
     init_many = AsyncMock(return_value=[object()])
     monkeypatch.setattr(ToolExecutor, "init_by_tool_ids", init_many)
 
-    tools = await LinsightWorkbenchImpl.init_linsight_config_tools(
-        session_version=_session_with_tools([100]), llm=object(), need_upload=True, file_dir=str(tmp_path)
-    )
+    tools = await _bind(_session_with_tools([100]), str(tmp_path))
 
-    init_one.assert_awaited_once()
+    assert len(_row_calls(init_one)) == 1
     assert len(tools) == 2
-    assert init_many.await_args.args[0] == [100]
+    assert _by_id_calls(init_one) == [100]
 
 
 async def test_code_interpreter_bound_once_when_selected(monkeypatch: pytest.MonkeyPatch, tmp_path):
@@ -69,20 +109,15 @@ async def test_code_interpreter_bound_once_when_selected(monkeypatch: pytest.Mon
     init_many = AsyncMock(return_value=[object()])
     monkeypatch.setattr(ToolExecutor, "init_by_tool_ids", init_many)
 
-    tools = await LinsightWorkbenchImpl.init_linsight_config_tools(
-        session_version=_session_with_tools([100, CODE_TOOL_ID]),
-        llm=object(),
-        need_upload=True,
-        file_dir=str(tmp_path),
-    )
+    tools = await _bind(_session_with_tools([100, CODE_TOOL_ID]), str(tmp_path))
 
     # Built once, through the workspace-aware path, and carrying the sync path.
-    init_one.assert_awaited_once()
-    bound_row = init_one.await_args.kwargs["tool"]
+    (row_call,) = _row_calls(init_one)
+    bound_row = row_call.kwargs["tool"]
     assert bound_row.extra["config"]["container"]["local_sync_path"] == str(tmp_path)
     assert code_tool in tools
     # The generic pass no longer sees the code-interpreter id -> no duplicate.
-    assert init_many.await_args.args[0] == [100]
+    assert _by_id_calls(init_one) == [100]
 
 
 async def test_empty_selection_binds_authorized_interpreter(monkeypatch: pytest.MonkeyPatch, tmp_path):
@@ -93,9 +128,7 @@ async def test_empty_selection_binds_authorized_interpreter(monkeypatch: pytest.
     session = _session_with_tools()
     session.tools = []
 
-    tools = await LinsightWorkbenchImpl.init_linsight_config_tools(
-        session_version=session, llm=object(), need_upload=True, file_dir=str(tmp_path)
-    )
+    tools = await _bind(session, str(tmp_path))
 
     assert tools == [init_one.return_value]
     init_one.assert_awaited_once()
@@ -123,20 +156,6 @@ _LEGACY_LOCAL_FILE_TOOL_NAMES = {
 }
 
 
-async def test_init_linsight_tools_drops_legacy_local_file_tools():
-    """init_linsight_tools must not surface the retired local_file tools."""
-    from bisheng.tool.domain.services.tool import ToolServices
-
-    tools = await ToolServices.init_linsight_tools(root_path="/tmp/linsight-test")
-    names = {t.name for t in tools}
-
-    assert not (names & _LEGACY_LOCAL_FILE_TOOL_NAMES), (
-        f"legacy local_file tools must be removed, found: {names & _LEGACY_LOCAL_FILE_TOOL_NAMES}"
-    )
-    # Knowledge retrieval is NOT provided by deepagents — it must stay.
-    assert "search_knowledge_base" in names
-
-
 async def test_get_linsight_tools_drops_file_operation_group():
     """The frontend tool tree must no longer advertise the legacy file-op group."""
     from bisheng.tool.domain.services.tool import ToolServices
@@ -145,7 +164,7 @@ async def test_get_linsight_tools_drops_file_operation_group():
     child_keys = {child.tool_key for grp in groups for child in (grp.children or [])}
 
     assert not (child_keys & _LEGACY_LOCAL_FILE_TOOL_NAMES)
-    assert "search_knowledge_base" in child_keys
+    assert "search_knowledge_bases" in child_keys
 
 
 async def test_e2b_file_list_honours_autopush_ceiling(monkeypatch: pytest.MonkeyPatch, tmp_path):
@@ -168,12 +187,7 @@ async def test_e2b_file_list_honours_autopush_ceiling(monkeypatch: pytest.Monkey
     monkeypatch.setattr(ToolExecutor, "init_by_tool_id", init_one)
     monkeypatch.setattr(ToolExecutor, "init_by_tool_ids", AsyncMock(return_value=[]))
 
-    await LinsightWorkbenchImpl.init_linsight_config_tools(
-        session_version=_session_with_tools([CODE_TOOL_ID]),
-        llm=object(),
-        need_upload=True,
-        file_dir=str(tmp_path),
-    )
+    await _bind(_session_with_tools([CODE_TOOL_ID]), str(tmp_path))
 
     bound_row = init_one.await_args.kwargs["tool"]
     pushed = {entry.path for entry in bound_row.extra["config"]["e2b"]["file_list"]}
@@ -203,12 +217,7 @@ async def test_container_binds_workspace_without_e2b_file_list(monkeypatch: pyte
     monkeypatch.setattr(ToolExecutor, "init_by_tool_id", init_one)
     monkeypatch.setattr(ToolExecutor, "init_by_tool_ids", AsyncMock(return_value=[]))
 
-    await LinsightWorkbenchImpl.init_linsight_config_tools(
-        session_version=_session_with_tools([CODE_TOOL_ID]),
-        llm=object(),
-        need_upload=True,
-        file_dir=str(tmp_path),
-    )
+    await _bind(_session_with_tools([CODE_TOOL_ID]), str(tmp_path))
 
     bound_row = init_one.await_args.kwargs["tool"]
     container = bound_row.extra["config"]["container"]
@@ -240,12 +249,7 @@ async def test_empty_tool_extra_falls_back_to_category_container(monkeypatch: py
     monkeypatch.setattr(ToolExecutor, "init_by_tool_id", init_one)
     monkeypatch.setattr(ToolExecutor, "init_by_tool_ids", AsyncMock(return_value=[]))
 
-    await LinsightWorkbenchImpl.init_linsight_config_tools(
-        session_version=_session_with_tools([CODE_TOOL_ID]),
-        llm=object(),
-        need_upload=True,
-        file_dir=str(tmp_path),
-    )
+    await _bind(_session_with_tools([CODE_TOOL_ID]), str(tmp_path))
 
     bound_row = init_one.await_args.kwargs["tool"]
     assert bound_row.extra["type"] == "container"
@@ -271,12 +275,7 @@ async def test_tool_row_extra_wins_over_category(monkeypatch: pytest.MonkeyPatch
     monkeypatch.setattr(ToolExecutor, "init_by_tool_id", init_one)
     monkeypatch.setattr(ToolExecutor, "init_by_tool_ids", AsyncMock(return_value=[]))
 
-    await LinsightWorkbenchImpl.init_linsight_config_tools(
-        session_version=_session_with_tools([CODE_TOOL_ID]),
-        llm=object(),
-        need_upload=True,
-        file_dir=str(tmp_path),
-    )
+    await _bind(_session_with_tools([CODE_TOOL_ID]), str(tmp_path))
 
     bound_row = init_one.await_args.kwargs["tool"]
     assert bound_row.extra["type"] == "e2b"
@@ -293,23 +292,29 @@ async def test_permission_denial_preserves_optional_tools(monkeypatch, tmp_path,
         AsyncMock(return_value=SimpleNamespace(id=6, tenant_id=7, extra={"type": executor_type})),
     )
     monkeypatch.setattr(ToolExecutor, "_ensure_use_permission_async", AsyncMock(side_effect=PermissionError("denied")))
-    init_one = AsyncMock()
-    monkeypatch.setattr(ToolExecutor, "init_by_tool_id", init_one)
     other = object()
-    monkeypatch.setattr(ToolExecutor, "init_by_tool_ids", AsyncMock(return_value=[other]))
+
+    async def by_key(tool_key):
+        return _fake_code_tool_row() if tool_key == CODE_INTERPRETER_TOOL_KEY else None
+
+    monkeypatch.setattr(GptsToolsDao, "aget_tool_by_tool_key", by_key)
     session = _session_with_tools([100, CODE_TOOL_ID] if explicit else [100])
-    if explicit:
-        with pytest.raises(PermissionError):
-            await LinsightWorkbenchImpl.init_linsight_config_tools(session, object(), True, str(tmp_path))
-    else:
-        assert await LinsightWorkbenchImpl.init_linsight_config_tools(session, object(), True, str(tmp_path)) == [other]
-    init_one.assert_not_awaited()
+    init_one = AsyncMock(return_value=other)
+    monkeypatch.setattr(ToolExecutor, "init_by_tool_id", init_one)
+    assembly = await _assemble(session, str(tmp_path))
+    # The optional tool binds either way; an explicitly selected interpreter is
+    # reported as a failure (AC-40), an implicit one is skipped silently.
+    assert assembly.tools == [other]
+    assert [f["tool_key"] for f in assembly.failures] == (["bisheng_code_interpreter"] if explicit else [])
+    assert _row_calls(init_one) == []
 
 
-async def test_initialization_failure_surfaces_before_model_execution(monkeypatch, tmp_path):
+async def test_initialization_failure_is_reported_and_the_task_goes_on(monkeypatch, tmp_path):
+    """F006 AC-40: a tool that fails to initialise is a failure entry, not a failed task."""
     monkeypatch.setattr(ToolExecutor, "init_by_tool_id", AsyncMock(side_effect=RuntimeError("sandbox unavailable")))
-    with pytest.raises(RuntimeError, match="sandbox unavailable"):
-        await LinsightWorkbenchImpl.init_linsight_config_tools(_session_with_tools(), object(), True, str(tmp_path))
+    assembly = await _assemble(_session_with_tools(), str(tmp_path))
+    assert assembly.tools == []
+    assert {f["tool_key"] for f in assembly.failures} == {"bisheng_code_interpreter", "100"}
 
 
 @pytest.mark.parametrize("executor_type", ["local", None, ""])
@@ -320,28 +325,28 @@ async def test_local_executor_binds_task_workspace(monkeypatch, tmp_path, execut
     extra = {"type": executor_type} if executor_type is not None else {}
     category = SimpleNamespace(id=6, tenant_id=7, extra=extra)
     monkeypatch.setattr(GptsToolsDao, "aget_one_tool_type", AsyncMock(return_value=category))
-    init_one = AsyncMock(side_effect=lambda tool, **kwargs: ToolExecutor._init_preset_tool(tool, category))
+    other = SimpleNamespace(name="other")
+
+    async def init_one_impl(tool=None, tool_id=None, **kwargs):
+        return ToolExecutor._init_preset_tool(tool, category) if tool is not None else other
+
+    init_one = AsyncMock(side_effect=init_one_impl)
     monkeypatch.setattr(ToolExecutor, "init_by_tool_id", init_one)
-    init_many = AsyncMock(return_value=[])
-    monkeypatch.setattr(ToolExecutor, "init_by_tool_ids", init_many)
     session = _session_with_tools()
     session.tools = [{"children": [{"id": tid} for tid in selected]}]
 
-    tools = await LinsightWorkbenchImpl.init_linsight_config_tools(session, object(), True, str(tmp_path))
+    tools = [t for t in await _bind(session, str(tmp_path)) if t is not other]
 
-    init_one.assert_awaited_once()
+    assert len(_row_calls(init_one)) == 1
     assert len(tools) == 1
     assert isinstance(tools[0].executor, LocalExecutor)
     assert tools[0].executor.local_sync_path == str(tmp_path)
     assert tools[0].executor.workspace_prefix == "workspace/SV-1"
-    assert init_one.await_args.kwargs["tool"].extra["config"] == {
+    assert _row_calls(init_one)[0].kwargs["tool"].extra["config"] == {
         "local": {"local_sync_path": str(tmp_path), "workspace_prefix": "workspace/SV-1", "keep_run_dir": True}
     }
     assert category.extra == extra
-    if 100 in selected:
-        assert init_many.await_args.args[0] == [100]
-    else:
-        init_many.assert_not_awaited()
+    assert _by_id_calls(init_one) == ([100] if 100 in selected else [])
 
 
 async def test_local_workspace_binding_preserves_admin_options(monkeypatch, tmp_path):
@@ -385,17 +390,19 @@ async def test_unknown_executor_type_reports_configuration_error(monkeypatch, tm
     monkeypatch.setattr(
         GptsToolsDao, "aget_one_tool_type", AsyncMock(return_value=SimpleNamespace(id=6, extra={"type": "unknown"}))
     )
+    monkeypatch.setattr(ToolExecutor, "init_by_tool_id", AsyncMock(return_value=SimpleNamespace(name="other")))
     with pytest.raises(SandboxConfigurationError):
-        await LinsightWorkbenchImpl.init_linsight_config_tools(_session_with_tools(), object(), True, str(tmp_path))
+        await LinsightWorkbenchImpl._init_bisheng_code_tool([], str(tmp_path), 42, "SV-1")
+    # F006 AC-40: through the assembly the configuration error is a failure entry.
+    assembly = await _assemble(_session_with_tools(), str(tmp_path))
+    assert [f["tool_key"] for f in assembly.failures] == ["bisheng_code_interpreter"]
 
 
 async def test_missing_interpreter_keeps_optional_tools(monkeypatch, tmp_path):
     monkeypatch.setattr(GptsToolsDao, "aget_tool_by_tool_key", AsyncMock(return_value=None))
     other = object()
-    monkeypatch.setattr(ToolExecutor, "init_by_tool_ids", AsyncMock(return_value=[other]))
-    assert await LinsightWorkbenchImpl.init_linsight_config_tools(
-        _session_with_tools(), object(), True, str(tmp_path)
-    ) == [other]
+    monkeypatch.setattr(ToolExecutor, "init_by_tool_id", AsyncMock(return_value=other))
+    assert await _bind(_session_with_tools(), str(tmp_path)) == [other]
 
 
 def test_task_metadata_uses_host_runner_credentials(monkeypatch, tmp_path):
@@ -446,13 +453,8 @@ async def test_image_view_config_row_is_not_initialized(monkeypatch: pytest.Monk
     init_many = AsyncMock(return_value=[object()])
     monkeypatch.setattr(ToolExecutor, "init_by_tool_ids", init_many)
 
-    tools = await LinsightWorkbenchImpl.init_linsight_config_tools(
-        session_version=_session_with_tools([100, image_view_id]),
-        llm=object(),
-        need_upload=True,
-        file_dir=str(tmp_path),
-    )
+    tools = await _bind(_session_with_tools([100, image_view_id]), str(tmp_path))
 
-    init_one.assert_awaited_once()
-    assert init_many.await_args.args[0] == [100]
+    assert len(_row_calls(init_one)) == 1
+    assert _by_id_calls(init_one) == [100]
     assert len(tools) == 2

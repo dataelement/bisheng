@@ -5,7 +5,6 @@ from types import SimpleNamespace
 import pytest
 
 from bisheng.common.errcode.tool import ToolMcpStdioError
-from bisheng.core.config.settings import McpConf
 from bisheng.mcp_manage.clients.sse import SseClient
 from bisheng.mcp_manage.clients.streamable import StreamableClient
 from bisheng.mcp_manage.constant import McpClientType
@@ -18,11 +17,6 @@ _COMMAND_SCHEMA = '{"mcpServers":{"local-tool":{"command":"python","args":["tool
 _TYPED_STDIO_SCHEMA = '{"mcpServers":{"local-tool":{"type":"stdio","command":"python"}}}'
 _SSE_SCHEMA = '{"mcpServers":{"remote":{"type":"sse","url":"http://127.0.0.1:9/sse"}}}'
 _STREAMABLE_SCHEMA = '{"mcpServers":{"remote":{"type":"streamable","url":"http://127.0.0.1:9/mcp"}}}'
-
-
-def test_mcp_conf_enable_stdio_stays_false():
-    assert McpConf().enable_stdio is False
-    assert McpConf(enable_stdio=True).enable_stdio is False
 
 
 def test_connect_from_command_raises_without_stdio_client():

@@ -32,13 +32,15 @@ class LLMNodeCallbackHandler(BaseCallbackHandler):
         self.node_id = node_id
         self.node_name = node_name
         self.output = output
+        self._configured_output = output
+        self._sql_runs = set()
         self.output_len = 0
         self.output_key = output_key
         self.stream = stream
         self.tool_list = tool_list
         self.cancel_llm_end = cancel_llm_end
         self.reasoning_content = ""
-        logger.info("on_llm_new_token {} outkey={}", self.output, self.output_key)
+        logger.debug("LLM callback initialized node_id={} stream={} output={}", self.node_id, self.stream, self.output)
 
     @classmethod
     def push_global_stream_suppression(cls) -> None:
@@ -56,7 +58,7 @@ class LLMNodeCallbackHandler(BaseCallbackHandler):
 
     def on_tool_start(self, serialized: dict[str, Any], input_str: str, **kwargs: Any) -> Any:
         """Run when tool starts running."""
-        logger.debug(f"on_tool_start  serialized={serialized} input_str={input_str} kwargs={kwargs}")
+        logger.debug("Workflow tool started node_id={}", self.node_id)
         if self.tool_list is not None:
             self.tool_list.append(
                 {
@@ -67,11 +69,12 @@ class LLMNodeCallbackHandler(BaseCallbackHandler):
                 }
             )
         if serialized["name"] == "sql_agent":
+            self._sql_runs.add(kwargs.get("run_id"))
             self.output = False
 
     def on_tool_end(self, output: str, **kwargs: Any) -> Any:
         """Run when tool ends running."""
-        logger.debug(f"on_tool_end  output={output} kwargs={kwargs}")
+        logger.debug("Workflow tool completed node_id={}", self.node_id)
         result = output if isinstance(output, str) else getattr(output, "content", output)
         if self.tool_list is not None:
             self.tool_list.append(
@@ -82,12 +85,13 @@ class LLMNodeCallbackHandler(BaseCallbackHandler):
                     "output": result,
                 }
             )
-        if kwargs["name"] == "sql_agent":
-            self.output = True
+        if kwargs.get("name") == "sql_agent" or kwargs.get("run_id") in self._sql_runs:
+            self._sql_runs.discard(kwargs.get("run_id"))
+            self.output = self._configured_output and not self._sql_runs
 
     def on_tool_error(self, error: Union[Exception, KeyboardInterrupt], **kwargs: Any) -> Any:
         """Run when tool errors."""
-        logger.debug(f"on_tool_error error={error} kwargs={kwargs}")
+        logger.warning("Workflow tool failed node_id={} error_type={}", self.node_id, type(error).__name__)
         if self.tool_list is not None:
             self.tool_list.append(
                 {
@@ -96,8 +100,9 @@ class LLMNodeCallbackHandler(BaseCallbackHandler):
                     "error": str(error),
                 }
             )
-        if kwargs["name"] == "sql_agent":
-            self.output = True
+        if kwargs.get("name") == "sql_agent" or kwargs.get("run_id") in self._sql_runs:
+            self._sql_runs.discard(kwargs.get("run_id"))
+            self.output = self._configured_output and not self._sql_runs
 
     def on_llm_new_token(self, token: str, **kwargs: Any) -> None:
         chunk = kwargs.get("chunk", None)

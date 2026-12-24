@@ -1,0 +1,9 @@
+{
+  "source_commit": "7d14bb79e3",
+  "base_image_id": "sha256:f4510bff35cb4af761fd4e7fffc0bc7179ae7b4098ba618e1a98c9ec4fd07dbd",
+  "image_id": "sha256:b53d4064d4133a3ac4032b9a6bdeea0fc9a91f0f66abb547b552dade6ce60ef3",
+  "launcher_sha256": "f84542bd6f95a83bb8f0a7aaebc60308eb94085678945f2c579a3b23ef9c4eea",
+  "session_mount": "/s",
+  "shared_tmp_writable_by_session_uids": false,
+  "only_test_sandbox_recreated": true
+}

@@ -169,8 +169,7 @@ class RuntimeDeliveryCoordinator:
         delivery = manifest.delivery.model_dump(mode="json") if manifest.delivery else {"mode": "source-image"}
         profile = (
             await RuntimeProfileService(self.repo).resolve(manifest.runtime, delivery.get("profile"), node.platform)
-            if delivery["mode"] == "bundle"
-            or (node.executor_kind == "kubernetes" and delivery["mode"] == "source-image")
+            if delivery["mode"] in {"bundle", "source-image"}
             else None
         )
         if profile:

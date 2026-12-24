@@ -56,7 +56,9 @@ DATA_URI = "data:image/png;base64,AAAA"
 RESIDENT = "【常驻记忆】用户常驻台北，报告默认用繁体中文。"
 OLD_MEMORY = "用户的项目代号是青鸟"
 DIRECT_KB = "search_knowledge_bases"
-PLANNED_KB = "search_knowledge_base"
+# F002: deep research binds the same tool as daily chat.
+PLANNED_KB = DIRECT_KB
+RETIRED_KB = "search_knowledge_base"
 
 
 def _call(name: str, args: dict[str, Any], call_id: str) -> dict:
@@ -429,7 +431,7 @@ async def test_direct_prompt_follows_the_bound_knowledge_tool(factory_env, handl
     system = model.system_text()
     assert f"用 {DIRECT_KB} 检索" in system
     assert "# 来源编号" in system
-    assert f"用 {PLANNED_KB} 检索" not in system
+    assert f"用 {RETIRED_KB} 检索" not in system
 
     # No knowledge tool bound: the prompt does not mention one and has no rules.
     agent, model = await factory_env("direct", [AIMessage(content="好的")], [], citation_scope=scope)

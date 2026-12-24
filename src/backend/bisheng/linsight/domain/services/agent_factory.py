@@ -48,6 +48,12 @@ from bisheng.linsight.domain.services.binary_content_guard import (
     CODE_INTERPRETER_TOOL,
     build_binary_guards,
 )
+from bisheng.linsight.domain.services.deferred_tools_middleware import (
+    SEARCH_TOOLS_NAME,
+    SEARCH_TOOLS_PROMPT_LINE_ZH,
+    DeferredToolPool,
+    DeferredToolsMiddleware,
+)
 from bisheng.linsight.domain.services.invalid_tool_call_middleware import (
     build_invalid_tool_call_repair_middleware,
 )
@@ -55,13 +61,14 @@ from bisheng.linsight.domain.services.resilience_middleware import (
     SubagentContextOverflowMiddleware,
     build_resilience_middleware,
 )
+from bisheng.linsight.domain.services.tool_error_middleware import ToolErrorToMessageMiddleware
 from bisheng.linsight.domain.services.tool_loop_middleware import build_tool_loop_breaker_middleware
 from bisheng.linsight.domain.services.unattended_run import caller_instructions, is_unattended_run
 from bisheng.llm.domain.services import LLMService
 
 # --- Subagent (researcher) tool blacklist (design #1 §4.3 / §5.1, decision 4) ---
 # The researcher subagent gets a BLACKLIST-filtered subset of the main graph's
-# `tools` arg (user-configured MCP/business tools + SearchKnowledgeBase). Default
+# `tools` arg (user-configured MCP/business tools + the knowledge search tool). Default
 # allow keeps research powerful; only HITL/interrupt and write-side-effect tools
 # are denied. The subagent NEVER receives ask_user (it is injected separately into
 # the MAIN graph as [*tools, ask_user], so it is not even in `tools`; listed here
@@ -90,15 +97,14 @@ _KNOWN_HITL_TOOL_NAMES = frozenset({"ask_user"})
 # Chinese system prompt for the researcher subagent (design #1 §4.1 / §4.4),
 # adapted from the deepagents demo RESEARCH_SUBAGENT_PROMPT. The subagent runs in
 # an isolated context window and returns only a distilled, sourced summary.
-# Template: __KB_RESEARCH_LINE__ is resolved by _build_researcher_prompt() so the
-# search_knowledge_base mention stays in lockstep with whether that tool is
-# actually injected into the subagent (no KB selected -> tool absent -> no mention).
+# Template: __KB_RESEARCH_LINE__ / __SEARCH_STRATEGY_LINES__ are resolved by
+# _build_researcher_prompt() so the knowledge tool mention stays in lockstep with
+# whether that tool is bound to the subagent (no KB selected -> no mention).
 _LINSIGHT_RESEARCHER_PROMPT_TEMPLATE_ZH = """你是调研子代理（researcher）。你的职责是深入调研主智能体派发给你的**单一**子任务，并返回结构化、有出处的摘要。
 
 工作约定：
 __KB_RESEARCH_LINE__
-- 多轮逐步细化查询：先广后窄，根据已检索到的内容不断调整下一轮查询，直到信息足够支撑结论。
-- 中间产物（草稿、笔记、原始检索摘录）只写入工作区 scratch/ 目录，绝不写 output/。最终交付物的撰写与拼装由主智能体负责，不归你管。
+__SEARCH_STRATEGY_LINES__- 中间产物（草稿、笔记、原始检索摘录）只写入工作区 scratch/ 目录，绝不写 output/。最终交付物的撰写与拼装由主智能体负责，不归你管。
 - 笔记写入约定：把完整笔记（关键摘录、数据、出处）用 write_file 写入 description 指定的笔记目录（形如 scratch/<目录>/notes.md）；description 没有指定目录时，用资料文件名去掉扩展名作为目录名。笔记中的每条信息同样标明出处。
 - 你**没有** ask_user 工具，也不得以任何方式向用户提问；遇到信息不足时基于已掌握的资料给出最佳结论并说明不确定性，而不是停下来等待澄清。
 - 调用方（主智能体）只能看到你的**最后一条消息**。因此请把蒸馏后的结论（含关键事实、出处/来源标识、必要的不确定性说明）作为最后一条消息完整回传，不要把结论只留在中间步骤里；写了笔记时，在最后一条消息末尾写明笔记文件路径，供主智能体按需查阅细节。
@@ -175,12 +181,10 @@ _DATA_ANALYST_TOOL_LINE_ZH = (
 # injected — step titles come from deepagents' native tool output (the frontend
 # renders the tool name); only the HITL interrupt reason is model-authored.
 # Template: __KB_EXEC_LINE__ / __KB_TOOL_LINE__ are resolved by
-# _build_linsight_system_prompt() so search_knowledge_base is advertised IFF the
-# tool is actually injected. When no KB / knowledge space is selected the tool is
-# not bound (init_linsight_tools returns [] for an empty whitelist); advertising
-# it anyway pushes the model to call a tool that isn't there -> the
-# "knowledge_id: Field required" failure. Keeping prompt and tool list in lockstep
-# removes the contradiction at the source.
+# _build_linsight_system_prompt() so the knowledge tool is advertised IFF it is
+# bound. When no KB / knowledge space is selected the tool is not bound;
+# advertising it anyway pushes the model to call a tool that isn't there. Keeping
+# prompt and tool list in lockstep removes the contradiction at the source.
 _LINSIGHT_SYSTEM_PROMPT_TEMPLATE_ZH = """本次是深度研究任务：把用户的复杂任务拆解为可执行的待办清单并逐项完成，最终产出结构化、有依据的交付物。
 
 # 使用语言
@@ -210,7 +214,7 @@ __DATA_ANALYST_EXEC_LINE__   - 【多份资料按份委派】当资料（上传�
      · 同一轮最多同时发出 5 个 task；资料更多时，等这一批返回后再发下一批。
      · 每个 description 写明：资料路径或标识、要提取的字段或要回答的问题、返回格式，以及该子代理的笔记目录 scratch/<子任务短名>/；各子代理的笔记目录不得重名。
      · 汇总时先根据各子代理交回的摘要撰写交付物；需要细节时用 read_file 读对应笔记，不要回头重读原始资料。
-__KB_DELEGATE_LINE__   更新待办时只翻转 status（pending/in_progress/completed），不改写已有文案，以保证任务标识稳定。
+   更新待办时只翻转 status（pending/in_progress/completed），不改写已有文案，以保证任务标识稳定。
 
 3. 【产出交付物】按用户在澄清时选择的输出格式产出，docx / pdf 由 markdown 派生：
 __SKILL_DELIVERABLE_LINE__   - 3a__MD_DELIVERABLE_CONDITION__：write_file 写 output/<name>.md（结构化 markdown，docx / pdf 由它派生）。图表/图片一律用 markdown 图片语法 `![说明](相对路径)` 引用（如 `![季节性走势](output/charts/x.png)`）；不要在 markdown 里写 `<div>`/`<img>`/`<table>` 等原始 HTML 标签——markdown 预览不渲染原始 HTML，会以纯文本泄漏。（HTML 交付物走 3b，不受此约束。）__CITATION_DELIVERABLE_LINE__
@@ -269,15 +273,27 @@ __PATH_NAMESPACE_LINE__# 风格
 - 凡需要在回复中引用可下载/可预览的交付物，必须先 write_file 写入 output/；不得仅口头描述文件名。
 """
 
-# search_knowledge_base is the ONLY tool whose presence is conditional on the
-# user's knowledge selection (init_linsight_tools drops it when the whitelist is
-# empty). The prompt advertisement must track it — see _build_*_prompt below.
-_KB_TOOL_NAME = "search_knowledge_base"
-# F004: the unified assembly binds the daily-chat knowledge tool, whose name
-# differs by one letter. Either one is "the knowledge tool" for the prompt, the
-# citation rules and the image reader; the prompt names the one that is bound.
-_DAILY_KB_TOOL_NAME = "search_knowledge_bases"
-_KB_TOOL_NAMES: tuple[str, ...] = (_KB_TOOL_NAME, _DAILY_KB_TOOL_NAME)
+# The knowledge tool is the ONLY tool whose presence is conditional on the user's
+# knowledge selection (it is not bound when nothing is selected). The prompt
+# advertisement must track it — see _build_*_prompt below. F002: daily chat and
+# deep research bind the same tool (tool_assembly.KNOWLEDGE_SEARCH_TOOL_NAME).
+_KB_TOOL_NAME = "search_knowledge_bases"
+_KB_TOOL_NAMES: tuple[str, ...] = (_KB_TOOL_NAME,)
+
+
+def _kb_search_strategy_lines(kb_tool: str, prefix: str = "- ") -> str:
+    """How to search the knowledge bases well (F002 AC-24), shared by every prompt.
+
+    Only call this when ``kb_tool`` is bound: the lines name its parameters.
+    """
+    rules = (
+        f"用 {kb_tool} 检索时，先用概括性的查询了解资料分布，再根据结果把查询改写得更具体；"
+        "一个问题涉及几个方面时，拆成几个关键词分别检索。",
+        "用户点名了范围或类别、而工具描述里列出了对应标签时，用 filters 按标签限定检索的文件。",
+        "每次结果的第一行 retrieval_summary 给出命中条数（matched）和返回条数（returned）："
+        "命中多于返回、证据又不够时，调大 top_k 或换一个查询再检索。",
+    )
+    return "".join(f"{prefix}{rule}\n" for rule in rules)
 
 
 def _kb_tool_name(names) -> str | None:
@@ -572,8 +588,12 @@ def _build_linsight_system_prompt(
     unattended: bool = False,
     has_data_analyst: bool = False,
     steerable: bool = False,
+    has_search_tools: bool = False,
 ) -> str:
-    """Resolve the main system prompt, toggling search_knowledge_base mentions.
+    """Resolve the main system prompt, toggling the knowledge tool mentions.
+
+    ``has_search_tools`` (F006) adds the ``search_tools`` line IFF that tool is
+    bound (AC-38).
 
     ``steerable`` (F004, AC-18) is true IFF the inbox middleware is mounted: the
     plan may then be rewritten on the user's request (see _to_steerable_prompt).
@@ -582,11 +602,9 @@ def _build_linsight_system_prompt(
     subagent is assembled, with the unattended NEED_CLARIFICATION variant when no
     ask_user is bound.
 
-    When no KB / knowledge space is selected the tool is NOT injected (the empty
-    whitelist makes init_linsight_tools return []), so advertising it would push
-    the model to call a tool that isn't bound — exactly the
-    ``knowledge_id: Field required`` failure. Keep the prompt and the tool list in
-    lockstep: the search_knowledge_base lines appear IFF the tool is present.
+    When no KB / knowledge space is selected the tool is NOT bound, so advertising
+    it would push the model to call a tool that isn't there. Keep the prompt and
+    the tool list in lockstep: the knowledge tool lines appear IFF it is present.
 
     ``skills_present`` follows the same lockstep rule for SkillsMiddleware: the
     skill lines are injected IFF at least one bundle was materialized (so the
@@ -611,25 +629,16 @@ def _build_linsight_system_prompt(
     """
     if has_knowledge_base:
         exec_line = (
-            "   - 需要资料时用 search_knowledge_base 检索知识库/知识空间；"
+            f"   - 需要资料时用 {_KB_TOOL_NAME} 检索知识库/知识空间；"
             "读写文件用 write_file / read_file / edit_file / ls。\n"
-            "   - 用户上传的音视频（mp3/mp4 等）已由 ASR 转写为 uploads/*.md；"
+            + _kb_search_strategy_lines(_KB_TOOL_NAME, prefix="   - ")
+            + "   - 用户上传的音视频（mp3/mp4 等）已由 ASR 转写为 uploads/*.md；"
             "<uploaded_files> 中 path 为转写文本、name 为原始文件名。"
             "read_file(path) 即可获取内容，勿推断为「扩展名标注有误」或「实际是文本文件」。"
         )
-        tool_line = "- search_knowledge_base：在授权的知识库/知识空间语义检索。\n"
-        # Delegation must restate the KB ids: a subagent's messages are replaced
-        # with ONLY the task `description` (deepagents subagents.py
-        # _validate_and_prepare_state), so it never sees the "可用知识库" block in
-        # the main graph's first user message. search_knowledge_base requires a
-        # knowledge_id, so without the ids in `description` the subagent cannot
-        # search and silently degrades. Advertise this rule IFF a KB exists.
-        delegate_line = (
-            "   - 用 task 委派需要检索知识库/知识空间的子任务时，必须在 description 中"
-            "明确列出本次可检索的知识库及其 knowledge_id（子代理看不到上面的“可用知识库”"
-            "清单，只能读到 description；不写明 id 它就无法检索知识库，只能空跑或退化为"
-            "仅凭自身知识作答）。\n"
-        )
+        # The tool lists its knowledge bases in its own description, which the
+        # researcher subagent reads too, so delegation needs no ids (F002 decision 8).
+        tool_line = f"- {_KB_TOOL_NAME}：在用户选定的知识库/知识空间中检索（关键词与语义混合检索）。\n"
     else:
         exec_line = (
             "   - 读写文件用 write_file / read_file / edit_file / ls；若用户上传了文件，"
@@ -640,7 +649,8 @@ def _build_linsight_system_prompt(
             "read_file(path) 即可获取内容，勿推断为「扩展名标注有误」或「实际是文本文件」。"
         )
         tool_line = ""
-        delegate_line = ""
+    if has_search_tools:
+        tool_line += SEARCH_TOOLS_PROMPT_LINE_ZH
     if skills_present:
         skill_exec_line = _SKILL_EXEC_LINE_ZH
         if has_code_interpreter:
@@ -726,7 +736,6 @@ def _build_linsight_system_prompt(
     return (
         template.replace("__KB_EXEC_LINE__", exec_line)
         .replace("__KB_TOOL_LINE__", tool_line)
-        .replace("__KB_DELEGATE_LINE__", delegate_line)
         .replace("__SKILL_EXEC_LINE__", skill_exec_line)
         .replace("__SKILL_DELIVERABLE_LINE__", skill_deliverable_line)
         .replace("__PATH_NAMESPACE_LINE__", path_namespace_line)
@@ -852,13 +861,7 @@ def _build_direct_system_prompt(
             )
     if has_kb:
         parts.append(f"- 需要资料时用 {kb_tool} 检索知识库/知识空间。\n")
-        # The daily tool lists its knowledge bases in its own description, which the
-        # subagent reads too; only the deep-research tool needs the ids spelled out.
-        if has_task and kb_tool == _KB_TOOL_NAME:
-            parts.append(
-                "- 用 task 委派需要检索知识库/知识空间的子任务时，必须在 description 中明确列出本次可检索的知识库"
-                "及其 knowledge_id（子代理看不到对话里的“可用知识库”清单，只能读到 description）。\n"
-            )
+        parts.append(_kb_search_strategy_lines(kb_tool))
     if has_files:
         parts.append(
             "- 用户上传的文件在工作区 uploads/ 下，用 ls / read_file 查阅。上传的音视频（mp3/mp4 等）已由 ASR 转写为 "
@@ -901,7 +904,7 @@ def _build_direct_system_prompt(
     if has_ask_user:
         parts.append("- ask_user(reason, questions)：向用户澄清；只在确有必要时调用（判断原则见上文「何时提问」）。\n")
     if has_kb:
-        parts.append(f"- {kb_tool}：在授权的知识库/知识空间语义检索。\n")
+        parts.append(f"- {kb_tool}：在用户选定的知识库/知识空间中检索（关键词与语义混合检索）。\n")
     if has_files:
         parts.append(
             "- write_file / read_file / edit_file / ls / glob / grep：工作区文件工具（工具回显的 /output/x 与 output/x "
@@ -932,6 +935,8 @@ def _build_direct_system_prompt(
             if _DATA_ANALYST_TOOL_STEP_REF not in _DATA_ANALYST_TOOL_LINE_ZH:
                 raise ValueError(f"direct prompt marker missing: {_DATA_ANALYST_TOOL_STEP_REF!r}")
             parts.append(_DATA_ANALYST_TOOL_LINE_ZH.replace(_DATA_ANALYST_TOOL_STEP_REF, "见上文「查业务数据库」"))
+    if has(SEARCH_TOOLS_NAME):
+        parts.append(SEARCH_TOOLS_PROMPT_LINE_ZH)
     parts.append("- 除以上工具外，本次绑定的其它工具按各自的工具说明使用。\n\n")
 
     if has_files:
@@ -958,10 +963,11 @@ def _build_researcher_prompt(
     has_web_search: bool = False,
     citation_handles: bool = False,
     kb_tool_name: str = _KB_TOOL_NAME,
+    has_search_tools: bool = False,
 ) -> str:
     """Resolve the researcher subagent prompt (same lockstep rule as the main one).
 
-    The subagent receives search_knowledge_base only when it is in the filtered
+    The subagent receives the knowledge tool only when it is in the filtered
     tool subset (_subagent_tools), which mirrors the main graph; advertise it only
     when it is actually available.
     """
@@ -989,8 +995,17 @@ def _build_researcher_prompt(
         )
     else:
         citation_handoff = ""
-    return _LINSIGHT_RESEARCHER_PROMPT_TEMPLATE_ZH.replace("__KB_RESEARCH_LINE__", research_line).replace(
-        "__CITATION_HANDOFF_LINE__", citation_handoff
+    strategy = (
+        _kb_search_strategy_lines(kb_tool_name)
+        if has_knowledge_base
+        else "- 多轮逐步细化查询：先广后窄，根据已检索到的内容不断调整下一轮查询，直到信息足够支撑结论。\n"
+    )
+    if has_search_tools:
+        strategy += SEARCH_TOOLS_PROMPT_LINE_ZH
+    return (
+        _LINSIGHT_RESEARCHER_PROMPT_TEMPLATE_ZH.replace("__KB_RESEARCH_LINE__", research_line)
+        .replace("__SEARCH_STRATEGY_LINES__", strategy)
+        .replace("__CITATION_HANDOFF_LINE__", citation_handoff)
     )
 
 
@@ -1605,8 +1620,8 @@ def _subagent_tools(tools: Sequence[BaseTool]) -> list[BaseTool]:
     Decision 4 (design #1 §4.3): a BLACKLIST — every tool is allowed for the
     subagent unless it appears in _SUBAGENT_TOOL_DENY (HITL / write side-effects)
     or _KNOWN_HITL_TOOL_NAMES (runtime double safety). ``tools`` here is the
-    factory's ``tools`` arg (user-configured MCP/business tools +
-    init_linsight_tools' SearchKnowledgeBase); it does NOT contain ask_user, which
+    factory's ``tools`` arg (user-configured MCP/business tools + the knowledge
+    search tool); it does NOT contain ask_user, which
     the factory injects separately into the MAIN graph only.
 
     The returned list MUST be passed as the subagent spec's explicit ``tools`` key
@@ -1625,7 +1640,9 @@ def _researcher_source_middleware(citation_scope) -> list:
     return [LinsightCitationSourceMiddleware(citation_scope, is_subagent=True)]
 
 
-def _build_researcher_subagent(tools: Sequence[BaseTool], citation_handles: bool = False) -> dict:
+def _build_researcher_subagent(
+    tools: Sequence[BaseTool], citation_handles: bool = False, has_search_tools: bool = False
+) -> dict:
     """Build the single MVP researcher subagent spec (deepagents ``SubAgent``).
 
     Design #1 §4.1 (MVP = one researcher) / §4.2 (decision 1: same-name override).
@@ -1663,6 +1680,7 @@ def _build_researcher_subagent(tools: Sequence[BaseTool], citation_handles: bool
                 has_web_search=has_web,
                 citation_handles=citation_handles,
                 kb_tool_name=kb_tool or _KB_TOOL_NAME,
+                has_search_tools=has_search_tools,
             ),
             has_kb or has_web,
             handles=citation_handles,
@@ -1726,6 +1744,14 @@ def task_tool_names(tools, *, has_code_interpreter: bool) -> set[str]:
     if has_code_interpreter:
         names.add(CODE_INTERPRETER_TOOL)
     return names
+
+
+def _with_deferred_names(names: set[str], deferred: DeferredToolPool | None) -> set[str]:
+    """``names`` plus what the pools can load, plus the SKILL.md names of all of them (F006 AC-45)."""
+    if deferred is None:
+        return names
+    names = names | deferred.names
+    return names | {alias for alias, key in deferred.tool_aliases.items() if key in names}
 
 
 def _skill_line_notes(skill: dict, selected: set[str], available: set[str]) -> str:
@@ -1977,6 +2003,8 @@ async def create_linsight_agent(
     memory: MemoryWiring | None = None,
     custom_system_prompt: str | None = None,
     model_facts_sink: dict | None = None,
+    deferred: DeferredToolPool | None = None,
+    keep_loaded: bool = False,
 ):
     """Build the deepagents-backed Linsight agent (design §2.1).
 
@@ -2022,6 +2050,13 @@ async def create_linsight_agent(
         model_facts_sink: mutable dict filled with ``supports_vision`` of the
             resolved model, so the uploaded-files pointer block words image
             originals the same way the binary guards treat them.
+        deferred: F006 (decision 18). The run's searchable and skill-dependency
+            pools from ``build_deferred_pool``. Not None mounts
+            ``DeferredToolsMiddleware`` on the main graph and the researcher
+            (its own instance each); ``search_tools`` is bound only when the
+            searchable pool is not empty. None (Open API) mounts nothing.
+        keep_loaded: F006 (decision 20). True for a relay: the tools the previous
+            run loaded stay loaded. False for a new send: they are cleared.
 
     Returns:
         ``CompiledStateGraph`` to be driven by ``agent.astream(...)``.
@@ -2083,24 +2118,30 @@ async def create_linsight_agent(
     # those into file/audio/video content blocks — a hard 400 on most endpoints, a
     # client-side ValueError for video, and silent mojibake for docx/xlsx.
     has_code_interpreter = any(getattr(t, "name", None) == CODE_INTERPRETER_TOOL for t in tools)
-    # Advertise search_knowledge_base in the system prompt IFF it is actually in
-    # `tools` (init_linsight_tools injects it only when the user selected a KB /
-    # knowledge space). Keeps the prompt and the bound tool list in lockstep so the
-    # model is never told to call a tool that isn't there (root cause of the
-    # "knowledge_id: Field required" error when no KB is selected). Computed here
-    # because the citation tail middleware below needs the same gate.
+    # Advertise the knowledge tool in the system prompt IFF it is actually in
+    # `tools` (bound only when the user selected a KB / knowledge space). Keeps the
+    # prompt and the bound tool list in lockstep so the model is never told to call
+    # a tool that isn't there. Computed here because the citation tail middleware
+    # below needs the same gate.
     has_kb = _kb_tool_name(tools) is not None
     has_web = any(_is_web_citation_tool(t) for t in tools)
     # Built here (not with the rest of the subagent stacks below) because the
     # main graph's subagent-overflow handler draws from its degrade allowance.
     # One instance shared by every subagent (researcher, data-analyst).
     subagent_resilience = build_resilience_middleware(linsight_conf, is_subagent=True)
+    # F006 decision 18: on-demand tools sit OUTSIDE resilience, so the turn budget's
+    # narrowing of ``request.tools`` (stage 2/3) also removes what this adds.
+    has_search_tools = deferred is not None and bool(deferred.searchable)
+    deferred_main = (
+        [DeferredToolsMiddleware(deferred, keep_loaded=keep_loaded, write_plan=True)] if deferred is not None else []
+    )
     middlewares: list = [
         # F087 P1: BiSheng summarization replaces the framework's (design decision
         # 7). FIRST in the list = outermost, so it wraps resilience the way the
         # framework middleware did: resilience retries never re-run compression,
         # and a context overflow it re-raises is compressed and retried here.
         *_summarization(model, backend, context_window),
+        *deferred_main,
         build_resilience_middleware(linsight_conf, is_subagent=False, budget_sink=turn_budget_sink),
         # deepagents 0.7 made planning opt-in: without this the graph has neither the
         # ``write_todos`` tool nor the ``todos`` channel the task panel is built from
@@ -2174,6 +2215,7 @@ async def create_linsight_agent(
             LinsightSkillsMiddleware(
                 backend=FilesystemBackend(root_dir=file_dir, virtual_mode=True),
                 sources=[(f"/{WORKSPACE_SKILLS_DIR}/", "Skills")],
+                tool_aliases=deferred.tool_aliases if deferred is not None else None,
             )
         )
         # Session ``skills`` already holds the directory names provisioning kept,
@@ -2181,7 +2223,10 @@ async def create_linsight_agent(
         middlewares.append(
             SkillSelectionMiddleware(
                 selected_names=list(getattr(session_model, "skills", None) or []),
-                tool_names=task_tool_names(tools, has_code_interpreter=has_code_interpreter),
+                # F006 AC-45: tools the run can still load count as available.
+                tool_names=_with_deferred_names(
+                    task_tool_names(tools, has_code_interpreter=has_code_interpreter), deferred
+                ),
                 session=session_model,
             )
         )
@@ -2244,12 +2289,19 @@ async def create_linsight_agent(
     middlewares.append(
         build_invalid_tool_call_repair_middleware(tools=[*tools, *hitl_tools, *export_tools], is_subagent=False)
     )
+    # F006 decision 22: innermost on the tool-call chain, mounted on every run.
+    middlewares.append(ToolErrorToMessageMiddleware())
     # The researcher subagent is a separate subgraph: the main-graph middleware
     # above does NOT wrap its internal model calls, so it carries its OWN
     # resilience instance (is_subagent=True) which DEGRADES a content-filter /
     # exhausted-transient step to a synthetic reply — letting the parent task
     # continue with the remaining steps (Layer B partial-result win).
-    researcher = _build_researcher_subagent(tools, citation_handles=citation_handles)
+    researcher_pool = deferred.without(_SUBAGENT_TOOL_DENY | _KNOWN_HITL_TOOL_NAMES) if deferred is not None else None
+    researcher = _build_researcher_subagent(
+        tools,
+        citation_handles=citation_handles,
+        has_search_tools=researcher_pool is not None and bool(researcher_pool.searchable),
+    )
     researcher_tools = researcher.get("tools") or []
     researcher_citable = any(t.name in _KB_TOOL_NAMES or _is_web_citation_tool(t) for t in researcher_tools)
     researcher["middleware"] = _subagent_middleware(
@@ -2272,6 +2324,7 @@ async def create_linsight_agent(
             ),
             *([_CitationTailMiddleware(citation_tail_text)] if researcher_citable else []),
         ],
+        deferred=researcher_pool,
     )
     subagents = [researcher]
     # F013: the data-analyst, IFF a code interpreter is bound. Same stack and the
@@ -2315,12 +2368,16 @@ async def create_linsight_agent(
             unattended=unattended,
             has_data_analyst=data_analyst is not None,
             steerable=steerable,
+            has_search_tools=has_search_tools,
         )
     else:
         # Generated from what the main graph binds: the tools passed below, the
         # workspace file tools and ``task`` (both always assembled above).
         main_prompt = _build_direct_system_prompt(
-            {str(getattr(t, "name", "")) for t in main_tools} | set(_WORKSPACE_FILE_TOOLS) | {"task"},
+            {str(getattr(t, "name", "")) for t in main_tools}
+            | set(_WORKSPACE_FILE_TOOLS)
+            | {"task"}
+            | ({SEARCH_TOOLS_NAME} if has_search_tools else set()),
             skills_present=skills_advertised,
             unattended=unattended,
             has_data_analyst=data_analyst is not None,
@@ -2391,6 +2448,53 @@ def _direct_state_schema() -> type:
 _WORKSPACE_FILE_TOOLS = ["ls", "read_file", "write_file", "edit_file", "glob", "grep"]
 
 
+async def create_assistant_agent(
+    *, model, tools, backend, system_prompt, context_window=None, skills=(), supports_vision=False, memory_prompt=""
+):
+    """Assistant profile: the shared runtime protections with explicit tools.
+
+    No daily/research role prompt, planning, delegation or default export tools
+    are added. The builder's instruction stays the system prompt's prefix.
+    """
+    from deepagents.graph import DeepAgentState
+    from langchain.agents import create_agent
+
+    from bisheng.linsight.domain.services.assistant_skills import AssistantSkillsMiddleware
+    from bisheng.linsight.domain.services.assistant_tool_calls import AssistantToolCallMiddleware
+    from bisheng.linsight.domain.services.context_budget import BishengSummarizationMiddleware
+    from bisheng.linsight.domain.services.resilience_middleware import _MAX_STATE_ONLY_REFUNDS
+
+    if context_window is None:
+        context_window = {}
+        await _apply_context_window(model, "assistant", context_window)
+    if context_window.get("usable_input"):
+        model.profile = {**(model.profile or {}), "max_input_tokens": context_window["usable_input"]}
+    conf = settings.get_linsight_conf()
+    has_code = any(item.name == CODE_INTERPRETER_TOOL for item in tools)
+    middleware = [
+        BishengSummarizationMiddleware(model, backend, context_window.get("usable_input")),
+        AssistantToolCallMiddleware(),
+        build_resilience_middleware(conf, is_subagent=False),
+        _workspace_file_tools(backend),
+        build_tool_loop_breaker_middleware(conf, is_subagent=False),
+        *build_binary_guards(has_code, supports_vision=supports_vision),
+        *_result_budget(backend, context_window),
+    ]
+    if skills:
+        middleware.append(AssistantSkillsMiddleware(skills))
+    if memory_prompt:
+        from bisheng.linsight.domain.services.memory_turns import LinsightMemoryMiddleware
+
+        middleware.append(LinsightMemoryMiddleware(memory_prompt))
+    middleware.append(build_invalid_tool_call_repair_middleware(tools=tools, is_subagent=False))
+    graph = create_agent(
+        model=model, tools=tools, system_prompt=system_prompt, middleware=middleware, state_schema=DeepAgentState
+    )
+    # Same fuse floor as daily chat: the business turn budget must fire first.
+    floor = (int(getattr(conf, "max_model_turns", 115)) + _MAX_STATE_ONLY_REFUNDS) * 4 + 20
+    return graph.with_config(recursion_limit=max(int(getattr(conf, "max_steps", 500)), floor))
+
+
 def _workspace_file_tools(backend):
     """The framework's file middleware limited to ``_WORKSPACE_FILE_TOOLS``.
 
@@ -2426,6 +2530,7 @@ def _subagent_middleware(
     supports_vision: bool,
     tools,
     citation: list,
+    deferred: DeferredToolPool | None = None,
 ) -> list:
     """One subagent graph's middleware stack (researcher and data-analyst share it).
 
@@ -2441,10 +2546,13 @@ def _subagent_middleware(
     - the per-result budget at the same depth as the main graph's;
     - ``citation`` layers (researcher only), then the language tail (last prompt
       appender, so the subagent also reasons in the user's language);
-    - invalid-call repair LAST: after_model hooks run in reverse order.
+    - invalid-call repair LAST: after_model hooks run in reverse order;
+    - F006: ``deferred`` (researcher only) right outside resilience, like the main
+      graph; tool errors become results right inside invalid-call repair.
     """
     return [
         *_summarization(model, backend, context_window),
+        *([DeferredToolsMiddleware(deferred, write_plan=False)] if deferred is not None else []),
         resilience,
         # Explicit since deepagents 0.7 (planning is opt-in). Kept on subagents so
         # the upgrade changes no behavior: 0.6 gave every subagent ``write_todos``.
@@ -2455,6 +2563,7 @@ def _subagent_middleware(
         *_result_budget(backend, context_window),
         *citation,
         _LanguageTailMiddleware(_LINSIGHT_LANGUAGE_DIRECTIVE_ZH),
+        ToolErrorToMessageMiddleware(),
         build_invalid_tool_call_repair_middleware(tools=tools, is_subagent=True),
     ]
 

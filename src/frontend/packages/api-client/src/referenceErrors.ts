@@ -10,13 +10,27 @@ const detailReasons = new Set(['reference_target_invalid', 'model_selection_unav
 export function referenceErrorMessage(envelope: unknown, translate: Translate): string {
     if (!envelope || typeof envelope !== 'object') return '';
     const { status_code: code, data } = envelope as { status_code?: unknown; data?: unknown };
-    if (code !== 10996 || !data || typeof data !== 'object') return '';
-    const { reason, reference_errors: current, workflow_reference_errors: legacy } = data as Record<string, unknown>;
-    if (typeof reason !== 'string') return '';
     const render: Translate = (key, values) => {
         const result = translate(key, values);
         return typeof result === 'string' && result.trim() && ![key, `api_errors.${key}`, `api_errors:${key}`, 'undefined'].includes(result) ? result : '';
     };
+    if (Number(code) === 10499 && data && typeof data === 'object') {
+        const { reason, reference_id: referenceId } = data as Record<string, unknown>;
+        if (typeof reason === 'string' && reason.trim() && reason.length <= 500 && !/[\r\n]/.test(reason)
+            && typeof referenceId === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(referenceId)) {
+            return render('10499_detail', { reason, reference_id: referenceId });
+        }
+        return '';
+    }
+    if (Number(code) === 10426 && data && typeof data === 'object') {
+        const { skill_name: name, kind, status } = data as Record<string, unknown>;
+        if (typeof name === 'string' && name.length <= 255 && (kind === 'tenant' || kind === 'personal') && (status === 'deleted' || status === 'disabled')) {
+            return translate(`10426_${kind}_${status}`, { skill_name: name });
+        }
+    }
+    if (code !== 10996 || !data || typeof data !== 'object') return '';
+    const { reason, reference_errors: current, workflow_reference_errors: legacy } = data as Record<string, unknown>;
+    if (typeof reason !== 'string') return '';
     const details = Array.isArray(current) && current.length ? current : legacy;
     const messages: string[] = [];
     if (detailReasons.has(reason) && Array.isArray(details)) {

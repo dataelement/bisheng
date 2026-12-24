@@ -173,7 +173,7 @@ async def test_message_delete_cannot_follow_creator_to_another_tenant(migrated, 
 @pytest.mark.parametrize("old_home,new_home", [(1, 60), (60, 70), (70, 1)])
 async def test_an_open_browser_socket_cannot_keep_using_its_old_tenant(migrated, monkeypatch, old_home, new_home):
     from bisheng.api.v1 import assistant as endpoint
-    from bisheng.common.chat.manager import ChatManager
+    from bisheng.chat_session.application.chat.manager import ChatManager
     from bisheng.common.chat.types import WorkType
     from bisheng.common.errcode.permission import PermissionDeniedError
 

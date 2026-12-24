@@ -1,0 +1,85 @@
+{
+  "latest_status": "passed",
+  "scope": "anonymous HTTP/WS public_v3; stored byte check and bounded cleanup through owner services, not authenticated HTTP download proof",
+  "attempts": [
+    {
+      "channel": "public_v3",
+      "ac": [
+        40,
+        41,
+        53,
+        55,
+        56,
+        60,
+        61,
+        66,
+        68
+      ],
+      "checks": {
+        "nonce_receipt_isolation": true,
+        "unauthenticated_file_access_denied": true
+      },
+      "cleanup": {
+        "workspace_ids": [
+          "c1a20a3856334f2b9e3ae54c2793eb4a",
+          "421a7bf685fe4b19ba354d4399164970"
+        ],
+        "closed": true,
+        "method": "bounded owner services"
+      },
+      "source_commit": "fd48cb95049033355738aa362a8e85598171a3db",
+      "exit_code": 1,
+      "failure_classification": "third_party_model_overloaded",
+      "attempt": 1
+    },
+    {
+      "channel": "public_v3",
+      "ac": [
+        40,
+        41,
+        53,
+        55,
+        56,
+        60,
+        61,
+        66,
+        68
+      ],
+      "checks": {
+        "nonce_receipt_isolation": true,
+        "unauthenticated_file_access_denied": true,
+        "first_turn_original_copy": true,
+        "native_executor": true,
+        "stored_bytes_match": true
+      },
+      "file": {
+        "file_id": "5d0adfdb04094006913c334df50e00d9",
+        "file_name": "e2e-assistant-public-41059ff8.txt",
+        "size": 12400,
+        "content_hash": "88004b3c219a41639fc4c00fcc13da14047fa8376ee65e336af0063c1099e61c"
+      },
+      "frame_count": 224,
+      "chat_id": "6e1f192d49b14e22b85e2513621bda1f",
+      "cleanup": {
+        "workspace_ids": [
+          "06a4da301696434983f46f8efd5e9ccd",
+          "da2484ad59b14fda9ea0de0f8e087edc"
+        ],
+        "closed": true,
+        "method": "bounded owner services"
+      },
+      "source_commit": "fd48cb95049033355738aa362a8e85598171a3db",
+      "exit_code": 0,
+      "attempt": 2
+    }
+  ],
+  "restoration": {
+    "guest": {
+      "enabled": true,
+      "user_id": null
+    },
+    "status": 1,
+    "restored": true,
+    "guest_restore_method": "bounded owner service"
+  }
+}

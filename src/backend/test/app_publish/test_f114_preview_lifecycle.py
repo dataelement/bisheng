@@ -177,7 +177,10 @@ async def test_registration_rollback_covers_operation_capacity_identity_and_seal
     c = RuntimeDeliveryCoordinator(repository=repo)
     q = PreviewQualification(3, "app", "version", 42, "management")
     app = SimpleNamespace(id="app", tenant_id=3, owner_user_id=81, slug="app", state="draft")
-    version = SimpleNamespace(id="version", app_id="app", tenant_id=3, version_no=1, manifest={}, capabilities={})
+    health = {"path": "/healthz", "timeout": 5, "startup_timeout": 180}
+    version = SimpleNamespace(
+        id="version", app_id="app", tenant_id=3, version_no=1, manifest={"health": health}, capabilities={}
+    )
     monkeypatch.setattr(PreviewRuntimeRepository, "lock_version", AsyncMock())
     monkeypatch.setattr(api, "qualify", AsyncMock(return_value=q))
     monkeypatch.setattr(repo, "get_application", AsyncMock(return_value=app))
@@ -195,6 +198,7 @@ async def test_registration_rollback_covers_operation_capacity_identity_and_seal
     monkeypatch.setattr(c, "delivery", AsyncMock(return_value=SimpleNamespace(content={"mode": "image"})))
 
     async def submit(*args, **kw):
+        assert kw["payload"]["health"] == health
         op = RuntimeOperation(
             id="op",
             tenant_id=3,
@@ -265,7 +269,6 @@ async def test_registration_rollback_covers_operation_capacity_identity_and_seal
         return {
             "base_path": "/apps/preview/s",
             "port": 8080,
-            "health": {},
             "tier": {"mem": 64, "cpu": 0.1},
             "egress_domains": [],
         }

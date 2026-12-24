@@ -121,6 +121,23 @@ async def test_async_capabilities_are_awaited_for_catalog_and_chat(service_setup
     )
 
 
+async def test_catalog_batches_only_authorized_ids_and_never_grants_invocation(service_setup):
+    from unittest.mock import AsyncMock
+
+    service, llm, _, policy, _state = service_setup
+    model, server = await service.model_loader(42)
+    service.catalog_loader = AsyncMock(return_value={42: (model, server), 99: (model, server)})
+    service.model_loader = AsyncMock(side_effect=DshModelNotAllowedError())
+    policy.allowed_model_ids = [50, 42, 42]
+    assert [row["id"] for row in (await service.list_models(principal()))["data"]] == ["bisheng:42"]
+    service.catalog_loader.assert_awaited_once_with([42, 50])
+    service.model_loader.assert_not_awaited()
+    with pytest.raises(DshModelNotAllowedError):
+        await service.complete(principal(), request())
+    service.model_loader.assert_awaited_once_with(42)
+    assert llm.calls == 0
+
+
 async def test_models_empty_policy_and_immediate_offline(service_setup):
     service, llm, _ledger, policy, state = service_setup
     assert (await service.list_models(principal()))["data"][0]["id"] == "bisheng:42"

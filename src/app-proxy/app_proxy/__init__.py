@@ -14,4 +14,4 @@ application frameworks that trust ``X-BiSheng-*`` unconditionally. See
 it.
 """
 
-__version__ = "3.2.0-alpha1"
+__version__ = "3.2.0-alpha2"

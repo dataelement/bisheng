@@ -1,12 +1,16 @@
 import type { UseChatModelSelectionOptions } from "./chatSurfaceTypes";
-import { useCallback } from "react";
+import { useCallback, useMemo } from "react";
 import {
   useChatModelResolution,
   type ChatModelOption,
 } from "~/hooks/useChatModelResolution";
+import { newChatDefaults, usableChatModels, useDefaultModel } from "~/hooks/useDefaultModel";
 
 export function useChatModelSelection({
   conversationId,
+  draftIdentity,
+  confirmedModels,
+  catalogUpdatedAt,
   bsConfig,
   user,
   setChatModel,
@@ -26,50 +30,53 @@ export function useChatModelSelection({
     [setChatModel, modelMode],
   );
 
+  // Daily chats share model availability. Only a new one adopts a changed default.
+  const { state: defaultModelState, withdrawn } = useDefaultModel(catalogUpdatedAt ?? 0);
+  const newDaily = conversationId === "new" && modelMode === "daily";
+  const listed = bsConfig?.models;
+  const models = useMemo(() => {
+    const all = listed || [];
+    return modelMode === "daily" ? usableChatModels(all, defaultModelState, confirmedModels, withdrawn) : all;
+  }, [modelMode, listed, defaultModelState, confirmedModels, withdrawn]);
+
   const { persistPick: persistModelPick } = useChatModelResolution({
     userId: user?.id,
     conversationId,
     mode: modelMode,
-    models: (bsConfig?.models || []) as ChatModelOption[],
-    adminDefaultId: adminDefaultModelId,
+    models,
+    draftIdentity,
+    ...(newDaily && defaultModelState ? newChatDefaults(defaultModelState) : { adminDefaultId: adminDefaultModelId }),
     serverModelId: taskConversationModelId,
-    ready: !!bsConfig?.models?.length && !!user?.id,
+    ready: !!models.length && !!user?.id,
     onResolved: handleModelResolved,
   });
 
-  // The picker writes both the conversation record and the user-level default,
-  // so this conversation keeps the choice and the next new one inherits it.
+  // A menu opened before a refresh can still report a withdrawn option.
   const handleModelChange = useCallback(
-    (val: string | number) => {
-      const model = bsConfig?.models?.find(
-        (m: ChatModelOption) => String(m.id) === String(val),
-      );
-      persistModelPick(val);
-      setChatModel({
-        id: Number(val),
-        name: model?.displayName || "",
-        manual: true,
-        mode: modelMode,
-      });
+    (val: string | number, scope?: 'draft') => {
+      const model = models.find((m) => String(m.id) === String(val));
+      if (!model) return false;
+      persistModelPick(model.id, scope);
+      handleModelResolved(model, true);
+      return true;
     },
-    [bsConfig, persistModelPick, setChatModel, modelMode],
+    [models, persistModelPick, handleModelResolved],
   );
 
   // AiModelSelect repairing an invalid value is NOT a user pick — never persist it.
   const handleModelAutoChange = useCallback(
     (val: string | number) => {
-      const model = bsConfig?.models?.find(
-        (m: ChatModelOption) => String(m.id) === String(val),
-      );
+      const model = models.find((m) => String(m.id) === String(val));
+      if (!model) return;
       setChatModel((prev) => ({
-        id: Number(val),
-        name: model?.displayName || prev.name || "",
+        id: Number(model.id),
+        name: model.displayName || prev.name || "",
         manual: prev.manual ?? false,
         mode: prev.mode,
       }));
     },
-    [bsConfig, setChatModel],
+    [models, setChatModel],
   );
 
-  return { handleModelChange, handleModelAutoChange };
+  return { models, handleModelChange, handleModelAutoChange };
 }

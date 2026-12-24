@@ -1,10 +1,10 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
-import { Button, SearchInput, StateView, Switch, Tabs } from '@bisheng/ui';
+import { Button, SearchInput, StateView, Tabs } from '@bisheng/ui';
 import { Outlined } from 'bisheng-icons';
-import { Wrench } from 'lucide-react';
-import { getCapabilities, setCapabilityAvailability, type Capability } from '~/api/capabilities';
+import { getCapabilities, setCapabilityAvailability, type CapabilityCatalog } from '~/api/capabilities';
 import { getSkillScope } from '~/api/skillCenter';
 import { useAuthContext, useLocalize } from '~/hooks';
 import { QueryKeys } from '~/types/chat';
@@ -13,13 +13,9 @@ import { SkillCenterPane } from '~/pages/skills/SkillCenterPane';
 import { useSkillCenter } from '~/components/Skills/useSkillCenter';
 import { SkillListSkeleton } from '~/pages/skills/SkillList';
 import { CapabilityDetail } from './CapabilityDetail';
+import { CapabilityList } from './CapabilityList';
 import { CAPABILITY_TABS, capabilityCounts, filterCapabilities, localizeCapability } from './catalog';
 
-const ICONS = { skill: Outlined.Skill, builtin: Wrench, api: Wrench, mcp: Wrench };
-function CapabilityIcon({ item }: { item: Capability }) {
-  const Icon = ICONS[item.kind];
-  return <span className="flex size-10 shrink-0 items-center justify-center rounded-lg border-[0.5px] border-border-base bg-white text-text-2"><Icon className="size-[18px]" /></span>;
-}
 export function CapabilityCenterPage() {
   const { user } = useAuthContext();
   const localize = useLocalize();
@@ -31,15 +27,31 @@ export function CapabilityCenterPage() {
   const requested = params.get('type');
   const active = CAPABILITY_TABS.find(tab => tab === requested) ?? (['builtin', 'api', 'mcp'].includes(requested ?? '') ? 'tool' : 'all');
   const identity = useQuery(['capability-center', 'scope', user?.id], () => getSkillScope(String(user?.id)), { enabled: !!user?.id, staleTime: 0, retry: false });
-  const catalog = useQuery(['capability-center', identity.data], getCapabilities, { enabled: !!identity.data && !identity.isError, staleTime: 0, refetchOnWindowFocus: true });
+  const catalogKey = ['capability-center', identity.data];
+  const catalog = useQuery(catalogKey, getCapabilities, { enabled: !!identity.data && !identity.isError, staleTime: 0, refetchOnWindowFocus: true });
   const queryClient = useQueryClient();
+  const setRowEnabled = (id: number, enabled: boolean) => queryClient.setQueryData<CapabilityCatalog>(catalogKey, data => data && {
+    ...data,
+    items: data.items.map(item => (item.resource_id === id ? { ...item, availability_enabled: enabled, availability_explicit: true } : item)),
+  });
+  // The switch moves at once; the composer's tool menu follows from bsConfig (AC-21).
   const availability = useMutation({
     mutationFn: ({ id, enabled }: { id: number; enabled: boolean }) => setCapabilityAvailability(id, enabled),
-    onSuccess: async () => {
-      await Promise.all([
-        queryClient.invalidateQueries(['capability-center']),
-        queryClient.invalidateQueries([QueryKeys.bishengConfig]),
-      ]);
+    onMutate: async ({ id, enabled }) => {
+      await queryClient.cancelQueries(catalogKey);
+      const previous = queryClient.getQueryData<CapabilityCatalog>(catalogKey)?.items.find(item => item.resource_id === id);
+      setRowEnabled(id, enabled);
+      return { previous };
+    },
+    onError: (_error, { id }, context) => {
+      const previous = context?.previous;
+      if (previous) queryClient.setQueryData<CapabilityCatalog>(catalogKey, data => data && {
+        ...data, items: data.items.map(item => (item.resource_id === id ? previous : item)),
+      });
+    },
+    onSettled: () => {
+      void queryClient.invalidateQueries(['capability-center']);
+      void queryClient.invalidateQueries([QueryKeys.bishengConfig]);
     },
   });
   // Tool ids whose availability is being saved. Only those switches are busy; a single
@@ -53,11 +65,16 @@ export function CapabilityCenterPage() {
       .catch(() => setAvailabilityFailed(true))
       .finally(() => setPendingIds(prev => { const next = new Set(prev); next.delete(id); return next; }));
   };
-  const items = (catalog.data ?? []).map(item => localizeCapability(item, localize));
+  // localize changes identity every render; cache by data and language only.
+  const { i18n } = useTranslation();
+  const items = useMemo(() => (catalog.data?.items ?? []).map(item => localizeCapability(item, localize)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- localize is unstable; language is the real input
+    [catalog.data, i18n.language]);
+  const [scroller, setScroller] = useState<HTMLElement | null>(null);
   const counts = capabilityCounts(items);
   counts.skill = (skillCenter.platform.data?.length ?? 0) + (skillCenter.personal.data?.length ?? 0);
   counts.all = counts.skill + counts.tool;
-  const filtered = filterCapabilities(items, 'tool', search, false);
+  const filtered = useMemo(() => filterCapabilities(items, 'tool', search, false), [items, search]);
   const selected = items.find(item => item.id === params.get('capability'));
   const handleSelect = (id?: string) => {
     const next = new URLSearchParams(params);
@@ -74,28 +91,17 @@ export function CapabilityCenterPage() {
         onChange={key => { const next = new URLSearchParams(); next.set('type', key); setParams(next, { replace: true }); }} />
       {active !== 'tool' && <Button className="max-[575px]:w-full" disabled={!identity.data} onClick={() => setUploadOpen(true)}><Outlined.Plus />{localize('com_skill_center_upload')}</Button>}
     </div>
-    <main className={`${MODULE_HOME_BODY} scroll-on-scroll flex min-h-0 min-w-0 w-full flex-1 flex-col items-center overflow-y-auto`}>
+    <main ref={setScroller} className={`${MODULE_HOME_BODY} scroll-on-scroll flex min-h-0 min-w-0 w-full flex-1 flex-col items-center overflow-y-auto`}>
       <div className={`${MODULE_HOME_COLUMN} flex min-w-0 flex-1 flex-col pb-3 pt-4`}>
+        <p className="mb-3 text-body-sm text-text-3">{t(`caption_${active}`)}</p>
+        {catalog.data?.usage_modes_migrating && <p role="status" className="mb-3 text-body-sm text-warning">{t('migrating')}</p>}
         {active !== 'tool' && <SkillCenterPane onSearchClear={() => setSearch('')} search={search} uploadOpen={uploadOpen} onUploadOpenChange={setUploadOpen} extraProvidedCount={active === 'all' ? counts.tool : 0} />}
         {availabilityFailed && <p role="alert" className="text-body-sm text-danger">{t('availability_failed')}</p>}
         {active !== 'skill' && ((identity.isError || catalog.isError) ? <StateView title={t('failed')} description={t('retry_hint')} action={<Button color="default" variant="outlined" onClick={() => { void identity.refetch(); void catalog.refetch(); }}>{t('retry')}</Button>} />
         : (identity.isLoading || catalog.isLoading) ? <SkillListSkeleton />
-        : filtered.length ? <ul className="flex min-w-0 w-full flex-col">
-          {filtered.map(item => <li key={item.id} className="relative flex min-w-0 w-full items-center gap-4 border-b-[0.5px] border-border-base px-2 py-3 transition-colors hover:bg-fill-1">
-            <button type="button" aria-label={item.name} onClick={() => handleSelect(item.id)}
-              className="absolute inset-0 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500" />
-            <CapabilityIcon item={item} />
-            <div className="pointer-events-none min-w-0 flex-1">
-              <div className="flex min-w-0 items-center gap-1.5"><h3 className="min-w-0 truncate text-body font-medium text-text-1">{item.name}</h3></div>
-              <p className="mt-0.5 truncate text-caption text-text-3">{item.provider}<span aria-hidden className="mx-1.5">·</span>{item.description}</p>
-            </div>
-            <Switch size="small" className="relative z-[1] shrink-0" checked={item.availability_enabled === true}
-              loading={pendingIds.has(item.resource_id)}
-              disabled={pendingIds.has(item.resource_id)}
-              aria-label={`${t('tool_enabled_setting')}: ${item.name}`}
-              onCheckedChange={enabled => toggleAvailability(item.resource_id, enabled)} />
-          </li>)}
-        </ul> : <StateView title={t('empty')} />)}
+        : filtered.length ? <CapabilityList items={filtered} pendingIds={pendingIds} scrollElement={scroller}
+          onSelect={handleSelect} onToggle={toggleAvailability} />
+        : <StateView title={t('empty')} />)}
       </div>
     </main>
     {selected && <CapabilityDetail key={selected.id} item={selected} onClose={() => handleSelect()}

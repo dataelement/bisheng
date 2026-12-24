@@ -1,0 +1,45 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.11.13, pytest-9.0.3, pluggy-1.6.0 -- /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/.venv/bin/python
+cachedir: .pytest_cache
+rootdir: /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend
+configfile: pyproject.toml
+plugins: langsmith-0.14.17, anyio-4.14.2, asyncio-1.3.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
+collecting ... collected 3 items
+
+test/e2e/test_e2e_assistant_runtime.py::TestAssistantRuntime::test_retained_hidden_model_matches_collaborative_policy PASSED [ 33%]
+test/e2e/test_e2e_assistant_runtime.py::TestAssistantRuntime::test_debug_upload_range_and_cross_node_authorization PASSED [ 66%]
+test/e2e/test_e2e_assistant_runtime.py::TestAssistantRuntime::test_real_model_delivers_and_overwrites_stable_file FAILED [100%]
+
+=================================== FAILURES ===================================
+___ TestAssistantRuntime.test_real_model_delivers_and_overwrites_stable_file ___
+test/e2e/test_e2e_assistant_runtime.py:169: in test_real_model_delivers_and_overwrites_stable_file
+    assert frame.get("category") != "error", frame.get("message")
+E   AssertionError: {'data': {'exception': 'model=gpt-6-astra: Provider closed the response stream before the turn finished'}, 'status_code': 10499, 'status_message': 'Assistant Service Exception'}
+E   assert 'error' != 'error'
+E    +  where 'error' = <built-in method get of dict object at 0x136f1aa80>('category')
+E    +    where <built-in method get of dict object at 0x136f1aa80> = {'category': 'error', 'message': {'data': {'exception': 'model=gpt-6-astra: Provider closed the response stream before the turn finished'}, 'status_code': 10499, 'status_message': 'Assistant Service Exception'}, 'type': 'end'}.get
+=============================== warnings summary ===============================
+bisheng/core/ai/__init__.py:2
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/bisheng/core/ai/__init__.py:2: DeprecationWarning: `langchain-community` is being sunset and is no longer actively maintained. See https://github.com/langchain-ai/langchain-community/issues/674 for details and migration guidance toward standalone integration packages.
+    from langchain_community.chat_models import ChatTongyi, ChatZhipuAI, MoonshotChat
+
+.venv/lib/python3.11/site-packages/jieba/_compat.py:18
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/.venv/lib/python3.11/site-packages/jieba/_compat.py:18: UserWarning: pkg_resources is deprecated as an API. See https://setuptools.pypa.io/en/latest/pkg_resources.html. The pkg_resources package is slated for removal as early as 2025-11-30. Refrain from using this package or pin to Setuptools<81.
+    import pkg_resources
+
+<frozen importlib._bootstrap>:241
+<frozen importlib._bootstrap>:241
+  <frozen importlib._bootstrap>:241: DeprecationWarning: builtin type SwigPyPacked has no __module__ attribute
+
+<frozen importlib._bootstrap>:241
+<frozen importlib._bootstrap>:241
+  <frozen importlib._bootstrap>:241: DeprecationWarning: builtin type SwigPyObject has no __module__ attribute
+
+<frozen importlib._bootstrap>:241
+  <frozen importlib._bootstrap>:241: DeprecationWarning: builtin type swigvarlink has no __module__ attribute
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED test/e2e/test_e2e_assistant_runtime.py::TestAssistantRuntime::test_real_model_delivers_and_overwrites_stable_file
+=================== 1 failed, 2 passed, 7 warnings in 20.89s ===================

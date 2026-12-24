@@ -1,0 +1,221 @@
+.........                                                                [100%]
+=============================== warnings summary ===============================
+bisheng/core/ai/__init__.py:2
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/bisheng/core/ai/__init__.py:2: DeprecationWarning: `langchain-community` is being sunset and is no longer actively maintained. See https://github.com/langchain-ai/langchain-community/issues/674 for details and migration guidance toward standalone integration packages.
+    from langchain_community.chat_models import ChatTongyi, ChatZhipuAI, MoonshotChat
+
+.venv/lib/python3.11/site-packages/jieba/_compat.py:18
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/.venv/lib/python3.11/site-packages/jieba/_compat.py:18: UserWarning: pkg_resources is deprecated as an API. See https://setuptools.pypa.io/en/latest/pkg_resources.html. The pkg_resources package is slated for removal as early as 2025-11-30. Refrain from using this package or pin to Setuptools<81.
+    import pkg_resources
+
+<frozen importlib._bootstrap>:241
+<frozen importlib._bootstrap>:241
+  <frozen importlib._bootstrap>:241: DeprecationWarning: builtin type SwigPyPacked has no __module__ attribute
+
+<frozen importlib._bootstrap>:241
+<frozen importlib._bootstrap>:241
+  <frozen importlib._bootstrap>:241: DeprecationWarning: builtin type SwigPyObject has no __module__ attribute
+
+<frozen importlib._bootstrap>:241
+  <frozen importlib._bootstrap>:241: DeprecationWarning: builtin type swigvarlink has no __module__ attribute
+
+test/resource_reference/test_business_writes.py::test_assistant_repairs_original_legacy_name_without_retention_marker
+test/resource_reference/test_business_writes.py::test_assistant_repairs_original_legacy_name_without_retention_marker
+test/resource_reference/test_business_writes.py::test_business_commit_failure_never_schedules_reference_sync
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/bisheng/assistant/domain/repositories/runtime_repository.py:24: DeprecationWarning:
+          🚨 You probably want to use `session.exec()` instead of `session.execute()`.
+
+          This is the original SQLAlchemy `session.execute()` method that returns objects
+          of type `Row`, and that you have to call `scalars()` to get the model objects.
+
+          For example:
+
+          ```Python
+          heroes = await session.execute(select(Hero)).scalars().all()
+          ```
+
+          instead you could use `exec()`:
+
+          ```Python
+          heroes = await session.exec(select(Hero)).all()
+          ```
+
+    await session.execute(
+
+test/resource_reference/test_business_writes.py::test_assistant_repairs_original_legacy_name_without_retention_marker
+test/resource_reference/test_business_writes.py::test_workflow_save_ignores_missing_index_and_notifies_after_commit
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/bisheng/llm/domain/repositories/model_selection_repository.py:69: DeprecationWarning:
+          🚨 You probably want to use `session.exec()` instead of `session.execute()`.
+
+          This is the original SQLAlchemy `session.execute()` method that returns objects
+          of type `Row`, and that you have to call `scalars()` to get the model objects.
+
+          For example:
+
+          ```Python
+          heroes = await session.execute(select(Hero)).scalars().all()
+          ```
+
+          instead you could use `exec()`:
+
+          ```Python
+          heroes = await session.exec(select(Hero)).all()
+          ```
+
+    rows = tuple(await session.execute(statement))
+
+test/resource_reference/test_business_writes.py: 12 warnings
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/bisheng/resource_reference/domain/repositories/reference_repository.py:104: DeprecationWarning:
+          🚨 You probably want to use `session.exec()` instead of `session.execute()`.
+
+          This is the original SQLAlchemy `session.execute()` method that returns objects
+          of type `Row`, and that you have to call `scalars()` to get the model objects.
+
+          For example:
+
+          ```Python
+          heroes = await session.execute(select(Hero)).scalars().all()
+          ```
+
+          instead you could use `exec()`:
+
+          ```Python
+          heroes = await session.exec(select(Hero)).all()
+          ```
+
+    result = await session.execute(
+
+test/resource_reference/test_business_writes.py::test_workflow_save_ignores_missing_index_and_notifies_after_commit
+test/resource_reference/test_business_writes.py::test_workflow_save_ignores_missing_index_and_notifies_after_commit
+test/resource_reference/test_business_writes.py::test_workflow_save_ignores_missing_index_and_notifies_after_commit
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/bisheng/resource_reference/domain/repositories/reference_repository.py:135: DeprecationWarning:
+          🚨 You probably want to use `session.exec()` instead of `session.execute()`.
+
+          This is the original SQLAlchemy `session.execute()` method that returns objects
+          of type `Row`, and that you have to call `scalars()` to get the model objects.
+
+          For example:
+
+          ```Python
+          heroes = await session.execute(select(Hero)).scalars().all()
+          ```
+
+          instead you could use `exec()`:
+
+          ```Python
+          heroes = await session.exec(select(Hero)).all()
+          ```
+
+    result = await session.execute(self._root_source_exists_query(key, for_update=for_update))
+
+test/resource_reference/test_business_writes.py: 12 warnings
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/bisheng/resource_reference/domain/repositories/reference_repository.py:91: DeprecationWarning:
+          🚨 You probably want to use `session.exec()` instead of `session.execute()`.
+
+          This is the original SQLAlchemy `session.execute()` method that returns objects
+          of type `Row`, and that you have to call `scalars()` to get the model objects.
+
+          For example:
+
+          ```Python
+          heroes = await session.execute(select(Hero)).scalars().all()
+          ```
+
+          instead you could use `exec()`:
+
+          ```Python
+          heroes = await session.exec(select(Hero)).all()
+          ```
+
+    result = await session.execute(self._source_query(BusinessReferenceSet, key, for_update=for_update))
+
+test/resource_reference/test_business_writes.py: 12 warnings
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/bisheng/resource_reference/domain/repositories/reference_repository.py:154: DeprecationWarning:
+          🚨 You probably want to use `session.exec()` instead of `session.execute()`.
+
+          This is the original SQLAlchemy `session.execute()` method that returns objects
+          of type `Row`, and that you have to call `scalars()` to get the model objects.
+
+          For example:
+
+          ```Python
+          heroes = await session.execute(select(Hero)).scalars().all()
+          ```
+
+          instead you could use `exec()`:
+
+          ```Python
+          heroes = await session.exec(select(Hero)).all()
+          ```
+
+    result = await session.execute(self._source_query(BusinessResourceReference, key, for_update=for_update))
+
+test/resource_reference/test_business_writes.py::test_workflow_save_ignores_missing_index_and_notifies_after_commit
+test/resource_reference/test_business_writes.py::test_workflow_save_ignores_missing_index_and_notifies_after_commit
+test/resource_reference/test_business_writes.py::test_workflow_save_ignores_missing_index_and_notifies_after_commit
+test/resource_reference/test_business_writes.py::test_workflow_save_ignores_missing_index_and_notifies_after_commit
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/bisheng/workflow/domain/repositories/workflow_version_repository.py:80: DeprecationWarning:
+          🚨 You probably want to use `session.exec()` instead of `session.execute()`.
+
+          This is the original SQLAlchemy `session.execute()` method that returns objects
+          of type `Row`, and that you have to call `scalars()` to get the model objects.
+
+          For example:
+
+          ```Python
+          heroes = await session.execute(select(Hero)).scalars().all()
+          ```
+
+          instead you could use `exec()`:
+
+          ```Python
+          heroes = await session.exec(select(Hero)).all()
+          ```
+
+    result = await session.execute(
+
+test/resource_reference/test_business_writes.py::test_workflow_save_ignores_missing_index_and_notifies_after_commit
+test/resource_reference/test_business_writes.py::test_workflow_save_ignores_missing_index_and_notifies_after_commit
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/bisheng/resource_reference/domain/repositories/reference_repository.py:315: DeprecationWarning:
+          🚨 You probably want to use `session.exec()` instead of `session.execute()`.
+
+          This is the original SQLAlchemy `session.execute()` method that returns objects
+          of type `Row`, and that you have to call `scalars()` to get the model objects.
+
+          For example:
+
+          ```Python
+          heroes = await session.execute(select(Hero)).scalars().all()
+          ```
+
+          instead you could use `exec()`:
+
+          ```Python
+          heroes = await session.exec(select(Hero)).all()
+          ```
+
+    result = await session.execute(
+
+test/resource_reference/test_business_writes.py::test_workflow_save_ignores_missing_index_and_notifies_after_commit
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/test/resource_reference/test_business_writes.py:51: DeprecationWarning:
+          🚨 You probably want to use `session.exec()` instead of `session.execute()`.
+
+          This is the original SQLAlchemy `session.execute()` method that returns objects
+          of type `Row`, and that you have to call `scalars()` to get the model objects.
+
+          For example:
+
+          ```Python
+          heroes = await session.execute(select(Hero)).scalars().all()
+          ```
+
+          instead you could use `exec()`:
+
+          ```Python
+          heroes = await session.exec(select(Hero)).all()
+          ```
+
+    await session.execute(delete(BusinessReferenceSet).where(BusinessReferenceSet.tenant_id == 101))
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+9 passed, 58 warnings in 0.60s

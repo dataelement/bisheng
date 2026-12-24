@@ -1,0 +1,194 @@
+{
+  "source_commit": "fd48cb95049033355738aa362a8e85598171a3db",
+  "backend_image_id": "sha256:8e3bfdfd5431517274554d9eb8344bd30dd94e4d5857851c2f2d6bcdff8447f7",
+  "evidence": "projected JUnit; no credentials, nonce, receipts, request headers or raw tracebacks",
+  "pacing": "serial; 60 seconds before each model turn; no added automatic retries",
+  "runs": [
+    {
+      "private_run_id": "channels-admission",
+      "timestamp": "2026-12-14T18:07:07.292850+08:00",
+      "tests": [
+        {
+          "name": "test_service_account_resource_grants_are_enforced",
+          "status": "passed",
+          "seconds": 8.485,
+          "properties": {
+            "accounts": {
+              "allowed": {
+                "id": 1,
+                "key_id": 1
+              },
+              "denied": {
+                "id": 2,
+                "key_id": 2
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "private_run_id": "channels-openai-images",
+      "timestamp": "2026-12-14T18:15:20.723622+08:00",
+      "tests": [
+        {
+          "name": "test_openai_images_keep_stream_and_text_contract[url-False]",
+          "status": "failed",
+          "seconds": 8.734,
+          "failure_classification": "fixture_public_image_proxy_tls_failure_before_bisheng"
+        },
+        {
+          "name": "test_openai_images_keep_stream_and_text_contract[base64-True]",
+          "status": "passed",
+          "seconds": 66.753,
+          "properties": {
+            "image": {
+              "source": "base64",
+              "sha256": "68eb562430b8508f014985a342ffc9f43e30a0f13577658c86260df838785d6c",
+              "bytes": 110
+            },
+            "completion": {
+              "stream": true,
+              "chunks": 22,
+              "text_sha256": "e3f8d845cc7d41dbe1f0871a2924e907fe77100130a433713f230762813c46ba"
+            }
+          }
+        },
+        {
+          "name": "test_openai_invalid_image_is_rejected_before_execution[file:///etc/passwd]",
+          "status": "passed",
+          "seconds": 0.51
+        },
+        {
+          "name": "test_openai_invalid_image_is_rejected_before_execution[data:image/png;base64,!!!]",
+          "status": "passed",
+          "seconds": 2.25
+        }
+      ]
+    },
+    {
+      "private_run_id": "channels-url-batch-recheck",
+      "timestamp": "2026-12-14T18:19:08.206240+08:00",
+      "tests": [
+        {
+          "name": "test_openai_images_keep_stream_and_text_contract[url-False]",
+          "status": "failed",
+          "seconds": 97.01,
+          "failure_classification": "remote_image_download_failed"
+        },
+        {
+          "name": "test_workflow_worker_executes_sandbox_and_passes_deliverables[True-batch_worker]",
+          "status": "failed",
+          "seconds": 73.765,
+          "failure_classification": "third_party_model_overloaded"
+        }
+      ]
+    },
+    {
+      "private_run_id": "channels-url-reachable-image",
+      "timestamp": "2026-12-14T18:42:02.862839+08:00",
+      "tests": [
+        {
+          "name": "test_openai_images_keep_stream_and_text_contract[url-False]",
+          "status": "passed",
+          "seconds": 69.7,
+          "properties": {
+            "caller": {
+              "id": 7,
+              "key_id": 7
+            },
+            "image": {
+              "source": "url",
+              "url": "https://www.baidu.com/img/bd_logo1.png",
+              "sha256": null,
+              "bytes": null
+            },
+            "completion": {
+              "stream": false,
+              "object": "chat.completion",
+              "text_sha256": "a98cbb8d50669b57d13845b73a2487ae89557504d33978d6b1754c624e86b04b"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "private_run_id": "channels-websocket",
+      "timestamp": "2026-12-14T18:56:05.709897+08:00",
+      "tests": [
+        {
+          "name": "test_openapi_websocket_uses_a_fresh_workspace_each_turn",
+          "status": "failed",
+          "seconds": 69.822,
+          "failure_classification": "fixture_service_account_missing_independent_tool_grant"
+        }
+      ]
+    },
+    {
+      "private_run_id": "channels-websocket-recheck",
+      "timestamp": "2026-12-14T18:58:44.516319+08:00",
+      "tests": [
+        {
+          "name": "test_openapi_websocket_uses_a_fresh_workspace_each_turn",
+          "status": "failed",
+          "seconds": 72.426,
+          "failure_classification": "fixture_service_account_missing_independent_tool_grant"
+        }
+      ]
+    },
+    {
+      "private_run_id": "channels-websocket-tool-grant",
+      "timestamp": "2026-12-14T19:02:25.986868+08:00",
+      "tests": [
+        {
+          "name": "test_openapi_websocket_uses_a_fresh_workspace_each_turn",
+          "status": "passed",
+          "seconds": 145.478,
+          "properties": {
+            "caller": {
+              "id": 13,
+              "key_id": 13
+            },
+            "code_tool_type_id": 25,
+            "turns": [
+              {
+                "executor_sentinel": "CREATED_109",
+                "frames": 107,
+                "artifact_cards": 0
+              },
+              {
+                "executor_sentinel": "EMPTY_109",
+                "frames": 67,
+                "artifact_cards": 0
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "private_run_id": "native-workflow-batch",
+      "timestamp": "2026-12-14T17:56:03.111773+08:00",
+      "tests": [
+        {
+          "name": "test_workflow_worker_executes_sandbox_and_passes_deliverables[True-batch_worker]",
+          "status": "failed",
+          "seconds": 90.552,
+          "failure_classification": "third_party_model_overloaded"
+        }
+      ]
+    },
+    {
+      "private_run_id": "native-workflow-batch-recheck",
+      "timestamp": "2026-12-14T18:08:29.950513+08:00",
+      "tests": [
+        {
+          "name": "test_workflow_worker_executes_sandbox_and_passes_deliverables[True-batch_worker]",
+          "status": "failed",
+          "seconds": 92.655,
+          "failure_classification": "third_party_model_overloaded"
+        }
+      ]
+    }
+  ]
+}

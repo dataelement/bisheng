@@ -32,6 +32,8 @@ export interface AttachmentAsk {
   /** Unique per ask — the input uses it to run each ask exactly once. */
   key: string;
   text: string;
+  modelId?: number;
+  manualOnly?: boolean;
   file: File;
 }
 
@@ -40,6 +42,10 @@ type KbSelection = SelectedOrgKb;
 
 let pendingAsk: ChatAsk | null = null;
 let askSeq = 0;
+
+function articleDraft(ask: ChatAsk, file: File): AttachmentAsk {
+  return { key: `ask-${++askSeq}`, text: ask.text, modelId: ask.modelId, file };
+}
 
 export function parkChatAsk(ask: ChatAsk) {
   pendingAsk = ask;
@@ -51,13 +57,15 @@ interface UseChatAskHandoffParams {
   activeConversationId: string;
   /** Changes on every navigation — the usual wake-up call. */
   locationKey: string;
+  draftIdentity?: string;
   selectedKbs: KbSelection[];
   setSelectedKbs: (next: KbSelection[]) => void;
   sendMessage: (text: string, files?: null, options?: { composerReferences: SentComposerReference[] }) => boolean | Promise<boolean>;
   /** Daily mode, model catalog and the fresh chat state are ready. */
   ready: boolean;
+  models?: { id: string | number }[];
   selectedModelId: number;
-  selectModel: (id: number) => boolean;
+  selectModel: (id: number, scope: 'draft') => boolean;
   onModelUnavailable: (ask: ChatAsk) => void;
   /** Runs as the ask is taken — the cached chat tab may still be in some other mode. */
   onTake?: () => void;
@@ -71,31 +79,44 @@ export function useChatAskHandoff({
   conversationId,
   activeConversationId,
   locationKey,
+  draftIdentity,
   selectedKbs,
   setSelectedKbs,
   sendMessage,
   ready,
+  models,
   selectedModelId,
   selectModel,
   onModelUnavailable,
   onTake,
 }: UseChatAskHandoffParams) {
-  const [mountedAsk, setMountedAsk] = useState<ChatAsk | null>(null);
+  const [owner, setOwner] = useState(draftIdentity);
+  const [claimedAsk, setMountedAsk] = useState<ChatAsk | null>(null);
+  const mountedAsk = owner === draftIdentity ? claimedAsk : null;
   const submittedAskRef = useRef<ChatAsk | null>(null);
   const preparingAskRef = useRef<ChatAsk | null>(null);
   const [preparedAsk, setPreparedAsk] = useState<ChatAsk | null>(null);
   const [attachmentAsk, setAttachmentAsk] = useState<AttachmentAsk | null>(null);
+
+  // A deferred attachment belongs only to the draft that claimed the question.
+  useEffect(() => {
+    if (owner === draftIdentity) return;
+    setMountedAsk(null);
+    setAttachmentAsk(null);
+  }, [owner, draftIdentity]);
 
   const takePendingAsk = useCallback(() => {
     // A fresh conversation owns the imported question.
     if (!pendingAsk || conversationId !== 'new' || activeConversationId !== 'new') return;
     const ask = pendingAsk;
     pendingAsk = null;
+    setOwner(draftIdentity);
+    setAttachmentAsk(null);
     preparingAskRef.current = null;
     setPreparedAsk(null);
     onTake?.();
     setMountedAsk(ask);
-  }, [conversationId, activeConversationId, onTake]);
+  }, [conversationId, activeConversationId, draftIdentity, onTake]);
 
   useEffect(takePendingAsk, [takePendingAsk, locationKey]);
   useActivate(takePendingAsk);
@@ -104,6 +125,11 @@ export function useChatAskHandoff({
     const ask = mountedAsk;
     if (!ask || submittedAskRef.current === ask) return;
     if (conversationId !== 'new' || activeConversationId !== 'new' || !ready) return;
+    const returnDraft = () => {
+      if (ask.attachment) setAttachmentAsk({ ...articleDraft(ask, ask.attachment), manualOnly: true });
+      setMountedAsk(null);
+      onModelUnavailable(ask);
+    };
     if (preparingAskRef.current !== ask) {
       // Claim preparation before publishing to external stores: their synchronous
       // subscribers can flush this effect again during the same commit.
@@ -111,9 +137,8 @@ export function useChatAskHandoff({
       setSelectedKbs(ask.space
         ? [{ ...ask.space, type: 'space' }]
         : []);
-      if (ask.modelId !== undefined && !selectModel(ask.modelId)) {
-        setMountedAsk(null);
-        onModelUnavailable(ask);
+      if (ask.modelId !== undefined && !selectModel(ask.modelId, 'draft')) {
+        returnDraft();
         return;
       }
       // Preparation owns its render transition, including when both selections
@@ -123,15 +148,19 @@ export function useChatAskHandoff({
     }
     // A reentrant commit observes the claim and waits for preparation to finish.
     if (preparedAsk !== ask) return;
+    // The catalog can change while the selection and knowledge scope settle.
+    if (ask.modelId !== undefined && models && !models.some((model) => String(model.id) === String(ask.modelId))) {
+      returnDraft();
+      return;
+    }
     if (ask.modelId !== undefined && selectedModelId !== ask.modelId) return;
     const mounted = ask.space
       ? selectedKbs.length === 1 && selectedKbs[0].type === 'space' && String(selectedKbs[0].id) === ask.space.id && selectedKbs[0].tag?.id === ask.space.tag?.id
       : selectedKbs.length === 0;
     if (!mounted) return;
     if (ask.attachment) {
-      askSeq += 1;
       submittedAskRef.current = ask;
-      setAttachmentAsk({ key: `ask-${askSeq}`, text: ask.text, file: ask.attachment });
+      setAttachmentAsk(articleDraft(ask, ask.attachment));
       setMountedAsk(null);
     } else {
       // Claimed before the (possibly async) send resolves so a re-run cannot send it
@@ -153,7 +182,7 @@ export function useChatAskHandoff({
         else submittedAskRef.current = null;
       });
     }
-  }, [mountedAsk, preparedAsk, conversationId, activeConversationId, ready, selectedModelId, selectModel, onModelUnavailable, selectedKbs, setSelectedKbs, sendMessage]);
+  }, [mountedAsk, preparedAsk, conversationId, activeConversationId, ready, models, selectedModelId, selectModel, onModelUnavailable, selectedKbs, setSelectedKbs, sendMessage]);
 
   const retireAttachmentAsk = useCallback(() => setAttachmentAsk(null), []);
 
@@ -163,5 +192,5 @@ export function useChatAskHandoff({
   const incomingAsk = pendingAsk ?? mountedAsk;
   const isTextAskPending = conversationId === 'new' && !!incomingAsk && !incomingAsk.attachment;
 
-  return { attachmentAsk, retireAttachmentAsk, isTextAskPending };
+  return { attachmentAsk: owner === draftIdentity ? attachmentAsk : null, retireAttachmentAsk, isTextAskPending };
 }

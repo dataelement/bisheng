@@ -2,7 +2,6 @@
 import {LinsightInfo} from "~/store/linsight";
 import request from "./request";
 import { getShareTokenFromPath } from "~/utils/shareToken";
-import { getClientEnvironment } from "~/utils/clientEnvironment";
 
 // 获取灵思会话信息
 export function getLinsightSessionVersionList(ConversationId: string, shareToken: string): Promise<any> {
@@ -85,28 +84,30 @@ export function getLinsightTools(): Promise<any> {
     return request.get('/api/v1/tool/linsight/preset');
 }
 
-/** F035 Track H: enabled skills for the end-user picker (plain login auth). */
+/**
+ * F035 Track H: skills for the end-user picker (plain login auth). The list
+ * holds the turned-on skills plus recommended enterprise skills the user may
+ * use but has not turned on (`enabled: false`, shown only as recommendations).
+ */
 export interface SelectableSkill {
+    id?: number;
     name: string;
     display_name: string;
     description: string;
-    /** Admin-preselected: starts out selected when the user enters task mode. */
+    /** Admin-preselected: selected once when the user first sees it (AC-29). */
     default_checked?: boolean;
+    recommended?: boolean;
+    /** False only for a recommended skill the user has not turned on. */
+    enabled?: boolean;
 }
 
-/**
- * Skills the desktop client's Chat does not offer: the desktop makes PPT in its
- * local Work mode, which renders and reviews pages, so its Chat hides the server
- * PPT skill. Picker only — the task runtime still mounts every enabled skill.
- */
-export const DESKTOP_HIDDEN_SKILLS: ReadonlySet<string> = new Set(['bisheng-pptx']);
+/** Rows the skill picker, pruning and default preselection use (AC-28). */
+export function pickerSkills(rows: SelectableSkill[]): SelectableSkill[] {
+    return rows.filter((row) => row.enabled !== false);
+}
 
 export function getSelectableSkills(): Promise<SelectableSkill[]> {
-    return request.get('/api/v1/linsight/skill/selectable').then((res: any) => {
-        const skills: SelectableSkill[] = res?.data || [];
-        if (getClientEnvironment().channel !== 'desktop') return skills;
-        return skills.filter((skill) => !DESKTOP_HIDDEN_SKILLS.has(skill.name));
-    });
+    return request.get('/api/v1/linsight/skill/selectable', { showError: false, skipMaintenance: true, skip403Redirect: true }).then((res: any) => res?.data || []);
 }
 
 /**
@@ -131,37 +132,6 @@ export function getLinsightModelConfig(): Promise<LinsightModelConfig> {
     });
 }
 
-
-// 获取个人知识库信息
-export function getPersonalKnowledgeInfo(): Promise<any> {
-    return request.get('/api/v1/knowledge/personal_knowledge_info');
-}
-
-// 获取组织知识库
-export interface OrgKnowledgeQuery {
-    cursor?: string;
-    name?: string;
-    page_size?: number;
-    sort_by?: string;
-    /** Comma-separated ids pinned to the top of the global sort (admin-configured orgKbs). */
-    preferred_ids?: string;
-    action?: 'visible';
-}
-
-export interface OrgKnowledgePage {
-    data: Array<{ id: string | number; name: string; update_time?: string | null }>;
-    page_size: number;
-    has_more: boolean;
-    next_cursor: string | null;
-}
-
-export function getKnowledgeInfo({cursor, name = '', page_size = 200, sort_by = 'update_time', preferred_ids = '', action}: OrgKnowledgeQuery): Promise<{ data: OrgKnowledgePage }> {
-    const base = `/api/v1/knowledge?page_size=${page_size}&type=0&name=${encodeURIComponent(name)}&sort_by=${sort_by}`;
-    const pinned = preferred_ids ? `&preferred_ids=${encodeURIComponent(preferred_ids)}` : '';
-    const permissionAction = action ? `&action=${action}` : '';
-    const nextPage = cursor ? `&cursor=${encodeURIComponent(cursor)}` : '';
-    return request.get<{ data: OrgKnowledgePage }>(`${base}${pinned}${permissionAction}${nextPage}`);
-}
 
 // 获取linsight剩余次数
 export function inviteCode() {

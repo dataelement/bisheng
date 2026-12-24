@@ -1,4 +1,7 @@
 export interface AppChatFileLike {
+    file_id?: string;
+    content_hash?: string;
+    warning?: string;
     name?: string;
     file_name?: string;
     filename?: string;

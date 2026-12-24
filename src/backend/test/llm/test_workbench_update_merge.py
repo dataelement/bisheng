@@ -14,6 +14,7 @@ import pytest
 from fastapi import BackgroundTasks
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from bisheng.common.errcode.knowledge import ResourceReferenceInvalidError
 from bisheng.common.errcode.llm import WorkbenchChatDefaultModelError
 from bisheng.llm.domain.models.llm_server import LLMModel
 from bisheng.llm.domain.repositories.model_default_repository import ModelDefaultRepository
@@ -95,6 +96,35 @@ async def test_explicit_empty_models_clears(merge_store):
     assert persisted["models"] == []
 
 
+async def test_workbench_and_assistant_optimization_share_a_transaction(merge_store):
+    config = WorkbenchModelConfig(models=[WSModel(id="840", name="Updated")])
+    async with AsyncSession(merge_store.engine) as session, session.begin():
+        await merge_store.repository.aput(
+            session, "assistant_llm", canonical_payload_json({"auto_llm": {"model_id": 727, "streaming": False}})
+        )
+
+    async def save(model_id):
+        return await module.LLMService.update_workbench_and_assistant_optimization(
+            config, model_id, tenant_id=101, login_user=merge_store.user
+        )
+
+    with pytest.raises(ResourceReferenceInvalidError):
+        await save(999)
+    async with AsyncSession(merge_store.engine) as session:
+        workbench = await merge_store.repository.aget_own(session, "linsight_llm")
+        assert [item["id"] for item in json.loads(workbench.payload_json)["models"]] == ["727", "774"]
+        assistant = await merge_store.repository.aget_own(session, "assistant_llm")
+        assert json.loads(assistant.payload_json)["auto_llm"]["model_id"] == 727
+
+    await save(841)
+    async with AsyncSession(merge_store.engine) as session:
+        workbench = await merge_store.repository.aget_own(session, "linsight_llm")
+        assistant = await merge_store.repository.aget_own(session, "assistant_llm")
+        assert [item["id"] for item in json.loads(workbench.payload_json)["models"]] == ["840"]
+        optimization = json.loads(assistant.payload_json)["auto_llm"]
+        assert (optimization["model_id"], optimization["streaming"]) == (841, False)
+
+
 async def test_provided_models_replace_normally(merge_store):
     incoming = WorkbenchModelConfig(models=[WSModel(id="840", name="qwen3.7-max")], embedding_model=None)
     persisted = await _run_and_capture(merge_store, incoming)
@@ -128,6 +158,44 @@ async def test_chat_default_model_id_none_is_allowed(merge_store):
     )
     persisted = await _run_and_capture(merge_store, incoming)
     assert persisted["chat_default_model_id"] is None
+
+
+@pytest.mark.parametrize("keep_metadata", [True, False])
+async def test_adding_a_chat_model_preserves_a_cleared_company_default(merge_store, keep_metadata):
+    config = WorkbenchModelConfig(models=[WSModel(id="727", name="deepseek")], chat_default_model_id="727")
+    await _run_and_capture(merge_store, config)
+    config.chat_default_model_id = None
+    if not keep_metadata:
+        config.models = []
+    cleared = await _run_and_capture(merge_store, config)
+    assert cleared["chat_default_model_id"] is None
+    # Saving other settings later must not forget the clear.
+    await _run_and_capture(merge_store, WorkbenchModelConfig.model_validate(cleared))
+
+    await module.LLMService.set_default_model(
+        SimpleNamespace(id=840, model_type="llm", model_name="new"), login_user=merge_store.user
+    )
+    async with AsyncSession(merge_store.engine) as session:
+        record = await merge_store.repository.aget_own(session, "linsight_llm")
+    saved = json.loads(record.value)
+    assert saved["chat_default_model_id"] is None
+    assert saved["linsight_default_model_id"] == ("727" if keep_metadata else "840")
+    assert saved["chat_title_llm"]["id"] == "840"
+
+
+async def test_first_chat_model_after_a_legacy_empty_child_snapshot(merge_store):
+    # Existing snapshots are not rewritten by the upgrade. The old writer
+    # serialized all nullable fields, including the chat default, beside [].
+    async with AsyncSession(merge_store.engine) as session, session.begin():
+        await merge_store.repository.aput(session, "linsight_llm", WorkbenchModelConfig(models=[]).model_dump_json())
+    await module.LLMService.set_default_model(
+        SimpleNamespace(id=840, model_type="llm", model_name="new"), login_user=merge_store.user
+    )
+    async with AsyncSession(merge_store.engine) as session:
+        record = await merge_store.repository.aget_own(session, "linsight_llm")
+    saved = json.loads(record.value)
+    assert saved["chat_default_model_id"] == "840"
+    assert saved["linsight_default_model_id"] == "840"
 
 
 async def test_chat_default_model_id_must_come_from_models_list(merge_store):

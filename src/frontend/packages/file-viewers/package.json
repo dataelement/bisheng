@@ -25,7 +25,8 @@
     "./viewer-types": "./src/viewerTypes.ts",
     "./sanitize": "./src/html/sanitizeHtml.ts",
     "./formats": "./src/formats.ts",
-    "./pdf": "./src/pdf/index.ts"
+    "./pdf": "./src/pdf/index.ts",
+    "./toolbar": "./src/FilePreviewToolbar.tsx"
   },
   "scripts": {
     "lint": "eslint .",
@@ -46,7 +47,8 @@
     "rehype-highlight": "^6.0.0",
     "bisheng-icons": "catalog:",
     "@bisheng/ui": "workspace:*",
-    "pdfjs-dist": "3.10.111"
+    "pdfjs-dist": "3.10.111",
+    "lucide-react": "^0.544.0"
   },
   "devDependencies": {
     "@types/react": "catalog:",

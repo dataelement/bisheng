@@ -253,7 +253,7 @@ class LoginSyncService:
 
                 if leaf_tenant.status != "active":
                     logger.warning(
-                        "F014 login blocked: user %s leaf tenant %s status=%s",
+                        "F014 login blocked: user {} leaf tenant {} status={}",
                         user.user_id,
                         leaf_tenant.id,
                         leaf_tenant.status,
@@ -384,7 +384,7 @@ class LoginSyncService:
                     )
                     logger.info(
                         "SSO new user created with active user_tenant: "
-                        "user_id=%s external_id=%s source=%s tenant_id=%s",
+                        "user_id={} external_id={} source={} tenant_id={}",
                         user.user_id,
                         ext,
                         row_source,
@@ -392,9 +392,9 @@ class LoginSyncService:
                     )
                 except Exception as e:  # pragma: no cover — rare integrity race
                     logger.error(
-                        "F014 could not create SSO user %s: %s",
+                        "F014 could not create SSO user {}: {}",
                         ext,
-                        e,
+                        type(e).__name__,
                     )
                     raise SsoCrossSourceUserError.http_exception(f"failed to create user for external_id={ext}: {e}")
         else:
@@ -841,8 +841,8 @@ async def _acquire_user_lock(
         acquired = bool(result)
     except Exception as e:
         logger.warning(
-            "F014 Redis lock acquire failed (%s); proceeding without lock",
-            e,
+            "F014 Redis lock acquire failed ({}); proceeding without lock",
+            type(e).__name__,
         )
         acquired = True
         redis = None
@@ -853,4 +853,4 @@ async def _acquire_user_lock(
             try:
                 await redis.adelete(lock_key)
             except Exception as e:  # pragma: no cover
-                logger.warning("F014 Redis lock release failed: %s", e)
+                logger.warning("F014 Redis lock release failed: {}", type(e).__name__)

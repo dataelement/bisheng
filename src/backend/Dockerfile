@@ -12,6 +12,8 @@ RUN python -c "import nltk; nltk.download('punkt'); nltk.download('punkt_tab'); 
 
 COPY ./ ./
 
+LABEL io.dataelement.bisheng.execution-trust-model="trusted-code"
+
 # PPTD 引擎本体（内置技能「PPT 制作」用）：Node 与 npm 依赖在 base 镜像的 /opt/pptd-runtime，
 # 这里只放随代码提交的引擎库，路径须在 node_modules 之外（见 pptd_runtime/README.md）。
 COPY ./pptd_runtime/dsh-ppt /opt/pptd-runtime/engine

@@ -10,7 +10,7 @@ from __future__ import annotations
 import pytest
 from test_container_executor_recovery import URL, ScriptedRunner, _count, _exe
 
-from bisheng.common.errcode.sandbox import SandboxExecTimeoutError
+from bisheng.common.errcode.sandbox import SandboxTerminationUnknownError
 from bisheng_langchain.gpts.tools.code_interpreter import container_executor as ce
 
 # ---------------------------------------------------------------- C1 authority
@@ -35,11 +35,11 @@ def test_exit_130_with_null_killed_reason_has_no_signal_notice(tmp_path):
     assert logs == "bye"
 
 
-def test_old_runner_without_field_keeps_exitcode_heuristics(tmp_path):
+def test_old_runner_exit_code_does_not_confirm_termination(tmp_path):
     fake = ScriptedRunner()
     fake.add_replica(URL)
     fake.exec_script = [{"exitcode": 124, "stdout": "partial", "stderr": ""}]
-    with pytest.raises(SandboxExecTimeoutError):
+    with pytest.raises(SandboxTerminationUnknownError):
         _exe(fake).execute_code("x", timeout=60, work_dir=str(tmp_path))
 
 

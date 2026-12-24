@@ -1,0 +1,95 @@
+"""F002 T007: deep research searches with the workstation knowledge tool.
+
+覆盖 AC: AC-01, AC-02, AC-04, AC-06, AC-07
+"""
+
+import inspect
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
+
+from langchain_core.messages import AIMessage, ToolMessage
+
+from bisheng.common.constants.enums.telemetry import ApplicationTypeEnum
+from bisheng.linsight.domain import task_exec
+from bisheng.linsight.domain.services.tool_loop_middleware import assemble_partial_result
+from bisheng.linsight.domain.task_exec import LinsightWorkflowTask
+from bisheng.workstation.domain.services import chat_service
+
+USER = SimpleNamespace(user_id=7)
+
+
+def _task(monkeypatch, kbs, user=USER):
+    task = LinsightWorkflowTask.__new__(LinsightWorkflowTask)
+    scope = SimpleNamespace(svid="sv-1", enabled=True)
+    monkeypatch.setattr(task, "_resolve_user_knowledge_bases", AsyncMock(return_value=kbs))
+    monkeypatch.setattr(LinsightWorkflowTask, "_knowledge_search_user", AsyncMock(return_value=user))
+    monkeypatch.setattr(task, "_run_citation_scope", AsyncMock(return_value=scope))
+    build = AsyncMock(return_value=SimpleNamespace(name="search_knowledge_bases"))
+    monkeypatch.setattr(chat_service, "_build_knowledge_search_tool", build)
+    return task, build, scope
+
+
+def test_three_paths_bind_same_tool():
+    source = inspect.getsource(task_exec)
+    # Fresh, continue and resume all build the knowledge tool through one helper.
+    assert source.count("await self._build_task_knowledge_tool(session_model)") == 3
+    assert "init_linsight_tools" not in source
+
+
+async def test_selected_tag_reaches_tool(monkeypatch):
+    kbs = [
+        SimpleNamespace(id=7, name="制度", description="", type=3),
+        SimpleNamespace(id=8, name="旧个人库", description="", type=2),
+    ]
+    task, build, scope = _task(monkeypatch, kbs)
+    # JSON columns read back with string keys.
+    session = SimpleNamespace(id="sv-1", knowledge_space_tag_filters={"7": 11})
+
+    tools = await task._build_task_knowledge_tool(session)
+
+    assert [t.name for t in tools] == ["search_knowledge_bases"]
+    info, login_user, _collector = build.await_args.args
+    assert info == [{"id": 7, "name": "制度", "description": "", "source": "space", "selected_tag_id": 11}]
+    assert login_user is USER
+    assert build.await_args.kwargs["citation_scope"] is scope
+    assert build.await_args.kwargs["app_type"] == ApplicationTypeEnum.LINSIGHT
+
+
+async def test_no_kb_no_tool(monkeypatch):
+    task, build, _ = _task(monkeypatch, [])
+    assert await task._build_task_knowledge_tool(SimpleNamespace(id="sv-1")) == []
+    build.assert_not_awaited()
+
+    task, build, _ = _task(monkeypatch, [SimpleNamespace(id=7, name="a", description="", type=3)], user=None)
+    assert await task._build_task_knowledge_tool(SimpleNamespace(id="sv-1")) == []
+    build.assert_not_awaited()
+
+
+async def test_search_user_built_only_with_something_to_search(monkeypatch):
+    from bisheng.common.dependencies.user_deps import UserPayload
+
+    init = AsyncMock(return_value=USER)
+    monkeypatch.setattr(UserPayload, "init_login_user", init)
+    session = SimpleNamespace(user_id=7)
+
+    assert await LinsightWorkflowTask._knowledge_search_user(session, set()) is None
+    init.assert_not_awaited()
+    assert await LinsightWorkflowTask._knowledge_search_user(session, {"1"}) is USER
+    assert init.await_args.kwargs["user_id"] == 7
+
+
+def test_partial_result_salvages_kb_results():
+    messages = [
+        AIMessage(content="先查制度"),
+        ToolMessage(content="制度第三条 差旅标准", name="search_knowledge_bases", tool_call_id="1"),
+    ]
+    assert "差旅标准" in assemble_partial_result(messages)
+
+
+def test_resume_from_pre_upgrade_checkpoint():
+    # A run parked before F002 holds results of the retired tool; salvage still reads them.
+    messages = [
+        AIMessage(content="分析中"),
+        ToolMessage(content="旧工具结果 报销上限", name="search_knowledge_base", tool_call_id="1"),
+    ]
+    assert "报销上限" in assemble_partial_result(messages)

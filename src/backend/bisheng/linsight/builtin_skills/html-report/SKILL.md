@@ -10,7 +10,6 @@ description: >-
   只要 markdown、Word、PDF、Excel，或要的是 .pptx 文件时，不要用本技能。
 metadata:
   display-name: 网页报告
-  default-checked: true
 ---
 
 # 制作网页报告

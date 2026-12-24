@@ -409,6 +409,58 @@ class TenantPermissionSubjectDirectory:
         labels.update(await self._application_resource_display_names(resources))
         return labels
 
+    async def search_resource_names(
+        self,
+        *,
+        keyword: str,
+        resource_type: str | None,
+        limit: int,
+    ) -> tuple[tuple[str, str], ...]:
+        """Return keys of top-level resources whose name contains ``keyword``.
+
+        Each business table is searched in SQL, newest first, so the grant
+        candidate list can filter before it applies its own limit.
+        """
+
+        from sqlmodel import col, select
+
+        from bisheng.channel.domain.models.channel import Channel
+        from bisheng.common.subject_search import escape_like
+        from bisheng.core.database import get_async_db_session
+        from bisheng.database.models.app import APP_STATE_DELETED, App
+        from bisheng.database.models.assistant import Assistant
+        from bisheng.database.models.flow import Flow
+        from bisheng.knowledge.domain.models.knowledge import Knowledge
+        from bisheng.telemetry_search.domain.models.dashboard import Dashboard
+        from bisheng.tool.domain.models.gpts_tools import GptsToolsType
+
+        # (resource types, model, name column, extra filters)
+        sources = (
+            (("knowledge_space", "knowledge_library"), Knowledge, Knowledge.name, ()),
+            (("workflow",), Flow, Flow.name, (Flow.is_delete == 0,)),
+            (("assistant",), Assistant, Assistant.name, (Assistant.is_delete == 0,)),
+            (("channel",), Channel, Channel.name, ()),
+            (("app",), App, App.name, (App.state != APP_STATE_DELETED,)),
+            (("tool",), GptsToolsType, GptsToolsType.name, (GptsToolsType.is_delete == 0,)),
+            (("dashboard",), Dashboard, Dashboard.title, ()),
+        )
+        pattern = f"%{escape_like(keyword)}%"
+        keys: list[tuple[str, str]] = []
+        async with get_async_db_session() as session:
+            for resource_types, model, name_column, filters in sources:
+                if resource_type is not None and resource_type not in resource_types:
+                    continue
+                ids = (
+                    await session.exec(
+                        select(model.id)
+                        .where(col(name_column).like(pattern, escape="/"), *filters)
+                        .order_by(col(model.create_time).desc())
+                        .limit(limit)
+                    )
+                ).all()
+                keys.extend((item_type, str(item_id)) for item_type in resource_types for item_id in ids)
+        return tuple(keys)
+
     @staticmethod
     async def _application_resource_display_names(
         resources: tuple[tuple[str, str], ...],

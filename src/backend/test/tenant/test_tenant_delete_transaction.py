@@ -13,8 +13,10 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from bisheng.core.context.tenant import get_current_tenant_id, tenant_execution_scope
 from bisheng.database.models import tenant as tenant_models
 from bisheng.database.models.department import Department, UserDepartment
+from bisheng.database.models.group import Group
 from bisheng.database.models.role import Role
 from bisheng.database.models.tenant import Tenant, TenantDao, UserTenant
+from bisheng.database.models.user_group import UserGroup
 from bisheng.database.models.user_role import UserRole
 from bisheng.dsh.domain.models.unified_policy import ModelVisibility
 from bisheng.dsh.domain.repositories.unified_policy import UnifiedPolicyRepository
@@ -28,7 +30,18 @@ async def deletion_store(tmp_path, monkeypatch):
     sync_engine = create_engine(f"sqlite:///{path}")
     async_engine = create_async_engine(f"sqlite+aiosqlite:///{path}")
     metadata = MetaData()
-    for model in (Tenant, UserTenant, Department, UserDepartment, User, Role, UserRole, ModelVisibility):
+    for model in (
+        Tenant,
+        UserTenant,
+        Department,
+        UserDepartment,
+        User,
+        Role,
+        UserRole,
+        Group,
+        UserGroup,
+        ModelVisibility,
+    ):
         table = model.__table__.to_metadata(metadata)
         for column in table.primary_key:
             column.autoincrement = False

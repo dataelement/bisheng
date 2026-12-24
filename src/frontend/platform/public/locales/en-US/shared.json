@@ -213,6 +213,7 @@
     "source_document": "Policy document",
     "source_web": "Web page",
     "copy_code": "Copy code",
+    "copy_table": "Copy table",
     "copied": "Copied!",
     "chart": "Chart",
     "code": "Code",
@@ -241,9 +242,24 @@
       "knowledgeDeleted": "The knowledge base has been deleted and the name cannot be retrieved",
       "thinking": "Thinking",
       "done": "Done",
-      "interrupted": "The tool call returned no result (the session ended)"
+      "interrupted": "The tool call returned no result (the session ended)",
+      "builtinTools": {
+        "ls": "List files",
+        "read_file": "Read file",
+        "write_file": "Write file",
+        "edit_file": "Edit file",
+        "glob": "Find files",
+        "grep": "Search file contents",
+        "bisheng_code_interpreter": "Code interpreter",
+        "assistant_skills": "Loaded skills",
+        "assistant_runtime": "Run notice"
+      },
+      "knowledgeHidden": "Knowledge base (source details unavailable)"
     },
-    "attach": "Attach file"
+    "attach": "Attach file",
+    "attachment_download_original": "Download original file",
+    "attachment_format_warning": "The file contents do not match its format. The file may not open.",
+    "file_preview": "Preview file"
   },
   "citations": {
     "com_citation": {

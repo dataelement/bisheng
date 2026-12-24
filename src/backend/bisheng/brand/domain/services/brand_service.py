@@ -139,7 +139,7 @@ class BrandService:
                 )
             )
         except Exception:
-            logger.exception("Failed to list brand asset options for category: %s", category)
+            logger.exception("Failed to list brand asset options for category: {}", category)
             raise
 
         def sort_key(item: Any) -> datetime:
@@ -281,7 +281,7 @@ class BrandService:
             bucket = bisheng_settings.object_storage.minio.public_bucket
             asset.url = await minio_client.get_share_link(asset.relative_path, bucket=bucket)
         except Exception:
-            logger.exception("Failed to build brand asset share link: %s", asset.relative_path)
+            logger.exception("Failed to build brand asset share link: {}", asset.relative_path)
             raise
 
     def _resolve_loading_icon_url(self, config: BrandConfig) -> str:
@@ -320,7 +320,7 @@ class BrandService:
             saved = BrandConfig.model_validate(json.loads(raw_value))
             normalized = self._merge_with_defaults(saved)
         except (json.JSONDecodeError, ValueError) as exc:
-            logger.warning("Invalid brand_config while deleting asset, skip config reset: %s", exc)
+            logger.warning("Invalid brand_config while deleting asset, skip config reset: {}", type(exc).__name__)
             return
 
         if category == "loadingIcon":

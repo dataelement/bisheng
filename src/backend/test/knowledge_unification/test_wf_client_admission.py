@@ -5,9 +5,9 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 
-from bisheng.common.chat import manager as manager_module
-from bisheng.common.chat.clients import workflow_client as module
-from bisheng.common.chat.clients.workflow_client import WorkflowClient
+from bisheng.chat_session.application.chat import manager as manager_module
+from bisheng.chat_session.application.chat.clients import workflow_client as module
+from bisheng.chat_session.application.chat.clients.workflow_client import WorkflowClient
 from bisheng.common.chat.types import WorkType
 from bisheng.common.dependencies.user_deps import UserPayload
 from bisheng.common.errcode.knowledge import (
@@ -52,7 +52,8 @@ def client(monkeypatch):
     monkeypatch.setattr(module, "RedisCallback", factory)
     monkeypatch.setattr(module, "execute_workflow", SimpleNamespace(apply_async=queue))
     monkeypatch.setattr(
-        "bisheng.common.chat.clients.base.ensure_client_execution_lease", AsyncMock(return_value="held")
+        "bisheng.chat_session.application.chat.clients.base.ensure_client_execution_lease",
+        AsyncMock(return_value="held"),
     )
 
     async def lease(client):

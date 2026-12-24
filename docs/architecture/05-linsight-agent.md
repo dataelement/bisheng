@@ -148,6 +148,37 @@ Worker 以独立进程运行，与 API 服务完全解耦。启动命令：
 
 6. **资源清理**：无论成功或失败，清理终止监控协程和临时文件目录。
 
+### 工具：直接挂载与按需加载（F006）
+
+每次运行开始时，`plan_run_tools`（`linsight/domain/services/tool_assembly.py`）按用户当前的使用权限、工具组使用方式和个人开关算出三份清单。日常模式（`DirectRunner._default_assemble`）和深度研究（`LinsightWorkflowTask._assemble_run_tools`）调用同一个函数。
+
+| 清单 | 工作台 | 开放 API |
+|---|---|---|
+| 直接挂载 `pinned` | 自动启用的工具、勾选且已开启的工具、技能依赖的固定接线工具（联网搜索、代码执行器，只看使用权限）；深度研究另绑定工作区代码执行器 | 调用方传入且有使用权限的工具，全部不看个人开关 |
+| 可搜索池 | 已开启、未直接挂载的工具，不含知识库检索和固定接线工具 | 空 |
+| 技能依赖池 | 已复制技能的 `allowed-tools` 依次按 `tool_key`、按工具名匹配到的有权限工具，减去前两份 | 空 |
+
+`assemble_tools` 并发初始化 `pinned`。一个工具初始化失败时，日常模式发一条失败的 `tool_call` 事件，深度研究写一条 `tool_init_failed` 执行步骤，运行继续。两个池交给 `DeferredToolsMiddleware`（`deferred_tools_middleware.py`）：
+
+- 可搜索池非空时提供 `search_tools`。它用进程内 BM25（`tool_search_index.py`）每次最多返回 5 个工具，并当场初始化命中的工具。
+- 读取 `skills/<name>/SKILL.md` 成功后，加载该技能的依赖工具。
+- 模型直接调用池内工具名时隐式加载。
+- 每个 agent 每次运行最多加载 20 个工具（AC-50），技能依赖不计入。
+
+已加载工具的 id 存在图状态的私有键 `deferred_tools_loaded`，第一次运行的三份清单 id 存在 `deferred_tools_plan`。两个键都由 Redis checkpointer 持久化。
+
+| 入口 | `deferred_tools_loaded` | 清单 |
+|---|---|---|
+| 新发送（日常 `ctx.relay=False`；深度研究新任务或 continue） | `before_agent` 清空 | 按当前状态重算，并写入快照 |
+| 接力（日常 `ctx.relay=True`；深度研究 `_UnifiedRun.relay`） | 保留（`keep_loaded=True`） | 与快照取交集，运行中途不新增工具 |
+| HITL 恢复（`Command(resume=...)`） | 不经过 `before_agent`，自然保留 | 与快照取交集 |
+
+中间件位置（列表靠前的在外层）：
+
+- `DeferredToolsMiddleware` 放在摘要中间件之后、resilience 之前。这样回合预算第 2、3 阶段收窄 `request.tools` 时，也会去掉按需加载的工具和 `search_tools`。
+- 主 agent 和研究员子 agent 各有一个实例，各自加载、各自计数。数据分析子 agent 不挂。
+- `ToolErrorToMessageMiddleware`（`tool_error_middleware.py`）始终挂载。主 agent 放在列表末尾，子 agent 放在无效调用修复之前。它把除 `task` 外的工具异常转成错误 `ToolMessage`，`GraphBubbleUp` 和 `CancelledError` 照常抛出。
+
 ### 终止机制
 
 用户可以主动终止正在执行的任务。终止监控协程每 2 秒检查 Redis 中会话状态是否被设置为 `TERMINATED`，一旦检测到终止信号，通过 `UserTerminationError` 异常中断 Agent 执行，并将所有未完成的子任务标记为 `TERMINATED`。

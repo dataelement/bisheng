@@ -61,6 +61,8 @@ export interface FilePreviewProps {
     hideHeaderDownload?: boolean;
     /** Optional business-level download handler. Defaults to downloading fileUrl. */
     onDownloadFile?: () => void;
+    /** Close the enclosing dialog from the preview toolbar. */
+    onClose?: () => void;
     /** Parsed-transcript URL for an audio/video file. When set, the media viewer
      *  shows the 识别文本 / 入库文本 pane next to the player, like the knowledge
      *  space does — the cited text lives in the transcript, not in the clip. */
@@ -83,6 +85,7 @@ export default function FilePreview({
     allowDownload = true,
     hideHeaderDownload = false,
     onDownloadFile,
+    onClose,
     transcriptUrl = "",
 }: FilePreviewProps) {
     const localize = useLocalize();
@@ -159,7 +162,7 @@ export default function FilePreview({
     if (viewerType === "unsupported") {
         return (
             <div className="w-full h-full flex flex-col">
-                {showHeader && <TopBar fileName={fileName} hideFileName={hideFileName} onDownload={topBarDownload} actions={actions} showZoom={false} />}
+                {showHeader && <TopBar fileName={fileName} hideFileName={hideFileName} onDownload={topBarDownload} onClose={onClose} actions={actions} showZoom={false} />}
                 <div className="flex-1 flex items-center justify-center bg-fill-1">
                     <div className="flex flex-col items-center gap-4 text-text-3">
                         <div className="text-5xl">📄</div>
@@ -190,6 +193,7 @@ export default function FilePreview({
                         onZoomIn={handleZoomIn}
                         onZoomOut={handleZoomOut}
                         onDownload={fileUrl ? topBarDownload : undefined}
+                        onClose={onClose}
                         actions={actions}
                     />
                 )}
@@ -207,7 +211,7 @@ export default function FilePreview({
     if (error) {
         return (
             <div className="w-full h-full flex flex-col">
-                {showHeader && <TopBar fileName={fileName} hideFileName={hideFileName} onDownload={topBarDownload} actions={actions} showZoom={false} />}
+                {showHeader && <TopBar fileName={fileName} hideFileName={hideFileName} onDownload={topBarDownload} onClose={onClose} actions={actions} showZoom={false} />}
                 <div className="flex-1 flex items-center justify-center bg-fill-1">
                     <div className="flex flex-col items-center gap-3 text-text-3">
                         <div className="text-4xl">📄</div>
@@ -292,6 +296,7 @@ export default function FilePreview({
                     totalPages={totalPages}
                     onPageChange={handlePageChange}
                     onDownload={topBarDownload}
+                    onClose={onClose}
                     actions={actions}
                 />
             )}

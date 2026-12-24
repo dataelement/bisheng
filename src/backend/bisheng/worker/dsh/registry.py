@@ -19,15 +19,12 @@ def register_dsh_tasks(app):
     register_content_safety_tasks(app)
     from bisheng.dsh.operations_runtime import (
         active_tenant_ids,
-        administration_worker_runtime,
         projection_worker_runtime,
     )
     from bisheng.worker._asyncio_utils import run_async_task
 
     project = register_usage_tasks(app, projection_worker_runtime)
-    register_operation_tasks(
-        app, administration_worker_runtime, active_tenant_ids, lambda: datetime.now(UTC).replace(tzinfo=None)
-    )
+    register_operation_tasks(app, active_tenant_ids)
 
     @app.task(bind=True, name="dsh.inspect_usage")
     def inspect_usage(task, tenant_id: int, user_id: int, cursor: int = 0):
@@ -58,6 +55,14 @@ def register_dsh_tasks(app):
         async def execute():
             async with projection_worker_runtime() as service:
                 return await UsageDispatcher(service).dispatch()
+
+        return run_async_task(execute)
+
+    @app.task(name="dsh.recover_quota", ignore_result=True)
+    def recover_quota():
+        async def execute():
+            async with projection_worker_runtime() as service:
+                return await service.quota.recovery.dispatch()
 
         return run_async_task(execute)
 

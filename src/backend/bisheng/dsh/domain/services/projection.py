@@ -14,6 +14,7 @@ from bisheng.core.context.tenant import get_current_tenant_id
 from bisheng.dsh.domain.repositories.usage import DshUsageRepository
 from bisheng.dsh.domain.schemas.usage import parse_stream_usage_event, parse_usage_event_json
 from bisheng.dsh.infrastructure.quota_redis import QuotaRedis, QuotaRejected
+from bisheng.dsh.infrastructure.recovery_index import INVENTORY_SCRIPT
 
 
 class DshProjectionService:
@@ -169,7 +170,7 @@ class DshProjectionService:
             await self.quota.topology.check()
             cursor = await redis.hget(base + ":gate", "cleanup_cursor") or "-"
             records = await redis.xrange(base + ":events", min=cursor, max="+", count=100)
-            script = (Path(__file__).parents[2] / "infrastructure/lua/cleanup.lua").read_text()
+            script = INVENTORY_SCRIPT + (Path(__file__).parents[2] / "infrastructure/lua/cleanup.lua").read_text()
             deleted = 0
             for stream_id, fields in records:
                 event = parse_stream_usage_event(fields)

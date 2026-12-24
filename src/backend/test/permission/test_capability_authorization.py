@@ -198,3 +198,21 @@ async def test_migration_inventory_accepts_preset_with_historical_creator(monkey
     monkeypatch.setattr(migration, "get_async_db_session", database_session)
     assert await migration.inventory() == [(1, "tool", "294", None)]
     assert tool.user_id == 1
+
+
+@pytest.mark.parametrize("scope,super_admin,owner", [(67, True, 0), (68, True, 0), (67, False, 0), (67, True, 3)])
+async def test_managed_skill_permissions_require_matching_scope_and_enterprise_skill(scope, super_admin, owner):
+    from bisheng.core.context.tenant import management_tenant_scope, tenant_execution_scope
+
+    row = SimpleNamespace(id=42, tenant_id=67, source="manual", owner_user_id=owner, enabled=True, update_time=None)
+    runtime = SimpleNamespace(get_permission_version=AsyncMock(return_value=(3, "current")))
+    adapter = SkillPermissionAdapter(runtime, SimpleNamespace(get=AsyncMock(return_value=row)))
+    actor = PermissionActor(user_id=3, tenant_id=1, super_admin=super_admin)
+    with tenant_execution_scope(scope), management_tenant_scope(scope):
+        if scope == 67 and super_admin and not owner:
+            target = await adapter.resolve_permission_target(resource_id="42", actor=actor, action="manage_permission")
+            assert target.tenant_id == 67
+        else:
+            with pytest.raises(PermissionInvalidResourceError):
+                await adapter.resolve_permission_target(resource_id="42", actor=actor, action="manage_permission")
+            runtime.get_permission_version.assert_not_awaited()

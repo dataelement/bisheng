@@ -363,6 +363,21 @@ Exit `0` = required checks passed. `1` = login/network. `2` = `/mcp/test`
 (or `/mcp/schema`) did not return 15025. `3` = refresh still reconnected a
 saved STDIO tool.
 
+## Self-check (3.2.0, F001)
+
+`run_selfcheck.py` starts the required self-check items, waits for the result and prints
+what did not pass. The release pipeline runs it on the test environment after a deployment.
+It needs a running Celery worker, creates and removes temporary `selfcheck_` data, and the
+report is also in the admin console.
+
+```bash
+docker exec <backend-container> python scripts/run_selfcheck.py                # exit 1 when a required item did not pass
+docker exec <backend-container> python scripts/run_selfcheck.py --report-only  # exit 0 in that case
+```
+
+Exit code 2 means no result: no enabled super administrator, another run did not end within
+7 minutes, the run was interrupted, or it took longer than `--timeout` (30 minutes).
+
 ## Export Scripts
 
 ### `export_daily_chat_messages.py`
@@ -1379,6 +1394,27 @@ config=config.yaml PYTHONPATH=./ .venv/bin/python scripts/backfill_workbench_upg
 config=config.yaml PYTHONPATH=./ .venv/bin/python scripts/backfill_workbench_upgrade.py --apply --tenant-id 2 --include-configured-tenants
 ```
 
+### `backfill_capability_usage_modes.py`
+
+> **v3.2.0-beta1 upgrade (F006) — AUTO at startup.** The API runs the same backfill
+> in the background (log prefix `capability usage modes backfill`). Use the CLI for an
+> offline upgrade with the service stopped (large tenants), a preview, a resume, or the
+> final check. Upgrade guide: `features/v3.2.0-beta1/006-capability-usage-modes/upgrade.md`.
+
+Per tenant (every status, root first): writes each tool group's usage mode from the
+pre-upgrade workbench "available tools" list, clears skills' unused `default_checked`,
+and writes the personal switches that keep each existing user's composer as before.
+Progress lives in `config` key `capability-usage-modes:{tenant_id}`; a `done` tenant is
+never touched again. Exit codes: `0` done, `2` a tenant is not done, `3` the permission
+runtime is not ready.
+
+```bash
+config=config.yaml PYTHONPATH=./ .venv/bin/python scripts/backfill_capability_usage_modes.py                    # preview
+config=config.yaml PYTHONPATH=./ .venv/bin/python scripts/backfill_capability_usage_modes.py --apply            # write
+config=config.yaml PYTHONPATH=./ .venv/bin/python scripts/backfill_capability_usage_modes.py --apply --tenant-id 2
+config=config.yaml PYTHONPATH=./ .venv/bin/python scripts/backfill_capability_usage_modes.py --verify           # all done?
+```
+
 ### `seed_overflow_skill.py`
 
 > **Dev/QA fixture — NOT part of any upgrade checklist.** Seeds ONE throwaway
@@ -1609,13 +1645,12 @@ bash scripts/seed_load_test_org.sh --departments 200 --users 50000 --apply
 
 ### `dsh_migrate_role_policies.py`
 
-将当前角色授权的有效额度迁为个人额度，用于切换到部门树授权；执行前后核对每个成员的最终额度，席位和累计用量沿用原记录。
+只读盘点旧角色授权及对应的个人额度迁移计划。旧的按用户、按模型策略写入已下线。统一积分规则的历史迁移使用 `scripts/dsh/migrate_unified_credits.py`。
 
-从 `src/backend/` 运行，`config` 与线上服务配置一致。默认输出迁移计划，确认计划后加 `--apply` 保存。
+从 `src/backend/` 运行，`config` 与线上服务配置一致。
 
 ```bash
 python scripts/dsh_migrate_role_policies.py --tenant 2 --actor 1 --model 7
-python scripts/dsh_migrate_role_policies.py --tenant 2 --actor 1 --model 7 --apply
 ```
 
 ## Vibe runtime v2 deployment bindings
@@ -1890,12 +1925,24 @@ from `src/backend/` with the service's config **before** `alembic upgrade head`.
 Both packaged entrypoints run this automatically. Source/systemd installations
 must use the same order. Without `--apply` the command is read-only.
 Only an empty database can acquire the durable pending installation marker.
-Interrupted schema creation is resumable; default Root, real empty Coverage and
-marker completion commit together before historical migrations can seed Root.
-Existing databases are left unchanged and missing Coverage requires the formal
-stopped-service migration below. Historical Alembic revisions are unchanged.
+Interrupted schema creation is resumable; default Root and marker completion
+commit together before historical migrations can seed Root. Existing databases
+are left unchanged. The current reference-hint contract does not issue or require
+Coverage for installation, tenant creation or normal business operations; a
+missing Coverage row alone is not a reason to run a historical data migration.
+Historical Alembic revisions are unchanged. See the confirmed
+[reference-hint contract](../../../features/v3.1.0-beta2/006-reference-hints/spec.md),
+especially AC-07, AC-10 and AC-11.
 
 ### Formal stopped-service migration
+
+This is the historical F118 business-data conversion/recovery procedure, not a
+mandatory reference-index readiness check for every deployment. Determine whether
+the actual old knowledge/file/version/permission data needs that conversion first.
+An environment already using the native resource format does not need to create
+Coverage or rebuild all reference hints just to start the current services. Keep
+the procedure's failed diagnostics when it is evaluated; do not call a failed
+dry-run successful or fabricate migration records to satisfy it.
 
 From `src/backend/`, with the service's exact `config`, completed schema upgrade,
 DBA-confirmed consistent backups, a persistent private data directory, and all
@@ -2060,3 +2107,41 @@ uv run python scripts/register_f025_dataset_catalog.py --tenant-id <目标租户
 ```
 
 先执行本次 Alembic 加列迁移，使用目标部署现有配置、密钥文件和对象存储连接。核对 dry-run 的 registered/skipped/errors 后再 apply。支持按同一租户重复执行；有错误时退出码为 1，输出对应目录或版本 ID 及异常类型，不输出连接密码。不能读取或无法识别的旧数据保留原状，应按错误清单核对，不把未知格式强行标为新版文本。回退应用时保留新增列和原文件，不用删除数据的方式回退。
+
+### 清理已退役 Catalog 的模型发布关联
+
+从 `src/backend/` 使用服务正在使用的配置。默认预览已退役 Catalog 中仍连到权限模型的 `release` 关联，核对当前 Catalog 和计划数量后执行。
+
+```bash
+python scripts/prune_retired_catalog_links.py --plan-file /secure/path/catalog-retirement-dry-run.json
+python scripts/prune_retired_catalog_links.py --apply \
+  --confirm-current CURRENT_RELEASE_KEY \
+  --confirm-plan /secure/path/catalog-retirement-dry-run.json \
+  --plan-file /secure/path/catalog-retirement-applied.json
+```
+
+执行时会重新核对 Store、当前 Catalog 和完整关联清单。核对通过后保存本次清单，再登记删除计划并提交。已退役发布的 SQL 历史和发布对象仍可供审计。部分失败后重新预览并用新清单重试，待执行计划会继续处理。恢复历史配置走正常的 Catalog 发布流程。
+
+### 助手 3.2 模型引用兼容刷新
+
+`refresh_assistant_model_references.py` 只重建一个租户的 `model_default/assistant_llm` 辅助引用，保留原始 llm_list 和 auto_llm，不触碰其他四类默认配置。请从 `src/backend/` 使用运行服务相同的 `config` 和 Python 环境执行。
+
+```bash
+python scripts/refresh_assistant_model_references.py --tenant-id 2
+python scripts/refresh_assistant_model_references.py --tenant-id 2 --apply
+```
+
+默认只读；按租户分别执行。重复 apply 保持相同的业务引用集合，内部投影修订号可递增。中断/失败后重跑；不会回写业务配置。完整升级和回退步骤见 `features/v3.2.0-beta1/004-assistant-runtime-skills/model-reference-upgrade.md`。
+
+对于旧版依赖默认模型、模型 ID 留空的历史助手，可使用同一命令的恢复模式。必须先确认助手 ID 和真实升级时间（数据库本地时间），不能把新版未配置模型的草稿一并恢复：
+
+```bash
+python scripts/refresh_assistant_model_references.py --tenant-id 2 \
+  --restore-assistant-id ASSISTANT_UUID --created-before 2026-12-14T10:00:00
+# 核对助手列表、原默认模型 ID 后，使用预览返回的 default_sha256：
+python scripts/refresh_assistant_model_references.py --tenant-id 2 \
+  --restore-assistant-id ASSISTANT_UUID --created-before 2026-12-14T10:00:00 \
+  --apply --expected-default-sha PREVIEW_SHA256
+```
+
+每次最多 100 个 ID；多个 ID 可重复传参。仅将原始 `assistant_llm.llm_list` 中的原默认模型绑定给指定的历史空配置，保留其他业务字段和技能/知识库引用。预览不写入；apply 使用一个事务，任何一个对象不符合截止时间、归属或模型条件则全部回滚。已恢复到同一模型的对象保持不变。原默认模型缺失、下线或未获租户共享时拒绝恢复，不另选模型。无全表扫描，按指定 ID 做有界读写；保存预览和 apply 输出作为证据，回退时保留绑定，不删除模型或助手。此模式涉及业务数据恢复，与上面的辅助引用刷新不同；不能根据报错为所有空模型助手自动兜底。

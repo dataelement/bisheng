@@ -4,6 +4,7 @@ from typing import Union
 from fastapi import APIRouter, Body, Header, Request
 
 from bisheng.api.v1.schemas import resp_200
+from bisheng.chat_session.domain.services.session_read_authorization import may_know_deleted
 from bisheng.common.errcode.chat import ConversationUnavailableError
 from bisheng.common.errcode.http_error import UnAuthorizedError
 from bisheng.core.context.tenant import bypass_tenant_filter_if
@@ -40,7 +41,9 @@ async def gen_title(conversationId: str = Body(..., embed=True), login_user=Logi
     while waited < deadline_s:
         session = await MessageSessionDao.async_get_one(conversationId)
         if session and session.is_delete:
-            return ConversationUnavailableError.return_resp()
+            if may_know_deleted(session, login_user):
+                return ConversationUnavailableError.return_resp()
+            session = None
         name = session.name if session else None
         if name:
             break
@@ -113,10 +116,7 @@ async def chat_completions(
         # but passes no register callable (AC-10).
         await MemoryGate.open(chat_id, login_user)
 
-    # F005: the workbench adds the tools an admin auto-enabled; the open API does not.
-    from bisheng.workstation.domain.services.workstation_service import WorkStationService
-
-    data = await WorkStationService.awith_auto_enabled_tools(data, login_user)
+    # F006 decision 5: auto-enabled tools are added by plan_run_tools when the run starts, not here.
     return await stream_chat_completion(request, data, login_user, memory_register=memory_register)
 
 

@@ -1,0 +1,238 @@
+{
+  "model_kind": "deterministic_test_stub",
+  "backend_source_commit": "fa005c33220542cea3d418a1184ceb9999b6da9c",
+  "frontend_source_commit": "3b02efc1c44d39aae4f19ee35612b957432d7122",
+  "pre_fix_completion_ui": {
+    "frontend_source_commit": "a36a6dd4146ff18ebaa802b27dbc94279e7e6535",
+    "code_tool_completed": true,
+    "answer": "Batch fixture completed.",
+    "file_name": "e2e-assistant-worker-f00d2026.txt",
+    "upload_button_restored": false,
+    "source_conflict_before_reload": "Application model changed after these pages were opened; initial attempts were rejected by frozen reference plan, not by the real provider."
+  },
+  "fixed_formal": {
+    "context_id": "2a75654da3974bd799f98b79c747d158",
+    "removed_file": {
+      "file_id": "5cd2792202ff4c5383b7880225d4c8ba",
+      "file_name": "e2e-assistant-formal-fixed-remove.txt",
+      "file_url": "/api/v1/assistant/runtime/files/5cd2792202ff4c5383b7880225d4c8ba",
+      "content_hash": "b4da97d00e8ac3e94a3b378c77dfb7cecb7bd7f71545af1f9e691fdbe8dfe096",
+      "size": 875,
+      "warning": null,
+      "attachment_id": "d8d961b95bd846f28e5aa6e0e2dbd3e0"
+    },
+    "chat_id": "f1a7b03cfe30ad12401b67051cfe4f2a",
+    "frontend_source_commit": "3b02efc1c44d39aae4f19ee35612b957432d7122",
+    "entry_script": "/workspace/assets/index.t3k6VD6s.js",
+    "all_attachments_removed_before_first_send": true,
+    "first_round_completed": true,
+    "upload_button_restored_after_first_round": true,
+    "first": {
+      "file_id": "b17d3b6b42434373910cdc94892d2e3d",
+      "file_name": "e2e-assistant-worker-f00d2027.txt",
+      "file_url": "/api/v1/assistant/runtime/files/b17d3b6b42434373910cdc94892d2e3d",
+      "content_hash": "0948dda71dd4acf6835c7aed750f753f29179d3281db874a13d813e21469a177",
+      "size": 15,
+      "warning": null
+    },
+    "second": {
+      "file_id": "b17d3b6b42434373910cdc94892d2e3d",
+      "file_name": "e2e-assistant-worker-f00d2027.txt",
+      "file_url": "/api/v1/assistant/runtime/files/b17d3b6b42434373910cdc94892d2e3d",
+      "content_hash": "a894c03cf860434099513473cfdfd7d4099ab2f581c4c33bb070fbea69cb6b63",
+      "size": 16,
+      "warning": null
+    },
+    "input": {
+      "file_id": "1ef259665bf34cc7b5e0ad92967d0501",
+      "file_name": "e2e-assistant-formal-second-input.txt",
+      "file_url": "/api/v1/assistant/runtime/files/1ef259665bf34cc7b5e0ad92967d0501",
+      "content_hash": "425a04ac2cf931f0a45fba213fb9312a8d40dadf71a3548eb04a00b7ab2f5dea",
+      "size": 1160,
+      "warning": null,
+      "attachment_id": "0255f62655fb483f8a431be9cfb6e495"
+    },
+    "second_round_attachment_upload_same_context": true,
+    "second_round_completed": true,
+    "output_stable_file_id": true,
+    "output_hash_changed": true,
+    "old_first_card_preview_text": "BATCH_SECOND_109",
+    "actual_http_first_bytes": 15,
+    "actual_http_second_bytes": 16,
+    "upload_button_restored_after_second_round": true,
+    "persisted_question_files": {
+      "first": [],
+      "second": [
+        "1ef259665bf34cc7b5e0ad92967d0501"
+      ]
+    },
+    "tenant_admin_read_via_existing_audit_authority": true,
+    "two_api_actual_download_and_authorization": [
+      {
+        "node": "http://127.0.0.1:30862",
+        "file_id": "b17d3b6b42434373910cdc94892d2e3d",
+        "bytes": 16,
+        "sha256": "a894c03cf860434099513473cfdfd7d4099ab2f581c4c33bb070fbea69cb6b63",
+        "ordinary_collaborator_denied": true
+      },
+      {
+        "node": "http://127.0.0.1:30862",
+        "file_id": "1ef259665bf34cc7b5e0ad92967d0501",
+        "bytes": 1160,
+        "sha256": "425a04ac2cf931f0a45fba213fb9312a8d40dadf71a3548eb04a00b7ab2f5dea",
+        "ordinary_collaborator_denied": true
+      },
+      {
+        "node": "http://127.0.0.1:30863",
+        "file_id": "b17d3b6b42434373910cdc94892d2e3d",
+        "bytes": 16,
+        "sha256": "a894c03cf860434099513473cfdfd7d4099ab2f581c4c33bb070fbea69cb6b63",
+        "ordinary_collaborator_denied": true
+      },
+      {
+        "node": "http://127.0.0.1:30863",
+        "file_id": "1ef259665bf34cc7b5e0ad92967d0501",
+        "bytes": 1160,
+        "sha256": "425a04ac2cf931f0a45fba213fb9312a8d40dadf71a3548eb04a00b7ab2f5dea",
+        "ordinary_collaborator_denied": true
+      }
+    ],
+    "refresh_history_preserved_second_attachment": true,
+    "refreshed_old_first_card_preview_text": "BATCH_SECOND_109"
+  },
+  "cleanup": {
+    "test_chats_deleted": [
+      "d665e82dfb4d39d261b6324094d98549",
+      "f1a7b03cfe30ad12401b67051cfe4f2a"
+    ],
+    "explicit_contexts_closed": [
+      "b22c9e27384c449f8ccd1204e6064715",
+      "2a75654da3974bd799f98b79c747d158"
+    ],
+    "app_fields_restored_exactly": true,
+    "five_test_tenant_model_configs_restored": true,
+    "test_provider_deleted": true,
+    "three_api_revocation": [
+      {
+        "node": "http://127.0.0.1:30862",
+        "file_id": "5cd2792202ff4c5383b7880225d4c8ba",
+        "metadata": false,
+        "business_status": 10427
+      },
+      {
+        "node": "http://127.0.0.1:30862",
+        "file_id": "5cd2792202ff4c5383b7880225d4c8ba",
+        "metadata": true,
+        "business_status": 10427
+      },
+      {
+        "node": "http://127.0.0.1:30862",
+        "file_id": "1ef259665bf34cc7b5e0ad92967d0501",
+        "metadata": false,
+        "business_status": 10427
+      },
+      {
+        "node": "http://127.0.0.1:30862",
+        "file_id": "1ef259665bf34cc7b5e0ad92967d0501",
+        "metadata": true,
+        "business_status": 10427
+      },
+      {
+        "node": "http://127.0.0.1:30862",
+        "file_id": "b17d3b6b42434373910cdc94892d2e3d",
+        "metadata": false,
+        "business_status": 10427
+      },
+      {
+        "node": "http://127.0.0.1:30862",
+        "file_id": "b17d3b6b42434373910cdc94892d2e3d",
+        "metadata": true,
+        "business_status": 10427
+      },
+      {
+        "node": "http://127.0.0.1:30863",
+        "file_id": "5cd2792202ff4c5383b7880225d4c8ba",
+        "metadata": false,
+        "business_status": 10427
+      },
+      {
+        "node": "http://127.0.0.1:30863",
+        "file_id": "5cd2792202ff4c5383b7880225d4c8ba",
+        "metadata": true,
+        "business_status": 10427
+      },
+      {
+        "node": "http://127.0.0.1:30863",
+        "file_id": "1ef259665bf34cc7b5e0ad92967d0501",
+        "metadata": false,
+        "business_status": 10427
+      },
+      {
+        "node": "http://127.0.0.1:30863",
+        "file_id": "1ef259665bf34cc7b5e0ad92967d0501",
+        "metadata": true,
+        "business_status": 10427
+      },
+      {
+        "node": "http://127.0.0.1:30863",
+        "file_id": "b17d3b6b42434373910cdc94892d2e3d",
+        "metadata": false,
+        "business_status": 10427
+      },
+      {
+        "node": "http://127.0.0.1:30863",
+        "file_id": "b17d3b6b42434373910cdc94892d2e3d",
+        "metadata": true,
+        "business_status": 10427
+      },
+      {
+        "node": "http://127.0.0.1:30861",
+        "file_id": "5cd2792202ff4c5383b7880225d4c8ba",
+        "metadata": false,
+        "business_status": 10427
+      },
+      {
+        "node": "http://127.0.0.1:30861",
+        "file_id": "5cd2792202ff4c5383b7880225d4c8ba",
+        "metadata": true,
+        "business_status": 10427
+      },
+      {
+        "node": "http://127.0.0.1:30861",
+        "file_id": "1ef259665bf34cc7b5e0ad92967d0501",
+        "metadata": false,
+        "business_status": 10427
+      },
+      {
+        "node": "http://127.0.0.1:30861",
+        "file_id": "1ef259665bf34cc7b5e0ad92967d0501",
+        "metadata": true,
+        "business_status": 10427
+      },
+      {
+        "node": "http://127.0.0.1:30861",
+        "file_id": "b17d3b6b42434373910cdc94892d2e3d",
+        "metadata": false,
+        "business_status": 10427
+      },
+      {
+        "node": "http://127.0.0.1:30861",
+        "file_id": "b17d3b6b42434373910cdc94892d2e3d",
+        "metadata": true,
+        "business_status": 10427
+      }
+    ]
+  },
+  "fixture_notes": [
+    "Both pages were open before the test app was taken offline for model switching; reload before testing current publication.",
+    "The hello availability probe was rejected by the deliberately batch-only stub. Early pages opened before the app model switch hit the existing frozen-reference guard; only successful reloaded runs count."
+  ],
+  "stub_metrics": {
+    "rejected": 1,
+    "tool_calls": 5,
+    "BATCH_FIRST_109": 2,
+    "stop": 5,
+    "BATCH_SECOND_109": 3
+  },
+  "scope": "Only model decisions are scripted. HTTP/WS, attachment persistence, code execution, stable overwrite, session authorization and object cleanup are real; not a real-model effect score."
+}

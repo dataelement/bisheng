@@ -1,0 +1,166 @@
+{
+  "captured_at_utc": "2026-12-14T02:56:14.259871+00:00",
+  "audit_only": true,
+  "filesystem": {
+    "total_bytes": 315666341888,
+    "used_bytes": 301246296064,
+    "available_bytes": 0
+  },
+  "dangling_images": {
+    "count": 22,
+    "sum_current_unique_bytes": 1669919191,
+    "images": [
+      {
+        "id": "sha256:6fa67d8f531d13498dbc8a2dd92d58e7e701be0ce6b7f7f3abb65fee93e558fc",
+        "unique_bytes": 61610000,
+        "created": "2026-12-10T23:19:44.507015789+08:00"
+      },
+      {
+        "id": "sha256:b1db7116179299cce959f33e3a56c6687a02bc9cd27747a916e5b5461b0bab93",
+        "unique_bytes": 61610000,
+        "created": "2026-12-10T20:51:55.154810768+08:00"
+      },
+      {
+        "id": "sha256:1fa63d21c0b231f3fba779b167371d4b611507fbd455ac0c8e89f0306e775d02",
+        "unique_bytes": 61590000,
+        "created": "2026-12-10T20:10:39.425196684+08:00"
+      },
+      {
+        "id": "sha256:9b665298be1a1cb349df8c46617f79b8bf3210781d5440d38a20e825186b3d64",
+        "unique_bytes": 78070000,
+        "created": "2026-12-10T18:33:06.195160663+08:00"
+      },
+      {
+        "id": "sha256:a1b074d7116dfddfa8c6fdcf3010671ce1ce0fb903ec69a49da16ff753d24768",
+        "unique_bytes": 61580000,
+        "created": "2026-12-09T23:15:37.933389456+08:00"
+      },
+      {
+        "id": "sha256:0cf3b8f9f19a8185ed5b308c2107ec5d39e3a7a9bc9b5463998539fc3fd7c55e",
+        "unique_bytes": 78240000,
+        "created": "2026-12-09T20:57:38.698529591+08:00"
+      },
+      {
+        "id": "sha256:a584cdf79753fcc5a944ceb744defbf6512679cae97b0326622e856eac0139c3",
+        "unique_bytes": 78240000,
+        "created": "2026-12-09T18:14:19.017765822+08:00"
+      },
+      {
+        "id": "sha256:cf416abc5db9c8f98c866368d2b5404a6ea0504785687fc1a5e536a2a63cddd9",
+        "unique_bytes": 61580000,
+        "created": "2026-12-09T18:09:57.869763906+08:00"
+      },
+      {
+        "id": "sha256:32da1a5ad707832b1c3d6e721b9c74bbd287c533e2e850d6eb315c8aeb947bd3",
+        "unique_bytes": 0,
+        "created": "2026-11-13T18:16:32.383769314Z"
+      },
+      {
+        "id": "sha256:8d5a888d74094c95ab4291a2a0e4560d120f7ca908b9d2777d16154cc5ce791d",
+        "unique_bytes": 0,
+        "created": "2026-11-13T18:16:32.383769314Z"
+      },
+      {
+        "id": "sha256:01ff90c6c406f695da467e1b9e251ad1a2cb3cb607431e412b6805d8f9e35af3",
+        "unique_bytes": 5386,
+        "created": "2026-11-13T18:15:55.849395884Z"
+      },
+      {
+        "id": "sha256:5484dc0daab4b9e041f129b89938db789b2caaa1dc57adabb22d0e198cd1c10b",
+        "unique_bytes": 305500000,
+        "created": "2026-11-13T18:15:49.649731031Z"
+      },
+      {
+        "id": "sha256:7e9bbb559d497f860b20e6f833865b0e28e10f2f30631b819282ebb00a8e4d5d",
+        "unique_bytes": 0,
+        "created": "2026-11-13T18:15:04.026768615Z"
+      },
+      {
+        "id": "sha256:99582ca66a606f73127454dfb6e4b8ef0a776e757b0aabf063e4edee712cf260",
+        "unique_bytes": 356900000,
+        "created": "2026-11-13T18:14:53.68500993Z"
+      },
+      {
+        "id": "sha256:2e539278af5ed4de83e94522b6c499fbf5fab696514e518ca9fe4d5857174dfb",
+        "unique_bytes": 91770000,
+        "created": "2026-11-13T18:14:31.009750314Z"
+      },
+      {
+        "id": "sha256:fb9d276759cb1bd2ca19079f0794f8b9503ed928d762ab9559e2cc60dc34b17f",
+        "unique_bytes": 0,
+        "created": "2026-11-13T18:14:19.991422803Z"
+      },
+      {
+        "id": "sha256:1d6d00424ca24817211e8b92276d3c1c04ef2b4f1fdbe6a2c3fdf848b18f610c",
+        "unique_bytes": 114700000,
+        "created": "2026-10-22T21:13:49.274149754+08:00"
+      },
+      {
+        "id": "sha256:c86a7fe922686d6d559fb4b2ea3d2739ed931a64de8b77f0977cced8797aa40a",
+        "unique_bytes": 8505,
+        "created": "2026-10-22T10:43:33.929116301Z"
+      },
+      {
+        "id": "sha256:bde5609e8611fcb588d0c50a60893d863753500530666a74f60b0173bfb2e905",
+        "unique_bytes": 225300,
+        "created": "2026-10-22T10:38:56.146181052Z"
+      },
+      {
+        "id": "sha256:5d6c51c3c66efda960a987738f3055a19a4fda766d2b3a6296c03ff3b4587a91",
+        "unique_bytes": 41490000,
+        "created": "2026-10-22T10:38:54.814744325Z"
+      },
+      {
+        "id": "sha256:e74db097d429ab5e8832ed4355dd69e0cac20e422259a652c0ba3a68470549a3",
+        "unique_bytes": 0,
+        "created": "2026-10-22T10:38:53.450379615Z"
+      },
+      {
+        "id": "sha256:1c72d61b7b62937052fbf179b898e67b4c85e95e5d9f4387cd91124b2d211da6",
+        "unique_bytes": 216800000,
+        "created": "2026-10-22T10:19:49.007175509Z"
+      }
+    ],
+    "estimate_note": "Shared layers and image dependencies can change actual reclaimed bytes."
+  },
+  "docker_summary": [
+    "TYPE            TOTAL     ACTIVE    SIZE      RECLAIMABLE",
+    "Images          93        39        26.69GB   16.09GB (60%)",
+    "Containers      90        83        111.1GB   167.6MB (0%)",
+    "Local Volumes   99        7         2.063GB   1.937GB (93%)",
+    "Build Cache     194       0         144.3MB   144.3MB"
+  ],
+  "large_logs": [
+    {
+      "container": "bisheng-docker-socket-proxy",
+      "bytes": 4488616364,
+      "driver": {
+        "Type": "json-file",
+        "Config": {}
+      },
+      "requires_log_retention_decision": true
+    }
+  ],
+  "historical_dm_data": {
+    "path": "/opt/server/dm/bisheng-dm/docker/data",
+    "du_human": "53G",
+    "temporary_bucket_path": "milvus-minio/tmp-dir-dm",
+    "temporary_bucket_du_human": "37G",
+    "container_refs": [],
+    "volume_device_refs": [],
+    "open_file_processes": [],
+    "deletion_authorized": false,
+    "requires_retirement_confirmation": true
+  },
+  "offline_archive": {
+    "path": "/opt/server/offline-bundle/bisheng-offline-3.1.0-offline-test-20261130.2-amd64/images.tar.gz",
+    "bytes": 4558867270,
+    "requires_retention_confirmation": true
+  },
+  "protected_active_mysql": {
+    "path": "/opt/server/bisheng-dev/docker/mysql/data",
+    "du_human": "14G",
+    "container": "bisheng-mysql",
+    "running": true
+  }
+}

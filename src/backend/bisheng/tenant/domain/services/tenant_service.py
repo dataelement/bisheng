@@ -178,7 +178,10 @@ class TenantService:
             # Step 5: Child/root tenant bootstrap — copy builtin tools so
             # workstation config inheritance can remap by tool_key.
             from bisheng.workstation.domain.services import WorkStationService
+            from bisheng.workstation.domain.services.capability_usage_mode_backfill import mark_tenant_usage_modes_fresh
 
+            # F006: mark before the copy, so the upgrade backfill never treats a new tenant as an upgraded one.
+            await mark_tenant_usage_modes_fresh(tenant.id)
             await WorkStationService.acopy_root_builtin_tools_to_tenant(tenant.id)
 
             # Step 6: seed the kernel's built-in Linsight skills. Startup seeding

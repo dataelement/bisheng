@@ -152,6 +152,9 @@ async def test_the_open_api_daily_config_lists_no_knowledge_bases(monkeypatch):
     config = WorkstationConfig(tools=[], orgKbs=[OrgKbConfig(id=1, name="kb", show_in_composer=False)])
     monkeypatch.setattr(WorkStationService, "get_daily_chat_config", AsyncMock(return_value=config))
     monkeypatch.setattr("bisheng.dsh.domain.services.model_catalog.user_workbench_models", AsyncMock(return_value=[]))
+    # F006: the tool whitelist comes from use permission, not this config.
+    tools = SimpleNamespace(get_tool_list=AsyncMock(return_value=[]))
+    monkeypatch.setattr("bisheng.tool.domain.services.tool.ToolServices", lambda login_user: tools)
 
     result = await WorkStationService.get_open_api_daily_config(SimpleNamespace(user_id=1))
 

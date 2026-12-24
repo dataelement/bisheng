@@ -1,4 +1,4 @@
-"""T026 — the "应用发布" approval scenario ships with the platform (AC-12 / AC-19 / AC-20).
+"""T026 — the "托管应用发布" approval scenario ships with the platform (AC-12 / AC-19 / AC-20).
 
 The approval gate fails closed: with no ``approval_scenario`` row for
 ``(tenant_id, 'app_publish_request')`` the very first ``bisheng deploy`` raises
@@ -80,7 +80,7 @@ async def test_fresh_deploy_has_app_publish_scenario_enabled(publish_db):
 
     assert len(rows) == 1
     assert rows[0].enabled is True
-    assert rows[0].scenario_name == "应用发布"
+    assert rows[0].scenario_name == "托管应用发布"
 
 
 async def test_seed_shape_single_catchall_route_single_or_node(publish_db):
@@ -183,7 +183,7 @@ async def test_manual_reconfig_survives_reseed(publish_db):
         scenario = (
             await session.exec(select(ApprovalScenario).where(ApprovalScenario.scenario_code == APP_PUBLISH_SCENARIO))
         ).first()
-        scenario.scenario_name = "应用发布（自定义）"
+        scenario.scenario_name = "托管应用发布（自定义）"
         node = (
             await session.exec(
                 select(ApprovalNodeDefinition).where(ApprovalNodeDefinition.node_code == "app_publish_admin")
@@ -207,7 +207,7 @@ async def test_manual_reconfig_survives_reseed(publish_db):
                 )
             ).all()
         )
-    assert scenario.scenario_name == "应用发布（自定义）"
+    assert scenario.scenario_name == "托管应用发布（自定义）"
     assert len(nodes) == 1
     assert nodes[0].approver_config == {"sources": [{"type": "direct_user", "user_ids": [9]}]}
 

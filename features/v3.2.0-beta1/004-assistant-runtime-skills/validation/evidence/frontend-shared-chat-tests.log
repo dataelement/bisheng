@@ -1,0 +1,17 @@
+
+> @bisheng/chat@0.1.0 test /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/packages/chat
+> vitest run --maxWorkers=1 --minWorkers=1 src/hooks/useRuntimeContext.test.tsx src/components/MessageBubble.files.test.tsx src/components/ConversationAttachments.test.tsx src/components/WorkflowFileField.test.tsx
+
+
+ RUN  v3.2.7 /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/packages/chat
+
+ ✓ src/components/WorkflowFileField.test.tsx (2 tests) 39ms
+ ✓ src/components/ConversationAttachments.test.tsx (3 tests) 20ms
+ ✓ src/components/MessageBubble.files.test.tsx (2 tests) 13ms
+ ✓ src/hooks/useRuntimeContext.test.tsx (4 tests) 10ms
+
+ Test Files  4 passed (4)
+      Tests  11 passed (11)
+   Start at  19:38:38
+   Duration  4.56s (transform 331ms, setup 0ms, collect 3.13s, tests 81ms, environment 792ms, prepare 117ms)
+

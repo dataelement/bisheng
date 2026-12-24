@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 
+import pytest
 from langchain_core.documents import Document
 
 from bisheng.workstation.domain.services.chat_service import _parse_tool_results
@@ -58,3 +59,19 @@ def test_plain_serialisable_values_pass_through_unchanged():
     assert _parse_tool_results('[{"x": 1}]', "t") == [{"x": 1}]
     assert _parse_tool_results(None, "t") == []
     assert _parse_tool_results("", "t") == []
+
+
+@pytest.mark.parametrize("as_json", [False, True])
+def test_custom_web_results_are_unwrapped_for_display(as_json):
+    results = [{"title": "北京天气", "url": "https://example.com/weather", "snippet": "晴"}]
+    envelope = {"response": {"answer": "北京天气晴"}, "web_results": results}
+    payload = json.dumps(envelope) if as_json else envelope
+
+    assert _parse_tool_results(payload, "web_search") == results
+    assert _parse_tool_results(payload, "other_tool") == envelope
+
+
+def test_custom_response_without_sources_keeps_its_actual_output():
+    envelope = {"response": {"answer": "Weather today: sunny"}, "web_results": []}
+
+    assert _parse_tool_results(json.dumps(envelope), "web_search") == envelope

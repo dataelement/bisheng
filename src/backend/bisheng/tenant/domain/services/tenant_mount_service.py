@@ -263,7 +263,10 @@ class TenantMountService:
         )
 
         from bisheng.workstation.domain.services import WorkStationService
+        from bisheng.workstation.domain.services.capability_usage_mode_backfill import mark_tenant_usage_modes_fresh
 
+        # F006: mark before the copy, so the upgrade backfill never treats a new tenant as an upgraded one.
+        await mark_tenant_usage_modes_fresh(new_tenant.id)
         await WorkStationService.acopy_root_builtin_tools_to_tenant(new_tenant.id)
 
         # A mounted department becomes a tenant, and a tenant without the preset

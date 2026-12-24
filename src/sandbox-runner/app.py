@@ -4,10 +4,11 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator, Callable
 from functools import partial
+from time import monotonic
 
 import anyio
 import anyio.from_thread
-from execute import InvalidExecRequest, handle_exec
+from execute import ExecQueueExpired, InvalidExecRequest, handle_exec
 from files import (
     MAX_MANIFEST_BYTES,
     ArchiveError,
@@ -40,6 +41,7 @@ ROUTES = (
 )
 
 DEFAULT_MAX_COPY_IN_TOTAL_BYTES = 512 * 1024 * 1024
+_EXEC_QUEUE_TIMEOUT_S = 30
 _NOT_FOUND = {"error": "not found"}
 _TOO_LARGE = {"error": "copy-in body too large"}
 
@@ -137,6 +139,7 @@ def create_app(
     # always reach a running exec and kill it.
     slots = max(max_sessions, 1)
     exec_limiter = anyio.CapacityLimiter(slots * 2 + 4)
+    exec_admission = anyio.Semaphore(exec_limiter.total_tokens)
     files_limiter = anyio.CapacityLimiter(slots * 2 + 4)
     control_limiter = anyio.CapacityLimiter(8)
 
@@ -197,14 +200,23 @@ def create_app(
 
     async def delete_session(request: Request) -> Response:
         session_id = request.path_params["id"]
+        confirm = request.query_params.get("confirm") == "true"
         try:
-            await _run(
-                control_limiter,
-                store.delete,
-                session_id,
-                _lease_token(request),
-                reason="client",
-            )
+            try:
+                await _run(
+                    control_limiter,
+                    store.delete,
+                    session_id,
+                    _lease_token(request),
+                    reason="client",
+                    track_termination=confirm,
+                )
+            except UnknownLeaseError:
+                if not confirm:
+                    raise
+            if confirm:
+                terminated = store.termination_status(session_id, _lease_token(request))
+                return JSONResponse({"ok": True, "termination_confirmed": terminated})
         except UnknownLeaseError:
             log.warning("session missing action=delete session_id=%s", session_id)
             return JSONResponse(_NOT_FOUND, status_code=404)
@@ -319,7 +331,24 @@ def create_app(
                 )
                 return JSONResponse({"error": "invalid json"}, status_code=400)
             try:
-                result = await _run(exec_limiter, handle_exec, store, lease, payload)
+                queued_until = monotonic() + _EXEC_QUEUE_TIMEOUT_S
+                with anyio.move_on_after(_EXEC_QUEUE_TIMEOUT_S) as admission:
+                    await exec_admission.acquire()
+                if admission.cancel_called:
+                    raise ExecQueueExpired()
+                try:
+                    result = await _run(
+                        exec_limiter,
+                        handle_exec,
+                        store,
+                        lease,
+                        payload,
+                        queued_until=queued_until,
+                    )
+                finally:
+                    exec_admission.release()
+            except ExecQueueExpired:
+                return JSONResponse({"error": "exec_queue_timeout"}, status_code=503)
             except InvalidExecRequest:
                 log.warning(
                     "exec rejected session_id=%s error=invalid exec request", session_id

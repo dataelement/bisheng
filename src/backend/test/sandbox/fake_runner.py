@@ -267,7 +267,14 @@ class FakeRunnerClient:
             session.changed = {}
             return FakeResponse(
                 200,
-                json_data={"exitcode": 124, "stdout": "", "stderr": "", "duration_ms": 1},
+                json_data={
+                    "exitcode": 124,
+                    "stdout": "",
+                    "stderr": "",
+                    "duration_ms": 1,
+                    "termination_confirmed": True,
+                    "workspace_reset": True,
+                },
             )
         session.copy_out_allowed = True
         session.changed = dict(replica.write_after_exec)

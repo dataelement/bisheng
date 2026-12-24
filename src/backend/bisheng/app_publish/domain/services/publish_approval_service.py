@@ -251,16 +251,20 @@ async def submit(deployment, **kwargs: Any) -> ApprovalGateResult:
         applicant_user_name=owner_name,
         applicant_department_id=department_id,
         payload_snapshot=payload,
+        # A ``pass`` route must not start the release before record_version has
+        # written the version row and deployment.approval_instance_id, which
+        # qualify_approved_release reads. record_version dispatches it.
+        defer_dispatch=True,
     )
 
     try:
         result = await gate.request_or_pass(request)
     except ApprovalScenarioDisabledError as exc:
         raise AppApprovalScenarioDisabledError(
-            msg="本环境未启用「应用发布」审批场景, 无法提交发布",
+            msg="本环境未启用「托管应用发布」审批场景, 无法提交发布",
             details={"app_id": app_id, "scenario_code": SCENARIO_CODE, "reason": "scenario_disabled"},
             hints=[
-                "请管理员在审批中心启用「应用发布」场景后重试",
+                "请管理员在审批中心启用「托管应用发布」场景后重试",
                 "该提示与「运行环境容量不足」(16226) 无关, 不必等待资源",
             ],
         ) from exc
@@ -268,12 +272,19 @@ async def submit(deployment, **kwargs: Any) -> ApprovalGateResult:
         # The registry could not produce a handler. Impossible with the gate
         # built above, but a KeyError escaping as a 500 would hide the cause.
         raise AppApprovalScenarioDisabledError(
-            msg="「应用发布」审批场景未注册处理器",
+            msg="「托管应用发布」审批场景未注册处理器",
             details={"app_id": app_id, "scenario_code": SCENARIO_CODE, "reason": "handler_missing"},
         ) from exc
 
     await _after_gate(deployment, app=app, payload=payload, result=result, handler=handler)
     return result
+
+
+def dispatch(outbox_id: int) -> None:
+    """Start the release of an auto-approved request (see ``defer_dispatch`` above)."""
+    from bisheng.approval.application.app_publish import dispatch_approved_outbox
+
+    dispatch_approved_outbox(int(outbox_id))
 
 
 async def cancel(instance_id: int, *, reason: str = "") -> None:

@@ -1,5 +1,6 @@
 import { authorizeDsh, denyDsh } from '@/controllers/API/dsh'
 import type { DshAuthorization } from '@/types/dsh'
+import { isApiError } from '@bisheng/api-client'
 import { useEffect, useRef, useState } from 'react'
 
 export function readAuthId(search: string): string | null {
@@ -22,12 +23,23 @@ export function callbackUrl(
     }).toString()
     return url.href
 }
+function authorizationFailureStatus(error: unknown) {
+    if (!isApiError(error)) return 'failed'
+    const payload = error.response?.data as { error?: { code?: unknown } } | undefined
+    // Match the server code, never translated text or every HTTP 400.
+    if (error.status_code === 26106 || payload?.error?.code === 'authorization_expired')
+        return 'link_expired'
+    if (error.kind === 'network') return 'network_failed'
+    if (error.kind === 'timeout') return 'request_timeout'
+    return 'failed'
+}
+
 export function useDshAuthorization(authId: string | null) {
     const [authorization, setAuthorization] = useState<DshAuthorization | null>(
         null,
     )
     const [status, setStatus] = useState<
-        'idle' | 'pending' | 'issued' | 'expired' | 'failed' | 'cancelled'
+        'idle' | 'pending' | 'issued' | 'expired' | 'link_expired' | 'network_failed' | 'request_timeout' | 'failed' | 'cancelled'
     >('idle')
     const [denialUrl, setDenialUrl] = useState<string | null>(null)
     const active = useRef<AbortController | null>(null)
@@ -57,8 +69,8 @@ export function useDshAuthorization(authId: string | null) {
             deadline.current = Date.now() + result.expires_in * 1000
             setAuthorization(result)
             setStatus('issued')
-        } catch {
-            if (!controller.signal.aborted) setStatus('failed')
+        } catch (error) {
+            if (!controller.signal.aborted) setStatus(authorizationFailureStatus(error))
         } finally {
             if (active.current === controller) active.current = null
         }
@@ -79,8 +91,8 @@ export function useDshAuthorization(authId: string | null) {
             }).toString()
             setDenialUrl(url.href)
             setStatus('cancelled')
-        } catch {
-            if (!controller.signal.aborted) setStatus('failed')
+        } catch (error) {
+            if (!controller.signal.aborted) setStatus(authorizationFailureStatus(error))
         } finally {
             if (active.current === controller) active.current = null
         }

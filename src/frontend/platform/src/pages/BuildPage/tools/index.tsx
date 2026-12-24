@@ -1,5 +1,5 @@
 // @ts-strict-ignore
-import { Button, SearchInput, notification, toast } from '@bisheng/ui';
+import { Alert, Button, Tooltip, Dropdown, DropdownItem, SearchInput, notification, toast } from '@bisheng/ui';
 import { LoadingIcon } from "@/components/bs-icons/loading";
 import { Outlined } from "bisheng-icons";
 
@@ -13,8 +13,10 @@ import { Accordion } from "@/components/bs-ui/accordion";
 import { userContext } from "@/contexts/userContext";
 import { refreshMcpApi } from "@/controllers/API/assistant";
 import { getToolPricingApi } from "@/controllers/API/toolPricing";
-import { getToolsApi } from "@/controllers/API/tools";
-import { showApiError } from "@/controllers/request";
+import { getToolEditDetailApi, getToolsApi, getUsageModesMigratingApi, setToolUsageModeApi } from "@/controllers/API/tools";
+import { managementRequestScope } from "@/controllers/managementScope";
+import { handleUiRequest, showApiError } from "@/controllers/request";
+import { ToolUsageHelp, ToolUsageSelect, toolUsageOf, type ToolUsage } from "@/components/LinSight/ToolUsageSelect";
 import { useDshBrowserConfig } from "@/hooks/useDshBrowserConfig";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CpuIcon,Sparkles,Star,User } from "lucide-react";
@@ -31,7 +33,7 @@ import { canManageWorkbenchConfig } from "@/pages/ModelPage/manage/permissions";
 import { canConfigureBuiltinTool } from './builtinConfigPolicy';
 
 const MANAGED_TOOLS = [
-    'Bing web搜索', '天眼查',
+    '天眼查',
     'Firecrawl', 'Jina AI', 'SiliconFlow',
     '发送邮件', '飞书消息', '联网搜索', '代码执行器', '经济金融数据'
 ];
@@ -81,22 +83,25 @@ const TabTools = ({ select = null, onSelect }: TabToolsProps) => {
     const isBuiltinTool = type === "";
     const {
         actions: lazyActions,
+        errors: lazyActionErrors,
         loading: lazyActionLoading,
         load: loadToolActions,
-    } = useLazyResourceActions('tool', ['edit', 'delete', 'manage_permission']);
-    const resolveToolActions = useCallback(
-        (tool: { id?: string | number; actions?: string[] }) => {
-            if (Array.isArray(tool?.actions)) return tool.actions;
-            return tool?.id == null ? undefined : lazyActions[String(tool.id)];
-        },
-        [lazyActions],
-    );
-    const canManageTool = (tool: { id?: string | number; actions?: string[] }) =>
-        resolveToolActions(tool)?.includes('manage_permission') ?? false;
-    const handleHoverToolPermissions = useCallback((tool) => {
-        if (!tool?.id || Array.isArray(tool.actions)) return;
-        void loadToolActions(String(tool.id));
-    }, [loadToolActions]);
+    } = useLazyResourceActions('tool', ['edit', 'delete', 'manage_permission'], true);
+
+    const editScopeKey = JSON.stringify([user?.user_id, user?.leaf_tenant_id, managementRequestScope(), type]);
+    const editScope = useRef<string | null>(editScopeKey);
+    editScope.current = editScopeKey;
+    const editRequest = useRef(0);
+    useEffect(() => () => { editRequest.current += 1; }, [editScopeKey]);
+    const openEditor = handleUiRequest(async (id: number | string, canDelete: boolean) => {
+        const requestId = ++editRequest.current;
+        const detail = await getToolEditDetailApi(id);
+        if (editScope.current !== editScopeKey || requestId !== editRequest.current) return;
+        const target = { ...detail, delete: canDelete };
+        if (isBuiltinTool) toolsetRef.current.edit(target);
+        else if (type === 'mcp') mcpDialogRef.current.open(target);
+        else editRef.current.edit(target);
+    });
 
     const loadData = useCallback(async (_type = "custom") => {
         await getToolsApi(_type, { action: 'visible' }).then((res) => {
@@ -131,25 +136,112 @@ const TabTools = ({ select = null, onSelect }: TabToolsProps) => {
                 return el.name + el.desc + param
             }).join("-") || ''}`
             return targetStr.toLowerCase().includes(keyword.trim().toLowerCase());
-        }).map((el) => {
-            const rowActions = resolveToolActions(el);
-            return {
-                ...el,
-                write: isBuiltinTool
-                    ? canConfigureBuiltinTool(rowActions)
-                    : (rowActions?.includes('edit') ?? false),
-                delete: !isBuiltinTool && (rowActions?.includes('delete') ?? false),
-            };
         });
-    }, [allData, isBuiltinTool, keyword, resolveToolActions, type]);
+    }, [allData, keyword, type]);
 
-    const hasSet = (el) => {
-        if (!isBuiltinTool || !el.write) return false
-        return MANAGED_TOOLS.includes(el.name) || hasManagedToolKey(el.children)
-    }
+    const renderToolMenu = (tool: { id: string | number; name: string; is_preset?: number; children?: { tool_key?: string }[] }) => {
+        const id = String(tool.id);
+        const actions = lazyActions[id] ?? [];
+        const canEdit = isBuiltinTool
+            ? canConfigureBuiltinTool(actions) && (MANAGED_TOOLS.includes(tool.name) || hasManagedToolKey(tool.children))
+            : actions.includes('edit');
+        const canManage = actions.includes('manage_permission');
+        const loadActions = () => { void loadToolActions(id); };
+        return (
+            <Dropdown align="end" onOpenChange={(open) => { if (open) loadActions(); }} menu={
+                lazyActionLoading[id] ? (
+                    <DropdownItem disabled>{t('knowledgeRowActions.loading', { ns: 'permission' })}</DropdownItem>
+                ) : lazyActionErrors[id] ? (
+                    <DropdownItem onSelect={loadActions}>
+                        {t('error.checkFailed', { ns: 'permission' })}
+                    </DropdownItem>
+                ) : (
+                    <>
+                        {canEdit && (
+                            <DropdownItem onSelect={() => void openEditor(tool.id, !isBuiltinTool && actions.includes('delete'))}>
+                                {t('edit', { ns: 'bs' })}
+                            </DropdownItem>
+                        )}
+                        {canManage && (
+                            <DropdownItem onSelect={() => {
+                                setPermTarget({ id, name: tool.name, systemPreset: tool.is_preset === 1 });
+                                setPermDialogOpen(true);
+                            }}>
+                                {t('managePermission', { ns: 'permission' })}
+                            </DropdownItem>
+                        )}
+                        {!canEdit && !canManage && (
+                            <DropdownItem disabled>{t('knowledgeRowActions.empty', { ns: 'permission' })}</DropdownItem>
+                        )}
+                    </>
+                )
+            }>
+                <Button color="default" variant="text" iconOnly aria-label={`${t('more', { ns: 'bs' })} ${tool.name}`}>
+                    <Outlined.More />
+                </Button>
+            </Dropdown>
+        );
+    };
 
     const toolsetRef = useRef(null)
     const { loading: btnLoading, refresh } = useMcpRefrensh(t)
+
+    // Usage mode (how end users meet each tool group) is managed on this page only,
+    // never in the assistant's tool picker (select !== null).
+    const showUsage = select === null
+    const isManager = canManageWorkbenchConfig(user)
+    const { data: usageModesMigrating } = useQuery({
+        queryKey: ['tool-usage-modes-migrating', user?.user_id],
+        queryFn: getUsageModesMigratingApi,
+        enabled: showUsage && isManager,
+        retry: false,
+        refetchOnWindowFocus: false,
+    })
+    const [savingUsage, setSavingUsage] = useState<Set<string>>(new Set())
+    const patchUsageRow = (id, changes) => setAllData((rows) => rows.map((row) => (
+        String(row.id) === String(id) ? { ...row, ...changes } : row
+    )))
+    const handleUsageChange = async (tool, usage: ToolUsage) => {
+        const id = String(tool.id)
+        if (savingUsage.has(id)) return
+        const previous = { usage_mode: tool.usage_mode, default_checked: tool.default_checked, auto_enabled: tool.auto_enabled }
+        setSavingUsage((prev) => new Set(prev).add(id))
+        patchUsageRow(id, { usage_mode: usage })
+        try {
+            const result = await setToolUsageModeApi(tool.id, usage)
+            patchUsageRow(id, {
+                usage_mode: result?.usage_mode ?? usage,
+                default_checked: result?.default_checked,
+                auto_enabled: result?.auto_enabled,
+            })
+            toast.show({ type: 'success', message: String(t('capabilityUsage.saved', { mode: t(`capabilityUsage.${result?.usage_mode ?? usage}`) })) })
+        } catch (error) {
+            patchUsageRow(id, previous)
+            showApiError(error)
+        } finally {
+            setSavingUsage((prev) => {
+                const next = new Set(prev)
+                next.delete(id)
+                return next
+            })
+        }
+    }
+    const renderUsage = (el) => {
+        const saving = savingUsage.has(String(el.id))
+        const editable = el.usage_mode_editable === true
+        const name = type ? el.name : t(`categories.${el.name}.name`, { ns: 'tool', defaultValue: el.name })
+        return (
+            <div aria-busy={saving || undefined}>
+                <ToolUsageSelect
+                    value={el.usage_mode ?? toolUsageOf(el)}
+                    toolName={name}
+                    readOnly={!editable || saving}
+                    reason={editable ? undefined : t(isManager ? 'capabilityUsage.readOnlyShared' : 'capabilityUsage.readOnlyNoPermission')}
+                    onChange={(usage) => handleUsageChange(el, usage)}
+                />
+            </div>
+        )
+    }
 
     return (
         <div className="flex h-full relative">
@@ -166,6 +258,7 @@ const TabTools = ({ select = null, onSelect }: TabToolsProps) => {
                             className={`flex cursor-pointer items-center gap-2 rounded-md px-4 py-2 transition-all duration-200 hover:bg-muted-foreground/10 ${type === "" && "bg-muted-foreground/10"
                                 }`}
                             onClick={() => setType("")}
+                            data-testid="tool-category-builtin"
                         >
                             <Outlined.PeopleRound />
                             <span>{t("tools.builtinTools")}</span>
@@ -205,6 +298,9 @@ const TabTools = ({ select = null, onSelect }: TabToolsProps) => {
                             <LoadingIcon className="size-24" />
                         </div>
                     }
+                    {showUsage && usageModesMigrating && (
+                        <div className="mt-4"><Alert type="warning" description={String(t('capabilityUsage.migrating'))} /></div>
+                    )}
                     <div className="mb-4">
                         {type === 'edit' && <Button id="create-apitool" className="mt-4" onClick={() => editRef.current.open()}>
                             {t('create')}{t("tools.createCustomTool")}
@@ -221,7 +317,16 @@ const TabTools = ({ select = null, onSelect }: TabToolsProps) => {
                         </Button>}
                     </div>
                     {
-                        !loading && <Accordion type="single" collapsible className="w-full">
+                        !loading && <Accordion type="single" collapsible className="w-full" data-testid="tool-list">
+                            {showUsage && options.length > 0 && (
+                                <div className="flex justify-end pr-4 pb-1 text-xs text-muted-foreground">
+                                    <Tooltip content={<ToolUsageHelp kind="tool" />} contentClassName="max-w-[340px]">
+                                        <span className="w-[128px] cursor-help">
+                                            <span className="border-b border-dashed border-current">{t('capabilityUsage.title')}</span>
+                                        </span>
+                                    </Tooltip>
+                                </div>
+                            )}
                             {options.length ? (
                                 options.map((el) => (
                                     <ToolItem
@@ -230,19 +335,11 @@ const TabTools = ({ select = null, onSelect }: TabToolsProps) => {
                                         select={select}
                                         data={el}
                                         onSelect={onSelect}
-                                        onSetClick={hasSet(el) ? () => toolsetRef.current.edit(el) : null}
-                                        onEdit={() => {
-                                            type === 'mcp' ? mcpDialogRef.current.open(el) :
-                                                editRef.current.edit(el)
-                                        }}
-                                        onPermission={canManageTool(el)
-                                            ? (tool) => { setPermTarget({ id: String(tool.id), name: tool.name, systemPreset: tool.is_preset === 1 }); setPermDialogOpen(true); }
-                                            : null}
-                                        onHoverPermissions={handleHoverToolPermissions}
-                                        permissionsLoading={!Array.isArray(el.actions) && !!lazyActionLoading[String(el.id)]}
+                                        rowMenu={select === null ? renderToolMenu(el) : null}
                                         showPricing={showToolPricing}
                                         pricingMap={toolPricing?.items ?? null}
                                         onSetPrice={canEditToolPricing ? setPriceTarget : null}
+                                        headerAction={showUsage ? renderUsage(el) : null}
                                     ></ToolItem>
                                 ))
                             ) : (
@@ -271,17 +368,7 @@ const TabTools = ({ select = null, onSelect }: TabToolsProps) => {
                 onSuccess={() => { }}
             />
 
-            <ToolSet ref={toolsetRef} onChange={(saved?: { id?: number | string; extra?: string }) => {
-                // Apply the saved row immediately: the list endpoint re-runs the
-                // whole permission batch, so waiting for it leaves the dialog
-                // showing the previous configuration when reopened.
-                if (saved?.extra) {
-                    setAllData((rows) => rows.map((row) => (
-                        String(row.id) === String(saved.id) ? { ...row, extra: saved.extra } : row
-                    )))
-                }
-                void loadData("default")
-            }} />
+            <ToolSet ref={toolsetRef} onChange={() => { void loadData("default"); }} />
 
             <ToolPriceDialog
                 tool={priceTarget}

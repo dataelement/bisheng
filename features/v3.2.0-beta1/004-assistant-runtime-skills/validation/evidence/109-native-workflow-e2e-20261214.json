@@ -1,0 +1,33 @@
+{
+  "source_commit": "fd48cb95049033355738aa362a8e85598171a3db",
+  "passed": 2,
+  "failed": 1,
+  "model_turn_pause_seconds": 60,
+  "cases": [
+    {
+      "case": "test_workflow_worker_executes_sandbox_and_passes_deliverables[True-worker]",
+      "status": "passed",
+      "seconds": "93.049",
+      "reason": null,
+      "properties": {
+        "workflow_sandbox": "{\"flow_id\": \"a8e00962743c4dd492c89e3a915d63d0\", \"context_id\": \"add09d578d4046c1a3a58365727fd0a5\", \"output_user\": true, \"execution\": \"worker\", \"node_execution_id\": \"a05b8b8fb24a414287162bed7465ad81\", \"output\": {\"file_name\": \"e2e-assistant-worker-c1cf77d5.txt\", \"file_url\": \"/api/v1/assistant/runtime/files/8f6fa1d3cbee46babfe1d8d1b84d394f\", \"file_id\": \"8f6fa1d3cbee46babfe1d8d1b84d394f\", \"content_hash\": \"1ea59247274190156470f193a1d836f1ffd934b990d6c5afe8de4dbcdeefd34b\", \"size\": 32, \"warning\": null}, \"frame_count\": 125}"
+      }
+    },
+    {
+      "case": "test_workflow_worker_executes_sandbox_and_passes_deliverables[False-worker]",
+      "status": "passed",
+      "seconds": "71.780",
+      "reason": null,
+      "properties": {
+        "workflow_sandbox": "{\"flow_id\": \"61f7cbd239cc4579ae6b26baf7b70707\", \"context_id\": \"e659a9e19ab949f1a43e754778e920b4\", \"output_user\": false, \"execution\": \"worker\", \"node_execution_id\": \"5a7be22a6b0a4bfeae9dbbada353ec09\", \"output\": {\"file_name\": \"e2e-assistant-worker-3c5ab909.txt\", \"file_url\": \"/api/v1/assistant/runtime/files/25dcf5797d36471b84cc5a0009a986a3\", \"file_id\": \"25dcf5797d36471b84cc5a0009a986a3\", \"content_hash\": \"1ea59247274190156470f193a1d836f1ffd934b990d6c5afe8de4dbcdeefd34b\", \"size\": 32, \"warning\": null}, \"frame_count\": 11}"
+      }
+    },
+    {
+      "case": "test_workflow_worker_executes_sandbox_and_passes_deliverables[False-api]",
+      "status": "failed",
+      "seconds": "86.939",
+      "reason": "model_overloaded",
+      "properties": {}
+    }
+  ]
+}
