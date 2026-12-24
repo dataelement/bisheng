@@ -1,0 +1,42 @@
+{
+  "baseline_ref": "8d91a3d309097531d9d1c77ee085dd541ef5b74a",
+  "baseline_image": "sha256:fda1dd42d814086d67e3d5172a34743fa5cb9ca935d99526431c215548cbbc0e",
+  "model_provider": "https://bisheng.dataelem.com/modelapi/v1",
+  "vendor_model": "gpt-6.2-sol",
+  "tenant_id": 2,
+  "user_id": 2,
+  "temperature": 0.0,
+  "seed": null,
+  "repetitions": 3,
+  "scope": "partial baseline Q01/Q02 only; no overall quality claim",
+  "cases": [
+    {
+      "id": "Q01",
+      "assistant_id": "c9fa1583986547319b48797dbe39c2ef",
+      "model_id": 3,
+      "old_agent_executor_type": "ReAct",
+      "target_tool_capability": false,
+      "tool_id": 47,
+      "tool_name": "bisheng_code_interpreter",
+      "prompt": "Call bisheng_code_interpreter exactly once to execute Python print(37+72). Return exactly RESULT=109, without extra text. Do not compute mentally; execute the configured tool.",
+      "expected_answer": "RESULT=109",
+      "expected_tool_stdout": "109",
+      "expected_tool_calls": 1,
+      "assistant_prompt": "Follow the user instructions. Use the configured business tool when asked. Return only the requested result format."
+    },
+    {
+      "id": "Q02",
+      "assistant_id": "ada7db65385447c49bdc32f49d125fe2",
+      "model_id": 5,
+      "old_agent_executor_type": "function call",
+      "target_tool_capability": true,
+      "tool_id": 47,
+      "tool_name": "bisheng_code_interpreter",
+      "prompt": "Call bisheng_code_interpreter exactly once to execute Python print(37+72). Return exactly RESULT=109, without extra text. Do not compute mentally; execute the configured tool.",
+      "expected_answer": "RESULT=109",
+      "expected_tool_stdout": "109",
+      "expected_tool_calls": 1,
+      "assistant_prompt": "Follow the user instructions. Use the configured business tool when asked. Return only the requested result format."
+    }
+  ]
+}

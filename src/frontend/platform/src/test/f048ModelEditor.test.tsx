@@ -2,6 +2,7 @@ import { ImpactDialog } from "@/pages/SystemPage/components/permission/ImpactDia
 import { ModelCatalogPanel } from "@/pages/SystemPage/components/permission/ModelEditor"
 import type { PermissionCatalogRelease } from "@/controllers/API/permission"
 import { act, fireEvent, render, screen, waitFor, within } from "@/test/test-utils"
+import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 const actions = [
@@ -163,6 +164,31 @@ describe("ModelCatalogPanel", () => {
     confirmSpy.mockImplementation(
       ({ onOk }: { onOk?: (close: () => void) => unknown }) => onOk?.(() => {}),
     )
+  })
+
+  it("shows each action's catalog resources and rule on hover or keyboard focus", async () => {
+    const user = userEvent.setup()
+    renderPanel({ actions: [
+      { ...actions[1], code: "move", resource_types: ["folder", "knowledge_file"] },
+      { ...actions[1], resource_types: ["app", "linsight_skill"] },
+    ] })
+    const move = screen.getByRole("img", { name: "actionName.move" })
+    await user.hover(move)
+    const tip = await screen.findByRole("tooltip")
+    expect(tip).toHaveTextContent("resourceTypeName.folder")
+    expect(tip).toHaveTextContent("resourceTypeName.knowledge_file")
+    expect(tip).toHaveTextContent("actionRule.move")
+    await user.keyboard("{Escape}")
+    await waitFor(() => expect(screen.queryByRole("tooltip")).not.toBeInTheDocument())
+
+    act(() => move.focus())
+    await user.tab()
+    expect(screen.getByRole("img", { name: "actionName.edit" })).toHaveFocus()
+    const editTip = await screen.findByRole("tooltip")
+    expect(editTip).toHaveTextContent("resourceTypeName.app")
+    expect(editTip).toHaveTextContent("resourceTypeName.linsight_skill")
+    expect(editTip).not.toHaveTextContent("resourceTypeName.folder")
+    expect(editTip).toHaveTextContent("actionRule.edit")
   })
 
   it("publishes standard action edits with same-level policy and keeps same-level-only saves working", async () => {

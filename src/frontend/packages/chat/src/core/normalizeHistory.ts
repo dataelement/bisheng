@@ -41,13 +41,17 @@ export function normalizeFiles(value: unknown, issues: string[]): ChatAttachment
   return parsed.map(item => {
     const raw = asRecord(item);
     return { id: sourceId(raw.file_id ?? raw.id), name: String(raw.file_name ?? raw.name ?? raw.filename ?? ''),
-      url: String(raw.file_url ?? raw.filepath ?? raw.file_path ?? raw.path ?? raw.url ?? ''), raw };
+      url: String(raw.file_url ?? raw.filepath ?? raw.file_path ?? raw.path ?? raw.url ?? ''),
+      contentHash: typeof raw.content_hash === 'string' ? raw.content_hash : undefined,
+      warning: typeof raw.warning === 'string' ? raw.warning : undefined, raw };
   });
 }
 export function normalizeHistory(rows: readonly unknown[], options: HistoryOptions): ChatMessage[] {
   return rows.map((row, index) => {
     const raw = asRecord(row);
-    const payload = parsePayload(raw.message);
+    const literalAnswer = options.mode === 'assistant' && ['answer', 'stream_msg'].includes(String(raw.category))
+      && typeof raw.message === 'string' && asRecord(parsePayload(raw.extra)).answer_format === 'text';
+    const payload = literalAnswer ? raw.message : parsePayload(raw.message);
     const record = asRecord(payload);
     const issues: string[] = [];
     const id = 'chat_source_message_id' in raw ? sourceId(raw.chat_source_message_id) : raw.end === false ? undefined : sourceId(raw.message_id ?? raw.id);

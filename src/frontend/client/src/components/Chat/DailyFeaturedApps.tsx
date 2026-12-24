@@ -47,7 +47,7 @@ export function DailyFeaturedApps({ t, configuredAppIds }: DailyFeaturedAppsProp
         }];
       });
     },
-    { enabled, refetchOnWindowFocus: true },
+    { enabled, refetchOnWindowFocus: false },
   );
 
   const handleCardClick = (agent: AppItem) => {

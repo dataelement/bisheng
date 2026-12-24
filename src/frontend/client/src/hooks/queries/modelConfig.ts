@@ -1,7 +1,7 @@
 /** Model metadata can change while the same conversation stays open. */
 export const modelConfigRefresh = {
   staleTime: 30_000,
-  refetchOnWindowFocus: 'always' as const,
+  refetchOnWindowFocus: false,
   refetchOnReconnect: 'always' as const,
   refetchInterval: 30_000,
   refetchIntervalInBackground: false,

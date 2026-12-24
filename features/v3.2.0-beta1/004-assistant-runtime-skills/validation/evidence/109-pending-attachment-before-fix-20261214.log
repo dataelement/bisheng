@@ -1,0 +1,193 @@
+F                                                                        [100%]
+=================================== FAILURES ===================================
+_ test_browser_chat_hint_can_precede_parent_and_later_reuses_the_bound_workspace _
+test/assistant/test_runtime_api.py:139: in test_browser_chat_hint_can_precede_parent_and_later_reuses_the_bound_workspace
+    metadata = await application.workspace.input_metadata(context, [uploaded])
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+bisheng/assistant/domain/services/workspace_service.py:119: in input_metadata
+    workspace = await self.repository.aget_or_create(session, context, self.scope_key(context), self.clock())
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+bisheng/assistant/domain/repositories/runtime_repository.py:157: in aget_or_create
+    await self.alock_parent(session, row, chat_id=context.chat_id)
+bisheng/assistant/domain/repositories/runtime_repository.py:100: in alock_parent
+    raise AssistantWorkspaceUnavailableError()
+E   bisheng.common.errcode.assistant.AssistantWorkspaceUnavailableError: Assistant workspace is closed or unavailable
+=============================== warnings summary ===============================
+bisheng/core/ai/__init__.py:2
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/bisheng/core/ai/__init__.py:2: DeprecationWarning: `langchain-community` is being sunset and is no longer actively maintained. See https://github.com/langchain-ai/langchain-community/issues/674 for details and migration guidance toward standalone integration packages.
+    from langchain_community.chat_models import ChatTongyi, ChatZhipuAI, MoonshotChat
+
+.venv/lib/python3.11/site-packages/jieba/_compat.py:18
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/.venv/lib/python3.11/site-packages/jieba/_compat.py:18: UserWarning: pkg_resources is deprecated as an API. See https://setuptools.pypa.io/en/latest/pkg_resources.html. The pkg_resources package is slated for removal as early as 2025-11-30. Refrain from using this package or pin to Setuptools<81.
+    import pkg_resources
+
+<frozen importlib._bootstrap>:241
+<frozen importlib._bootstrap>:241
+  <frozen importlib._bootstrap>:241: DeprecationWarning: builtin type SwigPyPacked has no __module__ attribute
+
+<frozen importlib._bootstrap>:241
+<frozen importlib._bootstrap>:241
+  <frozen importlib._bootstrap>:241: DeprecationWarning: builtin type SwigPyObject has no __module__ attribute
+
+<frozen importlib._bootstrap>:241
+  <frozen importlib._bootstrap>:241: DeprecationWarning: builtin type swigvarlink has no __module__ attribute
+
+test/assistant/test_runtime_api.py::test_browser_chat_hint_can_precede_parent_and_later_reuses_the_bound_workspace
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/bisheng/assistant/domain/repositories/runtime_repository.py:117: DeprecationWarning:
+          🚨 You probably want to use `session.exec()` instead of `session.execute()`.
+
+          This is the original SQLAlchemy `session.execute()` method that returns objects
+          of type `Row`, and that you have to call `scalars()` to get the model objects.
+
+          For example:
+
+          ```Python
+          heroes = await session.execute(select(Hero)).scalars().all()
+          ```
+
+          instead you could use `exec()`:
+
+          ```Python
+          heroes = await session.exec(select(Hero)).all()
+          ```
+
+    await session.execute(
+
+test/assistant/test_runtime_api.py::test_browser_chat_hint_can_precede_parent_and_later_reuses_the_bound_workspace
+test/assistant/test_runtime_api.py::test_browser_chat_hint_can_precede_parent_and_later_reuses_the_bound_workspace
+test/assistant/test_runtime_api.py::test_browser_chat_hint_can_precede_parent_and_later_reuses_the_bound_workspace
+test/assistant/test_runtime_api.py::test_browser_chat_hint_can_precede_parent_and_later_reuses_the_bound_workspace
+test/assistant/test_runtime_api.py::test_browser_chat_hint_can_precede_parent_and_later_reuses_the_bound_workspace
+test/assistant/test_runtime_api.py::test_browser_chat_hint_can_precede_parent_and_later_reuses_the_bound_workspace
+test/assistant/test_runtime_api.py::test_browser_chat_hint_can_precede_parent_and_later_reuses_the_bound_workspace
+test/assistant/test_runtime_api.py::test_browser_chat_hint_can_precede_parent_and_later_reuses_the_bound_workspace
+test/assistant/test_runtime_api.py::test_browser_chat_hint_can_precede_parent_and_later_reuses_the_bound_workspace
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/bisheng/assistant/domain/repositories/runtime_repository.py:81: DeprecationWarning:
+          🚨 You probably want to use `session.exec()` instead of `session.execute()`.
+
+          This is the original SQLAlchemy `session.execute()` method that returns objects
+          of type `Row`, and that you have to call `scalars()` to get the model objects.
+
+          For example:
+
+          ```Python
+          heroes = await session.execute(select(Hero)).scalars().all()
+          ```
+
+          instead you could use `exec()`:
+
+          ```Python
+          heroes = await session.exec(select(Hero)).all()
+          ```
+
+    return (await session.execute(query)).scalar_one_or_none()
+
+test/assistant/test_runtime_api.py::test_browser_chat_hint_can_precede_parent_and_later_reuses_the_bound_workspace
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/bisheng/assistant/domain/repositories/runtime_repository.py:133: DeprecationWarning:
+          🚨 You probably want to use `session.exec()` instead of `session.execute()`.
+
+          This is the original SQLAlchemy `session.execute()` method that returns objects
+          of type `Row`, and that you have to call `scalars()` to get the model objects.
+
+          For example:
+
+          ```Python
+          heroes = await session.execute(select(Hero)).scalars().all()
+          ```
+
+          instead you could use `exec()`:
+
+          ```Python
+          heroes = await session.exec(select(Hero)).all()
+          ```
+
+    await session.execute(
+
+test/assistant/test_runtime_api.py::test_browser_chat_hint_can_precede_parent_and_later_reuses_the_bound_workspace
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/bisheng/assistant/domain/repositories/runtime_repository.py:210: DeprecationWarning:
+          🚨 You probably want to use `session.exec()` instead of `session.execute()`.
+
+          This is the original SQLAlchemy `session.execute()` method that returns objects
+          of type `Row`, and that you have to call `scalars()` to get the model objects.
+
+          For example:
+
+          ```Python
+          heroes = await session.execute(select(Hero)).scalars().all()
+          ```
+
+          instead you could use `exec()`:
+
+          ```Python
+          heroes = await session.exec(select(Hero)).all()
+          ```
+
+    result = await session.execute(apply_strict_tenant_filter(query, AssistantWorkspace.tenant_id))
+
+test/assistant/test_runtime_api.py::test_browser_chat_hint_can_precede_parent_and_later_reuses_the_bound_workspace
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/bisheng/assistant/domain/repositories/runtime_repository.py:241: DeprecationWarning:
+          🚨 You probably want to use `session.exec()` instead of `session.execute()`.
+
+          This is the original SQLAlchemy `session.execute()` method that returns objects
+          of type `Row`, and that you have to call `scalars()` to get the model objects.
+
+          For example:
+
+          ```Python
+          heroes = await session.execute(select(Hero)).scalars().all()
+          ```
+
+          instead you could use `exec()`:
+
+          ```Python
+          heroes = await session.exec(select(Hero)).all()
+          ```
+
+    await session.execute(
+
+test/assistant/test_runtime_api.py::test_browser_chat_hint_can_precede_parent_and_later_reuses_the_bound_workspace
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/bisheng/assistant/domain/repositories/runtime_repository.py:274: DeprecationWarning:
+          🚨 You probably want to use `session.exec()` instead of `session.execute()`.
+
+          This is the original SQLAlchemy `session.execute()` method that returns objects
+          of type `Row`, and that you have to call `scalars()` to get the model objects.
+
+          For example:
+
+          ```Python
+          heroes = await session.execute(select(Hero)).scalars().all()
+          ```
+
+          instead you could use `exec()`:
+
+          ```Python
+          heroes = await session.exec(select(Hero)).all()
+          ```
+
+    await session.execute(
+
+test/assistant/test_runtime_api.py::test_browser_chat_hint_can_precede_parent_and_later_reuses_the_bound_workspace
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/bisheng/assistant/domain/repositories/runtime_repository.py:88: DeprecationWarning:
+          🚨 You probably want to use `session.exec()` instead of `session.execute()`.
+
+          This is the original SQLAlchemy `session.execute()` method that returns objects
+          of type `Row`, and that you have to call `scalars()` to get the model objects.
+
+          For example:
+
+          ```Python
+          heroes = await session.execute(select(Hero)).scalars().all()
+          ```
+
+          instead you could use `exec()`:
+
+          ```Python
+          heroes = await session.exec(select(Hero)).all()
+          ```
+
+    await session.execute(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED test/assistant/test_runtime_api.py::test_browser_chat_hint_can_precede_parent_and_later_reuses_the_bound_workspace
+1 failed, 22 warnings in 0.40s

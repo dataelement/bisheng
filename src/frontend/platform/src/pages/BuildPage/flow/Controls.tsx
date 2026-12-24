@@ -45,7 +45,7 @@ export const Controls = forwardRef<
             >
                 {(100 * zoom).toFixed(0)}%
             </Button> */}
-            <Button variant="text" size="medium" onClick={() => zoomOut({ duration: 300 })} color="default" iconOnly>
+            <Button variant="text" size="medium" onClick={() => zoomOut({ duration: 300 })} color="default" iconOnly data-testid="flow-zoom-out">
                 <ZoomOut className="size-5" />
             </Button>
             <Button variant="text" size="medium" onClick={() => fitView({ duration: 300 })} color="default" iconOnly>

@@ -143,7 +143,7 @@ class ModelReferenceTargetRepository:
         )
 
     @staticmethod
-    def _tombstone_statements(targets):
+    def _tombstone_statements(targets, *, lock=True):
         # Tombstone's physical ID is VARCHAR. Sort the entire set in that
         # index's lexicographic order before batching, never numeric chunks.
         # Server/Model locks stay numeric; returned observations do too.
@@ -152,7 +152,7 @@ class ModelReferenceTargetRepository:
             groups = {}
             for key, owner in ordered[start : start + 200]:
                 groups.setdefault((key.target_type.value, owner), []).append(key.target_id)
-            yield (
+            statement = (
                 select(ResourceReferenceTombstone)
                 .where(
                     or_(
@@ -172,9 +172,9 @@ class ModelReferenceTargetRepository:
                     ResourceReferenceTombstone.target_id,
                     ResourceReferenceTombstone.target_tenant_id,
                 )
-                .with_for_update()
                 .execution_options(populate_existing=True)
             )
+            yield statement.with_for_update() if lock else statement
 
     @classmethod
     def _business_statement(cls, model, ids, owners, *, lock):

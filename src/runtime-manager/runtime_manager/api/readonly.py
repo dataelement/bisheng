@@ -32,11 +32,10 @@ import time
 from typing import Any
 
 from fastapi import APIRouter, Depends, Query
-from starlette.concurrency import run_in_threadpool
 
 from runtime_manager.admission import AdmissionService
 from runtime_manager.auth import verify_hmac
-from runtime_manager.builder import BASE_IMAGES, discover_runtimes
+from runtime_manager.builder import discover_runtimes
 from runtime_manager.config import Config, get_config
 from runtime_manager.desired_state import (
     PHASE_RUNNING,
@@ -233,24 +232,6 @@ async def runtime_status() -> dict:
     capacity["instances"] = len(store.alive())
 
     checks = _preflight(config, docker, runtimes, available)
-    if config.executor_kind == "docker":
-        try:
-            await run_in_threadpool(docker.assert_host_isolation, config.network)
-            isolated = True
-        except Exception as exc:
-            # Status remains readable during a control-plane outage, while the
-            # actual create/start/route methods continue to fail closed.
-            logger.warning("host isolation proof unavailable (%s)", type(exc).__name__)
-            isolated = False
-        checks.append(
-            {
-                "name": "host_isolation",
-                "ok": isolated,
-                "detail": "fresh Docker host isolation proof"
-                if isolated
-                else "install/repair the Docker-host isolation unit and its signed report",
-            }
-        )
     return {
         "backend_available": available,
         "supported_runtimes": runtimes,
@@ -303,26 +284,8 @@ def _preflight(config: Config, docker: DockerBackend, runtimes: list[str], avail
         }
     )
 
-    missing: list[str] = []
-    if available:
-        for runtime in runtimes:
-            base = BASE_IMAGES.get(runtime)
-            if not base:
-                continue
-            try:
-                if not docker.list_images(name=base):
-                    missing.append(base)
-            except Exception as exc:
-                missing.append(f"{base} (unreadable: {exc})")
-        images_detail = (
-            "all base images are present locally"
-            if not missing
-            else "pull these before publishing on an air-gapped host: " + ", ".join(missing)
-        )
-        images_ok = not missing
-    else:
-        images_ok, images_detail = False, "not checked — the orchestration backend is unreachable"
-    checks.append({"name": "base_images", "ok": images_ok, "detail": images_detail})
+    # Actual image identity/architecture is checked against the frozen profile
+    # per operation; legacy template tags are not installation requirements.
 
     # Attachment handle (T084/T085): MinIO configured, private bucket, and an
     # endpoint the app containers can actually dial.

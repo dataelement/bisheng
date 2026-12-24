@@ -44,7 +44,7 @@ export function assistantStreamForHost(rows: readonly unknown[], frame: RawMessa
     index -= 1;
   }
   const previous = withoutHostSnapshot(raw[index]);
-  const payload = parsePayload(frame.message);
+  const payload = !run && typeof frame.message === 'string' ? frame.message : parsePayload(frame.message);
   const record = asRecord(payload);
   const text = displayText(record.content ?? payload);
   const reasoning = displayText(record.reasoning_content ?? frame.reasoning_log);

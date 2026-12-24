@@ -6,9 +6,9 @@
 
 源码核对基线：`feat/3.1.0-beta1` / `a3ebe5828c3b7b315247c20d1643bfdf3c247923`。本轮工作期间发布线工作区由其他任务前移；核对本方案涉及的 role、policy binding、tenant 及两个前端入口，与上一轮 `664091a478` 相比没有源码差异。本轮未 fetch、未连接 114/116、未验证真实数据库。保留工作区已有文档和其他改动。
 
-前置资料：[问题交接](cross-tenant-role-policy-review-handoff-20261112.md)、[独立架构评审](../../architecture-critique-cross-tenant-role-policy-20261112.md)、[F009规格](../../features/v3.1.0-beta1/009-managed-tenant-consistency/spec.md)、[已确认范围](../../features/v3.1.0-beta1/009-managed-tenant-consistency/scope-revision.md)、[F009设计](../../features/v3.1.0-beta1/009-managed-tenant-consistency/design.md)。
+前置资料：[问题交接](cross-tenant-role-policy-review-handoff-20261112.md)、[独立架构评审](architecture-critique-cross-tenant-role-policy-20261112.md)、[F009规格](../../features/v3.1.0-beta1/009-managed-tenant-consistency/spec.md)、[已确认范围](../../features/v3.1.0-beta1/009-managed-tenant-consistency/scope-revision.md)、[F009设计](../../features/v3.1.0-beta1/009-managed-tenant-consistency/design.md)。
 
-本候选经独立只读复查，结论为 PROCEED、无阻断项，见[本轮评审](../../architecture-critique-tenant-role-minimal-change-20261113.md)。这仅表示可以进入正式确认，不表示业务行为已经验收或需求已被用户确认。
+本候选经独立只读复查，结论为 PROCEED、无阻断项，见[本轮评审](architecture-critique-tenant-role-minimal-change-20261113.md)。这仅表示可以进入正式确认，不表示业务行为已经验收或需求已被用户确认。
 
 2026-11-13 补充：[租户操作上下文统一方案](tenant-context-unification-proposal-20261113.md)已按两轮评审收窄范围，并在 §2.5 对齐本文。衔接边界见本文 §12；本次只补文档关联，不改变本文三步交付、两个 Tenant 请求字段及已列出的确认要求。统一方案第二轮的三阶段与本文三步骤不是同一编号体系，不能把登记/预检当成历史修数或部门承接。原独立评审不代表对新增衔接文字已完成复评。
 

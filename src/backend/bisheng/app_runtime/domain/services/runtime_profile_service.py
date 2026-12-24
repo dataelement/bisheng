@@ -302,3 +302,34 @@ async def validate_offline_references(repository, app_id, manifest, principal):
         if app is None or (row.tenant_id, row.app_id) != (app.tenant_id, app.id):
             raise AppNotOwnedBySubjectError(details={"reason": "private_material_scope_mismatch"})
         await AppAuthorizationService.authorize_loaded_app(principal, app, "content_read")
+
+
+def validate_resolved_profile(original, resolved):
+    """A manager may freeze image identities, never change the requested environment."""
+    import re
+
+    if not isinstance(original, dict) or not original or not isinstance(resolved, dict):
+        raise RuntimeConflict("resolved_profile_invalid")
+    allowed = {"runtime_image", "runtime_image_id", "preparer_image", "preparer_image_id"}
+    if set(original) != set(resolved) or any(original[key] != resolved[key] for key in original.keys() - allowed):
+        raise RuntimeConflict("resolved_profile_invalid")
+    for role in ("runtime", "preparer"):
+        identity, reference = resolved[role + "_image_id"], resolved[role + "_image"]
+        old_identity, old_reference = original[role + "_image_id"], original[role + "_image"]
+        if not isinstance(identity, str) or not re.fullmatch(r"sha256:[a-f0-9]{64}", identity):
+            raise RuntimeConflict("resolved_profile_invalid")
+        if old_identity:
+            if (identity, reference) != (old_identity, old_reference):
+                raise RuntimeConflict("resolved_profile_conflict")
+            continue
+        repository = old_reference.split("@", 1)[0]
+        if ":" in repository.rsplit("/", 1)[-1]:
+            repository = repository.rsplit(":", 1)[0]
+        if reference != identity and (
+            not isinstance(reference, str)
+            or not re.fullmatch(re.escape(repository) + r"@sha256:[a-f0-9]{64}", reference)
+        ):
+            raise RuntimeConflict("resolved_profile_invalid")
+        if "@sha256:" in old_reference and reference != old_reference:
+            raise RuntimeConflict("resolved_profile_conflict")
+    return resolved

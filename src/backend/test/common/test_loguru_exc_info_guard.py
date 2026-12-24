@@ -1,4 +1,4 @@
-"""Repo-level guard: never pass ``exc_info=`` to the loguru logger.
+"""Guard loguru calls against printf templates and unsupported ``exc_info=``.
 
 Loguru has no ``exc_info`` parameter. Any kwarg makes it run ``str.format()`` on
 the message, so a message embedding a provider error payload — which routinely
@@ -15,6 +15,7 @@ Files using stdlib ``logging`` are exempt — there ``exc_info=`` is correct, an
 """
 
 import ast
+import re
 from pathlib import Path
 
 import pytest
@@ -36,8 +37,8 @@ def _loguru_modules() -> list[Path]:
     return found
 
 
-def _exc_info_call_lines(path: Path) -> list[int]:
-    """Lines where a ``logger.<method>(..., exc_info=...)`` call appears."""
+def _invalid_calls(path: Path) -> list[str]:
+    """Check literal templates in the same pass as unsupported exception arguments."""
     try:
         tree = ast.parse(path.read_text(encoding="utf-8"))
     except (OSError, SyntaxError, UnicodeDecodeError):
@@ -53,7 +54,11 @@ def _exc_info_call_lines(path: Path) -> list[int]:
         if not (isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name) and func.value.id == "logger"):
             continue
         if any(kw.arg == "exc_info" for kw in node.keywords):
-            hits.append(node.lineno)
+            hits.append(f"{node.lineno} unsupported exc_info")
+        if len(node.args) > 1 and isinstance(node.args[0], ast.Constant):
+            template = node.args[0].value
+            if isinstance(template, str) and re.search(r"(?<!%)%[srd]", template):
+                hits.append(f"{node.lineno} use {{}} instead of printf placeholders")
     return hits
 
 
@@ -63,11 +68,11 @@ def test_no_exc_info_passed_to_loguru():
 
     offenders = []
     for path in modules:
-        for line in _exc_info_call_lines(path):
+        for line in _invalid_calls(path):
             offenders.append(f"{path.relative_to(BACKEND_ROOT)}:{line}")
 
     assert not offenders, (
-        "loguru takes no exc_info= kwarg; passing one makes it str.format() the "
+        "Use {} placeholders with loguru. It takes no exc_info= kwarg. Passing one makes it str.format() the "
         "message, which raises KeyError on any message containing braces.\n"
         "Use logger.exception(msg) for ERROR, or logger.opt(exception=True).<level>(msg).\n"
         "Offending call sites:\n  " + "\n  ".join(offenders)

@@ -89,6 +89,7 @@ export default function HeaderTitle({
             <button
               type="button"
               onClick={onOpenWorkspace}
+              data-testid="chat-workspace-open"
               title={localize("com_linsight_workspace")}
               aria-label="workspace"
               className={cn(

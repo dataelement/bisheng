@@ -4,7 +4,6 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { Dialog } from '@/components/bs-ui/dialog';
 import VarDialog from '@/components/VariablesComponent/VarDialog';
-import ToolsConfig from '@/pages/BuildPage/bench/ToolsConfig';
 import OrgKbConfig from '@/pages/BuildPage/bench/OrgKbConfig';
 import RecommendedAppsConfig from '@/pages/BuildPage/bench/RecommendedAppsConfig';
 import FileUploadSplitStrategy from '@/pages/KnowledgePage/components/FileUploadSplitStrategy';
@@ -22,7 +21,6 @@ vi.mock('@/controllers/API', () => ({
   updateTempApi: api.saveTemplate,
   deleteTempApi: vi.fn(),
 }));
-vi.mock('@/controllers/API/tools', () => ({ getToolsApi: vi.fn(async () => []) }));
 vi.mock('@/controllers/API/assistant', () => ({
   getChatOnlineApi: vi.fn(async () => ({ list: [], hasMore: false })),
   getRecommendedAppsApi: vi.fn(async () => [{ id: '1', name: 'App One' }, { id: '2', name: 'App Two' }]),
@@ -43,18 +41,6 @@ beforeEach(() => {
   api.saveTemplate.mockResolvedValue({});
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.clearAllMocks(); });
-
-it('preserves tool identities, children and default selection when sorting', async () => {
-  const tools = [
-    { id: 1, name: 'Tool One', default_checked: true, children: [{ id: 11, name: 'Action', tool_key: 'one' }] },
-    { id: 2, name: 'Tool Two', default_checked: false, children: [] },
-  ];
-  const onChange = vi.fn();
-  render(<StrictMode><ToolsConfig tools={tools} onChange={onChange} /></StrictMode>);
-  await keyboardDrag();
-  expect(onChange).toHaveBeenCalledTimes(1);
-  expect(onChange).toHaveBeenCalledWith([tools[1], tools[0]]);
-});
 
 it('normalises knowledge base sort positions without changing composer visibility', async () => {
   const orgKbs = [

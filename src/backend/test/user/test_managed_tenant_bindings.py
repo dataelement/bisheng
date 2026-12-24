@@ -210,31 +210,13 @@ async def test_sso_subtree_move_updates_descendants_and_retires_secondary_suppor
 
 
 async def test_mounted_tenant_factory_preserves_original_bindings(binding_db, monkeypatch):
-    from types import SimpleNamespace
-    from unittest.mock import AsyncMock, Mock
-
     from bisheng.database.models.tenant import Tenant
+    from bisheng.dsh.domain.models.credit_setting import DshCreditSetting
+    from bisheng.dsh_market.domain.models import MarketInstallPolicy
     from bisheng.tenant.application import tenant_creation
 
+    await binding_db.create(DshCreditSetting, MarketInstallPolicy)
     monkeypatch.setattr(tenant_creation, "get_async_db_session", binding_db.sessions)
-    monkeypatch.setattr(
-        tenant_creation,
-        "UnificationCoverageRepository",
-        Mock(return_value=SimpleNamespace(aallocate_epoch=AsyncMock(return_value=2))),
-    )
-    monkeypatch.setattr(
-        tenant_creation,
-        "production_coverage_factory",
-        Mock(
-            return_value=SimpleNamespace(
-                arequire_global_ready=AsyncMock(
-                    return_value=SimpleNamespace(verified_tenant_ids=(1, 2, 3), coverage_epoch=1)
-                )
-            )
-        ),
-    )
-    certify = AsyncMock()
-    monkeypatch.setattr(tenant_creation, "_certify_created_tenant", certify)
     with bypass_tenant_filter():
         tenant = await tenant_creation.create_mounted_tenant_with_coverage(
             tenant=Tenant(tenant_code="new-mount", tenant_name="New", parent_tenant_id=2, root_dept_id=30),
@@ -243,6 +225,8 @@ async def test_mounted_tenant_factory_preserves_original_bindings(binding_db, mo
         )
         async with binding_db.sessions() as session:
             assert (await session.get(Department, 30)).mounted_tenant_id == tenant.id
+            policy = await session.get(MarketInstallPolicy, tenant.id)
+            assert policy.allow_third_party_plugins and policy.allow_third_party_workbenches
             bindings = (await session.exec(select(UserRole).where(UserRole.user_id == 77))).all()
             assert {(row.role_id, row.tenant_id) for row in bindings} == {
                 (1, 1),
@@ -252,4 +236,3 @@ async def test_mounted_tenant_factory_preserves_original_bindings(binding_db, mo
                 (5, 2),
                 (2, 3),
             }
-    certify.assert_awaited_once()

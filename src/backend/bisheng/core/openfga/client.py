@@ -179,6 +179,30 @@ class FGAClient:
                     body,
                 )
                 results = data.get("result", {})
+                # OpenFGA reports a failed item (e.g. datastore error) as ``error``
+                # instead of ``allowed``; retry those once, then fail closed by
+                # raising so callers treat it like an outage, not a denial.
+                errored = [item for item in body["checks"] if "error" in results.get(item["correlation_id"], {})]
+                if errored:
+                    retry = await self._post(
+                        f"/stores/{self._store_id}/batch-check",
+                        {**body, "checks": errored},
+                    )
+                    results.update(retry.get("result", {}))
+                    errors = [
+                        results[item["correlation_id"]]["error"]
+                        for item in errored
+                        if "error" in results.get(item["correlation_id"], {})
+                    ]
+                    if errors:
+                        logger.warning(
+                            "OpenFGA BatchCheck items failed after retry: store_id=%s count=%s/%s first_error=%s",
+                            self._store_id,
+                            len(errors),
+                            len(batch),
+                            errors[0],
+                        )
+                        raise FGAClientError(f"OpenFGA BatchCheck {len(errors)} item(s) failed: {errors[0]}")
                 resolved.extend(results.get(str(index), {}).get("allowed", False) for index in range(len(batch)))
         logger.debug(
             "OpenFGA BatchCheck completed: store_id=%s model_id=%s count=%s",
@@ -251,6 +275,7 @@ class FGAClient:
         deletes: list[dict] | None = None,
         *,
         ignore_duplicate_writes: bool = False,
+        ignore_missing_deletes: bool = False,
     ) -> None:
         """Batch write and/or delete tuples.
 
@@ -261,6 +286,7 @@ class FGAClient:
             writes,
             deletes,
             ignore_duplicate_writes=ignore_duplicate_writes,
+            ignore_missing_deletes=ignore_missing_deletes,
         )
         if body is None:
             return
@@ -303,6 +329,7 @@ class FGAClient:
         deletes: list[dict] | None = None,
         *,
         ignore_duplicate_writes: bool = False,
+        ignore_missing_deletes: bool = False,
     ) -> dict | None:
         """Assemble the OpenFGA write request body, or None when nothing to do."""
         if any(
@@ -323,6 +350,8 @@ class FGAClient:
             body["writes"] = write_payload
         if deletes:
             body["deletes"] = {"tuple_keys": [self._tuple_key(t) for t in deletes]}
+            if ignore_missing_deletes:
+                body["deletes"]["on_missing"] = "ignore"
         return body if body else None
 
     @staticmethod

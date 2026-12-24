@@ -182,6 +182,8 @@ export function getUser(): Promise<t.TUser> {
       "role": role,
       "plugins": wm,
       "is_department_admin": Boolean(is_department_admin),
+      is_global_super: res.data.is_global_super === true,
+      is_child_admin: res.data.is_child_admin === true,
       // Legacy union flag (kept for back-compat) + per-area scopes. Scoped keys
       // fall back to the legacy flag for roles saved before the split.
       "menu_approval_mode": Boolean(menu_approval_mode),
@@ -1020,9 +1022,6 @@ export function verifyTwoFactorTemp(
 // Knowledge APIs.
 export function knowledgeUpload(data: any): Promise<t.TRegenerateBackupCodesResponse> {
   return request.postMultiPart(endpoints.knowledgeUpload(), data);
-}
-export async function getUserInfo() {
-  return await request.get(`/api/v1/knowledge/personal_knowledge_info`);
 }
 export async function repeatUpload(data: any, id: string) {
   return await request.postMultiPart(`/api/v1/knowledge/upload/${id}`, data);

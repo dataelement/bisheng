@@ -404,6 +404,16 @@ export async function getMyResourcePermissionsApi(
   )
 }
 
+export async function getMyResourceActionsApi(
+  resourceType: PermissionResourceType,
+  resourceId: string,
+  actions: readonly string[],
+): Promise<{ actions: string[] }> {
+  const params = new URLSearchParams()
+  for (const action of actions) params.append("actions", action)
+  return await axios.get(`${permissionResourcePath(resourceType, resourceId)}/my-permissions?${params}`)
+}
+
 export async function mutateResourceGrantsApi(
   resourceType: PermissionResourceType,
   resourceId: string,

@@ -1,8 +1,13 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import type { SetStateAction } from 'react';
 import type { SelectedOrgKb } from '~/store/modeltype';
+import { asKnowledgeSpaces } from '~/utils/knowledgeTagSelection';
 
-const EMPTY: SelectedOrgKb[] = [];
+// Survives composer edits that spread a selection, but never enters localStorage.
+export const RESTORED_KNOWLEDGE = Symbol('restored knowledge selection');
+export type ConversationKnowledge = SelectedOrgKb & { [RESTORED_KNOWLEDGE]?: string };
+
+const EMPTY: ConversationKnowledge[] = [];
 const selectionKey = (userId: string, conversationId: string) =>
   `bs-conversation:${userId}:knowledge:${conversationId}`;
 
@@ -10,7 +15,7 @@ function readSelection(key: string): SelectedOrgKb[] | undefined {
   try {
     const raw: unknown = JSON.parse(localStorage.getItem(key) ?? 'null');
     if (Array.isArray(raw) && raw.every((item) => item && typeof item.id === 'string'
-      && typeof item.name === 'string' && ['org', 'space'].includes(item.type))) return raw;
+      && typeof item.name === 'string' && ['org', 'space'].includes(item.type))) return asKnowledgeSpaces(raw);
   } catch { /* An unavailable record resolves to the conversation's initial scope. */ }
 }
 
@@ -24,29 +29,35 @@ export function useConversationKnowledge(
   userId: string | undefined,
   conversationId: string,
   defaults: SelectedOrgKb[] = EMPTY,
-  orgEnabled = true,
   draftScope = 'chat',
 ) {
-  const recordsRef = useRef(new Map<string, SelectedOrgKb[]>());
+  const recordsRef = useRef(new Map<string, ConversationKnowledge[] | null>());
   const [records, setRecords] = useState(recordsRef.current);
   const scopedId = conversationId === 'new' ? `new:${draftScope}` : conversationId;
   const key = selectionKey(userId ?? '', scopedId);
   const initial = conversationId === 'new' ? defaults : EMPTY;
-  const selected = useMemo(() => {
-    if (!userId) return EMPTY;
-    const saved = records.get(key) ?? readSelection(key) ?? initial;
-    return orgEnabled ? saved : saved.filter((item) => item.type === 'space');
-  }, [userId, key, initial, records, orgEnabled]);
-
-  const setSelected = useCallback((update: SetStateAction<SelectedOrgKb[]>) => {
+  // Only the selection restored on entry needs a visibility check.
+  const restoredKnowledge = useMemo(() => {
     if (!userId) return;
-    const current = recordsRef.current.get(key) ?? readSelection(key) ?? initial;
+    const saved = recordsRef.current.get(key);
+    return saved === undefined
+      ? readSelection(key)?.map((item) => ({ ...item, [RESTORED_KNOWLEDGE]: key }))
+      : saved?.filter((item) => item[RESTORED_KNOWLEDGE] === key);
+  }, [userId, key]);
+  const saved = records.get(key);
+  const selected = userId ? (saved === null ? initial : saved ?? restoredKnowledge ?? initial) : EMPTY;
+
+  const setSelected = useCallback((update: SetStateAction<ConversationKnowledge[]>) => {
+    if (!userId) return;
+    const saved = recordsRef.current.get(key);
+    const current = saved === null ? initial : saved ?? restoredKnowledge ?? initial;
     const next = typeof update === 'function' ? update(current) : update;
-    if (JSON.stringify(next) === JSON.stringify(current) && recordsRef.current.has(key)) return;
+    if (recordsRef.current.has(key) && JSON.stringify(next) === JSON.stringify(current)
+      && next.every((item, index) => item[RESTORED_KNOWLEDGE] === current[index]?.[RESTORED_KNOWLEDGE])) return;
     recordsRef.current.set(key, next);
     writeSelection(key, next);
     setRecords(new Map(recordsRef.current));
-  }, [userId, key, initial]);
+  }, [userId, key, initial, restoredKnowledge]);
 
   // The turn supplies its captured scope, so a late response always saves the
   // selection belonging to that turn, even after the user opens another chat.
@@ -56,13 +67,13 @@ export function useConversationKnowledge(
     const target = selectionKey(userId, to);
     recordsRef.current.set(target, snapshot);
     writeSelection(target, snapshot);
-    const draft = recordsRef.current.get(source) ?? readSelection(source);
+    const draft = recordsRef.current.has(source) ? recordsRef.current.get(source) : readSelection(source);
     if (JSON.stringify(draft) === JSON.stringify(snapshot)) {
-      recordsRef.current.delete(source);
+      recordsRef.current.set(source, null);
       try { localStorage.removeItem(source); } catch { /* Memory has already advanced. */ }
     }
     setRecords(new Map(recordsRef.current));
   }, [userId, draftScope]);
 
-  return { selectedOrgKbs: selected, setSelectedOrgKbs: setSelected, promoteSelection };
+  return { selectedOrgKbs: selected, restoredKnowledge: restoredKnowledge ?? EMPTY, setSelectedOrgKbs: setSelected, promoteSelection };
 }

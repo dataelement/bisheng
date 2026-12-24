@@ -41,7 +41,9 @@ class RoleGroupService:
         try:
             _run_async_safe(LegacyRBACSyncService.cleanup_user_group_subject_tuples(group_id))
         except Exception as exc:
-            logger.warning("Failed to cleanup legacy user_group subject tuples group=%s: %s", group_id, exc)
+            logger.warning(
+                "Failed to cleanup legacy user_group subject tuples group={}: {}", group_id, type(exc).__name__
+            )
 
     def enrich_group_reads(self, groups: list[Group]) -> list[GroupRead]:
         """Attach admins to Group ORM rows and return GroupRead list."""

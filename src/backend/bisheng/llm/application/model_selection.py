@@ -50,3 +50,21 @@ async def require_new_models(session, references, old=()):
             unavailable_target_ids=sorted((key.target_id for key in missing), key=int),
             reference_errors=reference_error_details(references, dict.fromkeys(missing, "unavailable")),
         )
+
+
+async def require_new_visible_models(session, references, *, user_id: int, old=(), revalidate: bool = False):
+    """Visibility gates an editor's additions, never a retained application model."""
+    await require_new_models(session, references, () if revalidate else old)
+    added = {ref.target for ref in set(references) - set(old) if ref.target.target_type == TargetType.MODEL}
+    if not added:
+        return
+    from bisheng.dsh.domain.services.model_catalog import visible_workbench_models
+
+    allowed = {model.id for model in await visible_workbench_models(user_id)}
+    missing = {key for key in added if key.target_id not in allowed}
+    if missing:
+        raise ResourceReferenceInvalidError(
+            reason="model_selection_not_visible",
+            unavailable_target_ids=sorted(key.target_id for key in missing),
+            reference_errors=reference_error_details(references, dict.fromkeys(missing, "unavailable")),
+        )

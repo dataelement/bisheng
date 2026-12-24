@@ -72,10 +72,10 @@ export function ConversationComposer({ inputRef, canExecute, inputDisabled = fal
             className={appearance?.attachButton}
             disabled={!canExecute || inputDisabled || attachmentDisabled} onClick={() => { if (canExecute && !inputDisabled && !attachmentDisabled) onAttach(); }}>{appearance?.attachIcon ?? <Outlined.Attachment size={18} />}</Button></Tooltip>}
           {voice}
-          {showStop ? <Tooltip content={labels.stop}><Button shape="circle" iconOnly aria-label={labels.stop} className={appearance?.stopButton}
+          {showStop ? <Tooltip content={labels.stop}><Button shape="circle" iconOnly aria-label={labels.stop} className={appearance?.stopButton} data-testid="chat-composer-stop"
             disabled={!canExecute || stopDisabled || !onStop} onClick={() => { if (canExecute && !stopDisabled) void onStop?.(); }}>
             <span className="size-3 bg-current rounded-[2px]" />
-          </Button></Tooltip> : <Tooltip content={labels.send}><Button id="bs-send-btn" shape="circle" iconOnly aria-label={labels.send}
+          </Button></Tooltip> : <Tooltip content={labels.send}><Button id="bs-send-btn" data-testid="chat-composer-send" shape="circle" iconOnly aria-label={labels.send}
             className={appearance?.sendButton} disabled={sendDisabled} onClick={() => void handleSend()}>
             {appearance?.sendIcon ?? <Outlined.Send size={18} />}
           </Button></Tooltip>}
@@ -85,7 +85,7 @@ export function ConversationComposer({ inputRef, canExecute, inputDisabled = fal
             <Outlined.Refresh size={16} />{labels.restart}
           </Button>
         </div>}
-        <Textarea id="bs-send-input" ref={inputRef} rows={appearance?.rows ?? 2}
+        <Textarea id="bs-send-input" data-testid="chat-composer-input" ref={inputRef} rows={appearance?.rows ?? 2}
           style={appearance?.editor ? undefined : { height: 56 }} disabled={!canExecute || inputDisabled}
           placeholder={placeholder} borderless className={cn('w-full', appearance?.field)}
           textareaClassName={cn('resize-none max-h-80 scrollbar-hide', appearance?.editor ?? 'p-4 pr-10 text-md min-h-24')}

@@ -275,7 +275,7 @@ def _view(category, children, secret):
     return {
         "revision": _revision(category, children, secret),
         "enabled": extra.get("enabled", True),
-        "type": extra.get("type", "bing"),
+        "type": extra.get("type", "deepseek"),
         "prompt": extra.get("prompt", ""),
         "providers": providers,
         "custom_secret_configured": secret is not None,

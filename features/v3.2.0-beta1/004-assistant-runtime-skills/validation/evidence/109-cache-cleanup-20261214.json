@@ -1,0 +1,132 @@
+{
+  "captured_at_utc": "2026-12-14T02:59:02.644136+00:00",
+  "authorized_scope": "22 snapshotted unreferenced untagged images and build cache older than 24h",
+  "historical_dm_data_preserved": true,
+  "before": {
+    "total_bytes": 315666341888,
+    "used_bytes": 301246570496,
+    "available_bytes": 0
+  },
+  "images": [
+    {
+      "id": "sha256:6fa67d8f531d13498dbc8a2dd92d58e7e701be0ce6b7f7f3abb65fee93e558fc",
+      "status": "removed",
+      "result": "Untagged: cr.dataelem.com/dataelement/bisheng-backend@sha256:3180b46d19bb9d319b952e1f2c3f5524d8d261980418120798b0202bd464448d\nDeleted: sha256:6fa67d8f531d13498dbc8a2dd92d58e7e701be0ce6b7f7f3abb65fee93e558fc\nDeleted: sha256:7a941565dddf93b0fa0539cf116be25e0115ce075ba9250fa852557c407f733f\nDeleted: sha256:33b63da70e7e061b4b3eb776562ce0f87d443bf07b30f921804b323a8a1f51d1\nDeleted: sha256:a9581fd7942e6074ad55704aa55b4c83fbd7b872b33d821d413979c5d35b91ad\nDeleted: sha256:3e7da400d039fba64d269cd6418f09759802dd902bd049584b110b142e69a94d\n"
+    },
+    {
+      "id": "sha256:b1db7116179299cce959f33e3a56c6687a02bc9cd27747a916e5b5461b0bab93",
+      "status": "removed",
+      "result": "Untagged: cr.dataelem.com/dataelement/bisheng-backend@sha256:4845e46822ee06b90f2fc6147b7b91032201e8b61c8d1c7ff7bd0ef4418e9474\nDeleted: sha256:b1db7116179299cce959f33e3a56c6687a02bc9cd27747a916e5b5461b0bab93\nDeleted: sha256:822188520516df3aa23535db63d2ddc792952d892ac7acf0af508c63747d1147\nDeleted: sha256:949780292dfff7814c4026a703084b2020b0cb639c86a6b1bc37b14208c530f2\nDeleted: sha256:0ef2d9aff63c7ab31f537049bf3ddf80efc8c10146d2eae68d656879d075508b\nDeleted: sha256:339878c1599c4cc9cde855748e0d5a652d07e252460944dff30d6f767230ac38\n"
+    },
+    {
+      "id": "sha256:1fa63d21c0b231f3fba779b167371d4b611507fbd455ac0c8e89f0306e775d02",
+      "status": "removed",
+      "result": "Untagged: cr.dataelem.com/dataelement/bisheng-backend@sha256:c20e4878b469a85aafdb1098ad4c07cf49e27bfc825bc8d6169a7e9ba58902ac\nDeleted: sha256:1fa63d21c0b231f3fba779b167371d4b611507fbd455ac0c8e89f0306e775d02\nDeleted: sha256:1a3c3d18f6346c72a8cf09a4c1731b917f5c18ddb4de16e6d3dc1db818a1af4f\nDeleted: sha256:0a5d9e7ba79a603ea4df6c2a5dd7beff99e29baeb6252551fe19fd8bc329c56e\nDeleted: sha256:48f6c215228ac004252bb5ac50dc0c9c128fd4b85baec90daf7e9661c3a8d8bb\nDeleted: sha256:99a1028b34b913ce67d358bbf201fe69934413d42198149c8f61b57168e426b3\n"
+    },
+    {
+      "id": "sha256:9b665298be1a1cb349df8c46617f79b8bf3210781d5440d38a20e825186b3d64",
+      "status": "removed",
+      "result": "Untagged: cr.dataelem.com/dataelement/bisheng-frontend@sha256:af6873526f7e36e7d08a8c52f75a086b4c10bb8b9e7b3c0e4480211cef6ee603\nDeleted: sha256:9b665298be1a1cb349df8c46617f79b8bf3210781d5440d38a20e825186b3d64\nDeleted: sha256:dcf22c45aefcc9c660fca82107d860b33c697cb1fb94169f5d1570846b9b223d\nDeleted: sha256:e06d4cc172992af21301759f3c2ce92a98cc1550d5c86a07a43309483946fbff\nDeleted: sha256:cb149ea8e07d21e6a8719def3a233fc71343643011892911c141faf8c9505585\n"
+    },
+    {
+      "id": "sha256:a1b074d7116dfddfa8c6fdcf3010671ce1ce0fb903ec69a49da16ff753d24768",
+      "status": "removed",
+      "result": "Untagged: cr.dataelem.com/dataelement/bisheng-backend@sha256:4e07fe7bb989fcea08a175c26f3bf7bfdb00f90207d78189c11a9e1bb97174b7\nDeleted: sha256:a1b074d7116dfddfa8c6fdcf3010671ce1ce0fb903ec69a49da16ff753d24768\nDeleted: sha256:3e5bf79775467da3e37a39e403c31b3c4bd468338322c7b27132859b1e444af6\nDeleted: sha256:a13d6ed9c054ced8ce6ae63388be4a7c16596d2f419deff43d5df4ca43f08ff1\nDeleted: sha256:a3a60509c0eb4b396a50169bdcf69e071eb92caef2c945b8806b71e5ed890c6c\nDeleted: sha256:f23d36505bdf4dee4a8cc9106620ee06c1a5d2c963029aef63cc8150ae68c777\n"
+    },
+    {
+      "id": "sha256:0cf3b8f9f19a8185ed5b308c2107ec5d39e3a7a9bc9b5463998539fc3fd7c55e",
+      "status": "removed",
+      "result": "Untagged: cr.dataelem.com/dataelement/bisheng-frontend@sha256:c6c02f9f1479d7839a2cd8b168ebff402a830d1d9c157055632352b142ed2ba3\nDeleted: sha256:0cf3b8f9f19a8185ed5b308c2107ec5d39e3a7a9bc9b5463998539fc3fd7c55e\nDeleted: sha256:adcc461b2ed241da757ab131d0680abc5e8a50e9f58626447e469e158bef1ff9\nDeleted: sha256:ed31c568119879f7c5b87cfa19ec6f62747b70810d89df03c38d4a296a6ee5a3\nDeleted: sha256:2652e8f04d5c75a3b0be82b2c378a290bf8e35ccc7efddc09407aba7a957cd06\n"
+    },
+    {
+      "id": "sha256:a584cdf79753fcc5a944ceb744defbf6512679cae97b0326622e856eac0139c3",
+      "status": "removed",
+      "result": "Untagged: cr.dataelem.com/dataelement/bisheng-frontend@sha256:6f89c8e5001cae6ef19adf2fa56447ca8f84c44b5f893e8a727fef0d9bdd25f1\nDeleted: sha256:a584cdf79753fcc5a944ceb744defbf6512679cae97b0326622e856eac0139c3\nDeleted: sha256:f0051703b3fc8abd807d282961a18ad648cc63ed14b935b6d48cd2ddd218ff01\nDeleted: sha256:d5751dd331ca9a24d4ece247edb83effde861d93052238aad31a3e8a5888e0a7\nDeleted: sha256:5a887c122cd3b1225fc7fec08eb3d7d16782c7cf1408fdc9554e1a419f098a6c\n"
+    },
+    {
+      "id": "sha256:cf416abc5db9c8f98c866368d2b5404a6ea0504785687fc1a5e536a2a63cddd9",
+      "status": "removed",
+      "result": "Untagged: cr.dataelem.com/dataelement/bisheng-backend@sha256:97aca3fce32213507674d750ca9e5f9fcabb4d10491d80bee9769049d3b3ac99\nDeleted: sha256:cf416abc5db9c8f98c866368d2b5404a6ea0504785687fc1a5e536a2a63cddd9\nDeleted: sha256:f44d2dbf5819fb229a2d8bcf0701acc8308ef5a56564aab78cad20d0acad55cd\nDeleted: sha256:e438dc9155c34303284ecea16a3fbd4d813cada3c61e9aaa0b580be6e546b757\nDeleted: sha256:cd5ddc2a1cc2e5fd1b5eb8c7539985b10c4dda4b81a1610a476f81e27776ccd8\nDeleted: sha256:7ffa3e64237524d71931433f047485d910f7286d70a24291e014c544a69835ef\n"
+    },
+    {
+      "id": "sha256:32da1a5ad707832b1c3d6e721b9c74bbd287c533e2e850d6eb315c8aeb947bd3",
+      "status": "removed",
+      "result": "Untagged: cr.dataelem.com/dataelement/bisheng-runtime-helper@sha256:ac5a5b6079ab2c2104d2f0bf3780df5cb6580fb76a81ec7aee1e30ab88574d05\nDeleted: sha256:32da1a5ad707832b1c3d6e721b9c74bbd287c533e2e850d6eb315c8aeb947bd3\n"
+    },
+    {
+      "id": "sha256:8d5a888d74094c95ab4291a2a0e4560d120f7ca908b9d2777d16154cc5ce791d",
+      "status": "removed",
+      "result": "d\nDeleted: sha256:31fadedc0e4d893da654830d3bca7dc613ad036fee1dcb44f6bf1b7067eeb8b9\nDeleted: sha256:19e82a48d209873f743c537a17ec25214f27390691c5d2ed8dfdce0383cf8ce6\nDeleted: sha256:005a45a5aead956b589fca01f35fdacc7c958839e76a26c5d9b7a166f46659a2\nDeleted: sha256:2b787e96d361824427f683337b16430457d2e67f1755f3a2665a5136977fc7a6\nDeleted: sha256:9b2753b8964d54f4c4258d09cd85f5897ee1001027beba4b267891ade17e0d53\nDeleted: sha256:560b6bc991403c51aa3af395a8626a46c396fd374e53fe44c02298aa3d0cc4d3\nDeleted: sha256:97cdfdc4f4db3652cfdaf84df9685ba233dd21757d253347c550e8c9e0d239ee\nDeleted: sha256:d240c74347ff87c5096a3dc1a2762c6d6ff5b328f8aaca328b2309eaf7cb8daf\n"
+    },
+    {
+      "id": "sha256:01ff90c6c406f695da467e1b9e251ad1a2cb3cb607431e412b6805d8f9e35af3",
+      "status": "removed",
+      "result": "Untagged: cr.dataelem.com/dataelement/bisheng-app-static@sha256:3c44ab86b6f37e62345d7cbc752b81f7f7d19ad5507aad0e0b0b70fbbd52e769\nDeleted: sha256:01ff90c6c406f695da467e1b9e251ad1a2cb3cb607431e412b6805d8f9e35af3\nDeleted: sha256:04701c9301b41aa0d7a6b8ef2dd7924592cd6ef189c71751513817f8389025d8\nDeleted: sha256:3d1cef05cb50b981fabb3a08d5611ba3bdbd37b4da4ff65f4d004407b420460c\nDeleted: sha256:5e0406875a62b939f497f1dd15c010fa3154d0bb7024d4a87e74a560932cf54f\nDeleted: sha256:757e97b7f7576b16e71fc578b5cad4c2f1dcbd32e759fea6a1b0ea92d2c52685\n"
+    },
+    {
+      "id": "sha256:5484dc0daab4b9e041f129b89938db789b2caaa1dc57adabb22d0e198cd1c10b",
+      "status": "removed",
+      "result": "Untagged: cr.dataelem.com/dataelement/bisheng-app-node-preparer@sha256:eafb3d8dcb97fae2b8735f6240d6a3857e01203c61774e39ed84262fc1ccd400\nDeleted: sha256:5484dc0daab4b9e041f129b89938db789b2caaa1dc57adabb22d0e198cd1c10b\nDeleted: sha256:5f637c60fee0370c84a63dfa4489670481fe3ebd66dd5c01af6f4b4e2dc888fc\nDeleted: sha256:411b8ac59ec5eccd409b7613a5e7138b8c012600ed80ac5dc747bb62eeac1a20\n"
+    },
+    {
+      "id": "sha256:7e9bbb559d497f860b20e6f833865b0e28e10f2f30631b819282ebb00a8e4d5d",
+      "status": "removed",
+      "result": "Untagged: cr.dataelem.com/dataelement/bisheng-app-node@sha256:dd256388a0306af4e7eeb699978610e716e6fd8201798fffa5f65f91bd306a1e\nDeleted: sha256:7e9bbb559d497f860b20e6f833865b0e28e10f2f30631b819282ebb00a8e4d5d\nDeleted: sha256:26f593d59e85ae3ca74c70abe871aacb28a6481d36ca4520948ea2d6d7e6df4a\nDeleted: sha256:0314886e8fbe39a21e82d4fe75480ce335c18c67c56d423bb4f8c1498f3bb951\nDeleted: sha256:98e5de49caf81c5f94eded58f4c5e16511b8e179add0c5ba431a68f204513035\n"
+    },
+    {
+      "id": "sha256:99582ca66a606f73127454dfb6e4b8ef0a776e757b0aabf063e4edee712cf260",
+      "status": "removed",
+      "result": "Untagged: cr.dataelem.com/dataelement/bisheng-app-python-preparer@sha256:03736ea69d4d37b1e93436f86e7f3908ebebdff05d8c5f281c86ba8bb130d5bc\nDeleted: sha256:99582ca66a606f73127454dfb6e4b8ef0a776e757b0aabf063e4edee712cf260\nDeleted: sha256:0d58797586264ea88b17fffdb11763ce4abcd54eb249a1f3aa1b1b7de60889a1\nDeleted: sha256:83876ac8f9f8789356556bcf49cbd9c150a5b9f4c20018b4d641e7a8dde9d53a\n"
+    },
+    {
+      "id": "sha256:2e539278af5ed4de83e94522b6c499fbf5fab696514e518ca9fe4d5857174dfb",
+      "status": "removed",
+      "result": "Untagged: cr.dataelem.com/dataelement/bisheng-app-proxy@sha256:ce2d00cb62fa9a541876bab90b4ff7c001835b0b9fc46afb52992de86d934478\nDeleted: sha256:2e539278af5ed4de83e94522b6c499fbf5fab696514e518ca9fe4d5857174dfb\nDeleted: sha256:7f07974e85604c9e5fd28aa67f0fabfe4fab4f3ceaa86363f663367e1df3d0aa\nDeleted: sha256:1012538c32fe461a8e9d83baa9a2981d47cb2e7c07498abb73031c6d0d20e22f\nDeleted: sha256:2b1099c923db106fc0f3b2ce68d2a80462655f135e52127106e1e1a056d4e290\nDeleted: sha256:f4aa7f262c2161888146f28e2e16bb32464cb69bd76e37bcca775601c0479fb9\nDeleted: sha256:f4eb4d6ac60f9ca95a88fe8b9a897a5697696540cbed56fbc8efde7dd41ac221\n"
+    },
+    {
+      "id": "sha256:fb9d276759cb1bd2ca19079f0794f8b9503ed928d762ab9559e2cc60dc34b17f",
+      "status": "removed",
+      "result": "Untagged: cr.dataelem.com/dataelement/bisheng-runtime-manager@sha256:d01f4034f1e51fc3857192164a0e5833892fb16f136d5b3bbd6cd88a6d7a5b83\nDeleted: sha256:fb9d276759cb1bd2ca19079f0794f8b9503ed928d762ab9559e2cc60dc34b17f\nDeleted: sha256:a31cc71f3d291db4bd77075c6ef8b7e3d752b2016c9f0198749b64a4875572e2\nDeleted: sha256:beb8216903498faca280a424e0cf122f14bf21fc032b8d4886b443a1ddce7fe8\nDeleted: sha256:613fc51813307f64b746afafe046aee7824daab8c422ebfa57ae00b49aac18c1\nDeleted: sha256:8fdaa0bad5f87358ef8e8c120e4969e8a5b3698a6217644b8b7809c8296e3349\n"
+    },
+    {
+      "id": "sha256:1d6d00424ca24817211e8b92276d3c1c04ef2b4f1fdbe6a2c3fdf848b18f610c",
+      "status": "removed",
+      "result": "Untagged: 192.168.106.189:5443/f059/runtime-manager@sha256:26f61e7ba98726d3c78ade8236ef78d09567583282bf2292f911af04b2a4b7f1\nDeleted: sha256:1d6d00424ca24817211e8b92276d3c1c04ef2b4f1fdbe6a2c3fdf848b18f610c\nDeleted: sha256:bd083cacf382a540f14a90e6732e9fd10bfe6734bc9fb6ab3c50a1a7f2799b25\nDeleted: sha256:7a679a6b9091d2a37aa4147296f6ead9b057904e14937810c928ca6a22ab7b53\nDeleted: sha256:6259d77c82d6a2f03f7ea4719ca4b75158c151cd876d12045f57d23799586d38\nDeleted: sha256:bfe13617d1d8cd3fc006f3b864fa748c401982350a55bfef7d46e430c2b81c44\n"
+    },
+    {
+      "id": "sha256:c86a7fe922686d6d559fb4b2ea3d2739ed931a64de8b77f0977cced8797aa40a",
+      "status": "removed",
+      "result": "Untagged: 192.168.106.189:5443/f059/demo@sha256:9374fefb8f1225e7ca2a9038b71b8a3236f1916d6f70ef30ac34823d1b64e2c1\nDeleted: sha256:c86a7fe922686d6d559fb4b2ea3d2739ed931a64de8b77f0977cced8797aa40a\nDeleted: sha256:f97f627b3caa70b000e055177de6a33ca91c954457be00abe681ad3ed9eb25a5\n"
+    },
+    {
+      "id": "sha256:bde5609e8611fcb588d0c50a60893d863753500530666a74f60b0173bfb2e905",
+      "status": "removed",
+      "result": "-static-ca@sha256:2f0311da8b281f35437fcf26b47c8249f8d86f98227a28bb231cd472071ee218\nDeleted: sha256:bde5609e8611fcb588d0c50a60893d863753500530666a74f60b0173bfb2e905\nDeleted: sha256:b5e8463aee95bad775b271b23834c6c58f6e581c0d982f5e42eee59ef5eeaad2\nDeleted: sha256:2822dcad361c962a058a30640e423574058f7bde02e95db495abed33c5568820\nDeleted: sha256:218a244a91bf91c3ddadf8669172a1cb9ef762b9fb5a0c29e14b9f0dbf29b4ee\nDeleted: sha256:0440a741cc4a4a6c70086a536eada613d68db5684cf3b380919323bd59dc8b2d\nDeleted: sha256:119112eed4dab30b29e88af79f8372712784871802835a9a31a429132cb6db19\nDeleted: sha256:7b921e6675a6aa63a0ad0e0c3569b8a236ec927b640d9860076b7925603c4f35\n"
+    },
+    {
+      "id": "sha256:5d6c51c3c66efda960a987738f3055a19a4fda766d2b3a6296c03ff3b4587a91",
+      "status": "removed",
+      "result": "6\nDeleted: sha256:4bfff4c680f9fbc6ebef42bd8408eecca4483440daa4b50a116778a91f478b97\nDeleted: sha256:faf38ebe939527ec07ec6e953d674d7d9fbd2e91e6bcf4071cfee17eeff3c54c\nDeleted: sha256:5b4894750747f4d62c975617ffaea14436c5992a823c41a506c6513e766d04a8\nDeleted: sha256:e4300890bb43bab8abb7798554f1370543a3eaf8070b57aa3d094375f2661cb0\nDeleted: sha256:a3a98daab3d7bb835b6e1382ab6cb5780d36149c53b396fe9e62be3013dd7926\nDeleted: sha256:6d272cc0a687fdd582c2a22f9eb160f2372101c5ea50bd59603a0e309577ce86\nDeleted: sha256:a41d9fe43dc2b72dea3cdc6e216b3cb80db07e1e493b3279fac37a5ba0d0342f\nDeleted: sha256:0da811fd3ed46c38cea69079fa395a3d715dbdbdd5c8177107c450bf6332bbfa\n"
+    },
+    {
+      "id": "sha256:e74db097d429ab5e8832ed4355dd69e0cac20e422259a652c0ba3a68470549a3",
+      "status": "removed",
+      "result": "-python-ca@sha256:b632d5192bd370c5690aee2c2cc192954522dd0cd44ab0f5c8be050a3e033263\nDeleted: sha256:e74db097d429ab5e8832ed4355dd69e0cac20e422259a652c0ba3a68470549a3\nDeleted: sha256:f176267ce3a8a57b1aff345e238392bfc60b20becf6f0dd025006cd4dd2d7756\nDeleted: sha256:ddc4eab1fb32cc9a04212adc60943bf2f9db725804516c3db4c98cc1a9f22b0d\nDeleted: sha256:ed250691f08f4e72025aeb2086e3e0510f56f8f5fd5d803eb15a7970968f9b40\nDeleted: sha256:e6c1a82d8ca570bcc3d105d4a2ccd3c74453a4b2ae520a21f30ee531a26c2991\nDeleted: sha256:7ca260c59c1aba0f16f13b145baf1e7627f50214fbf381cf2925233889ff5237\nDeleted: sha256:534ea28b1e820b9d290ebdba814299563ba81d4af4562add1694e5be8b234446\n"
+    },
+    {
+      "id": "sha256:1c72d61b7b62937052fbf179b898e67b4c85e95e5d9f4387cd91124b2d211da6",
+      "status": "removed",
+      "result": "6\nDeleted: sha256:3edcc5c2c17e15350f372994a3f0aa06b95fd37603df47ef6dff93b918cc7d6c\nDeleted: sha256:a8ec4734e9518d9c8a29b5948146bcc5c54fd7a00730baf49e78597ec11c9a71\nDeleted: sha256:417cc7aea688d7f118e788b334c98e58d2003170bfd4647933442f3f65d4b2b1\nDeleted: sha256:0e76bc7ced5548a03ce09b91f18d52b5416476035a849f2f5c40e6921ae80907\nDeleted: sha256:abe72337e0ec6a9ba0cb061f2e2e9bcac7b21cd9edb215b723737f414a0b516d\nDeleted: sha256:291d5cc7d3ca28ae624cbf587895b2032f8f5a2be446d125d033031140fe7129\nDeleted: sha256:72981b34a73afd5ce392f53fe878aea31af329d4aefb558e2578fd3d29104eca\nDeleted: sha256:a70f6272827f64e1427d048ced77491aab5d64ab95725e56920802ff391197d7\n"
+    }
+  ],
+  "build_cache": {
+    "exit_code": 0,
+    "summary": "\t3 days ago\nsai0j8h54y88ibm4tzf7i269u               \ttrue \t0B        \t3 days ago\nphxcpxm2hng381ww8r34kuc81               \ttrue \t0B        \t3 days ago\nmuydt0mbr7vg4g447tlshpcap               \ttrue \t0B        \t3 days ago\ng25msj6sfjyp7966sd818pgvn               \ttrue \t0B        \t3 days ago\nnxwnh2mu47fxhla0xg455y7ao               \ttrue \t0B        \t3 days ago\ny168y4qe4e5n5sxtwjif8dja5               \ttrue \t0B        \t3 days ago\nvqn3bsl6glardnzzmun1zqqct               \ttrue \t0B        \t3 days ago\n2j4odxsi66g7mdr6l0ihgd7vm               \ttrue \t0B        \t3 days ago\ntmdegjtczphn1z1hc0bhdcbxj               \ttrue \t0B        \t3 days ago\nufvi5v88wybcjjtu3hfk7w6u9               \ttrue \t0B        \t3 days ago\netj1jns39fc960tkv5ap1i5wa               \ttrue \t0B        \t3 days ago\nhnrqg3z2sp6730i2n0h39u7di               \ttrue \t0B        \t3 days ago\nrqcm7lat37j8e8hfrwa7irfdn               \ttrue \t0B        \t3 days ago\nkidlcmjpl4fobos1rrj52s3el               \ttrue \t0B        \t3 days ago\nvhnq42v3fscmzcsj18do552g8               \ttrue \t0B        \t3 days ago\nmyk8zlfytzsqhetp5jfdnneql               \ttrue \t0B        \t3 days ago\nnhnsewaagz26qmgofu5hs5u84               \ttrue \t0B        \t3 days ago\nTotal:\t611.9MB\n"
+  },
+  "after": {
+    "total_bytes": 315666341888,
+    "used_bytes": 298690469888,
+    "available_bytes": 917245952
+  },
+  "available_bytes_increase": 917245952
+}

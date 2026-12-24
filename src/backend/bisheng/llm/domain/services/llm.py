@@ -124,7 +124,7 @@ async def _write_llm_audit(
             },
         )
     except Exception:
-        logger.exception("audit_log write failed action=%s target_id=%s", action, getattr(server, "id", None))
+        logger.exception("audit_log write failed action={} target_id={}", action, getattr(server, "id", None))
 
 
 class LLMService:
@@ -908,10 +908,10 @@ class LLMService:
         tenant = current_model_default_tenant()
         await ModelDefaultApplication._authorize(login_user, tenant)
 
-        async def original(key, schema):
+        async def original(key):
             async with get_async_db_session() as active:
                 resolved = await ModelDefaultRepository().aresolve(active, key.value)
-            return schema.model_validate_json(resolved.own.payload_json) if resolved.own is not None else schema()
+            return json.loads(resolved.own.payload_json) if resolved.own is not None else {}
 
         # Every setting that takes a model is registered in system_model_autofill.SLOTS;
         # a newly added model fills the empty ones of its kind.
@@ -926,8 +926,9 @@ class LLMService:
             ConfigKeyEnum.WORKFLOW_LLM: cls.update_workflow_llm,
         }
         for key, schema in CONFIG_TYPES.items():
-            config = await original(key, schema)
-            if config is None or not fill_empty_slots(key, config, model):
+            stored = await original(key)
+            config = schema.model_validate(stored)
+            if not fill_empty_slots(key, config, model, preserve_chat_default=stored.get("chat_default_cleared")):
                 continue
             if key == ConfigKeyEnum.LINSIGHT_LLM:
                 await cls.update_workbench_llm(login_user.user_id, config, BackgroundTasks(), login_user=login_user)
@@ -1380,8 +1381,13 @@ class LLMService:
         )
 
     @classmethod
-    async def get_bisheng_llm(cls, **kwargs) -> BaseChatModel:
-        """Initialize LiftedllmConversation Model"""
+    async def get_bisheng_llm(cls, *, workbench_selection=False, **kwargs) -> BaseChatModel:
+        if workbench_selection:
+            # A displayed choice is not an execution grant. Build from the live pair, never the Redis cache.
+            model, server = await cls.get_dsh_model_snapshot(int(kwargs.pop("model_id")))
+            return BishengLLM.get_class_instance_from_snapshot(
+                model_info=model, server_info=server, workbench_selection=True, **kwargs
+            )
         return await BishengLLM.get_bisheng_llm(**kwargs)
 
     @classmethod
@@ -1441,7 +1447,8 @@ class LLMService:
 
     @classmethod
     async def get_bisheng_linsight_llm(cls, invoke_user_id: int, **kwargs) -> BaseChatModel:
-        return await BishengLLM.get_bisheng_llm(
+        return await cls.get_bisheng_llm(
+            workbench_selection=True,
             app_id=ApplicationTypeEnum.LINSIGHT.value,
             app_name=ApplicationTypeEnum.LINSIGHT.value,
             app_type=ApplicationTypeEnum.LINSIGHT,
@@ -1563,51 +1570,31 @@ class LLMService:
 
     @classmethod
     async def get_assistant_llm_list(cls, request: Request, login_user: UserPayload) -> list[LLMServerInfo]:
-        """Get a list of optional models for the assistant"""
-        assistant_llm = await cls.aget_available_default("assistant_llm", AssistantLLMConfig, login_user=login_user)
-        if not assistant_llm.llm_list:
-            return []
+        """Legacy grouped DTO over the same catalog as the user's workbench."""
+        from bisheng.dsh.domain.services.model_catalog import visible_workbench_models
+
         tenant_id = get_current_tenant_id()
         if not isinstance(tenant_id, int) or isinstance(tenant_id, bool) or tenant_id <= 0:
             raise LLMSystemConfigForbiddenError()
+        catalog = await visible_workbench_models(login_user.user_id)
+        if not catalog:
+            return []
         servers = {server.id: server for server in await cls.acollect_visible_servers(tenant_id, strict=True)}
         with bypass_tenant_filter():
-            candidates = await LLMDao.aget_model_by_ids([one.model_id for one in assistant_llm.llm_list])
-        configured_order = {item.model_id: index for index, item in enumerate(assistant_llm.llm_list)}
-        model_list = sorted(
-            (
-                model
-                for model in candidates
-                if model.server_id in servers and model.tenant_id == servers[model.server_id].tenant_id
-            ),
-            key=lambda model: configured_order[model.id],
-        )
-        if not model_list:
-            return []
-
-        default_llm = next(filter(lambda x: x.default, assistant_llm.llm_list), None)
-        if not default_llm:
-            default_llm = assistant_llm.llm_list[0]
-        model_dict = {}
-        default_server = None
-        for one in model_list:
-            if one.server_id not in model_dict:
-                model_dict[one.server_id] = []
-            if one.id == default_llm.model_id:
-                default_server = one.server_id
-                model_dict[one.server_id].insert(0, LLMModelInfo(**one.model_dump(exclude={"config"})))
+            candidates = {model.id: model for model in await LLMDao.aget_model_by_ids([int(row.id) for row in catalog])}
+        result = []
+        for row in catalog:
+            model = candidates.get(int(row.id))
+            server = servers.get(model.server_id) if model is not None else None
+            if server is None or model.tenant_id != server.tenant_id or str(server.id) != row.provider_id:
                 continue
-            model_dict[one.server_id].append(LLMModelInfo(**one.model_dump(exclude={"config"})))
-        server_list = [server for server in servers.values() if server.id in model_dict]
-
-        ret = []
-        for one in server_list:
-            if one.id == default_server:
-                ret.insert(0, LLMServerInfo(**one.model_dump(exclude={"config"}), models=model_dict[one.id]))
-                continue
-            ret.append(LLMServerInfo(**one.model_dump(exclude={"config"}), models=model_dict[one.id]))
-
-        return ret
+            projected = LLMModelInfo(**model.model_dump(exclude={"config"}))
+            projected.name = row.displayName
+            # Consecutive groups preserve catalog order even if providers interleave.
+            if not result or result[-1].id != server.id:
+                result.append(LLMServerInfo(**server.model_dump(exclude={"config"})))
+            result[-1].models.append(projected)
+        return result
 
     @classmethod
     async def update_workbench_llm(
@@ -1627,6 +1614,22 @@ class LLMService:
         )
 
     @classmethod
+    async def update_workbench_and_assistant_optimization(
+        cls, config: WorkbenchModelConfig, model_id: int, *, tenant_id: int, login_user
+    ) -> tuple[WorkbenchModelConfig, AssistantLLMConfig]:
+        tenant = current_model_default_tenant(tenant_id)
+        async with get_async_db_session() as session, session.begin():
+            workbench = await cls._save_model_default(
+                ConfigKeyEnum.LINSIGHT_LLM.value, config, tenant_id=tenant, login_user=login_user, session=session
+            )
+            assistant = await ModelDefaultApplication.asave_assistant_optimization(
+                session, model_id, login_user=login_user
+            )
+        for key in (ConfigKeyEnum.LINSIGHT_LLM, ConfigKeyEnum.ASSISTANT_LLM):
+            await notify_reference_sync(tenant, "model_default", key.value)
+        return workbench, assistant
+
+    @classmethod
     async def get_workbench_llm(
         cls, tenant_id: int | None = None, *, login_user=None, session=None, slots=None
     ) -> WorkbenchModelConfig:
@@ -1642,67 +1645,13 @@ class LLMService:
     @classmethod
     async def aget_available_default(cls, key, model_cls, *, login_user=None, session=None):
         """Admit each configured reference independently for a candidate display."""
-        from bisheng.common.errcode.knowledge import ResourceReferenceInvalidError
-        from bisheng.llm.domain.services.default_reference_extractor import extract_model_default_references
-
-        runtime = get_model_default_read_runtime()
-        raw = await runtime.aget_default(key, login_user=login_user, session=session)
-        try:
-            refs = extract_model_default_references(key, json.loads(raw.payload_json))
-        except (TypeError, ValueError) as error:
-            raise ResourceReferenceInvalidError(reason="model_default_configuration_invalid") from error
-        allowed = []
-        for reference in refs:
-            try:
-                await runtime.arequire_default_slot(key, reference.slot_key, login_user=login_user, session=session)
-            except ResourceReferenceInvalidError as error:
-                if key == "assistant_llm" and error.kwargs.get("reason") == "model_default_models_unavailable":
-                    logger.warning("Ignoring unavailable assistant candidate model {}", reference.target.target_id)
-                    continue
-                if (
-                    key == "linsight_llm"
-                    and reference.slot_key == "chat_title_llm.id"
-                    and error.kwargs.get("reason") == "model_default_models_unavailable"
-                ):
-                    logger.warning("Ignoring unavailable optional title model in workbench candidates")
-                    continue
-                if error.kwargs.get("reason") != "reference_target_invalid":
-                    raise
-            else:
-                allowed.append(reference.slot_key)
-        admitted = await runtime.arequire_default_projection(
-            key, tuple(allowed), login_user=login_user, session=session
-        )
-        return model_cls.model_validate_json(admitted.payload_json)
+        candidates = await get_model_default_read_runtime().aget_candidates(key, login_user=login_user, session=session)
+        return model_cls.model_validate_json(candidates.payload_json)
 
     @classmethod
     def get_workbench_llm_candidates_sync(cls):
-        from bisheng.common.errcode.knowledge import ResourceReferenceInvalidError
-        from bisheng.llm.domain.services.default_reference_extractor import extract_model_default_references
-
-        runtime = get_model_default_read_runtime()
-        raw = runtime.get_default("linsight_llm")
-        try:
-            refs = extract_model_default_references("linsight_llm", json.loads(raw.payload_json))
-        except (TypeError, ValueError) as error:
-            raise ResourceReferenceInvalidError(reason="model_default_configuration_invalid") from error
-        allowed = []
-        for reference in refs:
-            try:
-                runtime.require_default_slot("linsight_llm", reference.slot_key)
-            except ResourceReferenceInvalidError as error:
-                if (
-                    reference.slot_key == "chat_title_llm.id"
-                    and error.kwargs.get("reason") == "model_default_models_unavailable"
-                ):
-                    logger.warning("Ignoring unavailable optional title model in workbench candidates")
-                    continue
-                if error.kwargs.get("reason") != "reference_target_invalid":
-                    raise
-            else:
-                allowed.append(reference.slot_key)
-        admitted = runtime.require_default_projection("linsight_llm", tuple(allowed))
-        return WorkbenchModelConfig.model_validate_json(admitted.payload_json)
+        candidates = get_model_default_read_runtime().get_candidates("linsight_llm")
+        return WorkbenchModelConfig.model_validate_json(candidates.payload_json)
 
     @classmethod
     async def get_workbench_llm_candidates(cls, tenant_id=None, *, login_user=None, session=None):
@@ -1747,44 +1696,31 @@ class LLMService:
         cls, config: WorkbenchModelConfig, *, login_user=None
     ) -> WorkbenchModelConfig:
         """Derive client capabilities without changing the stored repair metadata."""
-        from bisheng.common.errcode.knowledge import ResourceReferenceInvalidError
         from bisheng.llm.domain.services.default_reference_extractor import WORKBENCH_MODEL_OBJECTS
 
         projected = config.model_copy(deep=True)
         runtime = get_model_default_read_runtime()
         raw = await runtime.aget_default("linsight_llm", login_user=login_user)
         original = WorkbenchModelConfig.model_validate_json(raw.payload_json)
-        for name in ("chat_default_model_id", "linsight_default_model_id"):
-            value = getattr(projected, name)
-            # A caller may already have chosen an authorized personal fallback
-            # for a new conversation. Only an actual source default is admitted
-            # here; that independent candidate decision stays with its owner.
-            if value is None or str(value) != str(getattr(original, name)):
-                continue
-            try:
-                admitted_id = await runtime.arequire_default_slot("linsight_llm", name, login_user=login_user)
-                if admitted_id is None or str(admitted_id) != str(value):
-                    setattr(projected, name, None)
-            except ResourceReferenceInvalidError as error:
-                if error.kwargs.get("reason") != "reference_target_invalid":
-                    raise
+        # Personal fallbacks are authorized independently. Only check actual configured defaults.
+        defaults = [
+            name
+            for name in ("chat_default_model_id", "linsight_default_model_id")
+            if getattr(projected, name) is not None and str(getattr(projected, name)) == str(getattr(original, name))
+        ]
+        objects = [name for name in WORKBENCH_MODEL_OBJECTS if getattr(projected, name) is not None]
+        if not defaults and not objects:
+            return projected
+        admitted = await runtime.aget_candidates(
+            "linsight_llm", login_user=login_user, slots=(*defaults, *(f"{name}.id" for name in objects))
+        )
+        checked = WorkbenchModelConfig.model_validate_json(admitted.payload_json)
+        for name in defaults:
+            if getattr(checked, name) != getattr(projected, name):
                 setattr(projected, name, None)
-        for name in WORKBENCH_MODEL_OBJECTS:
-            configured = getattr(projected, name)
-            if configured is None:
-                continue
-            try:
-                admitted_id = await runtime.arequire_default_slot("linsight_llm", f"{name}.id", login_user=login_user)
-            except ResourceReferenceInvalidError as error:
-                if name == "chat_title_llm" and error.kwargs.get("reason") == "model_default_models_unavailable":
-                    logger.warning("Ignoring unavailable optional title model in workbench capabilities")
-                    setattr(projected, name, None)
-                    continue
-                if error.kwargs.get("reason") != "reference_target_invalid":
-                    raise
-                setattr(projected, name, None)
-                continue
-            if admitted_id is None or str(admitted_id) != str(configured.id):
+        for name in objects:
+            current = getattr(checked, name)
+            if current is None or current.id is None or str(current.id) != str(getattr(projected, name).id):
                 setattr(projected, name, None)
         if projected.asr_model is not None:
             projected.asr_model.realtime = False

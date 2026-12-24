@@ -1,10 +1,12 @@
 import asyncio
+import json
 from collections.abc import Sequence
 from contextlib import nullcontext
 from datetime import datetime
 from time import perf_counter
 from typing import TYPE_CHECKING
 
+import anyio
 from fastapi.concurrency import run_in_threadpool
 from fastapi.encoders import jsonable_encoder
 from langchain_classic.memory import ConversationBufferWindowMemory
@@ -24,6 +26,7 @@ from bisheng.common.dependencies.user_deps import UserPayload
 from bisheng.common.errcode.flow import WorkFlowInitError
 from bisheng.common.errcode.http_error import NotFoundError
 from bisheng.common.errcode.permission import PermissionEnumerationIncompleteError
+from bisheng.common.errcode.sandbox import SandboxCapacityExceededError
 from bisheng.common.services import telemetry_service
 from bisheng.common.services.base import BaseService
 from bisheng.common.services.config_service import settings
@@ -61,6 +64,8 @@ if TYPE_CHECKING:
 # wasted permission lookups when most rows are filtered out.
 _FLOW_PERMISSION_SCAN_BATCH_SIZE = 50
 _APP_COMPAT_PAGE_SCAN_BATCH_SIZE = 50
+_CODE_PREVIEW_SLOTS = asyncio.Semaphore(8)
+_CODE_PREVIEW_QUEUE_TIMEOUT_S = 30
 
 #: F056: hosted-application states the square lists. "stopped" stays visible on
 #: purpose (决议-5); drafts / pending-capacity / deleted are excluded in SQL, so
@@ -357,7 +362,7 @@ class WorkFlowService(BaseService):
             cursor=cursor,
             app_state=app_state,
         )
-        logger.info(
+        logger.debug(
             "[perf][workflow.list.dao] user_id={} flow_type={} page={} page_size={} skip_pagination={} "
             "tag_filter_count={} rows={} has_more={} took_ms={:.2f}",
             user.user_id,
@@ -392,7 +397,7 @@ class WorkFlowService(BaseService):
                 )
             ]
             writeable_ids = {str(app_id) for app_id, action_codes in permission_map.items() if "edit" in action_codes}
-            logger.info(
+            logger.debug(
                 "[perf][workflow.list.permission_map] user_id={} flow_type={} rows={} kept={} writeable={} "
                 "action={} took_ms={:.2f}",
                 user.user_id,
@@ -405,14 +410,14 @@ class WorkFlowService(BaseService):
             )
         enrich_start = perf_counter()
         data = cls.add_extra_field(user, data, managed, writeable_ids=writeable_ids)
-        logger.info(
+        logger.debug(
             "[perf][workflow.list.enrich] user_id={} flow_type={} rows={} took_ms={:.2f}",
             user.user_id,
             flow_type,
             len(data),
             (perf_counter() - enrich_start) * 1000,
         )
-        logger.info(
+        logger.debug(
             "[perf][workflow.list.total] user_id={} flow_type={} page={} page_size={} skip_pagination={} "
             "managed={} action={} rows={} has_more={} took_ms={:.2f}",
             user.user_id,
@@ -499,7 +504,7 @@ class WorkFlowService(BaseService):
                 cursor=batch_cursor,
                 app_state=app_state,
             )
-            logger.info(
+            logger.debug(
                 "[perf][workflow.list.dao] user_id={} flow_type={} batch_size={} rows={} db_has_more={} took_ms={:.2f}",
                 user.user_id,
                 flow_type,
@@ -550,7 +555,7 @@ class WorkFlowService(BaseService):
                 writeable_ids |= {
                     str(app_id) for app_id, action_codes in permission_map.items() if "edit" in action_codes
                 }
-                logger.info(
+                logger.debug(
                     "[perf][workflow.list.permission_map] user_id={} flow_type={} rows={} kept={} "
                     "writeable={} action={} took_ms={:.2f}",
                     user.user_id,
@@ -714,7 +719,7 @@ class WorkFlowService(BaseService):
 
         has_more = len(visible) > normalized_page_size
         page_items = visible[:normalized_page_size]
-        logger.info(
+        logger.debug(
             "[perf][apps.cursor.scan] user_id={} ranked={} batches={} scanned={} rows={} "
             "db_ms={:.2f} permission_ms={:.2f} took_ms={:.2f}",
             user.user_id,
@@ -818,7 +823,7 @@ class WorkFlowService(BaseService):
                 }
             if not any(visible_by_type.values()):
                 return PageInfiniteCursorData(data=[], page_size=page_size, has_more=False, next_cursor=None)
-        logger.info(
+        logger.debug(
             "[perf][chat.online.visible_ids] user_id={} admin={} count={} took_ms={:.2f}",
             user.user_id,
             is_admin,
@@ -1005,14 +1010,14 @@ class WorkFlowService(BaseService):
             managed,
             writeable_ids=writeable_ids,
         )
-        logger.info(
+        logger.debug(
             "[perf][workflow.list.enrich] user_id={} flow_type={} rows={} took_ms={:.2f}",
             user.user_id,
             flow_type,
             len(data),
             (perf_counter() - enrich_start) * 1000,
         )
-        logger.info(
+        logger.debug(
             "[perf][workflow.list.total] user_id={} flow_type={} page_size={} managed={} action={} "
             "rows={} has_more={} took_ms={:.2f} strategy={}",
             user.user_id,
@@ -1171,6 +1176,9 @@ class WorkFlowService(BaseService):
         node_input: dict[str, any],
         node_data: dict[any, any],
         workflow_id: str,
+        *,
+        context_id: str | None = None,
+        version_id: int | None = None,
     ):
         workflow_info = FlowDao.get_flow_by_id(workflow_id)
         if not workflow_info:
@@ -1182,7 +1190,7 @@ class WorkFlowService(BaseService):
             action="edit",
         )
 
-        prepared = await prepare_node_preview(login_user, workflow_id, node_data, node_input)
+        prepared = await prepare_node_preview(login_user, workflow_id, node_data, node_input, version_hint=version_id)
         node_input = prepared.node_input
         node_data = BaseNodeData(**prepared.node_data.get("data", {}))
 
@@ -1192,7 +1200,13 @@ class WorkFlowService(BaseService):
             # request's event loop. In a worker thread it hops back to the loop.
             base_callback = BaseCallback()
             # single-node debug has no start node: only "my memory" gates the retriever (AC-109)
-            graph_state = GraphState(memory_enabled=True)
+            graph_state = GraphState(
+                memory_enabled=True,
+                assistant_source_channel="workflow_debug",
+                assistant_context_id=context_id or generate_uuid(),
+                assistant_context_node_id=node_data.id,
+                assistant_context_required=bool(context_id),
+            )
             graph_state.history_memory = ConversationBufferWindowMemory(k=10)
             node = NodeFactory.instance_node(
                 node_type=node_data.type,
@@ -1204,6 +1218,8 @@ class WorkFlowService(BaseService):
                 target_edges=None,
                 max_steps=233,
                 callback=base_callback,
+                tenant_id=workflow_info.tenant_id,
+                flow_user_id=workflow_info.user_id,
             )
             if node_data.type == NodeType.CODE.value:
                 node.handle_input(
@@ -1222,7 +1238,19 @@ class WorkFlowService(BaseService):
             result = node._run(exec_id)
             return node.parse_log(exec_id, result)
 
-        log_data = await run_in_threadpool(_run_node)
+        if node_data.type == NodeType.CODE.value:
+            try:
+                await asyncio.wait_for(_CODE_PREVIEW_SLOTS.acquire(), _CODE_PREVIEW_QUEUE_TIMEOUT_S)
+            except TimeoutError as exc:
+                raise SandboxCapacityExceededError() from exc
+            try:
+                # Use a separate thread limiter so a full pool of ordinary previews
+                # cannot extend the code node's admission deadline.
+                log_data = await anyio.to_thread.run_sync(_run_node, limiter=anyio.CapacityLimiter(1))
+            finally:
+                _CODE_PREVIEW_SLOTS.release()
+        else:
+            log_data = await run_in_threadpool(_run_node)
         res = []
         for one_batch in log_data:
             ret = []
@@ -1237,7 +1265,11 @@ class WorkFlowService(BaseService):
                     continue
                 if node_data.type == NodeType.LLM.value and one["type"] != "variable":
                     continue
-                if node_data.type == NodeType.AGENT.value and one["type"] not in ["tool", "variable"]:
+                if node_data.type == NodeType.AGENT.value and one["type"] not in [
+                    "tool",
+                    "variable",
+                    "assistant_files",
+                ]:
                     continue
                 if node_data.type == NodeType.CODE.value and one["key"] != "code_output":
                     continue
@@ -1330,6 +1362,7 @@ class WorkFlowService(BaseService):
                     message=chat_response.message.get("msg"),
                     reasoning_content=chat_response.message.get("reasoning_content"),
                     output_key=chat_response.message.get("output_key"),
+                    files=chat_response.files or None,
                 )
                 cls.handle_source(chat_response, workflow_event)
             case WorkflowEventType.Error.value:
@@ -1342,6 +1375,10 @@ class WorkFlowService(BaseService):
     def handle_source(cls, chat_response: ChatResponse, workflow_event: WorkflowEvent):
         if chat_response.source in [SourceType.LINK.value, SourceType.QA.value]:
             workflow_event.output_schema.extra = chat_response.extra
+        warnings = chat_response.message.get("runtime_warnings") if isinstance(chat_response.message, dict) else None
+        if warnings:
+            extra = json.loads(workflow_event.output_schema.extra or "{}")
+            workflow_event.output_schema.extra = json.dumps({**extra, "runtime_warnings": warnings}, ensure_ascii=False)
 
     @classmethod
     def convert_user_input_event(cls, chat_response: ChatResponse, workflow_event: WorkflowEvent) -> WorkflowEvent:

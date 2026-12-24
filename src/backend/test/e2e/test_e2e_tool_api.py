@@ -98,7 +98,7 @@ def api(monkeypatch):
     # Current execution rechecks permission and account availability against storage.
     from bisheng.tool.domain.repositories.user_availability import UserToolAvailabilityRepository
 
-    monkeypatch.setattr(UserToolAvailabilityRepository, "disabled_ids", AsyncMock(return_value=set()))
+    monkeypatch.setattr(UserToolAvailabilityRepository, "explicit_states", AsyncMock(return_value={}))
     monkeypatch.setattr(executor.telemetry_service, "log_event", AsyncMock())
     state.leases = SimpleNamespace(acquire=AsyncMock(return_value="owner"), release=AsyncMock())
     service = ToolInvocationService(SavedToolService(), state.leases)

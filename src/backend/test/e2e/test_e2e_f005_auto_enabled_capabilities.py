@@ -5,14 +5,17 @@ Runs against a deployed backend (114 by default via E2E_API_BASE). Needs:
   E2E_F005_USER / _PASSWORD    a dedicated non-admin user of the root tenant
   E2E_F005_LLM=1               optional: also send real messages (slow, uses the model)
 
-Only two settings change: the code interpreter's usage in the root tenant's
-workbench config, and the ``bisheng-pptx`` skill row of the root tenant. The
+Only two settings change: the usage mode of the code interpreter's tool group
+in the root tenant, and the ``bisheng-pptx`` skill row of the root tenant. The
 fixture snapshots both and writes them back, also on failure.
+
+F006 moved the tool usage mode from the workbench config onto the tool group
+(``PATCH /tool/{id}/usage-mode``); the user-list checks are now in
+``test_e2e_f006_capability_usage_modes.py``.
 """
 
 from __future__ import annotations
 
-import copy
 import json
 import os
 from datetime import UTC, datetime
@@ -30,11 +33,12 @@ CODE_KEY = "bisheng_code_interpreter"
 SKILL = "bisheng-pptx"
 
 
-def _code_group(config: dict) -> dict:
-    for group in config.get("tools") or []:
+def _code_group(rows) -> dict:
+    rows = rows.get("data", rows) if isinstance(rows, dict) else rows
+    for group in rows or []:
         if any(child.get("tool_key") == CODE_KEY for child in group.get("children") or []):
             return group
-    pytest.skip("the code interpreter is not among the selected workbench tools")
+    pytest.skip("no preset tool group holds the code interpreter")
 
 
 def _skill_row(rows) -> dict:
@@ -46,19 +50,16 @@ class Env:
     def __init__(self, client: httpx.AsyncClient, admin: dict, user: dict):
         self.client, self.admin, self.user = client, admin, user
 
-    async def daily(self) -> dict:
-        return assert_resp_200(await self.client.get(f"{API_BASE}/workstation/config/daily", headers=self.admin))[
-            "data"
-        ]
+    async def tool_group(self) -> dict:
+        rows = assert_resp_200(await self.client.get(f"{API_BASE}/tool", headers=self.admin, params={"is_preset": 1}))
+        return _code_group(rows)
 
-    async def save_daily(self, config: dict) -> None:
-        assert_resp_200(await self.client.post(f"{API_BASE}/workstation/config/daily", headers=self.admin, json=config))
-
-    async def set_tool(self, *, auto: bool, default: bool) -> None:
-        config = await self.daily()
-        group = _code_group(config)
-        group["auto_enabled"], group["default_checked"] = auto, default
-        await self.save_daily(config)
+    async def set_tool_mode(self, mode: str) -> None:
+        group = await self.tool_group()
+        resp = await self.client.patch(
+            f"{API_BASE}/tool/{group['id']}/usage-mode", headers=self.admin, json={"usage_mode": mode}
+        )
+        assert_resp_200(resp)
 
     async def skill(self) -> dict:
         rows = assert_resp_200(
@@ -94,12 +95,12 @@ async def env():
         admin["X-Management-Tenant"] = str(TENANT)
         user = auth_headers(await get_user_token(client, user_name, user_password))
         state = Env(client, admin, user)
-        config_before = copy.deepcopy(await state.daily())
+        tool_mode_before = (await state.tool_group())["usage_mode"]
         skill_before = await state.skill()
         try:
             yield state
         finally:
-            await state.save_daily(config_before)
+            await state.set_tool_mode(tool_mode_before)
             await state.set_skill(bool(skill_before.get("auto_enabled")))
             await state.set_skill_enabled(bool(skill_before.get("enabled")))
 
@@ -109,11 +110,12 @@ async def env():
 
 async def test_ac01_ac02_tool_usage_is_saved_and_exclusive(env):
     """AC-01, AC-02: auto-enabled is stored, read back, and clears default_checked."""
-    await env.set_tool(auto=True, default=True)
+    await env.set_tool_mode("default")
+    await env.set_tool_mode("auto")
 
-    group = _code_group(await env.daily())
+    group = await env.tool_group()
 
-    assert (group["auto_enabled"], group["default_checked"]) == (True, False)
+    assert (group["usage_mode"], bool(group["auto_enabled"]), bool(group["default_checked"])) == ("auto", True, False)
 
 
 async def test_ac06_skill_auto_enabled_is_listed(env):
@@ -151,22 +153,25 @@ async def _user_lists(env) -> dict:
     }
 
 
+@pytest.mark.skip(
+    reason="F006 changed which lists show an auto-enabled tool; see test_e2e_f006_capability_usage_modes.py"
+)
 async def test_ac10_ac11_ac13_hidden_while_auto_enabled_and_back_after(env):
     """AC-10, AC-11: hidden from every user-facing picker; AC-13: back after switching off.
 
     The runtime catalog is not a picker and keeps the skill (design 决策 6).
     """
-    await env.set_tool(auto=False, default=True)
+    await env.set_tool_mode("default")
     await env.set_skill(False)
     shown = await _user_lists(env)
     assert shown == dict.fromkeys(shown, True)
 
-    await env.set_tool(auto=True, default=False)
+    await env.set_tool_mode("auto")
     await env.set_skill(True)
     hidden = await _user_lists(env)
     assert hidden == {**dict.fromkeys(hidden, False), "runtime": True}
 
-    await env.set_tool(auto=False, default=True)
+    await env.set_tool_mode("default")
     await env.set_skill(False)
     assert await _user_lists(env) == shown
 
@@ -213,7 +218,7 @@ async def _run(env, text: str) -> list[dict]:
 @LLM
 async def test_ac14_auto_enabled_tool_runs_without_being_picked(env):
     """AC-14, AC-20: nothing picked, the code interpreter is called and shown."""
-    await env.set_tool(auto=True, default=False)
+    await env.set_tool_mode("auto")
 
     events = await _run(env, "运行一段 python 代码，打印 sys.version，把输出原样告诉我")  # noqa: RUF001
 

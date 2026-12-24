@@ -2,14 +2,16 @@ import time
 import uuid
 from uuid import UUID
 
-from fastapi import APIRouter, Body
+from fastapi import APIRouter, Body, HTTPException, Request
 from fastapi.responses import JSONResponse
 from loguru import logger
+from starlette.background import BackgroundTask
 from starlette.responses import StreamingResponse
 
 from bisheng.api.services.workflow import WorkFlowService
 from bisheng.api.v1.schema.workflow import WorkflowEvent, WorkflowEventType, WorkflowStream
 from bisheng.api.v1.schemas import resp_200
+from bisheng.assistant.application.runtime import AssistantRuntimeApplication, InvalidFileRange
 from bisheng.common.constants.enums.telemetry import ApplicationTypeEnum, BaseTelemetryTypeEnum
 from bisheng.common.errcode.http_error import ServerError
 from bisheng.common.errcode.workstation import DepartmentDailyChatConcurrentLimitError
@@ -26,6 +28,37 @@ from bisheng.permission.application.business_authorization import require_busine
 from bisheng.workflow.domain.services.published_workflow_service import PublishedWorkflowService
 
 router = APIRouter(prefix="/workflow", tags=["OpenAPI", "Workflow"])
+
+
+@router.get("/{workflow_id}/files/{file_id}")
+@open_api_scope("workflow:invoke", session=True)
+async def download_assistant_node_file(workflow_id: UUID, file_id: str, request: Request):
+    operator = await get_open_api_operator_async()
+    identifier = workflow_id.hex
+    await PublishedWorkflowService.get_workflow(identifier)
+    await require_business_action(operator, resource_type="workflow", resource_id=identifier, action="visible")
+    principal = get_current_open_api_principal()
+    if principal is None:
+        raise ServerError(msg="Open API execution identity is missing")
+    try:
+        opened = await AssistantRuntimeApplication().open_file(
+            file_id,
+            operator,
+            range_header=request.headers.get("range"),
+            open_subject=session_subject_from_principal(principal),
+            workflow_id=identifier,
+        )
+    except InvalidFileRange as exc:
+        raise HTTPException(
+            status_code=416, detail="Invalid byte range", headers={"Content-Range": f"bytes */{exc.size}"}
+        ) from exc
+    return StreamingResponse(
+        opened["iterator"],
+        status_code=opened["status_code"],
+        headers=opened["headers"],
+        media_type=opened["media_type"],
+        background=BackgroundTask(opened["close"]),
+    )
 
 
 @router.post("/invoke")

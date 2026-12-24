@@ -1,0 +1,12 @@
+{
+  "source_commit": "fd48cb95049033355738aa362a8e85598171a3db",
+  "model_calls_started": 0,
+  "classification": "new_test_wrong_expected_denial_code",
+  "actual_code": 403,
+  "contract": "require_business_action raises UnAuthorizedError code 403",
+  "cases": [
+    "test_workflow_worker_executes_sandbox_and_passes_deliverables[True-worker]",
+    "test_workflow_worker_executes_sandbox_and_passes_deliverables[False-worker]",
+    "test_workflow_worker_executes_sandbox_and_passes_deliverables[False-api]"
+  ]
+}

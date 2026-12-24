@@ -1,0 +1,1214 @@
+..s..s................................................................   [100%]
+=============================== warnings summary ===============================
+bisheng/core/ai/__init__.py:2
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/bisheng/core/ai/__init__.py:2: DeprecationWarning: `langchain-community` is being sunset and is no longer actively maintained. See https://github.com/langchain-ai/langchain-community/issues/674 for details and migration guidance toward standalone integration packages.
+    from langchain_community.chat_models import ChatTongyi, ChatZhipuAI, MoonshotChat
+
+.venv/lib/python3.11/site-packages/jieba/_compat.py:18
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/.venv/lib/python3.11/site-packages/jieba/_compat.py:18: UserWarning: pkg_resources is deprecated as an API. See https://setuptools.pypa.io/en/latest/pkg_resources.html. The pkg_resources package is slated for removal as early as 2025-11-30. Refrain from using this package or pin to Setuptools<81.
+    import pkg_resources
+
+<frozen importlib._bootstrap>:241
+<frozen importlib._bootstrap>:241
+  <frozen importlib._bootstrap>:241: DeprecationWarning: builtin type SwigPyPacked has no __module__ attribute
+
+<frozen importlib._bootstrap>:241
+<frozen importlib._bootstrap>:241
+  <frozen importlib._bootstrap>:241: DeprecationWarning: builtin type SwigPyObject has no __module__ attribute
+
+<frozen importlib._bootstrap>:241
+  <frozen importlib._bootstrap>:241: DeprecationWarning: builtin type swigvarlink has no __module__ attribute
+
+test/knowledge_unification/test_history_empty_root.py: 89 warnings
+test/knowledge_unification/test_history_upgrade_defaults.py: 68 warnings
+test/knowledge_unification/test_history_fact_view.py: 96 warnings
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/bisheng/permission/domain/repositories/projection_repository.py:117: DeprecationWarning:
+          🚨 You probably want to use `session.exec()` instead of `session.execute()`.
+
+          This is the original SQLAlchemy `session.execute()` method that returns objects
+          of type `Row`, and that you have to call `scalars()` to get the model objects.
+
+          For example:
+
+          ```Python
+          heroes = await session.execute(select(Hero)).scalars().all()
+          ```
+
+          instead you could use `exec()`:
+
+          ```Python
+          heroes = await session.exec(select(Hero)).all()
+          ```
+
+    return (await session.execute(statement)).scalars().first()
+
+test/knowledge_unification/test_history_empty_root.py: 9 warnings
+test/knowledge_unification/test_history_upgrade_defaults.py: 15 warnings
+test/knowledge_unification/test_history_fact_view.py: 24 warnings
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/bisheng/permission/domain/repositories/projection_repository.py:128: DeprecationWarning:
+          🚨 You probably want to use `session.exec()` instead of `session.execute()`.
+
+          This is the original SQLAlchemy `session.execute()` method that returns objects
+          of type `Row`, and that you have to call `scalars()` to get the model objects.
+
+          For example:
+
+          ```Python
+          heroes = await session.execute(select(Hero)).scalars().all()
+          ```
+
+          instead you could use `exec()`:
+
+          ```Python
+          heroes = await session.exec(select(Hero)).all()
+          ```
+
+    existing = (await session.execute(statement)).scalars().first()
+
+test/knowledge_unification/test_history_empty_root.py: 10 warnings
+test/knowledge_unification/test_history_upgrade_defaults.py: 14 warnings
+test/knowledge_unification/test_history_fact_view.py: 24 warnings
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/bisheng/permission/application/control_state.py:1426: DeprecationWarning:
+          🚨 You probably want to use `session.exec()` instead of `session.execute()`.
+
+          This is the original SQLAlchemy `session.execute()` method that returns objects
+          of type `Row`, and that you have to call `scalars()` to get the model objects.
+
+          For example:
+
+          ```Python
+          heroes = await session.execute(select(Hero)).scalars().all()
+          ```
+
+          instead you could use `exec()`:
+
+          ```Python
+          heroes = await session.exec(select(Hero)).all()
+          ```
+
+    await session.execute(
+
+test/knowledge_unification/test_history_empty_root.py: 10 warnings
+test/knowledge_unification/test_history_upgrade_defaults.py: 5 warnings
+test/knowledge_unification/test_history_fact_view.py: 6 warnings
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/bisheng/permission/application/control_state.py:1457: DeprecationWarning:
+          🚨 You probably want to use `session.exec()` instead of `session.execute()`.
+
+          This is the original SQLAlchemy `session.execute()` method that returns objects
+          of type `Row`, and that you have to call `scalars()` to get the model objects.
+
+          For example:
+
+          ```Python
+          heroes = await session.execute(select(Hero)).scalars().all()
+          ```
+
+          instead you could use `exec()`:
+
+          ```Python
+          heroes = await session.exec(select(Hero)).all()
+          ```
+
+    row = (await session.execute(statement)).scalars().first()
+
+test/knowledge_unification/test_history_empty_root.py: 9 warnings
+test/knowledge_unification/test_history_upgrade_defaults.py: 13 warnings
+test/knowledge_unification/test_history_fact_view.py: 24 warnings
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/bisheng/permission/application/sql_runtime.py:530: DeprecationWarning:
+          🚨 You probably want to use `session.exec()` instead of `session.execute()`.
+
+          This is the original SQLAlchemy `session.execute()` method that returns objects
+          of type `Row`, and that you have to call `scalars()` to get the model objects.
+
+          For example:
+
+          ```Python
+          heroes = await session.execute(select(Hero)).scalars().all()
+          ```
+
+          instead you could use `exec()`:
+
+          ```Python
+          heroes = await session.exec(select(Hero)).all()
+          ```
+
+    row_id = (await session.execute(statement)).scalar_one_or_none()
+
+test/knowledge_unification/test_history_empty_root.py: 36 warnings
+test/knowledge_unification/test_history_upgrade_defaults.py: 42 warnings
+test/knowledge_unification/test_history_fact_view.py: 76 warnings
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/bisheng/permission/domain/repositories/projection_repository.py:174: DeprecationWarning:
+          🚨 You probably want to use `session.exec()` instead of `session.execute()`.
+
+          This is the original SQLAlchemy `session.execute()` method that returns objects
+          of type `Row`, and that you have to call `scalars()` to get the model objects.
+
+          For example:
+
+          ```Python
+          heroes = await session.execute(select(Hero)).scalars().all()
+          ```
+
+          instead you could use `exec()`:
+
+          ```Python
+          heroes = await session.exec(select(Hero)).all()
+          ```
+
+    result = await session.execute(statement)
+
+test/knowledge_unification/test_history_empty_root.py: 27 warnings
+test/knowledge_unification/test_history_upgrade_defaults.py: 42 warnings
+test/knowledge_unification/test_history_fact_view.py: 76 warnings
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/bisheng/permission/application/sql_runtime.py:712: DeprecationWarning:
+          🚨 You probably want to use `session.exec()` instead of `session.execute()`.
+
+          This is the original SQLAlchemy `session.execute()` method that returns objects
+          of type `Row`, and that you have to call `scalars()` to get the model objects.
+
+          For example:
+
+          ```Python
+          heroes = await session.execute(select(Hero)).scalars().all()
+          ```
+
+          instead you could use `exec()`:
+
+          ```Python
+          heroes = await session.exec(select(Hero)).all()
+          ```
+
+    await session.execute(
+
+test/knowledge_unification/test_history_empty_root.py: 9 warnings
+test/knowledge_unification/test_history_upgrade_defaults.py: 14 warnings
+test/knowledge_unification/test_history_fact_view.py: 26 warnings
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/bisheng/permission/application/sql_runtime.py:778: DeprecationWarning:
+          🚨 You probably want to use `session.exec()` instead of `session.execute()`.
+
+          This is the original SQLAlchemy `session.execute()` method that returns objects
+          of type `Row`, and that you have to call `scalars()` to get the model objects.
+
+          For example:
+
+          ```Python
+          heroes = await session.execute(select(Hero)).scalars().all()
+          ```
+
+          instead you could use `exec()`:
+
+          ```Python
+          heroes = await session.exec(select(Hero)).all()
+          ```
+
+    result = await session.execute(
+
+test/knowledge_unification/test_history_empty_root.py: 33 warnings
+test/knowledge_unification/test_history_upgrade_defaults.py: 13 warnings
+test/knowledge_unification/test_history_fact_view.py: 23 warnings
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/bisheng/permission/domain/repositories/projection_repository.py:191: DeprecationWarning:
+          🚨 You probably want to use `session.exec()` instead of `session.execute()`.
+
+          This is the original SQLAlchemy `session.execute()` method that returns objects
+          of type `Row`, and that you have to call `scalars()` to get the model objects.
+
+          For example:
+
+          ```Python
+          heroes = await session.execute(select(Hero)).scalars().all()
+          ```
+
+          instead you could use `exec()`:
+
+          ```Python
+          heroes = await session.exec(select(Hero)).all()
+          ```
+
+    return list((await session.execute(statement)).scalars().all())
+
+test/knowledge_unification/test_history_upgrade_defaults.py: 9 warnings
+test/knowledge_unification/test_history_fact_view.py: 18 warnings
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/bisheng/permission/application/control_state.py:1586: DeprecationWarning:
+          🚨 You probably want to use `session.exec()` instead of `session.execute()`.
+
+          This is the original SQLAlchemy `session.execute()` method that returns objects
+          of type `Row`, and that you have to call `scalars()` to get the model objects.
+
+          For example:
+
+          ```Python
+          heroes = await session.execute(select(Hero)).scalars().all()
+          ```
+
+          instead you could use `exec()`:
+
+          ```Python
+          heroes = await session.exec(select(Hero)).all()
+          ```
+
+    await session.execute(
+
+test/knowledge_unification/test_history_upgrade_defaults.py::test_default_preview_apply_and_idempotent_resume_preserve_orphan_and_inherit_only
+test/knowledge_unification/test_history_upgrade_defaults.py::test_failed_closed_uses_original_ledger_and_rejects_graph_drift
+test/knowledge_unification/test_history_upgrade_defaults.py::test_unknown_result_after_native_initialization_resumes_same_receipt
+test/knowledge_unification/test_history_fact_view.py::test_shared_replay_executes_original_intent_and_maps_real_generated_ids
+test/knowledge_unification/test_history_fact_view.py::test_bound_replay_preview_reuses_original_after_when_before_and_after_mix
+test/knowledge_unification/test_history_fact_view.py::test_native_after_matches_preview_for_every_permission_repair_kind[delete_closure]
+test/knowledge_unification/test_history_fact_view.py::test_native_after_matches_preview_for_every_permission_repair_kind[builtin_recovery]
+test/knowledge_unification/test_history_fact_view.py::test_native_after_matches_preview_for_every_permission_repair_kind[empty_root]
+test/knowledge_unification/test_history_fact_view.py::test_unknown_native_commit_does_not_become_a_replay_preview
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/bisheng/permission/application/control_state.py:261: DeprecationWarning:
+          🚨 You probably want to use `session.exec()` instead of `session.execute()`.
+
+          This is the original SQLAlchemy `session.execute()` method that returns objects
+          of type `Row`, and that you have to call `scalars()` to get the model objects.
+
+          For example:
+
+          ```Python
+          heroes = await session.execute(select(Hero)).scalars().all()
+          ```
+
+          instead you could use `exec()`:
+
+          ```Python
+          heroes = await session.exec(select(Hero)).all()
+          ```
+
+    row = (await session.execute(statement)).scalars().first()
+
+test/knowledge_unification/test_history_upgrade_defaults.py: 9 warnings
+test/knowledge_unification/test_history_fact_view.py: 18 warnings
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/bisheng/permission/domain/repositories/projection_repository.py:103: DeprecationWarning:
+          🚨 You probably want to use `session.exec()` instead of `session.execute()`.
+
+          This is the original SQLAlchemy `session.execute()` method that returns objects
+          of type `Row`, and that you have to call `scalars()` to get the model objects.
+
+          For example:
+
+          ```Python
+          heroes = await session.execute(select(Hero)).scalars().all()
+          ```
+
+          instead you could use `exec()`:
+
+          ```Python
+          heroes = await session.exec(select(Hero)).all()
+          ```
+
+    return (await session.execute(statement)).scalars().first()
+
+test/knowledge_unification/test_history_upgrade_defaults.py::test_failed_closed_uses_original_ledger_and_rejects_graph_drift
+test/knowledge_unification/test_history_fact_view.py::test_native_after_matches_preview_for_every_permission_repair_kind[delete_closure]
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/bisheng/permission/application/sql_runtime.py:583: DeprecationWarning:
+          🚨 You probably want to use `session.exec()` instead of `session.execute()`.
+
+          This is the original SQLAlchemy `session.execute()` method that returns objects
+          of type `Row`, and that you have to call `scalars()` to get the model objects.
+
+          For example:
+
+          ```Python
+          heroes = await session.execute(select(Hero)).scalars().all()
+          ```
+
+          instead you could use `exec()`:
+
+          ```Python
+          heroes = await session.exec(select(Hero)).all()
+          ```
+
+    await session.execute(
+
+test/knowledge_unification/test_history_upgrade_defaults.py::test_failed_closed_uses_original_ledger_and_rejects_graph_drift
+test/knowledge_unification/test_history_upgrade_defaults.py::test_failed_closed_uses_original_ledger_and_rejects_graph_drift
+test/knowledge_unification/test_history_fact_view.py::test_native_after_matches_preview_for_every_permission_repair_kind[delete_closure]
+test/knowledge_unification/test_history_fact_view.py::test_native_after_matches_preview_for_every_permission_repair_kind[builtin_recovery]
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/bisheng/permission/application/sql_runtime.py:560: DeprecationWarning:
+          🚨 You probably want to use `session.exec()` instead of `session.execute()`.
+
+          This is the original SQLAlchemy `session.execute()` method that returns objects
+          of type `Row`, and that you have to call `scalars()` to get the model objects.
+
+          For example:
+
+          ```Python
+          heroes = await session.execute(select(Hero)).scalars().all()
+          ```
+
+          instead you could use `exec()`:
+
+          ```Python
+          heroes = await session.exec(select(Hero)).all()
+          ```
+
+    row_id = (await session.execute(statement)).scalar_one_or_none()
+
+test/knowledge_unification/test_history_fact_view.py: 29 warnings
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/bisheng/knowledge/domain/repositories/unification_history_view_repository.py:632: DeprecationWarning:
+          🚨 You probably want to use `session.exec()` instead of `session.execute()`.
+
+          This is the original SQLAlchemy `session.execute()` method that returns objects
+          of type `Row`, and that you have to call `scalars()` to get the model objects.
+
+          For example:
+
+          ```Python
+          heroes = await session.execute(select(Hero)).scalars().all()
+          ```
+
+          instead you could use `exec()`:
+
+          ```Python
+          heroes = await session.exec(select(Hero)).all()
+          ```
+
+    actual = (await session.execute(select(func.max(model.id)))).scalar_one()
+
+test/knowledge_unification/test_history_fact_view.py::test_preview_projects_initialization_and_purge_without_native_writes
+test/knowledge_unification/test_history_fact_view.py::test_shared_replay_executes_original_intent_and_maps_real_generated_ids
+test/knowledge_unification/test_history_fact_view.py::test_shared_replay_executes_original_intent_and_maps_real_generated_ids
+test/knowledge_unification/test_history_fact_view.py::test_bound_replay_preview_reuses_original_after_when_before_and_after_mix
+test/knowledge_unification/test_history_fact_view.py::test_bound_replay_preview_reuses_original_after_when_before_and_after_mix
+test/knowledge_unification/test_history_fact_view.py::test_bound_replay_preview_reuses_original_after_when_before_and_after_mix
+test/knowledge_unification/test_history_fact_view.py::test_bound_replay_preview_reuses_original_after_when_before_and_after_mix
+test/knowledge_unification/test_history_fact_view.py::test_corrected_workflow_owner_passes_global_after_tenant_probe
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/bisheng/knowledge/domain/repositories/unification_history_view_repository.py:302: DeprecationWarning:
+          🚨 You probably want to use `session.exec()` instead of `session.execute()`.
+
+          This is the original SQLAlchemy `session.execute()` method that returns objects
+          of type `Row`, and that you have to call `scalars()` to get the model objects.
+
+          For example:
+
+          ```Python
+          heroes = await session.execute(select(Hero)).scalars().all()
+          ```
+
+          instead you could use `exec()`:
+
+          ```Python
+          heroes = await session.exec(select(Hero)).all()
+          ```
+
+    (await session.execute(statement.where(model.id.in_(existing[offset : offset + 200])))).mappings()
+
+test/knowledge_unification/test_history_fact_view.py: 14 warnings
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/bisheng/permission/domain/repositories/f118_migration_snapshot_repository.py:210: DeprecationWarning:
+          🚨 You probably want to use `session.exec()` instead of `session.execute()`.
+
+          This is the original SQLAlchemy `session.execute()` method that returns objects
+          of type `Row`, and that you have to call `scalars()` to get the model objects.
+
+          For example:
+
+          ```Python
+          heroes = await session.execute(select(Hero)).scalars().all()
+          ```
+
+          instead you could use `exec()`:
+
+          ```Python
+          heroes = await session.exec(select(Hero)).all()
+          ```
+
+    return tuple((await session.execute(statement)).mappings().all())
+
+test/knowledge_unification/test_history_fact_view.py: 20 warnings
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/bisheng/knowledge/domain/repositories/unification_history_repository.py:301: DeprecationWarning:
+          🚨 You probably want to use `session.exec()` instead of `session.execute()`.
+
+          This is the original SQLAlchemy `session.execute()` method that returns objects
+          of type `Row`, and that you have to call `scalars()` to get the model objects.
+
+          For example:
+
+          ```Python
+          heroes = await session.execute(select(Hero)).scalars().all()
+          ```
+
+          instead you could use `exec()`:
+
+          ```Python
+          heroes = await session.exec(select(Hero)).all()
+          ```
+
+    await session.execute(
+
+test/knowledge_unification/test_history_fact_view.py: 20 warnings
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/bisheng/knowledge/domain/repositories/unification_history_repository.py:314: DeprecationWarning:
+          🚨 You probably want to use `session.exec()` instead of `session.execute()`.
+
+          This is the original SQLAlchemy `session.execute()` method that returns objects
+          of type `Row`, and that you have to call `scalars()` to get the model objects.
+
+          For example:
+
+          ```Python
+          heroes = await session.execute(select(Hero)).scalars().all()
+          ```
+
+          instead you could use `exec()`:
+
+          ```Python
+          heroes = await session.exec(select(Hero)).all()
+          ```
+
+    await session.execute(
+
+test/knowledge_unification/test_history_fact_view.py::test_shared_replay_executes_original_intent_and_maps_real_generated_ids
+test/knowledge_unification/test_history_fact_view.py::test_shared_replay_executes_original_intent_and_maps_real_generated_ids
+test/knowledge_unification/test_history_fact_view.py::test_native_after_matches_preview_for_every_permission_repair_kind[builtin_recovery]
+test/knowledge_unification/test_history_fact_view.py::test_native_after_matches_preview_for_every_permission_repair_kind[empty_root]
+test/knowledge_unification/test_history_fact_view.py::test_native_after_matches_preview_for_every_permission_repair_kind[empty_root]
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/bisheng/knowledge/domain/repositories/unification_history_repository.py:341: DeprecationWarning:
+          🚨 You probably want to use `session.exec()` instead of `session.execute()`.
+
+          This is the original SQLAlchemy `session.execute()` method that returns objects
+          of type `Row`, and that you have to call `scalars()` to get the model objects.
+
+          For example:
+
+          ```Python
+          heroes = await session.execute(select(Hero)).scalars().all()
+          ```
+
+          instead you could use `exec()`:
+
+          ```Python
+          heroes = await session.exec(select(Hero)).all()
+          ```
+
+    await session.execute(
+
+test/knowledge_unification/test_history_fact_view.py: 28 warnings
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/bisheng/knowledge/domain/repositories/unification_history_repository.py:383: DeprecationWarning:
+          🚨 You probably want to use `session.exec()` instead of `session.execute()`.
+
+          This is the original SQLAlchemy `session.execute()` method that returns objects
+          of type `Row`, and that you have to call `scalars()` to get the model objects.
+
+          For example:
+
+          ```Python
+          heroes = await session.execute(select(Hero)).scalars().all()
+          ```
+
+          instead you could use `exec()`:
+
+          ```Python
+          heroes = await session.exec(select(Hero)).all()
+          ```
+
+    await session.execute(select(*table.c).where(table.c.id.in_(ids[offset : offset + 200])))
+
+test/knowledge_unification/test_history_fact_view.py: 15 warnings
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/bisheng/knowledge/domain/repositories/unification_history_repository.py:439: DeprecationWarning:
+          🚨 You probably want to use `session.exec()` instead of `session.execute()`.
+
+          This is the original SQLAlchemy `session.execute()` method that returns objects
+          of type `Row`, and that you have to call `scalars()` to get the model objects.
+
+          For example:
+
+          ```Python
+          heroes = await session.execute(select(Hero)).scalars().all()
+          ```
+
+          instead you could use `exec()`:
+
+          ```Python
+          heroes = await session.exec(select(Hero)).all()
+          ```
+
+    await session.execute(
+
+test/knowledge_unification/test_history_fact_view.py::test_shared_replay_executes_original_intent_and_maps_real_generated_ids
+test/knowledge_unification/test_history_fact_view.py::test_shared_replay_executes_original_intent_and_maps_real_generated_ids
+test/knowledge_unification/test_history_fact_view.py::test_shared_replay_executes_original_intent_and_maps_real_generated_ids
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/bisheng/knowledge/domain/repositories/unification_history_repository.py:527: DeprecationWarning:
+          🚨 You probably want to use `session.exec()` instead of `session.execute()`.
+
+          This is the original SQLAlchemy `session.execute()` method that returns objects
+          of type `Row`, and that you have to call `scalars()` to get the model objects.
+
+          For example:
+
+          ```Python
+          heroes = await session.execute(select(Hero)).scalars().all()
+          ```
+
+          instead you could use `exec()`:
+
+          ```Python
+          heroes = await session.exec(select(Hero)).all()
+          ```
+
+    await session.execute(select(*table.c).where(table.c.id.in_(requested[offset : offset + 200])))
+
+test/knowledge_unification/test_history_fact_view.py::test_bound_replay_preview_reuses_original_after_when_before_and_after_mix
+test/knowledge_unification/test_history_fact_view.py::test_bound_replay_preview_reuses_original_after_when_before_and_after_mix
+test/knowledge_unification/test_history_fact_view.py::test_bound_replay_preview_reuses_original_after_when_before_and_after_mix
+test/knowledge_unification/test_history_fact_view.py::test_bound_replay_preview_reuses_original_after_when_before_and_after_mix
+test/knowledge_unification/test_history_fact_view.py::test_bound_replay_preview_reuses_original_after_when_before_and_after_mix
+test/knowledge_unification/test_history_fact_view.py::test_bound_replay_preview_reuses_original_after_when_before_and_after_mix
+test/knowledge_unification/test_history_fact_view.py::test_bound_replay_preview_reuses_original_after_when_before_and_after_mix
+test/knowledge_unification/test_history_fact_view.py::test_unknown_native_commit_does_not_become_a_replay_preview
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/bisheng/knowledge/domain/repositories/unification_history_repository.py:631: DeprecationWarning:
+          🚨 You probably want to use `session.exec()` instead of `session.execute()`.
+
+          This is the original SQLAlchemy `session.execute()` method that returns objects
+          of type `Row`, and that you have to call `scalars()` to get the model objects.
+
+          For example:
+
+          ```Python
+          heroes = await session.execute(select(Hero)).scalars().all()
+          ```
+
+          instead you could use `exec()`:
+
+          ```Python
+          heroes = await session.exec(select(Hero)).all()
+          ```
+
+    await session.execute(
+
+test/knowledge_unification/test_history_fact_view.py::test_bound_replay_preview_reuses_original_after_when_before_and_after_mix
+test/knowledge_unification/test_history_fact_view.py::test_bound_replay_preview_reuses_original_after_when_before_and_after_mix
+test/knowledge_unification/test_history_fact_view.py::test_bound_replay_preview_reuses_original_after_when_before_and_after_mix
+test/knowledge_unification/test_history_fact_view.py::test_bound_replay_preview_reuses_original_after_when_before_and_after_mix
+test/knowledge_unification/test_history_fact_view.py::test_bound_replay_preview_reuses_original_after_when_before_and_after_mix
+test/knowledge_unification/test_history_fact_view.py::test_bound_replay_preview_reuses_original_after_when_before_and_after_mix
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/bisheng/knowledge/domain/repositories/unification_history_repository.py:700: DeprecationWarning:
+          🚨 You probably want to use `session.exec()` instead of `session.execute()`.
+
+          This is the original SQLAlchemy `session.execute()` method that returns objects
+          of type `Row`, and that you have to call `scalars()` to get the model objects.
+
+          For example:
+
+          ```Python
+          heroes = await session.execute(select(Hero)).scalars().all()
+          ```
+
+          instead you could use `exec()`:
+
+          ```Python
+          heroes = await session.exec(select(Hero)).all()
+          ```
+
+    rows = (await session.execute(query)).scalars().all()
+
+test/knowledge_unification/test_history_fact_view.py::test_bound_replay_preview_reuses_original_after_when_before_and_after_mix
+test/knowledge_unification/test_history_fact_view.py::test_bound_replay_preview_reuses_original_after_when_before_and_after_mix
+test/knowledge_unification/test_history_fact_view.py::test_bound_replay_preview_reuses_original_after_when_before_and_after_mix
+test/knowledge_unification/test_history_fact_view.py::test_bound_replay_preview_reuses_original_after_when_before_and_after_mix
+test/knowledge_unification/test_history_fact_view.py::test_bound_replay_preview_reuses_original_after_when_before_and_after_mix
+test/knowledge_unification/test_history_fact_view.py::test_bound_replay_preview_reuses_original_after_when_before_and_after_mix
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/bisheng/knowledge/domain/repositories/unification_history_repository.py:771: DeprecationWarning:
+          🚨 You probably want to use `session.exec()` instead of `session.execute()`.
+
+          This is the original SQLAlchemy `session.execute()` method that returns objects
+          of type `Row`, and that you have to call `scalars()` to get the model objects.
+
+          For example:
+
+          ```Python
+          heroes = await session.execute(select(Hero)).scalars().all()
+          ```
+
+          instead you could use `exec()`:
+
+          ```Python
+          heroes = await session.exec(select(Hero)).all()
+          ```
+
+    await session.execute(select(model.id).where(model.id.in_(ids[offset : offset + 200])))
+
+test/knowledge_unification/test_history_fact_view.py::test_bound_replay_preview_reuses_original_after_when_before_and_after_mix
+test/knowledge_unification/test_history_fact_view.py::test_bound_replay_preview_reuses_original_after_when_before_and_after_mix
+test/knowledge_unification/test_history_fact_view.py::test_bound_replay_preview_reuses_original_after_when_before_and_after_mix
+test/knowledge_unification/test_history_fact_view.py::test_bound_replay_preview_reuses_original_after_when_before_and_after_mix
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/bisheng/knowledge/domain/repositories/unification_history_repository.py:650: DeprecationWarning:
+          🚨 You probably want to use `session.exec()` instead of `session.execute()`.
+
+          This is the original SQLAlchemy `session.execute()` method that returns objects
+          of type `Row`, and that you have to call `scalars()` to get the model objects.
+
+          For example:
+
+          ```Python
+          heroes = await session.execute(select(Hero)).scalars().all()
+          ```
+
+          instead you could use `exec()`:
+
+          ```Python
+          heroes = await session.exec(select(Hero)).all()
+          ```
+
+    await session.execute(
+
+test/knowledge_unification/test_history_fact_view.py::test_native_after_matches_preview_for_every_permission_repair_kind[delete_closure]
+test/knowledge_unification/test_history_fact_view.py::test_corrected_workflow_owner_passes_global_after_tenant_probe
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/bisheng/knowledge/domain/repositories/unification_inventory_repository.py:426: DeprecationWarning:
+          🚨 You probably want to use `session.exec()` instead of `session.execute()`.
+
+          This is the original SQLAlchemy `session.execute()` method that returns objects
+          of type `Row`, and that you have to call `scalars()` to get the model objects.
+
+          For example:
+
+          ```Python
+          heroes = await session.execute(select(Hero)).scalars().all()
+          ```
+
+          instead you could use `exec()`:
+
+          ```Python
+          heroes = await session.exec(select(Hero)).all()
+          ```
+
+    return tuple((await session.execute(statement)).mappings())
+
+test/knowledge_unification/test_history_fact_view.py::test_native_after_matches_preview_for_every_permission_repair_kind[builtin_recovery]
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/.venv/lib/python3.11/site-packages/pydantic/main.py:464: UserWarning: Pydantic serializer warnings:
+    PydanticSerializationUnexpectedValue(Expected `bool` - serialized value may not be as expected [field_name='enabled', input_value=1, input_type=int])
+    PydanticSerializationUnexpectedValue(Expected `bool` - serialized value may not be as expected [field_name='auto_enabled', input_value=0, input_type=int])
+    PydanticSerializationUnexpectedValue(Expected `bool` - serialized value may not be as expected [field_name='default_checked', input_value=0, input_type=int])
+    return self.__pydantic_serializer__.to_python(
+
+test/knowledge_unification/test_history_fact_view.py::test_native_after_matches_preview_for_every_permission_repair_kind[builtin_recovery]
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/bisheng/knowledge/domain/repositories/unification_history_view_repository.py:868: DeprecationWarning:
+          🚨 You probably want to use `session.exec()` instead of `session.execute()`.
+
+          This is the original SQLAlchemy `session.execute()` method that returns objects
+          of type `Row`, and that you have to call `scalars()` to get the model objects.
+
+          For example:
+
+          ```Python
+          heroes = await session.execute(select(Hero)).scalars().all()
+          ```
+
+          instead you could use `exec()`:
+
+          ```Python
+          heroes = await session.exec(select(Hero)).all()
+          ```
+
+    await session.execute(
+
+test/knowledge_unification/test_history_fact_view.py::test_native_after_matches_preview_for_every_permission_repair_kind[builtin_recovery]
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/bisheng/knowledge/domain/repositories/unification_history_view_repository.py:876: DeprecationWarning:
+          🚨 You probably want to use `session.exec()` instead of `session.execute()`.
+
+          This is the original SQLAlchemy `session.execute()` method that returns objects
+          of type `Row`, and that you have to call `scalars()` to get the model objects.
+
+          For example:
+
+          ```Python
+          heroes = await session.execute(select(Hero)).scalars().all()
+          ```
+
+          instead you could use `exec()`:
+
+          ```Python
+          heroes = await session.exec(select(Hero)).all()
+          ```
+
+    await session.execute(
+
+test/knowledge_unification/test_history_fact_view.py::test_unknown_native_commit_does_not_become_a_replay_preview
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/test/knowledge_unification/test_history_fact_view.py:287: DeprecationWarning:
+          🚨 You probably want to use `session.exec()` instead of `session.execute()`.
+
+          This is the original SQLAlchemy `session.execute()` method that returns objects
+          of type `Row`, and that you have to call `scalars()` to get the model objects.
+
+          For example:
+
+          ```Python
+          heroes = await session.execute(select(Hero)).scalars().all()
+          ```
+
+          instead you could use `exec()`:
+
+          ```Python
+          heroes = await session.exec(select(Hero)).all()
+          ```
+
+    await session.execute(
+
+test/knowledge_unification/test_history_fact_view.py::test_inverse_permission_edges_cannot_hide_behind_original_sql_join[grant]
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/bisheng/knowledge/domain/repositories/unification_history_view_repository.py:547: DeprecationWarning:
+          🚨 You probably want to use `session.exec()` instead of `session.execute()`.
+
+          This is the original SQLAlchemy `session.execute()` method that returns objects
+          of type `Row`, and that you have to call `scalars()` to get the model objects.
+
+          For example:
+
+          ```Python
+          heroes = await session.execute(select(Hero)).scalars().all()
+          ```
+
+          instead you could use `exec()`:
+
+          ```Python
+          heroes = await session.exec(select(Hero)).all()
+          ```
+
+    page = tuple((await session.execute(query.order_by(table.c.id).limit(200))).mappings())
+
+test/knowledge_unification/test_history_fact_view.py::test_inverse_permission_edges_cannot_hide_behind_original_sql_join[grant]
+test/knowledge_unification/test_history_fact_view.py::test_inverse_permission_edges_cannot_hide_behind_original_sql_join[grant]
+test/knowledge_unification/test_history_fact_view.py::test_inverse_permission_edges_cannot_hide_behind_original_sql_join[grant]
+test/knowledge_unification/test_history_fact_view.py::test_inverse_permission_edges_cannot_hide_behind_original_sql_join[grant]
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/bisheng/knowledge/domain/repositories/unification_history_view_repository.py:582: DeprecationWarning:
+          🚨 You probably want to use `session.exec()` instead of `session.execute()`.
+
+          This is the original SQLAlchemy `session.execute()` method that returns objects
+          of type `Row`, and that you have to call `scalars()` to get the model objects.
+
+          For example:
+
+          ```Python
+          heroes = await session.execute(select(Hero)).scalars().all()
+          ```
+
+          instead you could use `exec()`:
+
+          ```Python
+          heroes = await session.exec(select(Hero)).all()
+          ```
+
+    if (await session.execute(query.limit(1))).first() is not None:
+
+test/knowledge_unification/test_history_fact_view.py::test_inverse_permission_edges_cannot_hide_behind_original_sql_join[grant]
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/bisheng/knowledge/domain/repositories/unification_history_view_repository.py:594: DeprecationWarning:
+          🚨 You probably want to use `session.exec()` instead of `session.execute()`.
+
+          This is the original SQLAlchemy `session.execute()` method that returns objects
+          of type `Row`, and that you have to call `scalars()` to get the model objects.
+
+          For example:
+
+          ```Python
+          heroes = await session.execute(select(Hero)).scalars().all()
+          ```
+
+          instead you could use `exec()`:
+
+          ```Python
+          heroes = await session.exec(select(Hero)).all()
+          ```
+
+    if (await session.execute(self.exclude_affected_probe(query).limit(1))).first() is not None:
+
+test/knowledge_unification/test_history_fact_view.py::test_inverse_permission_edges_cannot_hide_behind_original_sql_join[grant]
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/bisheng/knowledge/domain/repositories/unification_history_view_repository.py:606: DeprecationWarning:
+          🚨 You probably want to use `session.exec()` instead of `session.execute()`.
+
+          This is the original SQLAlchemy `session.execute()` method that returns objects
+          of type `Row`, and that you have to call `scalars()` to get the model objects.
+
+          For example:
+
+          ```Python
+          heroes = await session.execute(select(Hero)).scalars().all()
+          ```
+
+          instead you could use `exec()`:
+
+          ```Python
+          heroes = await session.exec(select(Hero)).all()
+          ```
+
+    await session.execute(select(*table.c).where(table.c.id.in_(ids[offset : offset + 200])))
+
+test/knowledge_unification/test_history_fact_view.py::test_inverse_permission_edges_cannot_hide_behind_original_sql_join[mode]
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/bisheng/knowledge/domain/repositories/unification_history_view_repository.py:529: DeprecationWarning:
+          🚨 You probably want to use `session.exec()` instead of `session.execute()`.
+
+          This is the original SQLAlchemy `session.execute()` method that returns objects
+          of type `Row`, and that you have to call `scalars()` to get the model objects.
+
+          For example:
+
+          ```Python
+          heroes = await session.execute(select(Hero)).scalars().all()
+          ```
+
+          instead you could use `exec()`:
+
+          ```Python
+          heroes = await session.exec(select(Hero)).all()
+          ```
+
+    page = tuple((await session.execute(query.order_by(table.c.id).limit(200))).mappings())
+
+test/knowledge_unification/test_history_fact_view.py::test_corrected_workflow_owner_passes_global_after_tenant_probe
+test/knowledge_unification/test_history_fact_view.py::test_corrected_workflow_owner_passes_global_after_tenant_probe
+test/knowledge_unification/test_history_fact_view.py::test_corrected_workflow_owner_passes_global_after_tenant_probe
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/bisheng/knowledge/domain/repositories/unification_history_view_repository.py:374: DeprecationWarning:
+          🚨 You probably want to use `session.exec()` instead of `session.execute()`.
+
+          This is the original SQLAlchemy `session.execute()` method that returns objects
+          of type `Row`, and that you have to call `scalars()` to get the model objects.
+
+          For example:
+
+          ```Python
+          heroes = await session.execute(select(Hero)).scalars().all()
+          ```
+
+          instead you could use `exec()`:
+
+          ```Python
+          heroes = await session.exec(select(Hero)).all()
+          ```
+
+    await session.execute(select(*table.c).where(table.c.id.in_(ids[offset : offset + 200])))
+
+test/knowledge_unification/test_history_fact_view.py::test_corrected_workflow_owner_passes_global_after_tenant_probe
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/bisheng/knowledge/domain/repositories/unification_inventory_repository.py:375: DeprecationWarning:
+          🚨 You probably want to use `session.exec()` instead of `session.execute()`.
+
+          This is the original SQLAlchemy `session.execute()` method that returns objects
+          of type `Row`, and that you have to call `scalars()` to get the model objects.
+
+          For example:
+
+          ```Python
+          heroes = await session.execute(select(Hero)).scalars().all()
+          ```
+
+          instead you could use `exec()`:
+
+          ```Python
+          heroes = await session.exec(select(Hero)).all()
+          ```
+
+    mismatch = await session.execute(query.limit(1))
+
+test/knowledge_unification/test_history_fact_view.py: 11 warnings
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/bisheng/knowledge/domain/repositories/unification_inventory_repository.py:933: DeprecationWarning:
+          🚨 You probably want to use `session.exec()` instead of `session.execute()`.
+
+          This is the original SQLAlchemy `session.execute()` method that returns objects
+          of type `Row`, and that you have to call `scalars()` to get the model objects.
+
+          For example:
+
+          ```Python
+          heroes = await session.execute(select(Hero)).scalars().all()
+          ```
+
+          instead you could use `exec()`:
+
+          ```Python
+          heroes = await session.exec(select(Hero)).all()
+          ```
+
+    if (await session.execute(query)).first() is not None:
+
+test/knowledge_unification/test_migration_conversion_repository.py: 54 warnings
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/bisheng/knowledge/domain/repositories/unification_run_repository.py:320: DeprecationWarning:
+          🚨 You probably want to use `session.exec()` instead of `session.execute()`.
+
+          This is the original SQLAlchemy `session.execute()` method that returns objects
+          of type `Row`, and that you have to call `scalars()` to get the model objects.
+
+          For example:
+
+          ```Python
+          heroes = await session.execute(select(Hero)).scalars().all()
+          ```
+
+          instead you could use `exec()`:
+
+          ```Python
+          heroes = await session.exec(select(Hero)).all()
+          ```
+
+    await session.execute(select(Tenant.id).where(Tenant.id == tenant).with_for_update())
+
+test/knowledge_unification/test_migration_conversion_repository.py: 81 warnings
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/bisheng/knowledge/domain/repositories/unification_run_repository.py:303: DeprecationWarning:
+          🚨 You probably want to use `session.exec()` instead of `session.execute()`.
+
+          This is the original SQLAlchemy `session.execute()` method that returns objects
+          of type `Row`, and that you have to call `scalars()` to get the model objects.
+
+          For example:
+
+          ```Python
+          heroes = await session.execute(select(Hero)).scalars().all()
+          ```
+
+          instead you could use `exec()`:
+
+          ```Python
+          heroes = await session.exec(select(Hero)).all()
+          ```
+
+    row = (await session.execute(statement)).scalar_one_or_none()
+
+test/knowledge_unification/test_migration_conversion_repository.py: 54 warnings
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/bisheng/knowledge/domain/repositories/unification_run_repository.py:328: DeprecationWarning:
+          🚨 You probably want to use `session.exec()` instead of `session.execute()`.
+
+          This is the original SQLAlchemy `session.execute()` method that returns objects
+          of type `Row`, and that you have to call `scalars()` to get the model objects.
+
+          For example:
+
+          ```Python
+          heroes = await session.execute(select(Hero)).scalars().all()
+          ```
+
+          instead you could use `exec()`:
+
+          ```Python
+          heroes = await session.exec(select(Hero)).all()
+          ```
+
+    await session.execute(
+
+test/knowledge_unification/test_migration_conversion_repository.py: 170 warnings
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/bisheng/knowledge/domain/repositories/unification_resource_repository.py:387: DeprecationWarning:
+          🚨 You probably want to use `session.exec()` instead of `session.execute()`.
+
+          This is the original SQLAlchemy `session.execute()` method that returns objects
+          of type `Row`, and that you have to call `scalars()` to get the model objects.
+
+          For example:
+
+          ```Python
+          heroes = await session.execute(select(Hero)).scalars().all()
+          ```
+
+          instead you could use `exec()`:
+
+          ```Python
+          heroes = await session.exec(select(Hero)).all()
+          ```
+
+    return tuple((await session.execute(statement)).mappings())
+
+test/knowledge_unification/test_migration_conversion_repository.py: 157 warnings
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/bisheng/knowledge/domain/repositories/unification_space_membership_repository.py:412: DeprecationWarning:
+          🚨 You probably want to use `session.exec()` instead of `session.execute()`.
+
+          This is the original SQLAlchemy `session.execute()` method that returns objects
+          of type `Row`, and that you have to call `scalars()` to get the model objects.
+
+          For example:
+
+          ```Python
+          heroes = await session.execute(select(Hero)).scalars().all()
+          ```
+
+          instead you could use `exec()`:
+
+          ```Python
+          heroes = await session.exec(select(Hero)).all()
+          ```
+
+    rows = tuple((await session.execute(statement)).mappings())
+
+test/knowledge_unification/test_migration_conversion_repository.py: 28 warnings
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/bisheng/knowledge/domain/repositories/unification_control_repository.py:219: DeprecationWarning:
+          🚨 You probably want to use `session.exec()` instead of `session.execute()`.
+
+          This is the original SQLAlchemy `session.execute()` method that returns objects
+          of type `Row`, and that you have to call `scalars()` to get the model objects.
+
+          For example:
+
+          ```Python
+          heroes = await session.execute(select(Hero)).scalars().all()
+          ```
+
+          instead you could use `exec()`:
+
+          ```Python
+          heroes = await session.exec(select(Hero)).all()
+          ```
+
+    return tuple((await session.execute(statement)).mappings())
+
+test/knowledge_unification/test_migration_conversion_repository.py: 574 warnings
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/bisheng/knowledge/domain/repositories/unification_conversion_repository.py:98: DeprecationWarning:
+          🚨 You probably want to use `session.exec()` instead of `session.execute()`.
+
+          This is the original SQLAlchemy `session.execute()` method that returns objects
+          of type `Row`, and that you have to call `scalars()` to get the model objects.
+
+          For example:
+
+          ```Python
+          heroes = await session.execute(select(Hero)).scalars().all()
+          ```
+
+          instead you could use `exec()`:
+
+          ```Python
+          heroes = await session.exec(select(Hero)).all()
+          ```
+
+    rows = tuple((await session.execute(query)).mappings())
+
+test/knowledge_unification/test_migration_conversion_repository.py: 230 warnings
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/bisheng/knowledge/domain/repositories/unification_conversion_repository.py:614: DeprecationWarning:
+          🚨 You probably want to use `session.exec()` instead of `session.execute()`.
+
+          This is the original SQLAlchemy `session.execute()` method that returns objects
+          of type `Row`, and that you have to call `scalars()` to get the model objects.
+
+          For example:
+
+          ```Python
+          heroes = await session.execute(select(Hero)).scalars().all()
+          ```
+
+          instead you could use `exec()`:
+
+          ```Python
+          heroes = await session.exec(select(Hero)).all()
+          ```
+
+    await session.execute(
+
+test/knowledge_unification/test_migration_conversion_repository.py: 10 warnings
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/bisheng/knowledge/domain/repositories/unification_conversion_repository.py:557: DeprecationWarning:
+          🚨 You probably want to use `session.exec()` instead of `session.execute()`.
+
+          This is the original SQLAlchemy `session.execute()` method that returns objects
+          of type `Row`, and that you have to call `scalars()` to get the model objects.
+
+          For example:
+
+          ```Python
+          heroes = await session.execute(select(Hero)).scalars().all()
+          ```
+
+          instead you could use `exec()`:
+
+          ```Python
+          heroes = await session.exec(select(Hero)).all()
+          ```
+
+    await session.execute(
+
+test/knowledge_unification/test_migration_conversion_repository.py: 20 warnings
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/bisheng/knowledge/domain/repositories/unification_conversion_repository.py:570: DeprecationWarning:
+          🚨 You probably want to use `session.exec()` instead of `session.execute()`.
+
+          This is the original SQLAlchemy `session.execute()` method that returns objects
+          of type `Row`, and that you have to call `scalars()` to get the model objects.
+
+          For example:
+
+          ```Python
+          heroes = await session.execute(select(Hero)).scalars().all()
+          ```
+
+          instead you could use `exec()`:
+
+          ```Python
+          heroes = await session.exec(select(Hero)).all()
+          ```
+
+    await session.execute(
+
+test/knowledge_unification/test_migration_conversion_repository.py: 20 warnings
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/bisheng/knowledge/domain/repositories/unification_conversion_repository.py:586: DeprecationWarning:
+          🚨 You probably want to use `session.exec()` instead of `session.execute()`.
+
+          This is the original SQLAlchemy `session.execute()` method that returns objects
+          of type `Row`, and that you have to call `scalars()` to get the model objects.
+
+          For example:
+
+          ```Python
+          heroes = await session.execute(select(Hero)).scalars().all()
+          ```
+
+          instead you could use `exec()`:
+
+          ```Python
+          heroes = await session.exec(select(Hero)).all()
+          ```
+
+    await session.execute(
+
+test/knowledge_unification/test_migration_conversion_repository.py: 10 warnings
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/bisheng/knowledge/domain/repositories/unification_conversion_repository.py:594: DeprecationWarning:
+          🚨 You probably want to use `session.exec()` instead of `session.execute()`.
+
+          This is the original SQLAlchemy `session.execute()` method that returns objects
+          of type `Row`, and that you have to call `scalars()` to get the model objects.
+
+          For example:
+
+          ```Python
+          heroes = await session.execute(select(Hero)).scalars().all()
+          ```
+
+          instead you could use `exec()`:
+
+          ```Python
+          heroes = await session.exec(select(Hero)).all()
+          ```
+
+    await session.execute(
+
+test/knowledge_unification/test_migration_conversion_repository.py::test_locked_scope_rechecks_the_real_sql_checkpoint_before_any_business_write
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/test/knowledge_unification/test_migration_conversion_repository.py:424: DeprecationWarning:
+          🚨 You probably want to use `session.exec()` instead of `session.execute()`.
+
+          This is the original SQLAlchemy `session.execute()` method that returns objects
+          of type `Row`, and that you have to call `scalars()` to get the model objects.
+
+          For example:
+
+          ```Python
+          heroes = await session.execute(select(Hero)).scalars().all()
+          ```
+
+          instead you could use `exec()`:
+
+          ```Python
+          heroes = await session.exec(select(Hero)).all()
+          ```
+
+    await session.execute(
+
+test/knowledge_unification/test_migration_conversion_repository.py::test_core_sql_link_change_after_scope_lock_is_not_erased_by_planned_deletion
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/test/knowledge_unification/test_migration_conversion_repository.py:441: DeprecationWarning:
+          🚨 You probably want to use `session.exec()` instead of `session.execute()`.
+
+          This is the original SQLAlchemy `session.execute()` method that returns objects
+          of type `Row`, and that you have to call `scalars()` to get the model objects.
+
+          For example:
+
+          ```Python
+          heroes = await session.execute(select(Hero)).scalars().all()
+          ```
+
+          instead you could use `exec()`:
+
+          ```Python
+          heroes = await session.exec(select(Hero)).all()
+          ```
+
+    await session.execute(sa.update(raw.TagLink.__table__).where(raw.TagLink.id == 1).values(resource_id="2"))
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+68 passed, 2 skipped, 2514 warnings in 9.11s

@@ -7,11 +7,13 @@ import { showApiError } from '~/api/request';
  * so the two surfaces render identical content.
  */
 import { Colored, Outlined } from 'bisheng-icons';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { ChatCitation } from '~/api/chatApi';
 import type { CitationDocumentPreviewState } from '~/components/Chat/Messages/Content/CitationDocumentPreviewDrawer';
 import { NotificationSeverity } from '~/common';
-import Markdown from '~/components/Chat/Messages/Content/Markdown';
+import { ClientChatMarkdown } from '~/pages/appChat/components/ClientChatMarkdown';
+import { MarkdownImage } from '~/components/Chat/Messages/Content/LegacyMarkdownImages';
+import { renderDeliverableLink } from './DeliverableLink';
 import FilePreview from '~/pages/knowledge/FilePreview';
 import { Button } from '~/components/ui';
 import { LoadingIcon } from '~/components/ui/icon/Loading';
@@ -215,17 +217,16 @@ export function PreviewBody({ file, versionId, fileList, onArtifactPreview, cita
         }
     }, []);
 
-    const resolveArtifactLink = useCallback(
-        (href: string) => resolveDeliverableLink(fileListRef.current, href),
-        [],
+    const renderImage = useCallback(
+        (image: { src?: string; alt?: string; title?: string }) => <MarkdownImage {...image} resolveImageSrc={resolveImageSrc} />,
+        [resolveImageSrc],
     );
 
-    const handleArtifactPreview = useCallback(
-        (matched: unknown) => {
-            if (matched && onArtifactPreview) {
-                onArtifactPreview(matched as ArtifactFile);
-            }
-        },
+    const renderLink = useMemo(
+        () => onArtifactPreview
+            ? (href: string, children: ReactNode) =>
+                renderDeliverableLink(href, children, (target) => resolveDeliverableLink(fileListRef.current, target), onArtifactPreview)
+            : undefined,
         [onArtifactPreview],
     );
 
@@ -329,15 +330,13 @@ export function PreviewBody({ file, versionId, fileList, onArtifactPreview, cita
             <div className="group/mk relative">
                 <MarkdownOutline contentRef={markdownRef} contentKey={markdownText} />
                 <div ref={markdownRef} className="bs-mkdown p-8">
-                    <Markdown
+                    <ClientChatMarkdown
                         content={markdownText}
-                        isLatestMessage={true}
-                        webContent={false}
+                        readOnly={false}
                         citations={citations}
                         messageId={messageId}
-                        resolveImageSrc={resolveImageSrc}
-                        resolveArtifactLink={onArtifactPreview ? resolveArtifactLink : undefined}
-                        onArtifactPreview={onArtifactPreview ? handleArtifactPreview : undefined}
+                        renderImage={renderImage}
+                        renderLink={renderLink}
                         onOpenSourcePreview={onOpenSource}
                     />
                 </div>

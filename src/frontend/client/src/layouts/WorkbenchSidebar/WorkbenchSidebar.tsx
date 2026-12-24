@@ -14,17 +14,25 @@ import { UserPopMenu } from '../UserPopMenu';
 import { useWorkbenchNavLinks } from '../useWorkbenchNavLinks';
 import { SidebarConversationList } from './SidebarConversationList';
 import { SidebarProjects } from './SidebarProjects';
+import type { SidebarEntry } from './useSidebarEntries';
 import { splitSidebarEntries, useSidebarEntries } from './useSidebarEntries';
 import { WorkbenchSidebarUnderlay } from './WorkbenchSidebarUnderlay';
 import './workbench-navigation.css';
-
-/** Shown next to the logo when the admin has not configured a 首页 display name. */
-const DEFAULT_BRAND_NAME = 'BISHENG';
 
 const BRAND_LINK = 'flex h-8 min-w-0 items-center gap-2.5';
 
 const NAV_ROW = 'flex w-full items-center gap-2 rounded-lg px-2 py-1 text-left text-body text-text-1 transition-colors hover:bg-fill-1';
 const noop = () => undefined;
+
+/** Stable hooks for UI smoke scripts; independent of labels and order. */
+const ENTRY_TEST_IDS: Record<SidebarEntry['id'], string> = {
+  knowledge: 'sidebar-nav-knowledge',
+  channel: 'sidebar-nav-channel',
+  apps: 'sidebar-nav-apps',
+  skills: 'sidebar-nav-skills',
+  capabilities: 'sidebar-nav-capabilities',
+  square: 'sidebar-nav-square',
+};
 
 interface SidebarNavRowProps {
   to: string;
@@ -32,11 +40,12 @@ interface SidebarNavRowProps {
   label: string;
   active?: boolean;
   onClick?: (event: MouseEvent<HTMLAnchorElement>) => void;
+  testId?: string;
 }
 
-function SidebarNavRow({ to, icon, label, active = false, onClick }: SidebarNavRowProps) {
+function SidebarNavRow({ to, icon, label, active = false, onClick, testId }: SidebarNavRowProps) {
   return (
-    <NavLink to={to} onClick={onClick} className={cn(NAV_ROW, active && 'bg-fill-2 hover:bg-fill-2')}>
+    <NavLink to={to} onClick={onClick} data-testid={testId} className={cn(NAV_ROW, active && 'bg-fill-2 hover:bg-fill-2')}>
       {cloneElement(icon as ReactElement, { className: 'size-4 shrink-0' })}
       <span className="min-w-0 flex-1 truncate py-px">{label}</span>
     </NavLink>
@@ -79,7 +88,7 @@ export function WorkbenchSidebar({ hidden = false, mobile = false, open = false,
   const homeLink = links.find((link) => link.section === 'home');
   const { shown: entries, more: moreEntries } = splitSidebarEntries(allEntries, homeLink !== undefined);
   const moreActive = moreEntries.some((entry) => entry.active);
-  const brandName = bsConfig?.homeMenuDisplayName?.trim() || DEFAULT_BRAND_NAME;
+  const brandName = bsConfig?.homeMenuDisplayName?.trim() || localize('bisheng'); // blank = white-label brand name
   const logoSrc = bsConfig?.sidebarIcon?.image ? __APP_ENV__.BASE_URL + bsConfig.sidebarIcon.image : '';
 
   // A granted 首页 starts a fresh chat; without the grant the link target is the
@@ -148,6 +157,7 @@ export function WorkbenchSidebar({ hidden = false, mobile = false, open = false,
             icon={<Outlined.MessagePlus />}
             label={localize('com_nav_start_new_chat')}
             onClick={handleNewChat}
+            testId="sidebar-new-chat"
           />
         )}
         {entries.map((entry) => (
@@ -158,6 +168,7 @@ export function WorkbenchSidebar({ hidden = false, mobile = false, open = false,
             label={entry.label}
             active={entry.active}
             onClick={handleSamePathClick(entry.to)}
+            testId={ENTRY_TEST_IDS[entry.id]}
           />
         ))}
         {moreEntries.length > 0 && (
@@ -169,7 +180,7 @@ export function WorkbenchSidebar({ hidden = false, mobile = false, open = false,
                 <DropdownItem
                   key={entry.id}
                   icon={entry.icon}
-
+                  data-testid={ENTRY_TEST_IDS[entry.id]}
                   onSelect={() => {
                     if (entry.to !== pathname) navigate(entry.to);
                     handleNavigate();
@@ -179,6 +190,7 @@ export function WorkbenchSidebar({ hidden = false, mobile = false, open = false,
              </>}>
               <button
                 type="button"
+                data-testid="sidebar-nav-more"
                 className={cn(NAV_ROW, 'data-[state=open]:bg-fill-1', moreActive && 'bg-fill-2 hover:bg-fill-2')}
               >
                 <Outlined.More className="size-4 shrink-0" />
@@ -213,6 +225,7 @@ export function WorkbenchSidebar({ hidden = false, mobile = false, open = false,
               target="_blank"
               rel="noreferrer"
               aria-label={localize('com_nav_admin_panel')}
+              data-testid="sidebar-admin-entry"
               onClick={handleNavigate}
               className="flex size-8 shrink-0 items-center justify-center rounded-lg text-text-1 outline-none transition-colors hover:bg-fill-1 focus-visible:bg-fill-1"
             >

@@ -50,7 +50,7 @@ metadata:
 | `BISHENG_APP_BASE_PATH` | 对外基路径,如 `/apps/my-app` | `bisheng dev` 下同样是 `/apps/<slug>`;直接 `python main.py` 时未设置 |
 | `BISHENG_APP_DB_URL` | 应用数据库连接串,如 `sqlite:////data/app.db` | 自己给个 `/data` 或本地路径 |
 | `BISHENG_APP_DB_PATH` | 数据库文件路径,如 `/data/app.db` | 同上 |
-| `BISHENG_APP_HEALTH_PATH` | 健康探测路径,恒为 `/`(不可配置) | `/` |
+| `BISHENG_APP_HEALTH_PATH` | 托管健康探测路径，取自清单的 `health.path`，默认 `/` | `/` |
 | `BISHENG_APP_ID` / `BISHENG_APP_SLUG` / `BISHENG_APP_VERSION` | 平台侧标识 | 可不用 |
 | `BISHENG_PLATFORM_API_BASE` | 平台 API 基址(调用平台能力时用) | 可不用 |
 | `HTTP_PROXY` / `HTTPS_PROXY` / `NO_PROXY`(及小写同名) | 出站代理,访问外网只能经过它(见 §2 `egress.domains`);应用自带的同名值会被覆盖 | 不设 |
@@ -98,9 +98,9 @@ metadata:
   SSE(`text/event-stream`)同样可用、本地也能测;长连接**每几分钟发一次心跳**(入口上游读超时 600s,静默超过就会被断开)。
 - **运行环境三选一**:`python3.11`(Python 服务)/ `node20`(Node.js 服务)/ `static`(纯静态页面,平台用 nginx 托管)。
   不确定目标平台装了哪几个时,以 `bisheng deploy` 预检回的 16222 提示为准——它会列出本环境实际支持的取值。
-- **健康检查探 `/`,路径固定、不可配置**:发布时的启动探活和运行期的容器健康检查用同一条规则——直接请求容器的 `/`,
-  **不带身份头、不跟随跳转**,状态码低于 500 即通过(最好是 2xx)。所以 `/` 不能要求身份,也不能报 5xx。
-  启动探活最多等 90 秒;失败(16228)时 CLI 打印「应用启动输出(末尾)」,即容器最后 40 行输出。探活环境里 `BISHENG_APP_BASE_PATH` 已是 `/apps/<slug>`。
+- **健康检查**直接请求应用端口上的 `health.path`，应用就绪时应在该路径返回 HTTP 200。探测请求不带身份头，也不经过 `BISHENG_APP_BASE_PATH` 前缀。
+  `health.timeout` 是单次请求超时，`health.startup_timeout` 是等待应用就绪的总时长。发布预检、预览和上线使用该版本的配置，并受平台任务截止时间约束。
+  启动探活失败（16228）时，CLI 打印「应用启动输出(末尾)」。
 - **数据持久性**:版本切换由平台隔离生产数据库写入者,不要让两个版本自行同时写库。WAL(`PRAGMA journal_mode=WAL`)用于改善同一版本内的请求并发,不能代替平台的迁移围栏。
 - **启动命令解析顺序**(最显式优先):版本2的 `delivery.startup.command` 优先,其次是项目根 `Procfile` 的 `web:` 行,再回落以下入口:
   - `python3.11`:`Procfile` 的 `web:` 行 → `main.py` → `app.py`。
@@ -146,7 +146,15 @@ port: 8080                   # 必填,应用监听的端口
 
 **字段红线(容易踩):**
 - 必填三项:`name` / `runtime` / `port`。缺一个都部署不了。
-- 顶层没有 `health` / `command` / `entry` / `start` 字段；版本2的显式启动 argv 写在 `delivery.startup.command`。健康检查沿用平台约定。
+- 版本 2 的显式启动 argv 写在 `delivery.startup.command`。顶层可选的 `health` 配置如下，两项时间均以秒为单位。启动等待省略时沿用部署默认值，通常为 90 秒。
+
+  ```yaml
+  health:
+    path: /healthz        # 应用内路径，默认 /
+    timeout: 5            # 单次探测 1–10 秒，默认 2 秒
+    startup_timeout: 180  # 启动等待 1–1800 秒
+  ```
+
 - 显式版本1仍保留兼容源码镜像交付；版本2也可显式选择 `delivery.mode: source-image` 或固定完整镜像的 `image`。这是清单/交付格式,不代表旧运行控制协议仍可用。历史冻结版本不会因新默认而被重新解释。
 - `capabilities:`(声明要调用的平台模型/知识库)由另一份技能覆盖:**平台能力接线**(`platform-wiring`)
   的「知识库检索」一章讲怎么声明、怎么以当前访问者的身份检索;本包只管交付,不讲接线。
@@ -266,9 +274,9 @@ bisheng deploy . --wait               # --wait-timeout 秒数,默认 1800
 - [ ] 服务绑的是 `0.0.0.0`,不是 `127.0.0.1`。
 - [ ] 需要写文件的地方(数据库/缓存/上传)都写在 `/data` 下;数据库连接用 `BISHENG_APP_DB_URL`/`BISHENG_APP_DB_PATH`。
 - [ ] 对外链接/表单 action/跳转/静态资源都带了 `BISHENG_APP_BASE_PATH`,或用框架相对路径;没有手写 `/开头` 的根绝对路径。
-- [ ] 应用在 `/` 不带身份头时返回低于 500 的状态码(最好 2xx),而且这个请求很便宜(健康检查每 10 秒探一次)。
+- [ ] 应用就绪后，健康检查路径在不带身份头时快速返回 HTTP 200。
 - [ ] 用了 WebSocket 的话:前端对任何 close 都自动重连(约每 15 分钟会被关一次);清单里没有 WebSocket 相关的键。
-- [ ] `bisheng-app.yaml` 有 `name`/`runtime`(`python3.11` / `node20` / `static` 之一)/`port`;没有 `health`/`command` 等未知字段。
+- [ ] `bisheng-app.yaml` 有 `name`/`runtime`(`python3.11` / `node20` / `static` 之一)/`port`，可选的 `health` 配置符合上述格式。
 - [ ] 启动命令写在 `Procfile` 的 `web:` 行(或用 `main.py`/`app.py` 默认入口),不依赖 `BISHENG_APP_START` 或自定义环境变量。
 - [ ] 没有硬编码密钥/连接串/自建登录页。
 - [ ] 应用要访问的外网地址都写进了 `egress.domains`;发请求的 HTTP 客户端会读 `HTTPS_PROXY`。

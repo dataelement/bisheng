@@ -5,7 +5,9 @@ import sys
 from typing import Any
 
 from langchain_core.tools import BaseTool
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, create_model
+
+from bisheng.common.errcode.sandbox import SandboxExecTimeoutError, SandboxTerminationUnknownError
 
 CODE_BLOCK_PATTERN = r"```(\w*)\n(.*?)\n```"
 DEFAULT_TIMEOUT = 600
@@ -62,17 +64,47 @@ class CodeInterpreterTool(BaseTool):
     description: str = "code interpreter"
     args_schema: type[BaseModel] = CodeInterpreterToolArguments
     executor: Any = None
+    max_runtime_s: int | None = None
 
-    def _run(self, python_code: str) -> dict:
-        return self.executor.run(python_code)
+    def model_post_init(self, context: Any) -> None:
+        super().model_post_init(context)
+        if self.max_runtime_s is not None:
+            self.args_schema = create_model(
+                CodeInterpreterToolArguments.__name__,
+                __base__=self.args_schema,
+                timeout_s=(
+                    int | None,
+                    Field(
+                        default=None,
+                        strict=True,
+                        gt=0,
+                        description=f"Script time limit in seconds. At most {self.max_runtime_s} seconds. "
+                        "Omit to use that limit. You may request a shorter time.",
+                    ),
+                ),
+            )
 
-    async def _arun(self, python_code: str) -> dict:
+    def _run_options(self, timeout_s: int | None) -> dict:
+        if self.max_runtime_s is None:
+            return {}
+        return {"timeout": min(timeout_s or self.max_runtime_s, self.max_runtime_s)}
+
+    def _run(self, python_code: str, timeout_s: int | None = None) -> dict:
+        try:
+            return self.executor.run(python_code, **self._run_options(timeout_s))
+        except (SandboxExecTimeoutError, SandboxTerminationUnknownError) as exc:
+            return {"exitcode": 1, "log": str(exc), "file_list": []}
+
+    async def _arun(self, python_code: str, timeout_s: int | None = None) -> dict:
         # Serialization of calls on one workspace lives in the executor, not on
         # this object: deep agents shallow-copy tools and share the executor.
         arun = getattr(self.executor, "arun", None)
         if arun is None:
-            return await asyncio.to_thread(self._run, python_code)
-        return await arun(python_code)
+            return await asyncio.to_thread(self._run, python_code, timeout_s)
+        try:
+            return await arun(python_code, **self._run_options(timeout_s))
+        except (SandboxExecTimeoutError, SandboxTerminationUnknownError) as exc:
+            return {"exitcode": 1, "log": str(exc), "file_list": []}
 
     def close(self) -> None:
         self.executor.close()

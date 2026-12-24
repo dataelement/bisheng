@@ -28,13 +28,13 @@ async def test_creation_audit_observes_only_committed_assistants(
     monkeypatch.setattr(audit_log, "get_sync_db_session", managed_db.sync_sessions)
     monkeypatch.setattr(service.AssistantService, "judge_name_repeat", Mock(return_value=False))
     monkeypatch.setattr(service.AssistantService, "get_logo_share_link", Mock())
-    monkeypatch.setattr(service.LLMService, "get_assistant_llm", AsyncMock(return_value=SimpleNamespace(llm_list=[])))
+    monkeypatch.setattr(
+        "bisheng.dsh.domain.services.model_catalog.visible_workbench_models", AsyncMock(return_value=[])
+    )
     monkeypatch.setattr(service, "check_business_action", AsyncMock(return_value=False))
     monkeypatch.setattr(service.telemetry_service, "log_event", AsyncMock())
     monkeypatch.setattr("bisheng.api.services.audit_log.UserGroupDao.get_user_group", Mock(return_value=[]))
     monkeypatch.setattr(org_snapshot, "resolve_user_dept", Mock(return_value=(-1, None)))
-    runtime = SimpleNamespace(aprepare_source_bindings=AsyncMock(), aapply_source_bindings=AsyncMock())
-    monkeypatch.setattr(service, "get_reference_binding_runtime", AsyncMock(return_value=runtime))
     authorize = AsyncMock(side_effect=RuntimeError("projection failed") if projection_fails else None)
     monkeypatch.setattr(
         service, "get_f048_resource_adapter", AsyncMock(return_value=SimpleNamespace(authorize_created=authorize))

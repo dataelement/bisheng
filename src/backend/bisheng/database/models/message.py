@@ -227,13 +227,20 @@ class ChatMessageDao(MessageBase):
 
     @classmethod
     def get_messages_by_chat_id(
-        cls, chat_id: str, category_list: list | None = None, limit: int = 10
+        cls, chat_id: str, category_list: list | None = None, limit: int = 10, *, before: ChatMessage | None = None
     ) -> list[ChatMessage]:
         with get_sync_db_session() as session:
             statement = select(ChatMessage).where(ChatMessage.chat_id == chat_id)
             if category_list:
                 statement = statement.where(ChatMessage.category.in_(category_list))
-            statement = statement.limit(limit).order_by(ChatMessage.create_time.desc())
+            if before is not None:
+                statement = statement.where(
+                    or_(
+                        ChatMessage.create_time < before.create_time,
+                        (ChatMessage.create_time == before.create_time) & (ChatMessage.id < before.id),
+                    )
+                )
+            statement = statement.limit(limit).order_by(ChatMessage.create_time.desc(), ChatMessage.id.desc())
             return session.exec(statement).all()
 
     @classmethod

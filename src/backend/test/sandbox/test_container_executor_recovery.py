@@ -14,7 +14,7 @@ import pytest
 from fake_runner import FakeResponse
 from fake_runner import FakeRunnerClient as _BaseFakeRunnerClient
 
-from bisheng.common.errcode.sandbox import SandboxExecTimeoutError, SandboxProtocolError
+from bisheng.common.errcode.sandbox import SandboxExecTimeoutError, SandboxProtocolError, SandboxTerminationUnknownError
 from bisheng_langchain.gpts.tools.code_interpreter import container_executor as ce
 from bisheng_langchain.gpts.tools.code_interpreter.container_executor import ContainerExecutor
 
@@ -226,33 +226,59 @@ def test_timeout_reaches_the_model_as_a_timeout_with_partial_output(tmp_path):
     fake = ScriptedRunner()
     fake.add_replica(URL)
     fake.exec_script = [
-        {"exitcode": 124, "stdout": "step 1 done\n", "stderr": "", "duration_ms": 60000, "killed_reason": "timeout"}
+        {
+            "exitcode": 124,
+            "stdout": "step 1 done\n",
+            "stderr": "",
+            "duration_ms": 60000,
+            "killed_reason": "timeout",
+            "termination_confirmed": True,
+            "workspace_reset": True,
+        }
     ]
     exe = _exe(fake)
     with pytest.raises(SandboxExecTimeoutError) as err:
         exe.execute_code("import time; time.sleep(10**6)", timeout=60, work_dir=str(tmp_path))
     text = str(err.value)
     assert err.value.Code == 28003
-    assert "wall-clock timeout of 60s" in text
+    assert "timed out after 60s" in text
     assert "step 1 done" in text
     # The session itself is fine; a later call reuses it.
     assert exe._session_id is not None
 
 
-def test_http_timeout_on_exec_names_the_wall_clock_limit(tmp_path):
+def test_http_timeout_blocks_new_calls_until_original_runner_confirms_exit(tmp_path, monkeypatch):
+    import fakeredis
     import httpx
 
     class SlowRunner(ScriptedRunner):
+        ready = False
+        first_exec = True
+
         def request(self, method, url, **kwargs):
-            if url.endswith("/exec"):
+            if url.endswith("/exec") and self.first_exec:
+                self.first_exec = False
                 raise httpx.ReadTimeout("slow")
+            if url.endswith("?confirm=true"):
+                self.calls.append((method, url))
+                return FakeResponse(200, json_data={"ok": True, "termination_confirmed": self.ready})
             return super().request(method, url, **kwargs)
 
     fake = SlowRunner()
     fake.add_replica(URL)
-    with pytest.raises(SandboxExecTimeoutError) as err:
-        _exe(fake, keep_session=False).execute_code("x", timeout=30, work_dir=str(tmp_path))
-    assert "wall-clock timeout of 30s" in str(err.value)
+    redis = fakeredis.FakeRedis()
+    monkeypatch.setattr(ce.ContainerExecutor, "_execution_record", lambda _self: (redis, "test-execution"))
+    executor = _exe(fake, keep_session=False)
+    with pytest.raises(SandboxTerminationUnknownError, match="Do not retry"):
+        executor.execute_code("x", timeout=30, work_dir=str(tmp_path))
+    # Another worker must observe the same pending stop before acquiring a new lease.
+    executor = _exe(fake, keep_session=False)
+    with pytest.raises(SandboxTerminationUnknownError):
+        executor.execute_code("y", timeout=30, work_dir=str(tmp_path))
+    assert _count(fake, "POST", "/v1/sessions") == 1
+    fake.ready = True
+    assert executor.execute_code("z", timeout=30, work_dir=str(tmp_path))[0] == 0
+    assert _count(fake, "POST", "/v1/sessions") == 2
 
 
 # ---------------------------------------------------------------- D3 / C5

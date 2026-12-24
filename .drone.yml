@@ -217,6 +217,41 @@ volumes:
 
 ---
 
+# 部署 116 之后自动跑一次必备自检。单独成一条流水线，自检结果不影响对部署是否成功的判断。
+# --report-only：必备项没通过时只输出报告；没有跑起来或没有跑完仍然报错。
+# 说明和改为标红的条件见 docs/deploy-checklist/README.md。
+kind: pipeline
+type: docker
+name: release_selfcheck
+
+clone:
+  disable: true
+
+depends_on:
+  - cicd
+
+steps:
+  - name: selfcheck
+    image: appleboy/drone-ssh
+    pull: if-not-exists
+    settings:
+      host: 192.168.106.116
+      username: root
+      password:
+        from_secret: sshpwd
+      command_timeout: 45m
+      script:
+        - for i in $(seq 60); do curl -fsS -o /dev/null http://127.0.0.1:7861/health && break; sleep 5; done
+        - docker exec bisheng-test-backend python scripts/run_selfcheck.py --report-only
+
+trigger:
+  branch:
+    - release
+  event:
+    - push
+
+---
+
 kind: pipeline # 定义对象类型，还有secret和signature两种类型
 type: docker # 定义流水线类型，还有kubernetes、exec、ssh等类型
 name: feat_cicd # 定义流水线名称

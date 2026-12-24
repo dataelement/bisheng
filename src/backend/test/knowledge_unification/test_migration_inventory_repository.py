@@ -31,6 +31,7 @@ from bisheng.database.models.assistant import Assistant, AssistantLink
 from bisheng.database.models.flow import Flow
 from bisheng.database.models.flow_version import FlowVersion
 from bisheng.database.models.tenant import Tenant
+from bisheng.dsh_market.domain.models import MarketInstallPolicy
 from bisheng.knowledge.domain.models.knowledge import Knowledge
 from bisheng.llm.domain.models.llm_server import LLMModel, LLMServer
 from bisheng.llm.domain.models.tenant_system_model_config import TenantSystemModelConfig
@@ -39,6 +40,7 @@ from bisheng.user.domain.models.user import User
 
 TABLES = (
     Tenant,
+    MarketInstallPolicy,
     User,
     Flow,
     FlowVersion,

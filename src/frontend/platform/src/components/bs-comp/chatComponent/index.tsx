@@ -17,11 +17,12 @@ export default function ChatComponent({
     onClickClear,
     chat,
     loadMore,
-    version
+    version,
+    composerAttachments
 }) {
 
     return <div className="relative h-full">
         <MessagePanne questions={questions} canExecute logo={logo} debug={debug} version={version} useName={useName} guideWord={guideWord} loadMore={loadMore} chat={chat}></MessagePanne>
-        <ChatInput clear={clear} version={version} form={form} wsUrl={wsUrl} inputForm={inputForm} onBeforSend={onBeforSend} onClickClear={onClickClear}></ChatInput>
+        <ChatInput clear={clear} version={version} form={form} wsUrl={wsUrl} inputForm={inputForm} onBeforSend={onBeforSend} onClickClear={onClickClear} composerAttachments={composerAttachments}></ChatInput>
     </div>
 };

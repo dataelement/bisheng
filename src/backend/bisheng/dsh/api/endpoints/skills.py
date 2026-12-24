@@ -21,14 +21,23 @@ router = APIRouter(prefix="/dsh/skills")
 
 @router.get("")
 async def list_skills(user=Depends(UserPayload.get_login_user)):
+    from bisheng.tool.domain.services.user_availability import usage_mode_of
+
     rows = []
-    for skill, enabled in await UserSkillsService(user.user_id).records(False):
+    users = UserSkillsService(user.user_id)
+    explicit = await users.explicit_states()
+    for skill, enabled in await users.records(False):
+        if skill.auto_enabled:
+            # F005 / AC-18: always on, so not listed for a switch.
+            continue
         entry = {
             "id": skill.id,
             "name": skill.name,
             "display_name": skill.display_name or skill.name,
             "description": skill.description,
             "enabled": enabled,
+            "usage_mode": usage_mode_of(skill),
+            "availability_explicit": skill.id in explicit,
             "content_hash": skill.content_hash,
             "source": skill_provider(skill),
             "builtin_key": skill.name if skill.source == "builtin" else None,

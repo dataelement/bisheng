@@ -1,0 +1,41 @@
+{
+  "tenant_id": 2,
+  "workspace_states": {
+    "closed": 110
+  },
+  "cleanup_pending": 0,
+  "cleanup_errors": 0,
+  "remaining_objects": 0,
+  "active_temporary_service_accounts": [],
+  "maintenance": [
+    {
+      "closed": 0,
+      "removed": 0,
+      "pending": 0,
+      "failures": 0,
+      "oldest_pending_seconds": 0
+    },
+    {
+      "closed": 0,
+      "removed": 0,
+      "pending": 0,
+      "failures": 0,
+      "oldest_pending_seconds": 0
+    }
+  ],
+  "root_config_hashes": {
+    "knowledge_llm": "fabef1948c30b563da399b3586ddf2b5b254221df6d562eeff0fcd63bfd910c6",
+    "assistant_llm": "cf43851b53305c080b3b93399f100fa4071a6df1759972e0b8196245623a59fc",
+    "evaluation_llm": "ff8676a6401dc7bcd235d272e03d01c23779080bfdb01fb060ba96c711b90b0c",
+    "workflow_llm": "ff8676a6401dc7bcd235d272e03d01c23779080bfdb01fb060ba96c711b90b0c",
+    "linsight_llm": "72d06cc547890c619c6123070ab1f674918f5b17d27bd7e3b497e12fd75c09e3"
+  },
+  "root_hashes_unchanged": true,
+  "root_hash_table": "tenant_system_model_config; explicit tenant_id=1",
+  "original_skill_package_hashes": {
+    "5": "dc5c2b4c602a03e75e42e144ac1939a5aae0e8a363cbac458033940dcb95e257",
+    "6": "95114f24ac034aab20f45b5c4198c5dcab0f896f5ee217fb1982f95b1f19e47c",
+    "7": "32b65d8382e2a99196b6c929810b0791c54363c5d2ea4b7db87b9582f98ef7bf"
+  },
+  "skill_packages_unchanged": true
+}

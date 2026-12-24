@@ -1,7 +1,7 @@
 import { useRef, type ReactNode, type RefObject } from 'react';
 import { Outlined } from 'bisheng-icons';
 import { useLoadingIndicatorRenderer } from '@bisheng/ui';
-import { asRecord, displayText, sourceId } from '../core/normalizeHistory';
+import { asRecord, displayText, parsePayload, sourceId } from '../core/normalizeHistory';
 import { splitMessageContent } from '../core/messageContent';
 import type { RunPresentation } from '../core/describeRun';
 import type { ChatMessage } from '../core/types';
@@ -41,6 +41,8 @@ function ConversationRow({ message, canExecute, labels, slots, onChoice, onError
   const renderIndicator = useLoadingIndicatorRenderer();
   const contentRef = useRef<HTMLDivElement>(null);
   const payload = asRecord(message.payload);
+  const notices = payload.runtime_warnings ?? asRecord(parsePayload(message.raw.extra)).runtime_warnings;
+  const warnings = Array.isArray(notices) ? notices.filter((item): item is string => typeof item === 'string') : [];
   const { text, reasoning } = splitMessageContent(message.text);
   const title = slots.title?.(message) ?? '';
   const logo = slots.avatar?.(message);
@@ -93,9 +95,10 @@ function ConversationRow({ message, canExecute, labels, slots, onChoice, onError
     selection={slots.selection?.(message)}
     reasoning={<ReasoningDetails text={reasoningText} stopped={stopped} pending={!message.final && !stopped} labels={labels} />}
     hideBody={!!reasoningText && !text && !message.files.length}
-    status={stopStatus}
+    status={<>{stopStatus}{warnings.map((warning, index) => <p key={index} role="status" className="mt-2 text-body-sm text-warning">{warning}</p>)}</>}
     pending={!stopped && message.kind !== 'user' && !message.final && !text && !message.files.length}
     attachments={slots.attachments?.(message)}
+    attachmentsFirst={message.kind === 'user'}
     footer={message.final ? slots.footer?.(message, contentRef) : undefined}>
     {message.kind === 'user' ? <div className="text-[#0D1638] dark:text-[#CFD5E8] text-base break-all whitespace-break-spaces">{text}</div>
       : text && <div className="bs-mkdown text-base break-words [word-break:break-all]">{slots.content(text, message)}</div>}

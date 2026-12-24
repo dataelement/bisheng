@@ -77,13 +77,17 @@ export const useGetBsConfig = (
       if (!data.skillEntry) data.skillEntry = { enabled: false };
       if (!data.shougang) data.shougang = { enabled: false };
 
-      // Update favicon
-      if (data.assistantIcon.image) {
-        const favicon = document.createElement('link');
-        favicon.type = 'image/x-icon';
-        favicon.rel = 'shortcut icon';
-        favicon.href = withAppBaseUrl(data.assistantIcon.image);
-        document.head.appendChild(favicon);
+      const iconUrl = data.assistantIcon.image || window.BRAND_CONFIG?.assets?.favicon?.url;
+      if (iconUrl) {
+        const [existing, ...duplicates] = document.head.querySelectorAll<HTMLLinkElement>('link[rel~="icon"]');
+        duplicates.forEach((link) => link.remove());
+        const favicon = existing ?? document.createElement('link');
+        const href = withAppBaseUrl(iconUrl);
+        if (favicon.getAttribute('href') !== href) favicon.href = href;
+        if (!existing) {
+          favicon.rel = 'icon';
+          document.head.appendChild(favicon);
+        }
       }
       return data;
     }),

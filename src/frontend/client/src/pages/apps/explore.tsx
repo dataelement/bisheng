@@ -4,18 +4,18 @@ import { LoadingIcon } from "~/components/ui/icon/Loading";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useToastContext } from "~/Providers";
-import { getChatOnlineApi, recordUsedAppApi } from "~/api/apps";
+import { getChatOnlineApi, getUncategorized, recordUsedAppApi } from "~/api/apps";
 import { NotificationSeverity } from "~/common";
 import { EmptyStateIllustration } from "~/components/illustrations";
 import { useLocalize, useMediaQuery } from "~/hooks";
 import { useGetBsConfig } from "~/hooks/queries/data-provider";
 import { SquareBanner } from "~/pages/square/SquareBanner";
 import { cn, copyText } from "~/utils";
-import { type AppTypeFilter, flowTypeForFilter, HOSTED_APP_FLOW_TYPE } from "./appTypes";
+import { HOSTED_APP_FLOW_TYPE } from "./appTypes";
 import { getAppShareUrl } from "./appUtils";
 import { AgentCard } from "./components/AgentCard";
 import { AppSearchBar } from "./components/AppSearchBar";
-import { AppTypeTabs } from "./components/AppTypeTabs";
+import { AgentNavigation, type AppCategoryId } from "./components/AgentNavigation";
 import { squareTypePath } from "~/pages/square/squarePaths";
 
 const appFlowOriginKey = (flowId: string) => `app-flow-origin:${flowId}`;
@@ -25,7 +25,7 @@ const PAGE_SIZE = 20;
 
 export function ExplorePlaza() {
   const [searchQuery, setSearchQuery] = useState("");
-  const [typeFilter, setTypeFilter] = useState<AppTypeFilter>("all");
+  const [category, setCategory] = useState<AppCategoryId>("all");
   const [agents, setAgents] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -61,7 +61,7 @@ export function ExplorePlaza() {
 
   // Fetch one cursor page. `cursor === null` starts a fresh list (first page).
   const fetchAgents = useCallback(
-    async (query: string, type: AppTypeFilter, cursor: string | null, isAppend: boolean) => {
+    async (query: string, tab: AppCategoryId, cursor: string | null, isAppend: boolean) => {
       const seq = isAppend ? listSeqRef.current : ++listSeqRef.current;
       setLoadError(false);
       if (isAppend) setLoadingMore(true);
@@ -70,7 +70,11 @@ export function ExplorePlaza() {
         setLoadingMore(false);
       }
       try {
-        const result = await getChatOnlineApi(cursor, query.trim(), ALL_TAGS, PAGE_SIZE, "visible", flowTypeForFilter(type));
+        const keyword = query.trim();
+        const tagId = !keyword && typeof tab === "number" ? tab : ALL_TAGS;
+        const result = !keyword && tab === "uncategorized"
+          ? await getUncategorized(cursor, PAGE_SIZE)
+          : await getChatOnlineApi(cursor, keyword, tagId, PAGE_SIZE, "visible");
 
         if (seq !== listSeqRef.current) return;
         const pageData = result.list || [];
@@ -111,8 +115,8 @@ export function ExplorePlaza() {
     cursorRef.current = null;
     setHasMore(true);
     loadMoreLockRef.current = false;
-    void fetchAgents(searchQuery, typeFilter, null, false);
-  }, [searchQuery, typeFilter, fetchAgents]);
+    void fetchAgents(searchQuery, category, null, false);
+  }, [searchQuery, category, fetchAgents]);
 
   useEffect(() => {
     if (!loadingMore) {
@@ -134,7 +138,7 @@ export function ExplorePlaza() {
           !loadMoreLockRef.current
         ) {
           loadMoreLockRef.current = true;
-          void fetchAgents(searchQuery, typeFilter, cursorRef.current, true);
+          void fetchAgents(searchQuery, category, cursorRef.current, true);
         }
       },
       { threshold: 0, rootMargin: "400px 0px" },
@@ -145,7 +149,7 @@ export function ExplorePlaza() {
     }
 
     return () => observer.disconnect();
-  }, [loading, loadingMore, loadError, hasMore, searchQuery, typeFilter, fetchAgents]);
+  }, [loading, loadingMore, loadError, hasMore, searchQuery, category, fetchAgents]);
 
   const handleCardClick = (agent: any) => {
     const flowId = agent.id;
@@ -232,11 +236,16 @@ export function ExplorePlaza() {
         <div className="order-2 shrink-0 max-[576px]:order-1">
           <AppSearchBar query={searchQuery} onSearch={setSearchQuery} />
         </div>
-        <AppTypeTabs
-          className="order-1 min-w-0 max-[576px]:order-2"
-          value={typeFilter}
-          onChange={setTypeFilter}
-        />
+        <div className="order-1 min-w-0 flex-1 max-[576px]:order-2">
+          <AgentNavigation
+            activeCategory={category}
+            searchActive={!!searchQuery.trim()}
+            onCategoryChange={(id) => {
+              setCategory(id);
+              setSearchQuery("");
+            }}
+          />
+        </div>
       </div>
 
       {/* 智能体网格：滚动区占满整宽（滚动条贴最右），内容居中约束在 1000px */}
@@ -292,7 +301,7 @@ export function ExplorePlaza() {
                       color="default"
                       variant="outlined"
                       onClick={() => {
-                        void fetchAgents(searchQuery, typeFilter, cursorRef.current, cursorRef.current !== null);
+                        void fetchAgents(searchQuery, category, cursorRef.current, cursorRef.current !== null);
                       }}
                     >
                       {localize("com_ui_retry")}
@@ -310,7 +319,7 @@ export function ExplorePlaza() {
               <div className="flex flex-col items-center">
                 <EmptyStateIllustration className="size-[120px] mb-4" />
                 <p className="text-[#a9aeb8] text-[14px] font-['PingFang_SC']">
-                  {localize(typeFilter !== "all" && !searchQuery.trim() ? "com_app.type_empty" : "com_app_explore_no_agents")}
+                  {localize("com_app_explore_no_agents")}
                 </p>
               </div>
             )}

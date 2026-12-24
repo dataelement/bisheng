@@ -57,6 +57,8 @@ interface CascaderBaseProps {
   id?: string;
   separator?: string;
   'aria-label'?: string;
+  /** Stable hook for UI smoke scripts, set on the combobox element. */
+  'data-testid'?: string;
   'aria-labelledby'?: string;
   emptyText?: React.ReactNode;
   noMatchText?: React.ReactNode;

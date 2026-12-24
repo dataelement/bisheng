@@ -1,4 +1,3 @@
-# ruff: noqa: RUF001, RUF002
 import asyncio
 import os
 import re
@@ -60,7 +59,7 @@ from bisheng.linsight.domain.services.workspace_backend import (
     copy_workspace_prefix,
     workspace_prefix_for,
 )
-from bisheng.tool.domain.services.tool import ToolServices
+from bisheng.llm.domain.services.privacy_settings import pin_async_policy, privacy_turn
 from bisheng_langchain.gpts.tools.code_interpreter.local_run_registry import release_local_run
 from bisheng_langchain.linsight.const import TaskStatus
 from bisheng_langchain.linsight.event import BaseEvent, ExecStep, GenerateSubTask, NeedUserInput, TaskEnd, TaskStart
@@ -340,6 +339,8 @@ class _UnifiedRun:
         self.stop_requested = False
         self.lease_lost = False
         self.cancelled = False
+        # F006 decision 20: this run answers messages sent during the previous one.
+        self.relay = False
         # T055: writes the ``file`` events of this execution; created with the
         # first workspace backend (``LinsightWorkflowTask._unified_file_relay``).
         self.file_relay = None
@@ -415,6 +416,7 @@ class _UnifiedRun:
             else await run_message_persist.take_relay_messages(self.redis, self.conversation_id, self.run_id)
         )
         started = {"profile": PLANNED_PROFILE, "session_version_id": self.session_version_id}
+        self.relay = bool(relay_ids)
         if relay_ids:
             started["relay"] = True
         # run_started clears the stream: it holds the events of the current run only.
@@ -530,6 +532,8 @@ class LinsightWorkflowTask:
         self._memory = LinsightMemoryRound()
         # F004: set while this execution holds its run scope (``_unified_run_scope``).
         self._unified: _UnifiedRun | None = None
+        # F006: the run's on-demand tool pools, set by ``_generate_tools``.
+        self._deferred_pool = None
         # Run id the send entry gave this run (queue item ``run_id``); None = not given.
         self._run_id_hint: str | None = None
         # This execution answers a parked ask_user (async_resume) with ``_unified_answer``.
@@ -916,6 +920,15 @@ class LinsightWorkflowTask:
             return mapper.normalize(mode, raw, namespace=namespace)
         return await run.output.feed(mode, raw, namespace)
 
+    async def _pin_run_privacy(self, session_model, *, resume):
+        # Only the driver holding the run lease may change the policy fingerprint.
+        meta = getattr(session_model, "api_meta", None) or {}
+        previous = meta.get("privacy_policy") if isinstance(meta, dict) else None
+        fingerprint = await pin_async_policy(getattr(session_model, "session_id", None), previous, resume)
+        if fingerprint != previous:
+            session_model.api_meta = {**(meta if isinstance(meta, dict) else {}), "privacy_policy": fingerprint}
+            await LinsightSessionVersionDao.insert_one(session_model)
+
     @asynccontextmanager
     async def _managed_execution(self):
         """Context manager for managing execution resources"""
@@ -929,6 +942,7 @@ class LinsightWorkflowTask:
                 raise TaskAlreadyInProgressError("Task already in progress")
 
             try:
+                await self._pin_run_privacy(session_model, resume=False)
                 # Start Termination Monitoring
                 await self._start_termination_monitor(session_model)
 
@@ -990,6 +1004,7 @@ class LinsightWorkflowTask:
 
     # ==================== Core Execution Logic ====================
 
+    @privacy_turn("deep_research")
     async def async_run(
         self,
         session_version_id: str,
@@ -1074,6 +1089,7 @@ class LinsightWorkflowTask:
 
     # ==================== Resume (park-and-release, Track B) ====================
 
+    @privacy_turn("deep_research")
     async def async_resume(
         self,
         session_version_id: str,
@@ -1170,6 +1186,7 @@ class LinsightWorkflowTask:
         async with self._acquire_session_run_lock():
             session_model = await self._get_session_model(self.session_version_id)
             try:
+                await self._pin_run_privacy(session_model, resume=getattr(self, "_unified_resume", False))
                 await self._start_termination_monitor(session_model)
                 # F035 problem 2: resume/continue can also produce session-level
                 # (task_id = svid) steps; ensure the pseudo task row is present. It
@@ -1222,22 +1239,11 @@ class LinsightWorkflowTask:
             await self._sync_workspace_originals(session_model)
             # Before the code interpreter snapshots file_dir into the E2B file_list.
             await self._provision_session_skills(session_model)
-            tools = await self._generate_tools(session_model)
+            tools = await self._generate_tools(session_model, keep_plan=True)
             try:
-                # Rebuild the SAME tool set the parked graph had — INCLUDING the C4
-                # knowledge whitelist. The fresh/continue paths gate SearchKnowledgeBase
-                # with allowed_knowledge_ids; resume MUST pass the same set, otherwise
-                # (a) the resumed graph's tool topology diverges from the parked one, and
-                # (b) the knowledge tool is rebuilt UNGATED (allowed_knowledge_ids=None),
-                # bypassing the C4 whitelist — which since design #1 also leaks into the
-                # researcher subagent's tool subset.
-                allowed_knowledge_ids = await self._resolve_allowed_knowledge_ids(session_model)
-                linsight_tools = await ToolServices.init_linsight_tools(
-                    root_path=self.file_dir,
-                    allowed_knowledge_ids=allowed_knowledge_ids,
-                    login_user=await self._knowledge_search_user(session_model, allowed_knowledge_ids),
-                )
-                tools.extend(linsight_tools)
+                # Rebuild the SAME tool set the parked graph had, the knowledge tool
+                # and its whitelist included (F002: one builder for all three paths).
+                tools.extend(await self._build_task_knowledge_tool(session_model))
                 # Rebuild on the SAME thread_id with a durable checkpointer so the
                 # parked interrupt checkpoint is located (design §4.4).
                 agent = await self._create_agent(session_model, tools, checkpointer=make_checkpointer())
@@ -1279,6 +1285,7 @@ class LinsightWorkflowTask:
 
     # ==================== Continue (multi-turn conversation) ====================
 
+    @privacy_turn("deep_research")
     async def async_continue(
         self,
         session_version_id: str,
@@ -1346,13 +1353,7 @@ class LinsightWorkflowTask:
             await self._provision_session_skills(session_model)
             tools = await self._generate_tools(session_model)
             try:
-                allowed_knowledge_ids = await self._resolve_allowed_knowledge_ids(session_model)
-                linsight_tools = await ToolServices.init_linsight_tools(
-                    root_path=self.file_dir,
-                    allowed_knowledge_ids=allowed_knowledge_ids,
-                    login_user=await self._knowledge_search_user(session_model, allowed_knowledge_ids),
-                )
-                tools.extend(linsight_tools)
+                tools.extend(await self._build_task_knowledge_tool(session_model))
                 agent = await self._create_agent(session_model, tools, checkpointer=make_checkpointer())
                 self._check_termination()
                 await self._drive_continue(agent, session_model, question)
@@ -1518,16 +1519,9 @@ class LinsightWorkflowTask:
             self.llm = await self._get_round_llm(session_model)
             tools = await self._generate_tools(session_model)
             try:
-                # Build Tool List. The knowledge tool is gated by the user's
-                # accessible-KB whitelist (C4) so the model cannot search a KB/file
-                # it has no access to.
-                allowed_knowledge_ids = await self._resolve_allowed_knowledge_ids(session_model)
-                linsight_tools = await ToolServices.init_linsight_tools(
-                    root_path=self.file_dir,
-                    allowed_knowledge_ids=allowed_knowledge_ids,
-                    login_user=await self._knowledge_search_user(session_model, allowed_knowledge_ids),
-                )
-                tools.extend(linsight_tools)
+                # Build Tool List. The knowledge tool only searches the bases the
+                # user selected (its whitelist); file permission is checked per search.
+                tools.extend(await self._build_task_knowledge_tool(session_model))
                 # Create agent (deepagents CompiledStateGraph, F035 §2.1).
                 # Durable Redis checkpointer (same as the resume path) so a HITL
                 # interrupt parked here is locatable on resume — which rebuilds the
@@ -1901,18 +1895,69 @@ class LinsightWorkflowTask:
             raise ValueError(f"Original download failed or empty: {object_name}")
         return file_path
 
-    async def _generate_tools(self, session_model: LinsightSessionVersion) -> list:
-        """Resolve authorized task infrastructure and the selected optional tools."""
+    async def _generate_tools(self, session_model: LinsightSessionVersion, keep_plan: bool = False) -> list:
+        """Resolve authorized task infrastructure and the run's tool plan (F006 decision 17).
+
+        The pinned tools are bound here; the searchable and skill-dependency pools
+        go to the agent through ``self._deferred_pool``. A tool that fails to
+        initialise becomes a failed step and the task goes on (AC-40).
+        """
         await self._sync_workspace_originals(session_model)
 
-        tools = await LinsightWorkbenchImpl.init_linsight_config_tools(
-            session_version=session_model, llm=self.llm, need_upload=True, file_dir=self.file_dir
-        )
+        assembly = await self._assemble_run_tools(session_model, keep_plan=keep_plan)
+        for failure in assembly.failures:
+            await self._push_tool_init_failure(session_model.id, failure)
+        self._deferred_pool = assembly.deferred
+        tools = list(assembly.tools)
         self._retarget_code_interpreter(tools, session_model)
         self._attach_file_events(tools, session_model)
         # F132: memory_write / memory_search for this round (one place covers the
         # fresh, continue and resume paths); empty when memory is off.
         return [*tools, *self._memory_round().tools()]
+
+    async def _assemble_run_tools(self, session_model: LinsightSessionVersion, keep_plan: bool = False):
+        """Plan and bind this run's tools. ``keep_plan`` (ask_user resume) and a relay keep the first run's lists."""
+        from bisheng.common.constants.enums.telemetry import ApplicationTypeEnum
+        from bisheng.common.dependencies.user_deps import UserPayload
+        from bisheng.linsight.domain.services.checkpointer import make_checkpointer
+        from bisheng.linsight.domain.services.deferred_tools_middleware import read_prior_plan
+        from bisheng.linsight.domain.services.tool_assembly import (
+            ToolAssemblyRequest,
+            assemble_tools,
+            plan_run_tools,
+        )
+        from bisheng.linsight.domain.services.unattended_run import is_unattended_run
+
+        login_user = await UserPayload.init_login_user(
+            user_id=session_model.user_id, user_name="", tenant_id=current_tenant_id.get()
+        )
+        channel = "open_api" if is_unattended_run(session_model) else "workbench"
+        prior_plan = None
+        if channel == "workbench" and (keep_plan or getattr(getattr(self, "_unified", None), "relay", False)):
+            prior_plan = await read_prior_plan(make_checkpointer(), self._thread_id(session_model))
+            if prior_plan is None:
+                logger.info(
+                    "task {}: no plan snapshot on the thread; planning from the current state", session_model.id
+                )
+        plan = await plan_run_tools(
+            login_user,
+            channel=channel,
+            tool_tree=list(session_model.tools or []),
+            skill_root=self.file_dir,
+            prior_plan=prior_plan,
+        )
+        return await assemble_tools(
+            ToolAssemblyRequest(
+                user_id=session_model.user_id,
+                login_user=login_user,
+                plan=plan,
+                channel=channel,
+                # AC-35: deep research always has a workspace, so the interpreter is bound.
+                file_dir=self.file_dir,
+                session_version_id=session_model.id,
+                app_type=ApplicationTypeEnum.LINSIGHT,
+            )
+        )
 
     # ==================== Conversation thread (F004 decision 7) ====================
 
@@ -2108,6 +2153,71 @@ class LinsightWorkflowTask:
                 await self._state_manager.set_session_version_info(session_model)
         return result
 
+    async def _run_citation_scope(self, session_model: LinsightSessionVersion):
+        """F069: one citation scope per run, shared by the knowledge tool and the agent.
+
+        Created on first use in a run (fresh / resume / continue) and hydrated from
+        Redis so the completion audit still knows the sources seen before a park or
+        a worker restart. P1 contract: the system setting decides for a NEW session;
+        a session that already has a handle table keeps the contract pinned in it
+        (scope.load reads meta:enabled), so a resume / follow-up after a switch
+        flip never changes contract mid-way (design decision 6).
+        """
+        scope = getattr(self, "_citation_scope", None)
+        if scope is not None and scope.svid == session_model.id:
+            return scope
+        from bisheng.citation.domain.services.linsight_citation_scope import LinsightCitationScope
+
+        try:
+            handles_enabled = bool((await settings.aget_linsight_conf()).citation_handles_enabled)
+        except Exception:
+            logger.opt(exception=True).warning("citation_handles_enabled lookup failed; defaulting to on")
+            handles_enabled = True
+        scope = LinsightCitationScope(
+            svid=session_model.id, session_id=session_model.session_id, enabled=handles_enabled
+        )
+        await scope.load()
+        await scope.pin_contract()
+        self._citation_scope = scope
+        return scope
+
+    async def _build_task_knowledge_tool(self, session_model: LinsightSessionVersion) -> list:
+        """The workstation knowledge search tool for this run, or [] with nothing selected (F002).
+
+        The same builder as daily chat: the selected bases are the whitelist, the
+        pinned tag scopes the search, and the run's citation scope numbers the hits.
+        Images are read by KbImageViewMiddleware, so no image registry is passed.
+        """
+        from bisheng.citation.domain.services.citation_prompt_helper import CitationRegistryCollector
+        from bisheng.common.constants.enums.telemetry import ApplicationTypeEnum
+        from bisheng.workstation.domain.services.chat_service import (
+            _build_knowledge_search_tool,
+            _knowledge_bases_info,
+        )
+
+        try:
+            kbs = await self._resolve_user_knowledge_bases(session_model)
+            info = _knowledge_bases_info(kbs, getattr(session_model, "knowledge_space_tag_filters", None))
+            login_user = await self._knowledge_search_user(session_model, {str(kb["id"]) for kb in info})
+            if not info or login_user is None:
+                return []
+            tool = await _build_knowledge_search_tool(
+                info,
+                login_user,
+                CitationRegistryCollector(),
+                citation_scope=await self._run_citation_scope(session_model),
+                app_type=ApplicationTypeEnum.LINSIGHT,
+            )
+        except Exception as exc:
+            # F006 AC-40: a failed tool is a failed step, not a failed task.
+            logger.opt(exception=True).warning("task {}: knowledge search tool unavailable", session_model.id)
+            await self._push_tool_init_failure(
+                session_model.id,
+                {"tool_key": "search_knowledge_bases", "error": FailureContextAdapter.safe_detail(exc)},
+            )
+            return []
+        return [tool] if tool is not None else []
+
     async def _create_agent(self, session_model: LinsightSessionVersion, tools: list, checkpointer=None):
         """Create the deepagents-backed agent (F035 §2.1).
 
@@ -2130,26 +2240,7 @@ class LinsightWorkflowTask:
         self._has_code_interpreter = any(getattr(t, "name", None) == CODE_INTERPRETER_TOOL for t in tools)
 
         minio = await get_minio_storage()
-        # F069: one citation scope per run. Rebuilt on every _create_agent call
-        # (fresh / resume / continue) and hydrated from Redis so the completion
-        # audit still knows the sources seen before a park or a worker restart.
-        # P1 contract: the system setting decides for a NEW session; a session
-        # that already has a handle table keeps the contract pinned in it
-        # (scope.load reads meta:enabled), so a resume / follow-up after a switch
-        # flip never changes contract mid-way (design decision 6).
-        from bisheng.citation.domain.services.linsight_citation_scope import LinsightCitationScope
-
-        try:
-            handles_enabled = bool((await settings.aget_linsight_conf()).citation_handles_enabled)
-        except Exception:
-            logger.opt(exception=True).warning("citation_handles_enabled lookup failed; defaulting to on")
-            handles_enabled = True
-        citation_scope = LinsightCitationScope(
-            svid=session_model.id, session_id=session_model.session_id, enabled=handles_enabled
-        )
-        await citation_scope.load()
-        await citation_scope.pin_contract()
-        self._citation_scope = citation_scope
+        citation_scope = await self._run_citation_scope(session_model)
         unified = getattr(self, "_unified", None)
         if unified is not None:
             unified.bind_citation_scope(citation_scope)
@@ -2182,6 +2273,9 @@ class LinsightWorkflowTask:
             memory_prompt=self._memory_round().prompt(),
             inbox=self._inbox_middleware(),
             custom_system_prompt=persona,
+            # F006 decisions 18 / 20: on-demand tools; a relay keeps what was loaded.
+            deferred=getattr(self, "_deferred_pool", None),
+            keep_loaded=bool(getattr(unified, "relay", False)),
         )
 
     def _inbox_middleware(self):
@@ -2269,6 +2363,31 @@ class LinsightWorkflowTask:
             await self._emit_unified_steps([step])
         except Exception as e:
             logger.warning(f"Failed to push skill-load-failure step for {svid}: {e}")
+
+    async def _push_tool_init_failure(self, svid: str, failure: dict) -> None:
+        """One step per tool that could not be initialised; the task goes on (F006 AC-40).
+
+        Same shape as ``_push_skill_load_failure``: data only, so the client words it.
+        """
+        tool_key = failure.get("tool_key") or ""
+        try:
+            step = ExecStep(
+                task_id=svid,
+                call_id=f"{svid}-tool-init-failed-{tool_key}",
+                call_reason="",
+                name=tool_key,
+                step_type="tool",
+                status="end",
+                output=failure.get("error") or "",
+                extra_info={"tool_init_failed": {"tool_key": tool_key, "error": failure.get("error") or ""}},
+            )
+            await self._state_manager.add_execution_task_step(svid, step=step)
+            await self._state_manager.push_message(
+                MessageData(event_type=MessageEventType.TASK_EXECUTE_STEP, data=step.model_dump())
+            )
+            await self._emit_unified_steps([step])
+        except Exception as e:
+            logger.warning(f"Failed to push tool-init-failure step for {svid}: {e}")
 
     async def _sync_workspace_originals(self, session_model: LinsightSessionVersion) -> None:
         """Make workspace originals reachable by the code interpreter this turn.
@@ -2493,13 +2612,10 @@ class LinsightWorkflowTask:
             # this turn's question (the per-session checkpointer can't see earlier
             # daily/task turns — design §3.2).
             history_summary = await self._prior_context_for_run(session_model)
-            # F035 unified-resource: deepagents flow skips the SOP step where the
-            # knowledge list used to be injected, so resolve the user's KBs here
-            # (coarse: all org/personal KBs of the enabled type) and feed their ids
-            # to the agent — otherwise search_knowledge_base has no real id to use.
-            knowledge_block = await self._resolve_knowledge_block(session_model)
-            # First-message input: prior context + question + sop + file pointer block.
-            task_input = self._build_agent_input(session_model, file_list, history_summary, knowledge_block)
+            # First-message input: prior context + question + file pointer block. The
+            # selected knowledge bases are listed in the knowledge tool's own
+            # description (F002 decision 8), not here.
+            task_input = self._build_agent_input(session_model, file_list, history_summary)
             await self._stream_agent(agent, task_input, session_model)
 
         try:
@@ -2542,15 +2658,12 @@ class LinsightWorkflowTask:
         session_model: LinsightSessionVersion,
         file_list,
         history_summary: str | None = None,
-        knowledge_block: str | None = None,
     ) -> dict:
         """Assemble the first-message input for the deepagents graph.
 
         LangGraph agents take ``{"messages": [...]}``. We seed the user turn with
         the prior conversation context (F035 Track J, by chat_id) + question; the
-        file pointer block (offload-first, design §9) and the available
-        knowledge-base list (so ``search_knowledge_base`` has real ids) are
-        appended when present. The deepagents kernel plans the todo清单 from this
+        file pointer block (offload-first, design §9) is appended when present. The deepagents kernel plans the todo清单 from this
         seed during astream.
         """
         # Lead with the current-time block so the agent is time-aware. Placing it
@@ -2561,7 +2674,7 @@ class LinsightWorkflowTask:
             parts.append(history_summary)
         if session_model.question:
             # Header the question like every other block (# 当前时间 / # 可用文件 /
-            # # 可用知识库 / # 前情回顾) so it is clearly delimited from the time
+            # # 前情回顾) so it is clearly delimited from the time
             # block above it instead of bleeding into it.
             parts.append(f"# 用户问题\n{session_model.question}")
         if file_list:
@@ -2571,10 +2684,6 @@ class LinsightWorkflowTask:
             # mangling the pointer block the model has to parse.
             files_block = "\n".join(file_list) if isinstance(file_list, list | tuple) else str(file_list)
             parts.append(f"\n# 可用文件\n{files_block}")
-        if knowledge_block:
-            parts.append(
-                f"\n# 可用知识库(用 search_knowledge_base 检索,knowledge_id 用下方括号内的 id)\n{knowledge_block}"
-            )
         content = "\n".join(parts) if parts else (session_model.question or "")
         return {"messages": [{"role": "user", "content": content}]}
 
@@ -2585,11 +2694,10 @@ class LinsightWorkflowTask:
         selected organization-KB ids + knowledge-space ids — NOT every KB of a
         coarse type. The deprecated ``org_knowledge_enabled`` /
         ``personal_knowledge_enabled`` booleans are intentionally NOT consulted
-        here; an empty id selection means the user picked none. Both the prompt
-        advertisement (``_resolve_knowledge_block``) and the tool gate
-        (``_resolve_allowed_knowledge_ids``) derive from this list, so what the
-        model is told it may search and what it is actually allowed to search stay
-        in lockstep.
+        here; an empty id selection means the user picked none. Both the
+        knowledge tool's advertised list and its whitelist derive from this list
+        (``_build_task_knowledge_tool``), so what the model is told it may search
+        and what it may actually search stay in lockstep.
         """
         from bisheng.knowledge.domain.models.knowledge import KnowledgeDao
 
@@ -2599,23 +2707,14 @@ class LinsightWorkflowTask:
         if not ids:
             return []
         try:
-            return list(await KnowledgeDao.aget_list_by_ids(ids))
+            from bisheng.knowledge.domain.models.knowledge import KnowledgeTypeEnum
+
+            # The retired personal knowledge base (type=2) is never searchable, as in daily mode.
+            rows = await KnowledgeDao.aget_list_by_ids(ids)
+            return [kb for kb in rows if kb.type != KnowledgeTypeEnum.PRIVATE.value]
         except Exception as e:
             logger.warning(f"Failed to load selected knowledge bases {ids}: {e}")
             return []
-
-    async def _resolve_knowledge_block(self, session_model: LinsightSessionVersion) -> str | None:
-        """Render the user's accessible KBs into a prompt block advertising each
-        KB's id, so the agent's search_knowledge_base tool can target a real id."""
-        try:
-            kbs = await self._resolve_user_knowledge_bases(session_model)
-            if not kbs:
-                return None
-            knowledge_strs = await LinsightWorkbenchImpl.prepare_knowledge_list(kbs)
-            return "\n".join(knowledge_strs) if knowledge_strs else None
-        except Exception as e:
-            logger.warning(f"Failed to resolve knowledge block: {e}")
-            return None
 
     @staticmethod
     async def _knowledge_search_user(session_model: LinsightSessionVersion, allowed_knowledge_ids: set[str]):
@@ -2627,24 +2726,6 @@ class LinsightWorkflowTask:
         return await UserPayload.init_login_user(
             user_id=session_model.user_id, user_name="", tenant_id=current_tenant_id.get()
         )
-
-    async def _resolve_allowed_knowledge_ids(self, session_model: LinsightSessionVersion) -> set[str]:
-        """Build the SearchKnowledgeBase whitelist (C4 permission isolation).
-
-        Allowed = the user-visible KB / knowledge-space ids (same source as the
-        prompt block). The tool refuses any id outside this set, so a
-        hallucinated/coaxed id can never reach another tenant's KB. Uploaded files
-        are NOT included: they are not searched through this tool — the agent reads
-        their parsed markdown from the workspace via ``read_file``.
-        """
-        allowed: set[str] = set()
-        try:
-            kbs = await self._resolve_user_knowledge_bases(session_model)
-            for kb in kbs:
-                allowed.add(str(kb.id))
-        except Exception as e:
-            logger.warning(f"Failed to resolve allowed knowledge ids: {e}")
-        return allowed
 
     @staticmethod
     def _unpack_stream_chunk(chunk):

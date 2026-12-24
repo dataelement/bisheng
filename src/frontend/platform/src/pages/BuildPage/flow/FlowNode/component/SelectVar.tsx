@@ -82,7 +82,8 @@ const getSpecialVar = ({ obj, group, onlyImg = false }) => {
 interface SelectVarProps {
     nodeId?: string;
     align?: string;
-    findInputFile?: boolean;
+    /** true selects uploaded images; 'path' selects original input file addresses. */
+    findInputFile?: boolean | 'path';
     itemKey: string;
     multip?: boolean;
     value?: string[];
@@ -96,7 +97,7 @@ interface SelectVarHandle { open: (inputOpen?: boolean) => void }
 const SelectVar = forwardRef<SelectVarHandle, SelectVarProps>(({
     nodeId,
     align = "left",
-    findInputFile = false, // 只展示input节点file_image变量(视觉表单项使用)
+    findInputFile = false,
     itemKey, multip = false, value = [], children, onBeforeOpen, onSelect, onCheck, className = '' }, ref) => {
     const [open, setOpen] = useState(false)
     const { flow } = useFlowStore()
@@ -148,6 +149,16 @@ const SelectVar = forwardRef<SelectVarHandle, SelectVarProps>(({
                 // 不能选自己(相同变量名视为self) param.key
                 if (nodeId === item.id && param.key === itemKey) return
                 if (!param.global) return
+                if (findInputFile === 'path') {
+                    if (param.key === 'form_input') {
+                        _vars.push(...param.value
+                            .filter(field => field.type === 'file' && field.file_path)
+                            .map(field => ({ label: field.file_path, value: field.file_path })));
+                    } else if (param.key === 'dialog_file_paths') {
+                        _vars.push({ label: param.key, value: param.key });
+                    }
+                    return;
+                }
                 // 处理code表达式
                 if (param.global.indexOf('code') === 0) {
                     let result = isMatch(param, param.global.replace('code:', ''));
@@ -217,14 +228,10 @@ const SelectVar = forwardRef<SelectVarHandle, SelectVarProps>(({
             newNode.data && processedNodes.push(newNode);
             return processedNodes;
         }, []);
-    }, [open, flow.nodes]);
+    }, [open, flow.nodes, findInputFile]);
 
     /**
-     * 根据文件类型过滤dialog_image_files文件变量
-     * 限制findInputFileOnly为true时，过滤其他变量,只返回dialog_image_files文件变量
-     * 处理输入节点数据
-     * @param {Object} inputNodeData 原始节点数据
-     * @param {Boolean} findInputFileOnly 是否仅返回文件变量
+     * Filter dialog input variables for image or original-file selection.
      */
     function processInputNode(inputNodeData, findInputFileOnly) {
         if (inputNodeData.tab.value === 'form_input') return inputNodeData;
@@ -288,8 +295,7 @@ const SelectVar = forwardRef<SelectVarHandle, SelectVarProps>(({
 
                 // --- GLOBAL FILTER: Only applies if findInputFileOnly is requested ---
                 if (findInputFileOnly) {
-                    // Only return dialog_image_files as the valid file variable
-                    return key === 'dialog_image_files';
+                    return key === (findInputFileOnly === 'path' ? 'dialog_file_paths' : 'dialog_image_files');
                 }
 
                 return true;
@@ -446,6 +452,7 @@ const SelectVar = forwardRef<SelectVarHandle, SelectVarProps>(({
                 <div className="w-36 min-w-36 border-l first:border-none overflow-y-auto  scrollbar-hide">
                     {nodeTemps.map(item =>
                         <div
+                            data-testid={`flow-var-node-${item.id}`}
                             className={`${select[0] === item.id && 'bg-[#EBF0FF]'} relative flex justify-between w-full select-none items-center rounded-sm p-1.5 text-sm outline-none cursor-pointer hover:bg-[#EBF0FF] data-[focus=true]:bg-[#EBF0FF] dark:hover:bg-gray-700 dark:data-[focus=true]:bg-gray-700 data-[disabled]:pointer-events-none data-[disabled]:opacity-50`}
                             onMouseEnter={() => {
                                 setSelect([item.id, ''])
@@ -464,6 +471,7 @@ const SelectVar = forwardRef<SelectVarHandle, SelectVarProps>(({
                 {!!vars.length && <div className="w-36 min-w-36 border-l first:border-none overflow-y-auto scrollbar-hide">
                     {vars.map(v =>
                         <div
+                            data-testid={`flow-var-item-${v.value}`}
                             className={`${select[1] === v.value && 'bg-[#EBF0FF]'} relative flex justify-between w-full select-none items-center rounded-sm p-1.5 text-sm outline-none cursor-pointer hover:bg-[#EBF0FF] data-[focus=true]:bg-[#EBF0FF] dark:hover:bg-gray-700 dark:data-[focus=true]:bg-gray-700 data-[disabled]:pointer-events-none data-[disabled]:opacity-50`}
                             onClick={() => {
                                 if (v.param) return

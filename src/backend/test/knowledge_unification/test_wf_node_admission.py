@@ -17,7 +17,11 @@ def context(monkeypatch):
     node = _FakeToolNode()
     node_data = {"id": "tool", "data": {"id": "tool", "type": "tool", "name": "fetch", "description": ""}}
     factory = Mock(return_value=node)
-    monkeypatch.setattr(module.FlowDao, "get_flow_by_id", Mock(return_value=SimpleNamespace(id="wf", name="wf")))
+    monkeypatch.setattr(
+        module.FlowDao,
+        "get_flow_by_id",
+        Mock(return_value=SimpleNamespace(id="wf", name="wf", tenant_id=101, user_id=11)),
+    )
     monkeypatch.setattr(module, "require_business_action", AsyncMock())
     monkeypatch.setattr(module.NodeFactory, "instance_node", factory)
     return SimpleNamespace(identity=identity, node=node, factory=factory, node_data=node_data)
@@ -28,7 +32,7 @@ async def test_invalid_target_aborts_before_any_node_is_instantiated(context, mo
     monkeypatch.setattr(module, "prepare_node_preview", admission, raising=False)
     with pytest.raises(ResourceReferenceInvalidError):
         await module.WorkFlowService.run_once(context.identity, {"url": "x"}, context.node_data, "wf")
-    admission.assert_awaited_once_with(context.identity, "wf", context.node_data, {"url": "x"})
+    admission.assert_awaited_once_with(context.identity, "wf", context.node_data, {"url": "x"}, version_hint=None)
     context.factory.assert_not_called()
 
 
@@ -40,4 +44,6 @@ async def test_only_admitted_node_and_input_reach_execution(context, monkeypatch
     assert context.node.seen["input"] == {"url": "approved"}
     assert context.factory.call_args.kwargs["node_data"].name == "admitted"
     assert context.factory.call_args.kwargs["user_id"] == context.identity.user_id
-    admission.assert_awaited_once_with(context.identity, "wf", context.node_data, {"url": "untrusted"})
+    admission.assert_awaited_once_with(
+        context.identity, "wf", context.node_data, {"url": "untrusted"}, version_hint=None
+    )

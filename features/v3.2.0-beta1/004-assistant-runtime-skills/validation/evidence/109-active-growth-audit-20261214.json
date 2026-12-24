@@ -1,0 +1,60 @@
+{
+  "captured_at_utc": "2026-12-14T03:05:28.725917+00:00",
+  "audit_only": true,
+  "scans": [
+    {
+      "path": "/app",
+      "exit_code": 1,
+      "usage": [],
+      "error_type": "timeout_or_unavailable"
+    },
+    {
+      "path": "/tmp",
+      "exit_code": 0,
+      "usage": [
+        "120K\t/tmp/sources-dJV8fx",
+        "120K\t/tmp/sources-Thllyq",
+        "120K\t/tmp/sources-Xa05ST",
+        "120K\t/tmp/sources-F3g62r",
+        "120K\t/tmp/sources-WXf29y",
+        "120K\t/tmp/sources-xSWtpC",
+        "128K\t/tmp/sources-TlKfwR",
+        "120K\t/tmp/sources-j0VdvN",
+        "120K\t/tmp/sources-mRKdMV",
+        "172K\t/tmp/sources-iHmXf8",
+        "120K\t/tmp/sources-lmJ7bH",
+        "180K\t/tmp/sources-b6JwOL",
+        "128K\t/tmp/sources-N8t6cZ",
+        "120K\t/tmp/sources-tse8Fh",
+        "120K\t/tmp/sources-i4CGnR",
+        "120K\t/tmp/sources-w21tF2",
+        "120K\t/tmp/sources-owg7Zq",
+        "120K\t/tmp/sources-7RSLug",
+        "120K\t/tmp/sources-semfH6",
+        "120K\t/tmp/sources-muUmLL",
+        "120K\t/tmp/sources-mlPkhY",
+        "120K\t/tmp/sources-sZ9i8K",
+        "180K\t/tmp/sources-3XY8Mg",
+        "120K\t/tmp/sources-Y15mkf",
+        "98G\t/tmp"
+      ],
+      "error_type": null
+    },
+    {
+      "path": "/root/.cache",
+      "exit_code": 0,
+      "usage": [
+        "20K\t/root/.cache/libreoffice-kit",
+        "24K\t/root/.cache"
+      ],
+      "error_type": null
+    }
+  ],
+  "xpie_writable_bytes": 104139919857,
+  "xpie_mount_targets": [
+    "/secrets",
+    "/data",
+    "/native-registry"
+  ],
+  "available_bytes": 0
+}

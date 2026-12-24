@@ -11,9 +11,11 @@ from sqlmodel import Session, SQLModel
 
 from bisheng.core.context.tenant import current_tenant_id
 from bisheng.database.models.department import Department, UserDepartment
+from bisheng.database.models.group import Group
 from bisheng.database.models.role import Role
 from bisheng.database.models.role_access import RoleAccess
 from bisheng.database.models.tenant import Tenant, UserTenant
+from bisheng.database.models.user_group import UserGroup
 from bisheng.dsh.domain.models.model_call import DshModelCall
 from bisheng.dsh.domain.models.monthly_usage import DshMonthlyUsage
 from bisheng.dsh.domain.models.subject_policy import DshSubjectPolicy, DshSubjectPolicyAudit
@@ -70,6 +72,8 @@ def usage_db():
                 Role,
                 RoleAccess,
                 UserRole,
+                Group,
+                UserGroup,
                 CreditRule,
                 ModelVisibility,
                 PersonalLedgerState,
@@ -93,7 +97,20 @@ def usage_db():
             Column("create_time", DateTime),
             Column("update_time", DateTime),
         )
-        tables = [role_table if table is UserRole.__table__ else table for table in tables]
+        # F030: allowances follow user groups; SQLite cannot build usergroup's composite autoincrement key.
+        group_member_table = Table(
+            "usergroup",
+            MetaData(),
+            Column("id", Integer, primary_key=True),
+            Column("user_id", Integer),
+            Column("group_id", Integer),
+            Column("is_group_admin", Integer, default=0),
+            Column("tenant_id", Integer),
+            Column("create_time", DateTime),
+            Column("update_time", DateTime),
+        )
+        replaced = {UserRole.__table__: role_table, UserGroup.__table__: group_member_table}
+        tables = [replaced.get(table, table) for table in tables]
     if any(inspect(engine).has_table(table.name) for table in tables):
         raise ValueError("Refusing to modify pre-existing DSH test tables")
     SQLModel.metadata.create_all(engine, tables=tables)

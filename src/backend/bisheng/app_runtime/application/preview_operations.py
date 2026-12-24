@@ -101,7 +101,6 @@ async def start_preview(qualification, *, actor, payload_factory, coordinator=No
                     "slug": app.slug,
                     "version_no": version.version_no,
                     "port": payload["port"],
-                    "health": payload["health"],
                     "tier": {"memory_mb": payload["tier"]["mem"], "cpu_millicores": int(payload["tier"]["cpu"] * 1000)},
                     "migration_plan": await preview_migration_plan(version.manifest),
                     "egress_domains": payload["egress_domains"],

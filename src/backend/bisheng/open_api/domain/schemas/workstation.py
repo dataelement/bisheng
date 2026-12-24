@@ -36,8 +36,17 @@ class OpenDailyChatCompletionReq(BaseModel):
     isContinued: bool | None = False
     model: str
     text: str | None = ""
-    tools: list[OpenDailyToolPayload] | None = None
-    skills: list[str] | None = None
+    tools: list[OpenDailyToolPayload] | None = Field(
+        default=None,
+        description=(
+            "Tools for this run. Each must appear in `tools[].children` of GET /api/v2/workstation/config. "
+            "Only these tools are mounted: auto-enabled tools are not added and there is no tool search. "
+            "Personal switches do not apply."
+        ),
+    )
+    skills: list[str] | None = Field(
+        default=None, description="Ignored. Daily chat does not use skills; send skills with run_mode=task."
+    )
     files: list[dict] | None = Field(
         default=None,
         description=(

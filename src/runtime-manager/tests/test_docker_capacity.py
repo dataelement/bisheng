@@ -104,6 +104,7 @@ def test_heartbeat_preserves_ratio_reserve_cpu_and_rounded_committed_memory(tmp_
     # ceil(1 GiB + 1 byte) = 1025 MiB, following the existing formula.
     assert heartbeats == [
         {
+            "capabilities": runtime.capabilities(),
             "engine_id": "docker-host",
             "platform": "linux/amd64",
             "memory_budget_mb": 10034,

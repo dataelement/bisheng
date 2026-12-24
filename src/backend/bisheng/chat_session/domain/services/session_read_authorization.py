@@ -20,7 +20,11 @@ async def optional_session_reader(auth_jwt: AuthJwt = Depends()) -> UserPayload 
 
 
 def token_matches_session(share_link, session) -> bool:
-    if share_link is None or session is None or session.is_delete:
+    return session is not None and not session.is_delete and _token_names_session(share_link, session)
+
+
+def _token_names_session(share_link, session) -> bool:
+    if share_link is None:
         return False
     if share_link.tenant_id != session.tenant_id or share_link.resource_id != session.chat_id:
         return False
@@ -34,6 +38,21 @@ def token_matches_session(share_link, session) -> bool:
         return False
     flow_id = (share_link.meta_data or {}).get("flowId")
     return not flow_id or flow_id == session.flow_id
+
+
+def _reader_subject(login_user) -> SessionSubject:
+    tenant_id = get_current_tenant_id() or login_user.tenant_id
+    return SessionSubject.natural_person(tenant_id=tenant_id, user_id=login_user.user_id)
+
+
+def may_know_deleted(session, login_user, share_link=None) -> bool:
+    """Only the owner or a matching share may learn that a session was deleted.
+
+    Everyone else must get the same answer as for an id that never existed.
+    """
+    if _token_names_session(share_link, session):
+        return True
+    return login_user is not None and _reader_subject(login_user).owns(session)
 
 
 async def require_session_read(session, login_user, share_link=None) -> None:
@@ -52,9 +71,7 @@ async def require_session_read(session, login_user, share_link=None) -> None:
         return
     if login_user is None:
         raise UnAuthorizedError()
-    tenant_id = get_current_tenant_id() or login_user.tenant_id
-    subject = SessionSubject.natural_person(tenant_id=tenant_id, user_id=login_user.user_id)
-    if subject.matches(session):
+    if _reader_subject(login_user).matches(session):
         return
     # Audit and annotation are explicit read-only business adapters, never a
     # raw compatibility user_id shortcut for service/public conversations.

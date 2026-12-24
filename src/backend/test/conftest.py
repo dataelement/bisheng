@@ -67,11 +67,11 @@ from test.fixtures.table_definitions import create_all_tables
 
 
 @pytest.fixture(autouse=True)
-def _credential_keys(tmp_path, monkeypatch):
+def _credential_keys(tmp_path_factory, monkeypatch):
     """Give each test a private keyring without changing runtime admission rules."""
     from bisheng.core.config.secret_crypto import get_keyring
 
-    path = tmp_path / "deployment-keyring.json"
+    path = tmp_path_factory.mktemp("deployment-keys") / "deployment-keyring.json"
     path.write_text(json.dumps({"version": 1, "keys": [Fernet.generate_key().decode()]}))
     path.chmod(0o600)
     monkeypatch.setenv("BS_SECRET_KEYS_FILE", str(path))
@@ -125,9 +125,8 @@ def _direct_run_outside_services(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def _no_auto_enabled_capabilities(request, monkeypatch):
-    """F005 reads the auto-enabled tools from the tenant config (on every
-    workbench send, in the capability center and on a personal opt-out) and
-    mounts the user's skills on every direct run. Tests that do not cover F005
+    """Every direct run mounts the user's skills, and F006 reads the upgrade
+    marker on every capability check. Tests that do not cover these
     have neither a database nor a skill store, so all of it defaults to
     "nothing". A test that exercises the real path opts out with
     ``@pytest.mark.real_auto_enabled``.
@@ -137,21 +136,20 @@ def _no_auto_enabled_capabilities(request, monkeypatch):
     from types import SimpleNamespace
 
     from bisheng.workstation.domain.services.direct_run import DirectRunner
-    from bisheng.workstation.domain.services.workstation_service import WorkStationService
-
-    async def _unchanged(cls, data, login_user):
-        return data
 
     async def _no_skills(self, ctx, backend):
         return SimpleNamespace(copied=[], failed=[], snapshot=[])
 
-    async def _no_ids(cls):
-        return set()
-
-    monkeypatch.setattr(WorkStationService, "awith_auto_enabled_tools", classmethod(_unchanged))
-    monkeypatch.setattr(WorkStationService, "aauto_enabled_tool_ids", classmethod(_no_ids))
-    monkeypatch.setattr(WorkStationService, "auto_enabled_tool_ids", classmethod(lambda cls: set()))
     monkeypatch.setattr(DirectRunner, "_default_provision_skills", _no_skills)
+    from bisheng.tool.domain.services import user_availability
+
+    # F006: no database, so no upgrade marker; tests that need it patch ``_aread_marker``.
+    async def _no_marker(tenant_id):
+        return None
+
+    monkeypatch.setattr(user_availability, "_MIGRATED_TENANTS", set())
+    monkeypatch.setattr(user_availability, "_aread_marker", _no_marker)
+    monkeypatch.setattr(user_availability, "_read_marker_sync", lambda tenant_id: None)
 
 
 @pytest.fixture()

@@ -1,0 +1,38 @@
+{
+  "checks": [
+    {
+      "file": "src/backend/test/e2e/helpers/assistant_batch_model_stub.py",
+      "exit_code": 0,
+      "output": ""
+    },
+    {
+      "file": "src/backend/test/e2e/test_assistant_batch_model_stub.py",
+      "exit_code": 0,
+      "output": ""
+    },
+    {
+      "file": "src/backend/test/e2e/test_e2e_assistant_runtime.py",
+      "exit_code": 0,
+      "output": ""
+    },
+    {
+      "file": "features/v3.2.0-beta1/004-assistant-runtime-skills/validation/scripts/evaluation_probe.py",
+      "exit_code": 0,
+      "output": ""
+    }
+  ],
+  "ruff_check": "passed",
+  "ruff_format": "4 files already formatted",
+  "stub_contract_units_passed": 6,
+  "client_targeted_tests_passed": 12,
+  "client_strict_files_passed": 2101,
+  "changed_client_eslint": "passed",
+  "app_eslint_existing_findings": {
+    "file": "src/frontend/client/src/components/Chat/Messages/ToolCallDisplay.summary.test.tsx",
+    "unchanged_from_HEAD": true,
+    "hardcoded_chinese_findings": 6
+  },
+  "opt_in_without_profile": "19 skipped; no live calls",
+  "client_production_build": "passed",
+  "client_index_sha256": "a590b0bf5348ab59155e834124b649dcdb8b4dd2cbf05afec3a3ec6b0ee9483a"
+}

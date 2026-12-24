@@ -26,7 +26,7 @@
       "space_required": "该资源不支持此知识空间操作。请返回空间列表，重新打开文件后重试。",
       "unsupported": "当前任务类型暂不支持此操作，请返回任务记录确认任务类型。",
       "task_state": "当前任务的执行状态或恢复记录不完整。请刷新任务详情；仍无法恢复时，请联系管理员核查任务记录。",
-      "scope_changed": "当前登录或管理租户范围已变化，本次操作已停止。请刷新页面，在正确的租户中重新发起操作。",
+      "scope_changed": "当前登录状态或管理范围已变化，本次操作已停止。请刷新页面后重新发起操作。",
       "space_unpublished": "知识空间尚未就绪，暂不能执行此操作。请刷新空间状态；持续未就绪时，请联系管理员核查初始化进度。",
       "space_failed": "知识空间最近一次构建失败，暂不能执行此操作。请在“任务记录”查看失败原因，重试失败任务后再操作。"
     }
@@ -289,10 +289,8 @@
   "com_bschoose_confirm": "确认",
   "com_bschoose_confirmed": "已确认",
   "com_case_featured": "$t(linsight)精选案例",
-  "com_chat_knowledge_empty_no_org_kbs": "暂无组织知识库",
   "com_chat_knowledge_empty_no_spaces": "暂无知识空间",
   "com_chat_knowledge_placeholder_search_space": "搜索知识空间名称",
-  "com_chat_knowledge_toast_org_limit": "组织知识库数量已达上限",
   "com_chat_knowledge_toast_space_limit": "知识空间数量已达上限",
   "com_chat_round_finished": "本轮会话已结束",
   "com_click_to_download": "（点击此处下载）",
@@ -794,7 +792,6 @@
   "com_nav_no_search_results": "未找到搜索结果",
   "com_nav_not_supported": "未支持",
   "com_nav_open_sidebar": "打开侧边栏",
-  "com_nav_personal_knowledge": "个人知识库",
   "com_nav_playback_rate": "音频播放速度",
   "com_nav_plugin_auth_error": "尝试验证此插件时出现错误。请重试。",
   "com_nav_plugin_install": "安装",
@@ -899,7 +896,6 @@
   "com_tools_knowledge_base_search": "搜索知识库名称",
   "com_tools_knowledge_rebuilding": "个人知识库 embedding 模型已更换，正在重建知识库，请稍后再试",
   "com_tools_knowledge_upload_remark": "检测到重复文件，重复文件自动跳过",
-  "com_tools_org_knowledge": "组织知识库",
   "com_tools_personal_knowledge": "个人知识库",
   "com_tools_title": "工具",
   "com_tools_web_search": "联网搜索",
@@ -1963,6 +1959,11 @@
     }
   },
   "com_subscription": {
+    "setup_guide_title": "开通频道订阅",
+    "setup_guide_desc": "添加公众号和网站信息源需要订阅服务密钥。开通说明里有获取和配置密钥的步骤。",
+    "setup_guide_scan": "用手机扫码查看开通说明",
+    "setup_guide_open": "查看开通说明",
+    "setup_guide_banner": "频道订阅未开通，成员暂时无法添加公众号和网站信息源",
     "tab_channel": "频道",
     "tab_square": "广场",
     "add": "加入",
@@ -2887,7 +2888,6 @@
   "com_skill_center_detail_source": "源码",
   "com_skill_center_detail_readonly": "附属文件只读，更新需重新上传整包",
   "com_skill_center_detail_id": "ID: {{name}}",
-  "com_skill_center_status_enabled": "已启用",
   "com_skill_center_file_loading": "正在读取文件…",
   "com_skill_center_file_failed": "无法读取该文件。",
   "com_skill_center_file_empty": "这个文件是空的。",
@@ -2900,7 +2900,8 @@
   "com_skill_center_source_platform": "企业赋予",
   "com_skill_center_updated": "更新时间",
   "com_skill_center_file": "上传文件",
-  "com_skill_center_enabled_setting": "启用技能",
+  "com_skill_center_shadowed": "已被同名个人 Skill 覆盖",
+  "com_skill_recommended": "推荐技能",
   "com_skill_center_instructions": "查看技能说明",
   "com_skill_center_platform_note": "该技能由企业提供并维护，系统可按任务需要自动调用。",
   "com_skill_center_saved": "已保存到我的技能。",
@@ -2934,7 +2935,6 @@
   "com_skill_center_group_platform": "企业提供",
   "com_skill_center_from_me": "来自我",
   "com_skill_center_from_platform": "来自企业",
-  "com_skill_center_disabled_tag": "已停用",
   "com_skill_center_sort": "排序",
   "com_skill_center_sort_recent": "最近更新",
   "com_skill_center_sort_name": "按名称",
@@ -2948,6 +2948,25 @@
     "unknownProvider": "其他提供方",
     "back": "返回",
     "ratioFree": "免费"
+  },
+  "defaultModel": {
+    "title": "默认模型",
+    "followLast": "不设置",
+    "followLastSelected": "不设置（沿用上次使用的模型）",
+    "followLastCurrent": "不设置（当前：{{name}}）",
+    "companySuffix": "（公司默认）",
+    "reasonUnset": "公司未设置默认模型",
+    "reasonHidden": "公司默认模型对你不可用",
+    "reasonMissing": "当前模型列表中还没有公司默认模型",
+    "noAvailableModels": "当前没有可用模型，请联系管理员检查模型配置和使用权限。",
+    "unavailable": "你设置的 {{name}} 暂不可用，新会话将使用：{{fallback}}",
+    "unavailableUnnamed": "你设置的默认模型暂不可用，新会话将使用：{{fallback}}",
+    "unavailableOption": "暂不可用的模型",
+    "unavailableNamedOption": "{{name}}（暂不可用）",
+    "saved": "已设为默认模型，新会话生效",
+    "saveFailed": "保存失败，请重试",
+    "upgradeNotice": "新会话现在默认使用 {{name}}。想换成别的，可以在设置里设置默认模型，或选『不设置』沿用上次使用的模型。",
+    "gotIt": "知道了"
   },
   "com_select": {
     "empty": "暂无数据",
@@ -2974,7 +2993,7 @@
       "deleted": "应用已删除，无法读取当前可见范围。",
       "ownerOnly": "仅负责人可见",
       "noOrdinary": "当前没有可见的普通人员、部门或用户组。",
-      "adminHint": "平台超管和本租户管理员另有隐含管理访问资格，不计入此处的普通可见范围。",
+      "adminHint": "管理员另有隐含管理访问资格，不计入此处的普通可见范围。",
       "checkedAt": "查询时间：",
       "user": "人员",
       "department": "部门",
@@ -2996,11 +3015,19 @@
   "com_system_notice": {
     "title": "系统通知"
   },
+  "chatDiagnostics": {
+    "title": "白屏诊断",
+    "hint": "在本机记录最近 30 秒的会话 ID、运行状态和页面布局，不含聊天正文。白屏时，点击输入框上方的「保存现场」导出日志。",
+    "save": "保存现场",
+    "copy": "复制上次日志",
+    "downloadFailed": "无法下载，请复制上次日志。",
+    "copyFailed": "复制失败，请重试。",
+    "settingFailed": "无法保存诊断设置，请检查本地存储权限。"
+  },
   "dshChat": {
     "loadMoreKnowledge": "加载更多",
     "uploadDescription": "添加本地文件到当前对话",
     "knowledgeDescription": "选择参与上下文的知识空间",
-    "searchDescription": "检索互联网中的实时信息",
     "taskDescription": "开启深度研究，执行多步任务",
     "knowledgeColumn": "知识空间",
     "modifiedColumn": "修改时间",
@@ -3019,8 +3046,8 @@
     "files": "会话文件",
     "resizePreview": "调整文件预览宽度",
     "loadingConversation": "正在加载会话…",
-    "configLoadFailed": "工作台配置加载失败，暂时不能发送消息。请重试，仍然失败请联系管理员。",
-    "noModelsConfigured": "管理员还没有配置可用的模型，暂时不能发送消息。请联系管理员添加模型。",
+    "configLoadFailed": "前台配置加载失败，暂时不能发送消息。请重试，仍然失败请联系管理员。",
+    "noModelsConfigured": "当前没有可用模型，暂时无法发送消息。请联系管理员检查模型配置和使用权限。",
     "recommendedApps": "推荐应用",
     "scrollToBottom": "回到底部",
     "messageQueued": "已发送，排队处理中",
@@ -3034,20 +3061,9 @@
       "keepAttachments": "当前草稿含有附件，请确认后手动退出深度研究。",
       "next": "切换一批",
       "researchUnavailable": "当前账号无法使用深度研究。",
-      "titles": {
-        "confirm-event": "写一封方案确认邮件",
-        "ai-brief": "看看今天的 AI 动态",
-        "enterprise-agents": "调研企业智能体应用",
-        "headphones": "对比高端降噪耳机",
-        "commercial-space": "研究商业航天的商业模式",
-        "booking-scope": "梳理预约登记需求",
-        "support-feedback": "归并客服反馈",
-        "team-event": "比较团队交流会方案",
-        "museum-collections": "研究博物馆数字馆藏",
-        "urban-cooling": "研究城市降温措施"
-      },
       "unavailable": "暂时无法填入，请确认输入框可编辑后重试。"
-    }
+    },
+    "toolsEmpty": "在「工具与技能」页打开工具后，可以在这里勾选"
   },
   "chat.sidebar.title": "聊天",
   "chat.sidebar.newConversation": "新会话",
@@ -3088,7 +3104,6 @@
   },
   "com_capability_center": {
     "tool": "工具",
-    "tool_enabled_setting": "启用工具",
     "availability_failed": "保存失败，请重试。",
     "web_search_setting": "启用联网搜索",
     "eyebrow": "BISHENG · 企业能力",
@@ -3140,7 +3155,13 @@
     "footer": "企业统一配置 · 用户按任务选择 · 调用过程可审计。订单和库存示例使用演示数据。",
     "scenario_time": "当前时间",
     "scenario_order": "订单查询",
-    "scenario_inventory": "库存查询"
+    "scenario_inventory": "库存查询",
+    "allow_in_chat": "允许在对话中选用",
+    "default_on": "默认开启",
+    "caption_tool": "打开后，工具会出现在对话输入框的工具菜单里，可以勾选使用。没有勾选的已打开工具，AI 会在需要时自行查找使用；联网搜索和代码执行器需要勾选才会使用。",
+    "caption_skill": "打开的技能，AI 会在需要时使用；在对话输入框里勾选的技能会被优先使用。关闭后，AI 不会使用它。",
+    "caption_all": "打开的工具和技能可以在对话输入框里勾选。没有勾选的已打开项，AI 也会在需要时使用（联网搜索和代码执行器除外）；关闭后，AI 不会使用。",
+    "migrating": "工具与技能的升级还没有完成，开关暂时按升级前的状态显示。"
   },
   "com_builtin_skills": {
     "bisheng-docx": {
@@ -3179,7 +3200,6 @@
     "stopped": "已停止"
   },
   "knowledgeAccess": {
-    "checking": "正在核验知识空间访问权限…",
     "failed": "知识空间权限加载失败，请刷新页面后重试。",
     "revoked": "以下知识空间的访问权限已失效：{{names}}。请在“添加上下文”中重新选择可访问的空间。"
   },
@@ -3297,5 +3317,8 @@
     "retry": "重试",
     "loading": "正在恢复登录状态…"
   },
-  "com_notifications_action_request_market_import": "提交了「{{target}}」的企业插件 / 工作台导入申请"
+  "com_notifications_action_request_market_import": "提交了「{{target}}」的企业插件 / 工作台导入申请",
+  "com_skill_recommended_enabled": "已允许在对话中选用「{{0}}」",
+  "com_skill_recommended_enable_failed": "没能打开这个技能，请重试",
+  "com_tools_search_tools": "查找工具"
 }

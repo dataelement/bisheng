@@ -150,6 +150,12 @@ class TestSkillTenantIsolation:
             assert await dao.get_by_display_name("root-skill-1") is None
             assert (await dao.get_by_display_name("leaf-skill-2")).tenant_id == LEAF
 
+    async def test_recommendation_is_tenant_private(self, dao):
+        with _as_child_request():
+            assert await dao.update_switches("pdf", recommended=True) is False
+            assert await dao.update_switches("root-skill", recommended=True) is None
+        assert {r.tenant_id: bool(r.recommended) for r in await _all("pdf")} == {ROOT: False, LEAF: True}
+
     async def test_set_enabled_does_not_flip_other_tenants(self, dao):
         """The cross-tenant write hole: set_enabled is a bulk UPDATE keyed on
         name only. Toggling the child's 'pdf' must not touch Root's 'pdf'."""

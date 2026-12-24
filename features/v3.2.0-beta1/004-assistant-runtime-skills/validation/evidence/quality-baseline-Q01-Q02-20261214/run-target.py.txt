@@ -1,0 +1,143 @@
+"""Replay the immutable Q01/Q02 inputs on the target, keeping every outcome."""
+
+import asyncio
+import hashlib
+import json
+import os
+import sys
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+
+import httpx
+import websockets
+
+sys.path.insert(0, str(Path.cwd()))
+from test.e2e.helpers.api import assert_resp_200
+from test.e2e.helpers.auth import auth_headers
+
+os.umask(0o077)
+ROOT = Path("/private/tmp/assistant109-quality")
+FROZEN = ROOT / "Q01-Q02-frozen.json"
+assert (
+    hashlib.sha256(FROZEN.read_bytes()).hexdigest()
+    == "9b8367a220e614f0d0023dd5d2f6bf9668ad863d3100c9211f1579e194c7478b"
+)
+MANIFEST = json.loads(FROZEN.read_text())
+HEADERS = {
+    **auth_headers(Path("/private/tmp/assistant109-private/owner.token").read_text().strip()),
+    "X-Management-Tenant": "2",
+}
+BASE = "http://127.0.0.1:30862/api/v1"
+BUILD = "7d8c7b34489d87fb0c0e5490cbd36d7d26622b69"
+
+
+async def main():
+    async with httpx.AsyncClient(timeout=60, headers=HEADERS) as client:
+        for case in MANIFEST["cases"]:
+            info = assert_resp_200(await client.get(BASE + "/assistant/info/" + case["assistant_id"]))
+            configuration = {
+                k: info.get(k)
+                for k in [
+                    "id",
+                    "name",
+                    "prompt",
+                    "model_name",
+                    "temperature",
+                    "max_token",
+                    "memory_enabled",
+                    "knowledge_auth",
+                ]
+            }
+            configuration["tool_ids"] = [t["id"] for t in info["tool_list"]]
+            original = json.loads((ROOT / (case["id"] + "-configuration.json")).read_text())
+            assert configuration == original, "Semantic resource configuration must remain identical"
+            with (ROOT / (case["id"] + "-target-configuration.json")).open("x") as f:
+                json.dump(configuration, f, ensure_ascii=False, indent=2)
+            for repeat in range(1, 4):
+                destination = ROOT / f"{case['id']}-target-{repeat}.json"
+                assert not destination.exists()
+                receipt = assert_resp_200(
+                    await client.post(
+                        BASE + "/assistant/runtime/contexts", json={"assistant_id": case["assistant_id"], "debug": True}
+                    )
+                )
+                cid = receipt["context_id"]
+                payload = {
+                    "flow_id": case["assistant_id"],
+                    "chat_id": "",
+                    "chatHistory": [],
+                    "inputs": {"input": case["prompt"], "context_id": cid},
+                }
+                result = {
+                    "case_id": case["id"],
+                    "repeat": repeat,
+                    "build": BUILD,
+                    "request": payload,
+                    "started_at": datetime.now(timezone.utc).isoformat(),
+                    "frames": [],
+                }
+                started = time.monotonic()
+
+                async def renew():
+                    while True:
+                        await asyncio.sleep(30)
+                        assert_resp_200(await client.post(BASE + "/assistant/runtime/contexts/" + cid + "/heartbeat"))
+
+                try:
+                    uri = "ws://127.0.0.1:30862/api/v1/assistant/chat/" + case["assistant_id"]
+                    async with asyncio.TaskGroup() as group:
+                        renewal = group.create_task(renew())
+                        async with websockets.connect(
+                            uri, additional_headers=HEADERS, proxy=None, open_timeout=30
+                        ) as ws:
+                            await ws.send(json.dumps(payload))
+                            async with asyncio.timeout(180):
+                                while True:
+                                    frame = json.loads(await ws.recv())
+                                    result["frames"].append(frame)
+                                    if frame.get("type") == "close":
+                                        break
+                        renewal.cancel()
+                except Exception as error:
+                    result["transport_error"] = type(error).__name__ + ": " + str(error)
+                finally:
+                    closed = await client.delete(BASE + "/assistant/runtime/contexts/" + cid)
+                    result["context_close_status"] = closed.json().get("status_code")
+                frames = result["frames"]
+                starts = [f for f in frames if f.get("category") == "tool" and f.get("type") == "start"]
+                ends = [f for f in frames if f.get("category") == "tool" and f.get("type") == "end"]
+                answers = [
+                    f.get("message", "")
+                    for f in frames
+                    if f.get("category") == "answer" and f.get("type") in ("end", "end_cover")
+                ]
+                result["final_answer"] = answers[-1] if answers else ""
+                result["checks"] = {
+                    "normal_termination": bool(frames) and frames[-1].get("type") == "close",
+                    "no_error_frame": not any(f.get("category") == "error" for f in frames),
+                    "tool_executed_once": len(starts) == len(ends) == 1,
+                    "tool_name": bool(starts) and case["tool_name"] in json.dumps(starts),
+                    "tool_result": bool(ends) and case["expected_tool_stdout"] in json.dumps(ends),
+                    "builder_format": result["final_answer"].strip() == case["expected_answer"],
+                }
+                result["elapsed_s"] = round(time.monotonic() - started, 3)
+                result["functional_pass"] = all(result["checks"].values())
+                with destination.open("x") as f:
+                    json.dump(result, f, ensure_ascii=False, indent=2)
+                    f.write("\n")
+                print(
+                    json.dumps(
+                        {
+                            "case": case["id"],
+                            "repeat": repeat,
+                            "passed": result["functional_pass"],
+                            "checks": result["checks"],
+                            "elapsed_s": result["elapsed_s"],
+                        }
+                    ),
+                    flush=True,
+                )
+
+
+asyncio.run(main())

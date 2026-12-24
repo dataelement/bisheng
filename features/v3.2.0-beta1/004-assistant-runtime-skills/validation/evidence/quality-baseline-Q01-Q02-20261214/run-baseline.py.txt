@@ -1,0 +1,85 @@
+"""Run the sealed Q01/Q02 subset against the exact old API, retaining failures."""
+
+import asyncio
+import hashlib
+import json
+import os
+import sys
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+
+import httpx
+import websockets
+
+sys.path.insert(0, str(Path.cwd()))
+from test.e2e.helpers.api import assert_resp_200
+from test.e2e.helpers.auth import auth_headers
+
+os.umask(0o077)
+ROOT = Path('/private/tmp/assistant109-quality')
+FROZEN = ROOT / 'Q01-Q02-frozen.json'
+assert hashlib.sha256(FROZEN.read_bytes()).hexdigest() == '9b8367a220e614f0d0023dd5d2f6bf9668ad863d3100c9211f1579e194c7478b'
+MANIFEST = json.loads(FROZEN.read_text())
+HEADERS = {
+    **auth_headers(Path('/private/tmp/assistant109-private/owner.token').read_text().strip()),
+    'X-Management-Tenant': '2',
+}
+
+
+async def main():
+    async with httpx.AsyncClient(timeout=60, headers=HEADERS) as client:
+        for case in MANIFEST['cases']:
+            info = assert_resp_200(await client.get('http://127.0.0.1:30864/api/v1/assistant/info/' + case['assistant_id']))
+            assert info['name'].startswith('e2e-assistant-')
+            assert info['model_name'] == str(case['model_id']) and info['temperature'] == 0
+            assert info['prompt'] == case['assistant_prompt']
+            configuration = {k: info.get(k) for k in ['id', 'name', 'prompt', 'model_name', 'temperature', 'max_token', 'memory_enabled', 'knowledge_auth']}
+            configuration['tool_ids'] = [t['id'] for t in info['tool_list']]
+            assert configuration['tool_ids'] == [case['tool_id']]
+            with (ROOT / (case['id'] + '-configuration.json')).open('x') as file:
+                json.dump(configuration, file, ensure_ascii=False, indent=2)
+            for repeat in range(1, 4):
+                destination = ROOT / f"{case['id']}-baseline-{repeat}.json"
+                assert not destination.exists(), 'Never overwrite a frozen old result'
+                payload = {
+                    'flow_id': case['assistant_id'], 'chat_id': '', 'chatHistory': [],
+                    'inputs': {'input': case['prompt']},
+                }
+                result = {'case_id': case['id'], 'repeat': repeat, 'build': MANIFEST['baseline_ref'], 'request': payload,
+                          'started_at': datetime.now(timezone.utc).isoformat(), 'frames': []}
+                started = time.monotonic()
+                try:
+                    uri = 'ws://127.0.0.1:30864/api/v1/assistant/chat/' + case['assistant_id']
+                    async with websockets.connect(uri, additional_headers=HEADERS, proxy=None, open_timeout=30) as ws:
+                        await ws.send(json.dumps(payload))
+                        async with asyncio.timeout(180):
+                            while True:
+                                frame = json.loads(await ws.recv())
+                                result['frames'].append(frame)
+                                if frame.get('type') == 'close':
+                                    break
+                except (TimeoutError, websockets.exceptions.WebSocketException, OSError) as error:
+                    result['transport_error'] = type(error).__name__ + ': ' + str(error)
+                frames = result['frames']
+                tool_starts = [f for f in frames if f.get('category') == 'tool' and f.get('type') == 'start']
+                tool_ends = [f for f in frames if f.get('category') == 'tool' and f.get('type') == 'end']
+                answers = [f.get('message', '') for f in frames if f.get('category') == 'answer' and f.get('type') in ('end', 'end_cover')]
+                result['final_answer'] = answers[-1] if answers else ''
+                result['checks'] = {
+                    'normal_termination': bool(frames) and frames[-1].get('type') == 'close',
+                    'no_error_frame': not any(f.get('category') == 'error' for f in frames),
+                    'tool_executed_once': len(tool_starts) == len(tool_ends) == 1,
+                    'tool_name': bool(tool_starts) and case['tool_name'] in json.dumps(tool_starts),
+                    'tool_result': bool(tool_ends) and case['expected_tool_stdout'] in json.dumps(tool_ends),
+                    'builder_format': result['final_answer'].strip() == case['expected_answer'],
+                }
+                result['elapsed_s'] = round(time.monotonic() - started, 3)
+                result['functional_pass'] = all(result['checks'].values())
+                with destination.open('x') as file:
+                    json.dump(result, file, ensure_ascii=False, indent=2)
+                    file.write('\n')
+                print(json.dumps({'case': case['id'], 'repeat': repeat, 'passed': result['functional_pass'], 'checks': result['checks'], 'elapsed_s': result['elapsed_s']}), flush=True)
+
+
+asyncio.run(main())

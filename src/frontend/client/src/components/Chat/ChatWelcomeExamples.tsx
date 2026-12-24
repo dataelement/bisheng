@@ -1,16 +1,14 @@
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@bisheng/ui';
-import type { resources } from '~/locales/i18n';
-import catalog from './chatWelcomeExamples.json';
+import { getWelcomeExampleBatches, type WelcomeExample, type WelcomeExamplesSettings } from '@bisheng/chat/welcome-examples';
 
-type ChatWelcomeExample = (typeof catalog.examples)[number];
-type ExampleTitleId = keyof typeof resources.en.translation.dshChat.welcomeExamples.titles;
 type ExampleFeedback = 'unavailable' | 'researchUnavailable' | 'keepAttachments';
 
-export type ApplyChatWelcomeExample = (example: ChatWelcomeExample) => ExampleFeedback | undefined;
+export type ApplyChatWelcomeExample = (example: WelcomeExample) => ExampleFeedback | undefined;
 
 interface ChatWelcomeExamplesProps {
+  settings?: WelcomeExamplesSettings | null;
   onSelect: ApplyChatWelcomeExample;
 }
 
@@ -25,14 +23,19 @@ const iconPaths = {
   research: 'M16 10a6 6 0 1 1-12 0 6 6 0 0 1 12 0z M14.25 14.25 20 20',
 };
 
-const examplesById = new Map(catalog.examples.map((example) => [example.id, example]));
-const batches = catalog.batches.map((ids) => ids.map((id) => examplesById.get(id)!));
+function resolveIcon({ icon, deepResearch }: WelcomeExample): keyof typeof iconPaths {
+  if (icon && Object.hasOwn(iconPaths, icon)) return icon as keyof typeof iconPaths;
+  return deepResearch ? 'research' : 'notes';
+}
 
-export function ChatWelcomeExamples({ onSelect }: ChatWelcomeExamplesProps) {
-  const { t } = useTranslation();
+export function ChatWelcomeExamples({ settings, onSelect }: ChatWelcomeExamplesProps) {
+  const { t, i18n } = useTranslation();
   const headingId = useId();
   const [batchIndex, setBatchIndex] = useState(0);
   const [feedback, setFeedback] = useState<ExampleFeedback>();
+
+  const batches = getWelcomeExampleBatches(settings, i18n.language);
+  if (!batches.length) return null;
 
   function handleNextBatch() {
     setFeedback(undefined);
@@ -43,23 +46,24 @@ export function ChatWelcomeExamples({ onSelect }: ChatWelcomeExamplesProps) {
     <section className="chat-welcome-examples" aria-labelledby={headingId}>
       <div className="chat-welcome-examples-header">
         <h3 id={headingId} className="chat-welcome-section-title">{t('dshChat.welcomeExamples.heading')}</h3>
-        <Button color="default" variant="text" size="small" className="chat-welcome-examples-next" onClick={handleNextBatch}>
-          {t('dshChat.welcomeExamples.next')}
-        </Button>
+        {batches.length > 1 && (
+          <Button color="default" variant="text" size="small" className="chat-welcome-examples-next" onClick={handleNextBatch}>
+            {t('dshChat.welcomeExamples.next')}
+          </Button>
+        )}
       </div>
       <ul key={batchIndex} className="chat-welcome-examples-list">
-        {batches[batchIndex].map((example) => {
-          const path = iconPaths[example.icon as keyof typeof iconPaths];
-          const titleId = example.id as ExampleTitleId;
+        {batches[batchIndex % batches.length].map((example) => {
+          const icon = resolveIcon(example);
           return (
             <li key={example.id}>
               <Button color="default" variant="text" size="large" className="chat-welcome-example" onClick={() => setFeedback(onSelect(example))}>
-                <span className="chat-welcome-example-icon" data-icon={example.icon} aria-hidden="true">
+                <span className="chat-welcome-example-icon" data-icon={icon} aria-hidden="true">
                   <svg viewBox="0 0 24 24" focusable="false">
-                    <path d={path} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+                    <path d={iconPaths[icon]} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
                   </svg>
                 </span>
-                <span>{t(`dshChat.welcomeExamples.titles.${titleId}`)}</span>
+                <span>{example.title}</span>
               </Button>
             </li>
           );

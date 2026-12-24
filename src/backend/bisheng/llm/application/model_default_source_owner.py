@@ -11,7 +11,7 @@ from bisheng.common.errcode.knowledge import (
 from bisheng.core.context.tenant import is_tenant_filter_bypassed
 from bisheng.core.database.tenant_filter import _resolve_tenant_id
 from bisheng.database.models.tenant import ROOT_TENANT_ID
-from bisheng.llm.domain.repositories.model_default_repository import ModelDefaultRepository
+from bisheng.llm.domain.repositories.model_default_repository import ModelDefaultRepository, is_candidate_inspection
 from bisheng.llm.domain.services.default_reference_extractor import (
     MODEL_DEFAULT_REFERENCE_EXTRACTOR_VERSION,
     MODEL_DEFAULT_SCHEMAS,
@@ -140,7 +140,11 @@ class ModelDefaultSourceOwner:
         self.identity_port.capture(identity)
         key = self._request(request)
         try:
-            current = self._snapshot(self.repository.resolve(session, key, for_update=True))
+            current = self._snapshot(
+                self.repository.resolve(
+                    session, key, for_update=not is_candidate_inspection(expected.source_key, request.purpose)
+                )
+            )
         except ResourceReferenceInvalidError as error:
             raise KnowledgeOperationPlanConflictError(reason="model_default_source_changed") from error
         if current != expected:
@@ -151,7 +155,11 @@ class ModelDefaultSourceOwner:
         await self.identity_port.acapture(identity)
         key = self._request(request)
         try:
-            current = self._snapshot(await self.repository.aresolve(session, key, for_update=True))
+            current = self._snapshot(
+                await self.repository.aresolve(
+                    session, key, for_update=not is_candidate_inspection(expected.source_key, request.purpose)
+                )
+            )
         except ResourceReferenceInvalidError as error:
             raise KnowledgeOperationPlanConflictError(reason="model_default_source_changed") from error
         if current != expected:

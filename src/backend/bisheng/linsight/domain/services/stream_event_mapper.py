@@ -253,12 +253,12 @@ class StreamEventMapper:
             elif mode == "values":
                 result = self._handle_values(chunk, ns)
             else:
-                logger.warning("stream_event_mapper: unknown stream_mode=%s", mode)
+                logger.warning("stream_event_mapper: unknown stream_mode={}", mode)
                 return []
         except Exception:
             # A malformed chunk must not crash the executor; log and skip.
             # Termination收口 is driven explicitly via terminate().
-            logger.exception("stream_event_mapper failed on mode=%s", mode)
+            logger.exception("stream_event_mapper failed on mode={}", mode)
             return []
 
         # A contiguous thinking stream keeps one call_id; any other chunk

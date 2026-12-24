@@ -55,6 +55,7 @@ class DshUsageRepository:
                 merged[event.request_id] = event
         changed = 0
         deltas = defaultdict(int)
+        quota_deltas = defaultdict(int)
         timezones = {}
         with strict_tenant_filter():
             # Existing policy/member rows serialize first request/month inserts.
@@ -100,6 +101,7 @@ class DshUsageRepository:
                             "tool_key",
                             "usage_month",
                             "billed_tokens",
+                            "counts_toward_allowance",
                         )
                         if any(getattr(existing, k) != getattr(event, k) for k in tool_immutable):
                             raise ValueError("Tool call ownership and billed amount are immutable")
@@ -124,6 +126,7 @@ class DshUsageRepository:
                             engine=event.engine,
                             pricing_snapshot=snapshot_data,
                             billed_tokens=event.billed_tokens,
+                            counts_toward_allowance=event.counts_toward_allowance,
                             cost_micro=event.cost_micro,
                             currency=event.currency,
                             result=event.result,
@@ -135,6 +138,7 @@ class DshUsageRepository:
                     )
                     key = ("TOOL", event.user_id, event.usage_month, event.tool_id)
                     deltas[key] += event.billed_tokens
+                    quota_deltas[key] += event.quota_tokens
                     timezones[key] = event.billing_timezone
                     changed += 1
                     continue
@@ -153,6 +157,7 @@ class DshUsageRepository:
                         "quota_epoch",
                         "policy_version",
                         "grant_version",
+                        "counts_toward_allowance",
                     )
                     if any(getattr(current, k) != getattr(event, k) for k in immutable):
                         raise ValueError("Request identity and admission ownership are immutable")
@@ -198,6 +203,7 @@ class DshUsageRepository:
                 if event.total_tokens is not None:
                     key = ("MODEL", event.user_id, event.usage_month, event.model_id)
                     deltas[key] += event.billed_tokens
+                    quota_deltas[key] += event.quota_tokens
                     timezones[key] = event.billing_timezone
                 changed += 1
             for (usage_type, user_id, month, model_id), delta in sorted(deltas.items()):
@@ -224,6 +230,8 @@ class DshUsageRepository:
                         billing_timezone=timezones[(usage_type, user_id, month, model_id)],
                     )
                     self.session.add(row)
+                legacy_quota = row.used_tokens if row.quota_used_tokens is None else row.quota_used_tokens
+                row.quota_used_tokens = legacy_quota + quota_deltas[(usage_type, user_id, month, model_id)]
                 row.used_tokens += delta
                 row.version += 1
                 row.projected_at = datetime.now(UTC).replace(tzinfo=None)
@@ -293,6 +301,7 @@ class DshUsageRepository:
             ]
         sql_totals = {(row.usage_month, row.usage_type, row.model_id): row.used_tokens for row in totals}
         calculated = {}
+        quota_calculated: dict[tuple, int] = {}
         events: list[UsageEvent | ToolUsageEvent] = []
         for row in calls:
             data = {key: value for key, value in row.model_dump().items() if key in UsageEvent.model_fields}
@@ -305,6 +314,7 @@ class DshUsageRepository:
             if event.billed_tokens is not None:
                 key = (row.usage_month, "MODEL", row.model_id)
                 calculated[key] = calculated.get(key, 0) + event.billed_tokens
+                quota_calculated[key] = quota_calculated.get(key, 0) + event.quota_tokens
             events.append(event)
         for trow in tool_calls:
             tdata = {key: value for key, value in trow.model_dump().items() if key in ToolUsageEvent.model_fields}
@@ -314,8 +324,10 @@ class DshUsageRepository:
             tevent = ToolUsageEvent.model_validate_json(json.dumps(tdata))
             key = (trow.usage_month, "TOOL", trow.tool_id)
             calculated[key] = calculated.get(key, 0) + tevent.billed_tokens
+            quota_calculated[key] = quota_calculated.get(key, 0) + tevent.quota_tokens
             events.append(tevent)
-        if calculated != sql_totals:
+        sql_quota = {(row.usage_month, row.usage_type, row.model_id): self.quota_used(row) for row in totals}
+        if calculated != sql_totals or quota_calculated != sql_quota:
             raise ValueError("SQL summary cannot be reconstructed from retained request evidence")
         return events, policy.recovery_payload()
 
@@ -348,6 +360,66 @@ class DshUsageRepository:
         self.session.add(ledger)
         self.session.flush()
 
+    @staticmethod
+    def quota_used(row: DshMonthlyUsage) -> int:
+        return row.used_tokens if row.quota_used_tokens is None else row.quota_used_tokens
+
+    def _ledger_state(self, user_id: int, *, lock=False):
+        statement = select(PersonalLedgerState).where(
+            PersonalLedgerState.tenant_id == get_current_tenant_id(),
+            PersonalLedgerState.user_id == user_id,
+        )
+        return self.session.scalar(statement.with_for_update() if lock else statement)
+
+    def quota_receipt_head(self, user_id: int, *, lock=False) -> int:
+        state = self._ledger_state(user_id, lock=lock)
+        return state.quota_receipt_head if state else 0
+
+    def tool_settlement_proof(self, event: ToolUsageEvent):
+        with strict_tenant_filter():
+            record = self.session.scalar(
+                select(DshToolCall).where(
+                    DshToolCall.request_id == event.request_id,
+                    DshToolCall.tenant_id == event.tenant_id,
+                    DshToolCall.user_id == event.user_id,
+                )
+            )
+        if record is None:
+            return None
+        fields = ("tool_id", "tool_key", "usage_month", "billed_tokens", "counts_toward_allowance", "result")
+        if any(getattr(record, field) != getattr(event, field) for field in fields):
+            raise ValueError("Tool settlement differs from durable usage")
+        if _pricing_json(record.pricing_snapshot) != _pricing_json(event.pricing_snapshot):
+            raise ValueError("Tool pricing differs from durable usage")
+        return record.quota_receipt_seq or 0
+
+    def persist_quota_receipt(self, event: UsageEvent | ToolUsageEvent) -> None:
+        # Projection locks the membership/tenant before the user's quota state.
+        if isinstance(event, UsageEvent) and event.total_tokens is not None:
+            with strict_tenant_filter():
+                current = self.session.get(DshModelCall, event.request_id)
+            if (
+                current is not None
+                and current.tenant_id == event.tenant_id
+                and current.user_id == event.user_id
+                and current.status == "USAGE_UNKNOWN"
+                and current.event_version == event.event_version
+            ):
+                event = event.model_copy(
+                    update={"event_version": current.event_version + 1, "usage_source": "RECONCILED"}
+                )
+        if not self.project_batch([event]) or not event.quota_tokens:
+            return
+        state = self._ledger_state(event.user_id, lock=True)
+        if state is None:
+            state = PersonalLedgerState(tenant_id=event.tenant_id, user_id=event.user_id)
+        state.quota_receipt_head += 1
+        self.session.add(state)
+        model = DshToolCall if isinstance(event, ToolUsageEvent) else DshModelCall
+        record = self.session.get(model, event.request_id)
+        record.quota_receipt_seq = state.quota_receipt_head
+        self.session.flush()
+
     def unknown_pending(self, user_id: int) -> int:
         with strict_tenant_filter():
             return self.session.scalar(
@@ -376,7 +448,7 @@ class DshUsageRepository:
             unknown_pending = self.unknown_pending(user_id)
         if not rows or policy is None or any(row.projected_at is None for row in rows):
             raise ValueError("No trustworthy persisted usage snapshot exists")
-        used = sum(row.used_tokens for row in rows)
+        used = sum(self.quota_used(row) for row in rows)
         model_limits = {str(config.model_id): config.monthly_token_limit for config in policy.model_configs}
         limit = policy.monthly_token_limit
         return {
@@ -388,8 +460,8 @@ class DshUsageRepository:
             "unknown_pending": unknown_pending,
             "as_of": max(row.projected_at for row in rows),
             "quota_state": "unavailable",
-            "models": {str(row.model_id): row.used_tokens for row in rows if row.usage_type == "MODEL"},
-            "tools": {str(row.model_id): row.used_tokens for row in rows if row.usage_type == "TOOL"},
+            "models": {str(row.model_id): self.quota_used(row) for row in rows if row.usage_type == "MODEL"},
+            "tools": {str(row.model_id): self.quota_used(row) for row in rows if row.usage_type == "TOOL"},
         }
 
     def new_month_proof(self, user_id: int, usage_month: str) -> dict:
@@ -436,7 +508,17 @@ class DshUsageRepository:
 
 
 async def project_usage_direct(event: UsageEvent | ToolUsageEvent) -> None:
-    """Persist a single usage/tool event directly to SQL when Redis settlement is bypassed or degraded."""
+    """Publish only cost and usage for a call explicitly exempt from personal allowance."""
+    if event.counts_toward_allowance is not False:
+        raise ValueError("Direct SQL usage requires a zero personal deduction")
+    await _persist_terminal(event, quota_receipt=False)
+
+
+async def persist_quota_receipt(event: UsageEvent | ToolUsageEvent) -> None:
+    await _persist_terminal(event, quota_receipt=True)
+
+
+async def _persist_terminal(event: UsageEvent | ToolUsageEvent, *, quota_receipt: bool) -> None:
     import asyncio
 
     from bisheng.core.context.tenant import tenant_execution_scope
@@ -444,6 +526,10 @@ async def project_usage_direct(event: UsageEvent | ToolUsageEvent) -> None:
 
     def _write():
         with tenant_execution_scope(event.tenant_id), get_sync_db_session() as session, session.begin():
-            DshUsageRepository(session).project_batch([event])
+            repository = DshUsageRepository(session)
+            if quota_receipt:
+                repository.persist_quota_receipt(event)
+            else:
+                repository.project_batch([event])
 
     await asyncio.to_thread(_write)

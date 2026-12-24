@@ -3,6 +3,12 @@
 from hashlib import sha256
 
 from bisheng.common.errcode.permission import PermissionInvalidResourceError
+from bisheng.core.context.tenant import (
+    get_admin_scope_tenant_id,
+    get_current_tenant_id,
+    get_is_management_api,
+    is_tenant_filter_bypassed,
+)
 from bisheng.linsight.domain.models.linsight_skill import SKILL_SOURCE_BUILTIN
 from bisheng.linsight.domain.repositories.skill_permission import SkillPermissionRepository
 from bisheng.permission.domain.schemas import VerifiedPermissionTarget
@@ -18,10 +24,19 @@ class SkillPermissionAdapter:
 
     async def resolve_permission_target(self, *, resource_id, actor, action):
         row = await self.load_permission_record(resource_id=resource_id)
-        if row is None or row.tenant_id != actor.current_tenant_id:
+        if row is None:
             raise PermissionInvalidResourceError()
         owner_user_id = int(getattr(row, "owner_user_id", 0) or 0)
         personal_owner = owner_user_id or (row.created_by if row.source == "personal" else 0)
+        if row.tenant_id != actor.current_tenant_id and not (
+            not personal_owner
+            and actor.subject_type == "user"
+            and actor.super_admin
+            and get_is_management_api()
+            and not is_tenant_filter_bypassed()
+            and get_admin_scope_tenant_id() == get_current_tenant_id() == row.tenant_id
+        ):
+            raise PermissionInvalidResourceError()
         if personal_owner and (actor.subject_type != "user" or personal_owner != actor.user_id):
             raise PermissionInvalidResourceError()
         # Disabled skills remain manageable; executable selection checks enabled.

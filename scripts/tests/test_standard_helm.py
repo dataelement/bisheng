@@ -93,6 +93,30 @@ def blueprint(documents):
     )
 
 
+def test_configured_app_images_reach_initializer_and_workloads(tmp_path, values):
+    reference = "private.example/python:custom-tag"
+    documents = render(
+        tmp_path,
+        merge(
+            values, {"config": {"appImages": {"BISHENG_APP_PYTHON_IMAGE": reference}}}
+        ),
+    )
+    checked = set()
+    for document in documents:
+        if document["kind"] not in {"Deployment", "Job"}:
+            continue
+        pod = document["spec"]["template"]["spec"]
+        for container in pod.get("initContainers", []) + pod.get("containers", []):
+            environment = {
+                item["name"]: item.get("value") for item in container.get("env", [])
+            }
+            if environment.get("config") == "/run/generated/config.yaml":
+                assert environment["BISHENG_APP_PYTHON_IMAGE"] == reference
+                assert "BISHENG_RUNTIME_CATALOG_REGISTRY" not in environment
+                checked.add(document["kind"])
+    assert checked == {"Deployment", "Job"}
+
+
 def test_default_install_has_vibe_sandbox_and_no_gateway_or_environment_preflight(
     tmp_path, values
 ):

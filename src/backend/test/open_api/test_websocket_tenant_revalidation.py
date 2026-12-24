@@ -6,8 +6,8 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from bisheng.common.chat.client import ChatClient, ChatMessageExecution
-from bisheng.common.chat.manager import ChatManager
+from bisheng.chat_session.application.chat.client import ChatClient, ChatMessageExecution
+from bisheng.chat_session.application.chat.manager import ChatManager
 from bisheng.common.chat.types import WorkType
 from bisheng.common.errcode.open_api import ServiceAccountOwnerTenantMismatchError
 
@@ -56,9 +56,8 @@ async def test_existing_web_path_does_not_gain_a_new_admission_contract():
 
 
 async def test_queued_messages_do_not_overwrite_each_others_identity(monkeypatch):
-    from bisheng.common.chat import client as module
-
     queued = []
+
     async def capture_worker(worker, fn, *args, **kwargs):
         queued.append(worker)
 

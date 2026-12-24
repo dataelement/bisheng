@@ -11,9 +11,8 @@ from bisheng.dsh.config import DshSettings
 from bisheng.dsh.domain.repositories.operations_identity import OperationsIdentityRecords
 from bisheng.dsh.domain.repositories.usage import DshUsageRepository
 from bisheng.dsh.domain.services.projection import DshProjectionService
-from bisheng.dsh.domain.services.usage import DshUsageService
 from bisheng.dsh.infrastructure.quota_redis import QuotaRedis
-from bisheng.dsh.infrastructure.quota_topology import QuotaTopology, create_quota_redis
+from bisheng.dsh.infrastructure.quota_topology import QuotaClient, QuotaTopology, get_quota_redis
 
 
 def _decode_admin_token(token: str) -> dict:
@@ -109,35 +108,11 @@ def repository_scope(repository_type):
         yield repository_type(session)
 
 
-class _ActivatedUsage(DshUsageService):
-    def __init__(self, quota, activate):
-        super().__init__(quota)
-        self.activate = activate
-
-    async def get_request(self, event):
-        await self.activate()
-        return await super().get_request(event)
-
-    async def claim_reconciliation(self, event, **kwargs):
-        await self.activate()
-        return await super().claim_reconciliation(event, **kwargs)
-
-    async def record_usage(self, event, expected_version):
-        await self.activate()
-        return await super().record_usage(event, expected_version)
-
-
 class OperationsRuntime:
-    def __init__(self, config: DshSettings):
+    def __init__(self, config: DshSettings, redis: QuotaClient):
         self.config = config
         self.settings = config
-        self.admin = None
-        self.policy = None
-        self.repository_scope = None
         self.authentication = OperationsAuthentication()
-        from bisheng.common.services.config_service import settings as application_settings
-
-        redis = create_quota_redis(application_settings.redis_url)
         self.quota = QuotaRedis(
             redis,
             QuotaTopology(redis, shared=True, automatic=True),
@@ -149,11 +124,12 @@ class OperationsRuntime:
         from bisheng.dsh.domain.services.automatic_quota_recovery import AutomaticQuotaRecovery
 
         self.quota.recovery = AutomaticQuotaRecovery(
-            self.quota, lambda: repository_scope(DshUsageRepository), billing_timezone=config.billing_timezone
+            self.quota,
+            lambda: repository_scope(DshUsageRepository),
+            billing_timezone=config.billing_timezone,
+            background=True,
         )
         self.activation_lock = asyncio.Lock()
-        self.admin_lock = asyncio.Lock()
-        self.usage = _ActivatedUsage(self.quota, self.activate)
         self.projection = DshProjectionService(
             self.quota,
             lambda: repository_scope(DshUsageRepository),
@@ -171,23 +147,6 @@ class OperationsRuntime:
     async def activate(self):
         async with self.activation_lock:
             await self.quota.topology.activate()
-
-    async def initialize_admin(self):
-        async with self.admin_lock:
-            await self._initialize_admin()
-
-    async def _initialize_admin(self):
-        if self.admin is not None:
-            return
-
-        from bisheng.dsh.admin_runtime import get_admin_runtime
-
-        services = await get_admin_runtime(self, quota=_ActivatedQuotaProxy(self), usage=self.usage)
-        self.admin, self.policy, self.repository_scope = (
-            services.admin,
-            services.policy,
-            services.repository_scope,
-        )
 
     async def close(self):
         self.quota.topology.close()
@@ -216,7 +175,7 @@ async def operations_worker_runtime():
         if _worker_runtime is None or _worker_runtime.config != config:
             if _worker_runtime is not None:
                 await _worker_runtime.close()
-            _worker_runtime = OperationsRuntime(config)
+            _worker_runtime = OperationsRuntime(config, await get_quota_redis())
     yield _worker_runtime
 
 
@@ -234,28 +193,9 @@ async def close_operations_worker_runtime():
         _worker_runtime = None
 
 
-@asynccontextmanager
-async def administration_worker_runtime():
-    async with operations_worker_runtime() as runtime:
-        await runtime.initialize_admin()
-        yield runtime
-
-
 async def active_tenant_ids():
     records = OperationsIdentityRecords()
     return await records.active_tenant_ids()
-
-
-class _ActivatedQuotaProxy:
-    def __init__(self, runtime):
-        self.runtime = runtime
-
-    def __getattr__(self, name):
-        async def call(*args, **kwargs):
-            await self.runtime.activate()
-            return await getattr(self.runtime.quota, name)(*args, **kwargs)
-
-        return call
 
 
 def _register_cli_permission_contexts(settings):

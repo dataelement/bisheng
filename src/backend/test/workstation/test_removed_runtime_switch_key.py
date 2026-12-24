@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 
@@ -43,6 +44,9 @@ async def test_admin_save_drops_the_leftover_key(monkeypatch, leftover):
 
     monkeypatch.setattr(WorkStationService, "_aupsert_tenant_config", fake_upsert)
     monkeypatch.setattr(WorkStationService, "get_daily_chat_config_with_meta", fake_meta)
+    # F006: the save keeps the tenant's stored tools.
+    resolve = AsyncMock(return_value=(json.dumps({"tools": []}), False, 5, True))
+    monkeypatch.setattr(WorkStationService, "_aresolve_tenant_config", resolve)
 
     # A client that still echoes the key back (an old admin page build) is accepted too.
     request = WorkstationConfig(**{"welcomeMessage": "new", "unified_runtime_enabled": leftover})

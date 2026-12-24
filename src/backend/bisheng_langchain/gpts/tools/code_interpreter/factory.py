@@ -37,9 +37,12 @@ def build_code_executor(kind: str, **kwargs) -> BaseExecutor:
     if kind not in _KINDS:
         raise ValueError(f"Unknown code interpreter type: {kind!r}")
     config = kwargs.pop("config", None) or {}
+    max_runtime_s = kwargs.get("max_runtime_s")
     backend = config.get(kind) if isinstance(config, dict) else None
     if isinstance(backend, dict):
         kwargs.update(backend)
+    if max_runtime_s is not None:
+        kwargs["max_runtime_s"] = max_runtime_s
     # Frontend stores config.e2b.type as private/official. Domain empty vs
     # non-empty is the real private vs official switch.
     kwargs.pop("type", None)

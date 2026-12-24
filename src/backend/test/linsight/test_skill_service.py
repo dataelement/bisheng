@@ -85,11 +85,12 @@ class FakeSkillDao:
         return [s for s in cls.rows.values() if s.enabled]
 
     @classmethod
-    async def set_enabled(cls, name, enabled):
+    async def update_switches(cls, name, **changes):
         if name not in cls.rows:
-            return False
-        cls.rows[name].enabled = enabled
-        return True
+            return None
+        for key, value in changes.items():
+            setattr(cls.rows[name], key, value)
+        return False
 
     @classmethod
     async def set_default_checked(cls, name, default_checked):
@@ -181,7 +182,7 @@ class TestCreate:
         assert FakeSkillDao.rows["demo-skill"].size == sum(f.size for f in detail.files)
 
     async def test_zip_without_skill_md_rejected(self, service):
-        with pytest.raises(SkillValidationError, match="SKILL.md"):
+        with pytest.raises(SkillValidationError, match=r"SKILL\.md"):
             await service.create_from_upload(TENANT, USER, "x.zip", _zip_bytes({"readme.md": b"x"}))
 
     async def test_oversize_rejected(self, service, monkeypatch):
@@ -254,7 +255,7 @@ class TestCreate:
 
 
 class TestQueries:
-    async def test_page_and_selectable(self, service):
+    async def test_page_and_selectable(self, service, monkeypatch):
         await service.create_from_form(TENANT, USER, _form())
         await service.create_from_form(
             TENANT, USER, _form(name="he-tong-shen-yue", display_name="合同审阅", description="审阅合同条款。")
@@ -263,7 +264,12 @@ class TestQueries:
 
         page = await service.get_page(keyword=None, enabled=None, page=1, page_size=10)
         assert page.total == 2
-        selectable = await service.get_selectable()
+
+        async def records(_self, *args, **kwargs):
+            return [(row, True) for row in await FakeSkillDao.list_enabled()]
+
+        monkeypatch.setattr("bisheng.linsight.domain.services.user_skills.UserSkillsService.records", records)
+        selectable = await service.get_selectable(USER)
         assert [s.display_name for s in selectable] == ["季度财报分析"]
 
         filtered = await service.get_page(keyword="合同", enabled=None, page=1, page_size=10)

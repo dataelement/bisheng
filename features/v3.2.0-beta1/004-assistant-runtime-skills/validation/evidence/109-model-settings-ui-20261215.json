@@ -1,0 +1,23 @@
+{
+  "frontend_source_commit": "7781245192200a9160ec0201421b6d6dc580a217",
+  "backend_source_commit": "727bae96afbd381c750fb3f6a8b2508580152819",
+  "settings": {
+    "auto_config_preserved_after_other_ui_save": true,
+    "other_setting_change_verified": true,
+    "workbench_restored_exact_data": true,
+    "assistant_config_unchanged": true,
+    "app_unchanged_after_optimization_discard": true
+  },
+  "assistant_settings_response_sha256": "b81e1b7b5c807d56c27e484ed8cef747129a21a57b373257ee240056efc402b5",
+  "optimization": {
+    "trace_id": "ac5cc7e4ec6a49079b4cfcf4dbf4b494",
+    "prompt_chars": 834,
+    "guide_and_tool_suggestions_received": true,
+    "last_stage": "flow_selection",
+    "status": "external_model_overload_ignored",
+    "configured_auto_model_id": 3,
+    "retry_performed": false
+  },
+  "optimization_full_result": "external_model_overload_ignored_no_retry",
+  "generated_result_not_applied": true
+}

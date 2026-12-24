@@ -492,6 +492,13 @@
       "output": {
         "label": "Output Variable",
         "help": "Stores model output."
+      },
+      "skills": "Skills",
+      "skillsHelp": "The assistant follows the selected skills’ instructions to complete tasks and generate files such as Word, Excel and PPT.",
+      "input_files": {
+        "label": "Upstream originals",
+        "placeholder": "Select an upstream file variable",
+        "help": "The original selected files are passed to the skills for processing, such as editing an uploaded spreadsheet. Changes are saved as new files without overwriting the originals."
       }
     },
     "qa_retriever": {
@@ -652,6 +659,7 @@
   "referencePreflight": {
     "changed": "The workflow changed. Click Run again to validate it.",
     "failed": "Reference validation failed. Please retry. The workflow was not started.",
+    "permissionUnavailable": "The permission service is temporarily unavailable. The workflow did not start. Please retry.",
     "issue": "{{node}}: {{label}} (ID: {{id}}) {{state}}. Remove it or select another resource.",
     "missing": "does not exist",
     "unavailable": "is unavailable or you do not have access",

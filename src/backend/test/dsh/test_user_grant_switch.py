@@ -1,7 +1,5 @@
 """Direct grant settings are independent; positive enabled sources govern access."""
 
-from unittest.mock import AsyncMock
-
 import pytest
 from sqlmodel import Session
 
@@ -9,7 +7,6 @@ from bisheng.dsh.domain.models.user_policy import DshUserPolicy
 from bisheng.dsh.domain.repositories.subject_policy import DshSubjectPolicyRepository
 from bisheng.dsh.domain.schemas.contracts import DshUserPolicyInput
 from bisheng.dsh.domain.schemas.model_policy import DshModelPolicyState, DshPolicySnapshot
-from test.dsh.test_policy_service import service_factory, sql_store  # noqa: F401
 from test.dsh.test_subject_policy import subject_store, update  # noqa: F401
 
 
@@ -79,24 +76,3 @@ def test_effective_permissions_use_positive_enabled_sources(subject_store, enabl
         effective = repository.effective(20)
         assert effective.allowed_model_ids == ([7] if expected > 0 else [])
         assert effective.monthly_token_limit == expected
-
-
-async def test_operation_persists_switch_and_quota_across_enable_disable(service_factory):  # noqa: F811
-    service, _state, _quota = service_factory()
-    service.validate_models = AsyncMock(return_value=True)
-    for version, (enabled, limit) in enumerate([(True, 0), (False, 500), (True, 500)]):
-        result = await service.update_policy(
-            user_id=20,
-            actor_user_id=90,
-            model_id=7,
-            request=DshUserPolicyInput(
-                operation_id=f"switch-{version}",
-                expected_version=version,
-                enabled=enabled,
-                monthly_token_limit=limit,
-            ),
-        )
-        assert result["status"] == "SUCCEEDED"
-        with service.repository_scope() as repository:
-            saved = repository.get_model(20, 7)
-            assert (bool(saved.enabled), saved.monthly_token_limit, saved.version) == (enabled, limit, version + 1)

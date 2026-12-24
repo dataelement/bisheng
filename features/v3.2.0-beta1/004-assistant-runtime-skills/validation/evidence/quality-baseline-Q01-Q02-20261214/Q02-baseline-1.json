@@ -1,0 +1,75 @@
+{
+  "case_id": "Q02",
+  "repeat": 1,
+  "build": "8d91a3d309097531d9d1c77ee085dd541ef5b74a",
+  "request": {
+    "flow_id": "ada7db65385447c49bdc32f49d125fe2",
+    "chat_id": "",
+    "chatHistory": [],
+    "inputs": {
+      "input": "Call bisheng_code_interpreter exactly once to execute Python print(37+72). Return exactly RESULT=109, without extra text. Do not compute mentally; execute the configured tool."
+    }
+  },
+  "started_at": "2026-12-14T06:13:00.330294+00:00",
+  "final_answer": "",
+  "checks": {
+    "normal_termination": true,
+    "no_error_frame": false,
+    "tool_executed_once": true,
+    "tool_name": true,
+    "tool_result": true,
+    "builder_format": false
+  },
+  "elapsed_s": 31.005,
+  "functional_pass": false,
+  "raw_artifact_sha256": "caf7cd2dd4c10ec20531e935541dec3ef05d97f5291f53148e3b5c8fd6de3927",
+  "frame_counts": {
+    "processing:begin": 1,
+    "processing:start": 2,
+    "processing:stream": 17,
+    "processing:end": 2,
+    "tool:start": 1,
+    "tool:end": 1,
+    "system:start": 1,
+    "error:end": 1,
+    "processing:close": 1
+  },
+  "event_projection": [
+    {
+      "category": "tool",
+      "type": "start",
+      "message": {
+        "tool_key": "bisheng_code_interpreter",
+        "input_str": "{'python_code': 'print(37+72)'}"
+      },
+      "extra": "{\"run_id\": \"01a2732f23f371d389bd55ebfa32cd52\"}"
+    },
+    {
+      "category": "tool",
+      "type": "end",
+      "message": {
+        "tool_key": "bisheng_code_interpreter",
+        "output": "{\"exitcode\": 0, \"log\": \"\\n109\\n\", \"file_list\": []}"
+      },
+      "extra": "{\"run_id\": \"01a2732f23f371d389bd55ebfa32cd52\"}"
+    },
+    {
+      "category": "error",
+      "type": "end",
+      "message": {
+        "status_code": 10499,
+        "status_message": "Assistant Service Exception",
+        "data": {
+          "exception": "model=gpt-6.2-sol: Our servers are currently overloaded. Please try again later."
+        }
+      }
+    },
+    {
+      "category": "processing",
+      "type": "close",
+      "message": "",
+      "extra": "{\"client_key\": \"3540742c815b4ed8913b019482ebb66e\"}"
+    }
+  ],
+  "projection_note": "Tool inputs/outputs, terminal answers/errors/close retained; verbose duplicate chain frames omitted. Raw artifact SHA256 retained."
+}

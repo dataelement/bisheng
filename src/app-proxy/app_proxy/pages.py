@@ -227,7 +227,10 @@ _COPY: dict[str, dict[str, _Copy]] = {
         ),
         PAGE_RECOVERING: _Copy(
             title="应用恢复中",
-            lines=("{app}正在恢复，页面会自动重试，恢复后自动进入应用。",),
+            lines=(
+                "{app}的运行实例暂不可用，页面会自动重试。",
+                "若持续出现，请联系{owner}或平台管理员检查应用运行状态。",
+            ),
         ),
     },
     LOCALE_EN: {
@@ -277,8 +280,8 @@ _COPY: dict[str, dict[str, _Copy]] = {
         PAGE_RECOVERING: _Copy(
             title="Application is restarting",
             lines=(
-                "Please wait, {app} is restarting. "
-                "This page retries on its own and opens the application once it is back.",
+                "The runtime instance for {app} is temporarily unavailable. This page will retry automatically.",
+                "If this continues, ask {owner} or a platform administrator to check the application.",
             ),
         ),
     },
@@ -326,7 +329,10 @@ _COPY: dict[str, dict[str, _Copy]] = {
         ),
         PAGE_RECOVERING: _Copy(
             title="アプリを復旧しています",
-            lines=("{app}を復旧しています。このページは自動的に再試行し、復旧次第アプリを開きます。",),
+            lines=(
+                "{app}の実行インスタンスは一時的に利用できません。このページは自動的に再試行します。",
+                "問題が続く場合は、{owner}またはプラットフォーム管理者にアプリの状態をご確認ください。",
+            ),
         ),
     },
 }

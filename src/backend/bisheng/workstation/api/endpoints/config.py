@@ -49,7 +49,8 @@ async def get_config(
             item["pricing_hint"] = hints.get(str(item.get("id")))
     from bisheng.dsh.domain.services.capability_catalog import CapabilityCatalogService
 
-    ret["tools"] = await CapabilityCatalogService(login_user).picker_tools(configured_tools=ret.get("tools") or [])
+    # F006: the menu lists what the user opened; the stored "available tools" list is ignored.
+    ret["tools"] = await CapabilityCatalogService(login_user).picker_tools()
     ret["skillEntry"] = {"enabled": True}
     # Organization knowledge bases in this user-facing payload seed default
     # selections and expose display metadata. Filter by `visible` intentionally;
@@ -89,6 +90,11 @@ async def get_config(
     # app-center ones ride along in the daily config dump above. Empty => client i18n default.
     ret["knowledge_space"]["menu_display_name"] = (ks_assistant_cfg.menu_display_name or "") if ks_assistant_cfg else ""
     ret["subscription"]["menu_display_name"] = (sub_assistant_cfg.menu_display_name or "") if sub_assistant_cfg else ""
+    # Only system admins get the setup guide, and only while the subscription key is missing.
+    information_conf = await bisheng_settings.aget_intelligence_center_conf()
+    ret["subscription"]["setup_guide_url"] = (
+        information_conf.setup_guide_url if login_user.is_admin() and not information_conf.is_configured() else ""
+    )
     return resp_200(data=ret)
 
 
@@ -121,7 +127,7 @@ def _audit_conf_saved(login_user: UserPayload, item: str) -> None:
         system_id="system",
         event_type=EventType.UPDATE_WORKSTATION_CONF.value,
         object_type=ObjectType.NONE.value,
-        note=f"来源=工作台配置；项={item}；结果=成功",
+        note=f"来源=前台配置；项={item}；结果=成功",
     )
 
 

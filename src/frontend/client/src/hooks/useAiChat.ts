@@ -9,6 +9,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useRecoilState } from "recoil";
 import { v4 } from "uuid";
 import type { ConversationData, TConversation } from "~/types/chat";
+import { recordChatHistory } from "~/utils/chatDiagnostics";
 import { QueryKeys, dataService } from "~/types/chat";
 import { addConversation, updateConvoFields } from "~/utils";
 import store from "~/store";
@@ -215,17 +216,15 @@ export default function useAiChat(
     const { user } = useAuthContext();
     // F005: every configured knowledge base starts selected; show_in_composer only decides its tag.
     const knowledgeDefaults = useMemo<SelectedOrgKb[]>(() => configuredKnowledgeDefaults(bsConfig), [bsConfig]);
-    const { selectedOrgKbs: savedKnowledge, setSelectedOrgKbs, promoteSelection } = useConversationKnowledge(
+    const { selectedOrgKbs: savedKnowledge, restoredKnowledge, setSelectedOrgKbs, promoteSelection } = useConversationKnowledge(
         user?.id == null ? undefined : String(user.id), conversationId, knowledgeDefaults,
-        bsConfig?.knowledgeBase?.enabled !== false,
     );
 
     const {
         available: selectedOrgKbs,
         message: knowledgeAccessMessage,
         blocked: knowledgeAccessBlocked,
-        verifying: knowledgeAccessVerifying,
-    } = useKnowledgeSpaceAccess(savedKnowledge, `chat:${conversationId}`, !shareToken);
+    } = useKnowledgeSpaceAccess(savedKnowledge, restoredKnowledge, `chat:${conversationId}`, !shareToken);
 
     const queryClient = useQueryClient();
     const { created: cacheProjectCreated, titleChanged: cacheProjectTitle } = useProjectConversationCache();
@@ -317,6 +316,7 @@ export default function useAiChat(
         // skipLoadConvoRef). Consume the guard so a genuine later navigation
         // back to this convo still reloads normally.
         if (conversationId === skipLoadConvoRef.current) {
+            if (!shareToken) recordChatHistory(conversationId, "skip");
             skipLoadConvoRef.current = null;
             setIsLoading(false);
             return;
@@ -327,8 +327,10 @@ export default function useAiChat(
         // tool_calls, steps, thinking_segments) already expanded; legacy
         // regenerate siblings are pre-collapsed server-side.
         let active = true;
+        if (!shareToken) recordChatHistory(conversationId, "start");
         getAgentMessages(conversationId, shareToken || undefined)
             .then((msgs) => {
+                if (!shareToken) recordChatHistory(conversationId, active ? "result" : "ignored", msgs.length);
                 if (!active) return;
                 // F004: keeps the live row of a run in progress; returns `msgs` as is outside the run protocol.
                 setMessages((prev) => unified.composeHistory(conversationId, msgs, prev));
@@ -346,6 +348,7 @@ export default function useAiChat(
             })
             .catch((err) => {
                 if (!active) return;
+                if (!shareToken) recordChatHistory(conversationId, "error");
                 setHistoryError(err);
                 setIsLoading(false);
             });
@@ -456,7 +459,7 @@ export default function useAiChat(
             const projectDraft = captureProjectChatDraft(conversationId === "new" ? null : conversationId);
             const turnMessages = messagesRef.current;
             if (!hostDraft && knowledgeAccessBlocked) {
-                if (!knowledgeAccessVerifying && knowledgeAccessMessage) {
+                if (knowledgeAccessMessage) {
                     showToast({ message: knowledgeAccessMessage, status: "warning" });
                 }
                 return false;
@@ -577,13 +580,8 @@ export default function useAiChat(
             // Build the send payload (same structure as useChatFunctions.ask).
             // Backend expects List[int] for both id fields; selections hold strings
             // so we coerce via Number here.
-            const orgKbDisabled = (bsConfig as any)?.knowledgeBase?.enabled === false;
-            const orgKbs = orgKbDisabled
-                ? []
-                : turnKnowledge.filter((kb) => kb.type === 'org').map((kb) => Number(kb.id));
-            const spaceKbs = turnKnowledge
-                .filter((kb) => kb.type === 'space')
-                .map((kb) => Number(kb.id));
+            // Every selection is a knowledge space since F118.
+            const spaceKbs = turnKnowledge.map((kb) => Number(kb.id));
             const payload = {
                 text: userMessage.text,
                 clientTimestamp: userMessage.clientTimestamp,
@@ -595,7 +593,7 @@ export default function useAiChat(
                 model: turnModel.id + "",
                 use_knowledge_base: {
                     personal_knowledge_enabled: false,
-                    organization_knowledge_ids: orgKbs,
+                    organization_knowledge_ids: [],
                     knowledge_space_ids: spaceKbs,
                     knowledge_space_tag_filters: knowledgeSpaceTagFilters(turnKnowledge),
                 },
@@ -680,7 +678,7 @@ export default function useAiChat(
             }
             return true;
         },
-        [shareToken, knowledgeAccessBlocked, knowledgeAccessMessage, knowledgeAccessVerifying, conversationId, activeBucketId, isStreaming, chatModel, selectedOrgKbs, setSelectedOrgKbs, bsConfig, adoptConversationId, selectedAgentTools, dailyTaskSkills, localize, showToast, queryClient, cacheProjectCreated, cacheProjectTitle, finishMediaParsing, ensureFlowLeaseId, unified.isBusy, unified.send]
+        [shareToken, knowledgeAccessBlocked, knowledgeAccessMessage, conversationId, activeBucketId, isStreaming, chatModel, selectedOrgKbs, setSelectedOrgKbs, bsConfig, adoptConversationId, selectedAgentTools, dailyTaskSkills, localize, showToast, queryClient, cacheProjectCreated, cacheProjectTitle, finishMediaParsing, ensureFlowLeaseId, unified.isBusy, unified.send]
     );
 
     // --- Stop generating ---
@@ -753,7 +751,6 @@ export default function useAiChat(
 
         selectedOrgKbs,
         knowledgeAccessMessage,
-        knowledgeAccessVerifying,
         setSelectedOrgKbs,
 
         // Actions

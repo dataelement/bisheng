@@ -30,7 +30,13 @@ class DshPrincipal(DshContract):
 @contextmanager
 def principal_scope(principal: DshPrincipal) -> Iterator[None]:
     """Re-enter inside an SSE generator; returning a response does not retain this scope."""
-    tenant_id = int(principal.tenant_id)
+    with employee_tenant_scope(int(principal.tenant_id)):
+        yield
+
+
+@contextmanager
+def employee_tenant_scope(tenant_id: int) -> Iterator[None]:
+    """One verified employee's tenant plus Root-shared rows, with inherited admin flags cleared."""
     # Clear inherited admin/bypass flags as well as the visible tenant set.
     tokens = [
         tenant_context.set_current_tenant_id(tenant_id),

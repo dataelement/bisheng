@@ -1,0 +1,101 @@
+{
+  "target": "feat/3.2.0-beta1",
+  "target_sha": "3586288408dd4e132fc2cf80ec83f916448c3879",
+  "source_sha": "9adc13a8f088c53833568e88457f2a66ffdec32c",
+  "backend": {
+    "passed": 371,
+    "skipped": 2,
+    "command": [
+      ".venv/bin/python",
+      "-m",
+      "pytest",
+      "test/sandbox/test_container_executor_recovery.py",
+      "test/selfcheck/checks/test_app.py",
+      "test/selfcheck/checks/test_mdl.py",
+      "test/linsight/test_skill_secrets_guard.py",
+      "test/linsight/test_personal_skill_access.py",
+      "test/assistant/test_function_call_arguments.py",
+      "test/sandbox/test_runtime_limit.py",
+      "test/sandbox/test_e2b_execute_code.py",
+      "test/linsight/test_e2b_copy_in_out.py",
+      "test/sandbox/test_e2b_deliverables.py",
+      "test/workflow/test_openapi_assistant_file_events.py",
+      "test/knowledge_unification/test_migration_join_collation.py",
+      "-q",
+      "test/assistant/test_agent_factory.py",
+      "test/assistant/test_artifact_service.py",
+      "test/assistant/test_attachment_service.py",
+      "test/assistant/test_auto_optimization_billing_loop.py",
+      "test/assistant/test_cleanup_worker.py",
+      "test/assistant/test_executor_bridge.py",
+      "test/assistant/test_knowledge_runtime.py",
+      "test/assistant/test_memory_redaction.py",
+      "test/assistant/test_memory_turn.py",
+      "test/assistant/test_model_protocol.py",
+      "test/assistant/test_model_selection.py",
+      "test/assistant/test_object_leases.py",
+      "test/assistant/test_openai_image_content.py",
+      "test/assistant/test_reference_upgrade.py",
+      "test/assistant/test_runtime_api.py",
+      "test/assistant/test_runtime_contracts.py",
+      "test/assistant/test_runtime_service.py",
+      "test/assistant/test_skill_binding_service.py",
+      "test/assistant/test_workspace_cleanup.py",
+      "test/assistant/test_workspace_service.py",
+      "test/chat/test_assistant_stop_lifecycle.py",
+      "test/linsight/test_assistant_knowledge_budget.py",
+      "test/linsight/test_assistant_skills.py",
+      "test/open_api/test_assistant_completion_errors.py",
+      "test/workflow/test_agent_knowledge_boundary.py",
+      "test/workflow/test_agent_node_history.py",
+      "test/workflow/test_assistant_runtime.py",
+      "--tb=line",
+      "--show-capture=no",
+      "-W",
+      "ignore::DeprecationWarning"
+    ],
+    "dependencies": "uv.lock, including the test extra; missing locked fakeredis/lupa/sortedcontainers installed only in an isolated temporary overlay"
+  },
+  "platform": {
+    "strict_files": 1604,
+    "typecheck": "passed",
+    "test_files": 7,
+    "tests_passed": 13
+  },
+  "client": {
+    "strict_files": 2103,
+    "typecheck": "passed",
+    "test_files": 4,
+    "tests_passed": 20,
+    "python": "Python 3.11 environment from the feature worktree; backend lifecycle frames are used by appStreamStop"
+  },
+  "locales": {
+    "generated_artifacts": "already up to date",
+    "i18n_drift": 0,
+    "json_parsed": 148
+  },
+  "architecture": {
+    "product_files": 158,
+    "violations": 0,
+    "preexisting_endpoint_warnings": 4
+  },
+  "ruff": {
+    "files": 151,
+    "new_diagnostics": 0,
+    "existing_diagnostics": 113
+  },
+  "credential_scan": {
+    "possible_credentials": 0,
+    "patterns": [
+      "long sk keys",
+      "JWTs",
+      "long Bearer values"
+    ]
+  },
+  "remote_deployment": "unchanged; merge-specific wiring has local verification only",
+  "e2e_limits": [
+    "T003 quality comparison deferred by user",
+    "T034 supplemental collaboration/full-canvas UI matrix incomplete",
+    "No live DM8 run in this iteration as requested"
+  ]
+}

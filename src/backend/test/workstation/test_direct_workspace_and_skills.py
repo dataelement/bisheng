@@ -81,13 +81,16 @@ class _Binder:
         self.calls: list[dict] = []
         self.executor: _FakeExecutor | None = None
 
-    async def __call__(self, selected_tool_ids, file_dir, user_id, session_version_id=None):
+    async def __call__(
+        self, selected_tool_ids, file_dir, user_id, session_version_id=None, require_personal_switch=False
+    ):
         self.calls.append(
             {
                 "selected": list(selected_tool_ids),
                 "file_dir": file_dir,
                 "user_id": user_id,
                 "session_version_id": session_version_id,
+                "require_personal_switch": require_personal_switch,
             }
         )
         self.executor = _FakeExecutor(self.store, file_dir, f"workspace/{session_version_id}")
@@ -96,8 +99,34 @@ class _Binder:
 
 def _real_assembly(env, monkeypatch: pytest.MonkeyPatch) -> tuple[DirectRunner, _Binder]:
     """A runner that uses the default tool assembly, with the tool binder replaced."""
+    from types import SimpleNamespace
+
+    from bisheng.common.dependencies.user_deps import UserPayload
+
     binder = _Binder(env.store)
     monkeypatch.setattr(LinsightWorkbenchImpl, "_init_bisheng_code_tool", binder)
+    # F006: the run plan reads the user's tool groups; the code interpreter group is opened.
+    code_group = SimpleNamespace(
+        id=1,
+        name="code",
+        description="",
+        default_checked=1,
+        auto_enabled=0,
+        children=[SimpleNamespace(id=9, tool_key=CODE_TOOL, name="code", desc="", is_preset=1, is_delete=0, type=1)],
+    )
+
+    async def visible_groups(login_user):
+        return [code_group]
+
+    async def opened_state(user_id):
+        return {}, True
+
+    async def login_user(**kwargs):
+        return SimpleNamespace(user_id=kwargs["user_id"])
+
+    monkeypatch.setattr(tool_assembly, "_visible_groups", visible_groups)
+    monkeypatch.setattr(tool_assembly, "_opened_state", opened_state)
+    monkeypatch.setattr(UserPayload, "init_login_user", login_user)
 
     async def object_store():
         return env.store
@@ -121,7 +150,16 @@ async def test_code_output_lands_in_conversation_workspace(make_env, monkeypatch
 
     # The interpreter is bound the deep-research way: local cache directory of
     # the conversation, workspace prefix of the conversation.
-    assert binder.calls == [{"selected": [9], "file_dir": env.file_dir, "user_id": USER, "session_version_id": CID}]
+    # AC-41: a daily run that pins the interpreter checks the personal switch on each call.
+    assert binder.calls == [
+        {
+            "selected": [9],
+            "file_dir": env.file_dir,
+            "user_id": USER,
+            "session_version_id": CID,
+            "require_personal_switch": True,
+        }
+    ]
     assert binder.executor.runs == [{"in_workspace": True, "files": []}]
     assert env.store.objects[f"workspace/{CID}/output/chart.txt"] == b"chart"
     # The file tools of the same run read that workspace.

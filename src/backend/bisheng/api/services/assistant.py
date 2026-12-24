@@ -15,6 +15,7 @@ from bisheng.assistant.application.execution_admission import AssistantExecution
 from bisheng.assistant.application.reference_validation import authorize_assistant_knowledge_bindings
 from bisheng.assistant.domain.repositories.assistant_repository import AssistantRepository
 from bisheng.assistant.domain.services.reference_extractor import (
+    assistant_uses_default_model,
     extract_assistant_references,
     unresolved_assistant_model_name,
 )
@@ -44,8 +45,7 @@ from bisheng.database.models.group_resource import ResourceTypeEnum
 from bisheng.database.models.session import MessageSessionDao
 from bisheng.database.models.tag import TagDao
 from bisheng.knowledge.domain.models.knowledge import KnowledgeDao, KnowledgeTypeEnum
-from bisheng.llm.application.model_selection import require_new_models
-from bisheng.llm.domain.services import LLMService
+from bisheng.llm.application.model_selection import require_new_visible_models
 from bisheng.permission.application.access import get_f048_resource_adapter
 from bisheng.permission.application.business_authorization import (
     batch_check_business_actions,
@@ -123,6 +123,7 @@ class AssistantService(BaseService, AssistantUtils):
         tool_ids: list[int] | None = None,
         flow_ids: list[str] | None = None,
         knowledge_ids: list[int] | None = None,
+        skill_ids: list[int] | None = None,
         action: str = "edit",
         deleting: bool = False,
         require_valid: bool = False,
@@ -139,13 +140,11 @@ class AssistantService(BaseService, AssistantUtils):
             or not require_valid
             or deleting
             or changes != {"status": skip_unchanged_status}
-            or any(value is not None for value in (tool_ids, flow_ids, knowledge_ids))
+            or any(value is not None for value in (tool_ids, flow_ids, knowledge_ids, skill_ids))
         ):
             raise ValueError("only an unchanged ONLINE transition may skip persistence")
         from bisheng.assistant.domain.services.assistant_boundary_service import AssistantBoundaryService
 
-        if knowledge_ids is not None:
-            await authorize_assistant_knowledge_bindings(user_payload, assistant_id, knowledge_ids)
         if flow_ids is not None:
             await AssistantBoundaryService.authorize_flow_bindings(user_payload, flow_ids)
         async with get_async_db_session() as session:
@@ -162,18 +161,31 @@ class AssistantService(BaseService, AssistantUtils):
                 return locked
             old_links = await repository.alist_links(session, assistant_id)
             old_references = cls._extract_references(locked, old_links)
-            selected_knowledge = (
-                knowledge_ids
-                if knowledge_ids is not None
-                else [link.knowledge_id for link in old_links if link.knowledge_id]
-            )
+            saved_knowledge = [link.knowledge_id for link in old_links if link.knowledge_id]
+            selected_knowledge = knowledge_ids if knowledge_ids is not None else saved_knowledge
+            switches_to_creator_knowledge = changes.get("knowledge_auth") is False and locked.knowledge_auth
+            if knowledge_ids is not None or switches_to_creator_knowledge:
+                await authorize_assistant_knowledge_bindings(
+                    user_payload,
+                    assistant_id,
+                    selected_knowledge,
+                    retained_ids=() if switches_to_creator_knowledge else set(saved_knowledge),
+                    session=session,
+                )
             new_name = changes.get("model_name", locked.model_name)
             if new_name != locked.model_name and unresolved_assistant_model_name(new_name):
                 raise ResourceReferenceInvalidError(reason="assistant_model_id_required")
-            if require_valid and unresolved_assistant_model_name(new_name):
+            # The publish hook initializes the runtime and validates the tenant default before saving.
+            if (
+                require_valid
+                and unresolved_assistant_model_name(new_name)
+                and (before_save is None or not assistant_uses_default_model(new_name))
+            ):
                 raise ResourceReferenceInvalidError(reason="assistant_legacy_model_name_unresolved")
             new_references = () if deleting else cls._configuration_references(new_name, selected_knowledge)
-            await require_new_models(session, new_references, () if require_valid else old_references)
+            await require_new_visible_models(
+                session, new_references, user_id=user_payload.user_id, old=old_references, revalidate=require_valid
+            )
             added_knowledge_ids = tuple(
                 sorted(
                     {
@@ -193,6 +205,12 @@ class AssistantService(BaseService, AssistantUtils):
                 )
             if skip_unchanged_status is not None and locked.status == skip_unchanged_status:
                 return locked
+            from bisheng.assistant.domain.services.skill_binding_service import SkillBindingService
+
+            skill_service = SkillBindingService()
+            bindings = await skill_service.save(session, assistant_id, [] if deleting else skill_ids, user_payload)
+            if require_valid and bindings:
+                await skill_service.port.resolve_bindings(bindings, source_tenant_id=locked.tenant_id)
             if before_save is not None:
                 await before_save(session, locked)
             if (
@@ -438,21 +456,7 @@ class AssistantService(BaseService, AssistantUtils):
             for fact in inspected.target_states
             if fact.key.target_type == TargetType.KNOWLEDGE_SPACE and fact.state in {"valid", "deleting"}
         }
-        visible_ids = []
-        for row in KnowledgeDao.get_list_by_ids(sorted(metadata_ids)) if metadata_ids else ():
-            if row.type not in {
-                KnowledgeTypeEnum.NORMAL.value,
-                KnowledgeTypeEnum.QA.value,
-                KnowledgeTypeEnum.SPACE.value,
-            }:
-                continue
-            if await check_business_action(
-                login_user,
-                resource_type="knowledge_space" if row.type == KnowledgeTypeEnum.SPACE.value else "knowledge_library",
-                resource_id=row.id,
-                action="visible",
-            ):
-                visible_ids.append(row.id)
+        visible_ids = await cls._visible_knowledge_ids(login_user, sorted(metadata_ids))
         tool_list, flow_list, knowledge_list = await cls.get_link_info(
             login_user,
             [link["tool_id"] for link in links if link.get("tool_id")],
@@ -469,6 +473,7 @@ class AssistantService(BaseService, AssistantUtils):
         return AssistantInfo(
             **assistant.model_dump(),
             source_invalid_reason=inspected.snapshot.invalid_reason,
+            skill_bindings=await cls._skill_summaries(assistant),
             tool_list=tool_list,
             flow_list=flow_list,
             knowledge_list=knowledge_list,
@@ -503,16 +508,11 @@ class AssistantService(BaseService, AssistantUtils):
         if cls.judge_name_repeat(assistant.name, assistant.user_id):
             raise AssistantNameRepeatError()
 
-        logger.info(f"assistant original prompt id: {assistant.id}, desc: {assistant.prompt}")
+        from bisheng.dsh.domain.services.model_catalog import visible_workbench_models
 
-        # Automatically replenish default model configurations
-        assistant_llm, _, _ = await LLMService.aget_assistant_llm_with_meta()
-        if assistant_llm.llm_list:
-            for one in assistant_llm.llm_list:
-                if one.default:
-                    await LLMService.get_assistant_llm(slots=(f"llm_list.{one.model_id}.model_id",))
-                    assistant.model_name = str(one.model_id)
-                    break
+        if not assistant.model_name:
+            candidates = await visible_workbench_models(login_user.user_id)
+            assistant.model_name = candidates[0].id if candidates else ""
 
         # The description is generated afterwards by the config page (description_stream),
         # so a slow or unreachable model neither delays nor fails creation.
@@ -521,7 +521,9 @@ class AssistantService(BaseService, AssistantUtils):
             # The UUID exists before insertion; persist only the actual business row.
             await repository.ainsert(session, assistant)
 
-            await require_new_models(session, cls._extract_references(assistant, ()))
+            await require_new_visible_models(
+                session, cls._extract_references(assistant, ()), user_id=login_user.user_id
+            )
             # The permission hook consumes the already verified new-root record;
             # its durable projection must succeed before SQL is finalized.
             await cls.create_assistant_hook_async(request, assistant, login_user)
@@ -693,13 +695,15 @@ class AssistantService(BaseService, AssistantUtils):
             tool_ids=req.tool_list,
             flow_ids=req.flow_list,
             knowledge_ids=req.knowledge_list,
+            skill_ids=req.skill_ids,
         )
         await telemetry_service.log_event(
             user_id=login_user.user_id, event_type=BaseTelemetryTypeEnum.EDIT_APPLICATION, trace_id=trace_id_var.get()
         )
 
+        visible_ids = await cls._visible_knowledge_ids(login_user, req.knowledge_list)
         tool_list, flow_list, knowledge_list = await cls.get_link_info(
-            login_user, req.tool_list, req.flow_list, req.knowledge_list
+            login_user, req.tool_list, req.flow_list, visible_ids
         )
         if req.knowledge_list is None:
             # None means this write retained its selections. Reading their
@@ -724,8 +728,18 @@ class AssistantService(BaseService, AssistantUtils):
             knowledge_list=knowledge_list,
             knowledge_ids=knowledge_ids,
             reference_states=None,
+            skill_bindings=await cls._skill_summaries(assistant),
             can_share=can_share,
         )
+
+    @staticmethod
+    async def _skill_summaries(assistant):
+        from bisheng.assistant.domain.services.skill_binding_service import SkillBindingService
+        from bisheng.core.context.tenant import tenant_execution_scope
+
+        with tenant_execution_scope(assistant.tenant_id):
+            async with get_async_db_session() as session:
+                return [item.model_dump() for item in await SkillBindingService().load(session, assistant.id)]
 
     @classmethod
     def update_assistant_hook(cls, request: Request, login_user: UserPayload, assistant: Assistant) -> bool:
@@ -845,6 +859,25 @@ class AssistantService(BaseService, AssistantUtils):
             context_version=context_version,
         )
 
+    @staticmethod
+    async def _visible_knowledge_ids(login_user: UserPayload, knowledge_ids: list[int] | None) -> list[int]:
+        visible_ids = []
+        for row in KnowledgeDao.get_list_by_ids(knowledge_ids) if knowledge_ids else ():
+            if row.type not in {
+                KnowledgeTypeEnum.NORMAL.value,
+                KnowledgeTypeEnum.QA.value,
+                KnowledgeTypeEnum.SPACE.value,
+            }:
+                continue
+            if await check_business_action(
+                login_user,
+                resource_type="knowledge_space" if row.type == KnowledgeTypeEnum.SPACE.value else "knowledge_library",
+                resource_id=row.id,
+                action="visible",
+            ):
+                visible_ids.append(row.id)
+        return visible_ids
+
     @classmethod
     async def get_link_info(
         cls,
@@ -923,7 +956,7 @@ class AssistantService(BaseService, AssistantUtils):
             all_tool = await SavedToolRepository.list_for_assistant(assistant.user_id, page, page_num)
             if len(all_tool) == 0:
                 break
-            logger.info(f"auto select tools: page: {page}, number: {len(all_tool)}")
+            logger.debug("Assistant tool selection page={} count={}", page, len(all_tool))
             tool_list = []
             all_tool_dict = {}
             for one in all_tool:

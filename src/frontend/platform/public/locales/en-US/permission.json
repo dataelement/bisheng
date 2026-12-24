@@ -82,7 +82,8 @@
     "publishChanges": "Confirm configuration",
     "restoreDefaults": "Restore defaults",
     "draftFailed": "Could not prepare the change draft. Try again.",
-    "appliesTo": "Applies to",
+    "appliesTo": "Applies to: ",
+    "rule": "Rule: ",
     "descriptionMore": "To grant a template to someone else, your own template must include the Manage Permission operation and rank above the template you are granting. A template of the same level can only be granted when it has same-level granting turned on.",
     "zoneHint": {
       "unassigned": "Not in any template",
@@ -294,7 +295,22 @@
     "upload_file": "Upload file",
     "use": "Use"
   },
+  "actionRule": {
+    "download": "Download files or a folder as an archive. You also need download permission for every item in the folder.",
+    "rename": "Rename files or folders. Changing file encoding and applying existing tags also require this permission.",
+    "edit": "Change resource details, content or settings, such as file versions, workflows or dashboard layouts.",
+    "create_folder": "To create a folder at the root, you need this permission on the knowledge space. Otherwise, you need it on the parent folder.",
+    "upload_file": "You need this permission on the destination space or folder to upload or move files into it.",
+    "move": "You need move permission on the file or folder and upload permission on the destination space or folder.",
+    "manage_permission": "Manage access to this resource. You can grant lower-level templates, or templates at your own level if same-level grants are enabled.",
+    "share": "Share a resource link. Private knowledge spaces cannot be shared. Editable app links also require edit permission.",
+    "publish": "Bring a workflow, assistant or hosted app online. Submitting a new hosted app release also requires edit permission.",
+    "unpublish": "Take a workflow or assistant offline or stop a hosted app without deleting it.",
+    "delete": "Delete the selected resource. For folders, you also need delete permission for every item inside."
+  },
   "resourceTypeName": {
+    "app": "Hosted app",
+    "linsight_skill": "Skill",
     "assistant": "Assistant",
     "channel": "Channel",
     "dashboard": "Dashboard",

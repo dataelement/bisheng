@@ -10,16 +10,18 @@ from bisheng.resource_reference.application.contracts import TargetType
 from bisheng.resource_reference.application.error_details import reference_error_details
 
 
-async def authorize_assistant_knowledge_bindings(identity, assistant_id, knowledge_ids):
+async def authorize_assistant_knowledge_bindings(
+    identity, assistant_id, knowledge_ids, *, retained_ids=(), session=None
+):
     try:
-        await AssistantBoundaryService.authorize_knowledge_bindings(identity, knowledge_ids)
+        await AssistantBoundaryService.authorize_knowledge_bindings(identity, knowledge_ids, retained_ids=retained_ids)
     except HTTPException as error:
         if error.status_code != 404:
             raise
         # Only an editor may inspect saved selections to explain this refusal.
         # Unknown/new IDs retain the original non-disclosing boundary response.
         await require_business_action(identity, resource_type="assistant", resource_id=assistant_id, action="edit")
-        result = await AssistantExecutionAdmission.prepare(identity, assistant_id, purpose="inspect")
+        result = await AssistantExecutionAdmission.prepare(identity, assistant_id, session=session, purpose="inspect")
         selected = {str(value) for value in knowledge_ids}
         states = {
             fact.key: fact.state
