@@ -1,5 +1,6 @@
 """Tenant-scoped durable inbox and keyset history reconciliation for the personal library."""
 
+from contextlib import nullcontext
 from time import time
 
 from loguru import logger
@@ -251,13 +252,13 @@ async def _read(db, user, kind, ids, *, lock=False):
     return (await db.exec(stmt.with_for_update() if lock else stmt)).all()
 
 
-async def read_sources(user, ids_by_kind):
-    async with get_async_db_session() as db:
+async def read_sources(user, ids_by_kind, *, lock_db=None):
+    async with nullcontext(lock_db) if lock_db is not None else get_async_db_session() as db:
         return {
             (kind, str(source.id)): source
             for kind, ids in ids_by_kind.items()
             if ids
-            for source in await _read(db, user, kind, ids)
+            for source in await _read(db, user, kind, ids, lock=lock_db is not None)
         }
 
 

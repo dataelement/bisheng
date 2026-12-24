@@ -6,6 +6,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
 import pytest
+from fastapi import HTTPException
 from sqlalchemy import event
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlmodel import select
@@ -17,7 +18,9 @@ from bisheng.database.models.session import MessageSession
 from bisheng.linsight.domain.models.linsight_session_version import LinsightSessionVersion as Research
 from bisheng.workstation.domain.models.library import LibraryChatItem, LibraryHidden, LibraryPending, LibrarySync
 from bisheng.workstation.domain.repositories import library_history as repo
+from bisheng.workstation.domain.repositories.library import LibraryRepository
 from bisheng.workstation.domain.services import library_history as svc
+from bisheng.workstation.domain.services.library import LibraryService
 
 OWNER = SimpleNamespace(tenant_id=1, user_id=7)
 DATE = datetime(2023, 1, 2)
@@ -417,3 +420,84 @@ async def test_later_blocked_turn_does_not_revoke_valid_earlier_deliveries(env):
         old_answer = await db.get(ChatMessage, 1)
         old_answer.extra = json.dumps({"content_safety": True})
     assert list((await svc.resolve_chat_items(OWNER, items)).values()) == [RESEARCH]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("change", ["delete", "hide", "owner", "tenant", "blocked", "replace"])
+async def test_download_rechecks_live_answer_after_stat(env, change):
+    sessions, _ = env
+    async with sessions() as db, db.begin():
+        db.add(answer())
+    await svc.sync_tenant(1)
+    (item,) = await rows(sessions)
+
+    async def stat(key):
+        assert key == KEY
+        async with sessions() as db, db.begin():
+            session = await db.get(MessageSession, "session")
+            source = await db.get(ChatMessage, 1)
+            if change == "delete":
+                await db.delete(session)
+            elif change == "hide":
+                session.is_delete = True
+            elif change == "owner":
+                session.user_id = 8
+            elif change == "tenant":
+                session.tenant_id = 2
+            elif change == "blocked":
+                source.sensitive_status = 2
+            else:
+                source.files = answer(object_name="chat/7/" + "b" * 32 + ".zip").files
+        return True
+
+    objects = SimpleNamespace(exists=stat, sign=AsyncMock(return_value="/signed"))
+    service = LibraryService(OWNER, LibraryRepository(OWNER, sessions), objects, 0)
+    with pytest.raises(HTTPException) as error:
+        await service.download("c_" + item.item_id, item.revision)
+    assert error.value.status_code == 404
+    objects.sign.assert_not_awaited()
+
+
+def research(entries):
+    return Research(
+        id="v1",
+        tenant_id=1,
+        user_id=7,
+        session_id="session",
+        question="x",
+        status="completed",
+        output_result={"final_files": entries},
+    )
+
+
+@pytest.mark.asyncio
+async def test_research_literal_keys_round_trip_without_url_decoding(env):
+    sessions, stat = env
+    keys = {name: f"linsight/final_result/v1/{name}" for name in ("100% growth.xlsx", "report#1.md", "v?2%20.md")}
+    async with sessions() as db, db.begin():
+        db.add(research([{"file_name": name, "file_url": "/test/" + key} for name, key in keys.items()]))
+    await svc.sync_tenant(1)
+    assert await svc.history_state(OWNER) == "complete"
+    assert {call.args[1] for call in stat.call_args_list} == set(keys.values())
+    items = await rows(sessions)
+    assert len(items) == len(keys)
+    objects = SimpleNamespace(exists=AsyncMock(return_value=True), sign=AsyncMock(return_value="/signed"))
+    service = LibraryService(OWNER, LibraryRepository(OWNER, sessions), objects, 0)
+    for item in items:
+        await service.download("c_" + item.item_id, item.revision)
+        objects.sign.assert_awaited_with(keys[item.name], 300)
+
+
+@pytest.mark.parametrize(
+    "key",
+    [
+        "https://external.example/test/" + RESEARCH,
+        "//test/" + RESEARCH,
+        "linsight/final_result/v2/report#1.md",
+        "linsight/final_result/v1/../report#1.md",
+        "linsight/final_result/v1/%2e%2e/report#1.md",
+    ],
+)
+def test_research_rejects_non_owned_or_ambiguous_keys(key):
+    source = research([{"file_name": "report#1.md", "file_url": key}])
+    assert svc._manifest(source, "research", "test") == ({}, True)

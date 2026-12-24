@@ -158,7 +158,11 @@ class LibraryService:
             result = await self._work().download(ident, revision)
             return {"url": result["url"], "expires_at": result["expires_at"]}
         original, key = await self._chat(ident, revision)
-        async with self.repo.chat(ident, lock=True) as (item, hidden, _):
+        async with self.repo.transaction() as db:
+            # Match reconciliation lock order: live source and session, then projection and hide marker.
+            verified = await resolve_chat_items(self.user, [original], lock_db=db)
+            require(verified.get(ident) == key)
+            item, hidden = await self.repo.read_chat(db, ident, lock=True)
             require(item and not hidden and item.availability == "ready")
             require(item.revision == revision and item.identity_key == original.identity_key, 409)
             return {"url": await self.objects.sign(key, 300), "expires_at": str(self.now() + 300)}

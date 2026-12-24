@@ -78,7 +78,7 @@ async def env(monkeypatch):
         )
     revoked = set()
 
-    async def resolve(user, items):
+    async def resolve(user, items, *, lock_db=None):
         return {i.item_id: "chat/" + i.item_id for i in items if i.item_id not in revoked}
 
     monkeypatch.setattr(library, "resolve_chat_items", resolve)

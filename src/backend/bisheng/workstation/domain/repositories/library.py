@@ -96,21 +96,30 @@ class LibraryRepository:
         return sorted(result, key=lambda row: row.key, reverse=not asc)[:limit]
 
     @asynccontextmanager
-    async def chat(self, ident, *, lock=False):
-        """Serialize hide, copy registration and download grants on the same answer attachment."""
+    async def transaction(self):
         with strict_tenant_filter():
             async with self.sessions() as db, db.begin():
-                stmt = select(LibraryChatItem).where(*self.owned(LibraryChatItem), LibraryChatItem.item_id == ident)
-                if lock:
-                    stmt = stmt.with_for_update()
-                item = (await db.exec(stmt)).one_or_none()
-                hidden = None
-                if item is not None:
-                    hide = select(LibraryHidden).where(
-                        *self.owned(LibraryHidden), LibraryHidden.identity_key == item.identity_key
-                    )
-                    hidden = (await db.exec(hide.with_for_update() if lock else hide)).one_or_none()
-                yield item, hidden, db
+                yield db
+
+    @asynccontextmanager
+    async def chat(self, ident, *, lock=False):
+        async with self.transaction() as db:
+            item, hidden = await self.read_chat(db, ident, lock=lock)
+            yield item, hidden, db
+
+    async def read_chat(self, db, ident, *, lock):
+        """Serialize hide, copy registration and download grants on the same answer attachment."""
+        stmt = select(LibraryChatItem).where(*self.owned(LibraryChatItem), LibraryChatItem.item_id == ident)
+        if lock:
+            stmt = stmt.with_for_update()
+        item = (await db.exec(stmt)).one_or_none()
+        hidden = None
+        if item is not None:
+            hide = select(LibraryHidden).where(
+                *self.owned(LibraryHidden), LibraryHidden.identity_key == item.identity_key
+            )
+            hidden = (await db.exec(hide.with_for_update() if lock else hide)).one_or_none()
+        return item, hidden
 
     async def hidden_receipt(self, db, receipt_key):
         stmt = select(LibraryHidden.hidden_at).where(

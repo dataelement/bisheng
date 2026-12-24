@@ -5,6 +5,7 @@ import json
 import re
 from collections import defaultdict
 from hashlib import sha256
+from urllib.parse import unquote
 from uuid import uuid4
 
 from loguru import logger
@@ -46,15 +47,16 @@ def _research_key(source, entry, bucket):
     from bisheng.linsight.domain.services.deliverable_download_service import find_deliverable
 
     url = entry.get("file_url")
-    if not isinstance(url, str):
+    if not isinstance(url, str) or url.startswith("//"):
         return None
-    key = url.lstrip("/").removeprefix(bucket + "/")
-    if (
-        not key.startswith(f"linsight/final_result/{source.id}/")
-        or any(part in ("", ".", "..") for part in key.split("/"))
-        or any(c in key for c in ("\\", "?", "#", "\x00", "%"))
-    ):
+    key = url.removeprefix("/").removeprefix(bucket + "/")
+    # Legacy names can contain literal %, # and ?. Only inspect escapes for unsafe paths;
+    # manifest lookup, object stat and signing must all use the exact stored key.
+    if not key.startswith(f"linsight/final_result/{source.id}/"):
         return None
+    for part in unquote(key).split("/"):
+        if part in ("", ".", "..") or "\\" in part or "\x00" in part:
+            return None
     if find_deliverable(source, key, bucket) != entry:
         return None
     return LinsightArtifactPreviewService.owned_file_key(source, url, bucket)
@@ -127,7 +129,7 @@ def _revision(identity, key, name, entry, size):
     return _digest(identity, key, name, entry.get("file_md5"), entry.get("size"), size)[:32]
 
 
-async def resolve_chat_items(user, items) -> dict[str, str]:
+async def resolve_chat_items(user, items, *, lock_db=None) -> dict[str, str]:
     ids = defaultdict(set)
     scoped = []
     for item in items:
@@ -139,7 +141,7 @@ async def resolve_chat_items(user, items) -> dict[str, str]:
         ids[item.source_kind].add(item.source_id)
     if not scoped:
         return {}
-    sources = await repo.read_sources(user, ids)
+    sources = await repo.read_sources(user, ids, lock_db=lock_db)
     bucket = (await get_minio_storage()).bucket if "research" in ids else ""
     manifests = {pair: _manifest(source, pair[0], bucket)[0] for pair, source in sources.items()}
     resolved = {}
