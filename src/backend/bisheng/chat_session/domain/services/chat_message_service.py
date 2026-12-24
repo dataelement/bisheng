@@ -212,6 +212,10 @@ class ChatMessageService:
             dislike_count = -1
             if data.liked == LikedType.LIKED.value:
                 like_count = 1
+            # The comment belongs to the withdrawn dislike. Do not clear it on a new dislike:
+            # the client sends the verdict and the comment as two concurrent requests.
+            if message.remark != "break_answer":
+                message.remark = None
 
         message.liked = data.liked
         ChatMessageDao.update_message_model(message)

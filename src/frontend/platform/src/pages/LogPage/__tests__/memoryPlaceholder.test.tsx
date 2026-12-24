@@ -171,3 +171,16 @@ describe('daily chat log page', () => {
         }
     });
 });
+
+it.each(['assistant', 'workflow'] as const)('shows the dislike comment in the %s audit detail only when the host asks for it', mode => {
+    const rows = [
+        { id: 1, category: 'question', is_bot: false, message: 'Q' },
+        { id: 2, category: 'answer', is_bot: true, message: 'A', liked: 2, remark: 'Wrong figure' },
+    ];
+    const view = (showFeedback: boolean) => <PlatformConversationMessages mode={mode} sessionKey="chat-1" messages={rows}
+        canExecute={false} canAnnotate={false} showFeedback={showFeedback} />;
+    const { rerender } = render(view(false));
+    expect(screen.queryByText('Wrong figure')).toBeNull();
+    rerender(view(true));
+    expect(screen.getByText('Wrong figure')).toBeVisible();
+});
