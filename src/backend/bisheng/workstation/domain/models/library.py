@@ -1,6 +1,7 @@
 """Personal library projection. No object paths, file bodies or signed URLs."""
 
 from datetime import datetime
+from time import time
 from uuid import uuid4
 
 from sqlalchemy import BigInteger, Column, DateTime, Index, UniqueConstraint
@@ -77,6 +78,8 @@ class LibraryPending(SQLModelSerializable, table=True):
     user_id: int
     source_kind: str = Field(max_length=12)
     source_id: str = Field(max_length=255)
+    # Preserve the original enqueue time across retries. next_at is the next eligible run.
+    created_at: int = Field(default_factory=lambda: int(time()), sa_column=Column(BigInteger, nullable=False))
     attempts: int = 0
     failure: str = Field(default="", max_length=32)
     next_at: int = Field(default=0, sa_column=Column(BigInteger, nullable=False))
