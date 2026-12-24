@@ -5,7 +5,7 @@ from collections.abc import Callable
 from contextlib import AbstractAsyncContextManager
 from datetime import datetime
 
-from sqlalchemy import String, and_, case, cast, func
+from sqlalchemy import String, and_, case, cast, false, func
 from sqlalchemy.orm import load_only
 from sqlmodel import col, or_, select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -113,6 +113,13 @@ class KnowledgeSpaceListingRepository:
             .exists()
         )
 
+    @staticmethod
+    def _matches_space_ids(ids: list[int]):
+        # DM8 needs bounded IN lists, with one global ordering across all chunks.
+        if not ids:
+            return false()
+        return or_(*(Knowledge.id.in_(ids[i : i + 500]) for i in range(0, len(ids), 500)))
+
     async def navigation_candidates(
         self,
         *,
@@ -124,6 +131,7 @@ class KnowledgeSpaceListingRepository:
         pinned: set[int],
         start_at: tuple | None,
         limit: int,
+        joined_ids: list[int] | None = None,
     ) -> list[tuple[Knowledge, str]]:
         """Seek a bounded name-matching batch. Classify each ID once before category filtering."""
         bound = self._department_binding()
@@ -161,6 +169,12 @@ class KnowledgeSpaceListingRepository:
             ),
             source.is_not(None) if category == "all" else source == category,
         )
+        if joined_ids is not None and category in {"all", "joined"}:
+            if not joined_ids and category == "joined":
+                return []
+            # Filter once, independently of source classification and its precedence.
+            eligible = self._matches_space_ids(joined_ids)
+            query = query.where(or_(bound, created, eligible) if category == "all" else eligible)
         pin = case((Knowledge.id.in_(pinned), 0), else_=1)
         with strict_tenant_filter():
             async with self._session_factory() as session:
@@ -208,12 +222,9 @@ class KnowledgeSpaceListingRepository:
         if not space_ids:
             return [], 0
 
-        def matches(ids):
-            return or_(*(Knowledge.id.in_(ids[i : i + 500]) for i in range(0, len(ids), 500)))
-
         statement = self._statement(None).where(
             Knowledge.tenant_id == get_current_tenant_id(),
-            matches(space_ids),
+            self._matches_space_ids(space_ids),
             or_(
                 Knowledge.copy_source_id.is_(None),
                 Knowledge.state == KnowledgeState.PUBLISHED.value,
@@ -230,7 +241,7 @@ class KnowledgeSpaceListingRepository:
 
         def ordered(query):
             if page_pins:
-                query = query.order_by(case((matches(page_pins), 0), else_=1))
+                query = query.order_by(case((self._matches_space_ids(page_pins), 0), else_=1))
             return KnowledgeDao._apply_space_order(query, order_by)
 
         with strict_tenant_filter():
