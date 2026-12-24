@@ -1,6 +1,7 @@
 jest.mock('react-dom/server', () => jest.requireActual('react-dom/server.node'));
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createRef } from 'react';
+import userEvent from '@testing-library/user-event';
 import AiChatInput from './AiChatInput';
 import type { ApplyChatWelcomeExample } from './ChatWelcomeExamples';
 import { getDefaultWelcomeExamples } from '@bisheng/chat/welcome-examples';
@@ -113,6 +114,32 @@ function props() {
   };
 }
 beforeEach(() => { mockSetSkills.mockClear(); mockAvailableSkills = mockSkills; mockSelectedTools = []; mockUseRealUploader = false; });
+
+test('the workbench chat audit indicator stays visible from the landing page through streaming', async () => {
+  const user = userEvent.setup();
+  const input = props();
+  const name = 'runComposer.contentAudit';
+  const view = render(<AiChatInput {...input} composerIdentity="draft" features={{ taskMode: false }} />);
+  const indicator = screen.getByRole('img', { name });
+  expect(indicator).toHaveAttribute('tabindex', '0');
+  expect(screen.queryByRole('tooltip')).toBeNull();
+  await user.hover(indicator);
+  expect(await screen.findByRole('tooltip')).toHaveTextContent(name);
+  await user.keyboard('{Escape}');
+  await waitFor(() => expect(screen.queryByRole('tooltip')).toBeNull());
+  view.rerender(<AiChatInput {...input} composerIdentity="conversation" allowConfiguration={false} isStreaming />);
+  expect(screen.getByRole('img', { name })).toBe(indicator);
+  expect(input.onSend).not.toHaveBeenCalled();
+  expect(input.onStop).not.toHaveBeenCalled();
+});
+
+test('standalone composers do not inherit the workbench chat audit indicator', () => {
+  const input = props();
+  const view = render(<AiChatInput {...input} size="mini" />);
+  expect(screen.queryByRole('img', { name: 'runComposer.contentAudit' })).toBeNull();
+  view.rerender(<AiChatInput {...input} isLingsi composerIdentity="standalone" />);
+  expect(screen.queryByRole('img', { name: 'runComposer.contentAudit' })).toBeNull();
+});
 
 test('established chat keeps the setup entries and the selected context', () => {
   const input = props();

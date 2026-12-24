@@ -37,7 +37,8 @@ import { handleComposerResourceKeyDown } from "./Input/composerResourceKeyboard"
 import { AttachmentBar } from "~/components/Chat/Input/AttachmentBar";
 import DragDropOverlay from "~/components/Chat/Input/Files/DragDropOverlay";
 import { Outlined } from "bisheng-icons";
-import { ArrowDown } from "lucide-react";
+import { ArrowDown, ShieldAlert } from "lucide-react";
+import { Tooltip } from "@bisheng/ui";
 import { Button } from "~/components/ui";
 import { useVoiceDraft } from "~/hooks/Input/useVoiceDraft";
 import SpeechToTextComponent from "~/components/Voice/SpeechToText";
@@ -205,6 +206,8 @@ const AiChatInput = memo(
         // passes a composer identity; the other surfaces that reuse this input
         // (subscription dock, /linsight) own a stream that takes one turn at a time.
         const runComposer = !isLingsi && !!composerIdentity;
+        // Web and embedded Chat use the same stored conversations, independent of Work's model policy.
+        const auditLabel = localize('runComposer.contentAudit');
         const blockedByRun = isStreaming && !runComposer;
         // F004: a message sent while a run is in progress carries text only, and
         // the run keeps its model. Uploading and the model selector wait for the
@@ -798,6 +801,18 @@ const AiChatInput = memo(
                                     <Outlined.Loading className="size-3.5 animate-spin" />
                                     {localize('com_chat.media_parsing')}
                                 </span>
+                            )}
+                            {runComposer && (
+                                <Tooltip content={auditLabel}>
+                                    <span
+                                        role="img"
+                                        tabIndex={0}
+                                        aria-label={auditLabel}
+                                        className="dsh-chat-audit-indicator inline-flex shrink-0 cursor-help items-center text-warning"
+                                    >
+                                        <ShieldAlert aria-hidden="true" className="size-4" />
+                                    </span>
+                                </Tooltip>
                             )}
                             {/* Model select */}
                             {modelSelect && modelOptions && !isLingsi && (() => {
