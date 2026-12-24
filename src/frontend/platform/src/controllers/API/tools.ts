@@ -45,9 +45,9 @@ export const hidePlatformHiddenTools = <T>(groups: T): T => {
 
 export const getToolsApi = async (
     type: 'all' | 'default' | 'custom' | 'mcp',
-    options: { action?: 'visible' } = {}
+    options: { action?: 'visible'; view?: 'summary' } = {}
 ): Promise<any> => {
-    const params = new URLSearchParams();
+    const params = new URLSearchParams({ view: 'summary' });
     const preset = {
         all: '',
         default: '1',
@@ -56,9 +56,40 @@ export const getToolsApi = async (
     }[type];
     if (preset) params.set('is_preset', preset);
     if (options.action) params.set('action', options.action);
+    if (options.view) params.set('view', options.view);
     const query = params.toString();
     return hidePlatformHiddenTools(await axios.get(`/api/v1/tool${query ? `?${query}` : ''}`));
 };
+
+interface ToolEditDetail {
+    id: string | number;
+    extra: string | null;
+    openapi_schema: string | null;
+    children?: { tool_key?: string }[];
+}
+
+export const getToolEditDetailApi = async (id: number | string): Promise<ToolEditDetail> =>
+    await axios.get<ToolEditDetail, ToolEditDetail>(`/api/v1/tool/${encodeURIComponent(id)}/edit-detail`);
+export type ToolUsageMode = 'optional' | 'default' | 'auto';
+
+export interface ToolUsageModeResult {
+    tool_type_id: number;
+    usage_mode: ToolUsageMode;
+    default_checked: number | boolean;
+    auto_enabled: number | boolean;
+}
+
+// Saves how end users meet one tool group. Errors are shown by the caller (rollback first).
+export const setToolUsageModeApi = async (toolTypeId: number | string, usageMode: ToolUsageMode): Promise<ToolUsageModeResult> => {
+    return await axios.patch(`/api/v1/tool/${toolTypeId}/usage-mode`, { usage_mode: usageMode }, { silent: true });
+};
+
+// Only the top-level migration flag is read here (the end-user catalog endpoint carries it).
+export const getUsageModesMigratingApi = async (): Promise<boolean> => {
+    const res = await axios.get(`/api/v1/dsh/capabilities`, { silent: true });
+    return Boolean((res as { usage_modes_migrating?: boolean } | null)?.usage_modes_migrating);
+};
+
 /**
  * 修改工具接口
  * PUT请求

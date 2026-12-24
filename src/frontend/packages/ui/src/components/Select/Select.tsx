@@ -276,6 +276,7 @@ export function Select(props: SelectProps) {
     'aria-invalid': (outlined && status === 'error') || undefined,
     'aria-label': props['aria-label'],
     'aria-labelledby': props['aria-labelledby'],
+    'data-testid': props['data-testid'],
     onKeyDown: handleKeyDown,
   };
 

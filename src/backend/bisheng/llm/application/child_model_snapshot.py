@@ -171,9 +171,15 @@ async def asnapshot_child_model_defaults(child_id, *, login_user, only_missing=T
             for key in MODEL_DEFAULT_SCHEMAS:
                 resolved = await repository.aresolve(session, key)
                 root_payloads[key] = json.loads(resolved.payload_json)
+        from bisheng.llm.domain.services.privacy_settings import is_pro, read_settings, save_settings
+
+        with management_tenant_scope(ROOT_TENANT_ID):
+            privacy_defaults = await read_settings(ROOT_TENANT_ID) if is_pro() and not dry_run else None
     pending = []
     with management_tenant_scope(child_id):
         await ModelDefaultApplication._authorize(login_user, child_id)
+        if privacy_defaults is not None and await read_settings(child_id) is None:
+            await save_settings(child_id, privacy_defaults.rules)
         for key, schema in MODEL_DEFAULT_SCHEMAS.items():
             if only_missing and await _read_own(key) is not None:
                 continue
@@ -195,7 +201,7 @@ async def asnapshot_child_model_defaults(child_id, *, login_user, only_missing=T
             )
             config = schema.model_validate(project_model_default(key, payload, kept))
             for model in usable:
-                fill_empty_slots(ConfigKeyEnum(key), config, model)
+                fill_empty_slots(ConfigKeyEnum(key), config, model, preserve_chat_default=False)
             if not dry_run:
                 await LLMService._save_model_default(key, config, tenant_id=child_id, login_user=login_user)
             empty = _pending(key, config)

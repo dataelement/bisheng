@@ -10,6 +10,7 @@ import { truncateName, type InformationSource } from "~/api/channels";
 import { cn } from "~/utils";
 import { useLocalize, usePrefersMobileLayout } from "~/hooks";
 import { useSourceManager } from "../hooks/useSourceManager";
+import { SetupGuideCard } from "../SubscriptionSetupGuide";
 import { useConfirm } from "~/Providers";
 import { ChannelRightSmallUpIcon } from "~/components/icons/channels";
 import { ListWebLinkIllustration, EmptyStateIllustration, CrawlingIllustration } from "~/components/illustrations";
@@ -129,6 +130,11 @@ export function AddSourceDropdown({
     const localize = useLocalize();
     const isH5 = usePrefersMobileLayout();
     const mgr = useSourceManager(sources, onSourcesChange, expanded, onExpandChange);
+    // Admins get a setup guide link attached to 19009 (members never do).
+    const listError = mgr.sourceListError;
+    const setupGuideUrl = isApiError(listError) && listError.status_code === SUBSCRIPTION_NOT_CONFIGURED
+        ? (listError.data as { setup_guide_url?: unknown } | undefined)?.setup_guide_url
+        : undefined;
     const confirm = useConfirm();
     const [inputValue, setInputValue] = useState("");
     const [isCollapsedListScrolling, setIsCollapsedListScrolling] = useState(false);
@@ -379,7 +385,9 @@ export function AddSourceDropdown({
                         onScroll={handleExpandedListScroll}
                         data-scrolling={isExpandedListScrolling ? "true" : "false"}
                     >
-                        {isApiError(mgr.sourceListError) && mgr.sourceListError.status_code === SUBSCRIPTION_NOT_CONFIGURED ? (
+                        {typeof setupGuideUrl === "string" && setupGuideUrl ? (
+                            <SetupGuideCard url={setupGuideUrl} />
+                        ) : isApiError(mgr.sourceListError) && mgr.sourceListError.status_code === SUBSCRIPTION_NOT_CONFIGURED ? (
                             <div className="flex min-h-full flex-col items-center justify-center px-4 py-8 text-center">
                                 <EmptyStateIllustration className="mx-auto mb-4 block w-[120px] h-[120px]" />
                                 <p className="text-[14px] font-normal text-text-3">{mgr.sourceListError.message}</p>

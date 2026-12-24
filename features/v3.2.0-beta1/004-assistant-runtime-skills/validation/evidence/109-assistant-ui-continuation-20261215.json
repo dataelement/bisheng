@@ -1,0 +1,65 @@
+{
+  "app_id": "78959c516a7a43299d096921871ad714",
+  "debug_contexts": [
+    "844301f0ffd34de29982f8a0ebefdd31"
+  ],
+  "pages": [
+    8,
+    10
+  ],
+  "bad_and_good_input_real_model_passed": true,
+  "files": [
+    {
+      "file_id": "ff71f654e34343ac9a9ccb45379783e9",
+      "file_name": "e2e-assistant-invalid.docx",
+      "file_url": "/api/v1/assistant/runtime/files/ff71f654e34343ac9a9ccb45379783e9",
+      "content_hash": "9213482436a746279f275b3482948834272b13058a45af2df16333383039811a",
+      "size": 39,
+      "warning": null
+    },
+    {
+      "file_id": "2b31700c04ae44d9948ca49a6cc47ba9",
+      "file_name": "e2e-assistant-valid.txt",
+      "file_url": "/api/v1/assistant/runtime/files/2b31700c04ae44d9948ca49a6cc47ba9",
+      "content_hash": "4c3fd6d95513374396ac76c6c85ffb968908692116ebb29ae2ceb2198c03b5c8",
+      "size": 2900,
+      "warning": null
+    },
+    {
+      "file_id": "9498de4678ce4221b4ccc1de031618cf",
+      "file_name": "e2e-assistant-bad-output.docx",
+      "file_url": "/api/v1/assistant/runtime/files/9498de4678ce4221b4ccc1de031618cf",
+      "content_hash": "f300f6a921e42e9c177aa31cb9085db9067972ed4901536757e8e339158c6814",
+      "size": 9,
+      "warning": "format_mismatch"
+    },
+    {
+      "file_id": "a4b420b1673244ee962515c57afd20c2",
+      "file_name": "e2e-assistant-valid-copy.txt",
+      "file_url": "/api/v1/assistant/runtime/files/a4b420b1673244ee962515c57afd20c2",
+      "content_hash": "4c3fd6d95513374396ac76c6c85ffb968908692116ebb29ae2ceb2198c03b5c8",
+      "size": 2900,
+      "warning": null
+    }
+  ],
+  "bad_output_warning_visible": "文件内容与格式不一致，仍可下载原文件。",
+  "false_deleted_read_file_label_observed": true,
+  "consumer_chats": [
+    "2ffe3c8af629258ed2230162c7c95af1"
+  ],
+  "consumer_contexts": [],
+  "consumer_pure_text_first_turn_passed": true,
+  "consumer_builtin_read_file_live_title": "已使用 读取文件",
+  "consumer_real_answer": "READ_DONE_109",
+  "frontend_source_commit": "5f7f5d868becf8994668954724d816f7338f2851",
+  "history_english_read_title": "Used Read file",
+  "japanese_ui_disabled_by_existing_runtime_config": true,
+  "consumer_language_restored": "zh-Hans",
+  "read_file_recovered_from_initial_wrong_fixture_path": true,
+  "real_original_skill_read_path": "skills/by-id/5/bisheng-docx/SKILL.md",
+  "history_chinese_title_after_language_restore": "已使用 读取文件",
+  "backend_source_commit": "727bae96afbd381c750fb3f6a8b2508580152819",
+  "scope": "Assistant debug, formal consumer and built-in tool labels; not a skill-center regression",
+  "os_file_picker_covered": false,
+  "session_cleanup": "Pending: normal APIs unavailable after root filesystem exhaustion; journal retained"
+}

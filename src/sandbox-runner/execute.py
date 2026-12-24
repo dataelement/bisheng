@@ -40,8 +40,7 @@ _RLIMIT_AS = 2 * 1024 * 1024 * 1024
 _RLIMIT_NPROC = 256
 _RLIMIT_CPU = 600
 
-# Wall-clock ceiling for one exec request. Deep research asks for 3600s per run;
-# RLIMIT_CPU still caps CPU seconds separately.
+# Wall-clock ceiling for one exec request.
 MAX_TIMEOUT_S = 3600
 
 # After SIGKILL on timeout, how long to wait for the pipes to close.
@@ -83,12 +82,12 @@ def _child_env(work_dir: str, home_dir: str | None = None) -> dict[str, str]:
     return env
 
 
-def _preexec(uid: int = 65534) -> None:
+def _preexec(uid: int = 65534, cpu_limit_s: int = _RLIMIT_CPU) -> None:
     # Runs in the forked child before exec: no logging, no locks.
     for res, limit in (
         (resource.RLIMIT_AS, _RLIMIT_AS),
         (resource.RLIMIT_NPROC, _RLIMIT_NPROC),
-        (resource.RLIMIT_CPU, _RLIMIT_CPU),
+        (resource.RLIMIT_CPU, cpu_limit_s),
     ):
         try:
             resource.setrlimit(res, (limit, limit))
@@ -197,6 +196,10 @@ class InvalidExecRequest(ValueError):
     """The request is invalid; no execution side effects have occurred."""
 
 
+class ExecQueueExpired(Exception):
+    """No script was started before the queue deadline."""
+
+
 def validate_exec_payload(payload: object) -> tuple[str, str, float]:
     """Validate before logging, locking, filesystem reads/writes or process work."""
     if not isinstance(payload, dict) or set(payload) - {"code", "lang", "timeout_s"}:
@@ -233,6 +236,7 @@ def handle_exec(
     oom_reader: Callable[[], int | None] = read_oom_kills,
     killpg: Callable[[int, int], None] | None = None,
     kill_grace_s: float = _KILL_GRACE_S,
+    queued_until: float | None = None,
 ) -> dict:
     """Run one exec on ``lease``. Blocking: call it from a worker thread.
 
@@ -250,6 +254,8 @@ def handle_exec(
     with store.locked(lease):
         if lease.deleted:
             raise UnknownLeaseError()
+        if queued_until is not None and time.monotonic() >= queued_until:
+            raise ExecQueueExpired()
         lease.pre_exec_snapshot = snapshot_tree(lease.work_dir)
         lease.copy_out_allowed = False
         script = os.path.join(lease.work_dir, "_run.py")
@@ -270,6 +276,7 @@ def handle_exec(
         cpu_before = _children_cpu_s()
         timed_out = False
         kill_failed = False
+        cpu_limit_s = max(_RLIMIT_CPU, math.ceil(timeout_s) + 1)
         stdout = stderr = ""
         try:
             if dropped:
@@ -288,7 +295,7 @@ def handle_exec(
                         encoding="utf-8",
                         errors="replace",
                         start_new_session=True,
-                        preexec_fn=lambda uid=lease.uid: _preexec(uid),
+                        preexec_fn=lambda uid=lease.uid: _preexec(uid, cpu_limit_s),
                     )
                 except (OSError, subprocess.SubprocessError) as exc:
                     _log.error(
@@ -305,9 +312,12 @@ def handle_exec(
                         None,
                     )
                 lease.proc = proc
+            script_started = time.monotonic()
             try:
                 stdout, stderr = proc.communicate(timeout=timeout_s)
+                script_duration = time.monotonic() - script_started
             except subprocess.TimeoutExpired:
+                script_duration = time.monotonic() - script_started
                 timed_out = True
                 kill_group(
                     proc, session_id=lease.session_id, reason="timeout", killpg=killpg
@@ -325,7 +335,9 @@ def handle_exec(
             _kill_leftovers(store, lease, proc, killpg)
         finally:
             with lease.state_lock:
-                lease.proc = None
+                lease.unreaped_process = proc.returncode is None if timed_out else False
+                if not lease.unreaped_process:
+                    lease.proc = None
             if dropped:
                 try:
                     chown_tree(lease.work_dir, 0, 0)
@@ -357,6 +369,7 @@ def handle_exec(
             timed_out=timed_out,
             kill_requested=lease.kill_requested,
             cpu_s=cpu_s,
+            cpu_limit_s=cpu_limit_s,
             oom_delta=oom_delta,
         )
         try:
@@ -389,7 +402,24 @@ def handle_exec(
             len(stderr or ""),
             timed_out,
         )
-        return _result(exitcode, stdout, stderr, duration_ms, killed_reason)
+        result = _result(exitcode, stdout, stderr, duration_ms, killed_reason)
+        result["script_duration_ms"] = int(script_duration * 1000)
+        if timed_out:
+            terminated = not lease.unreaped_process and store.confirm_uid_exit(
+                lease, reason="timeout_confirm"
+            )
+            result["termination_confirmed"] = terminated
+            result["workspace_reset"] = False
+            if terminated and not lease.deleted:
+                try:
+                    store.reset_workspace(lease)
+                    result["workspace_reset"] = True
+                except OSError:
+                    _log.exception(
+                        "reset timed-out workspace failed session_id=%s",
+                        lease.session_id,
+                    )
+        return result
 
 
 def _kill_leftovers(

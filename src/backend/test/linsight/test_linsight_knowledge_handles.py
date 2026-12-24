@@ -7,7 +7,6 @@ failure keeps the F047 shape), AC-18 (scope disabled keeps the F047 shape).
 from __future__ import annotations
 
 import json
-from types import SimpleNamespace
 
 import pytest
 from langchain_core.documents import Document
@@ -15,11 +14,20 @@ from langchain_core.tools import BaseTool
 from pydantic import BaseModel, Field
 
 from bisheng.citation.domain.services import citation_handle_service as handle_svc
-from bisheng.knowledge.domain.models.knowledge import KnowledgeDao
+from bisheng.citation.domain.services.citation_prompt_helper import (
+    annotate_rag_documents_with_citations,
+    collect_rag_citation_registry_items,
+)
 from bisheng.linsight.domain.services import agent_factory
 from bisheng.linsight.domain.services.agent_factory import _LinsightWebCitationWrapper
-from bisheng.tool.domain.langchain import linsight_knowledge as knowledge_tool
-from bisheng.tool.domain.langchain.linsight_knowledge import SearchKnowledgeBase
+from bisheng.workstation.domain.services import daily_citation
+
+
+@pytest.fixture(autouse=True)
+def _no_citation_db(monkeypatch):
+    from test.fixtures.kb_tool_stub import stub_citation_registry_db
+
+    stub_citation_registry_db(monkeypatch)
 
 
 class _Scope:
@@ -66,53 +74,40 @@ def _hit(idx: int) -> Document:
     )
 
 
-@pytest.fixture
-def kb_deps(monkeypatch: pytest.MonkeyPatch):
-    async def fake_cache(items):
-        return items
-
-    def fake_format(doc, kb_name: str = "") -> str:
-        meta = getattr(doc, "metadata", {}) or {}
-        return f"<chunk_id>{meta.get('citation_key') or ''}</chunk_id>\n<paragraph_content>{doc.page_content}</paragraph_content>"
-
-    monkeypatch.setattr(knowledge_tool, "cache_citation_registry_items", fake_cache)
-    monkeypatch.setattr(
-        knowledge_tool.KnowledgeUtils, "format_retrieved_chunk", staticmethod(fake_format), raising=False
-    )
-    monkeypatch.setattr(
-        KnowledgeDao, "get_list_by_ids", classmethod(lambda cls, ids: [SimpleNamespace(id=99, name="政策")])
-    )
+async def _search(scope):
+    """What the knowledge tool shows the model for two hits (F002: shared daily path)."""
+    docs = annotate_rag_documents_with_citations([_hit(1), _hit(2)])
+    items = collect_rag_citation_registry_items(docs)
+    chunks = [
+        f"<chunk_id>{d.metadata.get('citation_key') or ''}</chunk_id>\n<paragraph_content>{d.page_content}</paragraph_content>"
+        for d in docs
+    ]
+    return await daily_citation.handles_for_chunks(scope, items, chunks)
 
 
-async def _search(tool):
-    return json.loads(await tool.format_documents([_hit(1), _hit(2)], knowledge_id=99, knowledge_name="政策"))
+async def test_kb_chunks_carry_ref_handles(monkeypatch):
+    monkeypatch.setattr(daily_citation, "assign_handles", _fake_assign({0: "S1", 1: "S2"}))
+
+    chunks = await _search(_Scope())
+
+    assert "<ref>S1</ref>" in chunks[0]
+    assert "<ref>S2</ref>" in chunks[1]
+    assert "<chunk_id>" not in chunks[0]
+    assert "chunk 1" in chunks[0]  # the rest of the template is untouched
 
 
-async def test_kb_chunks_carry_ref_handles(kb_deps, monkeypatch):
-    monkeypatch.setattr(handle_svc, "assign_handles", _fake_assign({0: "S1", 1: "S2"}))
-    tool = SearchKnowledgeBase(citation_scope=_Scope())
+async def test_kb_partial_allocation_keeps_raw_key_for_the_rest(monkeypatch):
+    monkeypatch.setattr(daily_citation, "assign_handles", _fake_assign({0: "S1"}))
 
-    payload = await _search(tool)
+    chunks = await _search(_Scope())
 
-    assert "<ref>S1</ref>" in payload["结果"][0]
-    assert "<ref>S2</ref>" in payload["结果"][1]
-    assert "<chunk_id>" not in payload["结果"][0]
-    assert "chunk 1" in payload["结果"][0]  # the rest of the template is untouched
+    assert "<ref>S1</ref>" in chunks[0]
+    assert "<chunk_id>knowledgesearch_" in chunks[1]
 
 
-async def test_kb_partial_allocation_keeps_raw_key_for_the_rest(kb_deps, monkeypatch):
-    monkeypatch.setattr(handle_svc, "assign_handles", _fake_assign({0: "S1"}))
-    tool = SearchKnowledgeBase(citation_scope=_Scope())
-
-    payload = await _search(tool)
-
-    assert "<ref>S1</ref>" in payload["结果"][0]
-    assert "<chunk_id>knowledgesearch_" in payload["结果"][1]
-
-
-async def test_kb_allocation_failure_or_disabled_scope_keeps_f047_shape(kb_deps, monkeypatch):
-    monkeypatch.setattr(handle_svc, "assign_handles", _fake_assign({}))
-    assert "<chunk_id>knowledgesearch_" in (await _search(SearchKnowledgeBase(citation_scope=_Scope())))["结果"][0]
+async def test_kb_allocation_failure_or_disabled_scope_keeps_f047_shape(monkeypatch):
+    monkeypatch.setattr(daily_citation, "assign_handles", _fake_assign({}))
+    assert "<chunk_id>knowledgesearch_" in (await _search(_Scope()))[0]
 
     called = {"n": 0}
 
@@ -120,11 +115,8 @@ async def test_kb_allocation_failure_or_disabled_scope_keeps_f047_shape(kb_deps,
         called["n"] += 1
         return {}
 
-    monkeypatch.setattr(handle_svc, "assign_handles", _never)
-    assert (
-        "<chunk_id>knowledgesearch_"
-        in (await _search(SearchKnowledgeBase(citation_scope=_Scope(enabled=False))))["结果"][0]
-    )
+    monkeypatch.setattr(daily_citation, "assign_handles", _never)
+    assert "<chunk_id>knowledgesearch_" in (await _search(_Scope(enabled=False)))[0]
     assert called["n"] == 0
 
 

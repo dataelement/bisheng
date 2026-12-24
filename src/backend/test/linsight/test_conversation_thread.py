@@ -166,7 +166,6 @@ class _Env:
     def task(self) -> LinsightWorkflowTask:
         task = LinsightWorkflowTask()
         task.file_dir = str(self.tmp_path)
-        task._resolve_knowledge_block = AsyncMock(return_value=None)
         task._handle_event = AsyncMock()
         return task
 
@@ -251,7 +250,11 @@ async def test_rebuild_when_no_checkpoint(monkeypatch: pytest.MonkeyPatch, tmp_p
     # ChatMessage rows and the latest version's workspace exist, the thread does not.
     env.chat_rows = [
         SimpleNamespace(is_bot=False, message="去年的销售额是多少"),
-        SimpleNamespace(is_bot=True, message="去年销售额为 120 万"),
+        SimpleNamespace(
+            is_bot=True,
+            category="agent_answer",
+            message='{"msg":"去年销售额为 120 万","events":[{"type":"thinking","content":"内部推理"},{"type":"text","content":"去年销售额为 120 万"}]}',
+        ),
     ]
     old = _version("sv-old", "去年的销售额是多少")
     env.versions.append(old)
@@ -273,7 +276,8 @@ async def test_rebuild_when_no_checkpoint(monkeypatch: pytest.MonkeyPatch, tmp_p
 
     assert await task._execute_agent_tasks(agent, new) is True
     first_input = _texts(model.inputs[0])
-    assert "去年的销售额是多少" in first_input and "去年销售额为 120 万" in first_input
+    assert "去年的销售额是多少" in first_input and first_input.count("去年销售额为 120 万") == 1
+    assert "内部推理" not in first_input
     assert "把报告改成表格" in first_input
     # The agent reads the file that came over from the latest version's workspace.
     tool_outputs = [m for m in model.inputs[1] if isinstance(m, ToolMessage)]

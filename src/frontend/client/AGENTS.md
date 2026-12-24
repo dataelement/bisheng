@@ -15,7 +15,7 @@ Both apps extend `../config/` for TypeScript, ESLint, PostCSS and Vite proxy hel
 ## Tech Stack
 Vite 6 + React 18 + TypeScript + TailwindCSS 3 + Radix UI (shadcn/ui) + **Recoil** + **react-query v4 (@tanstack)** + react-i18next + react-router-dom v6 + **lucide-react** + axios (wrapped in `~/api/request.ts`)
 
-## Mandatory Rules (client-specific — common hard rules in root §4)
+## Mandatory Rules (client-specific — common hard rules in `src/frontend/AGENTS.md`)
 - **Path Aliases**: `~/` (or `@/`) → `src/`.
 - **HTTP Requests**: wrapper is `~/api/request.ts`.
 - **State Management**: **Recoil is FROZEN** (archived by Meta; ledger #5) — no new atoms/selectors/`recoil` imports (lint-enforced via `no-restricted-imports`; existing usage is suppressed). Keep existing Recoil state in place; no blanket migration. Server state → react-query v4; local state → `useState`/props. New cross-page client state may use **Zustand**, preferred to align with platform. This permits incremental Zustand adoption, not migration of existing Recoil state. Keep each state under one owner; do not mirror it between Recoil and Zustand or bypass these boundaries with Context or another state library.
@@ -36,11 +36,11 @@ Vite 6 + React 18 + TypeScript + TailwindCSS 3 + Radix UI (shadcn/ui) + **Recoil
   - The Tailwind theme (type scale, semantic colors, radius / shadow / z tiers, motion keyframes, `darkMode`, `hoverOnlyWhenSupported`, the pointer variants) comes from `@bisheng/ui/tailwind-preset`, not from `tailwind.config.cjs` — that file now holds client-only keys. A new key that both apps would want goes in the preset; re-declaring it here silently re-forks it. Token VALUES live once, in `packages/ui/src/styles/tokens.css`, imported by `main.jsx` before `style.css` — `style.css` now carries ONLY client-only vars (shadcn hsl, LibreChat surface-*/header-*), so never add a design token there.
   - Where a `@bisheng/ui` component exists, USE it — no hand-rolled equivalents. Buttons: `<Button>` dual-axis API (`color` × `variant` × `size`); never hand-write button heights/padding/radius; adjacent buttons same size; one primary-solid per action area.
   - Button `loading` prop only — never inject your own Spinner. `iconOnly` requires `aria-label` + Tooltip.
-  - Typography (new code): semantic classes `text-caption/body-sm/body/h4…h1` (auto-remap ≤768px) — not raw `text-sm/base` (基础-字体规范.md).
-  - Neutral colors (new code): semantic tokens `text-text-1…4` / `bg-fill-1…4` / `border-border-base|-deep` / `success|warning|danger` — never `text-gray-*` or hex (基础-色彩规范.md).
+  - Typography (new code): semantic classes `text-caption/body-sm/body/h4…h1` (auto-remap ≤768px) — not raw `text-sm/base` (基础-字体规范.mdx).
+  - Neutral colors (new code): semantic tokens `text-text-1…4` / `bg-fill-1…4` / `border-border-base|-deep` / `success|warning|danger` — never `text-gray-*` or hex (基础-色彩规范.mdx).
   - Hover/touch: plain `hover:` classes ONLY (`hoverOnlyWhenSupported` disables them on touch app-wide) — **never invent hover variant prefixes**; touch press via `coarse-pointer:active:`; hover/active shade stays within the base color's own ramp (no cross-palette graying).
 
-- **Frosted glass exception switch**: the root §4 ban stands; the one sanctioned exception (a full-screen overlay, at most one at a time) goes through `~/utils/frostedGlass` — `cn(FROSTED_GLASS_ENABLED && FROSTED_GLASS_CLASS)`. `backdrop-filter` is written ONLY in `style.css` under `.bs-frosted-glass`; never add it to a component. `VITE_FROSTED_GLASS=false` turns every instance off for 信创 deployments. Currently used by: knowledge-space drag-upload overlay (`pages/knowledge/index.tsx`), chat drag-drop overlay (`components/Chat/Input/Files/DragDropOverlay.tsx`).
+- **Frosted glass exception switch**: the ban in `src/frontend/AGENTS.md` stands; the one sanctioned exception (a full-screen overlay, at most one at a time) goes through `~/utils/frostedGlass` — `cn(FROSTED_GLASS_ENABLED && FROSTED_GLASS_CLASS)`. `backdrop-filter` is written ONLY in `style.css` under `.bs-frosted-glass`; never add it to a component. `VITE_FROSTED_GLASS=false` turns every instance off for 信创 deployments. Currently used by: knowledge-space drag-upload overlay (`pages/knowledge/index.tsx`), chat drag-drop overlay (`components/Chat/Input/Files/DragDropOverlay.tsx`).
 
 - **DSH desktop adaptation**: before changing embedded controls, consult [DSH adaptation notes](docs/dsh-adaptation.md) for implementation ownership, global theme dependencies, host fallbacks and verification boundaries. The recorded behavior was checked against Desktop's installed DSH packages and browser computed styles on 2026-11-05; keep implementation notes there instead of duplicating them in shared design specs.
 

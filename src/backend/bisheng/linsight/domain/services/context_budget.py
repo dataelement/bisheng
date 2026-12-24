@@ -423,6 +423,13 @@ _SEARCH_TRUNCATION_HINT = (
 # F028: an oversized knowledge result shows the model its top chunks, not the
 # framework's 5+5-line preview; the full result is still offloaded.
 _KB_TOOL = "search_knowledge_bases"
+
+
+def _is_knowledge_result(request):
+    metadata = getattr(getattr(request, "tool", None), "metadata", None) or {}
+    return (request.tool_call or {}).get("name") == _KB_TOOL or metadata.get("knowledge_result") is True
+
+
 _KB_OFFLOAD_NOTE = (
     "\n\n[共 {total} 条结果，上面是排名最前的 {shown} 条。完整结果已保存到 {path}，每行一条；"
     "需要更多内容时，用 read_file 从 offset={next_offset} 开始分页读取。]"
@@ -506,6 +513,8 @@ class ToolResultBudgetMiddleware(AgentMiddleware):
     def __init__(self, backend: Any, usable_input: int):
         super().__init__()
         self._limit_tokens = max(1, int(usable_input * RESULT_SHARE))
+        if hasattr(backend, "set_read_budget"):
+            backend.set_read_budget(self._limit_tokens)
         self._evictor = _ResultEvictor(backend, self._limit_tokens)
 
     def _clip_read(self, request, result):
@@ -547,7 +556,12 @@ class ToolResultBudgetMiddleware(AgentMiddleware):
             shown += 1
         # Line 0 is "[", item k (1-based) is on 0-indexed line k: the next unseen
         # item is on line shown + 1.
-        note = _KB_OFFLOAD_NOTE.format(total=total, shown=shown, path=path, next_offset=shown + 1)
+        next_offset = shown + 1
+        read_chars = getattr(self._evictor.backend, "read_max_chars", 60000)
+        fragment_chars = getattr(self._evictor.backend, "tool_result_line_chars", read_chars - 16)
+        if any(len(line) > fragment_chars for line in result.content.splitlines()):
+            next_offset = 0  # A virtual-line read view has a different resume index.
+        note = _KB_OFFLOAD_NOTE.format(total=total, shown=shown, path=path, next_offset=next_offset)
         return result.model_copy(update={"content": json_array_lines(items[:shown]) + note})
 
     def _kb_path(self, result: ToolMessage) -> str:
@@ -576,7 +590,7 @@ class ToolResultBudgetMiddleware(AgentMiddleware):
     def wrap_tool_call(self, request, handler):
         result = handler(request)
         name = (request.tool_call or {}).get("name")
-        if name == _KB_TOOL:
+        if _is_knowledge_result(request):
             return self._offload_kb(result)
         if name == _READ_FILE:
             return self._clip_read(request, result)
@@ -592,7 +606,7 @@ class ToolResultBudgetMiddleware(AgentMiddleware):
     async def awrap_tool_call(self, request, handler):
         result = await handler(request)
         name = (request.tool_call or {}).get("name")
-        if name == _KB_TOOL:
+        if _is_knowledge_result(request):
             return await self._aoffload_kb(result)
         if name == _READ_FILE:
             return self._clip_read(request, result)
@@ -619,11 +633,11 @@ class KnowledgeResultBudgetMiddleware(ToolResultBudgetMiddleware):
         super().__init__(backend, int(_FRAMEWORK_EVICT_TOKENS / RESULT_SHARE))
 
     def wrap_tool_call(self, request, handler):
-        if (request.tool_call or {}).get("name") != _KB_TOOL:
+        if not _is_knowledge_result(request):
             return handler(request)
         return super().wrap_tool_call(request, handler)
 
     async def awrap_tool_call(self, request, handler):
-        if (request.tool_call or {}).get("name") != _KB_TOOL:
+        if not _is_knowledge_result(request):
             return await handler(request)
         return await super().awrap_tool_call(request, handler)

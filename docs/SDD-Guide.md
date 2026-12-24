@@ -49,6 +49,15 @@ The root [`AGENTS.md`](../AGENTS.md) defines when to load the core skill. Use th
 
 The project ships the skill files only. You can also invoke a skill explicitly in chat. For a different level, state it in the request, for example `$ponytail lite`.
 
+### 1.2 Self-check impact
+
+The product ships a self-check that customers run on their own deployment. Its items call internal services, tables and settings directly, so a feature change can make an item wrong or outdated. This applies to every track, including hotfixes.
+
+- **Who changes it:** whoever changes the feature updates the affected items in the same commit. QA maintains the acceptance cases. See [the checklist README](deploy-checklist/README.md) for ownership, file formats and when a new item is worth adding.
+- **When it is affected:** the change touches an API, service, table, setting, default value or page that an item checks, or it adds something that breaks easily when a deployment is misconfigured.
+- **How to find the items:** run `git diff --name-only <base> | python3 docs/deploy-checklist/validate.py --affected`. It matches changed files with each item's `code_refs`. An empty result is a hint, not proof: also search `checks.json` for the API path or setting name you changed.
+- **Where to record it:** the `自检影响` section of `tasks.md`, or the checkbox in the pull request when the track has no `tasks.md`.
+
 ---
 
 ## 2. Full pipeline
@@ -148,6 +157,8 @@ The harness lets the agent run a long stretch without the human relaying results
 
 **Test tiers** (the split is "external dependency or not"):
 - **Path-specific PR checks:** CI already configures [frontend quality checks](../.github/workflows/frontend-quality.yml) and [tenant context regression checks](../.github/workflows/tenant-context-quality.yml) for their respective paths.
+- **Self-check gate:** [self-check quality checks](../.github/workflows/selfcheck-quality.yml) validate the checklist, run the self-check tests and list the items a change may affect. They run on every pull request and on direct pushes to `feat/**`. A direct push is only reported, not blocked.
+- **Self-check after a merge into `release`:** the Drone pipeline `release_selfcheck` runs the required items on the test environment after the deployment. It reports and does not block yet.
 - **Unified fast PR gate** (planned, no external dependencies): backend unit tests, frontend component tests, Ruff, and the architecture guard. 🚧
 - **Central regression** (pre-release / periodic, needs full env): DM8 full + middleware integration + API e2e + Playwright. → **not in per-feature gates by design** (constitution C2). 🚧
 

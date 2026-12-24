@@ -1,5 +1,7 @@
 # Vibe runtime v2：安装、离线材料与维护
 
+> 3.2.0-alpha2 默认运行环境由五个 BISHENG_APP_*_IMAGE 变量配置，详见 docker/.env.example。backend 启动不读取 catalog，不访问 Registry；构建时解析并冻结实际镜像身份。下文手工目录导入/导出只适用于高级自定义环境，不属于标准安装步骤。
+
 适用：F086 的 Docker 实现，F059 的 Kubernetes 执行器沿用同一 v2 控制合同。F114 本地实现已统一六动作与具体租户范围；真实部署 E2E、正式镜像发行及特性合入仍待完成，见 [F114 验证记录](../../features/v3.0.0/114-vibe-permission-actions/verification.md)。正式发行以通过 amd64、arm64 原生 CI 的镜像和目录产物为准。本开发分支的Docker主链路和双架构原生容器已验，完整验收和正式镜像发行仍未完成，见[F086真实记录](../../features/v3.0.0/086-vibe-runtime-delivery/live-validation.md)；下列完整安装步骤尚非客户现场安装证明。K8s 执行器继续由 F059 交付。
 
 ## 1. 服务与前置条件

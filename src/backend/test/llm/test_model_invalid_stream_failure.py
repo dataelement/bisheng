@@ -23,7 +23,7 @@ def make_model(body, content_type):
         http_async_client=httpx.AsyncClient(transport=transport),
         max_retries=0,
     )
-    model = BishengLLM.model_construct(llm=inner)
+    model = BishengLLM.model_construct(app_type="test", llm=inner)
     object.__setattr__(model, "model_info", SimpleNamespace(name="Mock model"))
     return model
 

@@ -22,12 +22,11 @@ export interface ApprovalScenarioPreset {
   condition_fields?: string[];
   approver_source_types?: string[];
   /**
-   * The scenario admits no exemption — every request goes to a person, so the
-   * branch editor must not offer the auto-approval type. The backend refuses
-   * such a route anyway (18119); hiding it keeps the promise visible rather
-   * than letting an administrator find out by hitting an error.
+   * A pass (auto-approval) route must limit what or who is exempt: an app
+   * list, an applicant account list, or an applicant role other than regular
+   * user. The backend refuses an unconditional pass route with 18119.
    */
-  mandatory_approval?: boolean;
+  pass_requires_condition?: boolean;
 }
 
 export interface ApprovalScenarioItem {
@@ -37,13 +36,39 @@ export interface ApprovalScenarioItem {
   enabled?: boolean;
 }
 
+export interface PublishAppOption {
+  id: string;
+  name: string;
+  slug: string;
+}
+
+/** Applications a branch condition may name, limited to the managed tenant. */
+export function getApprovalAppOptionsApi(
+  keyword: string, page: number, signal?: AbortSignal,
+): Promise<{ data: PublishAppOption[]; total: number }> {
+  return axios.get('/api/v1/approval/admin/app-options', { params: { keyword, page, limit: 50 }, signal });
+}
+
+export interface ApprovalMatchConfig {
+  field?: string;
+  value?: string;
+  /** publish_app condition; the backend rewrites the names on save */
+  app_ids?: string[];
+  app_names?: string[];
+  /** all_of: two or more conditions that must all match */
+  conditions?: ApprovalMatchConfig[];
+  /** applicant_user condition */
+  user_ids?: number[];
+  user_names?: string[];
+}
+
 export interface ApprovalRouteItem {
   id: number;
   route_type?: string;
   route_name?: string;
   enabled?: boolean;
   flow_definition_id?: number | null;
-  match_config?: { field?: string; value?: string } | null;
+  match_config?: ApprovalMatchConfig | null;
 }
 
 export interface ApprovalFlowItem {

@@ -206,9 +206,11 @@ class OpenTaskModeService:
         rows = list(await PersonalSkillService(store=store).list_candidates(login_user.user_id))
         from bisheng.linsight.domain.services.user_skills import UserSkillsService
 
-        return [
-            row for row, _ in await UserSkillsService(login_user.user_id).records(candidates=rows, actor=login_user)
-        ]
+        # F006 AC-46: the Open API accepts any skill the caller may use; personal switches do not apply.
+        records = await UserSkillsService(login_user.user_id).records(
+            candidates=rows, actor=login_user, honor_switch=False
+        )
+        return [row for row, _ in records]
 
     @classmethod
     async def check_skills(cls, names: list[str] | None, login_user: UserPayload) -> None:

@@ -30,3 +30,16 @@ def test_native_jobs_and_frozen_sdk_are_in_delivery():
     dockerfile = (ROOT / "src/app-runtime/python3.11/Dockerfile").read_text()
     assert "bisheng_sdk-0.1.1" in dockerfile and "AS preparer" in dockerfile
     assert "docker.sock" not in section("runtime-manager")
+
+
+def test_release_publishes_configurable_application_image_tags():
+    workflow = (ROOT / ".github/workflows/release.yml").read_text()
+    loops = [line for line in workflow.splitlines() if "for service in " in line]
+    configured = {
+        line.split("=", 1)[1].rsplit("/", 1)[-1].split(":", 1)[0].removeprefix("bisheng-")
+        for line in (ROOT / "docker/.env.example").read_text().splitlines()
+        if line.startswith("BISHENG_APP_") and "_IMAGE=" in line
+    }
+    assert len(loops) == 3  # Hub manifest, CR sync, and published-tag pull checks.
+    assert len(configured) >= 5
+    assert all(configured <= set(line.replace(";", "").split()) for line in loops)

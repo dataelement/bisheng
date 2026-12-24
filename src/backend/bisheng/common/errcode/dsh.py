@@ -421,6 +421,16 @@ class DshModelPricingMissingError(BaseErrorCode):
     ErrorType: str = "service_unavailable_error"
 
 
+class DshDefaultModelUnavailableError(BaseErrorCode):
+    """An employee picked a default model that is not visible to them."""
+
+    Code: int = 26177
+    Msg: str = "This model is not available to you and cannot be set as the default"
+    HttpStatus: int = 400
+    ClientCode: str = "default_model_unavailable"
+    ErrorType: str = "invalid_request_error"
+
+
 DSH_ERROR_TYPES = (
     DshContentSafetyAuthError,
     DshContentSafetyInvalidEventError,
@@ -429,6 +439,7 @@ DSH_ERROR_TYPES = (
     DshContentSafetyUnavailableError,
     DshContentSafetyTooLargeError,
     DshModelPricingMissingError,
+    DshDefaultModelUnavailableError,
     DshToolNotFoundError,
     DshToolPermissionDeniedError,
     DshToolUnsupportedError,
@@ -479,7 +490,7 @@ ERROR_BY_CLIENT_CODE = {error.ClientCode: error for error in DSH_ERROR_TYPES}
 
 
 class DshUpdateMissingError(BaseErrorCode):
-    Code: int = 26177
+    Code: int = 26179
     Msg: str = "当前企业暂无匹配的客户端版本。请联系管理员"
     HttpStatus: int = 404
     ClientCode: str = "update_not_found"

@@ -96,6 +96,7 @@ from __future__ import annotations
 
 import asyncio
 import inspect
+import json
 import os
 import shutil
 import time
@@ -111,6 +112,7 @@ from bisheng.linsight.domain.schemas import run_events
 from bisheng.linsight.domain.services import run_metrics
 from bisheng.linsight.domain.services.run_event_stream import EventWriter, RunEventStream
 from bisheng.linsight.domain.services.unattended_run import OPEN_API_CHANNEL
+from bisheng.llm.domain.services.privacy_settings import identify_privacy_question, privacy_turn
 from bisheng.workstation.domain.services import direct_attachments, direct_run_turn
 from bisheng.workstation.domain.services.custom_system_prompt import custom_system_prompt
 from bisheng.workstation.domain.services.direct_attachments import AttachmentIntake, AttachmentView
@@ -322,12 +324,13 @@ class _RunExtras:
         self.mapper = mapper
         self.tool_meta: dict[str, dict[str, Any]] = {}
         self.backend: Any = None
+        self.code_executor: Any = None
 
     def dress(self, event: dict) -> dict:
         """Add the tool display data to ``event`` in place; return the event for the hooks.
 
-        The returned event is ``event`` itself, or a copy that carries the complete
-        tool output when the stream's copy was truncated.
+        Hooks keep the complete output. Web frames carry complete source cards,
+        or the raw response when there are no cards, rather than broken JSON.
         """
         if event.get("type") != run_events.TOOL_CALL:
             return event
@@ -341,12 +344,31 @@ class _RunExtras:
         if meta:
             extra_info = {**meta, **extra_info}
             data["extra_info"] = extra_info
-        if data.get("status") != "end" or not extra_info.get("truncated"):
+        if data.get("status") != "end":
             return event
-        full = (getattr(self.mapper, "full_outputs", None) or {}).pop(str(data.get("call_id") or ""), None)
-        if full is None:
-            return event
-        return {**event, "data": {**data, "output": full}}
+        full = data.get("output")
+        if extra_info.get("truncated"):
+            full = (getattr(self.mapper, "full_outputs", None) or {}).pop(str(data.get("call_id") or ""), full)
+        for_hooks = {**event, "data": {**data, "output": full}}
+        if extra_info.get("tool_type") == "web":
+            from bisheng.workstation.domain.services.chat_service import _parse_tool_results
+
+            results = _parse_tool_results(full, str(data.get("name") or ""))
+            items = [results] if isinstance(results, dict) else results
+            if isinstance(items, list):
+                # The web card only reads source fields. Keep complete JSON on
+                # the stream instead of cutting a long snippet in mid-string.
+                sources = []
+                for item in items:
+                    if isinstance(item, str):
+                        item = {"title": item}
+                    if isinstance(item, dict) and any(item.get(key) for key in ("title", "name", "url")):
+                        sources.append({key: item[key] for key in ("title", "name", "url", "source") if key in item})
+                data["output"] = json.dumps(sources, ensure_ascii=False) if sources or not items else full
+            else:
+                data["output"] = full
+            data["extra_info"] = {**extra_info, "truncated": False}
+        return for_hooks
 
 
 _HOOK_FACTORIES: list[EventHookFactory] = []
@@ -564,11 +586,13 @@ class DirectRunner:
 
     # ------------------------------------------------------------------ run
 
+    @privacy_turn("workbench")
     async def run(self, run_ctx: DirectRunContext | dict, on_event: Iterable[EventHook] = ()) -> DirectRunOutcome:
         """Execute once. The tenant context must already be set (``execute_direct_run`` does it)."""
         from bisheng.linsight.domain.services.stream_event_mapper import StreamEventMapper, UnifiedEventOutput
 
         ctx = _coerce(run_ctx)
+        identify_privacy_question(ctx.conversation_id, ctx.question_message_id, ctx.text)
         await self._ensure_services()
         hooks = [*on_event, *(factory(ctx) for factory in _HOOK_FACTORIES)]
         writer = EventWriter(self.stream, ctx.conversation_id, ctx.run_id)
@@ -579,8 +603,8 @@ class DirectRunner:
         turn.model = ctx.model_id
 
         mapper = StreamEventMapper(svid=ctx.run_id)
-        # The stream carries tool output cut at 8000 characters; the hooks (the
-        # answer row) get the complete output, as the legacy daily chat stores it.
+        # Hooks keep complete outputs; web frames project sources from them so
+        # the mapper's 8000-character cut cannot break the search-result JSON.
         mapper.full_outputs = {}
         extras = _RunExtras(mapper)
 
@@ -641,6 +665,12 @@ class DirectRunner:
             # ``_execute`` did not reach its own cleanup.
             await self._cleanup_local(ctx)
         finally:
+            close_executor = getattr(extras.code_executor, "close", None)
+            if close_executor is not None:
+                try:
+                    await asyncio.shield(asyncio.to_thread(close_executor))
+                except Exception:
+                    logger.exception("direct run={}: could not close code execution environment", ctx.run_id)
             if outcome is not None and outcome.status == STATUS_LEASE_LOST and not outcome.lease_reclaimed:
                 # The Stream belongs to another run now: the buffered text is not written.
                 writer.discard()
@@ -1154,6 +1184,12 @@ class DirectRunner:
         for failure in getattr(assembly, "failures", None) or []:
             await sink(self._tool_failure_event(ctx, failure))
         tools = list(assembly.tools)
+        extras = getattr(sink, "extras", None)
+        if extras is not None:
+            extras.code_executor = next(
+                (getattr(tool, "executor", None) for tool in tools if tool.name == "bisheng_code_interpreter"),
+                None,
+            )
 
         prepared = False
         lock = asyncio.Lock()
@@ -1179,6 +1215,9 @@ class DirectRunner:
             "backend": backend,
             "skills_present": skills_present,
             "turn": turn,
+            # F006 decision 20: a relay keeps the tools loaded so far; a new send clears them.
+            "deferred": getattr(assembly, "deferred", None),
+            "keep_loaded": ctx.relay,
         }
         return await self._build_agent(
             ctx, tools, self._get_checkpointer(), file_dir, **self._accepted_kwargs(self._build_agent, optional)
@@ -1207,10 +1246,10 @@ class DirectRunner:
         are reported as not loaded. A single skill that fails to copy is already
         handled inside provisioning.
 
-        The open API (``unattended``) uses only the skills its caller passed
-        (AC-21): with none passed, nothing is mounted.
+        The open API (``unattended``) daily chat uses no skills (F006 decision 6,
+        AC-46): nothing is mounted, whatever the request carried.
         """
-        if ctx.unattended and not ctx.skills:
+        if ctx.unattended:
             return False
         try:
             result = await self._provision_skills(ctx, backend)
@@ -1405,31 +1444,43 @@ class DirectRunner:
         await admit_round(model)
 
     async def _default_assemble(self, ctx: DirectRunContext, file_dir: str, turn: Any = None) -> Any:
+        from bisheng.common.dependencies.user_deps import UserPayload
+        from bisheng.linsight.domain.services.deferred_tools_middleware import read_prior_plan
         from bisheng.linsight.domain.services.tool_assembly import (
             CODE_INTERPRETER_TOOL_KEY,
             ToolAssemblyRequest,
             assemble_tools,
+            plan_run_tools,
         )
 
-        # Only a run whose user selected code execution gets the workspace-bound
+        # The conversation tenant is an execution scope, not the person's Home.
+        login_user = await UserPayload.init_login_user(user_id=ctx.user_id, user_name="", require_current_super=True)
+        # F006 decision 17: the server decides what is mounted and what can be loaded.
+        channel = "open_api" if ctx.unattended else "workbench"
+        prior_plan = None
+        if (ctx.relay or ctx.is_resume) and channel == "workbench":
+            # A relay or a HITL resume keeps the first run's lists: a running
+            # conversation gains no tool (decision 17).
+            prior_plan = await read_prior_plan(self._get_checkpointer(), ctx.thread_id)
+            if prior_plan is None:
+                logger.info(
+                    "direct run={}: no plan snapshot on the thread; planning from the current state", ctx.run_id
+                )
+        plan = await plan_run_tools(
+            login_user, channel=channel, tool_payloads=list(ctx.tools or []), skill_root=file_dir, prior_plan=prior_plan
+        )
+        # Only a run that mounts code execution gets the workspace-bound
         # interpreter (AC-46); other runs build no executor. It is bound the
         # deep-research way: ``file_dir`` is its working directory and
         # ``workspace/{conversation_id}`` the prefix it mirrors its files into.
         # ``_prepare`` defers creating the directory to the first execution.
-        wants_code = any(isinstance(p, dict) and p.get("tool_key") == CODE_INTERPRETER_TOOL_KEY for p in ctx.tools)
-        login_user = None
-        if ctx.knowledge:
-            from bisheng.common.dependencies.user_deps import UserPayload
-
-            # The conversation tenant is an execution scope, not the person's Home.
-            login_user = await UserPayload.init_login_user(
-                user_id=ctx.user_id, user_name="", require_current_super=True
-            )
+        wants_code = plan.pins(CODE_INTERPRETER_TOOL_KEY)
         return await assemble_tools(
             ToolAssemblyRequest(
                 user_id=ctx.user_id,
                 login_user=login_user,
-                tool_payloads=list(ctx.tools or []),
+                plan=plan,
+                channel=channel,
                 knowledge_bases_info=list(ctx.knowledge or []) or None,
                 file_dir=file_dir if wants_code else None,
                 # The interpreter mirrors its files into workspace/{conversation_id}.
@@ -1569,6 +1620,8 @@ class DirectRunner:
         backend: Any = None,
         skills_present: bool = False,
         turn: Any = None,
+        deferred: Any = None,
+        keep_loaded: bool = False,
     ) -> Any:
         from bisheng.linsight.domain.services import agent_factory
 
@@ -1591,6 +1644,8 @@ class DirectRunner:
             citation_scope=turn.scope if turn is not None else None,
             memory=turn.memory_wiring if turn is not None else None,
             custom_system_prompt=await self._custom_prompt(),
+            deferred=deferred,
+            keep_loaded=keep_loaded,
         )
 
     def _default_attachment_source(self, ctx: DirectRunContext) -> Any:

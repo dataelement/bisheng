@@ -81,6 +81,7 @@ class FlowService(BaseService):
             root.create_time = None
             root.update_time = None
             root, version = await WorkflowVersionRepository.acreate_workflow(session, root)
+            version.data = await cls._normalize_assistant_nodes(session, user, root.id, version.data)
             references = cls._extract_workflow_references(version.data)
             await cls._require_new_workflow_knowledge_visible(session, user, references)
             # Commit only the actual business root and version.
@@ -280,6 +281,15 @@ class FlowService(BaseService):
                 from bisheng.workflow.application.reference_validation import require_workflow_targets
 
                 await require_workflow_targets(session, references, version.data or {})
+                from bisheng.workflow.application.assistant_skills import WorkflowAssistantSkills, skill_parameter
+
+                for node in (version.data or {}).get("nodes", []):
+                    parameter = skill_parameter(node)
+                    if parameter is not None:
+                        selected = await WorkflowAssistantSkills().resolve(
+                            session, root.id, parameter.get("value") or []
+                        )
+                        await WorkflowAssistantSkills().port.resolve_bindings(selected, source_tenant_id=root.tenant_id)
                 if validate_version is not None:
                     validate_version(root, version)
                 await WorkflowVersionRepository.aswitch_current(session, root, version_id)
@@ -328,6 +338,14 @@ class FlowService(BaseService):
                     raise VersionNameExistsError()
 
             await lock_root(session)
+            original = (
+                await WorkflowVersionRepository.aget_version(session, root, flow_version.original_version_id)
+                if flow_version.original_version_id
+                else None
+            )
+            version.data = await cls._normalize_assistant_nodes(
+                session, user, flow_id, version.data, old_graph=original.data if original else None
+            )
             references = cls._extract_workflow_references(version.data)
             await cls._require_new_workflow_knowledge_visible(session, user, references)
             await session.commit()
@@ -393,6 +411,9 @@ class FlowService(BaseService):
                 session, root, version_id, include_deleted=True, for_update=True
             )
             old_references = cls._extract_workflow_references(current.data) if current.is_delete == 0 else ()
+            next_version.data = await cls._normalize_assistant_nodes(
+                session, user, root.id, next_version.data, old_graph=current.data
+            )
             await cls._require_new_workflow_knowledge_visible(session, user, references, old_references)
             version = await WorkflowVersionRepository.aupdate_version(session, root, next_version)
             await session.commit()
@@ -400,6 +421,26 @@ class FlowService(BaseService):
             await session.refresh(version)
         await cls.update_flow_hook(request, user, root)
         return resp_200(data=version)
+
+    @staticmethod
+    async def _normalize_assistant_nodes(session, user, workflow_id, graph, *, old_graph=None):
+        from bisheng.llm.application.model_selection import require_new_visible_models
+        from bisheng.workflow.application.assistant_skills import WorkflowAssistantSkills
+        from bisheng.workflow.domain.services.reference_extractor import extract_workflow_version_references
+
+        normalized = await WorkflowAssistantSkills().normalize(session, workflow_id, graph, user, old_graph=old_graph)
+        agent_slots = {
+            f"node:{node.get('data', {}).get('id', node.get('id'))}.model_id"
+            for node in (graph or {}).get("nodes", [])
+            if node.get("data", {}).get("type") == "agent"
+        }
+        references = tuple(
+            ref for ref in extract_workflow_version_references(normalized) if ref.slot_key in agent_slots
+        )
+        await require_new_visible_models(
+            session, references, user_id=user.user_id, old=extract_workflow_version_references(old_graph)
+        )
+        return normalized
 
     @staticmethod
     async def _require_new_workflow_knowledge_visible(session, user, references, old_references=()) -> None:

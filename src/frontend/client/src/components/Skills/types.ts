@@ -48,6 +48,10 @@ export interface SkillRecord {
   description: string;
   source: "personal" | "platform";
   enabled: boolean;
+  shadowed?: boolean;
+  /** Enterprise skills only; with availabilityExplicit decides the "On by default" tag. */
+  usageMode?: 'optional' | 'default' | 'auto';
+  availabilityExplicit?: boolean;
   builtinKey?: string | null;
   searchText?: string;
   contentHash: string;

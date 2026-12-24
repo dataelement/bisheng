@@ -5,6 +5,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { OrganizationSearchPanel } from "./OrganizationSearchPanel";
@@ -38,6 +39,7 @@ const department = {
 };
 
 beforeEach(() => {
+  Element.prototype.scrollIntoView = vi.fn();
   vi.clearAllMocks();
   mocks.search.mockImplementation(async ({ kind }) => ({
     data: kind === "members" ? [member] : [department],
@@ -57,7 +59,7 @@ function panel(onSelectMember = vi.fn(async () => {})) {
       <div data-testid="tree">Original selected tree</div>
     </OrganizationSearchPanel>
   );
-  return screen.getByRole("searchbox");
+  return screen.getByRole("combobox");
 }
 
 describe("organization name search", () => {
@@ -76,9 +78,11 @@ describe("organization name search", () => {
     expect(
       screen.getByText(/Productbs:organization.secondarySuffix/)
     ).toBeVisible();
-    expect(screen.getByTestId("tree")).not.toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: /Ada/ }));
+    expect(screen.getByText("P25")).toBeVisible();
+    expect(screen.getByTestId("tree")).toBeVisible();
+    fireEvent.click(screen.getByRole("option", { name: /Ada/ }));
     expect(input).toHaveValue("Ada");
+    expect(input).not.toBeDisabled();
     expect(locate).toHaveBeenCalledWith(member);
     await act(async () => finish());
     expect(input).toHaveValue("");
@@ -94,7 +98,7 @@ describe("organization name search", () => {
     );
     fireEvent.change(input, { target: { value: "Ada" } });
     await screen.findByText("Ada");
-    fireEvent.click(screen.getByRole("button", { name: /Ada/ }));
+    fireEvent.click(screen.getByRole("option", { name: /Ada/ }));
     await waitFor(() => expect(mocks.error).toHaveBeenCalledWith(failure));
     expect(input).toHaveValue("Ada");
     expect(screen.getByText("Ada")).toBeVisible();
@@ -106,6 +110,7 @@ describe("organization name search", () => {
     fireEvent.change(input, { target: { value: "Ada" } });
     await new Promise((resolve) => setTimeout(resolve, 350));
     expect(mocks.search).not.toHaveBeenCalled();
+    expect(screen.queryByText("bs:organization.noResults")).not.toBeInTheDocument();
     fireEvent.compositionEnd(input, { data: "Ada" });
     await screen.findByText("Ada");
     expect(mocks.search).toHaveBeenCalledTimes(2);
@@ -139,5 +144,147 @@ describe("organization name search", () => {
     });
     expect(screen.getByText("New")).toBeVisible();
     expect(screen.queryByText("Old")).not.toBeInTheDocument();
+  });
+
+  it("shows nickname, account and department on every member row", async () => {
+    mocks.search.mockImplementation(async ({ kind }) => ({
+      data:
+        kind === "members"
+          ? [
+              { ...member, user_id: 1, user_name: "Lu Li", person_id: "line" },
+              { ...member, user_id: 2, user_name: "online", person_id: "online" },
+              { ...member, user_id: 3, user_name: "Linezar", person_id: null },
+              { ...member, user_id: 4, user_name: "Line", person_id: "P4" },
+              { ...member, user_id: 5, user_name: "Line", person_id: "online5" },
+            ]
+          : [],
+      total: kind === "members" ? 5 : 0,
+    }));
+    fireEvent.change(panel(), { target: { value: "line" } });
+    const rows = await screen.findAllByRole("option");
+    const expected = [
+      ["Lu Li", "line"],
+      ["online", "online"],
+      ["Linezar", null],
+      ["Line", "P4"],
+      ["Line", "online5"],
+    ];
+    expect(rows).toHaveLength(expected.length);
+    rows.forEach((row, index) => {
+      const [name, account] = expected[index];
+      const [first, second] = row.children;
+      expect(first).toHaveTextContent(`${name}Productbs:organization.secondarySuffix`);
+      expect(second).toHaveTextContent(
+        account ? `bs:accountIdentity.account${account}` : "bs:accountIdentity.noAccount"
+      );
+    });
+    expect(rows.map((row) => [...row.querySelectorAll(".text-blue-500")].map((hit) => hit.textContent))).toEqual([
+      ["line"], ["line", "line"], ["Line"], ["Line"], ["Line", "line"],
+    ]);
+    expect(screen.queryByRole("group", { name: "bs:organization.departments" })).toBeNull();
+  });
+
+  it("reserves room for departments and expands members in keyboard order without refetching", async () => {
+    const people = Array.from({ length: 8 }, (_, i) => ({ ...member, user_id: i, person_id: `P${i}` }));
+    mocks.search.mockImplementation(async ({ kind }) =>
+      kind === "members" ? { data: people, total: people.length } : { data: [department], total: 1 }
+    );
+    const locate = vi.fn(async () => {});
+    const input = panel(locate);
+    fireEvent.change(input, { target: { value: "P" } });
+    const expand = await screen.findByRole("option", { name: "bs:organization.expandMembers" });
+    expect(screen.getAllByRole("option")).toHaveLength(7);
+    expect(screen.getByText("Root")).toBeVisible();
+    for (let i = 0; i < 5; i++) fireEvent.keyDown(input, { key: "ArrowDown" });
+    expect(expand).toHaveAttribute("aria-selected", "true");
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(screen.getAllByRole("option")).toHaveLength(9);
+    expect(screen.getAllByRole("option")[5]).toHaveAttribute("aria-selected", "true");
+    expect(mocks.search).toHaveBeenCalledTimes(2);
+    await act(async () => void fireEvent.keyDown(input, { key: "Enter" }));
+    expect(locate).toHaveBeenCalledWith(people[5]);
+  });
+
+  it("keeps pagination after expanding and restores the preview on a new search", async () => {
+    const people = Array.from({ length: 21 }, (_, i) => ({ ...member, user_id: i, person_id: `P${i}` }));
+    mocks.search.mockImplementation(async ({ kind, page }) =>
+      kind === "members"
+        ? { data: page === 1 ? people.slice(0, 20) : people.slice(20), total: people.length }
+        : { data: [department], total: 1 }
+    );
+    const input = panel();
+    fireEvent.change(input, { target: { value: "A" } });
+    const group = await screen.findByRole("group", { name: "bs:organization.members" });
+    const results = within(group);
+    expect(results.getAllByRole("option")).toHaveLength(6);
+    fireEvent.click(results.getByText("bs:organization.loadMore"));
+    expect(results.getByText("P19")).toBeVisible();
+    fireEvent.click(results.getByText("bs:organization.loadMore"));
+    expect(await results.findByText("P20")).toBeVisible();
+    fireEvent.change(input, { target: { value: "Ad" } });
+    await waitFor(() => expect(mocks.search).toHaveBeenCalledTimes(5));
+    expect(results.getAllByRole("option")).toHaveLength(6);
+  });
+
+  it("keeps previous rows while refining and ignores Enter until new rows arrive", async () => {
+    const locate = vi.fn(async () => {});
+    const input = panel(locate);
+    fireEvent.change(input, { target: { value: "Ad" } });
+    await screen.findByText("P25");
+    const finish: Array<() => void> = [];
+    mocks.search.mockImplementation(
+      ({ kind }) =>
+        new Promise((resolve) =>
+          finish.push(() =>
+            resolve({
+              data: kind === "members" ? [{ ...member, user_id: 26, person_id: "P26" }] : [],
+              total: kind === "members" ? 1 : 0,
+            })
+          )
+        )
+    );
+    fireEvent.change(input, { target: { value: "Ada" } });
+    expect(screen.getByText("P25")).toBeVisible();
+    await waitFor(() => expect(finish).toHaveLength(2));
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(locate).not.toHaveBeenCalled();
+    await act(async () => finish.forEach((resolve) => resolve()));
+    expect(screen.queryByText("P25")).not.toBeInTheDocument();
+    await act(async () => void fireEvent.keyDown(input, { key: "Enter" }));
+    expect(locate).toHaveBeenCalledWith(expect.objectContaining({ user_id: 26 }));
+  });
+
+  it("moves the highlight with arrow keys and clears with Escape", async () => {
+    const input = panel();
+    fireEvent.change(input, { target: { value: "Ada" } });
+    await screen.findByText("P25");
+    const [first, second] = screen.getAllByRole("option");
+    expect(input).toHaveAttribute("aria-activedescendant", first.id);
+    fireEvent.keyDown(input, { key: "ArrowDown" });
+    expect(input).toHaveAttribute("aria-activedescendant", second.id);
+    fireEvent.keyDown(input, { key: "ArrowDown" });
+    expect(second).toHaveAttribute("aria-selected", "true");
+    fireEvent.keyDown(input, { key: "Escape" });
+    expect(input).toHaveValue("");
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+  });
+
+  it("collapses on an outside press, keeps the keyword and reopens from the box", async () => {
+    const input = panel();
+    fireEvent.change(input, { target: { value: "Ada" } });
+    await screen.findByText("P25");
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+    fireEvent.pointerDown(screen.getByTestId("tree"));
+    fireEvent.click(screen.getByTestId("tree"));
+    await waitFor(() => expect(screen.queryByRole("listbox")).not.toBeInTheDocument());
+    expect(input).toHaveValue("Ada");
+    fireEvent.click(input);
+    expect(screen.getByRole("listbox")).toBeVisible();
+  });
+
+  it("shows one empty message when neither group matches", async () => {
+    mocks.search.mockResolvedValue({ data: [], total: 0 });
+    fireEvent.change(panel(), { target: { value: "zzz" } });
+    expect(await screen.findAllByText("bs:organization.noResults")).toHaveLength(1);
   });
 });

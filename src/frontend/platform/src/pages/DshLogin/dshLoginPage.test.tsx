@@ -8,6 +8,7 @@ import { DshLogin } from './index'
 import { getDshBrowserConfig } from '@/controllers/API/dshSettings'
 import request from '@/controllers/request'
 import { authorizeDsh, denyDsh } from '@/controllers/API/dsh'
+import { ApiError } from '@bisheng/api-client'
 vi.mock('@/controllers/request', () => ({ default: { get: vi.fn() } }))
 
 const identity = vi.hoisted(() => ({ user: null as null | {
@@ -296,5 +297,24 @@ describe('desktop copy actions', () => {
         fireEvent.click(await renderIssuedTicket())
         expect(await screen.findByRole('alert')).toHaveTextContent(english.dsh.copyFailed)
         expect(screen.queryByText(english.dsh.copied)).toBeNull()
+    })
+})
+
+
+describe('expired desktop authorization links', () => {
+    it.each(['approve', 'deny'] as const)('shows a new-link instruction after an expired %s response', async decision => {
+        identity.user = { user_id: 1, user_name: 'dshadmin' }
+        vi.stubGlobal('location', { origin, pathname: '/desktop-login', search: '?auth_id=expired-fixture', assign })
+        vi.mocked(decision === 'approve' ? authorizeDsh : denyDsh).mockRejectedValueOnce(new ApiError(
+            { response: { status: 400, data: { error: { message: 'Authorization expired', code: 'authorization_expired' } } } },
+            { message: 'Request failed' },
+        ))
+        renderPage()
+        fireEvent.click(await screen.findByRole('button', { name: decision === 'approve' ? english.dsh.authorize : english.dsh.cancel }))
+        expect(await screen.findByText(english.dsh.auth_link_expired)).toBeVisible()
+        expect(screen.queryByText(english.dsh.auth_failed)).toBeNull()
+        expect(screen.queryByRole('button', { name: english.dsh.authorize })).toBeNull()
+        expect(screen.queryByLabelText(english.dsh.ticket)).toBeNull()
+        expect(assign).not.toHaveBeenCalled()
     })
 })

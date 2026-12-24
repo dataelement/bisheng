@@ -1,0 +1,121 @@
+{
+  "latest_status": "passed",
+  "actual_api_model_runs": 3,
+  "probe_bootstrap_failure_count": 1,
+  "source_before_fix": "fd48cb95049033355738aa362a8e85598171a3db",
+  "source_after_fix": "727bae96afbd381c750fb3f6a8b2508580152819",
+  "runs": [
+    {
+      "attempt": 1,
+      "failure_classification": "probe_import_path_missing_before_API",
+      "api_requests": 0,
+      "resources_created": 0
+    },
+    {
+      "channel": "workflow_openapi",
+      "ac": [
+        12,
+        35,
+        36,
+        40,
+        41,
+        53,
+        55,
+        65,
+        66,
+        68
+      ],
+      "checks": {
+        "ungranted_account_denied": true
+      },
+      "status": "failed",
+      "failure_classification": "third_party_model_overloaded",
+      "cleanup": {
+        "closed_and_deleted": true,
+        "method": "normal management APIs; bounded owner-service API-session deletion"
+      },
+      "exit_code": 1,
+      "source_commit": "fd48cb95049033355738aa362a8e85598171a3db",
+      "attempt": 2
+    },
+    {
+      "channel": "workflow_openapi",
+      "ac": [
+        12,
+        35,
+        36,
+        40,
+        41,
+        53,
+        55,
+        65,
+        66,
+        68
+      ],
+      "checks": {
+        "ungranted_account_denied": true
+      },
+      "flow_id": "5a10a12a1a84495aa3ad2c3e1ca2193e",
+      "chat_id": "28acd679865f44ae96d46b72c6c3d56f",
+      "caller": {
+        "id": 17,
+        "key_id": 17
+      },
+      "status": "failed",
+      "failure_classification": "StopIteration",
+      "cleanup": {
+        "closed_and_deleted": true,
+        "method": "normal management APIs; bounded owner-service API-session deletion"
+      },
+      "exit_code": 1,
+      "source_commit": "fd48cb95049033355738aa362a8e85598171a3db",
+      "attempt": 3
+    },
+    {
+      "channel": "workflow_openapi",
+      "ac": [
+        12,
+        35,
+        36,
+        40,
+        41,
+        53,
+        55,
+        65,
+        66,
+        68
+      ],
+      "checks": {
+        "ungranted_account_denied": true,
+        "real_worker_file_delivery": true,
+        "cross_node_bytes": true,
+        "range": true,
+        "end_user_isolation": true,
+        "other_account_denied": true,
+        "owner_service_close_revokes_download": true
+      },
+      "flow_id": "af5eecae77ab4c189ec4a3dd3ac8b251",
+      "chat_id": "53424431dfad4ca6afd43bb8fb1a8a7d",
+      "caller": {
+        "id": 19,
+        "key_id": 19
+      },
+      "file": {
+        "file_name": "e2e-assistant-open-flow-a010319a.txt",
+        "file_url": "/api/v2/workflow/af5eecae77ab4c189ec4a3dd3ac8b251/files/b0663a4095d041abaa5953d71e18b494",
+        "file_id": "b0663a4095d041abaa5953d71e18b494",
+        "content_hash": "cecaba92d0ddf0b8811000554ab6f7cbc1d59a9c94224ce687479b3afc2b4314",
+        "size": 26,
+        "warning": null
+      },
+      "status": "passed",
+      "cleanup": {
+        "closed_and_deleted": true,
+        "method": "normal management APIs; bounded owner-service API-session deletion"
+      },
+      "exit_code": 0,
+      "source_commit": "727bae96afbd381c750fb3f6a8b2508580152819",
+      "attempt": 4
+    }
+  ]
+}

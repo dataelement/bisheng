@@ -12,7 +12,9 @@ from sqlmodel import select
 from bisheng.common.constants.enums.telemetry import ApplicationTypeEnum
 from bisheng.common.errcode.dsh import DshQuotaUnavailableError
 from bisheng.core.context.tenant import bypass_tenant_filter, current_tenant_id, set_current_tenant_id
+from bisheng.database.models.group import Group
 from bisheng.database.models.tenant import Tenant, UserTenant
+from bisheng.database.models.user_group import UserGroup
 from bisheng.dsh.domain.models.model_call import DshModelCall
 from bisheng.dsh.domain.models.monthly_usage import DshMonthlyUsage
 from bisheng.dsh.domain.models.tool_call import DshToolCall
@@ -48,13 +50,16 @@ async def unlimited_db(managed_db, monkeypatch):  # noqa: F811
         DshModelCall,
         DshToolCall,
         DshMonthlyUsage,
+        Group,
+        UserGroup,
     )
     monkeypatch.setattr(database, "get_sync_db_session", managed_db.sync_sessions)
     monkeypatch.setattr(DshSubjectPolicyRepository, "_department_ancestor_ids", lambda self, uid, deps: [])
-    monkeypatch.setattr(DshSubjectPolicyRepository, "_role_ids", lambda self, uid: [])
 
     with bypass_tenant_filter(), managed_db.sync_sessions() as session, session.begin():
-        session.add_all([Tenant(id=1, tenant_code="root", tenant_name="Root"), Tenant(id=69, tenant_code="t69", tenant_name="T69")])
+        session.add_all(
+            [Tenant(id=1, tenant_code="root", tenant_name="Root"), Tenant(id=69, tenant_code="t69", tenant_name="T69")]
+        )
         session.add(User(user_id=840, user_name="tenant69_admin", password="x"))
         session.add(User(user_id=78, user_name="outsider", password="x"))
         # 840 主部门在租户 1（is_active=1），通过切换/管理员加入租户 69（is_active=None）
@@ -160,7 +165,9 @@ async def test_unlimited_chat_credits_bypasses_backpressure_and_records_sql(unli
 
     with bypass_tenant_filter(), unlimited_db.sync_sessions() as session:
         call = session.get(DshModelCall, event.request_id)
-        monthly = session.scalar(select(DshMonthlyUsage).where(DshMonthlyUsage.tenant_id == 69, DshMonthlyUsage.user_id == 840))
+        monthly = session.scalar(
+            select(DshMonthlyUsage).where(DshMonthlyUsage.tenant_id == 69, DshMonthlyUsage.user_id == 840)
+        )
         assert call is not None and call.status == "SUCCEEDED" and call.total_tokens == 20 and call.billed_tokens > 0
         assert monthly is not None and monthly.usage_type == "MODEL" and monthly.used_tokens == call.billed_tokens
 
@@ -180,7 +187,15 @@ async def test_unlimited_model_runtime_survives_redis_failure_while_limited_reje
         quota_epoch=1,
         quota_sync_state="READY",
         allowed_model_ids=[101],
-        rows=[SimpleNamespace(model_id=101, version=1, quota_sync_state="PENDING", credit_rate=100, monthly_token_limit=UNLIMITED_TOKEN_LIMIT)],
+        rows=[
+            SimpleNamespace(
+                model_id=101,
+                version=1,
+                quota_sync_state="PENDING",
+                credit_rate=100,
+                monthly_token_limit=UNLIMITED_TOKEN_LIMIT,
+            )
+        ],
         monthly_token_limit=UNLIMITED_TOKEN_LIMIT,
     )
     limited_policy = SimpleNamespace(
@@ -188,7 +203,9 @@ async def test_unlimited_model_runtime_survives_redis_failure_while_limited_reje
         quota_epoch=1,
         quota_sync_state="READY",
         allowed_model_ids=[101],
-        rows=[SimpleNamespace(model_id=101, version=1, quota_sync_state="READY", credit_rate=100, monthly_token_limit=100)],
+        rows=[
+            SimpleNamespace(model_id=101, version=1, quota_sync_state="READY", credit_rate=100, monthly_token_limit=100)
+        ],
         monthly_token_limit=100,
     )
     state = {"policy": unlimited_policy}
@@ -196,7 +213,9 @@ async def test_unlimited_model_runtime_survives_redis_failure_while_limited_reje
         policy_reader=AsyncMock(side_effect=lambda _uid: state["policy"]),
         model_loader=AsyncMock(
             return_value=(
-                SimpleNamespace(id=101, name="M", model_name="m", create_time=datetime(2026, 11, 30), config=dict(PRICED_CONFIG)),
+                SimpleNamespace(
+                    id=101, name="M", model_name="m", create_time=datetime(2026, 11, 30), config=dict(PRICED_CONFIG)
+                ),
                 SimpleNamespace(name="OpenAI", type="openai"),
             )
         ),
@@ -241,7 +260,11 @@ async def test_unlimited_tool_billing_skips_quota_and_falls_back_to_sql(unlimite
         stage_tool_usage=AsyncMock(),
         record_tool_usage=AsyncMock(side_effect=QuotaRejected("missing_user_ledger")),
     )
-    monkeypatch.setattr(tool_billing, "_read_user_monthly_limit", AsyncMock(return_value=UNLIMITED_TOKEN_LIMIT))
+    monkeypatch.setattr(
+        tool_billing,
+        "_read_user_policy",
+        AsyncMock(return_value=SimpleNamespace(monthly_token_limit=UNLIMITED_TOKEN_LIMIT)),
+    )
     monkeypatch.setattr(
         tool_billing,
         "_resolve_pricing",
@@ -277,6 +300,8 @@ async def test_unlimited_tool_billing_skips_quota_and_falls_back_to_sql(unlimite
 
     with bypass_tenant_filter(), unlimited_db.sync_sessions() as session:
         tool_row = session.get(DshToolCall, prepared.request_id)
-        monthly = session.scalar(select(DshMonthlyUsage).where(DshMonthlyUsage.tenant_id == 69, DshMonthlyUsage.user_id == 840))
+        monthly = session.scalar(
+            select(DshMonthlyUsage).where(DshMonthlyUsage.tenant_id == 69, DshMonthlyUsage.user_id == 840)
+        )
         assert tool_row is not None and tool_row.tool_id == 3277 and tool_row.billed_tokens == prepared.billed_tokens
         assert monthly is not None and monthly.usage_type == "TOOL" and monthly.used_tokens == prepared.billed_tokens

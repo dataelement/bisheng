@@ -64,7 +64,7 @@ from bisheng.permission.domain.services.catalog_policy import (
     CatalogAction,
     derive_action_release,
 )
-from bisheng.permission.domain.services.catalog_service import CatalogService
+from bisheng.permission.domain.services.catalog_service import CatalogCommitUnknownError, CatalogService
 from bisheng.permission.domain.services.grant_source_service import (
     GrantModelSnapshot,
     GrantSourceService,
@@ -114,7 +114,11 @@ class InMemoryCatalogFGA:
         self,
         writes: list[dict] | None = None,
         deletes: list[dict] | None = None,
+        *,
+        ignore_missing_deletes: bool = False,
     ) -> None:
+        if ignore_missing_deletes:
+            assert deletes and not writes
         writes = list(writes or ())
         deletes = list(deletes or ())
         self.write_calls.append((writes, deletes))
@@ -311,6 +315,65 @@ def _api(
             projector=projector,
         ),
     )
+
+
+async def test_prunes_only_retired_release_links_after_validating_both_catalog_pointers(
+    session_factory: SessionFactory,
+) -> None:
+    fga = InMemoryCatalogFGA()
+    current = await _seed_current(session_factory, fga)
+    fga.tuples.add(("service_account:*", "active", f"permission_catalog_release:{current.release_key}"))
+    retired_link = ("permission_model_release:old~owner", "release", "permission_model:owner")
+    staged_link = ("permission_model_release:staged~owner", "release", "permission_model:owner")
+    current_link = (
+        f"permission_model_release:{current.release_key}~owner",
+        "release",
+        "permission_model:owner",
+    )
+    audit_edge = ("permission_catalog_release:old", "catalog", retired_link[0])
+    fga.tuples.update((retired_link, staged_link, current_link, audit_edge))
+    async with session_factory() as session:
+        async with session.begin():
+            for version, key, status in ((2, "old", "RETIRED"), (3, "staged", "PROJECTING")):
+                release = PermissionCatalogRelease(
+                    release_key=key,
+                    version=version,
+                    status=status,
+                    required_authorization_model_release_id=current.required_authorization_model_release_id,
+                    draft_owner_id=7,
+                    idempotency_key=key,
+                    checksum="a" * 64,
+                )
+                session.add(release)
+                await session.flush()
+                session.add(
+                    PermissionModel(
+                        catalog_release_id=release.id,
+                        model_key="owner",
+                        name="Owner",
+                        normalized_name="owner",
+                        kind="STANDARD",
+                    )
+                )
+    projector = OpenFGACatalogProjector(client=fga, marker=FakeCatalogMarker(), session_factory=session_factory)
+    key, plan = await projector.plan_retired_model_links()
+    assert key == current.release_key
+    assert [link for links in plan.values() for link in links] == [
+        dict(zip(("user", "relation", "object"), retired_link, strict=True))
+    ]
+    await projector.queue_historical_model_link_deletes(key, plan)
+    unexpected_pointer = ("service_account:*", "active", "permission_catalog_release:old")
+    fga.tuples.add(unexpected_pointer)
+    with pytest.raises(CatalogCommitUnknownError):
+        await projector.finish_retired_model_links()
+    assert retired_link in fga.tuples
+    fga.tuples.remove(unexpected_pointer)
+    await projector.finish_retired_model_links()
+    await projector.finish_retired_model_links()
+    assert retired_link not in fga.tuples
+    assert {staged_link, current_link, audit_edge} <= fga.tuples
+    assert len(fga.write_calls) == 1
+    assert (await projector.plan_retired_model_links())[1] == {}
 
 
 async def test_catalog_draft_can_bind_one_same_store_authorization_release(
@@ -642,6 +705,10 @@ async def test_catalog_publish_stages_complete_release_and_switches_once(
     fga = InMemoryCatalogFGA()
     marker = FakeCatalogMarker()
     current = await _seed_current(session_factory, fga)
+    old_model = f"permission_model_release:{current.release_key}~owner"
+    old_link = (old_model, "release", "permission_model:owner")
+    old_catalog = (f"permission_catalog_release:{current.release_key}", "catalog", old_model)
+    fga.tuples.update((old_link, old_catalog))
     api = _api(session_factory, fga, marker)
     draft = await api.create_draft(
         request=CatalogDraftRequest(
@@ -670,6 +737,9 @@ async def test_catalog_publish_stages_complete_release_and_switches_once(
 
     assert result["status"] == "CURRENT"
     assert marker.release_keys == [result["release_key"]]
+    assert old_link not in fga.tuples
+    assert old_catalog in fga.tuples
+    assert (f"permission_model_release:{result['release_key']}~owner", "release", "permission_model:owner") in fga.tuples
     pointer_calls = [call for call in fga.write_calls if call[0] and call[0][0]["relation"] == "active"]
     assert pointer_calls == [
         (
@@ -709,7 +779,17 @@ async def test_catalog_publish_stages_complete_release_and_switches_once(
                 )
             ).scalars()
         )
+        retired_owner = (
+            await session.execute(
+                select(PermissionCatalogProjectionTuple).where(
+                    PermissionCatalogProjectionTuple.catalog_release_id == current.id,
+                    PermissionCatalogProjectionTuple.phase == "RETIRE",
+                    PermissionCatalogProjectionTuple.fga_user == old_model,
+                )
+            )
+        ).scalar_one()
     assert [row.status for row in releases] == ["RETIRED", "CURRENT"]
+    assert (retired_owner.action, retired_owner.status) == ("DELETE", "WRITTEN")
     assert staged
     assert all(row.status == "WRITTEN" for row in staged)
     assert {row.relation for row in staged if row.action == "WRITE"} >= {

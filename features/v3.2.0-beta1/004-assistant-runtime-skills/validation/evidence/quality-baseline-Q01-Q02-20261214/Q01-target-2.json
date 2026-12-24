@@ -1,0 +1,96 @@
+{
+  "case_id": "Q01",
+  "repeat": 2,
+  "build": "7d8c7b34489d87fb0c0e5490cbd36d7d26622b69",
+  "request": {
+    "flow_id": "c9fa1583986547319b48797dbe39c2ef",
+    "chat_id": "",
+    "chatHistory": [],
+    "inputs": {
+      "input": "Call bisheng_code_interpreter exactly once to execute Python print(37+72). Return exactly RESULT=109, without extra text. Do not compute mentally; execute the configured tool.",
+      "context_id": "6f945713dd9146d0bfac444f78605b4b"
+    }
+  },
+  "started_at": "2026-12-14T07:30:11.728873+00:00",
+  "context_close_status": 200,
+  "final_answer": " to=bisheng_code_interpreter  code:\nprint(37+72) to=bisheng_code_interpreter  code:\nprint(37+72)Action: ```json\n{\"action\":\"bisheng_code_interpreter\",\"action_input\":{\"python_code\":\"print(37+72)\"}}\n``` to=bisheng_code_interpreter  code:\n{\"python_code\":\"print(37+72)\"}Action: ```json\n{\"action\":\"bisheng_code_interpreter\",\"action_input\":{\"python_code\":\"print(37+72)\"}}\n```RESULT=109",
+  "checks": {
+    "normal_termination": true,
+    "no_error_frame": true,
+    "tool_executed_once": false,
+    "tool_name": false,
+    "tool_result": false,
+    "builder_format": false
+  },
+  "elapsed_s": 31.396,
+  "functional_pass": false,
+  "raw_artifact_sha256": "f53ea5f5224469eabf5cfbd9a862dcff557431db1177c8d204e083eb8e70dc68",
+  "frame_counts": {
+    "processing:begin": 1,
+    "processing:start": 1,
+    "processing:end": 1,
+    "answer:start": 1,
+    "answer:end_cover": 1,
+    "processing:close": 1
+  },
+  "event_projection": [
+    {
+      "is_bot": 1,
+      "message": "",
+      "type": "start",
+      "category": "answer",
+      "intermediate_steps": "",
+      "files": [],
+      "user_id": 2,
+      "message_id": null,
+      "source": 0,
+      "sender": null,
+      "receiver": null,
+      "liked": 0,
+      "extra": "{\"client_key\": \"3620728c0f524087906f448c4d500c6e\"}",
+      "flow_id": "c9fa1583986547319b48797dbe39c2ef",
+      "chat_id": null,
+      "citations": null,
+      "citation_registry_items": null
+    },
+    {
+      "is_bot": 1,
+      "message": " to=bisheng_code_interpreter  code:\nprint(37+72) to=bisheng_code_interpreter  code:\nprint(37+72)Action: ```json\n{\"action\":\"bisheng_code_interpreter\",\"action_input\":{\"python_code\":\"print(37+72)\"}}\n``` to=bisheng_code_interpreter  code:\n{\"python_code\":\"print(37+72)\"}Action: ```json\n{\"action\":\"bisheng_code_interpreter\",\"action_input\":{\"python_code\":\"print(37+72)\"}}\n```RESULT=109",
+      "type": "end_cover",
+      "category": "answer",
+      "intermediate_steps": "",
+      "files": [],
+      "user_id": 2,
+      "message_id": null,
+      "source": 0,
+      "sender": null,
+      "receiver": null,
+      "liked": 0,
+      "extra": "{\"client_key\": \"3620728c0f524087906f448c4d500c6e\"}",
+      "flow_id": "c9fa1583986547319b48797dbe39c2ef",
+      "chat_id": null,
+      "citations": [],
+      "citation_registry_items": []
+    },
+    {
+      "is_bot": 1,
+      "message": "",
+      "type": "close",
+      "category": "processing",
+      "intermediate_steps": "",
+      "files": [],
+      "user_id": 2,
+      "message_id": null,
+      "source": 0,
+      "sender": null,
+      "receiver": null,
+      "liked": 0,
+      "extra": "{\"client_key\": \"3620728c0f524087906f448c4d500c6e\"}",
+      "flow_id": "c9fa1583986547319b48797dbe39c2ef",
+      "chat_id": null,
+      "citations": null,
+      "citation_registry_items": null
+    }
+  ],
+  "redaction": "Omit verbose processing/chain frames; remove source delivery URLs; redact any remaining http URLs."
+}

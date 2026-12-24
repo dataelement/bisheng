@@ -1,0 +1,21 @@
+........................................................................ [ 35%]
+........................................................................ [ 70%]
+...........................................................              [100%]
+=============================== warnings summary ===============================
+.venv/lib/python3.11/site-packages/jieba/_compat.py:18
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/.venv/lib/python3.11/site-packages/jieba/_compat.py:18: UserWarning: pkg_resources is deprecated as an API. See https://setuptools.pypa.io/en/latest/pkg_resources.html. The pkg_resources package is slated for removal as early as 2025-11-30. Refrain from using this package or pin to Setuptools<81.
+    import pkg_resources
+
+test/assistant/test_runtime_api.py::test_public_http_cookie_and_receipt_are_required_together
+test/assistant/test_runtime_api.py::test_guest_receipt_requires_matching_nonce_and_app_subject
+test/assistant/test_runtime_api.py::test_anonymous_upload_receipt_never_grants_download
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/.venv/lib/python3.11/site-packages/jwt/api_jwt.py:147: InsecureKeyLengthWarning: The HMAC key is 13 bytes long, which is below the minimum recommended length of 32 bytes for SHA256. See RFC 7518 Section 3.2.
+    return self._jws.encode(
+
+test/assistant/test_runtime_api.py::test_public_http_cookie_and_receipt_are_required_together
+test/assistant/test_runtime_api.py::test_guest_receipt_requires_matching_nonce_and_app_subject
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/.venv/lib/python3.11/site-packages/jwt/api_jwt.py:368: InsecureKeyLengthWarning: The HMAC key is 13 bytes long, which is below the minimum recommended length of 32 bytes for SHA256. See RFC 7518 Section 3.2.
+    decoded = self.decode_complete(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+203 passed, 6 warnings in 11.02s

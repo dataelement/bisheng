@@ -91,7 +91,7 @@ export default function DropZone({ onDrop, onFolderDrop, compact = false }: Drop
     const formatKey = appConfig.enableEtl4lm
         ? (mediaEnabled ? 'supportedFormatsWithImages' : 'supportedFormatsWithImagesWithoutMedia')
         : (mediaEnabled ? 'supportedFormatsWithoutImages' : 'supportedFormatsWithoutImagesWithoutMedia');
-    const formatText = t(formatKey, { maxSize: appConfig.uploadFileMaxSize ?? 50, mediaMaxSize });
+    const formatText = t(formatKey, { maxSize: appConfig.uploadFileMaxSize ?? 200, mediaMaxSize });
 
     if (onFolderDrop) {
         const pickerLabel = t('f118.upload_picker_trigger', { ns: 'knowledge' });
@@ -195,7 +195,7 @@ export default function DropZone({ onDrop, onFolderDrop, compact = false }: Drop
             <p className="text-body text-text-1">{t('code.clickOrDragHere')}</p>
             <p className={compact ? "text-caption text-text-3" : "px-4 text-center text-body leading-none text-text-3"}>
                 {compact ? t(mediaEnabled ? 'f118.upload_limits_media' : 'f118.upload_limits', {
-                    ns: 'knowledge', maxSize: appConfig.uploadFileMaxSize ?? 50, mediaMaxSize,
+                    ns: 'knowledge', maxSize: appConfig.uploadFileMaxSize ?? 200, mediaMaxSize,
                 }) : formatText}
             </p>
         </div>

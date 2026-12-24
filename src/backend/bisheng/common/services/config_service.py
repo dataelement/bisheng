@@ -1,5 +1,6 @@
 import json
 import os
+import re
 
 import yaml
 from cryptography.fernet import InvalidToken
@@ -12,11 +13,9 @@ from bisheng.core.config.credential_loader import config_path, load_config, vali
 from bisheng.core.config.secret_crypto import CredentialConfigurationError
 from bisheng.core.config.settings import (
     CofcoForwardingConf,
-    DailyChatConf,
     IntelligenceCenterConf,
     KnowledgeConf,
     LinsightConf,
-    McpConf,
     PasswordConf,
     Settings,
     ShougangConf,
@@ -140,6 +139,43 @@ def _apply_linsight_overrides(conf: LinsightConf, overrides: dict) -> None:
             setattr(conf, k, v)
 
 
+# Keys whose shipped `true` is for fresh installs only. An upgraded install may
+# still run the code interpreter on the backend host (type=local), so a backfilled
+# `true` would silently give every workflow editor code execution on that host.
+# The upgrade backfill writes `false` for them instead.
+# Keys a release stopped reading, per top-level section. The boot backfill only
+# adds keys, so without this list they stay in the system-config page forever
+# and read as live settings. Removing them changes no behaviour: nothing reads them.
+# ``None`` retires the whole top-level section.
+RETIRED_CONFIG_KEYS: dict[str, tuple[str, ...] | None] = {
+    # Pre-3.0 sections nothing reads any more.
+    "default_llm": None,
+    "gpts": None,  # ChatClient stores it and never reads it
+    "file_access": None,
+    "minio_conf": None,  # object storage comes from the deployment yaml
+    "openai_conf": None,
+    "llm_request": None,  # its only reader went with the skill module (dcd2e2a66d)
+    "mcp": None,  # enable_stdio was frozen off (STDIO MCP fix) and nothing read it
+    "daily_chat": None,  # its reader went with the legacy daily-chat loop (F004, 6bd2335cf9)
+    # Pre-3.0 children; KnowledgeConf / SystemLoginMethod drop them on load.
+    "knowledges": ("embeddings", "llm", "minio", "vectorstores", "unstructured_api_url", "et14lm"),
+    "system_login_method": ("SSO_OAuth", "LDAP", "LDAP服务器地址配置", "gateway_login", "admin_username"),
+    # get_env sets env.pro from the login method after merging the stored env.
+    "env": ("pro",),
+    # F087: unread since the deepagents migration (see LinsightConf).
+    "linsight": (
+        "tool_buffer",
+        "file_content_length",
+        "max_file_num",
+        "max_knowledge_num",
+        "retry_temperature",
+        "max_file_content_num",
+    ),
+}
+
+_FRESH_INSTALL_ONLY_TRUE = re.compile(r"^(\s+code_node_enabled:\s*)true\b", re.MULTILINE)
+
+
 class ConfigService(Settings):
     """Configure service classes, inherited fromSettingsto provide configuration access"""
 
@@ -181,7 +217,6 @@ class ConfigService(Settings):
                 )
                 continue
             known_settings[key] = value
-            logger.debug(f"Loading {key} from {file_path}")
 
         # Validate in this exact model instance, not via model_dump/reparse:
         # the latter would feed already-decrypted credentials to validators.
@@ -234,8 +269,10 @@ class ConfigService(Settings):
             db_row = next((conf for conf in config if conf.key == all_config_key), None)
             if db_row is None or not db_row.value:
                 return
-            merged, added = self.merge_missing_config(config_content, db_row.value)
-            if not added:
+            upgrade_content = _FRESH_INSTALL_ONLY_TRUE.sub(r"\1false", config_content)
+            merged, added = self.merge_missing_config(upgrade_content, db_row.value)
+            merged, removed = self.remove_retired_config(merged)
+            if not added and not removed:
                 return
             # Re-parse before writing: a malformed merge must never replace a
             # working configuration.
@@ -249,7 +286,13 @@ class ConfigService(Settings):
                 get_redis_client_sync().delete("config:initdb_config")
             except Exception:
                 logger.warning("config backfill: redis cache eviction failed; new keys apply within 100s")
-            logger.info(f"config backfill: added {len(added)} missing key(s) to initdb_config: {added}")
+            logger.info(
+                "config backfill: added {} missing key(s) {}, removed {} retired key(s) {} in initdb_config",
+                len(added),
+                added,
+                len(removed),
+                removed,
+            )
         except Exception:
             logger.exception("config backfill failed; stored configuration left untouched")
             try:
@@ -398,6 +441,59 @@ class ConfigService(Settings):
         return "\n".join(out_lines), added
 
     @staticmethod
+    def remove_retired_config(db_config: str) -> tuple[str, list[str]]:
+        """Drop ``RETIRED_CONFIG_KEYS`` from the stored config, with their comments.
+
+        Text-level like ``merge_missing_config`` so every other line, comment and
+        value stays byte-identical. Only direct children of the named section are
+        matched, so a same-named key in another section is never touched.
+        """
+        db_cfg = yaml.safe_load(db_config) or {}
+        if not isinstance(db_cfg, dict):
+            return db_config, []
+
+        removed: list[str] = []
+        out_lines = db_config.split("\n")
+
+        def drop(block: list[str], offset: int, haystack: list[str]) -> None:
+            at = offset + next(i for i in range(len(haystack)) if haystack[i : i + len(block)] == block)
+            del out_lines[at : at + len(block)]
+            # Keep one blank line where the block used to separate two others.
+            if 0 < at < len(out_lines) and not out_lines[at - 1].strip() and not out_lines[at].strip():
+                del out_lines[at]
+
+        for section, keys in RETIRED_CONFIG_KEYS.items():
+            if section not in db_cfg:
+                continue
+            if keys is None:
+                block = ConfigService._extract_block(out_lines, section, "")
+                if block:
+                    drop(block, 0, out_lines)
+                    removed.append(section)
+                continue
+            stored = db_cfg.get(section)
+            if not isinstance(stored, dict):
+                continue
+            for sub in keys:
+                if sub not in stored:
+                    continue
+                anchor = next((i for i, line in enumerate(out_lines) if line.startswith(f"{section}:")), None)
+                if anchor is None:
+                    continue
+                end = anchor + 1
+                while end < len(out_lines) and (not out_lines[end].strip() or out_lines[end].startswith((" ", "\t"))):
+                    end += 1
+                body = out_lines[anchor + 1 : end]
+                block = ConfigService._extract_block(body, sub, ConfigService._section_child_indent(out_lines, anchor))
+                if block:
+                    drop(block, anchor + 1, body)
+                    removed.append(f"{section}.{sub}")
+
+        if not removed:
+            return db_config, []
+        return "\n".join(out_lines), removed
+
+    @staticmethod
     def merge_old_config(new_config: str, old_db_config: list[Config], old_db_keys: dict[str, str]):
         # No old configuration, write the new configuration directly to the database
         if old_db_config.__len__() == 0:
@@ -469,11 +565,6 @@ class ConfigService(Settings):
         ret = all_config.get("knowledges", {})
         return KnowledgeConf(**ret)
 
-    def get_default_llm(self):
-        # Due to distributed requirements, configurations that can be changed are stored inmysqlso each time the configuration is read from themysqlRead in
-        all_config = self.get_all_config()
-        return all_config.get("default_llm", {})
-
     async def get_password_conf(self) -> PasswordConf:
         # Get password-related configuration items
         all_config = await self.aget_all_config()
@@ -499,14 +590,6 @@ class ConfigService(Settings):
         # Get password-related configuration items
         all_config = self.get_all_config()
         return WorkflowConf(**all_config.get("workflow", {}))
-
-    async def aget_daily_chat_conf(self) -> DailyChatConf:
-        try:
-            all_config = await self.aget_all_config()
-            return DailyChatConf(**(all_config.get("daily_chat", {}) or {}))
-        except Exception as e:
-            logger.warning(f"Failed to load daily_chat conf, using defaults: {e}")
-            return DailyChatConf()
 
     async def aget_shougang_conf(self) -> ShougangConf:
         """Get shougang deployment config from DB. Returns default (disabled) on miss/error."""
@@ -565,8 +648,8 @@ class ConfigService(Settings):
                 return CofcoForwardingConf.model_validate(db_block)
             except Exception as exc:
                 logger.warning(
-                    "Invalid cofco forwarding config in DB: %s; falling back to YAML",
-                    exc,
+                    "Invalid cofco forwarding config in DB: {}; falling back to YAML",
+                    type(exc).__name__,
                 )
         return self.in_app_message_forwarding.cofco
 
@@ -574,13 +657,6 @@ class ConfigService(Settings):
         # Get all of them firstkey
         all_config = await self.aget_all_config()
         return all_config.get(key, {})
-
-    async def get_mcp_conf(self) -> McpConf:
-        all_config = await self.aget_all_config()
-        mcp_conf = all_config.get("mcp", {})
-        if mcp_conf:
-            return McpConf(**mcp_conf)
-        return McpConf()
 
     def get_sandbox_conf(self):
         """Effective sandbox access: page config over deployment, per field.

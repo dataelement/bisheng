@@ -47,6 +47,8 @@ export interface TreeDepartmentSelectProps {
   excludeSubtreePath?: string
   /** Optional candidate source for pickers with additional eligibility rules. */
   dataSource?: Pick<UseLazyDepartmentTreeOptions, "cacheKey" | "fetchChildren" | "fetchSearch" | "fetchPathTree">
+  /** Stable hook for UI smoke scripts on the trigger button. */
+  testId?: string
 }
 
 /** 在树中按主键 id 查找节点（保留供仍持有整树的调用方使用）。 */
@@ -123,6 +125,7 @@ export function TreeDepartmentSelect({
   modal = true,
   excludeSubtreePath,
   dataSource,
+  testId,
 }: TreeDepartmentSelectProps) {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
@@ -180,7 +183,7 @@ export function TreeDepartmentSelect({
               "h-9 w-full justify-between px-3 font-normal text-foreground hover:bg-background",
               !value && !allowNone && "text-muted-foreground",
               triggerClassName
-            )} aria-expanded={open} aria-haspopup="listbox" color="default">
+            )} aria-expanded={open} aria-haspopup="listbox" color="default" data-testid={testId}>
             <span
               className="min-w-0 flex-1 truncate text-left"
               title={value != null ? displayLabel : undefined}
@@ -223,6 +226,7 @@ export function TreeDepartmentSelect({
             emptyHint={emptyText ?? t("system.treeDepartmentSelectEmpty")}
             wheelScrollFix
             className="min-h-0"
+            testId="dept-select-tree"
           />
         </div>
       </PopoverContent>

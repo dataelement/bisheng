@@ -22,7 +22,9 @@ def _row(**kw):
 
 
 SCENARIO = _row(id=1, tenant_id=1, scenario_code="menu_access_request", scenario_name="菜单权限申请")
-ROUTE = _row(id=9, tenant_id=1, scenario_id=1, route_name="默认分支", route_type="flow", flow_definition_id=12)
+ROUTE = _row(
+    id=9, tenant_id=1, scenario_id=1, route_name="默认分支", route_type="flow", flow_definition_id=12, match_config={}
+)
 FLOW = _row(id=12, tenant_id=1, scenario_id=1, flow_name="默认流程")
 
 

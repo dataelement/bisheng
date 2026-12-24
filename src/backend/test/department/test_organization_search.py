@@ -90,14 +90,46 @@ async def test_primary_precedes_preferred_secondary_and_fallback_uses_tree_order
     assert fallback["data"][0]["department"]["id"] == 4
 
 
-async def test_search_is_name_contains_only_with_literal_wildcards(directory_db):
-    """AC-01: IDs are display data; percent and underscore are literal name characters."""
-    await add_user(directory_db, 10, "prefix-Ada-suffix", [(2, 1)], external_id="identity-only")
+async def test_search_matches_name_or_account_with_literal_wildcards(directory_db):
+    """AC-01: Accounts match like names; internal IDs never do; wildcards are literal."""
+    await add_user(directory_db, 10, "prefix-Ada-suffix", [(2, 1)], external_id="jane_doe@x")
     await add_user(directory_db, 11, "100%_name", [(2, 1)])
     assert (await OrganizationSearchRepository.members("Ada", 1, 20, None, False, None))["total"] == 1
-    assert (await OrganizationSearchRepository.members("identity-only", 1, 20, None, False, None))["total"] == 0
+    by_account = await OrganizationSearchRepository.members("doe@", 1, 20, None, False, None)
+    assert [row["person_id"] for row in by_account["data"]] == ["jane_doe@x"]
+    assert (await OrganizationSearchRepository.members("e_d", 1, 20, None, False, None))["total"] == 1
+    assert (await OrganizationSearchRepository.members("e_o", 1, 20, None, False, None))["total"] == 0
+    assert (await OrganizationSearchRepository.members("10", 1, 20, None, False, None))["total"] == 1
     assert (await OrganizationSearchRepository.members("%_", 1, 20, None, False, None))["total"] == 1
     assert (await OrganizationSearchRepository.departments("visible", 1, 20, None, False))["total"] == 0
+
+
+async def test_members_rank_exact_then_prefix_then_contains_across_pages(directory_db):
+    """AC-01: An exact account outranks nicknames that merely contain the keyword."""
+    await add_user(directory_db, 10, "admin@linewell", [(2, 1)], external_id="admin@linewell")
+    await add_user(directory_db, 11, "linezar", [(2, 1)])
+    await add_user(directory_db, 12, "鲁力", [(2, 1)], external_id="line")
+    await add_user(directory_db, 13, "Zoe", [(2, 1)], external_id="line-2")
+    pages = [await OrganizationSearchRepository.members("line", page, 2, None, False, None) for page in (1, 2)]
+    assert [page["total"] for page in pages] == [4, 4]
+    assert [row["user_id"] for page in pages for row in page["data"]] == [12, 13, 11, 10]
+
+
+async def test_account_search_respects_management_and_tenant_scope(directory_db):
+    """AC-02: A hidden account leaks neither a row nor a count."""
+    async with directory_db.begin() as connection:
+        await connection.execute(
+            text(
+                "INSERT INTO department (id,dept_id,name,path,tenant_id,status) VALUES (9,'other-tenant','Other tenant','/9/',2,'active')"
+            )
+        )
+    await add_user(directory_db, 10, "Hidden", [(3, 1)], external_id="secret-a")
+    await add_user(directory_db, 11, "Foreign", [(9, 1)], external_id="secret-b")
+    empty = {"data": [], "total": 0}
+    assert await OrganizationSearchRepository.members("secret", 1, 20, {"/1/2/"}, False, None) == empty
+    visible = await OrganizationSearchRepository.members("secret", 1, 20, None, False, None)
+    assert [row["user_id"] for row in visible["data"]] == [10]
+    assert visible["total"] == 1
 
 
 async def test_dedup_pagination_disabled_and_archived_scope(directory_db):
@@ -241,6 +273,7 @@ async def test_http_member_list_expands_only_visible_descendants(directory_db):
         ),
     ):
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+
             async def members(**params):
                 response = await client.get("/api/v1/departments/visible/members", params=params)
                 result = response.json()

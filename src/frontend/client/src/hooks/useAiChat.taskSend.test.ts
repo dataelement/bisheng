@@ -45,7 +45,6 @@ jest.mock("~/store", () => ({
   __esModule: true,
   default: {
     chatModel: { __testValue: { id: 1, name: "test-model" } },
-    searchType: { __testValue: "" },
     selectedAgentTools: { __testValue: [] },
   },
 }));

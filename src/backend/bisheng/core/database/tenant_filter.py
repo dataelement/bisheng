@@ -57,6 +57,7 @@ _TENANT_AWARE_MODEL_MODULES = (
     # severs an indirect import edge.
     "bisheng.database.models.flow",
     "bisheng.database.models.assistant",
+    "bisheng.assistant.domain.models.runtime",
     "bisheng.database.models.role",
     "bisheng.database.models.group",
     "bisheng.database.models.audit_log",
@@ -183,6 +184,8 @@ _TENANT_AWARE_MODEL_MODULES = (
     # F001 credit billing extension.
     "bisheng.dsh.domain.models.tool_pricing",
     "bisheng.dsh.domain.models.tool_call",
+    # Employee default model for new conversations.
+    "bisheng.dsh.domain.models.user_default_model",
 )
 
 

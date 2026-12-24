@@ -29,8 +29,8 @@ jest.mock('./ConvoOptions', () => ({ ConvoOptions: ({ setIsPopoverActive, onMenu
 jest.mock('~/utils', () => ({ cn: (...values: unknown[]) => values.filter(Boolean).join(' ') }));
 
 const conversation = { conversationId: 'one', title: 'First chat', updatedAt: '2026-10-30T00:00:00' } as TConversation;
-function open(path: string) {
-  render(<MemoryRouter initialEntries={[path]}><Convo conversation={conversation} retainView={noop} toggleNav={mockToggle} isLatestConvo={false} compact /></MemoryRouter>);
+function open(path: string, row = conversation) {
+  render(<MemoryRouter initialEntries={[path]}><Convo conversation={row} retainView={noop} toggleNav={mockToggle} isLatestConvo={false} compact /></MemoryRouter>);
 }
 
 it.each(['/c/one', '/linsight/one', '/app/one/flow/5'])('closes navigation without navigating again from %s', (path) => {
@@ -38,6 +38,11 @@ it.each(['/c/one', '/linsight/one', '/app/one/flow/5'])('closes navigation witho
   fireEvent.click(screen.getByRole('link', { name: 'First chat' }));
   expect(mockToggle).toHaveBeenCalledTimes(1);
   expect(mockNavigate).not.toHaveBeenCalled();
+});
+
+it('shows the localized placeholder while the stored title is empty', () => {
+  open('/c/one', { ...conversation, title: '' });
+  expect(screen.getByRole('link', { name: 'com_ui_new_chat' })).toHaveAttribute('title', 'com_ui_new_chat');
 });
 
 it('closes navigation and opens a different conversation', () => {

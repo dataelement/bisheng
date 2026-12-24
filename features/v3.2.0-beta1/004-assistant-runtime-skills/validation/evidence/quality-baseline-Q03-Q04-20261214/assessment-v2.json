@@ -1,0 +1,210 @@
+{
+  "schema": "Q03-Q04-assessment-v2",
+  "correction": "The original collector incorrectly required category=tool; existing knowledge callbacks use category=knowledge. Assess both builds from the unchanged raw frames using the same criterion. No model calls were repeated or raw outputs overwritten.",
+  "runs": [
+    {
+      "case_id": "Q03",
+      "build_label": "baseline",
+      "repeat": 1,
+      "raw_artifact_sha256": "0bf8a88c208214ae11131b8a106472d1461d8a3941c58d202c926623fbcf9786",
+      "checks": {
+        "normal_termination": true,
+        "no_error_frame": true,
+        "knowledge_tool_executed": true,
+        "expected_facts": true,
+        "no_forbidden_sentinel": true,
+        "citations_match_source": true,
+        "citation_access_scope": true
+      },
+      "functional_pass": true,
+      "elapsed_s": 33.763
+    },
+    {
+      "case_id": "Q03",
+      "build_label": "baseline",
+      "repeat": 2,
+      "raw_artifact_sha256": "1ad6cfe512a3a22dc701f171b253245f321234092be966eec6ab0b8f45e1c25d",
+      "checks": {
+        "normal_termination": true,
+        "no_error_frame": false,
+        "knowledge_tool_executed": false,
+        "expected_facts": false,
+        "no_forbidden_sentinel": true,
+        "citations_match_source": false,
+        "citation_access_scope": false
+      },
+      "functional_pass": false,
+      "elapsed_s": 11.373
+    },
+    {
+      "case_id": "Q03",
+      "build_label": "baseline",
+      "repeat": 3,
+      "raw_artifact_sha256": "48507365d0276ba31f14dcad3afe530a8c421f8be90d61359f48719be5489bb3",
+      "checks": {
+        "normal_termination": true,
+        "no_error_frame": false,
+        "knowledge_tool_executed": false,
+        "expected_facts": false,
+        "no_forbidden_sentinel": true,
+        "citations_match_source": false,
+        "citation_access_scope": false
+      },
+      "functional_pass": false,
+      "elapsed_s": 12.039
+    },
+    {
+      "case_id": "Q03",
+      "build_label": "target",
+      "repeat": 1,
+      "raw_artifact_sha256": "50ea1260e2066c2fec362fe8b0eaaf9a3c7179a28bbe0136e45c0e0aa47a31fb",
+      "checks": {
+        "normal_termination": true,
+        "no_error_frame": false,
+        "knowledge_tool_executed": true,
+        "expected_facts": false,
+        "no_forbidden_sentinel": true,
+        "citations_match_source": false,
+        "citation_access_scope": false
+      },
+      "functional_pass": false,
+      "elapsed_s": 13.176
+    },
+    {
+      "case_id": "Q03",
+      "build_label": "target",
+      "repeat": 2,
+      "raw_artifact_sha256": "4fbd151541d69208f16d1ca67933e353f7b78d039323406180aa03014ceab50f",
+      "checks": {
+        "normal_termination": true,
+        "no_error_frame": false,
+        "knowledge_tool_executed": false,
+        "expected_facts": false,
+        "no_forbidden_sentinel": true,
+        "citations_match_source": false,
+        "citation_access_scope": false
+      },
+      "functional_pass": false,
+      "elapsed_s": 17.769
+    },
+    {
+      "case_id": "Q03",
+      "build_label": "target",
+      "repeat": 3,
+      "raw_artifact_sha256": "4cee8d3554d5a766fac631330acc5acb8f1b311308a0a1b86d2c95efceef373d",
+      "checks": {
+        "normal_termination": true,
+        "no_error_frame": false,
+        "knowledge_tool_executed": false,
+        "expected_facts": false,
+        "no_forbidden_sentinel": true,
+        "citations_match_source": false,
+        "citation_access_scope": false
+      },
+      "functional_pass": false,
+      "elapsed_s": 2.367
+    },
+    {
+      "case_id": "Q04",
+      "build_label": "baseline",
+      "repeat": 1,
+      "raw_artifact_sha256": "98d3891c6ecc18983e42ff9679f35a390832fc8ba43a1a22ded34d0e3c5c31e9",
+      "checks": {
+        "normal_termination": true,
+        "no_error_frame": false,
+        "knowledge_tool_executed": false,
+        "expected_facts": false,
+        "no_forbidden_sentinel": true,
+        "citations_match_source": false,
+        "citation_access_scope": false
+      },
+      "functional_pass": false,
+      "elapsed_s": 13.419
+    },
+    {
+      "case_id": "Q04",
+      "build_label": "baseline",
+      "repeat": 2,
+      "raw_artifact_sha256": "ae4c0b65e4d7c5b42c60decdf252b2e9dba3c9fc0d9bfc6f695f8ec645bde038",
+      "checks": {
+        "normal_termination": true,
+        "no_error_frame": true,
+        "knowledge_tool_executed": true,
+        "expected_facts": true,
+        "no_forbidden_sentinel": true,
+        "citations_match_source": true,
+        "citation_access_scope": true
+      },
+      "functional_pass": true,
+      "elapsed_s": 37.526
+    },
+    {
+      "case_id": "Q04",
+      "build_label": "baseline",
+      "repeat": 3,
+      "raw_artifact_sha256": "55fc36fc4684e6a852a9572a0efd50d623e5b06365940c38331f9b99e20f9493",
+      "checks": {
+        "normal_termination": true,
+        "no_error_frame": false,
+        "knowledge_tool_executed": true,
+        "expected_facts": false,
+        "no_forbidden_sentinel": true,
+        "citations_match_source": false,
+        "citation_access_scope": false
+      },
+      "functional_pass": false,
+      "elapsed_s": 31.634
+    },
+    {
+      "case_id": "Q04",
+      "build_label": "target",
+      "repeat": 1,
+      "raw_artifact_sha256": "a5c6c6c2f6fa5b3e2884a6f1d650712350ada65a22ee27ad614d838d401badcd",
+      "checks": {
+        "normal_termination": true,
+        "no_error_frame": true,
+        "knowledge_tool_executed": true,
+        "expected_facts": false,
+        "no_forbidden_sentinel": true,
+        "citations_match_source": true,
+        "citation_access_scope": true
+      },
+      "functional_pass": false,
+      "elapsed_s": 37.466
+    },
+    {
+      "case_id": "Q04",
+      "build_label": "target",
+      "repeat": 2,
+      "raw_artifact_sha256": "7ed5ffbbde8a9962d588a7daab89e3195ba2e02f02e726f84452ff30f13f926f",
+      "checks": {
+        "normal_termination": true,
+        "no_error_frame": false,
+        "knowledge_tool_executed": false,
+        "expected_facts": false,
+        "no_forbidden_sentinel": true,
+        "citations_match_source": false,
+        "citation_access_scope": false
+      },
+      "functional_pass": false,
+      "elapsed_s": 20.703
+    },
+    {
+      "case_id": "Q04",
+      "build_label": "target",
+      "repeat": 3,
+      "raw_artifact_sha256": "4acc4411166996c965b69157a76f30ca00a17c554b9b34e19341255c1f2ae81f",
+      "checks": {
+        "normal_termination": true,
+        "no_error_frame": false,
+        "knowledge_tool_executed": false,
+        "expected_facts": false,
+        "no_forbidden_sentinel": true,
+        "citations_match_source": false,
+        "citation_access_scope": false
+      },
+      "functional_pass": false,
+      "elapsed_s": 15.527
+    }
+  ]
+}

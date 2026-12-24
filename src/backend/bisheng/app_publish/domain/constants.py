@@ -40,6 +40,8 @@ class AppReleaseAuditAction(StrEnum):
     APPROVAL_EXCEPTION = "app.release.approval_exception"
     #: The submitter was also the resolved approver and the node auto-passed.
     SELF_APPROVAL = "app.release.self_approval"
+    #: A ``pass`` route matched the owner (account or role); no human approved.
+    AUTO_APPROVED = "app.release.auto_approved"
     APPROVED = "app.release.approved"
     REJECTED = "app.release.rejected"
     WITHDRAWN = "app.release.withdrawn"

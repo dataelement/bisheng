@@ -409,7 +409,7 @@ export function Cascader(props: CascaderProps) {
   const singleLabel = singleEntry?.options[singleEntry.options.length - 1]?.label ?? '';
   const hasValue = selected.length > 0;
   const searchableInTrigger = searchable && !phone;
-  const comboboxProps: React.HTMLAttributes<HTMLElement> = {
+  const comboboxProps: React.HTMLAttributes<HTMLElement> & { 'data-testid'?: string } = {
     role: 'combobox',
     'aria-expanded': isOpen,
     'aria-haspopup': 'tree',
@@ -422,6 +422,7 @@ export function Cascader(props: CascaderProps) {
     'aria-invalid': (variant === 'outlined' && status === 'error') || undefined,
     'aria-label': props['aria-label'],
     'aria-labelledby': props['aria-labelledby'],
+    'data-testid': props['data-testid'],
     onKeyDown: handleKeyDown,
   };
 

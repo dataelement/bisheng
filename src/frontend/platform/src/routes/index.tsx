@@ -51,6 +51,7 @@ const DailyChatDetail = lazy(() => import("@/pages/LogPage/useAppLog/dailyChatDe
 const Doc = lazy(() => import("@/pages/ModelPage/doc"));
 const Finetune = lazy(() => import("@/pages/ModelPage/finetune").then(module => ({ default: module.Finetune })));
 const Management = lazy(() => import("@/pages/ModelPage/manage"));
+const CreditsPage = lazy(() => import("@/pages/ModelPage/credits").then(module => ({ default: module.CreditsPage })));
 const Report = lazy(() => import("@/pages/Report"));
 const SystemPage = lazy(() => import("@/pages/SystemPage"));
 const ApprovalPage = lazy(() => import("@/pages/ApprovalPage"));
@@ -59,6 +60,8 @@ const Dashboard = lazy(() => import("@/pages/Dashboard"));
 const TenantPage = lazy(() => import("@/pages/TenantPage"));
 const TenantSelect = lazy(() => import("@/pages/LoginPage/TenantSelect"));
 const DshPage = lazy(() => import("@/pages/DshPage"));
+const SystemCheckPage = lazy(() => import("@/pages/SystemCheck"));
+const Onboarding = lazy(() => import("@/pages/Onboarding").then(module => ({ default: module.Onboarding })));
 
 const baseConfig = {
   //@ts-ignore
@@ -118,6 +121,7 @@ const privateRouter = [
       { path: "build/temps/:type", element: <Templates />, permission: 'create_app', },
       { path: "model/management", element: <Management />, permission: 'model' },
       { path: "model/finetune", element: <Finetune />, permission: 'model' },
+      { path: "model/credits", element: <CreditsPage />, permission: 'model' },
       { path: "model", element: <Navigate to="management" replace /> },
       { path: "dsh", element: <DshPage />, permission: 'sys' },
       { path: "sys", element: <SystemPage />, permission: 'sys' },
@@ -135,8 +139,12 @@ const privateRouter = [
       { path: "tenant", element: <TenantPage />, permission: 'sys' },
       { path: "department", element: <Navigate to="/sys" replace /> },
       { path: "menu-pending", element: <MenuPermissionPlaceholder /> },
+      // F001: global super admin only; the page itself checks is_global_super (no menu permission key).
+      { path: "system-check", element: <SystemCheckPage /> },
     ],
   },
+  // F001 setup guide: full screen outside the admin shell; the page itself admits only the global super admin.
+  { path: "onboarding", element: <Onboarding />, errorElement: <RouteErrorBoundary /> },
   { path: "dashboard/:id", element: <EditorPage />, errorElement: <RouteErrorBoundary />, permission: 'board', },
   { path: "dashboard/share/:boardId", element: <SharePage />, errorElement: <RouteErrorBoundary /> },
   { path: "model/doc", element: <Doc />, errorElement: <RouteErrorBoundary /> },

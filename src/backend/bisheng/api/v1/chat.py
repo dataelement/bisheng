@@ -6,7 +6,7 @@ from loguru import logger
 
 from bisheng.api.services.workflow import WorkFlowService
 from bisheng.api.v1.schemas import resp_200
-from bisheng.common.chat.manager import ChatManager
+from bisheng.chat_session.application.chat.manager import ChatManager
 from bisheng.common.dependencies.user_deps import UserPayload
 from bisheng.core.context.tenant import strict_tenant_filter
 from bisheng.database.models.flow import FlowStatus
@@ -77,7 +77,7 @@ async def get_online_chat(
                 action=action,
             )
 
-    logger.info(
+    logger.debug(
         "[perf][chat.online.total] user_id={} flow_type={} sort_by={} limit={} rows={} "
         "action={} has_more={} took_ms={:.2f}",
         user.user_id,

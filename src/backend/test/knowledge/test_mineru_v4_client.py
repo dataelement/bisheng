@@ -15,8 +15,7 @@ def _zip_bytes() -> bytes:
     return output.getvalue()
 
 
-def test_parse_job_upload_poll_and_download(tmp_path, monkeypatch):
-    monkeypatch.setenv("TEST_MINERU_V4_KEY", "private-token")
+def test_parse_job_upload_poll_and_download(tmp_path):
     source = tmp_path / "sample.pdf"
     source.write_bytes(b"%PDF-test")
     calls = []
@@ -65,7 +64,7 @@ def test_parse_job_upload_poll_and_download(tmp_path, monkeypatch):
 
     config = MineruV4Conf(
         api_url="https://mineru.example",
-        api_key_env="TEST_MINERU_V4_KEY",
+        api_key="private-token",
         poll_interval_seconds=0.001,
         request_kwargs={"callback": {"url": "https://callback.example"}},
     )
@@ -185,3 +184,14 @@ def test_request_kwargs_rejects_non_mapping_and_non_json_value():
         MineruV4Conf(request_kwargs={1: "value"})
     with pytest.raises(ValueError, match="JSON serializable"):
         MineruV4Conf(request_kwargs={"score": float("nan")})
+
+
+def test_api_key_wins_over_deprecated_env(monkeypatch):
+    monkeypatch.setenv("TEST_MINERU_V4_KEY", "env-token")
+    url = "https://mineru.example"
+    assert (
+        MineruV4Client(MineruV4Conf(api_url=url, api_key="cfg-token", api_key_env="TEST_MINERU_V4_KEY")).api_key
+        == "cfg-token"
+    )
+    assert MineruV4Client(MineruV4Conf(api_url=url, api_key_env="TEST_MINERU_V4_KEY")).api_key == "env-token"
+    assert MineruV4Client(MineruV4Conf(api_url=url)).api_key == ""

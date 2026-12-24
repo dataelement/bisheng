@@ -1,7 +1,6 @@
 import { Button } from '@bisheng/ui';
 
 import { CardContent } from "@/components/bs-ui/card";
-import { Label } from "@/components/bs-ui/label";
 import { locationContext } from "@/contexts/locationContext";
 import { userContext } from "@/contexts/userContext";
 import { canManageWorkbenchConfig } from "@/pages/ModelPage/manage/permissions";
@@ -18,7 +17,7 @@ import OrgKbConfig from "./OrgKbConfig";
 import Preview from "./Preview";
 import RecommendedAppsConfig from "./RecommendedAppsConfig";
 import { ToggleSection } from "./ToggleSection";
-import ToolsConfig from "./ToolsConfig";
+import { WelcomeExamplesConfig } from "./WelcomeExamplesConfig";
 import { WorkbenchSensitivePolicy, type WorkbenchSensitivePolicyHandle } from "./WorkbenchSensitivePolicy";
 interface DailyChatConfigProps {
     scopeVersion?: number;
@@ -28,7 +27,6 @@ export function DailyChatConfig({ scopeVersion = 0 }: DailyChatConfigProps) {
     const welcomeMessageRef = useRef<HTMLDivElement>(null);
     const functionDescriptionRef = useRef<HTMLDivElement>(null);
     const inputPlaceholderRef = useRef<HTMLDivElement>(null);
-    const taskModeNameRef = useRef<HTMLDivElement>(null);
     const knowledgeBaseRef = useRef<HTMLDivElement>(null);
     const modelRefs = useRef<(HTMLDivElement | null)[]>([]);
     const customSystemPromptRef = useRef<HTMLDivElement>(null);
@@ -54,7 +52,6 @@ export function DailyChatConfig({ scopeVersion = 0 }: DailyChatConfigProps) {
             welcomeMessageRef,
             functionDescriptionRef,
             inputPlaceholderRef,
-            taskModeNameRef,
             knowledgeBaseRef,
             modelRefs,
             customSystemPromptRef,
@@ -96,14 +93,14 @@ export function DailyChatConfig({ scopeVersion = 0 }: DailyChatConfigProps) {
                             enabled={formData.menuShow}
                             onToggle={(enabled) => setFormData(prev => ({ ...prev, menuShow: enabled }))}
                         >{null}</ToggleSection> */}
-                        {/* Sidebar entry name — optional (blank = localized default), capped at MENU_NAME_MAX_WIDTH */}
+                        {/* Sidebar title — optional (blank = brand name, white-label aware), capped at MENU_NAME_MAX_WIDTH */}
                         <div ref={homeMenuDisplayNameRef}>
                             <FormInput
-                                label={t("chatConfig.menuDisplayName")}
+                                label={t("chatConfig.sidebarTitle")}
                                 value={formData.homeMenuDisplayName}
                                 validate={(v) => isMenuNameTooLong(v) ? t("chatConfig.menuNameTooLong") : ""}
                                 error={errors.homeMenuDisplayName}
-                                placeholder={t("bench.home")}
+                                placeholder={t("bisheng")}
                                 onChange={(v) => handleMenuNameChange("homeMenuDisplayName", v)}
                             />
                         </div>
@@ -156,21 +153,11 @@ export function DailyChatConfig({ scopeVersion = 0 }: DailyChatConfigProps) {
                             />
                         </div>
                         {/* F035 (PRD §4.8): task-mode fields merged from the legacy 灵思 tab */}
-                        <div ref={taskModeNameRef}>
-                            <FormInput
-                                label={t("chatConfig.taskModeName")}
-                                value={formData.linsightConfig.tab_display_name}
-                                error={errors.taskModeName}
-                                placeholder={t("chatConfig.inputPlaceholderPlaceholder")}
-                                maxLength={20}
-                                onChange={(v) => handleLinsightChange("tab_display_name", v)}
-                            />
-                        </div>
                         <FormInput
                             label={t("chatConfig.taskModeInputPlaceholder")}
                             value={formData.linsightConfig.input_placeholder}
                             error={""}
-                            placeholder={t("chatConfig.inputPlaceholderPlaceholder")}
+                            placeholder={t("chatConfig.taskModeInputPlaceholderHint")}
                             maxLength={100}
                             onChange={(v) => handleLinsightChange("input_placeholder", v)}
                         />
@@ -180,8 +167,8 @@ export function DailyChatConfig({ scopeVersion = 0 }: DailyChatConfigProps) {
                             <div ref={customSystemPromptRef}>
                                 <FormInput
                                     label={
-                                        <div>
-                                            <Label className="bisheng-label">{t("chatConfig.customSystemPrompt")}</Label>
+                                        <div className="mb-2">
+                                            <p className="text-lg font-bold">{t("chatConfig.customSystemPrompt")}</p>
                                             <p className="mt-1 text-xs text-muted-foreground">{t("chatConfig.customSystemPromptHint")}</p>
                                         </div>
                                     }
@@ -216,12 +203,6 @@ export function DailyChatConfig({ scopeVersion = 0 }: DailyChatConfigProps) {
                                 </Select>
                             </div>
                         </ToggleSection> */}
-                        {/* v2.5 Agent-mode: available tools configuration (replaces 联网搜索 toggle) */}
-                        <ToolsConfig
-                            tools={formData.tools}
-                            onChange={(tools) => setFormData((prev) => ({ ...prev, tools }))}
-                        />
-
                         <ToggleSection
                             title={t("chatConfig.knowledgeBase")}
                             enabled={formData.knowledgeBase.enabled}
@@ -244,6 +225,20 @@ export function DailyChatConfig({ scopeVersion = 0 }: DailyChatConfigProps) {
                         {/* F035 (PRD §4.5): skill management replaces the legacy SOP manual library.
                             The header toggle (default off) gates the client 添加技能 entry. */}
 
+
+                        <ToggleSection
+                            title={t("chatConfig.welcomeExamples.title")}
+                            enabled={formData.welcomeExamples.enabled}
+                            onToggle={(enabled) => toggleFeature("welcomeExamples", enabled)}
+                        >
+                            <WelcomeExamplesConfig
+                                items={formData.welcomeExamples.items}
+                                onChange={(items) => setFormData((prev) => ({
+                                    ...prev,
+                                    welcomeExamples: { ...prev.welcomeExamples, items },
+                                }))}
+                            />
+                        </ToggleSection>
 
                         {/* Recommended Apps */}
                         <RecommendedAppsConfig

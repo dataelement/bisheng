@@ -1,0 +1,65 @@
+{
+  "name": "native-main-e2e",
+  "source_commit": "6e68083294",
+  "cases": [
+    {
+      "case": "test_retained_hidden_model_matches_collaborative_policy",
+      "status": "passed",
+      "seconds": "1.848",
+      "reason": null,
+      "properties": {}
+    },
+    {
+      "case": "test_collaborator_saves_retained_hidden_model",
+      "status": "passed",
+      "seconds": "2.483",
+      "reason": null,
+      "properties": {}
+    },
+    {
+      "case": "test_consumer_without_models_cannot_edit_or_debug",
+      "status": "passed",
+      "seconds": "3.568",
+      "reason": null,
+      "properties": {}
+    },
+    {
+      "case": "test_debug_upload_range_and_cross_node_authorization",
+      "status": "passed",
+      "seconds": "2.647",
+      "reason": null,
+      "properties": {}
+    },
+    {
+      "case": "test_debug_close_revokes_files_and_isolates_windows",
+      "status": "passed",
+      "seconds": "1.861",
+      "reason": null,
+      "properties": {}
+    },
+    {
+      "case": "test_upload_racing_cross_node_close_cannot_publish_accessible_bytes",
+      "status": "passed",
+      "seconds": "0.554",
+      "reason": null,
+      "properties": {}
+    },
+    {
+      "case": "test_real_model_delivers_and_overwrites_stable_file",
+      "status": "failed",
+      "seconds": "60.524",
+      "reason": "browser_message_identity_changed",
+      "properties": {}
+    },
+    {
+      "case": "test_consumer_runs_published_hidden_model_and_owns_session_files",
+      "status": "failed",
+      "seconds": "64.381",
+      "reason": "browser_message_identity_changed",
+      "properties": {}
+    }
+  ],
+  "passed": 6,
+  "failed": 2,
+  "model_turn_pause_seconds": 60
+}

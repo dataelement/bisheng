@@ -55,7 +55,7 @@ class ContainerRunner:
         except Exception as exc:
             if getattr(exc, "status_code", None) != 404 and not isinstance(exc, KeyError):
                 raise
-            if self.config.image_pull_policy == "never" or "@sha256:" not in reference:
+            if self.config.image_pull_policy == "never":
                 raise ExecutionError("image_missing") from exc
             self.checkpoint()
             self.docker.pull_image(reference)

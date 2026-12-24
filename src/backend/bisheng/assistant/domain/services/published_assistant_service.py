@@ -91,6 +91,7 @@ class PublishedAssistantService:
             login_user=operator,
             runtime_temperature=temperature if temperature != 0 else None,
         )
+        agent.configure_runtime(source_channel="assistant_openai")
         await agent.init_assistant()
         supports_streaming = cls._supports_streaming(agent)
         response_id = generate_uuid()
@@ -98,6 +99,8 @@ class PublishedAssistantService:
         if not stream or not supports_streaming:
             answer_messages = await agent.run(question, history)
             answer = answer_messages[-1].content
+            warnings = getattr(agent, "runtime_warnings", [])
+            notices = {"runtime_warnings": warnings} if warnings else {}
             if not stream:
                 return (
                     AssistantCompletion(
@@ -116,6 +119,7 @@ class PublishedAssistantService:
                             ],
                             "usage": None,
                             "system_fingerprint": None,
+                            **notices,
                         },
                         stream=None,
                     ),
@@ -138,6 +142,7 @@ class PublishedAssistantService:
                     ],
                     "usage": None,
                     "system_fingerprint": None,
+                    **notices,
                 }
                 yield f"data: {json.dumps(chunk, ensure_ascii=False)}\n\n"
                 yield "data: [DONE]\n\n"
@@ -184,6 +189,8 @@ class PublishedAssistantService:
                 "model": model,
                 "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}],
             }
+            if warnings := getattr(agent, "runtime_warnings", []):
+                end_chunk["runtime_warnings"] = warnings
             yield f"data: {json.dumps(end_chunk, ensure_ascii=False)}\n\n"
             yield "data: [DONE]\n\n"
 

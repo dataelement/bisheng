@@ -1,0 +1,171 @@
+{
+  "status": "environment_blocked",
+  "root_available_bytes": 0,
+  "minio_error": "XMinioStorageFull",
+  "redis_error": "Write error saving DB on disk: No space left on device; subsequent MISCONF",
+  "database_readonly_audit": {
+    "status": "could_not_complete",
+    "error_code": 2003,
+    "stage": "MySQL connection",
+    "assertion_failure": false
+  },
+  "model_overload": "Ignored per user; not the cause of this storage incident",
+  "temporary_knowledge": {
+    "status": "not_passed",
+    "stage": "Normal owner upload before execution",
+    "model_called": false,
+    "flow_id": "02cc1a83c5884c2c925f9bdcdf26195a",
+    "temporary_flow_deleted_get_404": true,
+    "created_context_or_vectors": false,
+    "harness_cleanup_corrected_but_not_rerun": true
+  },
+  "workflow_ui": {
+    "status": "partial",
+    "placeholder_fixed_and_observed": true,
+    "two_node_save_or_debug": "Not passed; save did not persist during disk/Redis failure",
+    "fixture_graph_editor_error": "First API graph lacked editor template metadata; not counted as product regression"
+  },
+  "own_builds_relocated": {
+    "scope": "only task-created inactive build folders; no application data",
+    "before_root_free_bytes": 0,
+    "after_root_free_bytes": 0,
+    "moved": [
+      {
+        "name": "client-runtime-fix-43f34a06a4",
+        "files": 484,
+        "bytes": 51300415,
+        "hashes_verified": true,
+        "original_path_symlink_preserved": true,
+        "no_container_mount_reference": true
+      },
+      {
+        "name": "builtin-label-5f7f5d868b",
+        "files": 1186,
+        "bytes": 115737762,
+        "hashes_verified": true,
+        "original_path_symlink_preserved": true,
+        "no_container_mount_reference": true
+      },
+      {
+        "name": "upstream-placeholder-8391664fa3",
+        "files": 9,
+        "bytes": 232268,
+        "hashes_verified": true,
+        "original_path_symlink_preserved": true,
+        "no_container_mount_reference": true
+      }
+    ]
+  },
+  "xpie_readonly_inventory": {
+    "timestamp_epoch": 1797264109.902648,
+    "file_count": 134,
+    "total_bytes": 157562215407,
+    "older_than_24h_unopened_count": 17,
+    "older_than_24h_unopened_bytes": 22347370833
+  },
+  "unrelated_old_files_cleanup": "Not performed; explicit approval requested for new 17-file manifest",
+  "minio_migration": "Not performed; superseded as insufficient by full-root/Redis incident",
+  "cleanup_api_attempt": {
+    "scope": "Only journaled resources created by this assistant acceptance",
+    "operations": [
+      {
+        "method": "GET",
+        "path": "/api/v1/assistant/info/78959c516a7a43299d096921871ad714",
+        "role": "owner",
+        "transport_error": "ReadTimeout"
+      },
+      {
+        "method": "DELETE",
+        "path": "/api/v1/chat/2ffe3c8af629258ed2230162c7c95af1",
+        "role": "consumer",
+        "http_status": 500,
+        "business_code": 500
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/chat/info?chat_id=2ffe3c8af629258ed2230162c7c95af1",
+        "role": "consumer",
+        "http_status": 503,
+        "business_code": 10659
+      },
+      {
+        "method": "DELETE",
+        "path": "/api/v1/assistant/runtime/contexts/844301f0ffd34de29982f8a0ebefdd31",
+        "role": "owner",
+        "http_status": 503,
+        "business_code": 10659
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/assistant/runtime/files/ff71f654e34343ac9a9ccb45379783e9/metadata",
+        "role": "owner",
+        "http_status": 503,
+        "business_code": 10659
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/assistant/runtime/files/2b31700c04ae44d9948ca49a6cc47ba9/metadata",
+        "role": "owner",
+        "http_status": 503,
+        "business_code": 10659
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/assistant/runtime/files/9498de4678ce4221b4ccc1de031618cf/metadata",
+        "role": "owner",
+        "http_status": 503,
+        "business_code": 10659
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/assistant/runtime/files/a4b420b1673244ee962515c57afd20c2/metadata",
+        "role": "owner",
+        "http_status": 503,
+        "business_code": 10659
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/flows/323abd93f9d3431eb7d729f0f5e85801",
+        "role": "owner",
+        "http_status": 503,
+        "business_code": 10659
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/flows/323abd93f9d3431eb7d729f0f5e85801",
+        "role": "owner",
+        "http_status": 503,
+        "business_code": 10659
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/flows/ab3b8e3c8fd04d049ddb674a4d763f34",
+        "role": "owner",
+        "http_status": 503,
+        "business_code": 10659
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/flows/ab3b8e3c8fd04d049ddb674a4d763f34",
+        "role": "owner",
+        "http_status": 503,
+        "business_code": 10659
+      }
+    ]
+  },
+  "cleanup_journals_retained": true,
+  "root_model_hashes_and_original_office_hashes": "Not reverified after incident; prior verified audit retained separately",
+  "historical_dm_data": "Preserved; no changes this continuation",
+  "browser_and_temporary_ui_cleanup": {
+    "isolated_pages_closed": [
+      8,
+      10
+    ],
+    "logout_success_verified": false,
+    "own_temporary_frontend_removed": true,
+    "port_33003_forward_cancelled": true,
+    "regular_frontend_kept": "8391664fa3",
+    "acceptance_owner_token_absent": true,
+    "historical_dm_original_path_target": "/data/bisheng-history/dm-docker-data"
+  }
+}

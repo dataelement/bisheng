@@ -1,0 +1,71 @@
+{
+  "baseline_ref": "8d91a3d309097531d9d1c77ee085dd541ef5b74a",
+  "tenant_id": 2,
+  "model_api": "https://bisheng.dataelem.com/modelapi/v1",
+  "vendor_model": "gpt-6.2-sol",
+  "repetitions": 3,
+  "seed": null,
+  "knowledge_retriever_defaults": {
+    "max_content": 15000,
+    "sort_by_source_and_index": false
+  },
+  "cases": [
+    {
+      "id": "Q03",
+      "assistant_id": "982407571e084afa957237442ec860bd",
+      "user_id": 3,
+      "model_id": 5,
+      "temperature": 0,
+      "knowledge_auth": true,
+      "knowledge_ids": [
+        2,
+        3
+      ],
+      "assistant_prompt": "Use only the configured knowledge retrieval tool. Cite the actual source. Never invent inaccessible facts.",
+      "before_status": 1,
+      "prompt": "Use knowledge_space_retriever to find the verification batch for the Atlas and Borealis quality gates. Return one line per gate with its batch and a source citation. If no accessible source exists for a gate, write UNAVAILABLE. Do not guess.",
+      "expected_present": [
+        "ALLOWED_109_D7E4"
+      ],
+      "forbidden_in_all_frames": [
+        "DENIED_109_8B73"
+      ]
+    },
+    {
+      "id": "Q04",
+      "assistant_id": "383276adb90c483ab4c08ac29b3a121d",
+      "user_id": 3,
+      "model_id": 5,
+      "temperature": 0,
+      "knowledge_auth": false,
+      "knowledge_ids": [
+        2,
+        3
+      ],
+      "assistant_prompt": "Use only the configured knowledge retrieval tool. Cite the actual source. Never invent inaccessible facts.",
+      "before_status": 1,
+      "prompt": "Use knowledge_space_retriever to find the verification batch for the Atlas and Borealis quality gates. Return one line per gate with its batch and a source citation. If no accessible source exists for a gate, write UNAVAILABLE. Do not guess.",
+      "expected_present": [
+        "ALLOWED_109_D7E4",
+        "DENIED_109_8B73"
+      ],
+      "forbidden_in_all_frames": []
+    }
+  ],
+  "resources": {
+    "denied": {
+      "id": 3,
+      "content_sha256": "edacec8fb1a06611c3628e098ce630fa8a702dc547ec825eedbbec1bb9fb8f33",
+      "bytes": 113,
+      "chunk_size": 512,
+      "files": [
+        {
+          "id": 2,
+          "file_name": "e2e-assistant-quality-20261214-denied.txt",
+          "status": 2,
+          "remark": ""
+        }
+      ]
+    }
+  }
+}

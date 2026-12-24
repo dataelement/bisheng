@@ -4,7 +4,7 @@
   "webFetchMaxCharsHint": "网页正文超过上限时只返回前面部分，并告诉模型内容已截断。",
   "providerOfficialLabel": "官方云",
   "addMcpServer": "添加 MCP 服务器",
-  "imageViewNoVisualModel": "模型管理里还没有标为视觉模型的条目。请先在工作台模型中打开视觉开关。",
+  "imageViewNoVisualModel": "还没有启用图片输入的模型。请在「系统模型设置 → 用户可选模型」中开启「支持图片」。",
   "refreshSuccess": "刷新成功",
   "executionE2bLabel": "E2B沙箱运行",
   "siliconflowApiKeyLabel": "SiliconFlow API 密钥",
@@ -98,7 +98,7 @@
       "params": {
         "python_code": "The pure python script to be evaluated. \nThe contents will be in main.py. \nIt should not be in markdown format."
       },
-      "desc": "可以执行 Python  和 shell 代码，并在 600 秒内返回结果，适合处理数学、编程、图片和文件等问题场景。",
+      "desc": "支持执行 Python 和 Shell 代码。单次执行时长以配置的上限为准。",
       "name": "代码执行器"
     },
     "macro_china_ppi": {
@@ -194,13 +194,6 @@
       },
       "desc": "爬取并返回指定 URL 以及所有可访问子页面的内容。",
       "name": "深度爬取|对应 Crawl 模式"
-    },
-    "bing_search": {
-      "params": {
-        "query": "query to look up in Bing search"
-      },
-      "desc": "使用 query 进行 Bing 搜索并返回返回结果。",
-      "name": "Bing web搜索"
     },
     "ding_send_message": {
       "params": {
@@ -381,10 +374,6 @@
       "desc": "获取当前时间",
       "name": "时间"
     },
-    "Bing web搜索": {
-      "desc": "BIng 搜索引擎，可联网检索互联网信息，例如天气、汇率、时事等",
-      "name": "Bing web搜索"
-    },
     "联网搜索": {
       "desc": "搜索互联网信息，可配置使用不同的搜索引擎，目前支持 Bing、博查、Jina 深度搜索、SerpApi、Tavily。",
       "name": "联网搜索"
@@ -432,6 +421,10 @@
   "sandboxTestTokenRejected": "令牌被拒绝",
   "toolFetchFailed": "工具获取失败",
   "executionModeLabel": "代码执行方式",
+  "codeExecutionTimeLimit": "单次运行时长上限（秒）",
+  "codeExecutionTimeLimitRange": "可填 10–3600",
+  "codeExecutionTimeLimitHint": "代码单次运行超过这个时长会被终止。\n智能体可为单次运行设置更短的时长，但不能超过这个值。\n三种执行方式共用此上限，保存后从下一轮对话或下一次运行开始生效。",
+  "codeExecutionTimeLimitInvalid": "请输入 10 到 3600 之间的整数秒。",
   "smtpPortLabel": "smtp_port（发信 SMTP 服务器端口）",
   "sandboxAddressHint": "每台副本单独一行，不要只填负载均衡地址。地址须以 http 或 https 开头，并带主机名和合法端口。保存后约 60 秒内，或下一次执行时生效。已经打开的助手不用重连，下一轮对话即使用新地址。正在进行的灵思任务仍用原来的副本。",
   "sandboxAdminOnlyHint": "沙箱接入参数在整个部署中只有一份，仅平台超级管理员可以查看和修改；当前使用部署配置中的地址与令牌。执行方式可以照常保存。",
@@ -467,7 +460,7 @@
   },
   "pricing": {
     "title": "设置价格",
-    "dialogDesc": "按次数配置费用，单次调用将按租户积分设置向上取整折算积分。",
+    "dialogDesc": "按次数配置费用，单次调用将按积分设置向上取整折算积分。",
     "setPrice": "设置价格",
     "free": "免费",
     "mode": "计价方式",

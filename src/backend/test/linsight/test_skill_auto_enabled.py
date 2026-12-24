@@ -8,6 +8,9 @@ from __future__ import annotations
 
 from unittest.mock import AsyncMock
 
+import pytest
+
+from bisheng.common.errcode.linsight import SkillValidationError
 from bisheng.core.context.tenant import bypass_tenant_filter
 from bisheng.linsight.domain.models.linsight_skill import SKILL_SOURCE_BUILTIN, LinsightSkill, LinsightSkillDao
 from bisheng.linsight.domain.schemas.skill_schema import SkillBrief
@@ -41,8 +44,8 @@ async def test_picker_leaves_out_an_auto_enabled_skill(env, monkeypatch):  # noq
 
 async def test_a_personal_opt_out_does_not_stop_an_auto_enabled_skill(env, monkeypatch):  # noqa: F811
     monkeypatch.setattr(
-        "bisheng.linsight.domain.services.user_skills.SkillAvailabilityRepository.disabled_ids",
-        AsyncMock(return_value={env.contract.id}),
+        "bisheng.linsight.domain.services.user_skills.SkillAvailabilityRepository.explicit_states",
+        AsyncMock(return_value={env.contract.id: False}),
     )
     before = {row.name for row, _ in await UserSkillsService(USER).records()}
     await LinsightSkillDao.set_auto_enabled("he-tong", True)
@@ -89,3 +92,47 @@ async def test_builtin_reseed_keeps_the_admin_choice(env):  # noqa: F811
     row = await LinsightSkillDao.get_by_name("bisheng-pptx")
     assert outcome == "updated"
     assert (row.description, row.source, bool(row.auto_enabled)) == ("v2", SKILL_SOURCE_BUILTIN, True)
+
+
+async def _flags(name):
+    row = await LinsightSkillDao.get_by_name(name)
+    return bool(row.default_checked), bool(row.auto_enabled), bool(row.recommended)
+
+
+async def test_usage_mode_flags_are_exclusive(env):  # noqa: F811
+    await LinsightSkillDao.update_switches("he-tong", default_checked=True)
+    assert await _flags("he-tong") == (True, False, False)
+    await LinsightSkillDao.update_switches("he-tong", auto_enabled=True)
+    assert await _flags("he-tong") == (False, True, False)
+    await LinsightSkillDao.update_switches("he-tong", default_checked=True)
+    assert await _flags("he-tong") == (True, False, False)
+    with pytest.raises(SkillValidationError):
+        await LinsightSkillDao.update_switches("he-tong", default_checked=True, auto_enabled=True)
+
+
+async def test_a_disabled_skill_rejects_a_usage_mode_change(env):  # noqa: F811
+    await LinsightSkillDao.set_enabled("he-tong", False)
+    with pytest.raises(SkillValidationError):
+        await LinsightSkillDao.update_switches("he-tong", default_checked=True)
+    with pytest.raises(SkillValidationError):
+        await LinsightSkillDao.update_switches("he-tong", auto_enabled=False)
+
+
+async def test_auto_enabled_clears_the_recommendation(env):  # noqa: F811
+    await LinsightSkillDao.update_switches("he-tong", recommended=True)
+    assert await LinsightSkillDao.update_switches("he-tong", auto_enabled=True) is True
+    assert await _flags("he-tong") == (False, True, False)
+
+
+async def test_clear_default_checked_returns_the_cleared_ids(env):  # noqa: F811
+    from bisheng.linsight.domain.models import linsight_skill as model_module
+
+    await LinsightSkillDao.update_switches("he-tong", default_checked=True)
+    await LinsightSkillDao.set_default_checked("pdf", True, owner_user_id=USER)
+    async with model_module.get_async_db_session() as session:
+        assert await LinsightSkillDao.aclear_default_checked_for_tenant(session) == [env.contract.id]
+        await session.commit()
+    assert (await _flags("he-tong"))[0] is False
+    with bypass_tenant_filter():
+        personal = await LinsightSkillDao.get_by_id(env.personal.id)
+    assert personal.default_checked

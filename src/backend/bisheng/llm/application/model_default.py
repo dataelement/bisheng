@@ -74,9 +74,18 @@ class ModelDefaultApplication:
         if key not in MODEL_DEFAULT_SCHEMAS:
             raise ResourceReferenceInvalidError(reason="model_default_key_invalid")
         if isinstance(payload, BaseModel):
-            payload = payload.model_dump(mode="json")
+            payload = payload.model_dump(mode="json", exclude_unset=key == "assistant_llm")
         if not isinstance(payload, dict):
             raise ResourceReferenceInvalidError(reason="model_default_configuration_invalid")
+        if key == "assistant_llm" and own is not None:
+            original = json.loads(own.payload_json)
+            # Only auto_llm remains editable. Keep the retired bytes for rollback;
+            # a partial request must not erase the current optimization model.
+            payload = {**original, **payload, "llm_list": original.get("llm_list", [])}
+        if key == "assistant_llm":
+            # Retired entries are opaque rollback data, even when their legacy
+            # shape is no longer accepted by today's model-item schema.
+            payload = {**payload, "llm_list": []}
         config = MODEL_DEFAULT_SCHEMAS[key].model_validate(payload)
         if key == "linsight_llm":
             if config.models is None:
@@ -100,15 +109,23 @@ class ModelDefaultApplication:
         return config
 
     @classmethod
-    async def _asave(cls, session, key, payload, *, login_user):
+    async def _asave(cls, session, key, payload, *, login_user, optimization_model_id=None):
         tenant = current_model_default_tenant()
         await cls._authorize(login_user, tenant)
         repository = ModelDefaultRepository()
         own = await repository.aget_own(session, key)
-        effective = await repository.aresolve(session, key) if key == "linsight_llm" else None
+        effective = (
+            await repository.aresolve(session, key)
+            if key == "linsight_llm" or optimization_model_id is not None
+            else None
+        )
         if effective is not None and effective.own != own:
             raise KnowledgeOperationPlanConflictError(reason="model_default_changed")
-        config = cls._config(key, payload, effective.source if effective is not None else own)
+        source = effective.source if effective is not None else own
+        if optimization_model_id is not None:
+            original = (json.loads(source.payload_json).get("auto_llm") or {}) if source is not None else {}
+            payload = {"auto_llm": {**original, "model_id": optimization_model_id}}
+        config = cls._config(key, payload, source if key == "linsight_llm" else own)
         try:
             references = extract_model_default_references(key, config)
         except (TypeError, ValueError) as error:
@@ -125,7 +142,8 @@ class ModelDefaultApplication:
         # A default is copied into a space only when that space is created.
         # Saving it never reads or rewrites existing Knowledge roots or R2 slots.
         await lock_root(session)
-        old_references = extract_model_default_references(key, json.loads(own.payload_json)) if own is not None else ()
+        previous = json.loads(own.payload_json) if own is not None else {}
+        old_references = extract_model_default_references(key, previous) if own is not None else ()
         await require_new_models(session, references, old_references)
         states = await repository.aread_slot_models(
             session, tuple(int(reference.target.target_id) for reference in references)
@@ -134,9 +152,21 @@ class ModelDefaultApplication:
         existing = tuple(reference for reference in references if int(reference.target.target_id) in states)
         require_callable_default_models(key, existing, states)
         await cls._authorize(login_user, tenant)
-        await repository.aput(session, key, canonical_payload_json(config.model_dump(mode="json")))
+        stored = config.model_dump(mode="json")
+        # A legacy child snapshot with no chat models already contains [] and null.
+        # Remember a clear in the stored JSON only, independent of optional model labels.
+        if key == "linsight_llm" and config.chat_default_model_id is None:
+            if previous.get("chat_default_model_id") or previous.get("chat_default_cleared") or previous.get("models"):
+                stored["chat_default_cleared"] = True
+        if key == "assistant_llm" and own is not None:
+            stored["llm_list"] = previous.get("llm_list", [])
+        await repository.aput(session, key, canonical_payload_json(stored))
         return config
 
     @classmethod
     async def asave(cls, session, key, payload, *, login_user):
         return await cls._asave(session, key, payload, login_user=login_user)
+
+    @classmethod
+    async def asave_assistant_optimization(cls, session, model_id, *, login_user):
+        return await cls._asave(session, "assistant_llm", None, login_user=login_user, optimization_model_id=model_id)

@@ -351,7 +351,7 @@ export async function denyDsh(
     const data: DshDenial = await request.post(
         '/api/v1/dsh/authorize',
         { auth_id: authId, decision: 'deny' },
-        { signal },
+        { signal, showError: false },
     )
     if (
         !data ||
@@ -371,7 +371,7 @@ export async function authorizeDsh(
         await request.post(
             '/api/v1/dsh/authorize',
             { auth_id: authId },
-            { signal },
+            { signal, showError: false },
         ),
     )
 }

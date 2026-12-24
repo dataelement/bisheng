@@ -217,6 +217,7 @@ def clip_middle(logs: str, limit: int = MAX_SUCCESS_LOG_CHARS) -> str:
 class BaseExecutor(ABC):
     def __init__(self, minio: dict, **kwargs):
         self.minio = minio
+        self.workspace_io = kwargs.get("workspace_io")
         # 将代码生成的文件同步到本地的路径
         self.local_sync_path = kwargs.get("local_sync_path", None)
         # Object-storage prefix of the session workspace (``workspace/<svid>``).
@@ -271,9 +272,11 @@ class BaseExecutor(ABC):
         """
         raise NotImplementedError()
 
-    def _execute_in_dir(self, code: str, dir_path: str, lang: str) -> tuple[int, str, str]:
+    def _execute_in_dir(
+        self, code: str, dir_path: str, lang: str, timeout: float | None = None
+    ) -> tuple[int, str, str]:
         """The ``execute_code`` call of ``run_with_dir``; executors with per-instance run state override it."""
-        return self.execute_code(code, work_dir=dir_path, lang=lang)
+        return self.execute_code(code, work_dir=dir_path, lang=lang, timeout=timeout)
 
     @staticmethod
     def _snapshot_files(dir_path: str) -> dict[str, tuple[float, int]]:
@@ -328,14 +331,56 @@ class BaseExecutor(ABC):
             moved.append((rel, os.path.relpath(dst, dir_path)))
         return moved
 
-    def run_with_dir(self, code: str, dir_path: str, lang: str) -> tuple[int, str, list]:
+    def run_with_dir(self, code: str, dir_path: str, lang: str, timeout: float | None = None) -> tuple[int, str, list]:
         """Run ``code`` under ``dir_path`` and return logs plus this run's files."""
+        if self.workspace_io is not None:
+            call_id = uuid.uuid4().hex
+            try:
+                private_dir = self.workspace_io.prepare(call_id)
+                before = self._snapshot_files(private_dir)
+                if timeout is None:
+                    exitcode, logs, _ = self._execute_in_dir(code, private_dir, lang)
+                else:
+                    exitcode, logs, _ = self._execute_in_dir(code, private_dir, lang, timeout=timeout)
+                if exitcode:
+                    return exitcode, logs, []
+                return exitcode, logs, self._stage_workspace_files(private_dir, before, call_id)
+            finally:
+                self.workspace_io.release(call_id)
         pre_snapshot = self._snapshot_files(dir_path)
-        exitcode, logs, _ = self._execute_in_dir(code, dir_path, lang)
+        if timeout is None:
+            exitcode, logs, _ = self._execute_in_dir(code, dir_path, lang)
+        else:
+            exitcode, logs, _ = self._execute_in_dir(code, dir_path, lang, timeout=timeout)
         file_list = []
         if exitcode != 0:
             return exitcode, logs, file_list
 
+        logs, file_list = self._deliver_files(dir_path, pre_snapshot, logs)
+        if self.local_sync_path and os.path.exists(self.local_sync_path):
+            files_info = list(os.scandir(dir_path))
+            self.sync_files_to_local(files_info, dir_path)
+        return exitcode, logs, file_list
+
+    def _stage_workspace_files(self, private_dir: str, before: dict, call_id: str) -> list:
+        after = self._snapshot_files(private_dir)
+        touched = [path for path, meta in after.items() if before.get(path) != meta]
+        # Validate read-only changes before staging deliverables. These
+        # zones sort first so even a mistaken script cannot commit a
+        # successful output alongside its changed source package.
+        touched.sort(key=lambda path: (not path.startswith(("skills/", "uploads/")), path))
+        files = []
+        for path in touched:
+            source = os.path.join(private_dir, path)
+            if os.path.islink(source) or not os.path.realpath(source).startswith(
+                os.path.realpath(private_dir) + os.sep
+            ):
+                raise ValueError("Invalid executor file path")
+            with open(source, "rb") as handle:
+                files.append(dict(self.workspace_io.stage_file(path, handle.read(), call_id)))
+        return files
+
+    def _deliver_files(self, dir_path: str, pre_snapshot: dict, logs: str) -> tuple[str, list]:
         post_snapshot = self._snapshot_files(dir_path)
         created = [rel for rel in post_snapshot if rel not in pre_snapshot]
         modified = [rel for rel, meta in post_snapshot.items() if rel in pre_snapshot and pre_snapshot[rel] != meta]
@@ -347,11 +392,7 @@ class BaseExecutor(ABC):
         touched.extend(modified)
         logs += self.relocation_advisory(moved)
 
-        file_list = self._publish_generated_files(dir_path, touched)
-        if self.local_sync_path and os.path.exists(self.local_sync_path):
-            files_info = list(os.scandir(dir_path))
-            self.sync_files_to_local(files_info, dir_path)
-        return exitcode, logs, file_list
+        return logs, self._publish_generated_files(dir_path, touched)
 
     def _publish_generated_files(self, dir_path: str, touched: list[str]) -> list[str]:
         """Publish a successful run's changed files to its caller's storage."""

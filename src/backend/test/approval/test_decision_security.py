@@ -316,6 +316,20 @@ async def test_outbox_result_does_not_resurrect_cancelled_instance(db, success):
     replay.assert_not_awaited()
 
 
+async def test_an_approved_instance_cancelled_before_dispatch_never_executes(db):
+    """F004 AC-13: an auto-approved release whose version insert failed is cancelled with its outbox still pending."""
+    instance, (task,) = await seed()
+    await decide(task)
+    outbox = (await Repo.list_outbox(instance.id))[0]
+    await Service.cancel_instance_by_business(instance_id=instance.id)
+
+    executor = AsyncMock(return_value=(True, None))
+    await ApprovalOutboxService(instance_repository=Repo).execute_outbox(outbox_id=outbox.id, executor=executor)
+
+    executor.assert_not_awaited()
+    assert (await Repo.get_instance(instance.id)).status == "cancelled"
+
+
 async def test_decision_racing_withdrawal_has_one_terminal_transition(db, monkeypatch):
     instance, (task,) = await seed()
     monkeypatch.setattr(Service, "_after_withdrawal", AsyncMock(return_value={}))

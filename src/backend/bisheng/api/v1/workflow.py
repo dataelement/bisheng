@@ -52,7 +52,9 @@ async def validate_workflow_references(
     payload: WorkflowReferencePreflight,
     login_user: UserPayload = Depends(UserPayload.get_login_user),
 ):
-    return resp_200(await preflight_preview(login_user, payload.workflow_id, payload.data))
+    return resp_200(
+        await preflight_preview(login_user, payload.workflow_id, payload.data, version_id=payload.version_id)
+    )
 
 
 # Command-service rejection codes, per the document server's documented set.
@@ -389,6 +391,8 @@ async def run_once(
     node_input: dict | None = None,  # Input parameters of the node
     node_data: dict | None = None,
     workflow_id: str = Body(..., description="The WorkflowID"),
+    context_id: str | None = Body(default=None),
+    version_id: int | None = Body(default=None),
 ):
     """Single node operation"""
     result = await WorkFlowService.run_once(
@@ -396,6 +400,8 @@ async def run_once(
         node_input,
         node_data,
         workflow_id,
+        context_id=context_id,
+        version_id=version_id,
     )
 
     return resp_200(data=result)

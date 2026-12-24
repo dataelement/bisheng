@@ -75,6 +75,8 @@ interface SelectBaseProps {
   id?: string;
   'aria-label'?: string;
   'aria-labelledby'?: string;
+  /** Stable hook for UI smoke scripts, set on the combobox element. */
+  'data-testid'?: string;
   /** Copy — the library holds none of its own. */
   emptyText?: React.ReactNode;
   noMatchText?: React.ReactNode;

@@ -1,16 +1,16 @@
-import { ConversationMessages, ConversationAttachments, CopyMessageAction } from '@bisheng/chat';
+import { ConversationMessages, CopyMessageAction } from '@bisheng/chat';
 import { asRecord, parsePayload, describeRun, isMemoryRun, maskMemoryRuns, memoryStepLabel, createRunLabels, displayText, messagesForPresentation, selectQaPair, splitMessageContent, type ChatMessage, type ChatMode } from '@bisheng/chat/core';
 import { resolveUserAvatarUrl } from '@bisheng/identity';
 import { useContext, useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, UserAvatar } from '@bisheng/ui';
 import { FlagIcon } from '@/components/bs-icons';
+import { PrivacyBadge } from './PrivacyBadge';
 import { userContext } from '@/contexts/userContext';
 import type { User } from '@/types/api/user';
 import { copyText } from '@/utils';
 import { PlatformChatMarkdown } from './PlatformChatMarkdown';
-import { checkSassUrl } from '@/components/bs-comp/FileView';
-import { downloadFile } from '@/util/utils';
+import { AssistantRuntimeAttachments } from './AssistantRuntimeAttachments';
 import { PlatformVoiceAction } from './PlatformVoiceAction';
 import CitationReferencesDrawer from '../chatComponent/CitationReferencesDrawer';
 import { normalizeCitationItems } from '../chatComponent/citationUtils';
@@ -68,14 +68,14 @@ export function PlatformConversationMessages({ mode, sessionKey, messages: rows,
                     const { referenceText, webContent } = splitMessageContent(text);
                     return <PlatformChatMarkdown content={referenceText} citations={normalizeCitationItems(message.raw)?.map(detail => ({ ...detail, type: detail.type ?? '' }))} webContent={webContent} />;
                 },
-                attachments: message => <ConversationAttachments files={message.files} services={{ resolveUrl: checkSassUrl,
-                    onDownload: file => downloadFile(checkSassUrl(file.url), file.name),
-                    labels: { download: t('shared:app_chat.attachment_download'), unavailable: t('shared:app_chat.attachment_unavailable'), close: t('shared:app_chat.close'), preview: t('shared:app_chat.image_preview') },
-                }} />,
+                attachments: message => <AssistantRuntimeAttachments files={message.files} />,
                 footer: (message, contentRef) => {
                     const id = message.sourceMessageId;
                     if (message.category === 'guide_word') return canExecute ? <PlatformVoiceAction id={id ?? message.key} text={message.text} /> : null;
                     if (message.kind === 'form' || message.kind === 'choice') return <PlatformVoiceAction id={id ?? message.key} text={message.text} />;
+                    if (message.kind === 'user' && !canAnnotate && !canExecute && Array.isArray(message.raw.privacyAudit)) {
+                        return <PrivacyBadge entries={message.raw.privacyAudit} />;
+                    }
                     if (message.kind === 'user') return canAnnotate && id ? <><span /><div className="mt-2 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity"><Button size="small" variant="solid" color="primary" onClick={() => handleMark(message)}><FlagIcon className="size-3.5" />{t('addSimilarQuestion')}</Button></div></> : null;
                     const { referenceText, webContent } = splitMessageContent(message.text);
                     return <>

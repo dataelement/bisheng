@@ -90,15 +90,25 @@ async def test_every_visible_online_model_is_offered_without_metadata(catalog):
     catalog.read_visible_model_ids.assert_awaited_once_with(20, [1, 2, 3])
 
 
-async def test_projection_moves_an_invisible_default_to_the_first_visible_model(catalog):
+async def test_projection_clears_an_invisible_chat_default(catalog):
     from bisheng.llm.domain.schemas import WorkbenchModelConfig
 
     config = WorkbenchModelConfig(chat_default_model_id="3", linsight_default_model_id="2")
     projected = await catalog.project_workbench_config(config, 20)
     assert [m.id for m in projected.models] == ["1", "2"]
-    assert projected.chat_default_model_id == "1"
+    # Default model feature: a hidden tenant default reads as unset, so new chats keep the last pick.
+    assert projected.chat_default_model_id is None
     assert projected.linsight_default_model_id == "2"
     assert not config.models  # the stored config is not mutated
+
+
+async def test_projection_still_moves_an_invisible_task_default_to_the_first_visible_model(catalog):
+    from bisheng.llm.domain.schemas import WorkbenchModelConfig
+
+    config = WorkbenchModelConfig(chat_default_model_id="2", linsight_default_model_id="3")
+    projected = await catalog.project_workbench_config(config, 20)
+    assert projected.chat_default_model_id == "2"
+    assert projected.linsight_default_model_id == "1"
 
 
 async def test_online_chat_models_skip_offline_and_non_chat_rows(monkeypatch):

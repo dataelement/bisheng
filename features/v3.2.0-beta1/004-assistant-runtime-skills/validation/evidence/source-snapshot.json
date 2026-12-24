@@ -1,0 +1,1119 @@
+{
+  "baseline_ref": "8d91a3d309097531d9d1c77ee085dd541ef5b74a",
+  "branch": "codex/feat-3.2.0-beta1-assistant",
+  "local_target_tracking_ref": "41f352c098f418a6905fbdfcde4589b4667da8e4",
+  "remote_fetched_for_this_report": false,
+  "working_tree": "uncommitted",
+  "files": [
+    {
+      "path": "src/backend/bisheng/api/router.py",
+      "sha256": "590c5d1fa258515a50bb1c61ff3381b58f4acfd5978257f324ac6e0543c2f995",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/bisheng/api/services/assistant.py",
+      "sha256": "e917f3185a49683c0de357a5bb375af6d028760898528528e7d7181d3c4179c4",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/bisheng/api/services/assistant_agent.py",
+      "sha256": "28228942ad83aed76348714ed0873ec25d69e02ce6c457f5cf7acbfb4f390297",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/bisheng/api/services/flow.py",
+      "sha256": "ea7a08edda4862eb88b722c222718cb02b5674bdd18c5f85133f1097d3416801",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/bisheng/api/services/workflow.py",
+      "sha256": "8cf3a2416c782873dd2fe0915510d431a1832eb87c1ea2de80c2c6c5eaede86b",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/bisheng/api/v1/assistant.py",
+      "sha256": "83bdf34673f47d5135ed73eecf2105f47c5d1c453ad17a2e70d2af876cf65cd8",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/bisheng/api/v1/chat.py",
+      "sha256": "0efe5ff66e49b4b5eae2393b5e83915d1dfcd8b3e1351449795107c5988039c5",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/bisheng/api/v1/schemas.py",
+      "sha256": "b37835ff2bc5b2dadcf3cd3bbad3e4496062bafaa78d890079ed0888cbe60d45",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/bisheng/api/v1/workflow.py",
+      "sha256": "fbb3cb2a7cb2e76dee5dbfa3c22171101d819b0214254c9b02750aa3e28b8526",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/bisheng/assistant/api/__init__.py",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/bisheng/assistant/api/runtime.py",
+      "sha256": "cd14fa4901b6403df1399a20a2de466cf51d7ee2e6e1e7b0a79551e231c05018",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/bisheng/assistant/application/runtime.py",
+      "sha256": "60e538d6265e03b70a82c13db5ade0236911858830ee2c17339842c1b4ca6df4",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/bisheng/assistant/domain/models/__init__.py",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/bisheng/assistant/domain/models/runtime.py",
+      "sha256": "3487329a5e44891aca71a804a2c06a5c3bd7f94bec869d61f1b5926463b9672d",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/bisheng/assistant/domain/repositories/runtime_maintenance_repository.py",
+      "sha256": "81bdefb41e03e28c0f6a11e8a52b7f69008bcb6737750b94bdd09dd300f9d793",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/bisheng/assistant/domain/repositories/runtime_repository.py",
+      "sha256": "f5586ef9a27855190456ebb52395ff90c8b98a359520d4844581757f99eaf7c4",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/bisheng/assistant/domain/schemas/__init__.py",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/bisheng/assistant/domain/schemas/runtime.py",
+      "sha256": "54757e4f26c1b778fb0698fa196d76f1519d80f8b7f2dc0173960ef2c572f8d9",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/bisheng/assistant/domain/services/artifact_service.py",
+      "sha256": "7222ac66c64bc8e1d558282c34dadabbde9568a6aab9feca8b94206bc9253b2a",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/bisheng/assistant/domain/services/attachment_service.py",
+      "sha256": "96699bdd147fd34dff77a33e3a53bb2cd44a4f85b28ae9294224df7714d5d3be",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/bisheng/assistant/domain/services/executor_bridge.py",
+      "sha256": "b976669280240419f7500a3d749ced061b49374ef4ea466d3b84bc3e76058349",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/bisheng/assistant/domain/services/object_leases.py",
+      "sha256": "c589a42c0f8fe3ca85f7dea3c7d4c424fb91b262ecf7c85a08cd08d0678b64d7",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/bisheng/assistant/domain/services/published_assistant_service.py",
+      "sha256": "1633a5d25569b7c510eb04c19b635c9cdf277ae264c6b71438f2c23189201b04",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/bisheng/assistant/domain/services/runtime_service.py",
+      "sha256": "4d3b36199a415ff35dec2f647ac6df1ec9b4ef42d2a49f336b22f95109fdaf74",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/bisheng/assistant/domain/services/skill_binding_service.py",
+      "sha256": "66a1ae573c2a358ec2dd551d8228f74555ca931880b030d1b0bea156e2bd9a69",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/bisheng/assistant/domain/services/workspace_backend.py",
+      "sha256": "dee92ae9d1e71a03c8ac82e29f80938eecbafc6c25b6dcf42831717e36e400ec",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/bisheng/assistant/domain/services/workspace_service.py",
+      "sha256": "588a60890840c67a27d24db84169d6774289f5438364bd3dcdc9e8df8bad4d8f",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/bisheng/chat_session/application/assistant_runtime.py",
+      "sha256": "974c76b76a7ea6cbd4df45199a9eece4704ed6c7434dfe989b2158ee32c19c78",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/bisheng/chat_session/application/chat/__init__.py",
+      "sha256": "e03e7cc4c2d3bca2e523b7bf10e933228ee48ba8dc8f14c659f1e84f54220544",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/bisheng/chat_session/application/chat/client.py",
+      "sha256": "a652790e17d13b5ca5a1676abbbdbcccd403664afc89052773a107739943cf5e",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/bisheng/chat_session/application/chat/clients/__init__.py",
+      "sha256": "a5f741c337b8b2a69ea34fefcfd2a0f50a5c3dbd5faa7d5d507eb7b57ebece57",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/bisheng/chat_session/application/chat/clients/base.py",
+      "sha256": "ddb937aee17763a4a7e4f74220de9233fdae5a77a51c4e37889418da24145e22",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/bisheng/chat_session/application/chat/clients/workflow_client.py",
+      "sha256": "f5c497f45b247d63ff9e7cf3f0105a291b52b423b99e4317f28c7d56dd317795",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/bisheng/chat_session/application/chat/manager.py",
+      "sha256": "ea7f6cf5099a773b24b1a3b36151cab9aa16e7bc346c088e0b3d5f85cb9872e5",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/bisheng/chat_session/domain/chat.py",
+      "sha256": "ec61ec6fb15fc167d7bcbc737b9f8ac5b656d296bcba0d0185bb4308c79bb1f5",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/bisheng/common/chat/__init__.py",
+      "sha256": "e03c595f8db55e7750ba7f05ec1331ac10d6adabeef5b14618c5099356bd21ac",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/bisheng/common/chat/client.py",
+      "sha256": null,
+      "state": "deleted"
+    },
+    {
+      "path": "src/backend/bisheng/common/chat/clients/__init__.py",
+      "sha256": null,
+      "state": "deleted"
+    },
+    {
+      "path": "src/backend/bisheng/common/chat/clients/base.py",
+      "sha256": null,
+      "state": "deleted"
+    },
+    {
+      "path": "src/backend/bisheng/common/chat/clients/workflow_client.py",
+      "sha256": null,
+      "state": "deleted"
+    },
+    {
+      "path": "src/backend/bisheng/common/chat/manager.py",
+      "sha256": null,
+      "state": "deleted"
+    },
+    {
+      "path": "src/backend/bisheng/common/errcode/assistant.py",
+      "sha256": "657decedeaa80a0381005c9aa9cc7ffe27fe4725f7fc4c6349eb66c27de2d32d",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/bisheng/core/database/tenant_filter.py",
+      "sha256": "a28685535a1cc17d67ac419209e0121c4a29d8543d613eae01466b91313e0a85",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/bisheng/linsight/application/__init__.py",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/bisheng/linsight/application/assistant_skill_contracts.py",
+      "sha256": "80207a8ff090ae873795bdce772b55fe0f781bafc87f97c962a8018a3a9f2ae3",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/bisheng/linsight/application/assistant_skills.py",
+      "sha256": "64c75d1720bd4d49c2b6884edeca6c7b5b5f06f9e7162a0e5aad1e8525dd4f5b",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/bisheng/linsight/domain/repositories/assistant_skills.py",
+      "sha256": "9b2f82179d894761706b784f8e0af2b2fb7ef8e670d09b400acc1a41f3e6764b",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/bisheng/linsight/domain/services/agent_factory.py",
+      "sha256": "6fad2453b2829f02673880d9f55b404386ad537140a1a7e354874396809ee3f7",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/bisheng/linsight/domain/services/assistant_model_protocol.py",
+      "sha256": "d40066b2115faf2e160eb352ada2612bcbf7133ffb11b6fbc36bf83d6e7f2df5",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/bisheng/linsight/domain/services/assistant_skills.py",
+      "sha256": "1d0e57a33b2c022cd09271b7d143fcc77fb00031022ea1792c025ef6944dd871",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/bisheng/llm/application/assistant_reference_upgrade.py",
+      "sha256": "3e07df03d8e03a409dee767e236691e583d3bb97fad5fa7110b640079031a3ae",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/bisheng/llm/application/model_default.py",
+      "sha256": "c65e416ed9b492b4d3af0f83e121475a5fb2a844be46bce0f1faf74b3fabbfdc",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/bisheng/llm/application/model_selection.py",
+      "sha256": "f873c7d5c558c56be81fe71780c425fe02d26b96b14120c35f03af4c45760562",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/bisheng/llm/domain/repositories/model_selection_repository.py",
+      "sha256": "da98b415c7c744c24f26d51cba357ded02e2a6cd10fb81371d5a204451805f42",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/bisheng/llm/domain/services/default_reference_extractor.py",
+      "sha256": "1991efe3dae97b7891324b0ab571f270ea3cab1dad739a79d990c0c0f82bef62",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/bisheng/llm/domain/services/llm.py",
+      "sha256": "b8314286eb599339718e1af0417e1179ff4b69182928e08f4986e9deac46813e",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/bisheng/open_endpoints/api/endpoints/assistant.py",
+      "sha256": "e27efcf0cbea068550d91f0e1192d794544f3442c26c79338a6b8268c70fb57a",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/bisheng/open_endpoints/api/endpoints/workflow.py",
+      "sha256": "58efc026d80b557c3a1deb93102c6101db0d9d0f80eb8b5ccaa016dd5a12d0a5",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/bisheng/public_endpoints/api/endpoints/assistant.py",
+      "sha256": "9fc5aee5d5b5f9dce33b25c241b762be8d164ced28567785aa3427291e21a8de",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/bisheng/tool/application/assistant_executor.py",
+      "sha256": "cfd4ed91f7c49bca39aafaf2d5f651560bb33001f682fb9b0eb592706eadd684",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/bisheng/worker/__init__.py",
+      "sha256": "9a759081f55d358743441908249d3e735585ac9df43560cd861884132f40b352",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/bisheng/worker/assistant/__init__.py",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/bisheng/worker/assistant/workspace_cleanup.py",
+      "sha256": "d5c96f1c0eaa04d89a285a4028214464d9201313f353add178b4c3bdc03df4cd",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/bisheng/worker/config.py",
+      "sha256": "f7919e5308c706b4cfface9a63afeae87ac19cf1ad9f58b2b6968ace21b468c6",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/bisheng/worker/workflow/redis_callback.py",
+      "sha256": "a7fa246e8dd14e5a54e96ae1ca32b0882d911aaa1aee1521fae109f751cb9701",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/bisheng/worker/workflow/tasks.py",
+      "sha256": "96c648760d65c491e14f2bc5c275f781f45ef9c7dc50567e04f6cdcafbc39dab",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/bisheng/workflow/application/assistant_skills.py",
+      "sha256": "e5d2db284ac068c74153825b5170f87dec57c516642b7dd0854d80db62cd748b",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/bisheng/workflow/application/execution_admission.py",
+      "sha256": "a747ea94d362ad48935a1c1b80731bdb9bbe95e69bf9a7545a26525c2b57da5c",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/bisheng/workflow/callback/event.py",
+      "sha256": "c88afa35ba1806fd362ccb6b5513e98f40daa7bd0d560a31b0c95ca77ddab368",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/bisheng/workflow/graph/graph_engine.py",
+      "sha256": "b3b721cb441a235c7cfd8ee5f4855738a229b15a084d7546bb83f9ebbf398dd7",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/bisheng/workflow/graph/graph_state.py",
+      "sha256": "4603317427ce6dc96ef7b5cac6990ec6f2bfa0c022d092325eb7a913ace3bcf3",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/bisheng/workflow/graph/workflow.py",
+      "sha256": "08e0cdfcae3b9a135933f8c3a4de7cd3588535be950a317783f8663f504a8b03",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/bisheng/workflow/nodes/agent/agent.py",
+      "sha256": "a12f7797aaa0d5bc3e363c2a7118d8affdeba885848db7a86296f991da4fcb14",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/bisheng/workstation/domain/services/direct_attachments.py",
+      "sha256": "fbf5bd6d0024abaa91651f0a4dd394390fba9d874c4452973e9652b30420d913",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/bisheng_langchain/gpts/tools/code_interpreter/base_executor.py",
+      "sha256": "d3e319810a87af4b28e7d71d905a36b8f8f07d0a2bdee32f268877498d9e7cdb",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/bisheng_langchain/gpts/tools/code_interpreter/e2b_executor.py",
+      "sha256": "4907510faf01cb5cd97bb4f3c05f1e840248e5d91a92cc528b8462b091c73780",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/bisheng_langchain/gpts/tools/code_interpreter/workspace_io.py",
+      "sha256": "69406e606b8a44a21c3d0a56a9b1c7ef9c1d364a2646136e48dd9e61946bbbe8",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/scripts/refresh_assistant_model_references.py",
+      "sha256": "9480889ba2ef6b037049d65252422b347cfb2e1bcb3b6e24fc56c63286709f05",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/test/admin/test_migrated_resource_boundaries.py",
+      "sha256": "bb298b11fa6ec1a14b291907620923ebce3fab0b057cc249937f886cc859f967",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/test/assistant/conftest.py",
+      "sha256": "3f6c16471702b607bd07dd1a7d0b2623f94d3b75c15d08431ae5d6235b571333",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/test/assistant/fixtures/__init__.py",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/test/assistant/fixtures/runtime_regression/cases.json",
+      "sha256": "900c1f8db1b51c988f7eaa078a1b891cc40e519698e69545ed52148402d21c2a",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/test/assistant/fixtures/scripted_model.py",
+      "sha256": "6ec6c6b22e19b2d368f0f02bdb5cc3107413def9a54bfdd84dae579bb014fb9a",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/test/assistant/memory_support.py",
+      "sha256": "a7582c0bd66eb95a5a099bd4880169ea2aabcd7cbbf28db527251c0ff7b37e7f",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/test/assistant/test_agent_factory.py",
+      "sha256": "cc1436b3a776a818fa5213ccbef761fbc1443404fd171b45ad88f56ce9a87bef",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/test/assistant/test_artifact_service.py",
+      "sha256": "21a1407d76aab6117799c5f43210d2184bd98dad4fe359b07781bf259a4805d9",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/test/assistant/test_assistant_boundary.py",
+      "sha256": "3c08ba9e7884cdffbfd87cc7c2549d10f11ac7eb657ce48a435dcbef1a1549be",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/test/assistant/test_attachment_service.py",
+      "sha256": "461b819ba68a7f2451dab3c9681aaabbb3bf11a85c2baa1a898b7ed257bf57c6",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/test/assistant/test_auto_optimization_billing_loop.py",
+      "sha256": "f3475bd15934014aefccaa297b7fc14a28418fe01152ec1bf09dcf889492bf4a",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/test/assistant/test_cleanup_worker.py",
+      "sha256": "4a892d833d6eecc3f5b6b95e3957b1425e57712ab5e07bafbba23b5aee632f65",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/test/assistant/test_creation_audit_visibility.py",
+      "sha256": "552799cd7f1499439420e73f559b8dadd1decf77f561f13c5813fc2c09585d97",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/test/assistant/test_executor_bridge.py",
+      "sha256": "6cd8c25a14fa930bf441f672446355c22bfe2b4b97f86370eb6f5406b8468027",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/test/assistant/test_knowledge_runtime.py",
+      "sha256": "ca264fd2fa604f33260af3112b63748f7afef034f5b1c77af2429ac5af37a759",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/test/assistant/test_memory_redaction.py",
+      "sha256": "8d326bd58f73ea3771cccce45bc5649743b572c973469a1b23278840187aa414",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/test/assistant/test_memory_session.py",
+      "sha256": "9a258af75fe12173066d36cd4e419a1f31d7aab913acbe302dd0f09848097a5b",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/test/assistant/test_memory_turn.py",
+      "sha256": "537d8a5060ecc53b3230522940c2c8625fc1f01b2aba14066b3b11ba8e22590e",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/test/assistant/test_model_protocol.py",
+      "sha256": "a092a5963a1b8932ce0b1757bca623ce126a4dd7723a8322e4249b3ea58790a7",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/test/assistant/test_model_selection.py",
+      "sha256": "7cd28b8d3452ba397b818b9ad32c8c78a5600d550155c571149ab860013239e3",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/test/assistant/test_object_leases.py",
+      "sha256": "810217a0cd65739ee9ba2e825d4e276e4a3b8ffa1d0e442cecebd314c7daca36",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/test/assistant/test_openai_image_content.py",
+      "sha256": "ffcf38aa1b50a0dd51763b87c099ce7eb9dfaa495440f9190ed299e536c68795",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/test/assistant/test_reference_upgrade.py",
+      "sha256": "6cea3acd1e921c09d3beb42e50a028e6832e76bc0c1968d4064a56109af5eb4f",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/test/assistant/test_runtime_api.py",
+      "sha256": "e644c09636104af6ed413f0975e9b1d32f5b34b58df36ee9014c2e22d9f04a32",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/test/assistant/test_runtime_contracts.py",
+      "sha256": "b894a8e226e201ecca71af372021c7d566c83a4ef918bdbdd258a6a969d31bd5",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/test/assistant/test_runtime_service.py",
+      "sha256": "317d0ed876f5547161fa8947b70cd1a60b7ea5e506f069d5cd82e6b01ce212e0",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/test/assistant/test_skill_binding_service.py",
+      "sha256": "f79847fbcbb3e49225fa09353e7da0bff4fb67e033ffea4f656d73478fcffd87",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/test/assistant/test_workspace_cleanup.py",
+      "sha256": "7f8ab19a4026cc3d88c342c9193d45b9504f54800937aeb49cce4e97288fe963",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/test/assistant/test_workspace_service.py",
+      "sha256": "1fed0becf6e6ad9ef118f34be32208c7f06b2f4695590bc093d9f7f79623aec5",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/test/chat/test_assistant_history_tool_pairing.py",
+      "sha256": "52375cae18702b1f471c4dd209c254875d3e31ca2b4b020eb6b6ea3250accb94",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/test/chat/test_assistant_stop_lifecycle.py",
+      "sha256": "8dff353f8c534bb64afd8b86f1e972cee5e21aef7cbeb05db3dec64ec2403784",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/test/chat_session/test_moderation_continuation.py",
+      "sha256": "41a173dc007c17977670381a738d40850ca369f832cac113f79a9d980b64ad81",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/test/dsh/test_idle_workflow_activity.py",
+      "sha256": "81d4169be322ddb893db7d8aa1fe00d5e25cbc321340a4585235caccfcf60250",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/test/e2e/test_e2e_assistant_runtime.py",
+      "sha256": "15c5327b1198424811ccd4e503a50b1f1e8560f6acea60ed4b6a180b68f643a6",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/test/knowledge_unification/test_as_bindings.py",
+      "sha256": "aba95ec35df0c14b590c8f94faad4179fb31dcb0a86933111e5baea78e4b7aee",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/test/knowledge_unification/test_as_chat_admission.py",
+      "sha256": "7d80c02fc6146812eac0e2a335dd8f2a7167beb93c0eba636242dbcc78a36266",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/test/knowledge_unification/test_edge_chat.py",
+      "sha256": "b10184ae2ca155395a5d0a6cf157e82b088c5b74aee2e0da8cd22ac04b7bbe4f",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/test/knowledge_unification/test_wf_client_admission.py",
+      "sha256": "2f5fb1bcc836a4dc581ecac8af2f87992554397e2b09283d413045866b22fe35",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/test/linsight/test_assistant_knowledge_budget.py",
+      "sha256": "47d93d79e853fd781d819d093766030c8f92e39920112ce3a612608bbc3789bc",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/test/linsight/test_assistant_skills.py",
+      "sha256": "6670cf88441e2e9a3208f17a196e751c87b681a1505e3885a4e38c216e02b58e",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/test/llm/test_assistant_candidate_availability.py",
+      "sha256": "a90fd10cc692c44eb7799a0e37607b67f2291dfd5d804f16f9a13dd8a9878fa9",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/test/llm/test_assistant_management_scope.py",
+      "sha256": "bab2e809dc478c2e89e7961ca8a7652cfdd6429ad23e7cea1162472ada873e2b",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/test/llm/test_optional_chat_title.py",
+      "sha256": "94fe80b9ca7a43fdd0d4824caaae3af8df767ca4c2dde09ca6e68c42fcc8c41b",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/test/message/test_f017_message_session_service.py",
+      "sha256": "6d2e60757e6a7ebe3163886edd8e27cffe9c48870547a7a1dd37f8a6bc6aba3a",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/test/open_api/test_assistant_completion_errors.py",
+      "sha256": "edac4e841cb93868c8173f24a3a39893af487eb7032e2c141b47da54100452e7",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/test/open_api/test_websocket_tenant_revalidation.py",
+      "sha256": "18d7722da8565c9dbeb79cd2b910a66d2ec62eeb84e4bb18e53d6a1e5db4cb4b",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/test/public_endpoints/test_http_allowlist.py",
+      "sha256": "6cb59e631ad7b1568b940c6972192e438f9de0bd3e4bfabae9674ca18aa91d22",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/test/workflow/test_agent_node_history.py",
+      "sha256": "bd8979bae3671596d2ff9caddf63d8b4139b25a857e038dc179ffe2031efbf6c",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/test/workflow/test_assistant_runtime.py",
+      "sha256": "cbd10124c7e202c63f829e9dca578c3bdba9d802d559ef10621f95b0016b0667",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/test/workflow/test_execution_boundary.py",
+      "sha256": "d88a63374c21cc251c753130798d83226c50819622ff18f89e4169b5cbb08470",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/test/workflow/test_memory_session.py",
+      "sha256": "2b66748fb5f503c3fa5c83a758e9c737a6414de0727fd057ae2985c2d2d11ee7",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/test/workflow/test_public_workflow_continuation.py",
+      "sha256": "f8c2a71cf0ac8a9fb67b8a2ac209c04c02285399bc1ad20b8ad0c264da7d0bf1",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/test/workflow/test_security_merge_regressions.py",
+      "sha256": "ab84cba44fa27f067d230da82cf75ac2cf8397854a652caa63e863f03aca628a",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/test/workflow/test_workflow_auto_rerun_status.py",
+      "sha256": "5c7538bda90eefcc08805c312e6f6941154457a2af8662569483b78f7f8fcc89",
+      "state": "present"
+    },
+    {
+      "path": "src/backend/test/workflow/test_workflow_offline_input.py",
+      "sha256": "05d3d47e7ecdf1d3174cdbf39509aae8d7c67e001b1a7042fa8b66587f9a2653",
+      "state": "present"
+    },
+    {
+      "path": "src/frontend/client/src/api/assistantRuntime.test.ts",
+      "sha256": "1a11f4238bc36f548fdd14c0f76fa312442c5af1ff2479211d4ce3e606ba3e56",
+      "state": "present"
+    },
+    {
+      "path": "src/frontend/client/src/api/assistantRuntime.ts",
+      "sha256": "074eaefc1f5d301c3c60640e459d536318c6a703ae5267c9606db54e7a0dd026",
+      "state": "present"
+    },
+    {
+      "path": "src/frontend/client/src/locales/en/api_errors.gen.json",
+      "sha256": "8c8a9a412592fb5d417eca0999ffa14ca814bd39a1626c93c9293fe8c348a68a",
+      "state": "present"
+    },
+    {
+      "path": "src/frontend/client/src/locales/en/shared.gen.json",
+      "sha256": "787bff5fb3ef5a55380c346faecd6d9cb83d79e55b9fc84d80deb2aa40ef2ac0",
+      "state": "present"
+    },
+    {
+      "path": "src/frontend/client/src/locales/ja/api_errors.gen.json",
+      "sha256": "7967313d4c593d74e5568aca6cc1c9b1f72cbf23709d9e728ef10f334c1190c7",
+      "state": "present"
+    },
+    {
+      "path": "src/frontend/client/src/locales/ja/shared.gen.json",
+      "sha256": "7440f4eabb7a5d1f7bd98115d69cb5adfd3b05305ed37d7b20cbc9b2824644a8",
+      "state": "present"
+    },
+    {
+      "path": "src/frontend/client/src/locales/zh-Hans/api_errors.gen.json",
+      "sha256": "1bbdfb631c9a4f7ea71ab9599de5f9e37ad1f8f05990bafc5535b669609eff0c",
+      "state": "present"
+    },
+    {
+      "path": "src/frontend/client/src/locales/zh-Hans/shared.gen.json",
+      "sha256": "b7523943d893b46d942316e0aec522cc3729a47109d8dfc8dda54c9b3102a912",
+      "state": "present"
+    },
+    {
+      "path": "src/frontend/client/src/pages/appChat/ChatInput.tsx",
+      "sha256": "eb77e683087211843911671510d3cc55bd26d353d72887046da58d55d15fcd14",
+      "state": "present"
+    },
+    {
+      "path": "src/frontend/client/src/pages/appChat/ChatMessages.tsx",
+      "sha256": "6df548d573744dc1a7b9820848386fe1ffcee7d5760aee4de672a832f64ed9d1",
+      "state": "present"
+    },
+    {
+      "path": "src/frontend/client/src/pages/appChat/appChatFileUtils.ts",
+      "sha256": "7e6c2840616c0ada24e162b8c36bef2c83548f2c2d658d5906f0b52de2eeceb0",
+      "state": "present"
+    },
+    {
+      "path": "src/frontend/client/src/pages/appChat/assistantRuntimeFiles.test.tsx",
+      "sha256": "9e02d4ae9926cb9849b44658f531b6ff69018796fb0ffae6c998681ebaa74d30",
+      "state": "present"
+    },
+    {
+      "path": "src/frontend/client/src/pages/appChat/components/ClientMessageAttachments.runtime.test.tsx",
+      "sha256": "e2777c5710cdc0bc9e5097f0d4f5fde1fabb802455e2e31303a6657fc6bd3dbe",
+      "state": "present"
+    },
+    {
+      "path": "src/frontend/client/src/pages/appChat/components/ClientMessageAttachments.tsx",
+      "sha256": "7f0139e6f9d689c012640f9e72b0a43b51475c1f594e799c4ef2437198ba0197",
+      "state": "present"
+    },
+    {
+      "path": "src/frontend/client/src/pages/appChat/components/InputFiles.tsx",
+      "sha256": "538fa37ee5094e9310fcb75f76b071bcd7bad46bada0316c5f6179a366da17f2",
+      "state": "present"
+    },
+    {
+      "path": "src/frontend/client/src/pages/appChat/index.tsx",
+      "sha256": "d3b1310f96dc70bdf3722dbd9c13c6f3c6b161ddd898dc2a3f9c75eb1ff80329",
+      "state": "present"
+    },
+    {
+      "path": "src/frontend/client/src/pages/appChat/useAreaText.ts",
+      "sha256": "3d39cec0b10de6a9b2411fc487fb732f7ef218f1c2e6f4d987bacbc674ba3914",
+      "state": "present"
+    },
+    {
+      "path": "src/frontend/client/src/pages/appChat/useChatHelpers.ts",
+      "sha256": "4cc03cdc1ea485b8e16aac328e7d1d27a054d5806b7c88f842602403edff7429",
+      "state": "present"
+    },
+    {
+      "path": "src/frontend/client/src/pages/appChat/useWebsocket.ts",
+      "sha256": "14cfa744cdafd217ca282e6804456b2115502c7af1811a893c95c837641894bb",
+      "state": "present"
+    },
+    {
+      "path": "src/frontend/packages/api-client/src/referenceErrors.test.ts",
+      "sha256": "af0ad65800a604309ed0e2484af23de269972418e85e5bfd1457d21d9667ba9b",
+      "state": "present"
+    },
+    {
+      "path": "src/frontend/packages/api-client/src/referenceErrors.ts",
+      "sha256": "97b0b5a9a99ee0c6298f360157055a66a1903d02dba5332e345e847a1075ab84",
+      "state": "present"
+    },
+    {
+      "path": "src/frontend/packages/chat/src/components/ConversationAttachments.tsx",
+      "sha256": "94d1147c8650be797ba61c1575cbf6d204265d16946adbe8860da2b3d8645631",
+      "state": "present"
+    },
+    {
+      "path": "src/frontend/packages/chat/src/components/ConversationMessages.tsx",
+      "sha256": "f7d8b0f87df75d0bf22da5a0bf2aa3274b2a8b6a29334d60e113dba38c825ae6",
+      "state": "present"
+    },
+    {
+      "path": "src/frontend/packages/chat/src/components/MessageBubble.files.test.tsx",
+      "sha256": "ab2064f1d49681a44f4f3d545813ff0eb2cd1d71dc07ecf3edb99c038d1ebd5f",
+      "state": "present"
+    },
+    {
+      "path": "src/frontend/packages/chat/src/components/MessageBubble.tsx",
+      "sha256": "5d78b761721b79de05d4708779bf6e6168c1f0fe0744f6d8954dfd9d18f8e4a2",
+      "state": "present"
+    },
+    {
+      "path": "src/frontend/packages/chat/src/core/normalizeHistory.ts",
+      "sha256": "da714b71a06f7ae6a3b876ac4e22109fdaf5dfa26b8d1581f8a20ce3b5b850c3",
+      "state": "present"
+    },
+    {
+      "path": "src/frontend/packages/chat/src/core/types.ts",
+      "sha256": "c5e0914dcd304efc167b36d72d628fa8491ba017320ddaf5165e2cd276d0343a",
+      "state": "present"
+    },
+    {
+      "path": "src/frontend/packages/chat/src/hooks/useRuntimeContext.test.tsx",
+      "sha256": "4f4a6ba5c01d28ffe3ea16fb29db76884b4bb6ace042d8a76b660df26e3467b4",
+      "state": "present"
+    },
+    {
+      "path": "src/frontend/packages/chat/src/hooks/useRuntimeContext.ts",
+      "sha256": "82759a51cbc304d0f161e317ea0aa451d419b245de9ee4a8d312cc780553deaf",
+      "state": "present"
+    },
+    {
+      "path": "src/frontend/packages/chat/src/index.ts",
+      "sha256": "15d00665a7e945c1582fd23b2633457844be53d49ad8cc562216e2843aae0ab0",
+      "state": "present"
+    },
+    {
+      "path": "src/frontend/packages/locales/src/api_errors/en.json",
+      "sha256": "47391ea0dae17be9ffcabd1d73e5fca7db057d27130a3ff5e8fdabcee15b91d7",
+      "state": "present"
+    },
+    {
+      "path": "src/frontend/packages/locales/src/api_errors/ja.json",
+      "sha256": "a001f148233c3d514e1519aed60ec13148e5f863348a2ca790462a900e3aa3c7",
+      "state": "present"
+    },
+    {
+      "path": "src/frontend/packages/locales/src/api_errors/zh-Hans.json",
+      "sha256": "8d795f79ec84ecff9e01179027bc05b418bfb4ae792ac387b22fe4dddc19eacd",
+      "state": "present"
+    },
+    {
+      "path": "src/frontend/packages/locales/src/shared/en.json",
+      "sha256": "787bff5fb3ef5a55380c346faecd6d9cb83d79e55b9fc84d80deb2aa40ef2ac0",
+      "state": "present"
+    },
+    {
+      "path": "src/frontend/packages/locales/src/shared/ja.json",
+      "sha256": "7440f4eabb7a5d1f7bd98115d69cb5adfd3b05305ed37d7b20cbc9b2824644a8",
+      "state": "present"
+    },
+    {
+      "path": "src/frontend/packages/locales/src/shared/zh-Hans.json",
+      "sha256": "b7523943d893b46d942316e0aec522cc3729a47109d8dfc8dda54c9b3102a912",
+      "state": "present"
+    },
+    {
+      "path": "src/frontend/platform/public/locales/en-US/api_errors.json",
+      "sha256": "8c8a9a412592fb5d417eca0999ffa14ca814bd39a1626c93c9293fe8c348a68a",
+      "state": "present"
+    },
+    {
+      "path": "src/frontend/platform/public/locales/en-US/bs.json",
+      "sha256": "8e9dd62d79e2e3da27cf790624f0a8465d99505fc0716a86fcccc401d70a2c3f",
+      "state": "present"
+    },
+    {
+      "path": "src/frontend/platform/public/locales/en-US/flow.json",
+      "sha256": "6e630e5846da7ff2250453acbb6b28f470c94df93bfeab40255a507f44cd242f",
+      "state": "present"
+    },
+    {
+      "path": "src/frontend/platform/public/locales/en-US/model.json",
+      "sha256": "eb1cb759150b98777f857e12cb452dc981d6b447b791624ae550379ecb8dad28",
+      "state": "present"
+    },
+    {
+      "path": "src/frontend/platform/public/locales/en-US/shared.json",
+      "sha256": "787bff5fb3ef5a55380c346faecd6d9cb83d79e55b9fc84d80deb2aa40ef2ac0",
+      "state": "present"
+    },
+    {
+      "path": "src/frontend/platform/public/locales/ja/api_errors.json",
+      "sha256": "7967313d4c593d74e5568aca6cc1c9b1f72cbf23709d9e728ef10f334c1190c7",
+      "state": "present"
+    },
+    {
+      "path": "src/frontend/platform/public/locales/ja/bs.json",
+      "sha256": "6b2e1a223d912d45abae08095d477d698fbbe6be47865a7a2043f33d423afe75",
+      "state": "present"
+    },
+    {
+      "path": "src/frontend/platform/public/locales/ja/flow.json",
+      "sha256": "2d08a97a75c9fb01a450964ecb8b7f6f361366be0a09419919076bd52740983a",
+      "state": "present"
+    },
+    {
+      "path": "src/frontend/platform/public/locales/ja/model.json",
+      "sha256": "484feb5f6479e8ceba8fdc633100fa6f4a6e7d85235799736beef0c554e6d550",
+      "state": "present"
+    },
+    {
+      "path": "src/frontend/platform/public/locales/ja/shared.json",
+      "sha256": "7440f4eabb7a5d1f7bd98115d69cb5adfd3b05305ed37d7b20cbc9b2824644a8",
+      "state": "present"
+    },
+    {
+      "path": "src/frontend/platform/public/locales/zh-Hans/api_errors.json",
+      "sha256": "1bbdfb631c9a4f7ea71ab9599de5f9e37ad1f8f05990bafc5535b669609eff0c",
+      "state": "present"
+    },
+    {
+      "path": "src/frontend/platform/public/locales/zh-Hans/bs.json",
+      "sha256": "efbbbe48d18cdbbab57931e0147eb52fd78b473f75e543073f99a566a1948acf",
+      "state": "present"
+    },
+    {
+      "path": "src/frontend/platform/public/locales/zh-Hans/flow.json",
+      "sha256": "5d6f23fddd5774b3fb87a4db07caccbc9056b126cd0223606722f9319aa7f01d",
+      "state": "present"
+    },
+    {
+      "path": "src/frontend/platform/public/locales/zh-Hans/model.json",
+      "sha256": "4bf4eb5fe366f45653e0c73a394aa5f0b7255e2d356264a81f0397f0769f24ce",
+      "state": "present"
+    },
+    {
+      "path": "src/frontend/platform/public/locales/zh-Hans/shared.json",
+      "sha256": "b7523943d893b46d942316e0aec522cc3729a47109d8dfc8dda54c9b3102a912",
+      "state": "present"
+    },
+    {
+      "path": "src/frontend/platform/src/components/bs-comp/appChat/AssistantRuntimeAttachments.tsx",
+      "sha256": "b3fbe07ee88ba6546474ba0a00bf5b1f5c9b3b98201b4dca2b4998dbbe07f791",
+      "state": "present"
+    },
+    {
+      "path": "src/frontend/platform/src/components/bs-comp/appChat/PlatformConversationMessages.tsx",
+      "sha256": "b875fa5d79c8a1ac54a265aa31daebb010de5028da51f8c193aa9f932e948980",
+      "state": "present"
+    },
+    {
+      "path": "src/frontend/platform/src/components/bs-comp/chatComponent/ChatInput.tsx",
+      "sha256": "edbe3299144f1eb729164aa1877f5d4a95d54444b1a1ce4d42a642996550ac53",
+      "state": "present"
+    },
+    {
+      "path": "src/frontend/platform/src/components/bs-comp/chatComponent/index.tsx",
+      "sha256": "73a37886ac9fb089ab48ed70b9b97a02a471daca991ccf2896e01d27766e7e6d",
+      "state": "present"
+    },
+    {
+      "path": "src/frontend/platform/src/components/bs-comp/chatComponent/messageStore.ts",
+      "sha256": "ef22d651e31a4ba0072e7195fb0a4223fc95f00a7b3ad9801d8eece80880ace4",
+      "state": "present"
+    },
+    {
+      "path": "src/frontend/platform/src/components/bs-comp/formFields/AssistantModelSelect.tsx",
+      "sha256": "7e5c47fa7fc91c44ec029dd5e96c3535f1a1ff64ffc1fcf19f04b6c53d96e91b",
+      "state": "present"
+    },
+    {
+      "path": "src/frontend/platform/src/components/bs-comp/formFields/AssistantRuntimeSelect.test.tsx",
+      "sha256": "537cc5a8b3c59a7a679f0752700ab3a768149432fb19b31302ec420fb6946c8a",
+      "state": "present"
+    },
+    {
+      "path": "src/frontend/platform/src/components/bs-comp/formFields/AssistantSkillSelect.tsx",
+      "sha256": "cc1b30f201450092f3471e73d7aa3f46e929114a8c33638e23b0549600432358",
+      "state": "present"
+    },
+    {
+      "path": "src/frontend/platform/src/controllers/API/assistantRuntime.ts",
+      "sha256": "8dcc5fe0b1f43b4ccbea68fc0053a7a0055d81c94fc7e0a5b43bc5a15b1b8ef0",
+      "state": "present"
+    },
+    {
+      "path": "src/frontend/platform/src/controllers/API/workflow.ts",
+      "sha256": "1335b53fa98bb91b833c8e2990e6c7858998c557a924c3764173d6fb4d062079",
+      "state": "present"
+    },
+    {
+      "path": "src/frontend/platform/src/pages/BuildPage/assistant/editAssistant/ModelSelect.tsx",
+      "sha256": "a11a79a3e41271040c239f213d7a6e35d73acd1868b6f2977e595faad75fb58f",
+      "state": "present"
+    },
+    {
+      "path": "src/frontend/platform/src/pages/BuildPage/assistant/editAssistant/Setting.tsx",
+      "sha256": "bbe919106a86f0f591f41ae6243453a44e1e5a3b511fbf682754d3b0f56be06c",
+      "state": "present"
+    },
+    {
+      "path": "src/frontend/platform/src/pages/BuildPage/assistant/editAssistant/TestChat.runtimeFiles.test.tsx",
+      "sha256": "26449d1d0bcbf1afae0eb0ab70183692c85c90ff8383a47d2d3b7ea59a571186",
+      "state": "present"
+    },
+    {
+      "path": "src/frontend/platform/src/pages/BuildPage/assistant/editAssistant/TestChat.tsx",
+      "sha256": "40454a519a6d280fa12f4f4697b308ef4fe5d8e697e8d4addcc822d45bcb2bae",
+      "state": "present"
+    },
+    {
+      "path": "src/frontend/platform/src/pages/BuildPage/assistant/editAssistant/__tests__/memorySwitch.test.tsx",
+      "sha256": "a4242b953800e9b738592a609643b31c486e3eeed90210948643d5de2e2f2589",
+      "state": "present"
+    },
+    {
+      "path": "src/frontend/platform/src/pages/BuildPage/assistant/editAssistant/index.tsx",
+      "sha256": "fac5a68b61152a9ca17e1765c5e1673cac221ae884c6837dc35c70f864e6b7f4",
+      "state": "present"
+    },
+    {
+      "path": "src/frontend/platform/src/pages/BuildPage/flow/FlowChat/ChatPane.tsx",
+      "sha256": "62dfb073512cbb81f597f10a4a55b6df2f4e1b770fd8259a50f9a6d881775b06",
+      "state": "present"
+    },
+    {
+      "path": "src/frontend/platform/src/pages/BuildPage/flow/FlowNode/Parameter.tsx",
+      "sha256": "0eb60f1d0380c5e41bbd7a75f832e7ff5ee1c3a3375d6927c251a20317f764c1",
+      "state": "present"
+    },
+    {
+      "path": "src/frontend/platform/src/pages/BuildPage/flow/FlowNode/RunLog.tsx",
+      "sha256": "f2eed6a20ba8f1e2ebae2c25728a3850f0c225a5fde7c2da3f3e103abdcdeff6",
+      "state": "present"
+    },
+    {
+      "path": "src/frontend/platform/src/pages/BuildPage/flow/FlowNode/RunTest.tsx",
+      "sha256": "76d9a98bad0b845006c371b985d243edcc28ac4181fa908b6634b148d3564bf9",
+      "state": "present"
+    },
+    {
+      "path": "src/frontend/platform/src/pages/BuildPage/flow/FlowNode/component/AssistantRuntimeItems.tsx",
+      "sha256": "1cc584b36c9f4f432108de16446bb45ec5c39fb664924d79b167b10dab1bb510",
+      "state": "present"
+    },
+    {
+      "path": "src/frontend/platform/src/pages/BuildPage/flow/FlowNode/component/VarSelectItem.tsx",
+      "sha256": "4773385746043cefbe388a9c54ae161a85ba44ba6e43525ca16eed48ff221c9f",
+      "state": "present"
+    },
+    {
+      "path": "src/frontend/platform/src/pages/BuildPage/flow/hooks/useAssistantDebugContexts.test.tsx",
+      "sha256": "75c884638cbcc84a656abe9a40032bd81bed33186f1e444b05886d5c0d3fe2e2",
+      "state": "present"
+    },
+    {
+      "path": "src/frontend/platform/src/pages/BuildPage/flow/hooks/useAssistantDebugContexts.ts",
+      "sha256": "d92cf068eacbabbab3eb474d11fc77d57ba80011a7bdfb7744879f20e6a80887",
+      "state": "present"
+    },
+    {
+      "path": "src/frontend/platform/src/pages/ModelPage/manage/SystemModelConfig.test.tsx",
+      "sha256": "b42c45b9cbab0e281a4e3154e44014d73b9a22d10b35339fbbcc2df2a3ad9b95",
+      "state": "present"
+    },
+    {
+      "path": "src/frontend/platform/src/pages/ModelPage/manage/SystemModelConfig.tsx",
+      "sha256": "858a430ce35d2e95514b6786d1d549e43883f28f278bdf7cd5f1f3200baa1ebc",
+      "state": "present"
+    },
+    {
+      "path": "src/frontend/platform/src/pages/ModelPage/manage/tabs/AssistantOptimizationModel.test.tsx",
+      "sha256": "3e2d9d3a5915cb241106a198eb23cf527ff6df28511581465b3540cd07aefaf5",
+      "state": "present"
+    },
+    {
+      "path": "src/frontend/platform/src/pages/ModelPage/manage/tabs/AssistantOptimizationModel.tsx",
+      "sha256": "8be4c36ed16405a823b0b88cfa498f3dd0751e383f23321d10dfddbee35ccd61",
+      "state": "present"
+    },
+    {
+      "path": "src/frontend/platform/src/pages/ModelPage/manage/tabs/WorkbenchModel.commit.test.tsx",
+      "sha256": "3c12dce868f5f3adc97089bdb38dcb558eee40d0b495f716ef80d0734c04043f",
+      "state": "present"
+    },
+    {
+      "path": "src/frontend/platform/src/pages/ModelPage/manage/tabs/WorkbenchModel.memory.test.tsx",
+      "sha256": "a372f257f0e4674094c6817ea5767f3afb4d79b85dabf458f118b9e2a5f51a89",
+      "state": "present"
+    },
+    {
+      "path": "src/frontend/platform/src/pages/ModelPage/manage/tabs/WorkbenchModel.test.tsx",
+      "sha256": "5c32652b2ce43d1877a562961f4723b84d93b16c4d93fe313637134412e4e4c2",
+      "state": "present"
+    },
+    {
+      "path": "src/frontend/platform/src/pages/ModelPage/manage/tabs/WorkbenchModel.tsx",
+      "sha256": "52757ce9b87aacadff5e111fdada38965e6c378aa44e0c86fa5af33755fec7eb",
+      "state": "present"
+    },
+    {
+      "path": "src/frontend/platform/src/types/assistant/index.tsx",
+      "sha256": "fb8784d450d0c18c1e1b7903b64bd1e5ee6d4d3f255812833f2c6b4f3f98f54b",
+      "state": "present"
+    },
+    {
+      "path": "src/frontend/platform/src/types/flow/index.ts",
+      "sha256": "776676eda635e5c9986f32875fc0653a6316ac9c287a43a64ffcd2a28f3421cc",
+      "state": "present"
+    },
+    {
+      "path": "src/frontend/platform/src/util/flowCompatible.ts",
+      "sha256": "a2cbbfc84f2518c803f365232a67370f30dc6f459723c1238e7cd38574849893",
+      "state": "present"
+    },
+    {
+      "path": "src/frontend/platform/src/util/flowUtils.ts",
+      "sha256": "6485a34287b79fa9643aa27530fcf0bdcc8e4d2a477856cfeb6da0698cc12e78",
+      "state": "present"
+    },
+    {
+      "path": "src/frontend/platform/src/util/workflowAssistant.test.ts",
+      "sha256": "2e21048a16b4a2e20c98b187b6300190b78a1b8b3986143ee10165411501f399",
+      "state": "present"
+    },
+    {
+      "path": "src/frontend/platform/src/util/workflowAssistant.ts",
+      "sha256": "1c72322b5429f8eaed2e4394b8100d799c72694a399214eb36af93ae4bfdd98d",
+      "state": "present"
+    }
+  ]
+}

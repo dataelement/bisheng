@@ -1,6 +1,7 @@
 import itertools
 import json
 from hashlib import sha256
+from types import SimpleNamespace
 from typing import Any
 
 from fastapi import BackgroundTasks, Request
@@ -51,6 +52,9 @@ from bisheng.tool.domain.services.f048_tool_permission import SYSTEM_TOOL_ACTION
 from bisheng.workstation.domain.schemas.chat import UseKnowledgeBaseParam
 
 from ..models import TenantWorkstationConfigDao
+
+# F002 AC-16: the tags asked for (or the pinned tag) cover no file this user may search.
+NO_SCOPED_FILES_ERROR = "No searchable files carry the requested tags in this knowledge base"
 
 
 class WorkStationService(BaseService):
@@ -603,98 +607,6 @@ class WorkStationService(BaseService):
         )
         return [group for group in identified if "visible" in action_map.get(str(group["id"]), frozenset())]
 
-    # -- F005: auto-enabled tools -------------------------------------------
-    @staticmethod
-    def _auto_enabled_tool_keys_from(value: str | None) -> set[str]:
-        """``tool_key`` of every leaf under an auto-enabled group of a stored workstation payload.
-
-        Keys, not ids: an inherited config carries the root tenant's ids, while a
-        key names the same tool in every tenant, so no projection is needed.
-        """
-        if not value:
-            return set()
-        try:
-            raw = json.loads(value)
-        except (TypeError, ValueError):
-            logger.warning("workstation config: stored payload is not JSON; no auto-enabled tools")
-            return set()
-        keys: set[str] = set()
-        for group in raw.get("tools") or [] if isinstance(raw, dict) else []:
-            if not (isinstance(group, dict) and group.get("auto_enabled")):
-                continue
-            for child in group.get("children") or []:
-                if isinstance(child, dict) and child.get("tool_key"):
-                    keys.add(str(child["tool_key"]))
-        return keys
-
-    @classmethod
-    def auto_enabled_tool_ids(cls) -> set[int]:
-        """Ids, in the current tenant, of the tools its workstation config auto-enables (sync)."""
-        value, _, _, _ = cls._resolve_tenant_config(ConfigKeyEnum.WORKSTATION)
-        keys = cls._auto_enabled_tool_keys_from(value)
-        ids: set[int] = set()
-        for key in keys:
-            row = cls._lookup_builtin_tool(key)
-            if row is not None and row.id is not None:
-                ids.add(int(row.id))
-        return ids
-
-    @classmethod
-    async def aauto_enabled_tool_ids(cls) -> set[int]:
-        """Async ``auto_enabled_tool_ids``."""
-        value, _, _, _ = await cls._aresolve_tenant_config(ConfigKeyEnum.WORKSTATION)
-        keys = cls._auto_enabled_tool_keys_from(value)
-        if not keys:
-            return set()
-        with strict_tenant_filter():
-            async with get_async_db_session() as session:
-                rows = await session.exec(
-                    select(GptsTools.id).where(col(GptsTools.tool_key).in_(sorted(keys)), GptsTools.is_delete == 0)
-                )
-                return {int(row[0] if isinstance(row, tuple) else row) for row in rows.all()}
-
-    @classmethod
-    async def awith_auto_enabled_tools(cls, data: Any, login_user: UserPayload) -> Any:
-        """Return ``data`` with the auto-enabled tools this user may use added to ``data.tools``.
-
-        Only the login-state workbench entry calls this; the open API sends what
-        its caller passed (F005 AC-21). Tools already in the request are not
-        added twice. The added tools travel with the message, so a relay run that
-        reads it from the inbox carries them as well.
-        """
-        from bisheng.workstation.domain.schemas.chat import ToolPayload
-
-        config = await cls.get_daily_chat_config()
-        # The tenant projection writes the groups back as plain dicts, a stored config as ToolConfig.
-        groups = [
-            group
-            for group in (
-                tool if isinstance(tool, dict) else tool.model_dump(mode="json")
-                for tool in (config.tools if config else None) or []
-            )
-            if group.get("auto_enabled")
-        ]
-        if not groups:
-            return data
-        groups = await cls.afilter_tools_by_use_permission(groups, login_user)
-        present = {int(tool.id) for tool in data.tools or [] if tool.id}
-        added: list = []
-        for group in groups:
-            for child in group.get("children") or []:
-                tool_id = child.get("id")
-                if not tool_id or int(tool_id) in present:
-                    continue
-                present.add(int(tool_id))
-                added.append(ToolPayload(id=int(tool_id), tool_key=child.get("tool_key"), type="tool"))
-        if not added:
-            return data
-        logger.info(
-            "workstation send: added auto-enabled tools {} for user={}",
-            [tool.tool_key for tool in added],
-            login_user.user_id,
-        )
-        return data.model_copy(update={"tools": [*(data.tools or []), *added]})
-
     @classmethod
     async def afilter_org_kbs_by_visible_permission(
         cls,
@@ -954,16 +866,36 @@ class WorkStationService(BaseService):
 
     @classmethod
     async def get_open_api_daily_config(cls, login_user: UserPayload) -> dict[str, list]:
-        """Project the daily configuration onto the two safe Open API fields."""
+        """Models and tool whitelist for the Open API (F006 decision 6).
 
-        config = await cls.get_daily_chat_config()
-        if config is None:
-            return {"models": [], "tools": []}
-        tools = [tool.model_dump(mode="json") for tool in config.tools or []]
-        if tools:
-            tools = await cls.afilter_tools_by_use_permission(tools, login_user)
+        ``tools`` is every tool group the caller may use, not the workbench configuration and not the
+        caller's personal switches; knowledge retrieval is a dedicated entry and is left out. Each group
+        carries its ``usage_mode`` and all its non-deleted tools.
+        """
         from bisheng.dsh.domain.services.model_catalog import user_workbench_models
+        from bisheng.tool.domain.services.tool import DEDICATED_ENTRY_TOOL_KEY, ToolServices
+        from bisheng.tool.domain.services.user_availability import usage_mode_of
 
+        tools = []
+        for group in await ToolServices(login_user=login_user).get_tool_list(
+            action="visible", include_management=False
+        ):
+            children = [tool for tool in group.children or [] if not tool.is_delete]
+            if not children or any(tool.tool_key == DEDICATED_ENTRY_TOOL_KEY for tool in children):
+                continue
+            tools.append(
+                {
+                    "id": group.id,
+                    "name": group.name,
+                    "description": group.description,
+                    "is_preset": group.is_preset,
+                    "usage_mode": usage_mode_of(group),
+                    "children": [
+                        {"id": tool.id, "name": tool.name, "tool_key": tool.tool_key, "desc": tool.desc}
+                        for tool in children
+                    ],
+                }
+            )
         # Same list chat completion validates against: online models this user may see.
         models = await user_workbench_models(login_user.user_id)
         return {
@@ -973,15 +905,45 @@ class WorkStationService(BaseService):
 
     @classmethod
     async def update_daily_chat_config(cls, data: WorkstationConfig) -> WorkstationConfig:
-        """Update the default workstation configuration for daily chat."""
-        workstation_payload = data.model_copy(update={"models": None})
-        payload = workstation_payload.model_dump(mode="json")
-        await cls._aupsert_tenant_config(
-            ConfigKeyEnum.WORKSTATION,
-            payload=json.dumps(payload, ensure_ascii=True),
-        )
+        """Update the default workstation configuration for daily chat.
+
+        F006 decision 16: the admin page no longer edits ``tools``. The stored list is kept as it is,
+        because the upgrade backfill (and a rolled-back old build) still reads it. A tenant without its
+        own row stores the list it resolved to so far, so one save changes neither the upgrade plan nor
+        the old composer: an inherited child its projection of the root's list (the root's ids name the
+        root's rows, not the child's copies) and the root's raw ``webSearch``; a never-saved tenant the
+        built-in default list.
+        """
+        payload = data.model_copy(update={"models": None}).model_dump(mode="json")
+        value, inherited, source_tenant_id, has_override = await cls._aresolve_tenant_config(ConfigKeyEnum.WORKSTATION)
+        stored = cls._stored_payload(value)
+        if stored is not None and has_override:
+            payload["tools"] = stored.get("tools")
+        elif stored is not None and inherited:
+            payload["tools"] = stored.get("tools")
+            if payload["tools"]:
+                # parse_config normalises beta1 flat leaves before the projection, as the old read did.
+                parsed = cls.parse_config(SimpleNamespace(value=value))
+                projected = await cls._aproject_tools_for_current_tenant(parsed.tools, source_tenant_id)
+                payload["tools"] = [cls._to_plain_dict(group) for group in projected]
+            payload["webSearch"] = stored.get("webSearch")
+        else:
+            default = (await cls._abuild_default_daily_config()).model_dump(mode="json")
+            payload["tools"] = default.get("tools")
+        await cls._aupsert_tenant_config(ConfigKeyEnum.WORKSTATION, payload=json.dumps(payload, ensure_ascii=True))
         config, *_ = await cls.get_daily_chat_config_with_meta()
         return config
+
+    @staticmethod
+    def _stored_payload(value: str | None) -> dict | None:
+        if not value:
+            return None
+        try:
+            raw = json.loads(value)
+        except (TypeError, ValueError):
+            logger.warning("workstation config: stored payload is not JSON; saving the built-in default tools")
+            return None
+        return raw if isinstance(raw, dict) else None
 
     @classmethod
     async def get_daily_chat_config_with_meta(cls) -> tuple[WorkstationConfig | None, bool, int, bool, bool]:
@@ -1174,10 +1136,20 @@ class WorkStationService(BaseService):
                 ).all()
             child_type_by_name = {row.name: row for row in child_types}
             child_tool_by_key = {row.tool_key: row for row in child_tools}
+            # F006 decision 15: a new category gets the fresh-install usage mode, never the root's current one.
+            from bisheng.tool.domain.repositories.tool_usage_mode import MODE_FLAGS
+            from bisheng.workstation.domain.services.capability_usage_mode_backfill import FRESH_TOOL_GROUP_MODES
+
+            keys_by_root_type: dict[int, set[str]] = {}
+            for root_tool in root_tools:
+                keys_by_root_type.setdefault(root_tool.type, set()).add(root_tool.tool_key)
             type_map: dict[int, GptsToolsType] = {}
             for root_type in root_types:
                 child_type = child_type_by_name.get(root_type.name)
                 if child_type is None:
+                    fresh_modes = {FRESH_TOOL_GROUP_MODES.get(key) for key in keys_by_root_type.get(root_type.id, ())}
+                    fresh_mode = "auto" if "auto" in fresh_modes else "default" if "default" in fresh_modes else None
+                    default_checked, auto_enabled = MODE_FLAGS[fresh_mode or "optional"]
                     child_type = GptsToolsType(
                         name=root_type.name,
                         logo=root_type.logo,
@@ -1192,6 +1164,8 @@ class WorkStationService(BaseService):
                         tenant_id=tenant_id,
                         openapi_schema=root_type.openapi_schema,
                         is_shared=root_type.is_shared,
+                        default_checked=default_checked,
+                        auto_enabled=auto_enabled,
                     )
                     session.add(child_type)
                     await session.flush()
@@ -1328,17 +1302,17 @@ class WorkStationService(BaseService):
             except Exception as exc:
                 # Treat unexpected probe failure as not-visible — fail closed.
                 logger.warning(
-                    "[queryChunksFromDB] is_space_visible probe failed for kb_id=%s reason=%s",
+                    "[queryChunksFromDB] is_space_visible probe failed for kb_id={} reason={}",
                     kb_id,
-                    exc,
+                    type(exc).__name__,
                 )
                 visible = False
             if visible:
                 kept.append(kb_id)
             else:
                 skipped.append(kb_id)
-                logger.info(
-                    "[queryChunksFromDB] skipped_kb_id=%s reason=no_view_space",
+                logger.debug(
+                    "[queryChunksFromDB] skipped_kb_id={} reason=no_view_space",
                     kb_id,
                 )
 
@@ -1394,6 +1368,22 @@ class WorkStationService(BaseService):
         return [d for d in docs if int((getattr(d, "metadata", {}) or {}).get("document_id", -1)) in permitted]
 
     @classmethod
+    async def _candidate_scope(cls, kb_id: int, candidate_file_ids: dict[int, list[int]] | None, login_user):
+        """Index filter for a base's file scope; None when the base has no scope."""
+        if candidate_file_ids is None or kb_id not in candidate_file_ids:
+            return None
+        from bisheng.knowledge.domain.services.knowledge_file_visibility_service import (
+            IndexFilter,
+            KnowledgeFileVisibilityService,
+        )
+
+        files = candidate_file_ids[kb_id]
+        if not files:
+            return IndexFilter(strategy="empty")
+        visibility = KnowledgeFileVisibilityService(request=None, login_user=login_user)
+        return await visibility.build_index_prefilter(kb_id, candidate_file_ids=files)
+
+    @classmethod
     async def queryChunksFromDB(
         cls,
         question: str,
@@ -1401,8 +1391,14 @@ class WorkStationService(BaseService):
         max_token: int | None,
         login_user: UserPayload,
         sort_by_source_and_index: bool = True,
+        candidate_file_ids: dict[int, list[int]] | None = None,
     ) -> tuple[list[str], list[dict] | None, list[dict]]:
         """Query relevant knowledge blocks from the database.
+
+        ``candidate_file_ids`` limits a knowledge base to those files (tag scope,
+        F002). It is pushed into the Milvus / ES filter, so a narrow scope is not
+        crowded out by the rest of the base; an empty list reports the base as
+        having no searchable files instead of searching it.
 
         ``sort_by_source_and_index`` reorders the chunks of a base by file and
         position when they all come from one file; pass False to keep the
@@ -1520,17 +1516,11 @@ class WorkStationService(BaseService):
                     try:
                         from bisheng.knowledge.domain.services.space_flow_retrieval import aretrieve_space_documents
 
-                        selected_tag_id = use_knowledge_param.knowledge_space_tag_filters.get(int(kb_id))
                         metadata_filter = None
-                        if selected_tag_id is not None:
-                            from bisheng.knowledge.domain.services.knowledge_space_tag_filter_service import (
-                                KnowledgeSpaceTagFilterService,
-                            )
-
-                            tag_scope = await KnowledgeSpaceTagFilterService().build_index_prefilter(
-                                int(kb_id), selected_tag_id, login_user
-                            )
+                        tag_scope = await cls._candidate_scope(int(kb_id), candidate_file_ids, login_user)
+                        if tag_scope is not None:
                             if tag_scope.is_empty:
+                                failures.append({"id": int(kb_id), "name": "", "error": NO_SCOPED_FILES_ERROR})
                                 continue
 
                             def metadata_filter(_space, scope=tag_scope):
@@ -1572,16 +1562,10 @@ class WorkStationService(BaseService):
                 try:
                     milvus_kwargs = {"k": 100, "param": {"ef": 110}}
                     es_kwargs = {"k": 100}
-                    selected_tag_id = use_knowledge_param.knowledge_space_tag_filters.get(int(kb_id))
-                    if selected_tag_id is not None:
-                        from bisheng.knowledge.domain.services.knowledge_space_tag_filter_service import (
-                            KnowledgeSpaceTagFilterService,
-                        )
-
-                        scope_filter = await KnowledgeSpaceTagFilterService().build_index_prefilter(
-                            int(kb_id), selected_tag_id, login_user
-                        )
+                    scope_filter = await cls._candidate_scope(int(kb_id), candidate_file_ids, login_user)
+                    if scope_filter is not None:
                         if scope_filter.is_empty:
+                            failures.append({"id": int(kb_id), "name": kb_name, "error": NO_SCOPED_FILES_ERROR})
                             continue
                         if scope_filter.milvus_expr:
                             milvus_kwargs["expr"] = scope_filter.milvus_expr
@@ -1719,8 +1703,7 @@ class WorkStationService(BaseService):
              chat_service._count_tokens. We always drop from the FRONT
              (oldest) of the list so the latest user/AI turn is preserved.
 
-        ``max_tokens`` is resolved by the caller (typically from
-        ``daily_chat.history_max_tokens`` in the DB config). If ``None`` the
+        ``max_tokens`` is resolved by the caller. If ``None`` the
         token-cap stage is skipped — keep this for callers that only want
         row-count trimming or that manage budgeting themselves.
 

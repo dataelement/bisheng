@@ -106,6 +106,9 @@ async def test_domain_stream_does_not_write_errors_into_content(monkeypatch):
         def __init__(self, *_args, **_kwargs):
             pass
 
+        def configure_runtime(self, **kwargs):
+            assert kwargs["source_channel"] == "assistant_openai"
+
         async def init_assistant(self):
             return None
 
@@ -146,6 +149,9 @@ async def test_non_stream_error_is_a_standard_error_response(authorized, monkeyp
 
         def __init__(self, *_args, **_kwargs):
             pass
+
+        def configure_runtime(self, **kwargs):
+            assert kwargs["source_channel"] == "assistant_openai"
 
         async def init_assistant(self):
             return None

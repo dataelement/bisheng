@@ -1,4 +1,3 @@
-from bisheng.common.chat.client import ChatClient
 from bisheng.common.chat.types import IgnoreException, WorkType
 from bisheng.common.chat.utils import (
     SourceType,
@@ -8,8 +7,6 @@ from bisheng.common.chat.utils import (
 )
 
 __all__ = [
-    "ChatClient",
-    "ChatManager",
     "IgnoreException",
     "SourceType",
     "WorkType",
@@ -17,11 +14,3 @@ __all__ = [
     "process_node_data",
     "sync_judge_source",
 ]
-
-
-def __getattr__(name):
-    if name == "ChatManager":
-        from bisheng.common.chat.manager import ChatManager
-
-        return ChatManager
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

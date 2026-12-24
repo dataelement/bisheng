@@ -1,0 +1,71 @@
+FFFFF.............F...FF...F..F.FFF                                      [100%]
+=================================== FAILURES ===================================
+E   AttributeError: type object 'Agent' has no attribute 'authorize_chat_target'
+/Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/bisheng/common/chat/client.py:255: AttributeError: type object 'Agent' has no attribute 'authorize_chat_target'
+E   AttributeError: type object 'Agent' has no attribute 'authorize_chat_target'
+/Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/bisheng/common/chat/client.py:255: AttributeError: type object 'Agent' has no attribute 'authorize_chat_target'
+E   AttributeError: 'ChatClient' object has no attribute 'session_subject'
+/Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/bisheng/common/chat/client.py:259: AttributeError: 'ChatClient' object has no attribute 'session_subject'
+E   AttributeError: 'ChatClient' object has no attribute 'session_subject'
+
+During handling of the above exception, another exception occurred:
+E   AttributeError: 'object' object has no attribute 'send_json'
+/Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/bisheng/common/errcode/base.py:101: AttributeError: 'object' object has no attribute 'send_json'
+E   AttributeError: type object 'Agent' has no attribute 'authorize_chat_target'
+/Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/bisheng/common/chat/client.py:255: AttributeError: type object 'Agent' has no attribute 'authorize_chat_target'
+E   assert 0 == 2
+     +  where 0 = len([])
+/Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/test/chat_session/test_moderation_continuation.py:266: assert 0 == 2
+E   AttributeError: 'RedisCallback' object has no attribute 'workflow_pending_key'
+/Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/bisheng/worker/workflow/redis_callback.py:370: AttributeError: 'RedisCallback' object has no attribute 'workflow_pending_key'
+E   AssertionError: assert '' == 'continued title'
+      
+      - continued title
+/Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/test/chat_session/test_moderation_continuation.py:427: AssertionError: assert '' == 'continued title'
+E   AttributeError: 'RedisCallback' object has no attribute 'workflow_pending_key'
+/Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/bisheng/worker/workflow/redis_callback.py:394: AttributeError: 'RedisCallback' object has no attribute 'workflow_pending_key'
+E   fastapi.exceptions.HTTPException: 404: This resource does not exist
+/Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/bisheng/chat_session/domain/chat.py:618: fastapi.exceptions.HTTPException: 404: This resource does not exist
+E   AssertionError: assert {'deployment-...'output/r.md'} == {'keep.txt', 'output/r.md'}
+      
+      Extra items in the left set:
+      'deployment-keyring.json'
+      Use -v to get more diff
+/Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/test/linsight/test_code_interpreter_root_relocation.py:69: AssertionError: assert {'deployment-...'output/r.md'} == {'keep.txt', 'output/r.md'}
+E   PermissionError: [Errno 1] Operation not permitted
+
+The above exception was the direct cause of the following exception:
+E   urllib3.exceptions.NewConnectionError: HTTPConnection(host='127.0.0.1', port=9000): Failed to establish a new connection: [Errno 1] Operation not permitted
+
+The above exception was the direct cause of the following exception:
+E   urllib3.exceptions.MaxRetryError: HTTPConnectionPool(host='127.0.0.1', port=9000): Max retries exceeded with url: /tmp-dir/6ec0330593a04a9ea808ccce0029f35e.csv (Caused by NewConnectionError("HTTPConnection(host='127.0.0.1', port=9000): Failed to establish a new connection: [Errno 1] Operation not permitted"))
+/Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/.venv/lib/python3.11/site-packages/urllib3/util/retry.py:535: urllib3.exceptions.MaxRetryError: HTTPConnectionPool(host='127.0.0.1', port=9000): Max retries exceeded with url: /tmp-dir/6ec0330593a04a9ea808ccce0029f35e.csv (Caused by NewConnectionError("HTTPConnection(host='127.0.0.1', port=9000): Failed to establish a new connection: [Errno 1] Operation not permitted"))
+E   PermissionError: [Errno 1] Operation not permitted
+
+The above exception was the direct cause of the following exception:
+E   urllib3.exceptions.NewConnectionError: HTTPConnection(host='127.0.0.1', port=9000): Failed to establish a new connection: [Errno 1] Operation not permitted
+
+The above exception was the direct cause of the following exception:
+E   urllib3.exceptions.MaxRetryError: HTTPConnectionPool(host='127.0.0.1', port=9000): Max retries exceeded with url: /tmp-dir/560a56ff48244134814b93015c9fd6c9.csv (Caused by NewConnectionError("HTTPConnection(host='127.0.0.1', port=9000): Failed to establish a new connection: [Errno 1] Operation not permitted"))
+/Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/.venv/lib/python3.11/site-packages/urllib3/util/retry.py:535: urllib3.exceptions.MaxRetryError: HTTPConnectionPool(host='127.0.0.1', port=9000): Max retries exceeded with url: /tmp-dir/560a56ff48244134814b93015c9fd6c9.csv (Caused by NewConnectionError("HTTPConnection(host='127.0.0.1', port=9000): Failed to establish a new connection: [Errno 1] Operation not permitted"))
+=============================== warnings summary ===============================
+.venv/lib/python3.11/site-packages/jieba/_compat.py:18
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/.venv/lib/python3.11/site-packages/jieba/_compat.py:18: UserWarning: pkg_resources is deprecated as an API. See https://setuptools.pypa.io/en/latest/pkg_resources.html. The pkg_resources package is slated for removal as early as 2025-11-30. Refrain from using this package or pin to Setuptools<81.
+    import pkg_resources
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED test/knowledge_unification/test_as_chat_admission.py::test_both_normal_and_debug_agent_construction_pass_the_original_object[chat-a]
+FAILED test/knowledge_unification/test_as_chat_admission.py::test_both_normal_and_debug_agent_construction_pass_the_original_object[]
+FAILED test/knowledge_unification/test_as_chat_admission.py::test_normal_chat_keeps_original_online_requirement
+FAILED test/knowledge_unification/test_as_chat_admission.py::test_stale_run_cache_is_cleared_and_next_message_can_initialize
+FAILED test/knowledge_unification/test_as_chat_admission.py::test_initial_admission_failure_never_caches_an_uninitialized_agent
+FAILED test/chat_session/test_moderation_continuation.py::test_refreshed_browser_reads_owned_home_history_under_managed_target
+FAILED test/chat_session/test_moderation_continuation.py::test_workflow_input_update_uses_original_conversation_tenant
+FAILED test/chat_session/test_moderation_continuation.py::test_workflow_title_reads_storage_owner_but_uses_execution_models
+FAILED test/chat_session/test_moderation_continuation.py::test_workflow_async_input_update_restores_execution_before_enqueue
+FAILED test/message/test_f017_message_session_service.py::test_get_or_create_session_skips_when_existing
+FAILED test/linsight/test_code_interpreter_root_relocation.py::test_snapshot_skips_hidden_and_pycache
+FAILED test/linsight/test_local_executor_continuity.py::test_local_files_survive_cleanup_and_followup[False]
+FAILED test/linsight/test_local_executor_continuity.py::test_local_files_survive_cleanup_and_followup[True]
+13 failed, 22 passed, 1 warning in 15.43s

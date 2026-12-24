@@ -65,3 +65,33 @@ export type DshCredits = {
 export async function getDshCredits(signal?: AbortSignal): Promise<DshCredits> {
   return unwrap(await request.get<Envelope<DshCredits>>('/api/v1/dsh/me/credits', { signal }));
 }
+
+/** Default model for new conversations; model ids are BISHENG LLM ids. */
+export type DefaultModelState = {
+  /** `mode: null` = follow the company default (no stored setting, or one set back to follow). */
+  /** `display_name` is kept while the model is hidden, and null once it is deleted. */
+  personal: { mode: 'model' | 'last' | null; model_id: number | null; display_name?: string | null; unavailable: boolean; version?: number };
+  tenant: { model_id: number | null; display_name?: string | null; visible: boolean };
+  /** `last`: use the local last pick, then the remaining fallbacks. */
+  effective: { source: 'personal' | 'tenant' | 'last'; model_id: number | null };
+};
+/** `version`: the `personal.version` this change is based on; a newer save on the server wins. */
+export type DefaultModelUpdate = ({ mode: 'model'; model_id: number } | { mode: 'last' | null }) & { version?: number };
+
+// Bounded: a save must report failure (E9) rather than hang.
+const DEFAULT_MODEL_TIMEOUT_MS = 15_000;
+// Failures are handled where they surface (the chat falls back, settings shows its notice):
+// no service-availability check (an offline poll would otherwise bring up the maintenance
+// page over an unsent draft), no 403 redirect, no global error toast.
+const DEFAULT_MODEL_REQUEST = {
+  timeout: DEFAULT_MODEL_TIMEOUT_MS,
+  skipMaintenance: true,
+  skip403Redirect: true,
+  showError: false,
+};
+export async function getDefaultModel(signal?: AbortSignal): Promise<DefaultModelState> {
+  return unwrap(await request.get<Envelope<DefaultModelState>>('/api/v1/dsh/me/default-model', { signal, ...DEFAULT_MODEL_REQUEST }));
+}
+export async function saveDefaultModel(update: DefaultModelUpdate): Promise<DefaultModelState> {
+  return unwrap(await request.put('/api/v1/dsh/me/default-model', update, DEFAULT_MODEL_REQUEST));
+}

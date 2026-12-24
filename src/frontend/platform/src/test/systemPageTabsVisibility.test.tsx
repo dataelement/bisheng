@@ -51,6 +51,7 @@ const renderWithUser = (
   user: UserShape,
   openApiManagementEnabled = true,
   appRuntimeEnabled = true,
+  inviteCodeEnabled = true,
 ) => {
   const value = {
     user,
@@ -59,7 +60,7 @@ const renderWithUser = (
     setContextOpen: () => {},
   } as unknown as React.ContextType<typeof userContext>;
   const location = {
-    appConfig: { openApiManagementEnabled, appRuntimeEnabled },
+    appConfig: { openApiManagementEnabled, appRuntimeEnabled, inviteCodeEnabled },
   } as unknown as React.ContextType<typeof locationContext>;
   return render(
     <locationContext.Provider value={location}>
@@ -122,6 +123,12 @@ describe("SystemPage tab visibility (PRD §3.3)", () => {
     renderWithUser({ role: "admin", user_id: 1 }, true, false);
     expect(screen.getByRole("tab", { name: SYSCFG })).toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: RESOURCE_TIER })).toBeNull();
+  });
+
+  it("hides the invite-code tab from a global super admin when the invite-code switch is off", () => {
+    renderWithUser({ role: "admin", user_id: 1 }, true, true, false);
+    expect(screen.queryByRole("tab", { name: INVITE })).toBeNull();
+    expect(screen.getByRole("tab", { name: SYSCFG })).toBeInTheDocument();
   });
 
   it("hides the Open API tabs from a global super admin when the deployment has not opted in", () => {

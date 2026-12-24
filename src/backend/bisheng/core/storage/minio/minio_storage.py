@@ -546,8 +546,8 @@ class MinioStorage(BaseStorage, ABC):
             root_name = _translate_to_root_prefix(object_name)
             if root_name is None:
                 raise _thaw_s3_error(e)
-            logger.info(
-                "[F017] MinIO fallback: %s not found, retry at Root path %s",
+            logger.debug(
+                "[F017] MinIO fallback: {} not found, retry at Root path {}",
                 object_name,
                 root_name,
             )
@@ -591,8 +591,8 @@ class MinioStorage(BaseStorage, ABC):
             root_name = _translate_to_root_prefix(object_name)
             if root_name is None:
                 raise _thaw_s3_error(e)
-            logger.info(
-                "[F017] MinIO download fallback: %s not found, retry at Root path %s",
+            logger.debug(
+                "[F017] MinIO download fallback: {} not found, retry at Root path {}",
                 object_name,
                 root_name,
             )

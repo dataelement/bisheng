@@ -15,6 +15,7 @@ verbatim-id contract (design §3 decision 6).
 
 from __future__ import annotations
 
+import inspect
 from typing import Any
 
 from loguru import logger
@@ -46,13 +47,33 @@ async def handles_for_chunks(
     items: list[CitationRegistryItemSchema],
     chunks: list[str],
 ) -> list[str]:
-    """Swap each chunk's registry key for its handle; drop keys left without one."""
+    """Swap each chunk's registry key for its handle; drop keys left without one.
+
+    F002: deep research passes its ``LinsightCitationScope`` here too. That scope
+    records asynchronously and keeps the raw registry key when handles are off
+    or allocation fails (F069 AC-17); the daily scope shows no id instead.
+    """
     if scope is None:
         return chunks
-    scope.record_seen(items)
+    daily = isinstance(scope, DailyCitationScope)
+    try:
+        seen = scope.record_seen(items)
+        if inspect.isawaitable(seen):
+            await seen
+    except Exception:
+        # The completion audit loses these sources; the search result still goes out.
+        logger.opt(exception=True).warning("[citation] record_seen failed; continuing")
+    if not getattr(scope, "enabled", True):
+        return chunks
     handles = await assign_handles(scope, items) if items else {}
     if items and not handles:
-        logger.error(f"[daily-citation] handle allocation failed chat={scope.session_id}; results carry no source id")
+        logger.error(
+            f"[citation] handle allocation failed chat={getattr(scope, 'session_id', None)}; results keep no handle"
+        )
+        if not daily:
+            return chunks
+    if not daily:
+        return [swap_chunk_id_for_handle(chunk, handles) for chunk in chunks]
     return [drop_chunk_ids(swap_chunk_id_for_handle(chunk, handles)) for chunk in chunks]
 
 

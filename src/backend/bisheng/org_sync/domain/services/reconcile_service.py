@@ -28,7 +28,6 @@ from __future__ import annotations
 import time
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
-from typing import Optional
 
 from loguru import logger
 
@@ -95,7 +94,6 @@ from bisheng.tenant.domain.services.user_tenant_sync_service import (
     UserTenantSyncService,
 )
 
-
 # ---------------------------------------------------------------------------
 # Result DTO
 # ---------------------------------------------------------------------------
@@ -110,7 +108,7 @@ class ReconcileResult:
     """
 
     skipped: bool = False
-    skip_reason: Optional[str] = None
+    skip_reason: str | None = None
     applied_upsert: int = 0
     applied_archive: int = 0
     cross_tenant_moves: int = 0
@@ -433,11 +431,11 @@ class OrgReconcileService:
                     int(existing.id),
                     reason="celery_reconcile_archive",
                 )
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:
                 logger.warning(
-                    "archive_cleanup failed for dept %s: %s",
+                    "archive_cleanup failed for dept {}: {}",
                     existing.id,
-                    e,
+                    type(e).__name__,
                 )
             try:
                 await DepartmentDeletionHandler.on_deleted(

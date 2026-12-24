@@ -1,4 +1,5 @@
 """Unit tests for FileEncodingTransformer pure logic."""
+
 from datetime import datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
@@ -7,9 +8,9 @@ import pytest
 
 import bisheng.knowledge.rag.pipeline.transformer.file_encoding as _enc_mod
 from bisheng.knowledge.rag.pipeline.transformer.file_encoding import (
-    FileEncodingTransformer,
-    VALID_PATTERN,
     FALLBACK,
+    VALID_PATTERN,
+    FileEncodingTransformer,
 )
 
 
@@ -36,7 +37,9 @@ def test_fallback_value():
 
 def test_compose_encoding_pads_seq():
     kf = SimpleNamespace(
-        id=1, file_encoding=None, file_name="x.pdf",
+        id=1,
+        file_encoding=None,
+        file_name="x.pdf",
         abstract="some abstract",
         knowledge_id=10,
         create_time=datetime(2026, 4, 15, 10, 0, 0),
@@ -49,8 +52,12 @@ def test_compose_encoding_pads_seq():
 
 def test_seq_capped_at_99999999():
     kf = SimpleNamespace(
-        id=1, file_encoding=None, file_name="x.pdf",
-        abstract="x", knowledge_id=10, create_time=datetime(2026, 4, 15),
+        id=1,
+        file_encoding=None,
+        file_name="x.pdf",
+        abstract="x",
+        knowledge_id=10,
+        create_time=datetime(2026, 4, 15),
     )
     t = FileEncodingTransformer(invoke_user_id=42, knowledge_file=kf)
     assert t._cap_seq(0) == 1
@@ -62,7 +69,10 @@ def test_seq_capped_at_99999999():
 
 def test_month_window():
     kf = SimpleNamespace(
-        id=1, file_encoding=None, file_name="x", abstract="x",
+        id=1,
+        file_encoding=None,
+        file_name="x",
+        abstract="x",
         knowledge_id=10,
         create_time=datetime(2026, 4, 15, 10, 30, 0),
     )
@@ -74,7 +84,10 @@ def test_month_window():
 
 def test_month_window_december_rolls_over():
     kf = SimpleNamespace(
-        id=1, file_encoding=None, file_name="x", abstract="x",
+        id=1,
+        file_encoding=None,
+        file_name="x",
+        abstract="x",
         knowledge_id=10,
         create_time=datetime(2026, 12, 31, 23, 59, 59),
     )
@@ -87,13 +100,16 @@ def test_month_window_december_rolls_over():
 @pytest.mark.asyncio
 async def test_do_work_skips_when_shougang_disabled():
     kf = SimpleNamespace(
-        id=1, file_encoding=None, file_name="x", abstract="x",
+        id=1,
+        file_encoding=None,
+        file_name="x",
+        abstract="x",
         knowledge_id=10,
         create_time=datetime(2026, 4, 15),
     )
     t = FileEncodingTransformer(invoke_user_id=42, knowledge_file=kf)
     fake_conf = SimpleNamespace(enabled=False, prefix=None)
-    with patch.object(_enc_mod.bisheng_settings, 'aget_shougang_conf', AsyncMock(return_value=fake_conf)):
+    with patch.object(_enc_mod.bisheng_settings, "aget_shougang_conf", AsyncMock(return_value=fake_conf)):
         await t._do_work()
     assert kf.file_encoding is None
 
@@ -101,12 +117,43 @@ async def test_do_work_skips_when_shougang_disabled():
 @pytest.mark.asyncio
 async def test_do_work_skips_when_encoding_already_present():
     kf = SimpleNamespace(
-        id=1, file_encoding="GF-STD-SC-20260300000001", file_name="x", abstract="x",
+        id=1,
+        file_encoding="GF-STD-SC-20260300000001",
+        file_name="x",
+        abstract="x",
         knowledge_id=10,
         create_time=datetime(2026, 4, 15),
     )
     t = FileEncodingTransformer(invoke_user_id=42, knowledge_file=kf)
     fake_conf = SimpleNamespace(enabled=True, prefix="GF")
-    with patch.object(_enc_mod.bisheng_settings, 'aget_shougang_conf', AsyncMock(return_value=fake_conf)):
+    with patch.object(_enc_mod.bisheng_settings, "aget_shougang_conf", AsyncMock(return_value=fake_conf)):
         await t._do_work()
     assert kf.file_encoding == "GF-STD-SC-20260300000001"
+
+
+def test_transform_documents_runs_on_registered_bridge_loop():
+    """The Celery worker's bridge loop owns the process-wide DB / Redis clients.
+    The transformer must use that loop, not a private one: a private loop drove
+    those clients from a second loop on test env H ("attached to a different loop")."""
+    import asyncio
+    import threading
+
+    from bisheng.utils.async_utils import set_preferred_bridge_loop
+
+    worker_loop = asyncio.new_event_loop()
+    threading.Thread(target=worker_loop.run_forever, daemon=True).start()
+    set_preferred_bridge_loop(worker_loop)
+    seen = {}
+
+    async def fake_conf(self):
+        seen["loop"] = asyncio.get_running_loop()
+        return SimpleNamespace(enabled=False, prefix=None)
+
+    kf = SimpleNamespace(id=1, file_encoding=None, knowledge_id=10, create_time=datetime(2026, 4, 15))
+    try:
+        with patch.object(type(_enc_mod.bisheng_settings), "aget_shougang_conf", fake_conf):
+            FileEncodingTransformer(invoke_user_id=42, knowledge_file=kf).transform_documents([])
+        assert seen["loop"] is worker_loop
+    finally:
+        set_preferred_bridge_loop(None)
+        worker_loop.call_soon_threadsafe(worker_loop.stop)

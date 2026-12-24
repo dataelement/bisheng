@@ -1,9 +1,9 @@
 import { configuredKnowledgeDefaults, splitComposerKnowledge } from './composerKnowledge';
 
-const org = (id: string) => ({ id, name: `kb ${id}`, type: 'org' });
+const space = (id: string) => ({ id, name: `kb ${id}`, type: 'space' });
 
 it('keeps every selection visible when nothing is hidden', () => {
-    const selected = [org('1'), org('2')];
+    const selected = [space('1'), space('2')];
 
     expect(splitComposerKnowledge(selected, [{ id: 1, name: 'A' }, { id: 2, name: 'B', show_in_composer: true }])).toEqual({
         visible: selected,
@@ -13,7 +13,7 @@ it('keeps every selection visible when nothing is hidden', () => {
 });
 
 it('moves configured knowledge bases hidden from the composer out of the tags', () => {
-    const selected = [org('1'), org('2'), org('3')];
+    const selected = [space('1'), space('2'), space('3')];
 
     const { visible, hidden } = splitComposerKnowledge(selected, [{ id: 2, name: 'B', show_in_composer: false }]);
 
@@ -21,21 +21,19 @@ it('moves configured knowledge bases hidden from the composer out of the tags', 
     expect(hidden.map((kb) => kb.id)).toEqual(['2']);
 });
 
-it('matches only org selections, comparing ids as strings', () => {
-    const space = { id: '2', name: 'space 2', type: 'space' };
+it('compares ids as strings', () => {
+    const { visible, hidden } = splitComposerKnowledge([space('2')], [{ id: 2, name: 'B', show_in_composer: false }]);
 
-    const { visible, hidden } = splitComposerKnowledge([space, org('2')], [{ id: 2, name: 'B', show_in_composer: false }]);
-
-    expect(visible).toEqual([space]);
-    expect(hidden).toEqual([org('2')]);
+    expect(visible).toEqual([]);
+    expect(hidden).toEqual([space('2')]);
 });
 
 it('preselects every configured knowledge base, shown or not', () => {
     const config = { orgKbs: [{ id: 1, name: 'A' }, { id: 2, name: 'B', show_in_composer: false }] };
 
     expect(configuredKnowledgeDefaults(config)).toEqual([
-        { id: '1', name: 'A', type: 'org' },
-        { id: '2', name: 'B', type: 'org' },
+        { id: '1', name: 'A', type: 'space' },
+        { id: '2', name: 'B', type: 'space' },
     ]);
     expect(configuredKnowledgeDefaults({ ...config, knowledgeBase: { enabled: false } })).toEqual([]);
     expect(configuredKnowledgeDefaults(undefined)).toEqual([]);

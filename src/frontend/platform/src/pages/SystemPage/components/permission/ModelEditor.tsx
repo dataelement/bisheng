@@ -11,10 +11,10 @@ import type {
 import { cn } from "@/utils";
 import { Button, Checkbox, Input, Switch, Tag, Tooltip, TooltipProvider, toast } from "@bisheng/ui";
 import { Outlined } from "bisheng-icons";
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
-import { actionLabel } from "./actionLabels";
+import { actionLabel, resourceTypeLabel } from "./actionLabels";
 
 const NEW_MODEL: PermissionCatalogModel = {
   key: "__new_custom_model__",
@@ -30,7 +30,7 @@ const NEW_MODEL: PermissionCatalogModel = {
 
 const RISK_COLORS = { 1: "default", 2: "success", 3: "warning", 4: "danger" } as const;
 const COLUMN_WIDTHS = { name: 112, risk: 120, active: 80, grant: 96 };
-const PERMISSION_COLUMN_WIDTH = 80;
+const PERMISSION_COLUMN_WIDTH = 98;
 const NAME_COLUMN = "xl:sticky xl:left-0";
 const RISK_COLUMN = "xl:sticky xl:left-[var(--permission-risk-left)]";
 const ACTIVE_COLUMN = "xl:sticky xl:right-[var(--permission-active-right)]";
@@ -75,6 +75,24 @@ function createModelForm(model: PermissionCatalogModel): ModelForm {
 function canGrantSameLevel(actions: PermissionCatalogAction[], selected: Set<string>) {
   return selected.has("manage_permission") && actions.some(
     (action) => action.code === "manage_permission" && action.active && action.level !== null,
+  );
+}
+
+interface HeaderHintProps {
+  label: string;
+  content: ReactNode;
+}
+
+function HeaderHint({ label, content }: HeaderHintProps) {
+  return (
+    <span className="inline-flex max-w-full items-center gap-1 align-middle">
+      <span className="min-w-0 break-words">{label}</span>
+      <Tooltip content={content}>
+        <span role="img" aria-label={label} tabIndex={0} className="inline-flex shrink-0 cursor-help rounded text-text-3 outline-none focus-visible:shadow-focus">
+          <Outlined.Question aria-hidden size={14} />
+        </span>
+      </Tooltip>
+    </span>
   );
 }
 
@@ -494,14 +512,7 @@ export function ModelCatalogPanel({
                 {t("model.name")}
               </TableHead>
               <TableHead scope="col" rowSpan={headerRowCount} aria-label={t("model.derivedLevel")} className={cn(HEADER_CELL, RISK_COLUMN, LEFT_EDGE_DIVIDER, "xl:z-[3]")}>
-                <span className="inline-flex items-center gap-1">
-                  <span>{t("model.derivedLevel")}</span>
-                  <Tooltip content={t("model.riskHint")}>
-                    <span role="img" aria-label={t("model.derivedLevel")} tabIndex={0} className="inline-flex shrink-0 rounded text-text-3 outline-none focus-visible:shadow-focus">
-                      <Outlined.Question aria-hidden size={14} />
-                    </span>
-                  </Tooltip>
-                </span>
+                <HeaderHint label={t("model.derivedLevel")} content={t("model.riskHint")} />
               </TableHead>
               {actionGroups.map(({ level, members, showDivider }) => (
                 <TableHead
@@ -518,14 +529,7 @@ export function ModelCatalogPanel({
                 {t("model.activeColumn")}
               </TableHead>
               <TableHead scope="col" rowSpan={headerRowCount} aria-label={t("model.allowSameLevel")} className={cn(HEADER_CELL, GRANT_COLUMN, "xl:z-[3]")}>
-                <span className="inline-flex items-center gap-1">
-                  <span>{t("model.allowSameLevel")}</span>
-                  <Tooltip content={t("model.allowSameLevelHint")}>
-                    <span role="img" aria-label={t("model.allowSameLevel")} tabIndex={0} className="inline-flex shrink-0 rounded text-text-3 outline-none focus-visible:shadow-focus">
-                      <Outlined.Question aria-hidden size={14} />
-                    </span>
-                  </Tooltip>
-                </span>
+                <HeaderHint label={t("model.allowSameLevel")} content={t("model.allowSameLevelHint")} />
               </TableHead>
               <TableHead scope="col" rowSpan={headerRowCount} className={cn(HEADER_CELL, OPERATIONS_COLUMN, "xl:z-[3]")}>
                 {t("model.operations")}
@@ -533,13 +537,24 @@ export function ModelCatalogPanel({
             </TableRow>
             {columns.length > 0 && (
               <TableRow hoverable={false}>
-                {columns.map(({ action, showDivider }) => (
-                  <TableHead key={action.code} scope="col" className={cn(HEADER_CELL, "top-9 h-9 px-1", showDivider && GROUP_DIVIDER)}>
-                    <span className="text-body font-medium text-text-1">
-                      {actionLabel(t, action.code, action.name)}
-                    </span>
-                  </TableHead>
-                ))}
+                {columns.map(({ action, showDivider }) => {
+                  const label = actionLabel(t, action.code, action.name);
+                  const resources = action.resource_types.map((type) => resourceTypeLabel(t, type)).join(t("impact.actionSeparator"));
+                  const rule = t(`actionRule.${action.code}`, { defaultValue: "" });
+                  return (
+                    <TableHead key={action.code} scope="col" aria-label={label} className={cn(HEADER_CELL, "top-9 h-9 px-1", showDivider && GROUP_DIVIDER)}>
+                      <HeaderHint
+                        label={label}
+                        content={
+                          <>
+                            <p>{t("actionLevel.appliesTo")}{resources}</p>
+                            {rule && <p className="mt-1">{t("actionLevel.rule")}{rule}</p>}
+                          </>
+                        }
+                      />
+                    </TableHead>
+                  );
+                })}
               </TableRow>
             )}
           </TableHeader>

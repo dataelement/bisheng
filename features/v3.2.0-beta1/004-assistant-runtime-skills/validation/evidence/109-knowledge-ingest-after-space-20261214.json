@@ -1,0 +1,12 @@
+{
+  "tenant_id": 2,
+  "knowledge_id": 2,
+  "files": [
+    {
+      "id": 1,
+      "file_name": "e2e-assistant-quality-allowed.txt",
+      "status": 2,
+      "remark": ""
+    }
+  ]
+}

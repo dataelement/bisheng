@@ -1,6 +1,7 @@
 import { useContext, useState } from "react";
 import { locationContext } from "@/contexts/locationContext";
 import { userContext } from "@/contexts/userContext";
+import { PrivacyAuditPanel } from "./PrivacyAuditPanel";
 import { RuntimeAuditPanel } from "./runtime/RuntimeAuditPanel";
 import { Segmented, Tabs } from "@bisheng/ui";
 import type { RuntimeAuditKind } from "@/controllers/API/runtimeAudit";
@@ -44,6 +45,7 @@ export function LogPage() {
                 { key: 'app', label: t('log.appUsage'), icon: <Outlined.Application aria-hidden="true" />, children: <div className="flex min-h-0 flex-1 flex-col pt-2"><AppUseLog /></div> },
                 { key: 'system', label: t('log.systemOperations'), icon: <Outlined.History aria-hidden="true" />, children: <div className="flex min-h-0 flex-1 flex-col pt-2"><SystemLog /></div> },
                 ...(showRuntime ? [{ key: "runtime", label: t("log.runtime.title"), icon: <Outlined.DeviceDesktopExchange aria-hidden="true" />, children: <RuntimeAuditPanel kind={runtimeKind} /> }] : []),
+                ...(appConfig.isPro ? [{ key: "privacy", label: t("model:privacy.title"), children: <PrivacyAuditPanel /> }] : []),
             ]}
         />
     </div>

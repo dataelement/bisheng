@@ -7,17 +7,17 @@ registers them in that module (``memory_runtime_config`` is autouse there).
 
 from __future__ import annotations
 
-import json
 from types import SimpleNamespace
 from typing import Any
 
 import pytest
 from langchain_core.callbacks import AsyncCallbackHandler
 from langchain_core.language_models import BaseChatModel
-from langchain_core.messages import AIMessage, BaseMessage, SystemMessage, ToolMessage
-from langchain_core.outputs import ChatGeneration, ChatResult
+from langchain_core.messages import AIMessage, AIMessageChunk, BaseMessage, SystemMessage, ToolMessage
+from langchain_core.outputs import ChatGeneration, ChatGenerationChunk, ChatResult
 
 from bisheng.assistant.application.execution_admission import AssistantExecutionAdmission
+from bisheng.chat_session.application.chat.client import ChatClient
 from bisheng.common.dependencies.user_deps import UserPayload
 from bisheng.database.models.assistant import Assistant
 from bisheng.database.models.session import MessageSession
@@ -53,6 +53,8 @@ class StubChatModel(BaseChatModel):
         return self
 
     def _generate(self, messages, stop=None, run_manager=None, **kwargs) -> ChatResult:
+        if kwargs.get("tools"):
+            self.bound.append([item.get("function", item)["name"] for item in kwargs["tools"]])
         self.received.append(list(messages))
         reply = self.replies.pop(0) if self.replies else "done"
         if isinstance(reply, Exception):
@@ -60,17 +62,20 @@ class StubChatModel(BaseChatModel):
         msg = reply if isinstance(reply, AIMessage) else AIMessage(content=reply)
         return ChatResult(generations=[ChatGeneration(message=msg)])
 
+    def _stream(self, messages, stop=None, run_manager=None, **kwargs):
+        message = self._generate(messages, stop=stop, **kwargs).generations[0].message
+        yield ChatGenerationChunk(message=AIMessageChunk(content=message.content, tool_calls=message.tool_calls))
+
+    async def _astream(self, messages, stop=None, run_manager=None, **kwargs):
+        for chunk in self._stream(messages, stop=stop, **kwargs):
+            yield chunk
+
 
 def final_reply(executor: str, text: str = "好的"):
-    if executor == "ReAct":
-        return f"Action:\n```\n{json.dumps({'action': 'Final Answer', 'action_input': text}, ensure_ascii=False)}\n```"
     return AIMessage(content=text)
 
 
 def tool_reply(executor: str, name: str, args: dict, call_id: str = "call_1"):
-    if executor == "ReAct":
-        action = {"action": name, "action_input": args}
-        return f"Action:\n```\n{json.dumps(action, ensure_ascii=False)}\n```"
     return AIMessage(content="", tool_calls=[{"name": name, "args": args, "id": call_id}])
 
 
@@ -96,6 +101,7 @@ async def build_agent(executor: str, replies, chat_id="chat-a1", tools=None, max
 
     agent._require_current_source = _source_is_current
     llm = make_llm(replies)
+    llm.profile = {"tool_calling": True}
     agent.llm = llm
     agent.tools = list(tools or [])
     agent.llm_agent_executor = executor
@@ -115,9 +121,9 @@ def tool_names(agent) -> list[str]:
     return [t.name for t in agent.tools]
 
 
-def client_slice(result, chat_history):
+def client_slice(result, _chat_history=None):
     """Exactly what ``common/chat/client.py`` does with ``run()``'s result."""
-    new_history = result[len(chat_history) : -1]
+    new_history = ChatClient.turn_messages(result)
     kinds = []
     for one in new_history:
         if isinstance(one, AIMessage):
@@ -161,10 +167,62 @@ async def _prepare_source(login_user, assistant_id, session=None):
 @pytest.fixture
 def wired(memory_db, service, index, details, kv, monkeypatch):
     """Production factory seeded with the in-memory doubles."""
+    from sqlmodel import Session, SQLModel
+    from sqlmodel.ext.asyncio.session import AsyncSession
+
+    from bisheng.api.services.assistant_agent import AssistantAgent
+    from bisheng.assistant.domain.models.runtime import (
+        AssistantSkillBinding,
+        AssistantWorkspace,
+        AssistantWorkspaceFile,
+    )
+    from bisheng.assistant.domain.schemas.runtime import RunContext
+    from bisheng.assistant.domain.services.runtime_service import AssistantRuntimeService
+    from bisheng.assistant.domain.services.workspace_service import WorkspaceService
+    from bisheng.chat_session.domain.session_subject import SessionSubject
+    from bisheng.common.services.config_service import ConfigService
+    from bisheng.core.config.settings import LinsightConf
     from bisheng.memory.domain.services import factory
     from bisheng.memory.domain.services.metrics import MemoryMetrics
     from bisheng.memory.domain.services.resident import ResidentService
     from bisheng.memory.domain.services.search import SearchService
+    from test.assistant.test_workspace_service import MemoryObjects
+
+    SQLModel.metadata.create_all(
+        memory_db.engine,
+        tables=[AssistantSkillBinding.__table__, AssistantWorkspace.__table__, AssistantWorkspaceFile.__table__],
+    )
+    workspace = WorkspaceService(
+        sessions=lambda: AsyncSession(memory_db.async_engine, expire_on_commit=False),
+        sync_sessions=lambda: Session(memory_db.engine),
+        store=MemoryObjects(),
+    )
+    monkeypatch.setattr(ConfigService, "get_linsight_conf", lambda self: LinsightConf())
+
+    async def invoke_runtime(agent, inputs, callback=None, *, on_chunk=None):
+        # Memory is tested with the real shared graph. Workspace metadata/model
+        # selection are independent owners, so bind an ephemeral scope and the
+        # already-scripted provider instead of accessing deployment services.
+        context = RunContext(
+            source_channel="assistant_evaluation",
+            execution_tenant_id=TENANT_A,
+            source_tenant_id=TENANT_A,
+            subject=SessionSubject.natural_person(tenant_id=TENANT_A, user_id=agent.invoke_user_id),
+            app_id=ASSISTANT_ID,
+        )
+        result = await AssistantRuntimeService(workspace=workspace).execute(
+            context=context,
+            model=agent.llm,
+            tools=agent.tools,
+            system_prompt=agent.assistant.prompt,
+            messages=inputs,
+            context_window={"usable_input": 32000},
+            callbacks=callback,
+            on_chunk=on_chunk,
+        )
+        return result.messages
+
+    monkeypatch.setattr(AssistantAgent, "_invoke_runtime", invoke_runtime)
 
     monkeypatch.setattr(AssistantExecutionAdmission, "prepare", _prepare_source)
     factory.reset()

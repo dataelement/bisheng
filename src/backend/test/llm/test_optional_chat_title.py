@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 
-from bisheng.common.chat.client import ChatClient
+from bisheng.chat_session.application.chat.client import ChatClient
 from bisheng.knowledge.domain.services.knowledge_space_chat_service import KnowledgeSpaceChatService
 from bisheng.llm.domain import LLMService
 from bisheng.llm.domain.schemas import WorkbenchModelConfig, WSModel

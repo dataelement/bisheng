@@ -1069,9 +1069,13 @@ class AuditLogService:
         object_id: str,
         object_name: str,
         note: str = "",
+        tenant_id: int | None = None,
     ):
-
+        # tenant_id is only passed where no tenant context exists (login); otherwise
+        # the before_flush listener fills it from the request context.
         audit_log = AuditLog(
+            tenant_id=tenant_id,
+            operator_tenant_id=tenant_id,
             operator_id=user.user_id,
             operator_name=user.user_name,
             group_ids=group_ids,
@@ -1258,7 +1262,11 @@ class AuditLogService:
         with bypass_tenant_filter():
             user_group = UserGroupDao.get_user_group(user.user_id)
         user_group = [one.group_id for one in user_group]
-        cls._system_log(user, ip_address, user_group, EventType.USER_LOGIN, ObjectType.NONE, "", "", "结果=成功")
+        # No tenant context exists at login, so name the user's home tenant explicitly;
+        # otherwise the row has tenant_id NULL and tenant-scoped audit views never show it.
+        cls._system_log(
+            user, ip_address, user_group, EventType.USER_LOGIN, ObjectType.NONE, "", "", "结果=成功", user.tenant_id
+        )
 
     @classmethod
     def record(
@@ -1274,12 +1282,20 @@ class AuditLogService:
         ip_address: str = "",
         note: str = "",
         group_ids: list | None = None,
+        tenant_id: int | None = None,
+        operator_tenant_id: int | None = None,
     ) -> None:
-        """Write one legacy audit row. A failure here never fails the business action."""
+        """Write one legacy audit row. A failure here never fails the business action.
+
+        Pass the tenant ids only where no tenant context exists (login); otherwise the
+        before_flush listener fills ``tenant_id`` from the request context.
+        """
         try:
             AuditLogDao.insert_audit_logs(
                 [
                     AuditLog(
+                        tenant_id=tenant_id,
+                        operator_tenant_id=operator_tenant_id,
                         operator_id=operator_id,
                         operator_name=operator_name or ("system" if operator_id == 0 else ""),
                         group_ids=group_ids or [],

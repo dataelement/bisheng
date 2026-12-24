@@ -8,7 +8,9 @@ import { Outlined } from "bisheng-icons"
 import { getChatHistoryApi } from "@/controllers/API"
 import { showApiError } from "@/controllers/request"
 import ResouceModal from "@/pages/ChatAppPage/components/ResouceModal"
+import { PrivacyBadge } from "@/components/bs-comp/appChat/PrivacyBadge"
 import { Bot } from "lucide-react"
+import type { PrivacyAudit } from "@/controllers/API/privacyRedaction"
 import { useContext, useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { useParams } from "react-router-dom"
@@ -27,6 +29,7 @@ interface Message {
     user_avatar?: string | null;
     source: number;
     generatedFiles: GeneratedFile[];
+    privacyAudit?: PrivacyAudit[];
 }
 
 // v2.5: backend stores daily-mode `message.message` as JSON
@@ -188,6 +191,9 @@ export default function DailyChatDetail() {
                                     <div className="font-bold text-gray-900 dark:text-zinc-100 mb-1 text-base">
                                         {msg.isCreatedByUser ? msg.user_name : msg.sender}
                                     </div>
+                                    {msg.isCreatedByUser && appConfig.isPro && Boolean(msg.privacyAudit?.length) && (
+                                        <PrivacyBadge entries={msg.privacyAudit} />
+                                    )}
                                     {
                                         msg.error
                                             ? <Alert className="border-red-500/20 bg-red-500/5 px-3 py-2"><AlertDescription>{msg.text}</AlertDescription></Alert>

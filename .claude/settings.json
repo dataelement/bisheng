@@ -6,8 +6,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash -c 'FILE=$(jq -r \".tool_input.file_path\"); if [ -n \"$FILE\" ] && echo \"$FILE\" | grep -q \"\\.py$\"; then cd $CLAUDE_PROJECT_DIR/src/backend && if [ -f .venv/bin/ruff ]; then .venv/bin/ruff format \"$FILE\" 2>/dev/null; .venv/bin/ruff check --fix \"$FILE\" 2>/dev/null; fi; fi'",
-            "async": true
+            "command": "python3 -I \"$CLAUDE_PROJECT_DIR/.claude/hooks/ruff-hook.py\"",
+            "async": false
           },
           {
             "type": "command",

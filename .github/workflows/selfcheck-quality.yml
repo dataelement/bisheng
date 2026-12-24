@@ -1,0 +1,92 @@
+name: Self-check Quality
+
+# Keeps the in-product self-check in step with the code it checks.
+# Who maintains what: docs/deploy-checklist/README.md
+#
+# No path filter on pull_request: this is meant to become a required check on
+# release, and a required check that is skipped by a filter stays pending.
+
+on:
+  pull_request:
+  push:
+    branches: ['feat/**']
+    paths:
+      - 'src/backend/**'
+      - 'src/frontend/**'
+      - 'docs/deploy-checklist/**'
+      - '.github/workflows/selfcheck-quality.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checklist:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: Validate the checklist
+        run: python3 docs/deploy-checklist/validate.py
+      - name: List the check items this change may affect
+        if: always()
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          # A pull request checkout is a merge commit, so HEAD^1 is its target branch.
+          base=HEAD^1
+          if [ -n "$BEFORE" ] && git fetch -q --depth=1 origin "$BEFORE"; then base="$BEFORE"; fi
+          {
+            echo '### 本次改动可能影响的自检检查项'
+            git diff --name-only "$base" HEAD | python3 docs/deploy-checklist/validate.py --affected > affected.txt
+            if [ -s affected.txt ]; then
+              echo '下列检查项引用了本次改动的文件。请确认检查逻辑仍然正确，不需要改的忽略即可。'
+              echo
+              cat affected.txt
+            else
+              echo '没有检查项引用本次改动的文件。'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: src/backend
+    env:
+      PYTHONPATH: .
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: '3.11'
+          enable-cache: true
+      - name: Sync dependencies
+        run: uv sync --frozen
+      - name: Self-check and setup guide tests
+        run: uv run pytest -q test/selfcheck test/onboarding
+
+  testids:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: src/frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+          cache-dependency-path: src/frontend/pnpm-lock.yaml
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Page hooks used by the browser checks
+        run: pnpm exec vitest run --config config/vitest.config.mts config/selfcheckTestIds.test.ts

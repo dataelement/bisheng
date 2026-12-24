@@ -88,6 +88,7 @@ function EditAssistantContent() {
         if (!handleCheck()) return false
         const payload = {
             ...assistantState,
+            skill_ids: (assistantState.skill_bindings ?? []).map(item => item.skill_id),
             flow_list: assistantState.flow_list.map(item => item.id),
             tool_list: assistantState.tool_list.map(item => item.id),
             knowledge_list: assistantState.knowledge_list.map(item => item.id),
@@ -96,6 +97,7 @@ function EditAssistantContent() {
         }
         delete payload.knowledge_ids
         delete payload.reference_states
+        delete payload.skill_bindings
         const result = await saveAssistanttApi(payload)
         if (!result) return false
         const refreshed = await getAssistantDetailApi(assistantState.id, 'v1')

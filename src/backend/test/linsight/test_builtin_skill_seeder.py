@@ -166,30 +166,23 @@ async def test_first_seed_creates_the_row_and_writes_the_bundle(env):
     assert _is_stored(store, dao, 7, "demo-skill")
 
 
-async def test_default_checked_comes_from_metadata_on_first_install(env):
+async def test_every_builtin_skill_is_default_checked_on_first_install(env):
+    """F006 D5: no SKILL.md flag; every shipped skill starts as "on by default"."""
     builtin, store, dao = env
-    bundle = _write_bundle(builtin)
-    (bundle / "SKILL.md").write_text(
-        SKILL_MD_TEMPLATE.format(name="demo-skill", description="d", display="演示技能").replace(
-            "  display-name: 演示技能\n", "  display-name: 演示技能\n  default-checked: true\n"
-        ),
-        encoding="utf-8",
-    )
+    _write_bundle(builtin)
     _write_bundle(builtin, name="plain-skill")
 
     await seeder.seed_builtin_skills([7], store=store)
 
     assert dao.rows[(7, "demo-skill")].default_checked is True
-    assert dao.rows[(7, "plain-skill")].default_checked is False
+    assert dao.rows[(7, "plain-skill")].default_checked is True
 
 
 async def test_an_upgrade_keeps_the_administrators_default_checked_choice(env):
-    """The flag seeds the first install only; the admin owns it from then on."""
+    """The default is set on the first install only; the admin owns it from then on."""
     builtin, store, dao = env
     bundle = _write_bundle(builtin)
-    md = SKILL_MD_TEMPLATE.format(name="demo-skill", description="d", display="演示技能").replace(
-        "  display-name: 演示技能\n", "  display-name: 演示技能\n  default-checked: true\n"
-    )
+    md = SKILL_MD_TEMPLATE.format(name="demo-skill", description="d", display="演示技能")
     (bundle / "SKILL.md").write_text(md, encoding="utf-8")
     await seeder.seed_builtin_skills([7], store=store)
 
@@ -395,7 +388,7 @@ def test_html_report_shows_no_platform_brand():
         text = data.decode("utf-8").lower()
         for word in _BRAND_WORDS:
             assert word not in text, f"{rel} mentions {word!r}"
-    assert meta["metadata"]["default-checked"] is True
+    assert "default-checked" not in meta["metadata"]  # F006: the seeder no longer reads it
 
 
 def test_no_shipped_bundle_is_silently_dropped():

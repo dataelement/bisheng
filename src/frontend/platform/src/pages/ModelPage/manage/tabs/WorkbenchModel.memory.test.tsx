@@ -19,6 +19,7 @@ vi.mock('..', () => ({ useModel: () => ({ llmOptions: [{ value: 'provider', labe
 vi.mock('../dsh/ModelVisionSwitch', () => ({ ModelVisionSwitch: () => null }))
 vi.mock('../dsh/ModelMultiplierInput', () => ({ ModelMultiplierInput: () => null }))
 vi.mock('../dsh/ModelAccessDialog', () => ({ ModelAccessDialog: () => null }))
+vi.mock('@/controllers/API/dshUnified', () => ({ getModelVisibility: vi.fn(async () => ({ version: 1, everyone: true, subjects: [] })) }))
 
 const config = {
     models: [{ id: '42', displayName: 'Original' }],
@@ -39,7 +40,7 @@ describe('memory consolidation model (AC-106)', () => {
         fireEvent.click(screen.getByText('model.otherModelSettings'))
         fireEvent.click(screen.getByRole('combobox', { name: 'model.memoryLlm' }))
         fireEvent.click((await screen.findAllByText('Provider')).at(-1)!)
-        fireEvent.click(await screen.findByText('Memory model'))
+        fireEvent.click((await screen.findAllByText('Memory model')).at(-1)!)
         fireEvent.click(screen.getByRole('button', { name: 'model.save' }))
         await waitFor(() => expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ memory_llm: { id: '7' } })))
     })
@@ -68,4 +69,22 @@ describe('memory consolidation model (AC-106)', () => {
             expect(locale.model.memoryLlmTooltip.length).toBeGreaterThan(0)
         }
     })
+})
+
+it('saves the assistant optimizer together with another workbench setting', async () => {
+    mocks.get.mockResolvedValue({ data: { ...config, assistant_optimization_model_id: 42 } })
+    render(<WorkbenchModel data={data} onBack={vi.fn()} />)
+    await screen.findByRole('button', { name: 'model.save' })
+    fireEvent.click(screen.getByText('model.otherModelSettings'))
+    for (const field of ['model.assistantAutoOptimizationModel', 'model.memoryLlm']) {
+        fireEvent.click(screen.getByRole('combobox', { name: field }))
+        fireEvent.click((await screen.findAllByText('Provider')).at(-1)!)
+        fireEvent.click((await screen.findAllByText('Memory model')).at(-1)!)
+    }
+    expect(mocks.save).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'model.save' }))
+    await waitFor(() => expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({
+        assistant_optimization_model_id: 7, memory_llm: { id: '7' },
+    })))
+    expect(mocks.save).toHaveBeenCalledTimes(1)
 })

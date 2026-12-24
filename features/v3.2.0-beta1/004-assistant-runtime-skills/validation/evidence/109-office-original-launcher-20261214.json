@@ -1,0 +1,10 @@
+{
+  "scope": "isolated original launcher control; network none; no credentials or writable host data; not application acceptance",
+  "original_launcher": "/usr/bin/soffice",
+  "rlimit_as_bytes": 2147483648,
+  "formula_cache": null,
+  "passed": false,
+  "source_script_sha256": "dc1bed5d119e08250d34ccaf51f01aaff1d560abb948239fcec8540f59ad14c7",
+  "native_signal_11": true,
+  "jvm_lookup_error_reported": true
+}

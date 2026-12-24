@@ -849,7 +849,7 @@ it("does not turn a forged management URL into an admin scope for an ordinary us
   expect(
     await screen.findByRole("button", { name: "report.pdf" }),
   ).toBeVisible();
-  expect(screen.queryByRole("tab", { name: "f118.manage_spaces" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "f118.manage_spaces" })).toBeNull();
   const keys = JSON.stringify(
     current.client
       .getQueryCache()
