@@ -3,6 +3,7 @@
 {{- $host := .Values.gateway.database.host -}}{{- if not $host }}{{ $host = include "bisheng.host" (list . "mysql") }}{{ end -}}
 {{- $configName := default (include "bisheng.component" (list . "gateway-config")) .Values.gateway.config.existingConfigMap -}}
 {{- $workflowNodeDebugTimeoutMs := 3900000 -}}
+{{- $desktopUpdateUploadPath := "/api/v1/dsh/admin/updates/releases" -}}
 {{- if not .Values.gateway.config.existingConfigMap }}
 apiVersion: v1
 kind: ConfigMap
@@ -31,6 +32,13 @@ data:
               predicates:
                 - Path=/api/v1/dsh/mobile/attach
                 - Header=Upgrade, (?i)websocket
+            # Stream multipart ZIPs without the generic string body cache.
+            - id: bisheng-dsh-update-upload
+              order: -5
+              uri: http://{{ include "bisheng.backendService" . }}:{{ .Values.backend.service.port }}
+              predicates:
+                - Path={{ $desktopUpdateUploadPath }}
+                - Method=POST
             - id: bisheng-workflow-node-debug
               order: -5
               uri: http://{{ include "bisheng.backendService" . }}:{{ .Values.backend.service.port }}
@@ -144,7 +152,7 @@ spec:
   template:
     metadata:
       annotations:
-        checksum/gateway: {{ dict "gateway" .Values.gateway "redis" .Values.redis "backend" .Values.backend "publicUrl" .Values.publicUrl "workflowNodeDebugTimeoutMs" $workflowNodeDebugTimeoutMs | toJson | sha256sum }}
+        checksum/gateway: {{ dict "gateway" .Values.gateway "redis" .Values.redis "backend" .Values.backend "publicUrl" .Values.publicUrl "workflowNodeDebugTimeoutMs" $workflowNodeDebugTimeoutMs "desktopUpdateUploadPath" $desktopUpdateUploadPath | toJson | sha256sum }}
         deployment.bisheng.io/config-revision: {{ .Values.global.configRevision | quote }}
       labels:
         {{- include "bisheng.selectorLabels" . | nindent 8 }}

@@ -61,11 +61,13 @@ async def api(monkeypatch):
             for name in files:
                 del objects[prefix + name]
 
-        def verify(self, key, metadata, destination=None):
+        def verify(self, key, metadata):
             if len(objects[key]) != metadata["size"]:
                 raise OSError()
-            if destination:
-                destination.write_bytes(objects[key])
+
+        def verified_chunks(self, key, metadata):
+            self.verify(key, metadata)
+            yield objects[key]
 
     monkeypatch.setenv("BISHENG_UPDATE_EDITION", "standard")
     monkeypatch.setattr(service.DshSettingsRepository, "read", read)
@@ -214,8 +216,7 @@ def test_storage_refuses_public_and_verifies_exact_bytes(tmp_path, monkeypatch):
     (tmp_path / "setup.exe").write_bytes(b"sample")
     metadata = private.upload("7/standard/test/", tmp_path, {"setup.exe"})["setup.exe"]
     client.get_object.return_value.stream.return_value = [b"sa", b"mple"]
-    private.verify("7/standard/test/setup.exe", metadata, tmp_path / "copy")
-    assert (tmp_path / "copy").read_bytes() == b"sample"
+    assert b"".join(private.verified_chunks("7/standard/test/setup.exe", metadata)) == b"sample"
     client.get_object.return_value.stream.return_value = [b"tamper"]
     with pytest.raises(OSError):
         private.verify("7/standard/test/setup.exe", metadata)

@@ -259,6 +259,7 @@ frontend:
     trustedForwardedCidrs: [127.0.0.1/32, "::1/128"]
     readTimeoutSeconds: 300
     maxBodySize: 1024m
+    desktopUpdateMaxBodySize: 4100m # 4 GiB ZIP plus multipart overhead
 mysql:
   resources:
     requests:

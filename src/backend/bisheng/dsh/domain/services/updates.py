@@ -1,5 +1,6 @@
 """Desktop releases: tenant and edition scoped policies and immutable artefacts."""
 
+import asyncio
 import os
 import re
 from contextlib import asynccontextmanager
@@ -10,7 +11,7 @@ from typing import BinaryIO, Literal
 from urllib.parse import quote
 from uuid import uuid4
 
-from anyio import to_thread
+from anyio import CancelScope, to_thread
 from loguru import logger
 from pydantic import Field
 
@@ -229,15 +230,43 @@ class UpdateService:
             names = {release.installer, release.upgrade, release.manifest}
             if release.blockmap:
                 names.add(release.blockmap)
-            release.files = await storage_call(lambda: UpdateStorage(create=True).upload(prefix, dest, names))
+            worker = asyncio.create_task(storage_call(lambda: UpdateStorage(create=True).upload(prefix, dest, names)))
+            inserted = False
             try:
+                release.files = await asyncio.shield(worker)
                 async with self.edit(tenant) as catalog:
                     catalog.check(tenant, target, release.version)
                     catalog.releases.insert(0, release)
-            except DshOperationConflictError:
-                await storage_call(lambda: UpdateStorage().remove(prefix, release.files))
+                    inserted = True
+            except (Exception, asyncio.CancelledError):
+                with CancelScope(shield=True):
+                    # Task.cancel() cannot stop a thread. Keep its input files until the last PUT finishes.
+                    while not worker.done():
+                        try:
+                            await asyncio.wait({worker})
+                        except asyncio.CancelledError:
+                            continue
+                    # The storage layer already compensates its own partial writes.
+                    if not worker.cancelled() and worker.exception() is None:
+                        release.files = worker.result()
+                        await self._cleanup_failed_upload(tenant, release, inserted)
                 raise
             return release.summary()
+
+    async def _cleanup_failed_upload(self, tenant, release, inserted):
+        prefix = self.prefix(release)
+        try:
+            if inserted:
+                # A lost COMMIT reply is ambiguous. Wait for the writer in a fresh transaction.
+                value = await self.repository(tenant).read(for_update=True)
+                if value is not None:
+                    catalog = Catalog.model_validate_json(value)
+                    if any(r.id == release.id for r in catalog.owned(tenant)):
+                        return
+            await to_thread.run_sync(lambda: UpdateStorage().remove(prefix, release.files))
+        except Exception:
+            # Preserve the original upload error and retain objects if ownership cannot be established.
+            logger.exception("Reconcile desktop upload against the catalog before cleanup prefix={}", prefix)
 
     async def delete(self, tenant, release_id):
         async with self.edit(tenant) as catalog:
@@ -263,9 +292,13 @@ class UpdateService:
             draft.published_at = datetime.now(UTC).isoformat()
         return draft.summary()
 
-    async def materialize(self, release, filename, path):
+    async def open_download(self, release, filename):
         if filename not in release.files:
             raise DshUpdateMissingError()
-        await storage_call(
-            lambda: UpdateStorage().verify(self.prefix(release) + filename, release.files[filename], path)
-        )
+
+        def open_stream():
+            chunks = UpdateStorage().verified_chunks(self.prefix(release) + filename, release.files[filename])
+            # Fail missing/unreadable objects before sending HTTP 200.
+            return next(chunks), chunks
+
+        return await storage_call(open_stream)

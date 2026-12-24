@@ -15,9 +15,12 @@ class DshSettingsRepository:
     def __init__(self, key: str = CONFIG_KEY):
         self.key = key
 
-    async def read(self) -> str | None:
+    async def read(self, *, for_update: bool = False) -> str | None:
         async with get_async_db_session() as session:
-            row = (await session.exec(select(Config).where(Config.key == self.key))).one_or_none()
+            statement = select(Config).where(Config.key == self.key)
+            if for_update:
+                statement = statement.with_for_update()
+            row = (await session.exec(statement)).one_or_none()
             return row.value if row else None
 
     @staticmethod

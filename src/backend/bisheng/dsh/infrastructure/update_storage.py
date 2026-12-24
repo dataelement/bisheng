@@ -3,7 +3,7 @@
 import base64
 import hashlib
 import os
-from contextlib import closing
+from collections.abc import Generator
 from pathlib import Path
 
 from loguru import logger
@@ -54,30 +54,39 @@ class UpdateStorage:
 
     def remove(self, prefix: str, files: dict):
         for name in files:
-            try:
-                self.client.remove_object(self.bucket, prefix + name)
-            except Exception:
-                # Already unreferenced. Cleanup must not undo a committed draft deletion.
-                logger.exception("Cannot remove unreferenced desktop update object {}", prefix + name)
+            for attempt in range(2):
+                try:
+                    self.client.remove_object(self.bucket, prefix + name)
+                    break
+                except Exception:
+                    # Retry only the failed key. Cleanup must not undo a committed draft deletion.
+                    if attempt:
+                        logger.exception("Cannot remove unreferenced desktop update object {}", prefix + name)
 
-    def verify(self, key: str, metadata: dict, destination: Path | None = None):
+    def verify(self, key: str, metadata: dict):
+        for _ in self.verified_chunks(key, metadata):
+            pass
+
+    def verified_chunks(self, key: str, metadata: dict) -> Generator[bytes, None, None]:
+        """Never deliver a complete file until length and digest have both matched."""
         sha = hashlib.sha512()
         size = 0
-        with closing(self.client.get_object(self.bucket, key)) as response:
+        response = self.client.get_object(self.bucket, key)
+        try:
+            for chunk in response.stream(256 * 1024):
+                size += len(chunk)
+                if size > metadata["size"]:
+                    raise OSError("Oversized desktop update object")
+                sha.update(chunk)
+                if size < metadata["size"]:
+                    yield chunk
+                else:
+                    last = chunk
+            if not size or size != metadata["size"] or base64.b64encode(sha.digest()).decode() != metadata["sha512"]:
+                raise OSError("Desktop update integrity check failed")
+            yield last
+        finally:
             try:
-                output = destination.open("wb") if destination else None
-                try:
-                    for chunk in response.stream(1024 * 1024):
-                        size += len(chunk)
-                        if size > metadata["size"]:
-                            raise OSError("Oversized desktop update object")
-                        sha.update(chunk)
-                        if output:
-                            output.write(chunk)
-                finally:
-                    if output:
-                        output.close()
+                response.close()
             finally:
                 response.release_conn()
-        if size != metadata["size"] or base64.b64encode(sha.digest()).decode() != metadata["sha512"]:
-            raise OSError("Desktop update integrity check failed")

@@ -13,7 +13,7 @@ before it is trusted.
 
 Auth wrappers recognized here: get_login_user and the helpers that call it
 internally (get_admin_user, get_tenant_admin_user, get_model_admin_user,
-get_app_creator_user).
+get_app_creator_user), market authentication and desktop_principal.
 """
 
 from fastapi.routing import APIRoute
@@ -29,6 +29,7 @@ AUTH_DEPENDENCIES = frozenset(
         "get_app_creator_user",
         # These verify browser JWT/token-version or the DSH access credential;
         # market_admin additionally checks active tenant administration.
+        "desktop_principal",
         "market_actor",
         "market_admin",
     }
@@ -225,9 +226,27 @@ def test_no_new_route_without_login_dependency():
     new_routes = _routes_without_login() - LEGACY_ROUTES_WITHOUT_LOGIN_DEPENDENCY
     assert new_routes == set(), (
         "New /api/v1 routes must declare Depends(UserPayload.get_login_user) "
-        f"(or an admin wrapper). Missing auth: {sorted(new_routes)}"
+        f"(or an equivalent authenticated dependency). Missing auth: {sorted(new_routes)}"
     )
 
 
 def test_reported_report_temp_route_is_authenticated():
     assert "GET /api/v1/report/report_temp" not in _routes_without_login()
+
+
+def test_desktop_update_routes_require_desktop_principal():
+    feed = "/api/v1/dsh/updates/feed/{platform}/{arch}"
+    expected = {
+        "/api/v1/dsh/update-settings",
+        feed + "/latest/{filename}",
+        feed + "/versions.json",
+        feed + "/archive/{version}/{filename}",
+    }
+    protected = {
+        route.path
+        for route in app.routes
+        if isinstance(route, APIRoute)
+        and "GET" in route.methods
+        and "desktop_principal" in _dependency_names(route.dependant)
+    }
+    assert expected <= protected

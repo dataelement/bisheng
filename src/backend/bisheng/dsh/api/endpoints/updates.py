@@ -1,11 +1,12 @@
 """Platform administration, authenticated browser downloads and desktop-only feeds."""
 
-from pathlib import Path
-from tempfile import TemporaryDirectory
+from itertools import chain
+from urllib.parse import quote
 
 import yaml
+from anyio import CancelScope, to_thread
 from fastapi import APIRouter, Depends, Form, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import Response, StreamingResponse
 
 from bisheng.common.dependencies.user_deps import UserPayload
 from bisheng.common.errcode.dsh import DshUpdateMissingError
@@ -85,28 +86,34 @@ async def update_settings(
     )
 
 
-class VerifiedDownload(FileResponse):
-    """Hold only a request-local verified copy, cleaning up even on disconnect."""
+class VerifiedDownload(StreamingResponse):
+    """Read off the event loop. A failed check truncates the declared HTTP body."""
 
-    def __init__(self, directory, filename):
-        self.directory = directory
-        super().__init__(Path(directory.name) / "package", filename=filename, media_type="application/octet-stream")
+    def __init__(self, first, chunks, filename, size):
+        self.chunks = chunks
+        super().__init__(
+            chain((first,), chunks),
+            media_type="application/octet-stream",
+            headers={
+                "Content-Length": str(size),
+                "Content-Disposition": f"attachment; filename*=utf-8''{quote(filename, safe='')}",
+                "Cache-Control": "private, no-store",
+                "X-Accel-Buffering": "no",
+            },
+        )
 
     async def __call__(self, scope, receive, send):
         try:
             await super().__call__(scope, receive, send)
         finally:
-            self.directory.cleanup()
+            # Also release the prefetched object if the client left before the first send.
+            with CancelScope(shield=True):
+                await to_thread.run_sync(self.chunks.close)
 
 
 async def download(updates, release, filename):
-    temp = TemporaryDirectory()
-    try:
-        await updates.materialize(release, filename, Path(temp.name) / "package")
-        return VerifiedDownload(temp, filename)
-    except BaseException:
-        temp.cleanup()
-        raise
+    first, chunks = await updates.open_download(release, filename)
+    return VerifiedDownload(first, chunks, filename, release.files[filename]["size"])
 
 
 async def current(updates, user, platform, arch):
