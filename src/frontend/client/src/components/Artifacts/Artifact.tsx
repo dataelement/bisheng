@@ -84,5 +84,24 @@ export function Artifact({
     updateArtifact();
   }, [updateArtifact, resetCounter]);
 
+  // The panel lists what is on screen: leaving the conversation drops its artifacts.
+  const artifactId = artifact?.id;
+  useEffect(() => {
+    if (!artifactId) return;
+    return () => {
+      setArtifacts((prev) => {
+        if (prev?.[artifactId] == null) return prev;
+        const next = { ...prev };
+        delete next[artifactId];
+        return next;
+      });
+    };
+  }, [artifactId, setArtifacts]);
+
+  useEffect(() => {
+    const throttledUpdate = throttledUpdateRef.current;
+    return () => throttledUpdate.cancel();
+  }, []);
+
   return <ArtifactButton artifact={artifact} />;
 }
