@@ -3,7 +3,7 @@ import { ApiRequestFailure } from "~/components/ApiRequestFailure";
 import { KNOWLEDGE_SPACE_FILES_REFRESH_EVENT, type KnowledgeSpaceFilesRefreshEventDetail } from "../hooks/useFileManager";
 import { useKnowledgeSpaceLists, type SpaceListCache } from "../hooks/useKnowledgeSpaceLists";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { KnowledgeSpace, SpaceSortType } from "~/api/knowledge";
 import KnowledgeSpaceItem from "./KnowledgeSpaceItem";
 import KnowledgeSpaceCardItem from "./KnowledgeSpaceCardItem";

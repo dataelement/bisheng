@@ -37,12 +37,9 @@ export const PERMISSION_FOOTER_LABEL_CLASS =
  * rhythm and fixed 20×20 columns so the checkbox / icon / name land in the same
  * place when switching tabs.
  *
- * Hierarchy language is taken from the knowledge-space sidebar tree
- * (`pages/knowledge/sidebar/KnowledgeFolderTree`) and the in-dialog folder tree
- * (`SpaceDetail/MoveToFolderTree`) — there is no Tree spec in packages/ui/docs
- * yet, so those are the reference implementations: 20px indent per level, 20×20
- * slots, rounded rows with a neutral hover fill, 2px between siblings. Scaled to
- * this dialog's 14px type (32px rows) instead of the sidebar's 12px / 28px.
+ * There is no Tree spec in packages/ui/docs yet. Hierarchy language: 20px indent
+ * per level, 20×20 slots, rounded rows with a neutral hover fill, 2px between
+ * siblings, and 32px rows to fit this dialog's 14px type.
  */
 export const PERMISSION_SUBJECT_LIST_CLASS = "flex flex-col gap-0.5 p-1";
 
@@ -57,12 +54,12 @@ export const PERMISSION_SUBJECT_ROW_DISABLED_CLASS = "cursor-not-allowed opacity
 export const PERMISSION_SUBJECT_SLOT_CLASS = "flex size-5 shrink-0 items-center justify-center";
 
 /**
- * Chevron/entity icon tint. The sidebar tree hardcodes #8D93A0; `text-3` (#898F9C)
+ * Chevron/entity icon tint. The old sidebar tree used #8D93A0; `text-3` (#898F9C)
  * is the same rung of the neutral ramp and flips correctly in dark mode.
  */
 export const PERMISSION_SUBJECT_ICON_CLASS = "size-4 shrink-0 text-text-3";
 
-/** One indent step (px) — one 20×20 slot, same as the sidebar tree. */
+/** One indent step (px) — one 20×20 slot. */
 export const PERMISSION_SUBJECT_INDENT_STEP = 20;
 
 /**

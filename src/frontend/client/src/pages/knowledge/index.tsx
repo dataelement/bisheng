@@ -459,7 +459,6 @@ function useKnowledgePage({
     setKnowledgeSearchMode,
     mobileHeadIconBtnClassName,
     setSystemMenuOpen,
-    showToast,
     previewDrawerOpen,
     squarePreviewSpace,
     squareStatusOverride,
