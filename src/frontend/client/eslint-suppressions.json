@@ -1169,11 +1169,6 @@
       "count": 1
     }
   },
-  "src/pages/knowledge/sidebar/KnowledgeSpaceSidebar.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "src/pages/knowledge/webLinkI18n.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 1
