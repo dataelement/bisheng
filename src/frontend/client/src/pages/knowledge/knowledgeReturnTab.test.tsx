@@ -35,7 +35,6 @@ jest.mock('~/api/knowledge', () => ({
   })),
   getMineSpacesApi: jest.fn(async () => [mockSpaces[1]]),
   getJoinedSpacesApi: jest.fn(async () => [mockSpaces[2]]),
-  getDepartmentSpacesApi: jest.fn(async () => [mockSpaces[0]]),
   getSpaceInfoApi: jest.fn(async (id: string) => mockSpaces.find((space) => space.id === id)),
   unsubscribeSpaceApi: jest.fn(async () => ({ status_code: 200 })),
 }));

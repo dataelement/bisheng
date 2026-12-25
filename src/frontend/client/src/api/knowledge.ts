@@ -128,8 +128,6 @@ export interface KnowledgeSpace {
     // Used only by the "square explore" UI
     creatorAvatar?: string;
     isFollowed?: boolean;
-    /** Effective permission ids the current user holds on the space (from /info). */
-    permissionIds?: string[];
     isPending?: boolean;
     // join | joined | pending | rejected (square list & preview)
     squareStatus?: "join" | "joined" | "pending" | "rejected";
@@ -141,8 +139,6 @@ export interface KnowledgeSpace {
     spaceKind?: "normal" | "department";
     departmentId?: number;
     departmentName?: string;
-    approvalEnabled?: boolean;
-    sensitiveCheckEnabled?: boolean;
     actions?: string[];
     initialPermissionResult?: InitialPermissionResult;
 }
@@ -167,16 +163,6 @@ export interface FileTag {
     name: string;
 }
 
-export interface SensitiveWordHit {
-    word: string;
-    count: number;
-}
-
-export interface KnowledgeFileSensitiveCheck {
-    autoReply?: string;
-    hits: SensitiveWordHit[];
-}
-
 export interface KnowledgeFile {
     id: string;
     name: string;
@@ -191,7 +177,6 @@ export interface KnowledgeFile {
     updatedAt: string;           // mapped from update_time
     thumbnail?: string;
     errorMessage?: string;
-    sensitiveCheck?: KnowledgeFileSensitiveCheck;
     /** Whether the folder contains at least one abnormal descendant (folders only) — drives batch retry */
     hasFailedFiles?: boolean;
     /** Creator-only signal that the folder contains an abnormal descendant */
@@ -202,11 +187,9 @@ export interface KnowledgeFile {
     fileSource?: string;
     /** Path of the existing duplicate file (when status is DUPLICATE) */
     oldFileLevelPath?: string;
-    approvalRequestId?: number;
     approvalStatus?: string;
     approvalReason?: string;
     fileEncoding?: string | null;        // mapped from file_encoding
-    isPendingApproval?: boolean;
     version_no?: number;          // primary version number; absent for folders / legacy files
     is_multi_version?: boolean;   // true when the document has >=2 versions
     has_similar?: boolean;        // true when similar_status === 1 (pending review)
@@ -256,7 +239,6 @@ export interface RawKnowledgeSpace {
     auto_tag_custom_tags?: string[] | null;
     is_pending?: boolean;
     is_followed?: boolean;
-    permission_ids?: string[];
     subscription_status?: string;
     initial_permission_result?: RawInitialPermissionResult | null;
     actions?: string[];
@@ -356,7 +338,6 @@ export function mapSpace(raw: RawKnowledgeSpace): KnowledgeSpace {
             : null,
         isPending: raw.is_pending ?? false,
         isFollowed: raw.is_followed ?? false,
-        permissionIds: Array.isArray(raw.permission_ids) ? raw.permission_ids : undefined,
         // Some detail endpoints may carry subscription_status; keep it if present.
         subscriptionStatus:
             (raw as any).subscription_status ??
@@ -365,14 +346,6 @@ export function mapSpace(raw: RawKnowledgeSpace): KnowledgeSpace {
         spaceKind: (raw as any).space_kind || "normal",
         departmentId: (raw as any).department_id ?? undefined,
         departmentName: (raw as any).department_name ?? undefined,
-        approvalEnabled:
-            (raw as any).approval_enabled !== undefined
-                ? Boolean((raw as any).approval_enabled)
-                : undefined,
-        sensitiveCheckEnabled:
-            (raw as any).sensitive_check_enabled !== undefined
-                ? Boolean((raw as any).sensitive_check_enabled)
-                : undefined,
         actions: Array.isArray(raw.actions) ? raw.actions : [],
     };
 }
@@ -520,33 +493,6 @@ export function extractKnowledgeFileError(raw: any): string | undefined {
     }
 }
 
-export function extractKnowledgeFileSensitiveCheck(raw: any): KnowledgeFileSensitiveCheck | undefined {
-    const remark = raw?.remark;
-    if (typeof remark !== "string" || !remark.trim()) {
-        return undefined;
-    }
-    try {
-        const parsed = JSON.parse(remark.trim());
-        if (parsed?.reason !== "sensitive_check") {
-            return undefined;
-        }
-        const hits = Array.isArray(parsed?.hits)
-            ? parsed.hits
-                .map((item: any) => ({
-                    word: String(item?.word ?? ""),
-                    count: Number(item?.count ?? 0),
-                }))
-                .filter((item: SensitiveWordHit) => item.word && item.count > 0)
-            : [];
-        return {
-            autoReply: typeof parsed?.auto_reply === "string" ? parsed.auto_reply : undefined,
-            hits,
-        };
-    } catch {
-        return undefined;
-    }
-}
-
 /** Display title for imported web links. */
 function ensureWebLinkHtmlName(name: string): string {
     const trimmed = name.trim().replace(/\.md$/i, "").trim();
@@ -612,16 +558,13 @@ function mapChild(raw: any, spaceId: string): KnowledgeFile {
         thumbnail: raw?.thumbnail ?? raw?.thumbnails,
         errorMessage: extractKnowledgeFileError(raw),
         failureEvidence: extractFileFailureEvidence(raw),
-        sensitiveCheck: extractKnowledgeFileSensitiveCheck(raw),
         hasFailedFiles: raw?.has_failed_files !== undefined ? Boolean(raw.has_failed_files) : undefined,
         hasAbnormalFiles: raw?.has_abnormal_files !== undefined ? Boolean(raw.has_abnormal_files) : undefined,
         hasProcessingFiles: raw?.has_processing_files !== undefined ? Boolean(raw.has_processing_files) : undefined,
         fileSource: raw?.file_source,
         oldFileLevelPath: raw?.old_file_level_path,
-        approvalRequestId: raw?.approval_request_id !== undefined ? Number(raw.approval_request_id) : undefined,
         approvalStatus: raw?.approval_status ?? undefined,
         approvalReason: raw?.approval_reason ?? undefined,
-        isPendingApproval: Boolean(raw?.is_pending_approval),
         fileEncoding: raw?.file_encoding ?? null,
         version_no: raw?.version_no !== undefined && raw?.version_no !== null ? Number(raw.version_no) : undefined,
         is_multi_version: Boolean(raw?.is_multi_version),
@@ -1564,40 +1507,16 @@ export interface InvalidEntry {
     reason: MoveInvalidReason;
 }
 
+/** target_space_id === the source space ⇒ same-space move; otherwise cross-space. */
+export interface MoveFilesParams {
+    items: MoveItemInput[];
+    target_space_id: string;
+    target_folder_id?: string | null;
+}
+
 export interface MoveResult {
     moved: MovedEntry[];
     invalid: InvalidEntry[];
-}
-
-/**
- * Move files/folders within a space or across spaces.
- * target_space_id === space_id ⇒ same-space move; otherwise cross-space.
- * Business errors (18033/18040/18041) reject with `.status_code` for branching.
- */
-export async function moveFilesApi(
-    space_id: string,
-    params: {
-        items: MoveItemInput[];
-        target_space_id: string;
-        target_folder_id?: string | null;
-        skip_invalid?: boolean;
-    }
-): Promise<MoveResult> {
-    const res = (await request.post(`/api/v1/knowledge/space/${space_id}/files/move`, {
-        items: params.items.map((i) => ({ id: Number(i.id), type: i.type })),
-        target_space_id: Number(params.target_space_id),
-        target_folder_id:
-            params.target_folder_id != null ? Number(params.target_folder_id) : null,
-        skip_invalid: params.skip_invalid ?? false,
-    })) as ApiResponse<MoveResult> & { message?: string; msg?: string };
-    if (res?.status_code !== undefined && res.status_code !== 200) {
-        const err = new Error(
-            res.status_message || res.message || res.msg || "move failed"
-        ) as Error & { status_code?: number };
-        err.status_code = res.status_code;
-        throw err;
-    }
-    return res.data;
 }
 
 // ─────────────────────────────────────────────
@@ -1977,7 +1896,7 @@ export interface MoveReview extends MoveConfirmation {
 
 export async function precheckMoveFilesApi(
   spaceId: string,
-  params: Parameters<typeof moveFilesApi>[1],
+  params: MoveFilesParams,
 ): Promise<MoveReview> {
   const tenant = await getMoveManagementTenant(spaceId);
   const result = await request.post(`/api/v1/knowledge/space/${spaceId}/files/move/precheck`, {
