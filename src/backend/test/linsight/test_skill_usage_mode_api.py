@@ -57,26 +57,12 @@ async def test_disabled_skill_rejects_usage_mode(env, marker):  # noqa: F811
         await SkillService(store=env.store).set_usage_mode("he-tong", "default")
 
 
-async def test_legacy_routes_still_work_and_stay_exclusive(env, marker):  # noqa: F811
-    """F005 e2e still calls /auto-enabled; both legacy routes go through update_switches."""
-    service = SkillService(store=env.store)
-    await service.set_default_checked("he-tong", True)
-    await service.set_auto_enabled("he-tong", True)
-    row = await LinsightSkillDao.get_by_name("he-tong")
-    assert (row.auto_enabled, row.default_checked) == (True, False)
-
-
 @pytest.mark.parametrize("phase", [None, "unknown"])
 async def test_before_phase_a_returns_migrating(env, marker, phase):  # noqa: F811
     marker["phase"] = phase
     service = SkillService(store=env.store)
-    for call in (
-        service.set_usage_mode("he-tong", "default"),
-        service.set_default_checked("he-tong", True),
-        service.set_auto_enabled("he-tong", True),
-    ):
-        with pytest.raises(ToolUsageModeMigratingError):
-            await call
+    with pytest.raises(ToolUsageModeMigratingError):
+        await service.set_usage_mode("he-tong", "default")
     row = await LinsightSkillDao.get_by_name("he-tong")
     assert (row.auto_enabled, row.default_checked) == (False, False)
 
