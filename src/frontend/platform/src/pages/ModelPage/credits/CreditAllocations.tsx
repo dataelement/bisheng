@@ -1,7 +1,6 @@
 import { LoadingState } from "@/components/bs-icons/loading/LoadingState";
 import { getCreditRules, getPolicySubjects, saveCreditRule, type CreditRule, type PolicySubject } from "@/controllers/API/dshUnified";
 import { managementRequestScope } from "@/controllers/managementScope";
-import { USER_CREDITS_QUERY_KEY } from "@/pages/SystemPage/dsh/UserCreditsCard";
 import { getDshRequestErrorKey } from "@/utils/dshRequestError";
 import { Button, Input, Segmented, toast } from "@bisheng/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -9,7 +8,7 @@ import { Search } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { CreditAllocationDialog, type AllocationTarget } from "./CreditAllocationDialog";
-import { UserMonthBalance } from "./UserMonthBalance";
+import { USER_CREDITS_QUERY_KEY, UserMonthBalance } from "./UserMonthBalance";
 
 export const CREDIT_RULES_QUERY_KEY = "dsh-credit-rules";
 export const POLICY_SUBJECTS_QUERY_KEY = "dsh-policy-subjects";
