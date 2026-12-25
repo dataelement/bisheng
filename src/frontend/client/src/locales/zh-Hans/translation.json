@@ -2129,7 +2129,8 @@
   },
   "appChat": {
     "emptyShared": "该分享暂无对话记录",
-    "stopped": "已停止"
+    "stopped": "已停止",
+    "resend": "重新发送"
   },
   "knowledgeAccess": {
     "revoked": "以下知识空间的访问权限已失效：{{names}}。请在“添加上下文”中重新选择可访问的空间。"

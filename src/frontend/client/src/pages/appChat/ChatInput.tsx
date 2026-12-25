@@ -9,7 +9,6 @@ import SpeechToTextComponent from "~/components/Voice/SpeechToText";
 import { useRecordingAudioLoading } from "~/components/Voice/textToSpeechStore";
 import { useVoiceModels } from "~/hooks/useVoice";
 import { useLocalize } from "~/hooks";
-import { useOptionalStandaloneChatContext } from "~/pages/standaloneChat/StandaloneChatContext";
 import InputFiles from "./components/InputFiles";
 import { bishengConfState, currentRunningState } from "./store/atoms";
 import { useAreaText } from "./useAreaText";
@@ -19,6 +18,7 @@ import "~/components/Chat/chat-surface.css";
 
 const composerAppearance = {
     root: "app-chat-composer",
+    seat: "dsh-chat-composer-seat",
     panel: "dsh-chat-composer",
     toolbar: "dsh-composer-toolbar",
     field: "dsh-composer-writing",
@@ -33,7 +33,6 @@ const composerAppearance = {
 };
 
 export default function ChatInput({ readOnly, v }) {
-    const standaloneChat = useOptionalStandaloneChatContext();
     const [bishengConfig] = useRecoilState(bishengConfState);
     const { inputDisabled, error: inputMsg, showUpload, showStop, showReRun } = useRecoilValue(currentRunningState);
     // useAreaText
@@ -81,7 +80,7 @@ export default function ChatInput({ readOnly, v }) {
         }, 60)
     }, [inputDisabled]);
 
-    return <ConversationComposer appearance={standaloneChat ? undefined : composerAppearance}
+    return <ConversationComposer appearance={composerAppearance}
         inputRef={inputRef} canExecute={!readOnly} inputDisabled={inputDisabled}
         busy={fileUploading || audioOpening || preparingSend} hasAttachments={fileCount > 0} showStop={showStop}
         showRestart={showReRun && !inputMsg.code && !showStop}

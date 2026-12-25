@@ -72,6 +72,8 @@ export interface AgentToolCall {
     tool_name: string;
     display_name?: string;
     tool_type?: AgentToolType;
+    /** Complete step wording from the host (e.g. a deleted tool); replaces the generated label. */
+    title?: string;
     args?: Record<string, any>;
     results?: any;
     error?: string | null;
