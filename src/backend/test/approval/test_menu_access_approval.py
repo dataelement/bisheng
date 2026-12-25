@@ -7,7 +7,9 @@ import pytest
 import bisheng.approval.domain.services.approval_center_service as approval_center_service_module
 import bisheng.approval.domain.services.user_menu_access_service as user_menu_access_service_module
 import bisheng.user.domain.services.auth as auth_module
+from bisheng.approval.domain.schemas.approval_center_schema import ApprovalGateResult
 from bisheng.common.errcode.approval import ApprovalMenuApplyDisabledError
+from bisheng.role.application.effective_roles import EffectiveRoles
 
 
 def test_expand_menu_keys_with_dependencies_adds_parent_entries():
@@ -130,10 +132,15 @@ async def test_apply_menu_access_request_uses_gate_when_mode_enabled():
             new_callable=AsyncMock,
             return_value=True,
         ),
+        patch.object(
+            approval_center_service_module.UserDepartmentDao,
+            "aget_user_primary_department",
+            return_value=SimpleNamespace(department_id=42),
+        ),
         patch(
             "bisheng.approval.domain.services.approval_center_service.ApprovalGate.request_or_pass",
             new_callable=AsyncMock,
-            return_value=SimpleNamespace(model_dump=lambda: {"decision": "pending", "instance_id": 99}),
+            return_value=ApprovalGateResult(decision="pending", instance_id=99),
         ) as mock_request,
     ):
         result = await ApprovalCenterService.apply_menu_access_request(
@@ -149,6 +156,7 @@ async def test_apply_menu_access_request_uses_gate_when_mode_enabled():
         if mock_request.await_args and mock_request.await_args.kwargs
         else mock_request.await_args.args[0]
     )
+    assert req.applicant_department_id == 42
     assert req.scenario_code == "menu_access_request"
     assert req.payload_snapshot["menu_key"] == "knowledge"
 
@@ -212,6 +220,7 @@ async def test_revoke_menu_grant_uses_instance_payload_menu_key():
                 applicant_user_id=7,
                 payload_snapshot={"menu_key": "knowledge"},
                 scenario_code="menu_access_request",
+                scenario_name="菜单访问申请",
                 business_name="知识管理",
             ),
         ),
@@ -228,6 +237,12 @@ async def test_revoke_menu_grant_uses_instance_payload_menu_key():
             "bisheng.approval.domain.services.approval_center_service.ApprovalCenterService._write_audit_log",
             new_callable=AsyncMock,
         ) as mock_audit_log,
+        patch.object(
+            approval_center_service_module.UserDao, "aget_user", return_value=SimpleNamespace(user_id=7, tenant_id=1)
+        ),
+        patch.object(approval_center_service_module.DepartmentDao, "aget_user_admin_departments", return_value=[]),
+        patch.object(approval_center_service_module.LoginUser, "get_roles_web_menu", return_value=([2], ["apps"])),
+        patch.object(ApprovalCenterService, "_send_approval_notify") as notify,
     ):
         result = await ApprovalCenterService.revoke_menu_grant(
             instance_id=22,
@@ -244,34 +259,35 @@ async def test_revoke_menu_grant_uses_instance_payload_menu_key():
     assert logged_action.detail == {"reason": "manual revoke", "menu_key": "knowledge"}
     assert logged_action.operator_user_name == "admin"
     mock_audit_log.assert_awaited_once()
+    assert mock_audit_log.await_args.kwargs["note"] == "菜单访问申请"
+    notify.assert_awaited_once()
+    assert notify.await_args.kwargs["receiver_user_ids"] == [7]
 
 
 @pytest.mark.asyncio
 async def test_get_roles_web_menu_includes_personal_menu_grants():
     LoginUser = importlib.reload(auth_module).LoginUser
     user = SimpleNamespace(user_id=7, tenant_id=3)
-    role_rows = [SimpleNamespace(role_id=2)]
-    role_access_rows = [SimpleNamespace(third_id="apps")]
+    policy = EffectiveRoles(
+        user_id=user.user_id,
+        home_tenant_id=user.tenant_id,
+        role_ids=(2,),
+        roles=(SimpleNamespace(id=2),),
+        web_menu=frozenset({"apps"}),
+        is_identity_admin=False,
+    )
 
     with (
-        patch(
-            "bisheng.user.domain.services.auth.UserRoleDao.aget_user_roles",
-            new_callable=AsyncMock,
-            return_value=role_rows,
-        ),
-        patch(
-            "bisheng.user.domain.services.auth.RoleAccessDao.aget_role_access",
-            new_callable=AsyncMock,
-            return_value=role_access_rows,
-        ),
+        patch("bisheng.permission.application.is_tenant_admin", return_value=False) as is_admin,
         patch(
             "bisheng.user.domain.services.auth.UserMenuAccessService.list_effective_menu_grants",
             new_callable=AsyncMock,
             return_value=["workstation", "home"],
         ) as mock_personal_menu,
     ):
-        role, web_menu = await LoginUser.get_roles_web_menu(user, is_department_admin=False)
+        role, web_menu = await LoginUser.get_roles_web_menu(user, is_department_admin=False, policy=policy)
 
+    is_admin.assert_awaited_once_with(7, 3)
     assert role == [2]
     assert set(web_menu) == {"apps", "workstation", "home"}
     mock_personal_menu.assert_awaited_once_with(3, 7)
@@ -281,24 +297,22 @@ async def test_get_roles_web_menu_includes_personal_menu_grants():
 async def test_get_roles_web_menu_gives_department_admin_only_system_identity_menu():
     LoginUser = importlib.reload(auth_module).LoginUser
     user = SimpleNamespace(user_id=9, tenant_id=1)
+    policy = EffectiveRoles(
+        user_id=user.user_id,
+        home_tenant_id=user.tenant_id,
+        role_ids=(2,),
+        roles=(SimpleNamespace(id=2),),
+        web_menu=frozenset({"workstation"}),
+        is_identity_admin=False,
+    )
 
     with (
-        patch(
-            "bisheng.user.domain.services.auth.UserRoleDao.aget_user_roles",
-            new_callable=AsyncMock,
-            return_value=[SimpleNamespace(role_id=2)],
-        ),
-        patch(
-            "bisheng.user.domain.services.auth.RoleAccessDao.aget_role_access",
-            new_callable=AsyncMock,
-            return_value=[SimpleNamespace(third_id="workstation")],
-        ),
         patch(
             "bisheng.user.domain.services.auth.UserMenuAccessService.list_effective_menu_grants",
             new_callable=AsyncMock,
             return_value=["home"],
         ),
     ):
-        _, web_menu = await LoginUser.get_roles_web_menu(user, is_department_admin=True)
+        _, web_menu = await LoginUser.get_roles_web_menu(user, is_department_admin=True, policy=policy)
 
     assert set(web_menu) == {"admin", "system_config", "sys", "workstation", "home"}

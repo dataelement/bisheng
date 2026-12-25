@@ -143,11 +143,8 @@ async def test_outbox_success_emits_handler_success_audit():
     )
 
     repo = SimpleNamespace(
-        get_outbox=AsyncMock(return_value=outbox),
-        update_outbox=AsyncMock(),
-        get_instance=AsyncMock(return_value=instance),
-        update_instance=AsyncMock(),
-        create_exception=AsyncMock(),
+        claim_outbox=AsyncMock(return_value=outbox),
+        finish_outbox=AsyncMock(return_value=(outbox, instance, True)),
     )
 
     with patch(
@@ -158,6 +155,8 @@ async def test_outbox_success_emits_handler_success_audit():
         result = await service.execute_outbox(outbox_id=77, executor=lambda _outbox: (True, None))
 
     assert result is True
+    repo.claim_outbox.assert_awaited_once_with(77, retry=False)
+    repo.finish_outbox.assert_awaited_once_with(outbox, success=True, error_summary=None)
     assert len(captured) == 1
     row = captured[0]
     assert row["action"] == "approval.handler.success"
@@ -189,11 +188,8 @@ async def test_outbox_failure_emits_handler_failed_audit_with_error_summary():
         payload_snapshot={"menu_key": "flow"},
     )
     repo = SimpleNamespace(
-        get_outbox=AsyncMock(return_value=outbox),
-        update_outbox=AsyncMock(),
-        get_instance=AsyncMock(return_value=instance),
-        update_instance=AsyncMock(),
-        create_exception=AsyncMock(),
+        claim_outbox=AsyncMock(return_value=outbox),
+        finish_outbox=AsyncMock(return_value=(outbox, instance, True)),
     )
 
     with (
@@ -213,6 +209,8 @@ async def test_outbox_failure_emits_handler_failed_audit_with_error_summary():
         )
 
     assert result is False
+    repo.claim_outbox.assert_awaited_once_with(77, retry=False)
+    repo.finish_outbox.assert_awaited_once_with(outbox, success=False, error_summary="boom: downstream 500")
     assert len(captured) == 1
     row = captured[0]
     assert row["action"] == "approval.handler.failed"
