@@ -156,9 +156,6 @@ export async function getRoleMenuV2Api(roleId: number): Promise<string[]> {
   return await axios.get(`/api/v1/roles/${roleId}/menu`)
 }
 
-export async function updateRoleMenuV2Api(roleId: number, menu_ids: string[]) {
-  return await axios.post(`/api/v1/roles/${roleId}/menu`, { menu_ids })
-}
 /** 用户组列表（后端 data 为 { records: GroupRead[] }，此处统一为数组） */
 export async function getUserGroupsApi(config?: { signal?: AbortSignal }) {
   const data = await axios.get(`/api/v1/group/list`, {
@@ -166,46 +163,6 @@ export async function getUserGroupsApi(config?: { signal?: AbortSignal }) {
   });
   const rows = (data as { records?: unknown })?.records ?? data;
   return Array.isArray(rows) ? rows : [];
-}
-
-
-// 删除用户组post
-export function delUserGroupApi(group_id) {
-  return axios.delete(`/api/v1/group/create`, { params: { group_id } });
-  // return axios.post(`/api/v1/group/del/${userGroupId}`);
-}
-
-// 保存用户组
-export function saveUserGroup(form, selected, visibility: string = 'public') {
-  const { groupName: group_name } = form
-  return axios.post(`/api/v1/group/create`, {
-    group_name,
-    group_admins: selected.map(item => item.value),
-    visibility: visibility === 'private' ? 'private' : 'public',
-  });
-}
-
-// 修改用户组
-export function updateUserGroup(id, form, selected, visibility?: string) {
-  const { groupName: group_name } = form
-  const putBody: Record<string, unknown> = { id, group_name }
-  if (visibility === 'private' || visibility === 'public') {
-    putBody.visibility = visibility
-  }
-  const a = axios.put(`/api/v1/group/create`, putBody);
-  const b = axios.post(`/api/v1/group/set_group_admin`, {
-    group_id: id,
-    user_ids: selected.map(item => item.value)
-  })
-  return Promise.all([a, b])
-}
-
-
-/**
- * 获取用户的角色信息
- */
-export async function getUserRoles(userId): Promise<ROLE[]> {
-  return axios.get(`/api/v1/user/role?user_id=${userId}`);
 }
 
 /**
@@ -234,36 +191,6 @@ export async function createUserApi(user_name: string, password: string, group_r
     password,
     group_roles
   })
-}
-
-/**
- * 获取所有管理员
- */
-export async function getAdminsApi(): Promise<any> {
-  return axios.get(`/api/v1/user/admin`);
-}
-
-// Get users in a group (non-admin members)
-export async function getGroupUsersApi(groupId: number): Promise<any> {
-  return axios.get(`/api/v1/group/get_group_user`, { params: { group_id: groupId } });
-}
-
-export async function getUserMembershipGroupsApi(
-  userId: number,
-  config?: { signal?: AbortSignal },
-): Promise<any[]> {
-  return axios.get(`/api/v1/group/get_user_group`, {
-    params: { user_id: userId },
-    signal: config?.signal,
-  });
-}
-
-// Batch set group members (non-admin)
-export async function setGroupMembersApi(groupId: number, userIds: number[]) {
-  return axios.post(`/api/v1/group/set_group_members`, {
-    group_id: groupId,
-    user_ids: userIds
-  });
 }
 
 /**

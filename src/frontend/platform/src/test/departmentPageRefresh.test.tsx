@@ -1,5 +1,5 @@
 import userEvent from "@testing-library/user-event";
-import DepartmentPage from "@/pages/DepartmentPage";
+import DepartmentPage from "@/pages/SystemPage/components/Departments";
 import { createDepartmentApi, getDepartmentChildrenApi, getDepartmentPathTreeApi } from "@/controllers/API/department";
 import { fireEvent, render, screen, waitFor, within } from "@/test/test-utils";
 import type { DepartmentTreeNode } from "@/types/api/department";

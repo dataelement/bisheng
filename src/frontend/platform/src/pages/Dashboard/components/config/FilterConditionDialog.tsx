@@ -74,8 +74,6 @@ const createEmptyCondition = (): FilterCondition => ({
 })
 const operatorNeedsValue = (op?: FilterOperator) =>
   !op || !["is_empty", "is_not_empty"].includes(op)
-const isEnumOperator = (op?: FilterOperator) =>
-  op === "enum_in" || op === "enum_not_in"
 /* ================== 枚举多选组件 (调用接口版本) ================== */
 /* ================== 主组件 ================== */
 export function FilterConditionDialog({

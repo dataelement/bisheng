@@ -15,11 +15,6 @@ export type SuccessAlertType = {
   id: string;
   removeAlert: (id: string) => void;
 };
-export type SingleAlertComponentType = {
-  dropItem: AlertItemType;
-  removeAlert: (index: string) => void;
-};
-export type AlertDropdownType = {};
 export type AlertItemType = {
   type: "notice" | "error" | "success";
   title: string;

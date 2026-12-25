@@ -42,22 +42,5 @@ export interface MetricDataResponse {
   }
 }
 
-// ==================== 查询请求参数 ====================
-export interface QueryChartRequest {
-  componentId: string // 组件ID
-  dataConfig: any // 组件的 data_config
-  queryParams?: QueryParams // 查询组件传递的参数（可选）
-}
-
-// 查询参数（来自查询组件）
-export interface QueryParams {
-  timeFilter?: {
-    startDate?: string
-    endDate?: string
-    granularity?: string
-  }
-  filters?: Record<string, any>
-}
-
 // ==================== 统一的查询响应 ====================
 export type QueryDataResponse = ChartDataResponse | MetricDataResponse

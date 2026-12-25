@@ -500,8 +500,6 @@ v3.1.0 F005 起，子租户的系统模型设置**不再读时回落 Root**，�
 
 **client 端（`/workspace`）完全无多租户 UI**，仅在跨租户/配额错误码文案中出现"租户"字样。注意其中 `10972`/`18041` 文案写着"请切换到…所属租户后重试"，但界面上并无切换入口——措辞待修。
 
-**前端死代码**（勿参考）：`AdminScopeSelector.tsx`、`bs-ui/sharedBadge/`、`pages/DepartmentPage/`（`/department` 已重定向到 `/sys`）、`DepartmentTree.tsx`（线上用 `LazyDepartmentTree`）。
-
 **i18n 缺口**：24 个代码在用的 `tenant.*` key 三个 locale 文件全缺，靠 `defaultValue` 中文兜底 —— **英/日界面会显示中文**，集中在部门挂载流程（`tenant.markAsTenant`/`mountTitle`/`mountHint`/`mountedTag` 等）、取消挂载、配置继承 banner、下线提示页四组。另有 16 个孤儿文案（成员增删、联系人、租户切换），是已下线功能的残留，勿据以反推功能。
 
 ---

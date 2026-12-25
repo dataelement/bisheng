@@ -11,7 +11,6 @@ vi.mock('@/controllers/API/finetune', () => ({
     updataTaskNameApi: updateName, cancelTaskApi: vi.fn(), publishTaskApi: vi.fn(), unPublishTaskApi: vi.fn(),
 }));
 vi.mock('@/controllers/API/finetuneV2', () => ({ getTrainingInfo: vi.fn().mockResolvedValue({ finetune: {id: '1', model_name: 'Model', status: 3, train_data: [], preset_data: []} }), cancelTraining: vi.fn() }));
-vi.mock('./FinetuneResult', () => ({ default: () => null }));
 vi.mock('@/components/bs-ui/alertDialog/useConfirm', () => ({ bsConfirm: vi.fn() }));
 vi.mock('@/controllers/request', () => ({ showApiError: vi.fn(), handleUiRequest: vi.fn() }));
 afterEach(cleanup);

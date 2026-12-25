@@ -24,17 +24,6 @@ const camelToSnake = (str) => {
     return str.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);
 };
 
-// Generate stable strategy ID (based on content hash)
-const getStrategyId = (regexStr, position) => {
-    let hash = 0;
-    const str = `${regexStr}-${position}`;
-    for (let i = 0; i < str.length; i++) {
-        hash = ((hash << 5) - hash) + str.charCodeAt(i);
-        hash = hash & hash;
-    }
-    return `strategy-${Math.abs(hash)}`;
-};
-
 interface RuleFileProps {
     rules: any;
     setRules: (updater: any) => void;

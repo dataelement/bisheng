@@ -32,7 +32,6 @@ return { ...actual, notification: { ...actual.notification, open: Reflect.get(pr
 vi.mock('i18next', () => ({ default: { t: (key: string) => key, exists: () => false } }))
 import './request'
 import { getLoginReturnTo, rememberDesktopLoginReturnTo } from '@/utils/loginReturnTo'
-import { isDshRequestRejected } from './API/dsh'
 beforeEach(() => {
     captured.toast.mockClear()
     vi.spyOn(console, 'error').mockImplementation(() => {})
@@ -44,9 +43,6 @@ describe('structured errors after shared request handling', () => {
         await expect(captured.success!(response)).rejects.toMatchObject({ status_code: 26130, httpStatus: 200 })
         const rejected = await captured.success!({ ...response, config: { preserveError: true } }).catch(error => error)
         expect(rejected).toMatchObject({ response })
-        expect(isDshRequestRejected(rejected)).toBe(true)
-        expect(isDshRequestRejected({ response: { status: 200, data: { status_code: 26125 } } })).toBe(false)
-        expect(isDshRequestRejected({ response: { status: 503 } })).toBe(false)
     })
     it('retains full default rejection and shared toast', async () => {
         const failure = {

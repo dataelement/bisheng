@@ -1,20 +1,18 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import AssisModel from './AssisModel';
 import EvaluationModel from './EvaluationModel';
 import { KnowledgeModel } from './KnowledgeModel';
 import WorkflowModel from './WorkflowModel';
 
 const mocks = vi.hoisted(() => ({
-    knowledge: vi.fn(), saveKnowledge: vi.fn(), assistant: vi.fn(), saveAssistant: vi.fn(),
+    knowledge: vi.fn(), saveKnowledge: vi.fn(),
     evaluation: vi.fn(), saveEvaluation: vi.fn(), workflow: vi.fn(), saveWorkflow: vi.fn(),
     notice: vi.fn(), toast: vi.fn(), t: (key: string) => key,
 }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: mocks.t }) }));
 vi.mock('@/controllers/API/finetune', () => ({
     getKnowledgeModelEnvelope: mocks.knowledge, updateKnowledgeModelConfig: mocks.saveKnowledge,
-    getAssistantModelEnvelope: mocks.assistant, updateAssistantModelConfig: mocks.saveAssistant,
     getEvaluationModelEnvelope: mocks.evaluation, updateEvaluationModelConfig: mocks.saveEvaluation,
     getLlmDefaultModelEnvelope: mocks.workflow, setLlmDefaultModel: mocks.saveWorkflow,
 }));
@@ -40,11 +38,9 @@ vi.mock('@bisheng/ui', async (original) => ({
     </select>,
 }));
 const options = [{ value: 'provider', label: 'Provider', children: [{ value: '1', label: 'Embedding' }, { value: '7', label: 'Replacement' }, { value: '9', label: 'Original' }] }];
-const inference = { model_id: '9', agent_executor_type: 'function call', knowledge_max_content: 15000, knowledge_sort_index: false, default: true, streaming: false };
 const knowledge = { embedding_model_id: '1', extract_title_model_id: '9', qa_similar_model_id: '9', asr_model_id: null, abstract_enabled: true, auto_tag_enabled: true, abstract_prompt: 'summary', auto_tag_prompt: 'tags' };
 const cases = [
     { name: 'knowledge', load: mocks.knowledge, save: mocks.saveKnowledge, initial: knowledge, local: { ...knowledge, extract_title_model_id: '7' }, field: 'model.documentSummaryModel', render: () => <KnowledgeModel llmOptions={options} embeddings={options} onBack={vi.fn()} /> },
-    { name: 'assistant', load: mocks.assistant, save: mocks.saveAssistant, initial: { llm_list: [inference], auto_llm: inference }, local: { llm_list: [{ ...inference, model_id: '7' }], auto_llm: inference }, field: 'build.selectModel', render: () => <AssisModel llmOptions={options} onBack={vi.fn()} /> },
     { name: 'evaluation', load: mocks.evaluation, save: mocks.saveEvaluation, initial: { model_id: '9' }, local: { model_id: '7' }, field: 'build.selectModel', render: () => <EvaluationModel llmOptions={options} onBack={vi.fn()} /> },
     { name: 'workflow', load: mocks.workflow, save: mocks.saveWorkflow, initial: { model_id: '9' }, local: { model_id: '7' }, field: 'build.selectModel', render: () => <WorkflowModel llmOptions={options} onBack={vi.fn()} /> },
 ];

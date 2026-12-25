@@ -1,9 +1,6 @@
-import { notification } from '@bisheng/ui';
-
 import { getAllLabelsApi } from "@/controllers/API/label";
 import { AppType } from "@/types/app";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useTranslation } from "react-i18next";
 import { useQuery } from '@tanstack/react-query';
 
 export const useQueryLabels = (t) => {
@@ -59,22 +56,4 @@ export const useCreateTemp = () => {
             setOpen(!open)
         }
     }
-}
-
-export const useErrorPrompt = () => {
-    const search = location.search;
-    const params = new URLSearchParams(search);
-    const error = params.get('error');
-
-    const { t } = useTranslation()
-
-    useEffect(() => {
-        if (error) {
-            notification.open({ type: 'error', description: String(t(`api_errors:${error}`, { defaultValue: t('api_errors:fallback') }) ?? '') });
-
-            // Clear the 'error' parameter from the URL
-            const newUrl = window.location.origin + window.location.pathname;
-            window.history.replaceState({}, '', newUrl);
-        }
-    }, [])
 }

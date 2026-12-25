@@ -31,22 +31,3 @@ export interface TaskDB {
     user_id: number;
     create_time: string;
 }
-
-export interface FileDB {
-    id: string;
-    url: string;
-    name: string;
-    user_id: string;
-    user_name: string;
-    create_time: string | null;
-    update_time: string | null;
-}
-
-export interface FileItem {
-    id: string;
-    checked: boolean;
-    sampleSize: number;
-    name: string;
-    dataSource: string;
-    datasetReport?: Record<string, unknown>;
-}
