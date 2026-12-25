@@ -179,6 +179,40 @@ def test_upload_token_tool_is_a_personal_write_tool_bound_to_space_folder_and_si
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("parent_id", [None, 7])
+async def test_upload_token_tool_passes_request_and_binding_to_issuer(monkeypatch, parent_id):
+    from bisheng.bootstrap import open_api_knowledge as oak
+    from bisheng.open_mcp.tools.file import issue_upload_token
+
+    calls = []
+
+    async def fake_issue(request, **kwargs):
+        calls.append((request, kwargs))
+        return {
+            "token": "upload-ticket",
+            "expires_at": None,
+            "ttl_seconds": 600,
+            "upload_path": "/api/v2/filelib/file/101",
+            "parent_id": kwargs["parent_id"],
+            "max_bytes": 10,
+        }
+
+    monkeypatch.setattr(oak, "issue_upload_token", fake_issue)
+    arguments = contracts.UploadTokenInput.model_validate(
+        {"knowledge_id": 101, "parent_id": parent_id, "file_size": 10}
+    )
+
+    result = await issue_upload_token(arguments)
+
+    assert result.token == "upload-ticket"
+    assert result.parent_id == parent_id
+    assert len(calls) == 1
+    request, kwargs = calls[0]
+    assert request.url.path == "/api/v2/mcp"
+    assert kwargs == {"knowledge_id": 101, "parent_id": parent_id, "file_size": 10}
+
+
+@pytest.mark.asyncio
 async def test_same_name_upload_with_different_content_is_rejected(monkeypatch):
     from types import SimpleNamespace
 
