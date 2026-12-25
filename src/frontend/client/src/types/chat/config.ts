@@ -1,6 +1,5 @@
 import { z } from 'zod';
 import type { WelcomeExamplesSettings } from '@bisheng/chat/welcome-examples';
-import type { ZodError } from 'zod';
 import type { TModelsConfig } from './types';
 import { EModelEndpoint, eModelEndpointSchema } from './schemas';
 import { specsConfigSchema, TSpecsConfig } from './models';
@@ -33,27 +32,6 @@ export const defaultRetrievalModels = [
   'gpt-4-1106',
 ];
 
-export const excludedKeys = new Set([
-  'conversationId',
-  'title',
-  'iconURL',
-  'greeting',
-  'endpoint',
-  'endpointType',
-  'createdAt',
-  'updatedAt',
-  'expiredAt',
-  'messages',
-  'isArchived',
-  'tags',
-  'user',
-  '__v',
-  '_id',
-  'tools',
-  'model',
-  'files',
-]);
-
 export enum SettingsViews {
   default = 'default',
   advanced = 'advanced',
@@ -72,10 +50,6 @@ type DefaultValue<T> =
 type ExtractDefaults<T> = {
   [P in keyof T]: DefaultValue<T[P]>;
 };
-
-export type SchemaDefaults<T> = ExtractDefaults<SchemaShape<T>>;
-
-export type TConfigDefaults = SchemaDefaults<typeof configSchema>;
 
 export function getSchemaDefaults<Schema extends z.AnyZodObject>(
   schema: Schema,
@@ -101,8 +75,6 @@ export const modelConfigSchema = z
   })
   .or(z.boolean());
 
-export type TAzureModelConfig = z.infer<typeof modelConfigSchema>;
-
 export const azureBaseSchema = z.object({
   apiKey: z.string(),
   serverless: z.boolean().optional(),
@@ -117,8 +89,6 @@ export const azureBaseSchema = z.object({
   additionalHeaders: z.record(z.any()).optional(),
 });
 
-export type TAzureBaseSchema = z.infer<typeof azureBaseSchema>;
-
 export const azureGroupSchema = z
   .object({
     group: z.string(),
@@ -128,30 +98,6 @@ export const azureGroupSchema = z
   .and(azureBaseSchema);
 
 export const azureGroupConfigsSchema = z.array(azureGroupSchema).min(1);
-export type TAzureGroup = z.infer<typeof azureGroupSchema>;
-export type TAzureGroups = z.infer<typeof azureGroupConfigsSchema>;
-export type TAzureModelMapSchema = {
-  // deploymentName?: string;
-  // version?: string;
-  group: string;
-};
-
-export type TAzureModelGroupMap = Record<string, TAzureModelMapSchema | undefined>;
-export type TAzureGroupMap = Record<
-  string,
-  (TAzureBaseSchema & { models: Record<string, TAzureModelConfig | undefined> }) | undefined
->;
-
-export type TValidatedAzureConfig = {
-  modelNames: string[];
-  modelGroupMap: TAzureModelGroupMap;
-  groupMap: TAzureGroupMap;
-};
-
-export type TAzureConfigValidationResult = TValidatedAzureConfig & {
-  isValid: boolean;
-  errors: (ZodError | string)[];
-};
 
 export enum Capabilities {
   code_interpreter = 'code_interpreter',
@@ -182,14 +128,6 @@ export const baseEndpointSchema = z.object({
   titlePrompt: z.string().optional(),
   titleModel: z.string().optional(),
 });
-
-export type TBaseEndpoint = z.infer<typeof baseEndpointSchema>;
-
-export const bedrockEndpointSchema = baseEndpointSchema.merge(
-  z.object({
-    availableRegions: z.array(z.string()).optional(),
-  }),
-);
 
 export const assistantEndpointSchema = baseEndpointSchema.merge(
   z.object({
@@ -227,8 +165,6 @@ export const assistantEndpointSchema = baseEndpointSchema.merge(
   }),
 );
 
-export type TAssistantEndpoint = z.infer<typeof assistantEndpointSchema>;
-
 export const agentsEndpointSChema = baseEndpointSchema.merge(
   z.object({
     /* agents specific */
@@ -246,8 +182,6 @@ export const agentsEndpointSChema = baseEndpointSchema.merge(
       ]),
   }),
 );
-
-export type TAgentsEndpoint = z.infer<typeof agentsEndpointSChema>;
 
 export const endpointSchema = baseEndpointSchema.merge(
   z.object({
@@ -278,8 +212,6 @@ export const endpointSchema = baseEndpointSchema.merge(
   }),
 );
 
-export type TEndpoint = z.infer<typeof endpointSchema>;
-
 export const azureEndpointSchema = z
   .object({
     groups: azureGroupConfigsSchema,
@@ -299,9 +231,6 @@ export const azureEndpointSchema = z
       })
       .partial(),
   );
-
-export type TAzureConfig = Omit<z.infer<typeof azureEndpointSchema>, 'groups'> &
-  TAzureConfigValidationResult;
 
 const ttsOpenaiSchema = z.object({
   url: z.string().optional(),
@@ -426,8 +355,6 @@ const termsOfServiceSchema = z.object({
   modalTitle: z.string().optional(),
   modalContent: z.string().or(z.array(z.string())).optional(),
 });
-
-export type TTermsOfService = z.infer<typeof termsOfServiceSchema>;
 
 export const intefaceSchema = z
   .object({
@@ -693,33 +620,6 @@ export const configSchema = z.object({
 
 export const getConfigDefaults = () => getSchemaDefaults(configSchema);
 
-export type TCustomConfig = z.infer<typeof configSchema>;
-
-export type TProviderSchema =
-  | z.infer<typeof ttsOpenaiSchema>
-  | z.infer<typeof ttsElevenLabsSchema>
-  | z.infer<typeof ttsLocalaiSchema>
-  | undefined;
-
-export enum KnownEndpoints {
-  anyscale = 'anyscale',
-  apipie = 'apipie',
-  cohere = 'cohere',
-  fireworks = 'fireworks',
-  deepseek = 'deepseek',
-  groq = 'groq',
-  huggingface = 'huggingface',
-  mistral = 'mistral',
-  mlx = 'mlx',
-  ollama = 'ollama',
-  openrouter = 'openrouter',
-  perplexity = 'perplexity',
-  shuttleai = 'shuttleai',
-  'together.ai' = 'together.ai',
-  unify = 'unify',
-  xai = 'xai',
-}
-
 
 
 export const defaultEndpoints: EModelEndpoint[] = [
@@ -735,23 +635,6 @@ export const defaultEndpoints: EModelEndpoint[] = [
   EModelEndpoint.custom,
   EModelEndpoint.bedrock,
 ];
-
-export const alternateName = {
-  [EModelEndpoint.openAI]: 'OpenAI',
-  [EModelEndpoint.assistants]: 'Assistants',
-  [EModelEndpoint.agents]: 'Agents',
-  [EModelEndpoint.azureAssistants]: 'Azure Assistants',
-  [EModelEndpoint.azureOpenAI]: 'Azure OpenAI',
-  [EModelEndpoint.chatGPTBrowser]: 'ChatGPT',
-  [EModelEndpoint.gptPlugins]: 'Plugins',
-  [EModelEndpoint.google]: 'Google',
-  [EModelEndpoint.anthropic]: 'Anthropic',
-  [EModelEndpoint.custom]: 'Custom',
-  [EModelEndpoint.bedrock]: 'AWS Bedrock',
-  [KnownEndpoints.ollama]: 'Ollama',
-  [KnownEndpoints.deepseek]: 'DeepSeek',
-  [KnownEndpoints.xai]: 'xAI',
-};
 
 const sharedOpenAIModels = [
   'gpt-4o-mini',
@@ -877,109 +760,6 @@ export const initialModelsConfig: TModelsConfig = {
   [EModelEndpoint.bedrock]: defaultModels[EModelEndpoint.bedrock],
 };
 
-export const EndpointURLs: { [key in EModelEndpoint]: string } = {
-  [EModelEndpoint.openAI]: `${__APP_ENV__.BASE_URL}/api/ask/${EModelEndpoint.openAI}`,
-  [EModelEndpoint.google]: `${__APP_ENV__.BASE_URL}/api/ask/${EModelEndpoint.google}`,
-  [EModelEndpoint.custom]: `${__APP_ENV__.BASE_URL}/api/v1/workstation/chat/completions`,
-  [EModelEndpoint.anthropic]: `${__APP_ENV__.BASE_URL}/api/ask/${EModelEndpoint.anthropic}`,
-  [EModelEndpoint.gptPlugins]: `${__APP_ENV__.BASE_URL}/api/ask/${EModelEndpoint.gptPlugins}`,
-  [EModelEndpoint.azureOpenAI]: `${__APP_ENV__.BASE_URL}/api/ask/${EModelEndpoint.azureOpenAI}`,
-  [EModelEndpoint.chatGPTBrowser]: `${__APP_ENV__.BASE_URL}/api/ask/${EModelEndpoint.chatGPTBrowser}`,
-  [EModelEndpoint.azureAssistants]: `${__APP_ENV__.BASE_URL}/api/assistants/v1/chat`,
-  [EModelEndpoint.assistants]: `${__APP_ENV__.BASE_URL}/api/assistants/v2/chat`,
-  [EModelEndpoint.agents]: `${__APP_ENV__.BASE_URL}/api/${EModelEndpoint.agents}/chat`,
-  [EModelEndpoint.bedrock]: `${__APP_ENV__.BASE_URL}/api/${EModelEndpoint.bedrock}/chat`,
-};
-
-export const modularEndpoints = new Set<EModelEndpoint | string>([
-  EModelEndpoint.gptPlugins,
-  EModelEndpoint.anthropic,
-  EModelEndpoint.google,
-  EModelEndpoint.openAI,
-  EModelEndpoint.azureOpenAI,
-  EModelEndpoint.custom,
-  EModelEndpoint.agents,
-  EModelEndpoint.bedrock,
-]);
-
-export const supportsBalanceCheck = {
-  [EModelEndpoint.custom]: true,
-  [EModelEndpoint.openAI]: true,
-  [EModelEndpoint.anthropic]: true,
-  [EModelEndpoint.gptPlugins]: true,
-  [EModelEndpoint.assistants]: true,
-  [EModelEndpoint.agents]: true,
-  [EModelEndpoint.azureAssistants]: true,
-  [EModelEndpoint.azureOpenAI]: true,
-  [EModelEndpoint.bedrock]: true,
-};
-
-export const visionModels = [
-  'gpt-4.5',
-  'gpt-4o',
-  'gpt-4o-mini',
-  'o1',
-  'gpt-4-turbo',
-  'gpt-4-vision',
-  'llava',
-  'llava-13b',
-  'gemini-pro-vision',
-  'claude-3',
-  'gemini-2.0',
-  'gemini-1.5',
-  'gemini-exp',
-  'moondream',
-  'llama3.2-vision',
-  'llama-3.2-90b-vision',
-  'llama-3.2-11b-vision',
-  'llama-3-2-90b-vision',
-  'llama-3-2-11b-vision',
-];
-export enum VisionModes {
-  generative = 'generative',
-  agents = 'agents',
-}
-
-export function validateVisionModel({
-  model,
-  additionalModels = [],
-  availableModels,
-}: {
-  model: string;
-  additionalModels?: string[];
-  availableModels?: string[];
-}) {
-  if (!model) {
-    return false;
-  }
-
-  if (model.includes('gpt-4-turbo-preview') || model.includes('o1-mini')) {
-    return false;
-  }
-
-  if (availableModels && !availableModels.includes(model)) {
-    return false;
-  }
-
-  return visionModels.concat(additionalModels).some((visionModel) => model.includes(visionModel));
-}
-
-export const imageGenTools = new Set(['dalle', 'dall-e', 'stable-diffusion']);
-
-/**
- * Enum for collections using infinite queries
- */
-export enum InfiniteCollections {
-  /**
-   * Collection for Prompt Groups
-   */
-  PROMPT_GROUPS = 'promptGroups',
-  /**
-   * Collection for Shared Links
-   */
-  SHARED_LINKS = 'sharedLinks',
-}
-
 /**
  * Enum for time intervals
  */
@@ -991,92 +771,6 @@ export enum Time {
   TWO_MINUTES = 120000,
   ONE_MINUTE = 60000,
   THIRTY_SECONDS = 30000,
-}
-
-
-
-
-
-/**
- * Enum for error message types that are not "violations" as above, used to identify client-facing errors.
- */
-export enum ErrorTypes {
-  /**
-   * No User-provided Key.
-   */
-  NO_USER_KEY = 'no_user_key',
-  /**
-   * Expired User-provided Key.
-   */
-  EXPIRED_USER_KEY = 'expired_user_key',
-  /**
-   * Invalid User-provided Key.
-   */
-  INVALID_USER_KEY = 'invalid_user_key',
-  /**
-   * No Base URL Provided.
-   */
-  NO_BASE_URL = 'no_base_url',
-  /**
-   * Moderation error
-   */
-  MODERATION = 'moderation',
-  /**
-   * Prompt exceeds max length
-   */
-  INPUT_LENGTH = 'INPUT_LENGTH',
-  /**
-   * Invalid request error, API rejected request
-   */
-  INVALID_REQUEST = 'invalid_request_error',
-  /**
-   * Invalid action request error, likely not on list of allowed domains
-   */
-  INVALID_ACTION = 'invalid_action_error',
-  /**
-   * Invalid request error, API rejected request
-   */
-  NO_SYSTEM_MESSAGES = 'no_system_messages',
-  /**
-   * Google provider returned an error
-   */
-  GOOGLE_ERROR = 'google_error',
-}
-
-
-
-/**
- * Tab values for Settings Dialog
- */
-export enum SettingsTabValues {
-  /**
-   * Tab for General Settings
-   */
-  GENERAL = 'general',
-  /**
-   * Tab for Chat Settings
-   */
-  CHAT = 'chat',
-  /**
-   * Tab for Speech Settings
-   */
-  SPEECH = 'speech',
-  /**
-   * Tab for Beta Features
-   */
-  BETA = 'beta',
-  /**
-   * Tab for Data Controls
-   */
-  DATA = 'data',
-  /**
-   * Tab for Account Settings
-   */
-  ACCOUNT = 'account',
-  /**
-   * Chat input commands
-   */
-  COMMANDS = 'commands',
 }
 
 
@@ -1146,22 +840,4 @@ export enum LocalStorageKeys {
   ENABLE_USER_MSG_MARKDOWN = 'enableUserMsgMarkdown',
   /** Key for displaying analysis tool code input */
   SHOW_ANALYSIS_CODE = 'showAnalysisCode',
-}
-
-export enum ForkOptions {
-  /** Key for direct path option */
-  DIRECT_PATH = 'directPath',
-  /** Key for including branches */
-  INCLUDE_BRANCHES = 'includeBranches',
-  /** Key for target level fork (default) */
-  TARGET_LEVEL = 'targetLevel',
-  /** Default option */
-  DEFAULT = 'default',
-}
-
-export enum SystemCategories {
-  ALL = 'sys__all__sys',
-  MY_PROMPTS = 'sys__my__prompts__sys',
-  NO_CATEGORY = 'sys__no__category__sys',
-  SHARED_PROMPTS = 'sys__shared__prompts__sys',
 }

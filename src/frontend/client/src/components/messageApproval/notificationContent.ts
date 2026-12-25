@@ -109,35 +109,11 @@ export const getActionCode = (notification: MessageItem): string => {
     return notification.action_code || "";
 };
 
-export const isPendingApprovalItem = (notification: MessageItem) =>
-    isPendingApprovalStatus(notification.status) ||
-    getActionCode(notification) === "approval_task_pending" ||
-    notification.action_code === "approval_task_pending";
-
 export const isApprovedStatus = (status?: string) =>
     !!status && ["approved", "APPROVED"].includes(status);
 
 export const isRejectedStatus = (status?: string) =>
     !!status && ["rejected", "REJECTED"].includes(status);
-
-export const isDecisionActionCode = (actionCode?: string) =>
-    !!actionCode && /(approve|approved|reject|rejected)/i.test(actionCode);
-
-export const isNotifyMessageType = (messageType?: string) =>
-    messageType === "notify" || messageType === "notification";
-
-export const isSelfApplicationDecisionActionCode = (actionCode?: string) =>
-    actionCode === "approved_channel" ||
-    actionCode === "rejected_channel" ||
-    actionCode === "approved_knowledge_space" ||
-    actionCode === "rejected_knowledge_space" ||
-    actionCode === "approved_department_knowledge_space_upload" ||
-    actionCode === "rejected_department_knowledge_space_upload" ||
-    actionCode === "sensitive_rejected_department_knowledge_space_upload" ||
-    actionCode === "approval_instance_approved" ||
-    actionCode === "approval_task_rejected" ||
-    actionCode === "approval_exception_cancelled" ||
-    actionCode === "menu_grant_revoked";
 
 export const getApprovalRequestId = (notification: MessageItem): number | null => {
     const parts = Array.isArray(notification.content) ? notification.content : [];

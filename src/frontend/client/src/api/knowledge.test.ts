@@ -1,6 +1,5 @@
 import request from "~/api/request";
 import {
-    getDepartmentSpacesApi,
     getKnowledgeSpacePage,
     searchKnowledgeSpaces,
     getJoinedSpacesApi,
@@ -33,21 +32,6 @@ function spacePayload(spaceKind?: string) {
 }
 
 describe("knowledge space list entry mapping", () => {
-    it("marks department entries without backend department metadata", async () => {
-        mockedRequest.get.mockResolvedValueOnce(spacePayload());
-
-        const spaces = await getDepartmentSpacesApi({ order_by: "update_time" });
-
-        expect(spaces).toHaveLength(1);
-        expect(spaces[0].spaceKind).toBe("department");
-        expect(spaces[0].departmentId).toBeUndefined();
-        expect(spaces[0].departmentName).toBeUndefined();
-        expect(mockedRequest.get).toHaveBeenCalledWith(
-            "/api/v1/knowledge/space/department",
-            { params: { order_by: "update_time" } },
-        );
-    });
-
     it("keeps mine and joined entries normal regardless of raw defaults", async () => {
         mockedRequest.get
             .mockResolvedValueOnce(spacePayload("department"))

@@ -365,4 +365,3 @@ DeepStepGroup.displayName = 'DeepStepGroup';
 // Exported both as a named member (ExecutionTimeline) and as default, kept for
 // back-compat with either import style.
 export { DeepStepGroup };
-export default DeepStepGroup;

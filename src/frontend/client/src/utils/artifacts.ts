@@ -1,28 +1,9 @@
 import dedent from 'dedent';
-import { ArtifactModes, shadcnComponents } from '~/types/chat';
+import { shadcnComponents } from '~/types/chat';
 import type {
   SandpackProviderProps,
   SandpackPredefinedTemplate,
 } from '@codesandbox/sandpack-react';
-
-export const getArtifactsMode = ({
-  codeArtifacts,
-  includeShadcnui,
-  customPromptMode,
-}: {
-  codeArtifacts: boolean;
-  includeShadcnui: boolean;
-  customPromptMode: boolean;
-}): ArtifactModes | undefined => {
-  if (!codeArtifacts) {
-    return undefined;
-  } else if (customPromptMode) {
-    return ArtifactModes.CUSTOM;
-  } else if (includeShadcnui) {
-    return ArtifactModes.SHADCNUI;
-  }
-  return ArtifactModes.DEFAULT;
-};
 
 const artifactFilename = {
   'application/vnd.mermaid': 'App.tsx',
@@ -52,27 +33,6 @@ const artifactTemplate: Record<
   // 'jsx': 'jsx',
   // 'tsx': 'tsx',
 };
-
-export function getFileExtension(language?: string): string {
-  switch (language) {
-    case 'application/vnd.react':
-      return 'tsx';
-    case 'application/vnd.mermaid':
-      return 'mermaid';
-    case 'text/html':
-      return 'html';
-    // case 'jsx':
-    //   return 'jsx';
-    // case 'tsx':
-    //   return 'tsx';
-    // case 'html':
-    //   return 'html';
-    // case 'css':
-    //   return 'css';
-    default:
-      return 'txt';
-  }
-}
 
 export function getKey(type: string, language?: string): string {
   return `${type}${(language?.length ?? 0) > 0 ? `-${language}` : ''}`;
@@ -214,23 +174,3 @@ export const sharedFiles = {
     </html>
   `,
 };
-
-export function preprocessCodeArtifacts(text?: string): string {
-  if (typeof text !== 'string') {
-    return '';
-  }
-
-  // Remove <thinking> tags and their content
-  text = text.replace(/<thinking>[\s\S]*?<\/thinking>|<thinking>[\s\S]*/g, '');
-
-  // Process artifact headers
-  const regex = /(^|\n)(:::artifact[\s\S]*?(?:```[\s\S]*?```|$))/g;
-  return text.replace(regex, (match, newline, artifactBlock) => {
-    if (artifactBlock.includes('```') === true) {
-      // Keep artifact headers with code blocks (empty or not)
-      return newline + artifactBlock;
-    }
-    // Remove artifact headers without code blocks, but keep the newline
-    return newline;
-  });
-}

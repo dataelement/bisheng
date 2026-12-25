@@ -100,8 +100,4 @@ export async function markAllMessageReadApi(): Promise<{ marked_count: number }>
   return { marked_count: payload?.marked_count ?? 0 };
 }
 
-export async function approveMessageApi(body: { message_id: number; action: "agree" | "reject" }): Promise<any> {
-  return await request.post(`/api/v1/message/approve`, body);
-}
-
 

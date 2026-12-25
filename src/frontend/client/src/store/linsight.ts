@@ -253,15 +253,6 @@ export const filesByIndex = atomFamily<Map<string, ExtendedFile>, string | numbe
     default: new Map(),
 });
 
-// ── F035 Track H: task-mode unified input ────────────────────────────────────
-
-export type TaskModeKnowledgeItem = {
-    id: string;
-    name: string;
-    /** Since F118 every document knowledge base is a space; 'org' is a legacy kind. */
-    type: 'space' | 'org';
-};
-
 export type TaskModeSkill = {
     id?: number;
     name: string;

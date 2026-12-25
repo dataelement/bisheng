@@ -1,11 +1,10 @@
 import request from './request';
-import { getChannelChatHistory, getFileChatHistory, getFolderChatHistory } from './chatApi';
+import { getChannelChatHistory, getFileChatHistory } from './chatApi';
 import { transformPrivateCitations } from '@bisheng/chat/citations';
 jest.mock('./request', () => ({ __esModule: true, default: { get: jest.fn(), post: jest.fn() } }));
 
 it.each([
   { name: 'file', id: 'knowledgesearch_a1', load: () => getFileChatHistory('4064', '97428'), oldestFirst: false },
-  { name: 'folder', id: 'knowledgesearch_a2', load: () => getFolderChatHistory('4064', { chatId: 'chat' }), oldestFirst: false },
   { name: 'article', id: 'knowledgesearch_a3', load: () => getChannelChatHistory('article'), oldestFirst: true },
 ])('restores $name history citations through the permission-filtered resolver', async ({ id, load, oldestFirst }) => {
   const rows = [

@@ -12,10 +12,6 @@ export const MEDIA_SUFFIXES = [
     '.MP4', '.MOV', '.AVI', '.MKV', '.WEBM',
 ];
 
-const MEDIA_EXTENSIONS = new Set(
-    MEDIA_SUFFIXES.map((s) => s.slice(1).toLowerCase()),
-);
-
 export function normalizeFileAccept(
     value: unknown,
     options?: { mediaEnabled?: boolean },
@@ -47,18 +43,6 @@ export function fileAcceptToInputAccept(kinds: UploadFileKind[]): string {
     if (kinds.includes('image')) parts.push(...IMAGE_SUFFIXES);
     if (kinds.includes('media')) parts.push(...MEDIA_SUFFIXES);
     return parts.join(',');
-}
-
-export function getFileKindByExt(ext: string): UploadFileKind {
-    const normalized = ext.replace(/^\./, '').toLowerCase();
-    if (MEDIA_EXTENSIONS.has(normalized)) return 'media';
-    if (['png', 'jpg', 'jpeg', 'bmp'].includes(normalized)) return 'image';
-    return 'file';
-}
-
-export function isMediaFileName(name: string): boolean {
-    const ext = name.split('.').pop()?.toLowerCase() ?? '';
-    return MEDIA_EXTENSIONS.has(ext);
 }
 
 export const MAX_MEDIA_FILES = 5;

@@ -1,4 +1,3 @@
-import { z } from 'zod';
 import * as s from './schemas';
 
 export const bedrockInputSchema = s.tConversationSchema
@@ -24,5 +23,3 @@ export const bedrockInputSchema = s.tConversationSchema
   })
   .transform((obj) => s.removeNullishValues(obj))
   .catch(() => ({}));
-
-export type BedrockConverseInput = z.infer<typeof bedrockInputSchema>;

@@ -4,77 +4,20 @@ import React from 'react';
 import { stripCitationMarkers } from '~/components/Chat/Messages/Content/citationUtils';
 
 export { default as buildDefaultConvo } from './buildDefaultConvo';
-export { default as buildTree } from './buildTree';
-export { default as cleanupPreset } from './cleanupPreset';
 export { default as cn } from './cn';
 export * from './convos';
 export * from './endpoints';
 export * from './files';
-export * from './forms';
 export { default as getDefaultEndpoint } from './getDefaultEndpoint';
 export { default as getLoginError } from './getLoginError';
-export * from './json';
 export * from './languages';
-export * from './latex';
 export * from './localStorage';
 export { default as logger } from './logger';
 export * from './map';
 export * from './messages';
-export * from './presets';
-export * from './promptGroups';
-export * from './prompts';
-export * from './textarea';
 export * from './theme';
-
-export const languages = [
-  'java',
-  'c',
-  'markdown',
-  'css',
-  'html',
-  'xml',
-  'bash',
-  'json',
-  'yaml',
-  'jsx',
-  'python',
-  'c++',
-  'javascript',
-  'csharp',
-  'php',
-  'typescript',
-  'swift',
-  'objectivec',
-  'sql',
-  'r',
-  'kotlin',
-  'ruby',
-  'go',
-  'x86asm',
-  'matlab',
-  'perl',
-  'pascal',
-];
-
-export const removeFocusOutlines = '';
 export const removeFocusRings =
   'focus:outline-none focus:ring-0 focus:ring-opacity-0 focus:ring-offset-0';
-
-export const cardStyle =
-  'transition-colors rounded-md min-w-[75px] border font-normal bg-white hover:bg-gray-50 dark:border-gray-700 dark:hover:bg-gray-700 dark:bg-gray-800 text-black dark:text-gray-600 focus:outline-none data-[state=open]:bg-gray-50 dark:data-[state=open]:bg-gray-700';
-
-export const defaultTextProps =
-  'rounded-md border border-gray-200 focus:border-gray-400 focus:bg-gray-50 bg-transparent text-sm shadow-[0_0_10px_rgba(0,0,0,0.05)] outline-none focus-within:placeholder:text-text-primary focus:placeholder:text-text-primary placeholder:text-text-secondary focus:outline-none focus:ring-gray-400 focus:ring-opacity-20 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-gray-700 dark:border-gray-600 dark:focus:bg-gray-600 dark:focus:border-gray-600 dark:text-gray-50 dark:shadow-[0_0_15px_rgba(0,0,0,0.10)] dark:focus:outline-none';
-
-export const optionText =
-  'p-0 shadow-none text-right pr-1 h-8 border-transparent hover:bg-gray-800/10 dark:hover:bg-white/10 dark:focus:bg-white/10 transition-colors';
-
-export const defaultTextPropsLabel =
-  'rounded-md border border-gray-300 bg-transparent text-sm shadow-[0_0_10px_rgba(0,0,0,0.10)] outline-none focus-within:placeholder:text-text-primary focus:placeholder:text-text-primary placeholder:text-text-secondary focus:outline-none disabled:cursor-not-allowed disabled:opacity-50 dark:border-gray-700 dark:bg-gray-700 dark:text-gray-50 dark:shadow-[0_0_15px_rgba(0,0,0,0.10)] dark:focus:border-gray-600 dark:focus:outline-none';
-
-export function capitalizeFirstLetter(string: string) {
-  return string.charAt(0).toUpperCase() + string.slice(1);
-}
 
 export const handleDoubleClick: React.MouseEventHandler<HTMLElement> = (event) => {
   const range = document.createRange();
@@ -119,31 +62,6 @@ export const normalizeLayout = (layout: number[]) => {
 
   return normalizedLayout;
 };
-
-// ding
-export const playDing = () => {
-  // 1. 创建音频元素
-  const audio = new Audio(__APP_ENV__.BASE_URL + '/assets/ding.wav');
-  audio.volume = 0.5; // 50%音量
-
-  // 2. 播放音频
-  audio.play().catch(error => {
-    console.error('播放失败:', error);
-    audio.remove(); // 如果播放失败也移除元素
-  });
-
-  // 3. 播放结束后销毁
-  audio.addEventListener('ended', () => {
-    console.log('播放结束，销毁音频元素');
-    audio.remove();
-  });
-
-  // 4. 错误处理（网络问题等）
-  audio.addEventListener('error', () => {
-    console.error('音频加载失败');
-    audio.remove();
-  });
-}
 
 
 /**
@@ -344,13 +262,4 @@ export function truncateByFullWidth(str: string, maxLen: number): string {
     }
   }
   return str;
-}
-
-// 取后缀名
-export function getFileExtension(filename) {
-  if (!filename) return '';
-  const basename = filename.split(/[\\/]/).pop(); // 去除路径
-  if (!basename) return '';
-  const match = basename.match(/\.([^.]+)$/);
-  return (match ? match[1] : '').toUpperCase();
 }

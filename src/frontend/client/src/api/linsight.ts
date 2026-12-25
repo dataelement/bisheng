@@ -110,28 +110,6 @@ export function getSelectableSkills(): Promise<SelectableSkill[]> {
     return request.get('/api/v1/linsight/skill/selectable', { showError: false, skipMaintenance: true, skip403Redirect: true }).then((res: any) => res?.data || []);
 }
 
-/**
- * F035 Track H: workbench model config for the task-mode model selector.
- * Returns the daily-chat model list plus `linsight_default_model_id`
- * (admin-marked default execution model for Linsight).
- */
-export interface LinsightModelConfig {
-    models?: { id: string | number; name?: string; displayName?: string }[];
-    linsight_default_model_id?: string | null;
-    /** Admin-configured default model for new daily-mode conversations. */
-    chat_default_model_id?: string | null;
-}
-
-export function getLinsightModelConfig(): Promise<LinsightModelConfig> {
-    return request.get('/api/v1/llm/workbench').then((res: any) => {
-        const body = res?.data ?? {};
-        // F022 wraps the config as {data, inherited_from_root, fallback_blocked};
-        // unwrap defensively so both shapes keep working.
-        const cfg = body && typeof body.data === 'object' && body.data !== null ? body.data : body;
-        return cfg || {};
-    });
-}
-
 
 // 获取linsight剩余次数
 export function inviteCode() {
@@ -141,29 +119,6 @@ export function inviteCode() {
 // 绑定邀请码
 export function bindInviteCode(code: string) {
     return request.post('/api/v1/invite/bind', {code});
-}
-
-// 批量下载
-export async function batchDownload(data: {
-    fileName: string,
-    files: { file_name: string, file_url: string }[]
-}) {
-    const res = await request.post('/api/v1/linsight/workbench/batch-download-files', {
-        zip_name: data.fileName,
-        file_info_list: data.files
-    }, {
-        responseType: 'blob'
-    })
-
-    console.log('res :>> ', res);
-    const url = window.URL.createObjectURL(new Blob([res]));
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = data.fileName || 'downloadFile.zip';
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    window.URL.revokeObjectURL(url);
 }
 
 // 检查文件解析状态

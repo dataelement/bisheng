@@ -2,13 +2,6 @@ import * as Types from '~/@types';
 import request from "./request";
 
 /**
- * 获取知识库构建状态
- */
-export async function getKnowledgeStatusApi(): Promise<any> {
-    return await request.get(`/api/v1/knowledge/status`)
-}
-
-/**
  * 语音转文字
  *
  * skip403Redirect for the same reason as textToSpeech below: it routes a

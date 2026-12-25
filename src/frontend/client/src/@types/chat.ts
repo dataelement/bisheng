@@ -48,13 +48,6 @@ export type ChatMessageType = {
   reasoning_log?: string;
 };
 
-export interface ChatVersion {
-  id: string
-  name: string
-  createdAt: number
-  updatedAt: number
-}
-
 export interface Chat {
   flow: FlowData,
   messages: ChatMessageType[],
@@ -72,12 +65,6 @@ export interface SubmitData {
   data?: any,
   flow?: FlowData,
   files?: any[]
-}
-
-export interface WebSocketStatus {
-  connected: boolean
-  connecting: boolean
-  error: string | null
 }
 
 // 运行状态

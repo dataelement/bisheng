@@ -1,14 +1,4 @@
-import { ChevronLeft, Loader2 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
-import {
-    AlertDialog,
-    AlertDialogAction,
-    AlertDialogContent,
-    AlertDialogDescription,
-    AlertDialogFooter,
-    AlertDialogHeader,
-    AlertDialogTitle,
-} from "~/components/ui/AlertDialog";
+import { useRef, useState } from "react";
 import {
     Dialog,
     DialogContent,
@@ -20,14 +10,11 @@ import { Input } from "~/components/ui/Input";
 import { Avatar, AvatarImage, AvatarName } from "~/components/ui/Avatar";
 import { useLocalize } from "~/hooks";
 import useMediaQuery from "~/hooks/useMediaQuery";
-import { addWebsiteSourceApi, crawlTempSourceApi, getFeedbackTips } from "~/api/channels";
 import { CrawlFeedbackDialog } from "./CrawlFeedbackDialog";
-import type { InformationSource } from "~/api/channels";
 import type { CrawlPreview } from "../hooks/useCrawlQueue";
 import { ChannelRightSmallUpIcon } from "~/components/icons/channels";
 import { CrawlingIllustration, EmptyStateIllustration } from "~/components/illustrations";
 import { cn } from "~/utils";
-import { extractApiStatusCode } from "../errorUtils";
 import { crawlErrorMessageKey } from "./crawlErrorUtils";
 
 type CrawlStatus = "loading" | "success" | "error";
@@ -169,94 +156,6 @@ function PreviewBody({ url, status, previewData, errorCode, noHoverDevice }: Pre
     );
 }
 
-/**
- * Hook: fetch crawl preview for the given URL with cancellation on URL change.
- * Used by the "add" flow (CrawlPreviewPanel) — dialog "view" mode skips this.
- */
-function useCrawlFetch(url: string) {
-    const [status, setStatus] = useState<CrawlStatus>("loading");
-    const [previewData, setPreviewData] = useState<CrawlPreview | null>(null);
-    const [errorCode, setErrorCode] = useState<number | null>(null);
-    const requestIdRef = useRef(0);
-
-    useEffect(() => {
-        if (!url) return;
-        setStatus("loading");
-        setPreviewData(null);
-        setErrorCode(null);
-        const currentId = ++requestIdRef.current;
-        (async () => {
-            try {
-                const res = await crawlTempSourceApi({ url });
-                const root: any = res as any;
-
-                const codeRaw = root?.status_code ?? root?.code;
-                if (codeRaw && codeRaw !== 200) {
-                    if (requestIdRef.current !== currentId) return;
-                    const code = Number(codeRaw);
-                    setStatus("error");
-                    if ([19006, 19005, 19004, 19003].includes(code)) {
-                        setErrorCode(code);
-                    } else {
-                        setErrorCode(19003);
-                    }
-                    return;
-                }
-
-                const raw: any = root.data ?? root ?? {};
-                const lowerUrl = url.toLowerCase();
-                const likelySinglePage =
-                    raw.single_page === true ||
-                    (!/(list|index|column|columns|catalog|category|news)/.test(lowerUrl) &&
-                        /(article|detail|content|zhengce|policy|post)/.test(lowerUrl));
-
-                if (likelySinglePage) {
-                    if (requestIdRef.current !== currentId) return;
-                    setStatus("error");
-                    setErrorCode(19005);
-                    return;
-                }
-
-                let name = raw.name as string | undefined;
-                if (!name) {
-                    try {
-                        name = new URL(url).hostname.replace(/^www\./, "");
-                    } catch {
-                        name = url.replace(/^https?:\/\//, "").split("/")[0] || url;
-                    }
-                }
-
-                const articles: { title: string; url: string }[] =
-                    ((raw.article_links as any[] | undefined) ?? [])
-                        .slice(0, 20)
-                        .map((item) => ({
-                            title: String(item.title ?? ""),
-                            url: String(item.url ?? url)
-                        }));
-
-                if (requestIdRef.current !== currentId) return;
-                setPreviewData({
-                    name: name || url,
-                    icon: raw.icon,
-                    articles
-                });
-                setStatus("success");
-            } catch (error) {
-                if (requestIdRef.current !== currentId) return;
-                setStatus("error");
-                const code = extractApiStatusCode(error);
-                setErrorCode(code === 19006 ? 19006 : 19003);
-            }
-        })();
-    }, [url]);
-
-    const cancelRequest = () => {
-        requestIdRef.current++;
-    };
-
-    return { status, previewData, errorCode, cancelRequest };
-}
-
 /** Footer "提交人工爬取需求" button — opens a feedback dialog. */
 function FeedbackTrigger({ onOpen }: { onOpen: () => void }) {
     const localize = useLocalize();
@@ -273,164 +172,6 @@ function FeedbackTrigger({ onOpen }: { onOpen: () => void }) {
                 {localize("com_subscription.submit_manual_crawl_request")}
             </span>
         </button>
-    );
-}
-
-// ─── Panel (add flow - drill-down inside ChannelSettingsPage) ──────────────
-
-export interface CrawlPreviewPanelProps {
-    url: string;
-    /** 返回 / 取消：回到「创建频道」表单侧（含添加信息源面板） */
-    onBack: () => void;
-    onAddSource: (source: InformationSource) => void;
-}
-
-/** 创建频道抽屉内下钻：爬取内容确认（不再叠加独立 Dialog） */
-export function CrawlPreviewPanel({ url, onBack, onAddSource }: CrawlPreviewPanelProps) {
-    const localize = useLocalize();
-    const noHoverDevice = useMediaQuery("(hover: none)");
-    const { status, previewData, errorCode, cancelRequest } = useCrawlFetch(url);
-    const [adding, setAdding] = useState(false);
-    const [feedbackTips, setFeedbackTips] = useState<string>(
-        localize("com_subscription.send_crawl_requirement_to_email")
-    );
-    const [feedbackDialogOpen, setFeedbackDialogOpen] = useState(false);
-
-    // Load subscription-config feedback_tips
-    useEffect(() => {
-        (async () => {
-            try {
-                const resp = await getFeedbackTips();
-                const data = resp?.data ?? resp ?? {};
-                const tips = data.feedback_tips ?? data.feedbackTips;
-                if (typeof tips === "string" && tips.trim()) {
-                    setFeedbackTips(tips);
-                }
-            } catch {
-                // ignore — fall back to default localized text
-            }
-        })();
-    }, []);
-
-    const handleCancel = () => {
-        cancelRequest();
-        onBack();
-    };
-
-    const handleAddSource = () => {
-        (async () => {
-            try {
-                setAdding(true);
-                let created: InformationSource | null = null;
-                try {
-                    const res = await addWebsiteSourceApi({ url });
-                    const code = extractApiStatusCode(res);
-                    if (code && code !== 200) {
-                        return;
-                    }
-                    const raw: any = (res as any)?.data ?? res ?? {};
-                    created = {
-                        id: String(raw.id ?? raw.source_id ?? `web-${Date.now()}`),
-                        name: String(raw.name ?? raw.title ?? previewData?.name ?? url),
-                        type: "website",
-                        url: raw.url ?? url,
-                        avatar: raw.icon ?? raw.avatar ?? previewData?.icon
-                    };
-                } catch (error) {
-                    const code = extractApiStatusCode(error);
-                    if (code != null) {
-                        return;
-                    }
-                    // Backend failed but we still have preview — fall back to local-add
-                    if (previewData) {
-                        created = {
-                            id: `crawl-${Date.now()}`,
-                            name: previewData.name,
-                            type: "website",
-                            url
-                        };
-                    }
-                }
-                if (created) {
-                    onAddSource(created);
-                } else {
-                    onBack();
-                }
-            } finally {
-                setAdding(false);
-            }
-        })();
-    };
-
-    return (
-        <>
-            <div className="flex h-full min-h-0 flex-1 flex-col bg-white text-[14px]">
-                <div className="flex shrink-0 flex-row items-center gap-2 border-b border-border-base px-4 pb-4 pt-4 sm:px-6">
-                    <button
-                        type="button"
-                        onClick={handleCancel}
-                        className="inline-flex size-9 shrink-0 items-center justify-center rounded-md border border-border-base text-text-2 hover:bg-fill-1"
-                        aria-label={localize("com_ui_go_back")}
-                    >
-                        <ChevronLeft className="size-5" />
-                    </button>
-                    <h2 className="min-w-0 flex-1 text-left text-[20px] font-medium leading-7 text-text-1">
-                        {localize("com_subscription.confirm_crawled_content")}
-                    </h2>
-                </div>
-
-                <PreviewBody
-                    url={url}
-                    status={status}
-                    previewData={previewData}
-                    errorCode={errorCode}
-                    noHoverDevice={noHoverDevice}
-                />
-
-                <div className="mt-auto flex shrink-0 flex-col gap-3 border-t border-border-base px-4 py-4 sm:px-6">
-                    {(status === "success" || status === "error") ? (
-                        <FeedbackTrigger onOpen={() => setFeedbackDialogOpen(true)} />
-                    ) : (
-                        <span />
-                    )}
-                    <div className="flex justify-end gap-2">
-                        <Button
-                            variant="secondary"
-                            onClick={handleCancel}
-                            className="h-8 rounded-md px-4 inline-flex items-center justify-center leading-none text-[14px] !font-normal border border-border-base bg-white text-text-2 hover:bg-fill-1 touch-mobile:flex-1"
-                        >
-                            {localize("cancel")}
-                        </Button>
-                        {(status === "loading" || status === "success") && (
-                            <Button
-                                onClick={handleAddSource}
-                                disabled={status !== "success" || adding}
-                                className="h-8 rounded-md px-4 inline-flex items-center justify-center leading-none text-[14px] !font-normal bg-blue-500 hover:bg-blue-400 border border-blue-500 text-white disabled:opacity-50 gap-2 touch-mobile:flex-1 btn-brand-primary"
-                            >
-                                {adding && <Loader2 className="size-4 animate-spin" />}
-                                {localize("com_subscription.add_source")}
-                            </Button>
-                        )}
-                    </div>
-                </div>
-            </div>
-
-            <AlertDialog open={feedbackDialogOpen} onOpenChange={setFeedbackDialogOpen}>
-                <AlertDialogContent className="sm:max-w-[480px]">
-                    <AlertDialogHeader>
-                        <AlertDialogTitle>{localize("com_subscription.submit_manual_crawl_request")}</AlertDialogTitle>
-                        <AlertDialogDescription className="whitespace-pre-line text-[14px] leading-6 text-text-2">
-                            {feedbackTips}
-                        </AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <AlertDialogFooter>
-                        <AlertDialogAction className="btn-brand-primary h-8 rounded-md px-4 inline-flex items-center justify-center leading-none bg-blue-500 hover:bg-blue-400">
-                            {localize("com_subscription.ok")}
-                        </AlertDialogAction>
-                    </AlertDialogFooter>
-                </AlertDialogContent>
-            </AlertDialog>
-        </>
     );
 }
 

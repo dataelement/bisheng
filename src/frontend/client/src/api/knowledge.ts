@@ -300,30 +300,6 @@ export interface RawSpaceChild {
     is_pending_approval?: boolean;
 }
 
-/** Raw file record returned by addFiles / knowledge file APIs */
-interface RawKnowledgeFile {
-    id: number;
-    knowledge_id: number;
-    file_name: string;
-    /** Numeric file type from backend (e.g. 1 = docx, etc.) */
-    file_type: number;
-    /** Numeric status: 1 = processing, 2 = failed, 3 = success */
-    status: number;
-    file_size?: number;
-    object_name?: string;
-    file_path?: string;
-    file_level_path?: string;
-    level?: number;
-    user_name?: string;
-    user_id?: number;
-    create_time?: string;
-    update_time?: string;
-    remark?: string;
-    thumbnails?: string | null;
-    file_num?: number;
-    tags?: Array<{ id: number; name: string }>;
-}
-
 /** Upload API response */
 export interface UploadFileResponse {
     file_name: string;
@@ -588,15 +564,6 @@ export function resolveWebLinkDisplayName(
     return ensureWebLinkHtmlName(webTitle) || "web-link.html";
 }
 
-/** Normalize user-entered web link display name to persisted file_name. */
-export function toWebLinkFileName(displayName: string): string {
-    return ensureWebLinkHtmlName(displayName);
-}
-
-export function isWebLinkKnowledgeFile(file: Pick<KnowledgeFile, "fileSource" | "type">): boolean {
-    return file.fileSource === "web_link" || file.type === FileType.WEB;
-}
-
 /** Map a raw space child (file/folder) to the frontend KnowledgeFile model */
 function mapChild(raw: any, spaceId: string): KnowledgeFile {
     // Backend keys in children response usually look like:
@@ -663,40 +630,6 @@ function mapChild(raw: any, spaceId: string): KnowledgeFile {
     };
 }
 
-/** Derive FileType from file extension in file_name */
-function deriveFileTypeFromName(fileName: string): FileType {
-    const ext = fileName.split('.').pop()?.toLowerCase() || "";
-    switch (ext) {
-        case "pdf": return FileType.PDF;
-        case "doc": return FileType.DOC;
-        case "docx": return FileType.DOCX;
-        case "xls": return FileType.XLS;
-        case "xlsx": return FileType.XLSX;
-        case "ppt": return FileType.PPT;
-        case "pptx": return FileType.PPTX;
-        case "jpg": return FileType.JPG;
-        case "jpeg": return FileType.JPEG;
-        case "png": return FileType.PNG;
-        case "mp3":
-        case "wav":
-        case "m4a":
-        case "aac":
-        case "flac":
-        case "ogg":
-            return FileType.AUDIO;
-        case "mp4":
-        case "mov":
-        case "avi":
-        case "mkv":
-        case "webm":
-            return FileType.VIDEO;
-        case "wps": return FileType.WPS;
-        case "dps": return FileType.DPS;
-        case "et": return FileType.ET;
-        default: return FileType.OTHER;
-    }
-}
-
 /** Map numeric status to FileStatus enum */
 function mapFileStatus(status: number): FileStatus {
     switch (status) {
@@ -728,28 +661,6 @@ export function fileStatusToNumber(status: FileStatus): number {
 /** Backend `/children` filter: SUCCESS (2) only. Used for 广场预览 when user is not an active space member. */
 export const SPACE_CHILDREN_STATUS_SUCCESS_ONLY: number[] = [2];
 export const SPACE_CHILDREN_DEFAULT_PAGE_SIZE = 40;
-
-/** Map a raw knowledge file record to the frontend KnowledgeFile model */
-function mapRawFile(raw: RawKnowledgeFile): KnowledgeFile {
-    const isFolder = raw.file_type === 0;
-    return {
-        id: String(raw.id),
-        name: raw.file_name,
-        type: isFolder ? FileType.FOLDER : deriveFileTypeFromName(raw.file_name),
-        size: raw.file_size,
-        status: isFolder ? undefined : mapFileStatus(raw.status),
-        tags: isFolder ? [] : asArray<FileTag>(raw.tags),
-        path: raw.object_name || raw.file_name,
-        parentId: undefined,
-        spaceId: String(raw.knowledge_id),
-        createdAt: raw.create_time || "",
-        updatedAt: raw.update_time || "",
-        thumbnail: raw.thumbnails || undefined,
-        errorMessage: extractKnowledgeFileError(raw),
-        failureEvidence: extractFileFailureEvidence(raw),
-        sensitiveCheck: extractKnowledgeFileSensitiveCheck(raw),
-    };
-}
 
 // ─────────────────────────────────────────────
 // API functions — Space management
@@ -866,23 +777,6 @@ export async function getManagedSpacesApi(params?: {
         },
     });
     return extractKnowledgeSpaceList(res).map(mapSpace);
-}
-
-/**
- * Get department knowledge spaces the current user belongs to
- */
-export async function getDepartmentSpacesApi(params?: {
-    order_by?: string;
-}): Promise<KnowledgeSpace[]> {
-    const res = await request.get<ApiResponse<RawKnowledgeSpace[]>>(`/api/v1/knowledge/space/department`, {
-        params: {
-            order_by: params?.order_by,
-        },
-    });
-    return extractKnowledgeSpaceList(res).map((raw) => ({
-        ...mapSpace(raw),
-        spaceKind: "department",
-    }));
 }
 
 /**
@@ -1213,17 +1107,6 @@ export async function updateFileTagsApi(space_id: string, file_id: string, tag_i
 }
 
 /**
- * Batch add tags for files.
- * Backend: POST /api/v1/knowledge/space/{space_id}/files/batch-tag
- */
-export async function batchUpdateTagsApi(
-    space_id: string,
-    data: { file_ids: number[]; tag_ids: number[] }
-): Promise<void> {
-    await request.post(`/api/v1/knowledge/space/${space_id}/files/batch-tag`, data);
-}
-
-/**
  * Subscribe to a space
  * POST /api/v1/knowledge/space/{space_id}/subscribe
  */
@@ -1258,14 +1141,6 @@ export async function subscribeSpaceApi(space_id: string): Promise<SubscribeSpac
  */
 export async function unsubscribeSpaceApi(space_id: string): Promise<any> {
     return await request.post(`/api/v1/knowledge/space/${space_id}/unsubscribe`);
-}
-
-/**
- * Delete a space
- * DELETE /api/v1/knowledge/space/{space_id}
- */
-export async function deleteSpaceApi(space_id: string): Promise<void> {
-    await request.delete(`/api/v1/knowledge/space/${space_id}`);
 }
 
 /**
@@ -1746,24 +1621,6 @@ export async function batchDeleteApi(
 }
 
 /**
- * Batch download files and/or folders (returns a download URL or triggers download)
- */
-export async function batchDownloadApi(
-    space_id: string,
-    data: { file_ids?: number[]; folder_ids?: number[] }
-): Promise<string> {
-    const res: any = await request.post(
-        `/api/v1/knowledge/space/${space_id}/files/batch-download`,
-        data
-    );
-    if (res?.status_code !== undefined && res.status_code !== 200) {
-        throw new Error(res.status_message || res.message || res.msg || "batch download failed");
-    }
-    // Response: { status_code, data: { url: "/tmp-dir/..." } }
-    return res?.data?.url ?? res?.url ?? "";
-}
-
-/**
  * Retry duplicate files (replace existing)
  * POST /api/v1/knowledge/space/{space_id}/files/retry
  * @param file_objs - raw file objects from addFilesApi response where status === 3
@@ -1773,17 +1630,6 @@ export async function retryDuplicateFilesApi(
     file_objs: any[]
 ): Promise<void> {
     await request.post(`/api/v1/knowledge/space/${space_id}/files/retry`, { file_objs });
-}
-
-/**
- * Batch retry failed files/folders
- * POST /api/v1/knowledge/space/{space_id}/files/batch-retry
- */
-export async function batchRetryApi(
-    space_id: string,
-    file_ids: number[]
-): Promise<void> {
-    await request.post(`/api/v1/knowledge/space/${space_id}/files/batch-retry`, { file_ids });
 }
 
 // ─────────────────────────────────────────────

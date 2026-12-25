@@ -258,5 +258,3 @@ export function useSessionPresence(
 
   return { leaseId, ensureLeaseId }
 }
-
-export default useSessionPresence

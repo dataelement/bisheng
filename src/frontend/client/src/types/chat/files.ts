@@ -11,9 +11,6 @@ export enum FileSources {
   bisheng = 'bisheng',
 }
 
-export const checkOpenAIStorage = (source: string) =>
-  source === FileSources.openai || source === FileSources.azure;
-
 export enum FileContext {
   avatar = 'avatar',
   unknown = 'unknown',
@@ -94,36 +91,6 @@ export type SpeechToTextResponse = {
 };
 
 export type VoiceResponse = string[];
-
-export type UploadMutationOptions = {
-  onSuccess?: (data: TFileUpload, variables: FormData, context?: unknown) => void;
-  onMutate?: (variables: FormData) => void | Promise<unknown>;
-  onError?: (error: unknown, variables: FormData, context?: unknown) => void;
-};
-
-export type UploadAvatarOptions = {
-  onSuccess?: (data: AvatarUploadResponse, variables: FormData, context?: unknown) => void;
-  onMutate?: (variables: FormData) => void | Promise<unknown>;
-  onError?: (error: unknown, variables: FormData, context?: unknown) => void;
-};
-
-export type SpeechToTextOptions = {
-  onSuccess?: (data: SpeechToTextResponse, variables: FormData, context?: unknown) => void;
-  onMutate?: (variables: FormData) => void | Promise<unknown>;
-  onError?: (error: unknown, variables: FormData, context?: unknown) => void;
-};
-
-export type TextToSpeechOptions = {
-  onSuccess?: (data: ArrayBuffer, variables: FormData, context?: unknown) => void;
-  onMutate?: (variables: FormData) => void | Promise<unknown>;
-  onError?: (error: unknown, variables: FormData, context?: unknown) => void;
-};
-
-export type VoiceOptions = {
-  onSuccess?: (data: VoiceResponse, variables: unknown, context?: unknown) => void;
-  onMutate?: () => void | Promise<unknown>;
-  onError?: (error: unknown, variables: unknown, context?: unknown) => void;
-};
 
 export type DeleteFilesResponse = {
   message: string;

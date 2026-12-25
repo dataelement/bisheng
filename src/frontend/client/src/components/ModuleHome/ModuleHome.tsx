@@ -34,7 +34,6 @@ export const MODULE_PAGE_DESKTOP_FRAME = styles.frame;
 export const MODULE_PAGE_DESKTOP_COLUMN = styles.column;
 export const MODULE_HOME_TOOLBAR = styles.toolbar;
 export const MODULE_HOME_BODY = styles.body;
-export const MODULE_HOME_INTRO = styles.intro;
 export const MODULE_HOME_GROUPS = styles.groups;
 export const MODULE_HOME_SEARCH = styles.search;
 

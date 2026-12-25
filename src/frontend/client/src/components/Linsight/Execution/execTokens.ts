@@ -23,8 +23,6 @@ export const FAINT = '#BFBFBF';
 export const ACCENT = 'rgb(var(--brand-main))';
 /** Body (正文灰): expanded thinking body (one notch darker than old #818181). */
 export const BODY = '#5C5C5C';
-/** Surface (面板底): subagent monitor panel ground, file-card ground. */
-export const SURFACE = '#FAFBFC';
 /** Hairline: 1px panel/card borders, peak-end separators (2px Ink at the end). */
 export const HAIRLINE = '#E8EAED';
 
@@ -45,11 +43,3 @@ export const ACTIVITY_I18N: Record<ActivityCategory, string> = {
     browse: 'com_linsight_act_browse',
     other: 'com_linsight_act_other',
 };
-
-// ── card texture re-exports ─────────────────────────────────────────────────
-/**
- * Re-export the card texture tokens so callers can pull every shared token from
- * one module. The definitions stay in cardTexture.ts (no current consumer after
- * the R3 完全拆平 refactor removed the subagent cards — kept for future reuse).
- */
-export { DOT_BG, SHEEN } from './cardTexture';

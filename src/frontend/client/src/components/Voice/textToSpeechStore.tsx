@@ -3,7 +3,7 @@
 
 import { Howl } from "howler"
 import { useCallback } from "react"
-import { atom, useRecoilState, useRecoilValue, useSetRecoilState } from "recoil"
+import { atom, useRecoilState, useSetRecoilState } from "recoil"
 
 let progressAnimationId: number | null = null
 
@@ -200,14 +200,6 @@ export function useAudioPlayer() {
   }
 }
 
-// Hook to get progress for a specific message
-export function useAudioProgress(messageId: string) {
-  const activeMessageId = useRecoilValue(activeMessageIdAtom)
-  const progress = useRecoilValue(playbackProgressAtom)
-
-  return activeMessageId === messageId ? progress : 0
-}
-
 
 /**
  * Interrupt audio playback
@@ -217,21 +209,6 @@ export const interruptAudioAtom = atom<boolean>({
   key: "audioPlayer_interruptAudio",
   default: false,
 })
-export function useInterruptAudio() {
-  const setInterruptAudio = useSetRecoilState(interruptAudioAtom)
-
-  const interruptAudio = useCallback(() => {
-    setInterruptAudio(true)
-    window.interruptAudio = true
-
-    setTimeout(() => {
-      setInterruptAudio(false)
-      delete window.interruptAudio
-    }, 500)
-  }, [setInterruptAudio])
-
-  return interruptAudio
-}
 
 /**
  * 录音loading
