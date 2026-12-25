@@ -269,18 +269,15 @@ export function extractDuplicateFileEntries(registeredFiles: KnowledgeFile[]): D
 export function mergeVisibleRegisteredFiles(
   existingFiles: KnowledgeFile[],
   registeredFiles: KnowledgeFile[],
-): { files: KnowledgeFile[]; addedCount: number } {
+): KnowledgeFile[] {
   if (registeredFiles.length === 0) {
-    return { files: existingFiles, addedCount: 0 };
+    return existingFiles;
   }
 
   const existingIds = new Set(existingFiles.map((file) => file.id));
   const uniqueRegisteredFiles = registeredFiles.filter((file) => !existingIds.has(file.id));
 
-  return {
-    files: [...uniqueRegisteredFiles, ...existingFiles],
-    addedCount: uniqueRegisteredFiles.length,
-  };
+  return [...uniqueRegisteredFiles, ...existingFiles];
 }
 
 interface UseFileUploadOptions {
@@ -289,9 +286,7 @@ interface UseFileUploadOptions {
   currentPath: Array<{ id?: string; name: string }>;
   files: KnowledgeFile[];
   setFiles: React.Dispatch<React.SetStateAction<KnowledgeFile[]>>;
-  setTotal: React.Dispatch<React.SetStateAction<number>>;
   loadFiles: (page?: number) => Promise<void>;
-  currentPage: number;
 }
 
 /**
@@ -304,9 +299,7 @@ export function useFileUpload({
   currentPath,
   files,
   setFiles,
-  setTotal,
   loadFiles,
-  currentPage,
 }: UseFileUploadOptions) {
   const localize = useLocalize();
   const [uploadingFiles, setUploadingFiles] = useState<KnowledgeFile[]>([]);
@@ -397,13 +390,8 @@ export function useFileUpload({
 
         const duplicateIds = new Set(dupes.map((file) => file.fileId));
         const visibleRegisteredFiles = registeredFiles.filter((file) => !duplicateIds.has(file.id));
-        const { files: mergedFiles, addedCount } = mergeVisibleRegisteredFiles(files, visibleRegisteredFiles);
-
         if (visibleRegisteredFiles.length > 0) {
-          setFiles(mergedFiles);
-          if (addedCount > 0) {
-            setTotal((prev) => prev + addedCount);
-          }
+          setFiles(mergeVisibleRegisteredFiles(files, visibleRegisteredFiles));
         }
 
         const hasPendingRegisteredFiles = visibleRegisteredFiles.some(
@@ -429,14 +417,12 @@ export function useFileUpload({
     [
       activeSpace,
       currentFolderId,
-      currentPage,
       files,
       isStorageBlocked,
       loadFiles,
       localize,
       refreshQuota,
       setFiles,
-      setTotal,
       showToast,
     ],
   );
@@ -460,7 +446,7 @@ export function useFileUpload({
     } finally {
       setDuplicateFiles([]);
     }
-  }, [activeSpace, duplicateFiles, currentPage, isStorageBlocked, loadFiles, refreshQuota, showToast]);
+  }, [activeSpace, duplicateFiles, isStorageBlocked, loadFiles, refreshQuota, showToast]);
 
   /** User chose NOT to overwrite — just discard duplicates */
   const handleDuplicateSkip = useCallback(() => {
@@ -650,7 +636,6 @@ export function useFileUpload({
     [
       activeSpace,
       currentFolderId,
-      currentPage,
       isStorageBlocked,
       loadFiles,
       localize,
@@ -709,7 +694,6 @@ export function useFileUpload({
             parent_id: currentFolderId || null,
           });
           setFiles((prev) => [created, ...prev]);
-          setTotal((prev) => prev + 1);
           setCreatingFolder(null);
           // Keep the left-side folder tree in sync.
           dispatchKnowledgeSpaceFilesRefresh(activeSpace.id);

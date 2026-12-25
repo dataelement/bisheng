@@ -15,7 +15,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "~/components/ui";
-import { NotificationSeverity } from "~/common";
 import { KnowledgeSpaceSidebar } from "./sidebar/KnowledgeSpaceSidebar";
 import { KnowledgeHomePage } from "./KnowledgeHomePage";
 import { MODULE_PAGE_DESKTOP_COLUMN, MODULE_PAGE_DESKTOP_FRAME } from "~/components/ModuleHome";
@@ -58,7 +57,6 @@ export function KnowledgePageContent({ model }: KnowledgePageContentProps) {
     setKnowledgeSearchMode,
     mobileHeadIconBtnClassName,
     setSystemMenuOpen,
-    showToast,
     navigate,
     location,
     previewSpaceId,
@@ -296,7 +294,6 @@ export function KnowledgePageContent({ model }: KnowledgePageContentProps) {
               files={fileManager.files}
               downloadPages={fileManager.downloadPages}
               downloadEpoch={fileManager.downloadEpoch}
-              total={fileManager.total}
               onLoadMore={fileManager.loadMore}
               hasMore={fileManager.hasMore}
               loading={activeSpace.role ? fileManager.loading : !detailFailed}
@@ -325,21 +322,9 @@ export function KnowledgePageContent({ model }: KnowledgePageContentProps) {
               onUploadFile={fileUpload.handleUploadFile}
               onUploadFolder={fileUpload.handleUploadFolder}
               onCreateFolder={fileUpload.handleCreateFolder}
-              onDownloadFile={() =>
-                showToast({
-                  message: localize("com_knowledge.start_download"),
-                  severity: NotificationSeverity.SUCCESS,
-                })
-              }
               onRenameFile={fileUpload.handleRenameFile}
               onRefreshFiles={() => void fileManager.loadFiles(1)}
               onEditTags={fileUpload.handleEditTags}
-              onRetryFile={() =>
-                showToast({
-                  message: localize("com_knowledge.retry_feature_dev"),
-                  severity: NotificationSeverity.INFO,
-                })
-              }
               currentPath={fileManager.currentPath}
               currentFolderId={fileManager.currentFolderId}
               onDragStateChange={handleDragStateChange}
@@ -347,8 +332,6 @@ export function KnowledgePageContent({ model }: KnowledgePageContentProps) {
               creatingFolder={fileUpload.creatingFolder}
               uploadingFolder={fileUpload.uploadingFolder}
               onCancelCreateFolder={fileUpload.handleCancelCreateFolder}
-              onCreateSpace={handleCreateSpace}
-              onGoKnowledgeSquare={handleOpenSquare}
               onOpenSystemMenu={() => setSystemMenuOpen(true)}
               onToggleSpaceList={() => setSpaceListDrawerOpen((o) => !o)}
               spaceListOpen={spaceListDrawerOpen}

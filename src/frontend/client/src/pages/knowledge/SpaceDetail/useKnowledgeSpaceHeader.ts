@@ -17,8 +17,6 @@ export function useKnowledgeSpaceHeader({
   localize,
   showToast,
 }: UseKnowledgeSpaceHeaderOptions) {
-  const isAdmin =
-    space.role === SpaceRole.CREATOR || space.role === SpaceRole.ADMIN;
   const { actions: spaceActions, ensureSpaceActions } =
     useKnowledgeSpaceActions([space.id]);
   useEffect(() => {
@@ -99,7 +97,6 @@ export function useKnowledgeSpaceHeader({
   };
 
   return {
-    isAdmin,
     ensureSpaceActions,
     canShareSpace,
     canDeleteSpace,

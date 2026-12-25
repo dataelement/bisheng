@@ -85,8 +85,6 @@ export function KnowledgeSpaceToolbar({ model }: KnowledgeSpaceToolbarProps) {
     isH5,
     viewMode,
     setViewMode,
-    selectedFiles,
-    setSelectedFiles,
     statusFilter,
     sortBy,
     sortDirection,
@@ -118,8 +116,6 @@ export function KnowledgeSpaceToolbar({ model }: KnowledgeSpaceToolbarProps) {
     selectableFiles,
     isAllSelectedOnPage,
     isSelectionIndeterminate,
-    hasFailedFiles,
-    hasFoldersSelected,
     canBatchMove,
     canBatchDelete,
     canBatchDownload,
@@ -135,7 +131,6 @@ export function KnowledgeSpaceToolbar({ model }: KnowledgeSpaceToolbarProps) {
     onNavigateFolder,
     onCreateFolder,
     currentPath,
-    onGoKnowledgeSquare,
     onOpenSystemMenu,
     onToggleSpaceList,
     spaceListOpen,
@@ -411,10 +406,6 @@ export function KnowledgeSpaceToolbar({ model }: KnowledgeSpaceToolbarProps) {
             onTriggerWebLink={triggerWebLink}
             canCreateFolder={canCreateFolder}
             canUploadFile={canUploadFile}
-            selectedCount={selectedFiles.size}
-            hasFoldersSelected={hasFoldersSelected}
-            hasFailedFiles={hasFailedFiles}
-            onClearSelection={() => setSelectedFiles(new Set())}
             onBatchDownload={handleBatchDownload}
             canBatchDownload={canBatchDownload}
             canBatchTag={canBatchTag}
@@ -425,7 +416,6 @@ export function KnowledgeSpaceToolbar({ model }: KnowledgeSpaceToolbarProps) {
             canBatchMove={canBatchMove}
             onBatchDelete={handleBatchDelete}
             canBatchDelete={canBatchDelete}
-            onGoKnowledgeSquare={onGoKnowledgeSquare}
             canShareSpace={canShareSpace}
             versionManagementEnabled={versionManagementEnabled}
             hasSimilarSelected={hasSimilarSelected}

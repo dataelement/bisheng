@@ -38,10 +38,6 @@ interface KnowledgeSpaceHeaderProps {
   canUploadFile?: boolean;
 
   // Batch Operation Props
-  selectedCount: number;
-  hasFoldersSelected: boolean;
-  hasFailedFiles: boolean;
-  onClearSelection: () => void;
   onBatchDownload: () => void;
   canBatchDownload?: boolean;
   canBatchTag?: boolean;
@@ -54,7 +50,6 @@ interface KnowledgeSpaceHeaderProps {
   onBatchMove?: () => void;
   /** F034: whether the current selection can be moved (no uploading placeholders + move permission). */
   canBatchMove?: boolean;
-  onGoKnowledgeSquare?: () => void;
   canShareSpace?: boolean;
   /** Version management: gates the "process similar documents" entry + per-row version actions. */
   versionManagementEnabled?: boolean;

@@ -53,11 +53,6 @@ describe("useFileManager — F027 infinite-scroll guards", () => {
     expect(src).toMatch(/isAppending\s*\?\s*nextSearchPage\s*\+\s*1\s*:\s*1/);
   });
 
-  it("derives total from accumulated files + has_more (no per-batch setTotal)", () => {
-    // useEffect that sets total from files.length + hasMore
-    expect(src).toMatch(/setTotal\(files\.length\s*\+\s*\(hasMore\s*\?\s*1\s*:\s*0\)\)/);
-  });
-
   it("5s poll uses refreshLoadedStatuses, not loadFiles(currentPage)", () => {
     // setInterval body must call the status-only refresh, not full reload
     expect(src).toMatch(/setInterval\([\s\S]*?refreshLoadedStatusesRef\.current\(\)/);

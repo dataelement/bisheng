@@ -25,7 +25,7 @@ const makeError = (kind: string) => {
   if (kind === 'global') error.presentation = 'global';
   return error;
 };
-const mount = () => renderHook(() => useFileUpload({ activeSpace: { id: '1' } as Parameters<typeof useFileUpload>[0]['activeSpace'], currentFolderId: undefined, currentPath: [], files: [], setFiles: mockSetFiles, setTotal: jest.fn(), loadFiles: mockLoadFiles, currentPage: 1 }));
+const mount = () => renderHook(() => useFileUpload({ activeSpace: { id: '1' } as Parameters<typeof useFileUpload>[0]['activeSpace'], currentFolderId: undefined, currentPath: [], files: [], setFiles: mockSetFiles, loadFiles: mockLoadFiles }));
 beforeEach(() => { jest.clearAllMocks(); (uploadFileToServerApi as jest.Mock).mockReset().mockResolvedValue({ file_path: '/upload/one.txt', preview_upload_ref: 'ref-one' }); (addFilesApi as jest.Mock).mockReset().mockResolvedValue([]); (uploadFolderApi as jest.Mock).mockReset().mockResolvedValue([]); (listKnowledgeFolders as jest.Mock).mockReset().mockResolvedValue({ items: [] }); });
 it('registers ordered path and reference pairs after a failed upload', async () => {
   (uploadFileToServerApi as jest.Mock).mockResolvedValueOnce({ file_path: '/a', preview_upload_ref: 'ref-a' }).mockRejectedValueOnce(new Error('failed')).mockResolvedValueOnce({ file_path: '/c', preview_upload_ref: 'ref-c' });

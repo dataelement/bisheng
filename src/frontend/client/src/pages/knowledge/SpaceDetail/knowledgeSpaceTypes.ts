@@ -20,7 +20,6 @@ export interface KnowledgeSpaceContentProps {
   /** Preserve response-page boundaries for independent asynchronous download checks. */
   downloadPages?: readonly (readonly string[])[];
   downloadEpoch?: number;
-  total: number;
   /** Infinite scroll: load the next page (appends). */
   onLoadMore: () => void;
   /** Whether more pages remain to load. */
@@ -45,12 +44,10 @@ export interface KnowledgeSpaceContentProps {
     },
   ) => void;
   onCreateFolder: () => void;
-  onDownloadFile: (fileId: string) => void;
   onRenameFile: (fileId: string, newName: string) => void | Promise<void>;
   /** Reload the file list from its first page. A later page would be appended instead. */
   onRefreshFiles: () => void;
   onEditTags: (fileId: string) => void;
-  onRetryFile: (fileId: string) => void;
   currentPath: Array<{ id?: string; name: string }>;
   currentFolderId?: string;
   onDragStateChange?: (isDragging: boolean, error?: string | null) => void;
@@ -59,8 +56,6 @@ export interface KnowledgeSpaceContentProps {
   /** Placeholder folder card shown while a dragged/picked folder batch uploads. */
   uploadingFolder?: KnowledgeFile | null;
   onCancelCreateFolder?: () => void;
-  onCreateSpace?: () => void;
-  onGoKnowledgeSquare?: () => void;
   /** Mobile top bar — provided by the Knowledge page (index.tsx). */
   onOpenSystemMenu?: () => void;
   onToggleSpaceList?: () => void;
@@ -104,7 +99,6 @@ export interface UseKnowledgeCardColumnsOptions {
 }
 
 export interface UseKnowledgeSpaceHeaderOptions {
-  selectedFiles: Set<string>;
   space: KnowledgeSpaceContentProps["space"];
   currentFolderId?: KnowledgeSpaceContentProps["currentFolderId"];
   onRefreshFiles: KnowledgeSpaceContentProps["onRefreshFiles"];
@@ -144,7 +138,6 @@ export interface UseKnowledgeFileActionsOptions {
   setEditingTagsFileId: KnowledgeStateSetter<string | null>;
   setIsBatchTagging: KnowledgeStateSetter<boolean>;
   queryClient: QueryClient;
-  canMoveFile: boolean;
   deleteEntryIds: Set<string>;
   downloadEntryIds: Set<string>;
   showToast: KnowledgeUiPorts["showToast"];
@@ -177,13 +170,9 @@ export interface UseKnowledgeSelectionActionsOptions {
 
 export interface GetKnowledgeBatchActionsOptions {
   selectedFiles: Set<string>;
-  isAdmin: boolean;
-  canEditSpace: boolean;
   versionManagementEnabled: boolean;
   handleProcessSimilar: () => void;
   handleManagePermission: (fileId: string) => void;
-  hasFailedFiles: boolean;
-  hasFoldersSelected: boolean;
   canBatchMove: boolean;
   canBatchDelete: boolean;
   canBatchDownload: boolean;

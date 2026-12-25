@@ -64,7 +64,7 @@ jest.mock('./hooks/useFileManager', () => ({
 jest.mock('./sidebar/KnowledgeSpaceSidebar', () => ({ KnowledgeSpaceSidebar: () => null }));
 jest.mock('./SpaceDetail', () => ({
   KnowledgeSpaceContent: (props: ComponentProps<typeof MockKnowledgeSpaceHeader>) => (
-    <><MockKnowledgeSpaceHeader {...props} selectedCount={0} />
+    <><MockKnowledgeSpaceHeader {...props} />
       <button onClick={props.onLeaveSpace}>Leave {props.space.name}</button>
       <button onClick={() => props.onNavigateFolder('folder-1')}>Open folder</button></>
   ),

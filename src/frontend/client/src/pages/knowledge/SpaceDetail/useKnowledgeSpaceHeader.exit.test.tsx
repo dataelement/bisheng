@@ -23,7 +23,7 @@ it.each([
   [false, 'no_personal_grant', false],
 ])('uses authoritative detail eligibility %s/%s', async (can_exit, reason, expected) => {
   mockExitStatus.mockResolvedValue({ can_exit, reason });
-  const options = { space: { id: '3', role: 'admin', spaceKind: 'normal' }, selectedFiles: new Set(), onRefreshFiles: jest.fn(), localize: (key: string) => key, showToast: jest.fn() } as unknown as UseKnowledgeSpaceHeaderOptions;
+  const options = { space: { id: '3', role: 'admin', spaceKind: 'normal' }, onRefreshFiles: jest.fn(), localize: (key: string) => key, showToast: jest.fn() } as unknown as UseKnowledgeSpaceHeaderOptions;
   const { result } = renderHook(() => useKnowledgeSpaceHeader(options), { wrapper });
   expect(result.current.canLeaveSpace).toBe(false);
   await waitFor(() => expect(mockExitStatus).toHaveBeenCalled());

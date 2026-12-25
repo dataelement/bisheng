@@ -237,9 +237,7 @@ function useKnowledgePage({
     currentPath: fileManager.currentPath,
     files: fileManager.files,
     setFiles: fileManager.setFiles,
-    setTotal: fileManager.setTotal,
     loadFiles: fileManager.loadFiles,
-    currentPage: fileManager.currentPage,
   });
 
   const detailFailed = useKnowledgePageRoutes({
@@ -250,18 +248,14 @@ function useKnowledgePage({
     showToastRef,
     navigateRef,
     location,
-    spaceId,
-    path,
     previewSpaceId,
     detailSpaceId,
     setPreviewDrawerOpen,
     setSquarePreviewSpaceId,
-    setSquarePreviewSpace,
     setSquarePreviewDrawerOpen,
     previewQueryCleanupTimerRef,
     knowledgeTabActivateEpoch,
     knowledgePluginGate,
-    mineSpaces,
   });
 
   // ─── Space actions ──────────────────────────────────────────────────
@@ -416,7 +410,7 @@ function useKnowledgePage({
   };
 
   // the in-page square below remains for mobile and for the deep links that open it
-  // (`?square=1`, `?previewSpace=`, notification events) — those keep a back arrow.
+  // (`?square=1`, `?previewSpace=`) — those keep a back arrow.
   const handleLeaveSquare = () => {
     setShowKnowledgeSquare(false);
     navigate(knowledgePathWithTab("/knowledge", location.search), {
@@ -437,8 +431,6 @@ function useKnowledgePage({
     showToastRef,
     navigateRef,
     location,
-    spaceId,
-    path,
     previewSpaceId,
     detailSpaceId,
     setPreviewDrawerOpen,
@@ -450,7 +442,6 @@ function useKnowledgePage({
     previewQueryCleanupTimerRef,
     knowledgeTabActivateEpoch,
     knowledgePluginGate,
-    mineSpaces,
     localize,
     menuNames,
     bishengConfig,

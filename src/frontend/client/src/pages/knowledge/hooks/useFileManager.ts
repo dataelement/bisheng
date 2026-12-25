@@ -65,7 +65,6 @@ export function useFileManager({ activeSpace, initialFolderId, enabled = true }:
     const [downloadEpoch, setDownloadEpoch] = useState(0);
     const [currentPage, setCurrentPage] = useState(1);
     const [pageSize] = useState(SPACE_CHILDREN_DEFAULT_PAGE_SIZE);
-    const [total, setTotal] = useState(0);
     // F027: cursor-based pagination for the non-search path. `nextCursor`
     // holds the token to fetch the next page; null/undefined means "no
     // further pages" (or first page). The search path keeps the legacy
@@ -235,13 +234,6 @@ export function useFileManager({ activeSpace, initialFolderId, enabled = true }:
         },
         [enabled, activeSpace?.id, activeSpace?.role, searchQuery, searchTagIds, searchScope, statusFilter, sortBy, sortDirection, currentFolderId, pageSize, nextCursor, nextSearchPage, showToast, localize]
     );
-
-    // Derive total from accumulated files + has_more for UI progress badges.
-    // Replaces the old per-batch setTotal in loadFiles; setTotal is still
-    // exposed for optimistic adjustments by callers.
-    useEffect(() => {
-        setTotal(files.length + (hasMore ? 1 : 0));
-    }, [files.length, hasMore]);
 
     // Bumped on space switch to guarantee the filter effect fires even when
     // search state was already empty (no dep change otherwise).
@@ -429,23 +421,13 @@ export function useFileManager({ activeSpace, initialFolderId, enabled = true }:
         downloadEpoch,
         setFiles,
         currentPage,
-        pageSize,
-        total,
-        setTotal,
         // F027: cursor-based progress hints — the SpaceDetail page consumes
         // `hasMore` to decide whether to render the infinite-scroll loader.
-        nextCursor,
         hasMore,
         loading,
         loadError,
         loadMoreError,
-        searchQuery,
-        searchTagIds,
-        searchScope,
-        statusFilter,
         setStatusFilter,
-        sortBy,
-        sortDirection,
         currentFolderId,
         currentPath,
         loadFiles,
