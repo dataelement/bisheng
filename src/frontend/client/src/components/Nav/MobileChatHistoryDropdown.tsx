@@ -1,7 +1,6 @@
 import { SidebarRowsSkeleton } from '~/components/SidebarRowsSkeleton';
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { useSearchContext } from '~/Providers';
 import { Conversations } from '~/components/Conversations';
 import { Spinner } from '~/components/svg';
 import { useConversationsInfiniteQuery } from '~/hooks/queries/data-provider';
@@ -23,7 +22,7 @@ interface MobileChatHistoryDropdownProps {
  *
  * Replaces the original left-edge `<Nav>` drawer on mobile while keeping every existing
  * data flow intact: same `useConversationsInfiniteQuery` hook, same `<Conversations>`
- * renderer, same search-context integration, same infinite-scroll behaviour. Only the
+ * renderer, same infinite-scroll behaviour. Only the
  * outer chrome (positioning, "+开启新对话" footer button) is new.
  */
 export function MobileChatHistoryDropdown({
@@ -35,21 +34,12 @@ export function MobileChatHistoryDropdown({
     const localize = useLocalize();
     const { isAuthenticated } = useAuthContext();
     const [showLoading, setShowLoading] = useState(false);
-    // SearchContext.Provider is only mounted in Root (main /c/* shell). MobileNav is also
-    // rendered in AppRoot and StandaloneChatPage where the provider is absent, so the
-    // context falls back to `{}` and destructured fields are undefined. Default them here
-    // so the dropdown stays usable (search becomes a no-op) instead of crashing on
-    // `pageNumber.toString()`.
-    const searchCtx = useSearchContext() as Partial<ReturnType<typeof useSearchContext>>;
-    const pageNumber = searchCtx?.pageNumber ?? 1;
-    const searchQuery = searchCtx?.searchQuery ?? '';
-    const searchQueryRes = searchCtx?.searchQueryRes;
     const tags: string[] = [];
 
     const { data, fetchNextPage, hasNextPage, isFetchingNextPage, isInitialLoading, refetch } =
         useConversationsInfiniteQuery(
             {
-                pageNumber: pageNumber.toString(),
+                pageNumber: '1',
                 isArchived: false,
                 tags: tags.length === 0 ? undefined : tags,
             },
@@ -63,18 +53,14 @@ export function MobileChatHistoryDropdown({
 
     const { containerRef, moveToTop } = useNavScrolling<ConversationListResponse>({
         setShowLoading,
-        hasNextPage: searchQuery ? searchQueryRes?.hasNextPage : hasNextPage,
-        fetchNextPage: searchQuery ? searchQueryRes?.fetchNextPage : fetchNextPage,
-        isFetchingNextPage: searchQuery
-            ? searchQueryRes?.isFetchingNextPage ?? false
-            : isFetchingNextPage,
+        hasNextPage,
+        fetchNextPage,
+        isFetchingNextPage,
     });
 
     const conversations = useMemo(
-        () =>
-            (searchQuery ? searchQueryRes?.data : data)?.pages.flatMap((page) => page.conversations) ||
-            [],
-        [data, searchQuery, searchQueryRes?.data],
+        () => data?.pages.flatMap((page) => page.conversations) || [],
+        [data],
     );
 
     if (!open || typeof document === 'undefined') return null;
@@ -96,7 +82,7 @@ export function MobileChatHistoryDropdown({
                     'scrollbar-trigger scrollbar-os min-h-0 flex-1 overflow-y-auto px-3 py-2',
                 )}
             >
-                {!searchQuery && isInitialLoading && !conversations.length && <SidebarRowsSkeleton />}
+                {isInitialLoading && !conversations.length && <SidebarRowsSkeleton />}
                 <Conversations
                     conversations={conversations}
                     moveToTop={moveToTop}

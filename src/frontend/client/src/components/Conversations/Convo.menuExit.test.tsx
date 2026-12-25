@@ -10,10 +10,9 @@ jest.mock('~/store/linsight', () => ({ conversationTaskRunningState: () => 'runn
 jest.mock('~/hooks', () => ({
   useLocalize: () => (key: string) => key,
   usePrefersMobileLayout: () => false,
-  useNavigateToConvo: () => ({ navigateWithLastTools: jest.fn() }),
+  useNavigateToConvo: () => ({ navigateToConvo: jest.fn() }),
 }));
 jest.mock('~/hooks/queries/data-provider', () => ({
-  useGetEndpointsQuery: () => ({ data: undefined }),
   useUpdateConversationMutation: () => ({ mutateAsync: jest.fn() }),
 }));
 jest.mock('~/Providers', () => ({ useToastContext: () => ({ showToast: noop }) }));

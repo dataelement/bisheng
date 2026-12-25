@@ -1,5 +1,4 @@
 import { atom } from 'recoil';
-import { TAttachment } from '~/types/chat';
 import { atomWithLocalStorage } from './utils';
 
 /** Workbench /c chat: title + share for merged mobile top bar (MobileNav + HeaderTitle single row) */
@@ -25,11 +24,6 @@ const chatMobileNavHiddenState = atom<boolean>({
 
 const hideBannerHint = atomWithLocalStorage('hideBannerHint', [] as string[]);
 
-const messageAttachmentsMap = atom<Record<string, TAttachment[] | undefined>>({
-  key: 'messageAttachmentsMap',
-  default: {},
-});
-
 const queriesEnabled = atom<boolean>({
   key: 'queriesEnabled',
   default: true,
@@ -46,7 +40,6 @@ const mobileSystemMenuOpenState = atom<boolean>({
 
 export default {
   hideBannerHint,
-  messageAttachmentsMap,
   queriesEnabled,
   chatHistoryDrawerOpen,
   chatMobileHeaderState,
