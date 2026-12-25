@@ -37,12 +37,6 @@
     }
   },
   "src/api/chat/data-service.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 4
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 4
-    },
     "no-console": {
       "count": 1
     },
@@ -72,7 +66,7 @@
   },
   "src/api/linsight.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 10
+      "count": 8
     },
     "no-useless-escape": {
       "count": 3
@@ -198,20 +192,6 @@
       "count": 2
     }
   },
-  "src/components/Chat/Messages/Content/Mermaid.tsx": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    },
-    "no-console": {
-      "count": 1
-    },
-    "no-constant-binary-expression": {
-      "count": 1
-    },
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    }
-  },
   "src/components/Chat/Messages/Content/SearchWebUrls.tsx": {
     "@typescript-eslint/no-unused-vars": {
       "count": 2
@@ -233,26 +213,15 @@
     }
   },
   "src/components/Chat/Presentation.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
-    "no-console": {
-      "count": 2
-    },
     "no-restricted-imports": {
       "count": 1
     }
   },
   "src/components/Conversations/Convo.tsx": {
     "@typescript-eslint/no-unused-vars": {
-      "count": 2
+      "count": 1
     },
     "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/components/Conversations/ConvoOptions/ConvoOptions.tsx": {
-    "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
   },
@@ -277,11 +246,6 @@
   "src/components/Linsight/Artifacts/resolveArtifactUrl.test.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 9
-    }
-  },
-  "src/components/Linsight/Execution/ConversationRound.tsx": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
     }
   },
   "src/components/Linsight/Execution/ExecutionFlow.tsx": {
@@ -383,12 +347,6 @@
     }
   },
   "src/components/SidePanel/SidePanelGroup.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 5
-    },
-    "no-restricted-imports": {
-      "count": 1
-    },
     "react-hooks/exhaustive-deps": {
       "count": 1
     }
@@ -396,9 +354,6 @@
   "src/components/Sop/Header.tsx": {
     "@typescript-eslint/no-explicit-any": {
       "count": 1
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 4
     }
   },
   "src/components/Sop/index.tsx": {
@@ -463,14 +418,6 @@
       "count": 1
     }
   },
-  "src/hooks/Audio/usePauseGlobalAudio.ts": {
-    "no-console": {
-      "count": 1
-    },
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
   "src/hooks/AuthContext.tsx": {
     "@typescript-eslint/ban-ts-comment": {
       "count": 1
@@ -478,48 +425,6 @@
     "@typescript-eslint/no-unused-vars": {
       "count": 2
     },
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/hooks/Chat/useChatFunctions.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
-    "no-restricted-imports": {
-      "count": 2
-    }
-  },
-  "src/hooks/Chat/useChatHelpers.ts": {
-    "@typescript-eslint/no-unused-expressions": {
-      "count": 1
-    },
-    "no-restricted-imports": {
-      "count": 1
-    },
-    "no-restricted-syntax": {
-      "count": 1
-    },
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    }
-  },
-  "src/hooks/Config/useAppStartup.ts": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/hooks/Config/useClearStates.ts": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/hooks/Conversations/useNavigateToConvo.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/hooks/Conversations/useSearch.ts": {
     "no-restricted-imports": {
       "count": 1
     }
@@ -549,11 +454,6 @@
       "count": 4
     }
   },
-  "src/hooks/Websocket/mock.js": {
-    "no-restricted-syntax": {
-      "count": 37
-    }
-  },
   "src/hooks/queries/auth/mutations.ts": {
     "no-restricted-imports": {
       "count": 1
@@ -565,16 +465,6 @@
     }
   },
   "src/hooks/queries/endpoints/queries.ts": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/hooks/queries/files/queries.ts": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/hooks/queries/misc/queries.ts": {
     "no-restricted-imports": {
       "count": 1
     }
@@ -654,17 +544,6 @@
       "count": 1
     },
     "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/hooks/useNewConvo.ts": {
-    "no-console": {
-      "count": 2
-    },
-    "no-restricted-imports": {
-      "count": 1
-    },
-    "react-hooks/exhaustive-deps": {
       "count": 1
     }
   },
@@ -910,16 +789,13 @@
   },
   "src/pages/appChat/components/InputFiles.tsx": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 6
+      "count": 4
     },
     "@typescript-eslint/no-unused-vars": {
       "count": 1
     },
     "no-console": {
       "count": 1
-    },
-    "react-hooks/exhaustive-deps": {
-      "count": 2
     }
   },
   "src/pages/appChat/components/InputForm.tsx": {
@@ -1224,9 +1100,6 @@
     }
   },
   "src/routes/ChatRoute.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
     "react-hooks/exhaustive-deps": {
       "count": 1
     }
@@ -1267,11 +1140,6 @@
       "count": 1
     }
   },
-  "src/store/endpoints.ts": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
   "src/store/families.ts": {
     "no-restricted-imports": {
       "count": 1
@@ -1289,7 +1157,7 @@
   },
   "src/store/linsight.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 16
+      "count": 12
     },
     "no-restricted-imports": {
       "count": 1
@@ -1311,24 +1179,6 @@
     }
   },
   "src/store/modeltype.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    },
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/store/preset.ts": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/store/prompts.ts": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/store/search.ts": {
     "no-restricted-imports": {
       "count": 1
     }
@@ -1338,17 +1188,7 @@
       "count": 1
     }
   },
-  "src/store/submission.ts": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
   "src/store/subscriptionLayout.ts": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/store/text.ts": {
     "no-restricted-imports": {
       "count": 1
     }
