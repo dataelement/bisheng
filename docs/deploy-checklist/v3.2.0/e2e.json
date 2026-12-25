@@ -7368,7 +7368,7 @@
       ],
       "config": [],
       "method": "API",
-      "steps": "1) POST /api/v1/knowledge/space/{space_id}/processing-jobs/precheck。2) POST /api/v1/knowledge/space/{space_id}/processing-jobs，body 结构参考 client/src/api/knowledgeProcessing.ts（待确认），记下 job_id。3) 轮询 GET /api/v1/knowledge/space/{space_id}/processing-jobs/{job_id}，直到状态为完成。",
+      "steps": "1) POST /api/v1/knowledge/space/{space_id}/processing-jobs/precheck。2) POST /api/v1/knowledge/space/{space_id}/processing-jobs，body 结构见 src/backend/bisheng/knowledge/domain/schemas/processing_job.py 的 ProcessingCreateRequest，记下 job_id。3) 轮询 GET /api/v1/knowledge/space/{space_id}/processing-jobs/{job_id}，直到状态为完成。",
       "expected": "任务完成，失败项为 0",
       "symptom": "任务一直处于运行中：worker 或 beat 没有运行；报 18083、18084、18085、10999（操作冲突）",
       "evidence": "src/backend/bisheng/knowledge/api/endpoints/processing.py:126-235；src/backend/bisheng/worker/knowledge/processing_jobs.py:390-395",

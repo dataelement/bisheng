@@ -3787,7 +3787,7 @@
       "est_seconds": 60,
       "ops_key": null,
       "fix_hint": "重新处理一直不完成时，请运维确认处理「知识库处理」任务的后台进程在运行。",
-      "check": "在 KB-010 空间（已有解析成功的文件）：POST /processing-jobs/precheck → POST /processing-jobs 发起重新处理 → 轮询 GET /processing-jobs/{job_id} 直到完成且失败项为 0。待核实：创建作业的请求体结构（参考 client/src/api/knowledgeProcessing.ts）。",
+      "check": "在 KB-010 空间（已有解析成功的文件）：POST /processing-jobs/precheck → POST /processing-jobs 发起重新处理 → 轮询 GET /processing-jobs/{job_id} 直到完成且失败项为 0。创建作业的请求体结构见 src/backend/bisheng/knowledge/domain/schemas/processing_job.py 的 ProcessingCreateRequest。",
       "writes": "1 个处理作业记录，并重写临时文件的切片；随空间删除清理。待核实：作业记录是否随空间删除级联清理。",
       "reason": "",
       "code_refs": [
