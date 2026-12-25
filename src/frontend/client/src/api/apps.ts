@@ -211,7 +211,7 @@ export async function uploadChatFile(
     v,
     file: File | Blob,
     onProgress,
-    uploadMode?: 'linsight' | 'workstation',
+    uploadMode?: 'workstation',
     fileName?: string,
     /** Aborts the request when the user removes the attachment mid-upload. */
     signal?: AbortSignal,
@@ -224,15 +224,10 @@ export async function uploadChatFile(
         formData.append("file_id", generateUUID(32));
         formData.append("file_name", resolvedName);
     }
-    const urlMap = {
-        linsight: '/api/v1/linsight/workbench/upload-file',
-        // Daily chat used to have its own endpoint, which stored files under
-        // their raw filename — two users uploading "1.png" overwrote each other.
-        // The shared endpoint already names objects by uuid.
-        workstation: '/api/v1/knowledge/upload',
-    };
-    const url = uploadMode ? urlMap[uploadMode] : '/api/v1/knowledge/upload';
-    return await request.post(url, formData, {
+    // Daily chat used to have its own endpoint, which stored files under
+    // their raw filename — two users uploading "1.png" overwrote each other.
+    // The shared endpoint already names objects by uuid.
+    return await request.post('/api/v1/knowledge/upload', formData, {
         headers: {
             "Content-Type": "multipart/form-data"
         },

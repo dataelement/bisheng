@@ -167,7 +167,6 @@ export function AiAssistantPanel({
                     disabled={Boolean(historyError) || isLoading || isClearing || (allowModelSelect ? !bsConfig?.models?.length : false)}
                     placeholder={localize("com_subscription.input_question_placeholder")}
                     isStreaming={isStreaming}
-                    onScrollToBottom={() => { }}
                     modelOptions={allowModelSelect ? bsConfig?.models : undefined}
                     modelValue={allowModelSelect ? surfaceModel.id : undefined}
                     onModelChange={allowModelSelect ? selectSurfaceModel : undefined}

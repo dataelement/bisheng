@@ -294,7 +294,6 @@ export function ChatSurfacePresentation({
                                   taskPlaceholder: (bsConfig as { linsightConfig?: { input_placeholder?: string } } | undefined)
                                     ?.linsightConfig?.input_placeholder,
                                 })}
-                                onScrollToBottom={() => {}}
                                 modelOptions={bsConfig?.models}
                                 modelValue={chatModel.id}
                                 onModelChange={handleModelChange}

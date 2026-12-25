@@ -45,7 +45,6 @@ export function ChatLanding({ model, composerConfigNotice }: ChatLandingProps) {
                 features={{ taskModeEntry: canUseTaskMode, taskMode: taskMode && canUseTaskMode }}
                 onToggleTaskMode={handleToggleTaskMode}
                 placeholder={taskMode ? taskPlaceholder || t('com_linsight_input_placeholder') : undefined}
-                onScrollToBottom={() => {}}
                 modelOptions={bsConfig?.models}
                 modelValue={chatModel.id}
                 onModelChange={handleModelChange}

@@ -1,10 +1,9 @@
 // @ts-strict-ignore
 
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { isApiError } from "@bisheng/api-client";
 import { Button } from "@bisheng/ui";
 import { uploadChatFile } from "~/api/apps";
-import { checkFileParseStatus } from "~/api/linsight";
 import { isFileNameAccepted } from "~/common/chatAccept";
 import { MediaAttachmentChip } from "~/components/Chat/attachments/MediaAttachmentChip";
 import { FileUploadThumbnail } from "~/components/Chat/attachments/UploadAttachmentThumbnail";
@@ -63,35 +62,6 @@ const logUploadStage = (fileName: string, stage: string, startedAt: number, extr
     console.info(`[client.media_upload] STAGE ${stage} elapsed_ms=${elapsedMs} file=${fileName}`, extra ?? '');
 };
 
-const normalizeParseStatusEntry = (entry: unknown) => {
-    if (typeof entry === 'string') {
-        return { parsing_status: entry };
-    }
-    if (entry && typeof entry === 'object') {
-        return entry as { parsing_status?: string; cover_filepath?: string };
-    }
-    return null;
-};
-
-const applyParseStatusToFile = (file: any, entry: { parsing_status?: string; cover_filepath?: string }) => {
-    const nextStatus = entry.parsing_status;
-    if (!nextStatus || nextStatus === 'failed') {
-        return null;
-    }
-    const coverFilepath = entry.cover_filepath;
-    const next = {
-        ...file,
-        parsingStatus: nextStatus,
-        isUploading: false,
-        ...(coverFilepath ? { cover_filepath: coverFilepath } : {}),
-    };
-    if (coverFilepath && file.mediaCoverUrl?.startsWith('blob:')) {
-        URL.revokeObjectURL(file.mediaCoverUrl);
-        next.mediaCoverUrl = undefined;
-    }
-    return next;
-};
-
 const checkFileType = (file, accepts) => {
     if (!accepts || accepts === '*') return true;
     // 后缀名匹配与「退出任务模式」的附件清理共用同一个匹配器
@@ -130,13 +100,6 @@ const InputFiles = forwardRef(({ v, showVoice, accepts, disabled = false, size, 
     const folderInputRef = useRef(null);
     const resolvedLimits: UploadSizeLimits | null = uploadSizeLimits ?? null;
     const defaultFileSizeLimit = (size ?? 50) * 1024 * 1024;
-    const defaultParsingStatus = uploadMode === 'linsight' ? 'running' : 'completed';
-    const isMediaFileParsing = (file) => {
-        if (!file?.parsingStatus || ['completed', 'failed'].includes(file.parsingStatus)) {
-            return false;
-        }
-        return uploadMode === 'linsight';
-    };
     // Folder upload is task-mode only — daily chat has no agent workspace to
     // rebuild a directory tree in. It is NOT inferable from `uploadMode`: task
     // mode inside a conversation still uploads through the shared ('workstation')
@@ -160,7 +123,7 @@ const InputFiles = forwardRef(({ v, showVoice, accepts, disabled = false, size, 
         // the task workspace's uploads/ prefix; absent for a loose file.
         relative_path: f.relativePath && f.relativePath !== f.name ? f.relativePath : undefined,
         size: f.size,
-        parsing_status: f.parsingStatus || defaultParsingStatus,
+        parsing_status: f.parsingStatus || 'completed',
         parsingState:
             f.parsingStatus && !['completed', 'failed'].includes(f.parsingStatus)
                 ? 'parsing'
@@ -395,7 +358,7 @@ const InputFiles = forwardRef(({ v, showVoice, accepts, disabled = false, size, 
                 });
                 const fileId = responseData.file_id; // Server-returned file_id
                 const coverFilepath = responseData.cover_filepath;
-                const parsingStatus = responseData.parsing_status ?? defaultParsingStatus;
+                const parsingStatus = responseData.parsing_status ?? 'completed';
                 filesRef.current = filesRef.current.map(f => {
                     if (f.id === id) {
                         const next = {
@@ -538,33 +501,6 @@ const InputFiles = forwardRef(({ v, showVoice, accepts, disabled = false, size, 
         removeByClientId: (clientId) => {
             handleFileRemove(clientId);
         },
-        updateParsingStatus: (statusMap) => {
-            // Same rule as everywhere else in this file: derive from filesRef and
-            // notify the parent AFTER setFiles, never from inside an updater.
-            const updatedFiles = filesRef.current.reduce((result, file) => {
-                const fileId = file.fileId || file.file_id;
-                const entry = normalizeParseStatusEntry(statusMap?.get?.(fileId));
-
-                if (!entry) {
-                    result.push(file);
-                    return result;
-                }
-
-                if (entry.parsing_status === 'failed') {
-                    return result;
-                }
-
-                const nextFile = applyParseStatusToFile(file, entry);
-                if (nextFile) {
-                    result.push(nextFile);
-                }
-                return result;
-            }, []);
-
-            filesRef.current = updatedFiles;
-            setFiles(updatedFiles);
-            onFilesStateChange?.(updatedFiles);
-        },
         openPicker: () => {
             if (disabled) return;
             fileInputRef.current?.click();
@@ -602,74 +538,6 @@ const InputFiles = forwardRef(({ v, showVoice, accepts, disabled = false, size, 
         filesRef.current = [];
     }, []);
 
-    const mergeParseStatusUpdates = useCallback((updates: Map<string, { parsing_status?: string; cover_filepath?: string }>) => {
-        if (!updates.size) return;
-
-        // Derived from filesRef, not inside a setFiles updater: updaters run during
-        // render, and the parent notifications below would then update AiChatInput
-        // mid-render — React warns ("Cannot update a component while rendering a
-        // different component") and drops the update.
-        let changed = false;
-        const nextFiles = filesRef.current.reduce((result, file) => {
-            const fileId = file.fileId || file.file_id;
-            const entry = updates.get(fileId);
-            if (!entry) {
-                result.push(file);
-                return result;
-            }
-            if (entry.parsing_status === 'failed') {
-                changed = true;
-                return result;
-            }
-            const nextFile = applyParseStatusToFile(file, entry);
-            if (!nextFile) {
-                return result;
-            }
-            changed = changed
-                || nextFile.parsingStatus !== file.parsingStatus
-                || nextFile.cover_filepath !== file.cover_filepath;
-            result.push(nextFile);
-            return result;
-        }, []);
-
-        if (!changed) return;
-        filesRef.current = nextFiles;
-        setFiles(nextFiles);
-        onFilesStateChange?.(nextFiles);
-        notifyUploadedFiles(getUploadedFileIds, onChange);
-    }, [onChange, onFilesStateChange]);
-
-    // Poll linsight upload parse status (ASR, etc.) until completed.
-    useEffect(() => {
-        if (uploadMode !== 'linsight') return;
-
-        const pending = filesRef.current.filter((file) => {
-            const fileId = file.fileId || file.file_id;
-            return fileId && isMediaFileParsing(file);
-        });
-        if (!pending.length) return;
-
-        const intervalId = window.setInterval(async () => {
-            try {
-                const res = await checkFileParseStatus(
-                    pending.map((file) => String(file.fileId || file.file_id)),
-                );
-                const statusList = Array.isArray(res.data) ? res.data.filter(Boolean) : [];
-                const updates = new Map<string, { parsing_status?: string; cover_filepath?: string }>();
-                statusList.forEach((item: any) => {
-                    if (item?.file_id) {
-                        updates.set(String(item.file_id), item);
-                    }
-                });
-                mergeParseStatusUpdates(updates);
-            } catch (error) {
-                console.error('Media file parsing status check failed:', error);
-            }
-        }, 2000);
-
-        return () => window.clearInterval(intervalId);
-    }, [files, mergeParseStatusUpdates, uploadMode]);
-
     // Keyed by the per-attachment client id, not by name. Two files from
     // different folders can share a name, and removing "the one called
     // summary.pdf" would then take both out.
@@ -702,7 +570,6 @@ const InputFiles = forwardRef(({ v, showVoice, accepts, disabled = false, size, 
 
     const renderInlineFileChip = (file, index) => {
         const isMedia = isMediaAttachmentFile({ name: file.name });
-        const isParsing = isMediaFileParsing(file);
 
         if (file.uploadError) return (
             <div key={file.id} className="flex w-44 shrink-0 flex-col gap-1 rounded-md border border-border p-2 text-sm">
@@ -726,11 +593,10 @@ const InputFiles = forwardRef(({ v, showVoice, accepts, disabled = false, size, 
                         name: file.name,
                         filepath: file.filePath,
                         cover_filepath: file.cover_filepath,
-                        isUploading: file.isUploading || isParsing,
+                        isUploading: file.isUploading,
                         mediaPreviewUrl: file.mediaPreviewUrl,
                         mediaCoverUrl: file.mediaCoverUrl,
                         mediaDurationSec: file.mediaDurationSec,
-                        parsingState: isParsing ? 'parsing' : undefined,
                     }}
                     onRemove={() => handleFileRemove(file.id)}
                     variant="bar"
@@ -744,7 +610,7 @@ const InputFiles = forwardRef(({ v, showVoice, accepts, disabled = false, size, 
                 fileName={file.name}
                 previewUrl={/\.(png|jpe?g|bmp|gif|webp)$/i.test(file.name) ? file.previewUrl : undefined}
                 variant="bar"
-                isUploading={file.isUploading || isParsing}
+                isUploading={file.isUploading}
                 onRemove={() => handleFileRemove(file.id)}
             />
         );
