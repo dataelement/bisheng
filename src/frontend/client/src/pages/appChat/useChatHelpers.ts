@@ -12,7 +12,7 @@ import type { MemoryFlags } from "~/api/memory"
 import { attachMemoryFlags, queueMemoryFlags } from "./appMemory"
 import { formatDate, generateUUID } from "~/utils"
 import { FLOW_TYPES } from "."
-import { runLogsTypes, SkillMethod } from "./appUtils/skillMethod"
+import { runLogsTypes } from "./appUtils/skillMethod"
 import { bishengConfState, chatApiVersionState, chatIdState, chatsState, currentChatState, currentRunningState, runningState } from "./store/atoms"
 import { emitAreaTextEvent, EVENT_TYPE } from "./useAreaText"
 
@@ -52,7 +52,6 @@ export default function useChatHelpers(flowLeaseId?: string | null) {
         const v = apiVersion;
 
         const routeConfig = {
-            [FLOW_TYPES.SKILL]: `${host}${basePath}/api/${v}/chat/${flow.id}?type=L1`,
             // Browsers cannot set headers on a WebSocket, so the page lease rides
             // along as a query parameter. It must be present on the FIRST render:
             // `useWebsocket` caches connections in a module-level map and will not
@@ -316,32 +315,7 @@ export default function useChatHelpers(flowLeaseId?: string | null) {
         skillStreamMsg: (chatid: string, data: any) => {
             setChats((prev) =>
                 updateChatMessages(prev, chatid, (messages) => {
-                    if (chatState?.flow?.flow_type === FLOW_TYPES.ASSISTANT) {
-                        return assistantStreamForHost(messages, data, chatid) as typeof messages
-                    }
-                    const next = SkillMethod.updateStreamMessage(data, chatid, messages,
-                        data.type === 'end_cover' && data.category === 'anwser'
-                    )
-                    // Safety net: when the backend emits a real DB message_id (typically on
-                    // end / end_cover for `answer`), force-stamp it onto the latest non-runLog
-                    // bot message that still carries a temp id. This guards against the
-                    // cover/pop branches inside updateStreamMessage swallowing the id.
-                    const dbId = data?.message_id
-                    if (dbId && !['tool', 'flow', 'knowledge'].includes(data.category)) {
-                        for (let i = next.length - 1; i >= 0; i--) {
-                            const m = next[i]
-                            if (!m?.is_bot) break
-                            if (['tool', 'flow', 'knowledge'].includes(m.category)) continue
-                            const idStr = String(m.id ?? '')
-                            const idMissingOrTemp =
-                                !m.id || idStr.startsWith('tmp-') || idStr.startsWith('u-')
-                            if (idMissingOrTemp) {
-                                m.id = dbId
-                            }
-                            break
-                        }
-                    }
-                    return next
+                    return assistantStreamForHost(messages, data, chatid) as typeof messages
                 })
             )
         },
@@ -368,8 +342,7 @@ export default function useChatHelpers(flowLeaseId?: string | null) {
                         running: false,
                         inputDisabled: !!prev[chatId].error?.code,
                         inputForm: false,
-                        showUpload: Number(chatState?.flow?.flow_type) === FLOW_TYPES.ASSISTANT
-                            ? !prev[chatId].error?.code : prev[chatId].showUpload,
+                        showUpload: !prev[chatId].error?.code,
                         showStop: false
                     },
                 }

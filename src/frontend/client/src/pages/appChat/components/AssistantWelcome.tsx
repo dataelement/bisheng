@@ -25,7 +25,7 @@ export function AssistantWelcome({ name, logo, greeting }: AssistantWelcomeProps
       </div>
       {text && (
         <div className={cn("app-chat-welcome-greeting bs-mkdown message-content", !isLongForm(text) && "text-center")}>
-          <ClientChatMarkdown content={text} readOnly />
+          <ClientChatMarkdown content={text} />
         </div>
       )}
     </div>

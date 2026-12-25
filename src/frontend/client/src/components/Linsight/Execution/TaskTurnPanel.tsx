@@ -4,22 +4,24 @@
  * Renders ONE task turn's execution detail embedded in the daily message
  * stream (not the full-page /linsight view). A task turn is a bot ChatMessage
  * with `category==='task'` + `linsightSessionVersionId`; this panel reuses the
- * leaf execution components (ExecutionTimeline / TaskStepRow / ClarifyCard /
- * ResultSection / TaskPanel) keyed by that SV.
+ * leaf execution components (ExecutionTimeline / TaskStepRow / ResultSection)
+ * keyed by that SV.
  *
- * Two hydration paths:
- *  - LIVE (just submitted this session): `linsightMapState[svid]` is already
- *    seeded by useAiChat's handoff handler; the WS pump (self-guards on
- *    status===Running) drives it. We just render from the store.
- *  - HISTORY (page refresh / loaded from message history): the store is empty,
- *    so we lazy-load the execution detail by SV (session-version-list + task
- *    list) and seed the store. An in-flight turn (status in_progress) then
- *    reconnects the WS automatically; a completed one stays read-only.
+ * The panel lazy-loads the stored execution detail by SV (session-version-list +
+ * task list) and seeds the store.
+ *
+ * F004 (T061): the conversation page follows the run events of its
+ * conversation, so this panel only shows what is stored: it opens no task
+ * WebSocket and offers no clarify / cancel action (a question is answered and a
+ * run is stopped through the page's send and stop entries). "Retry" of a failed
+ * turn sends the turn's question again through the page's send entry
+ * (`TaskTurnRetryContext`). While the stored status still says "running" and the
+ * conversation has no run in progress, the panel asks the server for the final
+ * state. A share page shows the stored snapshot only and asks for nothing.
  *
  * The question bubble and follow-up input are intentionally NOT rendered here —
  * the daily message list owns the linear Q→A flow, and a follow-up is just the
- * next daily turn (new SV under decision A). HITL clarify stays on the linsight
- * WS (sendInput).
+ * next daily turn (new SV under decision A).
  */
 import { OctagonX } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -30,7 +32,6 @@ import type { ArtifactFile } from '~/components/Linsight/Artifacts/artifactUtils
 import { useLocalize } from '~/hooks';
 import { useAutoScroll } from '~/hooks/useAutoScroll';
 import { useLinsightManager } from '~/hooks/useLinsightManager';
-import { useLinsightWebSocket } from '~/hooks/Websocket';
 import { useLinsightQueuePolling } from '~/hooks/useLinsightQueuePolling';
 import { SopStatus } from '~/store/linsight';
 import { selectIsRunning, useRunStore } from '~/store/runStore';
@@ -38,7 +39,6 @@ import { useTaskTurnRetry } from '~/components/Chat/runPageContext';
 import { collectDataCalls } from './dataCalls';
 import { AnswerFallback } from './AnswerFallback';
 import { BreathingRow } from './BreathingRow';
-import { ClarifyCard } from './ClarifyCard';
 import { QueueCard } from './QueueCard';
 import { ExecutionLiveContext } from './executionLive';
 import { useReportTaskTurnLoadFailed } from './taskTurnLoad';
@@ -60,43 +60,23 @@ interface TaskTurnPanelProps {
     conversationId?: string;
     /** final answer text (fallback shown before the panel hydrates) */
     answer?: string;
-    /** read-only (share page) — disable clarify input */
+    /** read-only (share page) — no retry and no feedback */
     readOnly?: boolean;
     /** Preview a result document in the chat-embedded inline workspace panel
         (ChatView owns it). A doc link opens the file directly — no drawer. */
     onPreviewFile?: (file: ArtifactFile) => void;
-    /**
-     * F004 (T061): false on the conversation page, which follows the run
-     * events of its conversation. The panel then only shows what is stored: it opens no task
-     * WebSocket and offers no clarify / cancel action (a question is answered
-     * and a run is stopped through the page's send and stop entries). "Retry"
-     * of a failed turn sends the turn's question again through the page's
-     * send entry (`TaskTurnRetryContext`) instead of the task channel.
-     * While the stored status still says "running" and the conversation has no
-     * run in progress, it asks the server for the final state. Default true:
-     * the carriers that follow no run events keep the task channel, except a
-     * share page, which shows the stored snapshot only.
-     */
-    liveChannel?: boolean;
 }
 
-/** Waits between two "has this turn ended?" requests of a panel without a live channel. */
-const REVIEW_RECONCILE_DELAYS_MS = [0, 2000, 5000, 10000];
+/** Waits between two "has this turn ended?" requests of a turn stored as running. */
+const RECONCILE_DELAYS_MS = [0, 2000, 5000, 10000];
 
-export function TaskTurnPanel({ versionId, liked, allowFeedback = true, conversationId, answer, readOnly = false, onPreviewFile, liveChannel = true }: TaskTurnPanelProps) {
+export function TaskTurnPanel({ versionId, liked, allowFeedback = true, conversationId, answer, readOnly = false, onPreviewFile }: TaskTurnPanelProps) {
     const localize = useLocalize();
     // Share routes supply the token for history hydration and cannot continue
     // tasks, even when their carrier omits the explicit readOnly prop.
     const { token: shareToken } = useParams<{ token?: string }>();
     const retryReadOnly = readOnly || Boolean(shareToken);
-    // A share page shows the stored snapshot only: no task WebSocket, no queue
-    // polling, no clarify or cancel action (F004, decision 11).
-    const channelOpen = liveChannel && !shareToken;
-    const { getLinsight, retryConversation, switchAndUpdateLinsight, updateLinsight, reconcileLinsightFromServer } = useLinsightManager();
-    // WS pump — self-guards on status===Running, so mounting it for a completed
-    // historical turn is a no-op (no connection opened). Without a live channel
-    // it gets no version id, so it never connects.
-    const { sendInput, stop, networkFailure } = useLinsightWebSocket(channelOpen ? versionId : '');
+    const { getLinsight, switchAndUpdateLinsight, updateLinsight, reconcileLinsightFromServer } = useLinsightManager();
 
     const linsight = getLinsight(versionId);
     const [loadFailed, setLoadFailedState] = useState(false);
@@ -105,13 +85,11 @@ export function TaskTurnPanel({ versionId, liked, allowFeedback = true, conversa
     // F004: retry entry of the conversation page; null everywhere else.
     const unifiedRetry = useTaskTurnRetry();
     const handleRetry = async () => {
-        if (retryReadOnly || !linsight?.question || retryPendingRef.current) return;
-        if (!liveChannel && !unifiedRetry) return;
+        if (retryReadOnly || !unifiedRetry || !linsight?.question || retryPendingRef.current) return;
         retryPendingRef.current = true;
         setRetrying(true);
         try {
-            if (liveChannel) await retryConversation(versionId, linsight.question);
-            else await unifiedRetry?.(linsight.question);
+            await unifiedRetry(linsight.question);
         } finally {
             retryPendingRef.current = false;
             setRetrying(false);
@@ -169,17 +147,17 @@ export function TaskTurnPanel({ versionId, liked, allowFeedback = true, conversa
         [running, sessionSteps, tasks],
     );
 
-    // F004 (T061): no live channel. A stored status of "running" can be out of
-    // date (the run ended after this panel loaded it). Once the conversation
-    // has no run in progress, take the final state from the server.
-    const conversationRunning = useRunStore(selectIsRunning(liveChannel ? '' : conversationId || ''));
+    // F004 (T061): a stored status of "running" can be out of date (the run
+    // ended after this panel loaded it). Once the conversation has no run in
+    // progress, take the final state from the server. A share page never asks.
+    const conversationRunning = useRunStore(selectIsRunning(conversationId || ''));
     const notEnded = status === SopStatus.Running || status === SopStatus.NotStarted;
     useEffect(() => {
-        if (liveChannel || !versionId || !notEnded || conversationRunning) return undefined;
+        if (shareToken || !versionId || !notEnded || conversationRunning) return undefined;
         let cancelled = false;
         let timer: ReturnType<typeof setTimeout> | undefined;
         const attempt = (index: number) => {
-            if (cancelled || index >= REVIEW_RECONCILE_DELAYS_MS.length) return;
+            if (cancelled || index >= RECONCILE_DELAYS_MS.length) return;
             timer = setTimeout(() => {
                 if (cancelled) return;
                 Promise.resolve(reconcileLinsightFromServer(versionId))
@@ -187,7 +165,7 @@ export function TaskTurnPanel({ versionId, liked, allowFeedback = true, conversa
                         if (!adopted) attempt(index + 1);
                     })
                     .catch(() => attempt(index + 1));
-            }, REVIEW_RECONCILE_DELAYS_MS[index]);
+            }, RECONCILE_DELAYS_MS[index]);
         };
         attempt(0);
         return () => {
@@ -195,16 +173,15 @@ export function TaskTurnPanel({ versionId, liked, allowFeedback = true, conversa
             if (timer) clearTimeout(timer);
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps -- reconcile fn identity is not a trigger
-    }, [liveChannel, versionId, notEnded, conversationRunning]);
+    }, [shareToken, versionId, notEnded, conversationRunning]);
 
     // Queued in the worker queue: running but the worker hasn't started us yet
     // (no task list / steps produced). Poll queue-status only in this window so
-    // the badge clears the moment the worker picks us up (index → 0) or any
-    // execution output arrives over the WS.
+    // the badge clears the moment the worker picks us up (index → 0).
     const noProgressYet = !tasks.length && !sessionSteps.length;
-    // AC-36: the conversation page (no live channel) also asks while a stored turn
-    // still waits in the worker queue, e.g. after a reload; a share page never asks.
-    const followsQueue = channelOpen || (!liveChannel && !shareToken);
+    // AC-36: the conversation page also asks while a stored turn still waits in
+    // the worker queue, e.g. after a reload; a share page never asks.
+    const followsQueue = !shareToken;
     useLinsightQueuePolling(versionId, followsQueue && running && noProgressYet);
     // Gate on noProgressYet too: once steps/tasks arrive polling stops and the
     // last-polled queueCount may stay stale >0, so this prevents the queue card
@@ -226,10 +203,6 @@ export function TaskTurnPanel({ versionId, liked, allowFeedback = true, conversa
     // claim it (the two are mutually exclusive by construction).
     const preparing = running && noProgressYet && !queueing;
     const planning = running && !queueing && !tasks.length && !pendingInput && !hasSessionTimeline && !preparing;
-
-    const handleClarifySubmit = (taskId: string, ans: string) => {
-        sendInput({ task_id: taskId || versionId, user_input: ans, files: [] });
-    };
 
     // Auto-scroll (F6): this panel is embedded in the daily message stream and
     // owns no scroll container of its own (the message list does), and the daily
@@ -270,8 +243,8 @@ export function TaskTurnPanel({ versionId, liked, allowFeedback = true, conversa
 
     return (
         // Liveness for the SESSION-LEVEL timeline (the planning thinking). This
-        // context only reaches the session ExecutionTimeline below — TaskStepRow and
-        // ConversationRound re-provide their own. So it answers exactly: "is the
+        // context only reaches the session ExecutionTimeline below — TaskStepRow
+        // re-provides its own. So it answers exactly: "is the
         // planning phase still live?" Live ⇒ NOT a dangling step after the turn ends,
         // NOT a park (pendingInput: agent suspended on ask_user), AND no task has
         // started yet (!tasks.length). Once the first task appears the planning is
@@ -280,7 +253,7 @@ export function TaskTurnPanel({ versionId, liked, allowFeedback = true, conversa
         <ExecutionLiveContext.Provider value={running && !pendingInput && !tasks.length}>
         <div ref={rootRef} className="w-full">
             {/* queueing card (auto-disappears when the worker picks us up) */}
-            {queueing && followsQueue && <QueueCard position={linsight!.queueCount} onCancel={channelOpen ? stop : undefined} />}
+            {queueing && followsQueue && <QueueCard position={linsight!.queueCount} />}
 
             {/* session-level steps (planning-stage tools etc.); an answered clarify
                 renders as an inline IntentRow at its chronological position here
@@ -300,13 +273,7 @@ export function TaskTurnPanel({ versionId, liked, allowFeedback = true, conversa
                 <TaskStepRow key={task.id} task={task} />
             ))}
 
-            {/* active clarify card (HITL stays on linsight WS) */}
-            {pendingInput && channelOpen && (
-                <ClarifyCard data={pendingInput} disabled={readOnly} onSubmit={handleClarifySubmit} />
-            )}
-
             {/* error / terminated banners */}
-            {networkFailure && <ChatErrorCard failureInfo={networkFailure} />}
             {linsight.taskError && (
                 <ChatErrorCard
                     errorCode={linsight?.taskErrorInfo?.error_code ?? linsight?.output_result?.error_code}
@@ -315,9 +282,9 @@ export function TaskTurnPanel({ versionId, liked, allowFeedback = true, conversa
                     detail={linsight.taskErrorInfo?.detail ?? linsight?.output_result?.detail}
                     referenceId={linsight.taskErrorInfo?.reference_id ?? linsight?.output_result?.reference_id}
                     fallbackMessage={linsight.taskError}
-                    // Without a live channel the retry starts a new run, so it
-                    // is offered only while the conversation has none in progress.
-                    onRetry={(!liveChannel && (!unifiedRetry || conversationRunning)) || retryReadOnly || !linsight.question
+                    // The retry starts a new run, so it is offered only while the
+                    // conversation has none in progress.
+                    onRetry={!unifiedRetry || conversationRunning || retryReadOnly || !linsight.question
                         || !isTransientErrorType(linsight.taskErrorInfo?.error_type)
                         ? undefined : handleRetry}
                     retrying={retrying}

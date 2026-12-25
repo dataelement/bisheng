@@ -1,111 +1,43 @@
-// @ts-strict-ignore
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
-import { useSetRecoilState } from 'recoil';
-import type { TConversation, TEndpointsConfig, TModelsConfig } from '~/types/chat';
-import { Constants, EModelEndpoint, LocalStorageKeys, QueryKeys } from '~/types/chat';
+import type { TConversation } from '~/types/chat';
+import { Constants, QueryKeys } from '~/types/chat';
 import store from '~/store';
-import { buildDefaultConvo, getDefaultEndpoint, getEndpointField, logger } from '~/utils';
+import { logger } from '~/utils';
+
+/** The conversation list adds the app fields, which the shared type does not declare. */
+type ListedConversation = TConversation & { flowId?: string; flowType?: number };
 
 const useNavigateToConvo = (index = 0) => {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const clearAllConversations = store.useClearConvoState();
-  const clearAllLatestMessages = store.useClearLatestMessages(`useNavigateToConvo ${index}`);
-  const setSubmission = useSetRecoilState(store.submissionByIndex(index));
-  const { hasSetConversation, setConversation } = store.useCreateConversationAtom(index);
+  const { setConversation } = store.useCreateConversationAtom(index);
 
-  const navigateToConvo = (
-    conversation?: TConversation | null,
-    _resetLatestMessage = true,
-    invalidateMessages = false,
-  ) => {
+  const navigateToConvo = (conversation?: ListedConversation | null, invalidateMessages = false) => {
     if (!conversation) {
       logger.warn('conversation', 'Conversation not provided to `navigateToConvo`');
       return;
     }
-    hasSetConversation.current = true;
-    setSubmission(null);
-    if (_resetLatestMessage) {
-      clearAllLatestMessages();
-    }
-    if (invalidateMessages && conversation.conversationId != null && conversation.conversationId) {
+    const { conversationId, flowId, flowType } = conversation;
+    if (invalidateMessages && conversationId) {
       queryClient.setQueryData([QueryKeys.messages, Constants.NEW_CONVO], []);
-      queryClient.invalidateQueries([QueryKeys.messages, conversation.conversationId]);
+      queryClient.invalidateQueries([QueryKeys.messages, conversationId]);
     }
 
-    let convo = { ...conversation };
-    const endpointsConfig = queryClient.getQueryData<TEndpointsConfig>([QueryKeys.endpoints]);
-    if (!convo.endpoint || !endpointsConfig?.[convo.endpoint]) {
-      /* undefined/removed endpoint edge case */
-      const modelsConfig = queryClient.getQueryData<TModelsConfig>([QueryKeys.models]);
-      const defaultEndpoint = getDefaultEndpoint({
-        convoSetup: conversation,
-        endpointsConfig,
-      });
-
-      const endpointType = getEndpointField(endpointsConfig, defaultEndpoint, 'type');
-      if (!conversation.endpointType && endpointType) {
-        conversation.endpointType = endpointType;
-      }
-
-      const models = modelsConfig?.[defaultEndpoint ?? ''] ?? [];
-
-      convo = buildDefaultConvo({
-        models,
-        conversation,
-        endpoint: defaultEndpoint,
-        lastConversationSetup: conversation,
-      });
-    }
     clearAllConversations(true);
-    setConversation(convo);
-    if (conversation.flowType === 20) {
-      // 灵思
-      navigate(`/linsight/${conversation.conversationId}`);
-    } else if ([1, 5, 10].includes(conversation.flowType)) {
-      navigate(`/chat/${conversation.conversationId}/${conversation.flowId}/${conversation.flowType}`);
+    setConversation({ ...conversation });
+    if (flowType === 20) {
+      // Deep research task
+      navigate(`/linsight/${conversationId}`);
+    } else if (flowType === 1 || flowType === 5 || flowType === 10) {
+      navigate(`/chat/${conversationId}/${flowId}/${flowType}`);
     } else {
-      navigate(`/c/${convo.conversationId ?? Constants.NEW_CONVO}`);
+      navigate(`/c/${conversationId ?? Constants.NEW_CONVO}`);
     }
   };
 
-  const navigateWithLastTools = (
-    conversation?: TConversation | null,
-    _resetLatestMessage?: boolean,
-    invalidateMessages?: boolean,
-  ) => {
-    if (!conversation) {
-      logger.warn('conversation', 'Conversation not provided to `navigateToConvo`');
-      return;
-    }
-    // set conversation to the new conversation
-    if (conversation.endpoint === EModelEndpoint.gptPlugins) {
-      let lastSelectedTools = [];
-      try {
-        lastSelectedTools =
-          JSON.parse(localStorage.getItem(LocalStorageKeys.LAST_TOOLS) ?? '') ?? [];
-      } catch (e) {
-        logger.error('conversation', 'Error parsing last selected tools', e);
-      }
-      const hasTools = (conversation.tools?.length ?? 0) > 0;
-      navigateToConvo(
-        {
-          ...conversation,
-          tools: hasTools ? conversation.tools : lastSelectedTools,
-        },
-        _resetLatestMessage,
-        invalidateMessages,
-      );
-    } else {
-      navigateToConvo(conversation, _resetLatestMessage, invalidateMessages);
-    }
-  };
-
-  return {
-    navigateToConvo,
-    navigateWithLastTools,
-  };
+  return { navigateToConvo };
 };
 
 export default useNavigateToConvo;

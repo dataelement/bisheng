@@ -41,18 +41,15 @@ describe("F050 unified permission entry structure", () => {
   });
 
   it("uses one space settings callback and retains pin, leave, and delete actions", () => {
-    const listItem = source("pages/knowledge/sidebar/KnowledgeSpaceItem.tsx");
     const cardItem = source("pages/knowledge/sidebar/KnowledgeSpaceCardItem.tsx");
     const detail = source("pages/knowledge/SpaceDetail/index.tsx");
     const sidebar = source("pages/knowledge/sidebar/KnowledgeSpaceSidebar.tsx");
 
-    for (const item of [listItem, cardItem]) {
-      expect(item).toContain("onSettings");
-      expect(item).not.toContain("onManageMembers");
-    }
-    expect(listItem).toContain("onPin");
-    expect(listItem).toContain("onLeave");
-    expect(listItem).toContain("onDelete");
+    expect(cardItem).toContain("onSettings");
+    expect(cardItem).not.toContain("onManageMembers");
+    expect(cardItem).toContain("onPin");
+    expect(cardItem).toContain("onLeave");
+    expect(cardItem).toContain("onDelete");
     expect(detail).not.toContain('type: "folder" | "knowledge_file" | "knowledge_space"');
     expect(detail).not.toContain("const canManageMembers = isAdmin ||");
     expect(detail).not.toContain("const canEditSpace = isAdmin ||");

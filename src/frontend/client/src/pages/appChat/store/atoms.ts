@@ -69,28 +69,3 @@ export const bishengConfState = atom<BishengConfig | null>({
     key: "bishengConfState",
     default: null,
 })
-
-export const tabsState = atom<any>({
-    key: "tabsState",
-    default: {
-        flow: null,
-        tabsState: {}, // keyform isPending
-        setFlow: (ac, f) => { },
-        setTabsState: (state) => { },
-        saveFlow: async (flow) => Promise.resolve(),
-        uploadFlow: () => { },
-        setTweak: (tweak: any) => { },
-        getTweak: [],
-        // Cross-component paste state.
-        lastCopiedSelection: null,
-        setLastCopiedSelection: (selection: any) => { },
-        downloadFlow: (flow) => { },
-        getNodeId: (nodeType: string) => "",
-        paste: (
-            selection: { nodes: any; edges: any },
-            position: { x: number; y: number; paneX?: number; paneY?: number }
-        ) => { },
-        version: null,
-        setVersion: (version) => ""
-    }
-})

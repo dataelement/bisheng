@@ -7,13 +7,12 @@ import supersub from 'remark-supersub';
 import ReactMarkdown from 'react-markdown';
 import rehypeHighlight from 'rehype-highlight';
 import type { PluggableList } from 'unified';
-import { code, codeNoExecution, a, p } from './Markdown';
-import { CodeBlockProvider, ArtifactProvider } from '~/Providers';
+import { codeNoExecution, a, p } from './Markdown';
 import { langSubset } from '~/utils';
 import { rehypeBr } from '~/utils/rehypeBr';
 
 const MarkdownLite = memo(
-  ({ content = '', codeExecution = true }: { content?: string; codeExecution?: boolean }) => {
+  ({ content = '' }: { content?: string }) => {
     const rehypePlugins: PluggableList = [
       // Turn literal <br> into real line breaks (e.g. inside table cells).
       rehypeBr,
@@ -29,32 +28,28 @@ const MarkdownLite = memo(
     ];
 
     return (
-      <ArtifactProvider>
-        <CodeBlockProvider>
-          <ReactMarkdown
-            remarkPlugins={[
-              /** @ts-ignore */
-              supersub,
-              remarkGfm,
-              [remarkMath, { singleDollarTextMath: true }],
-            ]}
-            /** @ts-ignore */
-            rehypePlugins={rehypePlugins}
-            // linkTarget="_new"
-            components={
-              {
-                code: codeExecution ? code : codeNoExecution,
-                a,
-                p,
-              } as {
-                [nodeType: string]: React.ElementType;
-              }
-            }
-          >
-            {content}
-          </ReactMarkdown>
-        </CodeBlockProvider>
-      </ArtifactProvider>
+      <ReactMarkdown
+        remarkPlugins={[
+          /** @ts-ignore */
+          supersub,
+          remarkGfm,
+          [remarkMath, { singleDollarTextMath: true }],
+        ]}
+        /** @ts-ignore */
+        rehypePlugins={rehypePlugins}
+        // linkTarget="_new"
+        components={
+          {
+            code: codeNoExecution,
+            a,
+            p,
+          } as {
+            [nodeType: string]: React.ElementType;
+          }
+        }
+      >
+        {content}
+      </ReactMarkdown>
     );
   },
 );

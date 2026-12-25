@@ -13,7 +13,7 @@ import {
   sidebarVisibleState,
 } from "~/pages/appChat/store/appSidebarAtoms";
 import { currentChatState } from "~/pages/appChat/store/atoms";
-import { copyAppChatOrigin, copyAppChatReturnTo } from "~/pages/appChat/appChatOrigin";
+import { copyAppChatReturnTo } from "~/pages/appChat/appChatOrigin";
 import { useLocalize } from "~/hooks";
 
 // flow_type 5 === assistant; anything else (1 = skill, 10 = workflow) goes through getFlowApi.
@@ -123,7 +123,6 @@ export function useAppSidebar() {
   const createNewChat = useCallback(() => {
     if (!flowId || !flowType) return;
     const chatId = generateUUID(32);
-    if (conversationId) copyAppChatOrigin(conversationId, chatId);
     if (conversationId) copyAppChatReturnTo(conversationId, chatId);
     // Prepend a "New Chat" placeholder so the sidebar shows it immediately
     // and the auto-select guard won't redirect away from it.

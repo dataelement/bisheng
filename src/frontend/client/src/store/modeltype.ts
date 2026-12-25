@@ -24,11 +24,6 @@ export type SelectedAgentTool = {
   children: SelectedAgentToolChild[];
 };
 
-const isSearch = atom<boolean>({
-  key: 'isSearch',
-  default: false,
-});
-
 // The model currently shown by the MAIN chat (/c). It is derived state: the
 // value is resolved per conversation and mode by `useChatModelResolution`,
 // which owns the storage (`bs:{uid}:convModel:{mode}:{convId}` for the
@@ -58,27 +53,8 @@ const selectedAgentTools = atom<SelectedAgentTool[]>({
   default: []
 });
 
-const chatId = atom({
-  key: 'chatId',
-  default: ''
-});
-
-const enableOrgKb = atom<boolean>({
-  key: 'enableOrgKb',
-  default: false
-});
-
-const chatStatesMap = atom<Record<string, any>>({
-  key: 'chatStatesMap',
-  default: {}
-});
-
 export default {
-  isSearch,
   chatModel,
   selectedOrgKbs,
   selectedAgentTools,
-  enableOrgKb,
-  chatId,
-  chatStatesMap,
 };

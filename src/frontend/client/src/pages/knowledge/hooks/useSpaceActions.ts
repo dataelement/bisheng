@@ -3,7 +3,6 @@ import { useKnowledgeDeletion } from "./useKnowledgeDeletion";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   KnowledgeSpace,
-  updateSpaceApi,
   unsubscribeSpaceApi,
   pinSpaceApi,
 } from "~/api/knowledge";
@@ -57,37 +56,6 @@ export function useSpaceActions({
         pages: old.pages.map((page, i) => ({ ...page, rows: rows[i], total: page.total - removed })),
       };
     });
-  };
-
-  // ── Rename space (double-click inline edit) ──
-
-  const handleUpdateSpace = async (space: KnowledgeSpace) => {
-    // Optimistic update
-    updateAllCaches((list) => list.map((s) => (s.id === space.id ? space : s)));
-    if (activeSpaceId === space.id) {
-      onActiveSpaceUpdate(space);
-    }
-
-    try {
-      await updateSpaceApi(space.id, {
-        name: space.name,
-        description: space.description,
-        icon: space.icon,
-        auth_type: space.visibility,
-      });
-      void queryClient.invalidateQueries({ queryKey: ["knowledgeSpaces", "search"] });
-      showToast({
-        message: localize("com_knowledge.space_updated"),
-        severity: NotificationSeverity.SUCCESS,
-      });
-    } catch {
-      // Rollback on failure
-      queryClient.invalidateQueries({ queryKey: ["knowledgeSpaces"] });
-      showToast({
-        message: localize("com_knowledge.update_space_failed"),
-        severity: NotificationSeverity.WARNING,
-      });
-    }
   };
 
   // ── Delete space ──
@@ -202,7 +170,6 @@ export function useSpaceActions({
 
   return {
     deletion,
-    handleUpdateSpace,
     handleDeleteSpace,
     handleLeaveSpace,
     handlePinSpace,

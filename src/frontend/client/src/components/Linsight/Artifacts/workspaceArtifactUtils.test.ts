@@ -40,16 +40,6 @@ describe('collectConversationWorkspaceFiles', () => {
         ])).toEqual([{ ...newReport, versionId: 'v2' }]);
     });
 
-    it('includes completed history rounds when multiple rounds share one version', () => {
-        const first = makeArtifact({ file_name: 'round-one.md' });
-        const second = makeArtifact({ file_name: 'round-two.docx' });
-
-        expect(collectConversationWorkspaceFiles([{
-            versionId: 'v1',
-            snapshot: { history: [{ file_list: [first] }], file_list: [second] },
-        }])).toEqual([{ ...first, versionId: 'v1' }, { ...second, versionId: 'v1' }]);
-    });
-
     it('keeps uploaded sources separate from generated files with the same name', () => {
         const output = makeArtifact({ file_name: 'requirements.docx', source: 'output' });
         const files = collectConversationWorkspaceFiles([{

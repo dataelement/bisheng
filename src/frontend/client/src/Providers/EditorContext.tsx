@@ -1,8 +1,6 @@
 import React, { createContext, useContext, useState } from 'react';
 
 interface EditorContextType {
-  isMutating: boolean;
-  setIsMutating: React.Dispatch<React.SetStateAction<boolean>>;
   currentCode?: string;
   setCurrentCode: React.Dispatch<React.SetStateAction<string | undefined>>;
 }
@@ -10,11 +8,10 @@ interface EditorContextType {
 const EditorContext = createContext<EditorContextType | undefined>(undefined);
 
 export function EditorProvider({ children }: { children: React.ReactNode }) {
-  const [isMutating, setIsMutating] = useState(false);
   const [currentCode, setCurrentCode] = useState<string | undefined>();
 
   return (
-    <EditorContext.Provider value={{ isMutating, setIsMutating, currentCode, setCurrentCode }}>
+    <EditorContext.Provider value={{ currentCode, setCurrentCode }}>
       {children}
     </EditorContext.Provider>
   );

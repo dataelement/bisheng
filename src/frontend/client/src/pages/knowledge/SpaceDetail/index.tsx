@@ -51,8 +51,7 @@ function useKnowledgeSpaceDetail(
     onUploadFolder,
     onCreateFolder,
     onRenameFile,
-    onDeleteFile,
-    onBatchDeleteFiles,
+    onRefreshFiles,
     onEditTags,
     currentPath,
     currentFolderId,
@@ -61,7 +60,6 @@ function useKnowledgeSpaceDetail(
     creatingFolder,
     uploadingFolder = null,
     onCancelCreateFolder,
-    onGoKnowledgeSquare,
     onOpenSystemMenu,
     onToggleSpaceList,
     spaceListOpen = false,
@@ -146,7 +144,6 @@ function useKnowledgeSpaceDetail(
   }, [setSelectedFiles, space.id]);
 
   const {
-    isAdmin,
     ensureSpaceActions,
     canShareSpace,
     canDeleteSpace,
@@ -170,10 +167,9 @@ function useKnowledgeSpaceDetail(
     showShareInMenu,
     handleCopyShareLink,
   } = useKnowledgeSpaceHeader({
-    selectedFiles,
     space,
     currentFolderId,
-    onDeleteFile,
+    onRefreshFiles,
     localize,
     showToast,
   });
@@ -216,7 +212,6 @@ function useKnowledgeSpaceDetail(
   const {
     canCreateFolder,
     canUploadFile,
-    canMoveFile,
     ensureFilePermissions,
     permissionEntryIds,
     moveEntryIds,
@@ -255,7 +250,7 @@ function useKnowledgeSpaceDetail(
     space,
     onUploadFile,
     onUploadFolder,
-    onDeleteFile,
+    onRefreshFiles,
     currentFolderId,
     onDragStateChange,
   });
@@ -291,12 +286,6 @@ function useKnowledgeSpaceDetail(
     selectableFiles.length > 0 && selectableFiles.every((f) => selectedFiles.has(f.id));
   const isSelectionIndeterminate =
     !isAllSelectedOnPage && selectableFiles.some((f) => selectedFiles.has(f.id));
-  const hasFailedFiles = displayFiles.some(
-    (f) => selectedFiles.has(f.id) && isKnowledgeItemRetryable(f),
-  );
-  const hasFoldersSelected = displayFiles.some(
-    (f) => selectedFiles.has(f.id) && f.type === FileType.FOLDER,
-  );
   const selectedList = displayFiles.filter((f) => selectedFiles.has(f.id));
   const selectedPermissionKey = selectedList.map((file) => file.id).sort().join("|");
   const similarPermissionKey = versionManagementEnabled ? displayFiles.filter(file => file.has_similar && !file.is_multi_version && file.status === FileStatus.SUCCESS).map(file => file.id).join("|") : "";
@@ -338,7 +327,6 @@ function useKnowledgeSpaceDetail(
     setEditingTagsFileId,
     setIsBatchTagging,
     queryClient,
-    canMoveFile,
     deleteEntryIds,
     downloadEntryIds,
     showToast,
@@ -352,8 +340,7 @@ function useKnowledgeSpaceDetail(
       Array.from(renameEntryIds).sort(),
     ]),
     space,
-    onDeleteFile,
-    onBatchDeleteFiles,
+    onRefreshFiles,
     onEditTags,
   });
   const {
@@ -392,13 +379,9 @@ function useKnowledgeSpaceDetail(
 
   const { batchActions, inlineActions, overflowActions } = getKnowledgeBatchActions({
     selectedFiles,
-    isAdmin,
-    canEditSpace,
     versionManagementEnabled,
     handleProcessSimilar,
     handleManagePermission,
-    hasFailedFiles,
-    hasFoldersSelected,
     canBatchMove,
     canBatchDelete,
     canBatchDownload,
@@ -443,14 +426,12 @@ function useKnowledgeSpaceDetail(
     viewMode,
     setViewMode,
     selectedFiles,
-    setSelectedFiles,
     statusFilter,
     sortBy,
     sortDirection,
     contextMenuOpen,
     setContextMenuOpen,
     contextMenuPosition,
-    isAdmin,
     ensureSpaceActions,
     canShareSpace,
     canDeleteSpace,
@@ -476,8 +457,6 @@ function useKnowledgeSpaceDetail(
     selectableFiles,
     isAllSelectedOnPage,
     isSelectionIndeterminate,
-    hasFailedFiles,
-    hasFoldersSelected,
     canBatchMove,
     canBatchDelete,
     canBatchDownload,
@@ -492,19 +471,13 @@ function useKnowledgeSpaceDetail(
     overflowActions,
     cardDrag,
     space,
-    files,
     loading,
     loadError,
-    onSearch,
-    onFilterStatus,
-    onSort,
     onNavigateFolder,
     onCreateFolder,
     onRenameFile,
-    onEditTags,
     currentPath,
     onCancelCreateFolder,
-    onGoKnowledgeSquare,
     onOpenSystemMenu,
     onToggleSpaceList,
     spaceListOpen,
@@ -527,38 +500,12 @@ function useKnowledgeSpaceDetail(
     permTarget,
     setPermTarget,
     showToast,
-    currentFolderId,
-    setContextMenuPosition,
-    queryClient,
-    canUseContextMenuActions,
-    confirm,
-    isStorageBlocked,
-    refreshQuota,
-    uploadSizeLimits,
-    maxFileSizeMB,
-    enableEtl4lm,
-    allowedExtensions,
-    onUploadFile,
-    onUploadFolder,
-    onDeleteFile,
-    onDragStateChange,
-    setEditingTagsFileId,
-    setIsBatchTagging,
-    selectedList,
-    onBatchDeleteFiles,
-    setSearchQuery,
-    setSearchTagIds,
-    setStatusFilter,
-    setSortBy,
-    setSortDirection,
     handleBatchDownload,
     handleBatchTag,
     handleBatchMove,
     handleSingleDownload,
     handleBatchDelete,
     handleBatchRetry,
-    singleSelectedId,
-    canManageSinglePermission,
   };
 }
 

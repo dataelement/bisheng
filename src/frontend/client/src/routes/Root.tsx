@@ -1,29 +1,14 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { Outlet, useLocation } from "react-router-dom";
 import { useRecoilState, useRecoilValue } from "recoil";
-import {
-  AgentsMapContext,
-  AssistantsMapContext,
-  FileMapContext,
-  SearchContext,
-  SetConvoProvider,
-} from "~/Providers";
 import type { ContextType } from "~/common";
-import { Banner } from "~/components/Banners";
 import { StartupLoading } from "~/components/ui/icon/Loading/StartupLoading";
 import { MobileNav } from "~/components/Nav";
-import {
-  useAgentsMap,
-  useAssistantsMap,
-  useAuthContext,
-  useFileMap,
-  useSearch,
-} from "~/hooks";
+import { useAuthContext } from "~/hooks";
 import { useClientEnvironment } from "~/hooks/useClientEnvironment";
 import store from "~/store";
 
 export default function Root() {
-  const [, setBannerHeight] = useState(0);
   const {
     channel,
     layout: { isNarrowViewport: isSmallScreen },
@@ -36,10 +21,6 @@ export default function Root() {
   const { pathname } = useLocation();
 
   const { isAuthenticated, isUserLoading, logout } = useAuthContext();
-  const assistantsMap = useAssistantsMap({ isAuthenticated });
-  const agentsMap = useAgentsMap({ isAuthenticated });
-  const fileMap = useFileMap({ isAuthenticated });
-  const search = useSearch({ isAuthenticated });
 
   const showMobileNav = /^\/(c|linsight)(\/|$)/.test(pathname);
 
@@ -56,54 +37,41 @@ export default function Root() {
     return null;
   }
 
+  // Fills the MainLayout panel (100dvh on both shells); the inner
+  // flex-1 min-h-0 overflow-hidden hands the height down to ChatView so
+  // the page never scrolls the input box out of the viewport.
   return (
-    <SetConvoProvider>
-      <SearchContext.Provider value={search}>
-        <FileMapContext.Provider value={fileMap}>
-          <AssistantsMapContext.Provider value={assistantsMap}>
-            <AgentsMapContext.Provider value={agentsMap}>
-              {/*
-                Fills the MainLayout panel (100dvh on both shells); the inner
-                flex-1 min-h-0 overflow-hidden hands the height down to ChatView so
-                the page never scrolls the input box out of the viewport.
-              */}
-              <div className="dsh-chat-root flex h-[100dvh] max-h-[100dvh] min-w-0 flex-col overflow-hidden">
-                <Banner onHeightChange={setBannerHeight} />
-                <div className="flex min-h-0 flex-1 overflow-hidden">
-                  <div className="relative z-0 flex min-h-0 w-full flex-1 overflow-hidden">
-                    {/* Global conversation navigation belongs to MainLayout on every width. */}
-                    <div className="relative flex min-h-0 max-w-full flex-1 flex-col overflow-hidden">
-                      {!embedded &&
-                      showMobileNav &&
-                      isSmallScreen &&
-                      !mobileNavHidden ? (
-                        <div className="shrink-0 overflow-hidden rounded-t-xl bg-white">
-                          <MobileNav
-                            variant="chat"
-                            navVisible={navVisible}
-                            setNavVisible={setNavVisible}
-                            persistNavVisibleInLocalStorage={false}
-                          />
-                        </div>
-                      ) : null}
-                      <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-                        <Outlet
-                          context={
-                            {
-                              navVisible: embedded || navVisible,
-                              setNavVisible,
-                            } satisfies ContextType
-                          }
-                        />
-                      </div>
-                    </div>
-                  </div>
-                </div>
+    <div className="dsh-chat-root flex h-[100dvh] max-h-[100dvh] min-w-0 flex-col overflow-hidden">
+      <div className="flex min-h-0 flex-1 overflow-hidden">
+        <div className="relative z-0 flex min-h-0 w-full flex-1 overflow-hidden">
+          {/* Global conversation navigation belongs to MainLayout on every width. */}
+          <div className="relative flex min-h-0 max-w-full flex-1 flex-col overflow-hidden">
+            {!embedded &&
+            showMobileNav &&
+            isSmallScreen &&
+            !mobileNavHidden ? (
+              <div className="shrink-0 overflow-hidden rounded-t-xl bg-white">
+                <MobileNav
+                  variant="chat"
+                  navVisible={navVisible}
+                  setNavVisible={setNavVisible}
+                  persistNavVisibleInLocalStorage={false}
+                />
               </div>
-            </AgentsMapContext.Provider>
-          </AssistantsMapContext.Provider>
-        </FileMapContext.Provider>
-      </SearchContext.Provider>
-    </SetConvoProvider>
+            ) : null}
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+              <Outlet
+                context={
+                  {
+                    navVisible: embedded || navVisible,
+                    setNavVisible,
+                  } satisfies ContextType
+                }
+              />
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
   );
 }

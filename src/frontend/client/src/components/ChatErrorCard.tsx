@@ -30,9 +30,9 @@ interface ChatErrorCardProps {
     referenceId?: string;
     /** legacy/raw error string — fallback when `detail` is absent */
     fallbackMessage?: string;
-    /** transient (retryable) errors only: re-run the turn. Wired on the /linsight
-        ExecutionFlow via continueConversation and on daily chat via regenerate;
-        omitted on /c and history views. */
+    /** transient (retryable) errors only: re-run the turn. Wired on a stored
+        deep-research turn via TaskTurnRetryContext and on daily chat via
+        regenerate; omitted on /linsight and share views. */
     onRetry?: () => void;
     /** disables the retry button + spins its icon while a retry is in flight */
     retrying?: boolean;

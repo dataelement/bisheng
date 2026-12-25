@@ -315,7 +315,7 @@ test('skills open a search-first list and keep selected rows after Escape and re
   function SkillResources() {
     const [selected, setSelected] = useState<TaskModeSkill[]>([]);
     return <ChatResourceMenu value={[]} onChange={jest.fn()} showFileUpload>
-      <ChatSkillSelector menu selected={selected} disabled={false} onChange={setSelected} />
+      <ChatSkillSelector selected={selected} disabled={false} onChange={setSelected} />
     </ChatResourceMenu>;
   }
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });

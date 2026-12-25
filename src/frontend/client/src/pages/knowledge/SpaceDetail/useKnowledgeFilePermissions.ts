@@ -74,8 +74,6 @@ export function useKnowledgeFilePermissions(options: UseKnowledgeFilePermissions
   return {
     canCreateFolder: actions.includes("create_folder"),
     canUploadFile: actions.includes("upload_file"),
-    canMoveFile: actions.includes("upload_file"),
-    canMoveFolder: actions.includes("upload_file"),
     permissionEntryIds: holding("manage_permission"),
     moveEntryIds: holding("move"),
     renameEntryIds: holding("rename"),

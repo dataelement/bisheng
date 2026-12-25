@@ -382,13 +382,6 @@ export default function useAiChat(
         // eslint-disable-next-line react-hooks/exhaustive-deps -- intentionally exclude isStreaming
     }, [conversationId, shareToken]);
 
-    // v2.5 Module B: agent flow renders a flat list keyed by category;
-    // messagesTree + buildMessageTree were only needed by the legacy
-    // SiblingSwitch UI which is no longer shown (ChatView passes flatMode).
-    // The (still-used) legacy Messages/* component chain imports
-    // buildMessageTree directly from chatApi, so only this local indirection
-    // is removed.
-
     // --- Send a message ---
     const finishMediaParsing = useCallback((userMsgId: string, bucketId: string) => {
         setParsingMediaFor(bucketId, false);
@@ -577,7 +570,7 @@ export default function useAiChat(
                 : [...turnMessages, userMessage, { ...initialResponse, liveRunId: "" }];
             setMessages(updatedMessages);
 
-            // Build the send payload (same structure as useChatFunctions.ask).
+            // Build the send payload.
             // Backend expects List[int] for both id fields; selections hold strings
             // so we coerce via Number here.
             // Every selection is a knowledge space since F118.
@@ -706,14 +699,6 @@ export default function useAiChat(
         });
     }, [setIsParsingMedia, setIsStreaming, unifiedStopRun]);
 
-    // --- Clear conversation ---
-    const clearConversation = useCallback(() => {
-        stopGenerating();
-        setMessages([]);
-        setConversationId("new");
-        setTitle("");
-    }, [setMessages, setTitle, stopGenerating]);
-
     // --- Regenerate ---
     // F004: the run protocol has no "regenerate": a conversation is one linear
     // thread and every request stores a new question row. So this entry (also
@@ -734,15 +719,11 @@ export default function useAiChat(
 
     return {
         historyError,
-        isClearing: false,
         retryHistory,
         // State
         // F004: under the run protocol the row of a run in progress shows the
         // run store's state; otherwise this is the bucket as is.
         messages: unified.messages,
-        // Legacy alias — kept null to maintain the old destructuring shape
-        // without shipping tree-building on the hot path.
-        messagesTree: null as unknown,
         conversationId,
         title,
         isLoading,
@@ -759,12 +740,6 @@ export default function useAiChat(
         // Actions
         sendMessage,
         stopGenerating,
-        clearConversation,
         regenerate,
-        setConversationId,
-        /** A run is in progress (running, or waiting for the user's answer). */
-        isRunActive: unified.isRunning,
-        /** POST /conversations/{id}/stop for the run on screen. */
-        stopRun: unified.stopRun,
     };
 }

@@ -8,12 +8,6 @@ import { useSendInputMethod } from "~/hooks/useSendInputMethod";
  * - '#' key opens TagPicker; selecting a tag sets the badge (max 1)
  * - Backspace at the leading tag highlights it, then removes it
  *
- * Variants (frame only — internal layout is identical):
- * - `box`  (default) standalone floating input — rounded-[20px] white card with subtle
- *           border and shadow. Matches the bottom-dock collapsed state.
- * - `line` flush input inside a chat card — no border/shadow/rounded; a thin top divider
- *           visually separates it from the messages above.
- *
  * The component renders no outer padding; the parent owns positioning and spacing.
  */
 import {
@@ -54,15 +48,8 @@ interface KnowledgeAiInputProps {
   onModelChange?: (val: string) => void;
   /** Value repair by AiModelSelect — applied but never remembered. */
   onModelAutoChange?: (val: string) => void;
-  isStreaming: boolean;
   disabled?: boolean;
   onSend: (text: string, files?: any[] | null, tag?: KnowledgeInputTag) => void;
-  onStop: () => void;
-  /** Visual frame; see file header. Defaults to "box". */
-  variant?: "box" | "line";
-  /** Notifies parent when the textarea gains/loses focus — used by the dock to
-   *  drive the mobile keyboard-up grey overlay. */
-  onFocusChange?: (focused: boolean) => void;
   /** Overrides the default placeholder (which advertises the `#` tag picker). */
   placeholder?: string;
 }
@@ -77,12 +64,8 @@ export function KnowledgeAiInput({
   modelValue = 0,
   onModelChange,
   onModelAutoChange,
-  isStreaming,
   disabled,
   onSend,
-  onStop,
-  variant = "box",
-  onFocusChange,
   placeholder,
 }: KnowledgeAiInputProps) {
   const outerScrollRevealRef = useScrollRevealRef<HTMLDivElement>();
@@ -111,7 +94,7 @@ export function KnowledgeAiInput({
   /** Two-row layout: textarea on top, model + controls below. Single-row otherwise.
    *  Mobile is always two-row (matches the channel article dock) — the extra controls
    *  (tag picker / model / voice) don't fit comfortably on one line on phones. */
-  const stacked = variant === "line" || multiline || isH5;
+  const stacked = multiline || isH5;
 
   // Voice input: check if ASR model is available
   const { data: modelData } = useGetWorkbenchModelsQuery();
@@ -264,7 +247,7 @@ export function KnowledgeAiInput({
   const handleSend = useCallback(
     (touchSend = false) => {
       if (voice.busy) return;
-      if (isStreaming || disabled || !inputText.trim()) return;
+      if (disabled || !inputText.trim()) return;
       onSend(inputText.trim(), null, selectedTag ?? undefined);
       setInputText("");
       setSelectedTag(null);
@@ -272,7 +255,7 @@ export function KnowledgeAiInput({
       // The grey overlay (driven by focus → keyboardVisible) clears instead of lingering.
       if (touchSend) textareaRef.current?.blur();
     },
-    [voice.busy, isStreaming, disabled, inputText, selectedTag, onSend],
+    [voice.busy, disabled, inputText, selectedTag, onSend],
   );
 
   // Handle keydown
@@ -313,7 +296,7 @@ export function KnowledgeAiInput({
     <AiModelSelect
       options={modelOptions}
       value={modelValue}
-      disabled={disabled || isStreaming || !modelOptions?.length}
+      disabled={disabled || !modelOptions?.length}
       onChange={(val) => onModelChange?.(val)}
       onAutoChange={onModelAutoChange}
     />
@@ -324,49 +307,22 @@ export function KnowledgeAiInput({
       {showVoice && (
         <SpeechToTextComponent
           {...voice.props}
-          disabled={disabled || isStreaming}
+          disabled={disabled}
           realtime={!!modelData?.asr_model?.realtime}
           modelId={modelData?.asr_model?.id}
         />
       )}
-      {isStreaming ? (
-        <button
-          type="button"
-          className="btn-brand-primary flex h-8 w-8 items-center justify-center rounded-full bg-primary text-text-primary outline-offset-4 transition-all duration-200"
-          onClick={onStop}
-          aria-label="Stop generating"
-        >
-          <svg
-            width="18"
-            height="18"
-            viewBox="0 0 24 24"
-            fill="none"
-            xmlns="http://www.w3.org/2000/svg"
-            className="icon-lg text-surface-primary"
-          >
-            <rect
-              x="7"
-              y="7"
-              width="10"
-              height="10"
-              rx="1.25"
-              fill="currentColor"
-            />
-          </svg>
-        </button>
-      ) : (
-        <button
-          type="button"
-          onPointerDown={onSendPointerDown}
-          onClick={(event) => handleSend(consumeTouchSend(event))}
-          disabled={disabled || voice.busy || !inputText.trim()}
-          className="btn-brand-primary flex h-8 w-8 items-center justify-center rounded-full bg-primary text-text-primary outline-offset-4 transition-all duration-200 disabled:cursor-not-allowed disabled:text-text-secondary disabled:opacity-10"
-          aria-label="Send message"
-          data-testid="send-button"
-        >
-          <SendIcon size={18} />
-        </button>
-      )}
+      <button
+        type="button"
+        onPointerDown={onSendPointerDown}
+        onClick={(event) => handleSend(consumeTouchSend(event))}
+        disabled={disabled || voice.busy || !inputText.trim()}
+        className="btn-brand-primary flex h-8 w-8 items-center justify-center rounded-full bg-primary text-text-primary outline-offset-4 transition-all duration-200 disabled:cursor-not-allowed disabled:text-text-secondary disabled:opacity-10"
+        aria-label="Send message"
+        data-testid="send-button"
+      >
+        <SendIcon size={18} />
+      </button>
     </div>
   );
 
@@ -374,15 +330,13 @@ export function KnowledgeAiInput({
     <div
       className={cn(
         "relative flex w-full bg-white p-3",
-        variant === "box"
-          ? "rounded-[20px] touch-mobile:rounded-2xl border border-border-base shadow-[0_2px_12px_rgba(0,0,0,0.06)]"
-          : "border-t border-[#EBEBEB]",
+        "rounded-[20px] touch-mobile:rounded-2xl border border-border-base shadow-[0_2px_12px_rgba(0,0,0,0.06)]",
         stacked ? "flex-col gap-2" : "items-center gap-2",
       )}
     >
       {/* The absolute anchor is inside the one-pixel input border. */}
       {showPicker && (
-        <div className={cn("absolute bottom-full z-20 mb-[5px]", variant === "box" ? "-inset-x-px" : "inset-x-0")}>
+        <div className="absolute bottom-full z-20 mb-[5px] -inset-x-px">
           <TagPicker
             tags={availableTags
               .filter((t) => !selectedTag || t.id !== selectedTag.id)
@@ -443,12 +397,8 @@ export function KnowledgeAiInput({
                 voice.compositionEnd();
                 isComposingRef.current = false;
               }}
-              onFocus={() => onFocusChange?.(true)}
-              onBlur={() => {
-                setTagDeleteHighlight(false);
-                onFocusChange?.(false);
-              }}
-              disabled={disabled || isStreaming}
+              onBlur={() => setTagDeleteHighlight(false)}
+              disabled={disabled}
               placeholder={resolvedPlaceholder}
               rows={1}
               className="block w-full min-h-5 resize-none overflow-hidden bg-transparent text-sm leading-5 text-text-primary outline-none placeholder-text-3"

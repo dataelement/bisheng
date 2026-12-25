@@ -2,7 +2,7 @@ import { useState, useRef, memo } from "react";
 import { Outlined } from "bisheng-icons";
 
 import { useLocalize } from "~/hooks";
-import { useChatContext, useToastContext } from "~/Providers";
+import { useToastContext } from "~/Providers";
 import { Dropdown, DropdownItem, DropdownSeparator, DropdownSub, Tooltip } from "@bisheng/ui";
 import {
   useProjectMemberships,
@@ -12,7 +12,6 @@ import { useSidebarProjects } from "~/layouts/WorkbenchSidebar/useSidebarProject
 import { SIDEBAR_ICON_BUTTON_CLASS_NAME } from "~/layouts/WorkbenchSidebar/sidebarIconButton";
 import { ProjectNameDialog } from "~/layouts/WorkbenchSidebar/ProjectNameDialog";
 import { useDeleteConversationConfirm } from "./useDeleteConversationConfirm";
-import ShareButton from "./ShareButton";
 import { cn } from "~/utils";
 import { NotificationSeverity } from "~/common";
 
@@ -36,9 +35,6 @@ function ConvoOptions({
   onMenuExit?: () => void;
 }) {
   const localize = useLocalize();
-  const { index } = useChatContext();
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  const [showShareDialog, setShowShareDialog] = useState(false);
   const [newProjectDialogOpen, setNewProjectDialogOpen] = useState(false);
   const createProjectAfterMenuCloseRef = useRef(false);
   const deleteConversationConfirm = useDeleteConversationConfirm();
@@ -138,7 +134,6 @@ function ConvoOptions({
           }
         >
           <button
-            ref={triggerRef}
             type="button"
             id={`conversation-menu-${conversationId}`}
             data-testid="convo-menu"
@@ -159,14 +154,6 @@ function ConvoOptions({
         onOpenChange={setNewProjectDialogOpen}
         onSubmit={handleProjectCreate}
       />
-      {showShareDialog && (
-        <ShareButton
-          conversationId={conversationId ?? ""}
-          open={showShareDialog}
-          onOpenChange={setShowShareDialog}
-          triggerRef={triggerRef}
-        />
-      )}
     </>
   );
 }

@@ -146,14 +146,6 @@ test.each(['normal', 'error'])('assistant %s completion restores attachment uplo
     closeAppChatWebSocket(chatId);
 });
 
-test('legacy skill completion keeps its existing upload state', () => {
-    const { result, socket, chatId, unmount } = openConversation(1);
-    act(() => socket.receive({ category: 'processing', type: 'close', message: '' }));
-    expect(result.current.running?.showUpload).toBe(false);
-    unmount();
-    closeAppChatWebSocket(chatId);
-});
-
 test('normal workflow completion retains its finished-round separator', () => {
     const { result, socket, chatId, unmount } = openConversation(10);
     act(() => {

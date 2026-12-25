@@ -26,7 +26,6 @@ jest.mock("~/hooks", () => ({
 jest.mock("~/hooks/AuthContext", () => ({ useAuthContext: () => ({ user: null }) }));
 jest.mock("~/Providers", () => ({ useToastContext: () => ({ showToast: jest.fn() }) }));
 jest.mock("~/utils", () => ({ formatTime: () => "2026-10-16" }));
-jest.mock("~/components/icons", () => ({ AiChatIcon: () => null }));
 jest.mock("bisheng-icons", () => ({ Outlined: new Proxy({}, { get: () => () => <svg /> }) }));
 jest.mock("@bisheng/ui", () => {
   const React = jest.requireActual<typeof import("react")>("react");

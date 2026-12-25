@@ -18,7 +18,4 @@ export * from './Table';
 
 
 export * from './TextareaAutosize';
-export * from './InputOTP';
 export { default as DropdownPopup } from './DropdownPopup';
-export { default as ThemeSelector } from './ThemeSelector';
-export { default as OGDialogTemplate } from './OGDialogTemplate';

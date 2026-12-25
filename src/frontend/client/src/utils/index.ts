@@ -3,18 +3,12 @@ import axios from 'axios';
 import React from 'react';
 import { stripCitationMarkers } from '~/components/Chat/Messages/Content/citationUtils';
 
-export { default as buildDefaultConvo } from './buildDefaultConvo';
 export { default as cn } from './cn';
 export * from './convos';
-export * from './endpoints';
 export * from './files';
-export { default as getDefaultEndpoint } from './getDefaultEndpoint';
-export { default as getLoginError } from './getLoginError';
 export * from './languages';
 export * from './localStorage';
 export { default as logger } from './logger';
-export * from './map';
-export * from './messages';
 export * from './theme';
 export const removeFocusRings =
   'focus:outline-none focus:ring-0 focus:ring-opacity-0 focus:ring-offset-0';

@@ -5,9 +5,7 @@ import { getAppConversationsApi } from '~/api/apps';
 import { useLocalize } from '~/hooks';
 import { generateUUID } from '~/utils';
 import {
-    deriveAppChatOriginFromEntry,
     isAllowedAppChatReturn,
-    writeAppChatOrigin,
     writeAppChatReturnTo,
 } from '~/pages/appChat/appChatOrigin';
 import { ChatEmptyState } from './components/ChatEmptyState';
@@ -55,8 +53,6 @@ export default function AppChatEntry() {
     const navigateToNewChat = useCallback(() => {
         if (!fid || !type) return;
         const chatId = generateUUID(32);
-        const origin = deriveAppChatOriginFromEntry(location.search, location.state);
-        if (origin) writeAppChatOrigin(chatId, origin);
         const returnTo = deriveReturnTo();
         if (returnTo) writeAppChatReturnTo(chatId, returnTo);
         // Seed sidebar placeholder so the new chat shows up immediately.
@@ -75,7 +71,7 @@ export default function AppChatEntry() {
             replace: true,
             state: location.state,
         });
-    }, [fid, type, localize, setConversations, navigate, buildQs, location.search, location.state, deriveReturnTo]);
+    }, [fid, type, localize, setConversations, navigate, buildQs, location.state, deriveReturnTo]);
 
     useEffect(() => {
         if (fromDelete || resolvedRef.current || !fid || !type) return;
@@ -86,8 +82,6 @@ export default function AppChatEntry() {
                 const list = res.data?.list ?? [];
                 if (list.length > 0) {
                     const chatId = list[0].chat_id;
-                    const origin = deriveAppChatOriginFromEntry(location.search, location.state);
-                    if (origin) writeAppChatOrigin(chatId, origin);
                     const returnTo = deriveReturnTo();
                     if (returnTo) writeAppChatReturnTo(chatId, returnTo);
                     navigate(`/app/${chatId}/${fid}/${type}${buildQs()}`, {
@@ -101,7 +95,7 @@ export default function AppChatEntry() {
                 navigateToNewChat();
             }
         })();
-    }, [fromDelete, fid, type, navigate, navigateToNewChat, buildQs, deriveReturnTo, location.search, location.state]);
+    }, [fromDelete, fid, type, navigate, navigateToNewChat, buildQs, deriveReturnTo, location.state]);
 
     if (fromDelete) {
         return (

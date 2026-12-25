@@ -39,7 +39,6 @@ export function BishengApps() {
     const { animate: animateLayout, layoutOrder } = useAppCardLayout(apps.map((app) => app.id));
 
     const isMobileLayout = usePrefersMobileLayout();
-    const appLastOriginKey = 'app-last-origin';
     const mainRef = useRef<HTMLElement | null>(null);
     const loadMoreSentinelRef = useRef<HTMLDivElement | null>(null);
     const loadMoreLockRef = useRef(false);
@@ -95,17 +94,6 @@ export function BishengApps() {
     useEffect(() => {
         fetchApps();
     }, [fetchApps]);
-
-    // Entering app center should reset app-return origin to center.
-    // This avoids stale "home-recommended" state on another machine/session
-    // causing app-chat back action to jump to /c/new unexpectedly.
-    useEffect(() => {
-        try {
-            sessionStorage.setItem(appLastOriginKey, 'center');
-        } catch {
-            // ignore storage failures
-        }
-    }, []);
 
     return (
         <>

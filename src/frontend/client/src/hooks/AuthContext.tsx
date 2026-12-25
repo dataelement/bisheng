@@ -10,15 +10,12 @@ import {
 } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useRecoilState } from 'recoil';
-import { setTokenHeader, SystemRoles } from '~/types/chat';
-import type * as t from '~/types/chat';
+import { setTokenHeader } from '~/types/chat';
 import {
-  useGetRole,
   useGetUserQuery,
-  useLoginUserMutation,
   useLogoutUserMutation,
 } from '~/hooks/queries/data-provider';
-import { TAuthConfig, TUserContext, TAuthContext, TResError } from '~/common';
+import { TAuthConfig, TUserContext, TAuthContext } from '~/common';
 import { requestHostAuthRenewal } from '@bisheng/api-client';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
@@ -47,12 +44,6 @@ const AuthContextProvider = ({
   const [token, setToken] = useState<string | undefined>(undefined);
   const [error, setError] = useState<string | undefined>(undefined);
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
-  const { data: userRole = null } = useGetRole(SystemRoles.USER, {
-    enabled: !!(isAuthenticated && (user?.role ?? '')),
-  });
-  const { data: adminRole = null } = useGetRole(SystemRoles.ADMIN, {
-    enabled: !!(isAuthenticated && user?.role === SystemRoles.ADMIN),
-  });
   useEffect(() => {
     setIsAuthenticated(Boolean(user));
   }, [user])
@@ -83,23 +74,6 @@ const AuthContextProvider = ({
   );
   const doSetError = useCallback((message?: string) => setError(message), []);
 
-  const loginUser = useLoginUserMutation({
-    onSuccess: (data: t.TLoginResponse) => {
-      const { user, token, twoFAPending, tempToken } = data;
-      if (twoFAPending) {
-        // Redirect to the two-factor authentication route.
-        navigate(`/login/2fa?tempToken=${tempToken}`, { replace: true });
-        return;
-      }
-      setError(undefined);
-      setUserContext({ token, isAuthenticated: true, user });
-    },
-    onError: (error: TResError | unknown) => {
-      const resError = error as TResError;
-      doSetError(resError.message);
-      navigate('/login', { replace: true });
-    },
-  });
   const logoutUser = useLogoutUserMutation({
     onSuccess: (data) => {
       // Drop only the non-secret authentication sentinel.
@@ -171,8 +145,6 @@ const AuthContextProvider = ({
     mutateLogout(undefined);
   }, [mutateLogout]);
   const userQuery = useGetUserQuery({ enabled: authReady && Boolean(platformAuth.snapshot) });
-  const mutateLogin = loginUser.mutate;
-  const login = useCallback((data: t.TLoginUser) => { mutateLogin(data); }, [mutateLogin]);
   const silentRefresh = useCallback(() => {
     if (authConfig?.test || platformAuth.snapshot?.refresh_mode !== 'cookie') return;
     void platformAuth.refresh().catch((cause: unknown) => doSetError(translate(
@@ -254,18 +226,13 @@ const AuthContextProvider = ({
       user,
       token,
       error,
-      login,
       logout,
       setError,
-      roles: {
-        [SystemRoles.USER]: userRole,
-        [SystemRoles.ADMIN]: adminRole,
-      },
       isAuthenticated,
       isUserLoading,
     }),
 
-    [user, error, isAuthenticated, token, userRole, adminRole, isUserLoading, login, logout],
+    [user, error, isAuthenticated, token, isUserLoading, logout],
   );
 
   return <AuthContext.Provider value={memoedValue}>

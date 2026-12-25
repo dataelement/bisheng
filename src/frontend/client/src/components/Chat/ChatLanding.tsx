@@ -13,7 +13,7 @@ interface ChatLandingProps {
 export function ChatLanding({ model, composerConfigNotice }: ChatLandingProps) {
   const {
     t, isNew, shareToken, landingHasSelection, setLandingHasSelection,
-    composerIdentity, inviteQuotaBar, historyError, isLoading, isClearing,
+    composerIdentity, inviteQuotaBar, historyError, isLoading,
     bsConfig, isStreaming, isParsingMedia, canUseTaskMode, taskMode,
     handleToggleTaskMode, chatModel, handleModelChange, handleModelAutoChange,
     handleSend, stopGenerating, inputText, setInputText, selectedOrgKbs,
@@ -39,13 +39,12 @@ export function ChatLanding({ model, composerConfigNotice }: ChatLandingProps) {
                 key={composerIdentity}
                 composerIdentity={composerIdentity}
                 elevated
-                disabled={Boolean(historyError) || isLoading || isClearing || !bsConfig?.models?.length}
+                disabled={Boolean(historyError) || isLoading || !bsConfig?.models?.length}
                 isStreaming={isStreaming}
                 isParsingMedia={isParsingMedia}
                 features={{ taskModeEntry: canUseTaskMode, taskMode: taskMode && canUseTaskMode }}
                 onToggleTaskMode={handleToggleTaskMode}
                 placeholder={taskMode ? taskPlaceholder || t('com_linsight_input_placeholder') : undefined}
-                onScrollToBottom={() => {}}
                 modelOptions={bsConfig?.models}
                 modelValue={chatModel.id}
                 onModelChange={handleModelChange}

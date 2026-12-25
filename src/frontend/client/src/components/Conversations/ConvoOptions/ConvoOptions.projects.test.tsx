@@ -6,13 +6,12 @@ const mockMutate = jest.fn();
 let mockProjects: Array<{ id: string; name: string; readonly: boolean; demoChats: string[] }> = [];
 let mockAssignments: Record<string, string> = {};
 jest.mock('~/hooks', () => ({ useLocalize: () => (key: string) => key, usePrefersMobileLayout: () => false }));
-jest.mock('~/Providers', () => ({ useChatContext: () => ({ index: 0 }), useToastContext: () => ({ showToast: jest.fn() }) }));
+jest.mock('~/Providers', () => ({ useToastContext: () => ({ showToast: jest.fn() }) }));
 jest.mock('~/hooks/useChatProjects', () => ({ useChatProjectActions: () => ({ mutateAsync: mockMutate }), useProjectIdentity: () => 'account-a' }));
 jest.mock('~/layouts/WorkbenchSidebar/projectsStore', () => ({ useProjectMemberships: () => mockAssignments, PROJECT_NAME_MAX_LENGTH: 30 }));
 jest.mock('~/layouts/WorkbenchSidebar/useSidebarProjects', () => ({ useSidebarProjects: () => mockProjects }));
 jest.mock('~/mock/demo/ids', () => ({ isDemoDataEnabled: () => false }));
 jest.mock('./useDeleteConversationConfirm', () => ({ useDeleteConversationConfirm: () => jest.fn() }));
-jest.mock('./ShareButton', () => ({ __esModule: true, default: () => null }));
 
 function Harness() {
   const [open, setOpen] = useState(false);

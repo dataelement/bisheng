@@ -1,4 +1,3 @@
-import { EModelEndpoint, LocalStorageKeys } from '~/types/chat';
 import type { TConversation, ConversationData, ConversationListResponse } from '~/types/chat';
 
 import { addData, deleteData, updateData, findPage } from './collection';
@@ -102,23 +101,3 @@ export const deleteConversation = (
     page.conversations.findIndex((c) => c.conversationId === conversationId),
   );
 };
-
-export function storeEndpointSettings(conversation: TConversation | null) {
-  if (!conversation) {
-    return;
-  }
-  const { endpoint, model, agentOptions } = conversation;
-
-  if (!endpoint) {
-    return;
-  }
-
-  const lastModel = JSON.parse(localStorage.getItem(LocalStorageKeys.LAST_MODEL) ?? '{}');
-  lastModel[endpoint] = model;
-
-  if (endpoint === EModelEndpoint.gptPlugins) {
-    lastModel.secondaryModel = agentOptions?.model ?? model ?? '';
-  }
-
-  localStorage.setItem(LocalStorageKeys.LAST_MODEL, JSON.stringify(lastModel));
-}

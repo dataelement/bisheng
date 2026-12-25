@@ -1,19 +1,16 @@
 // src/state/linsightState.ts
 import type { FailureInfo } from '~/utils/failureInfo';
 import { atom, atomFamily, selectorFamily } from 'recoil';
-import { ExtendedFile } from '~/common';
 
 /**
  * Linsight session lifecycle status.
  * F035 Track H (P5): migrated out of the removed legacy SOPEditor component;
- * the SOP-stage values (SopGenerating/SopGenerated) are kept for backward
- * compatibility with historical sessions restored from the backend.
+ * the SOP-stage value SopGenerated is kept for backward compatibility with
+ * historical sessions restored from the backend.
  */
 export const enum SopStatus {
     /* 未开始 */
     NotStarted = 'not_started',
-    /* SOP生成中 */
-    SopGenerating = 'sopGenerating',
     /* SOP生成完成 */
     SopGenerated = 'sopGenerated',
     /* 开始执行 */
@@ -33,9 +30,6 @@ export type LinsightInfo = {
     org_knowledge_enabled: boolean;
     personal_knowledge_enabled: boolean;
     sop: null | string;
-    sopError: string;
-    /** 用户输入的sop */
-    inputSop: boolean;
     // sop_map: { [key in string]: string };
     status: string;
     execute_feedback: null | string;
@@ -105,45 +99,7 @@ export type LinsightInfo = {
      * the legacy Sop view keeps working untouched until P5 removes it.
      */
     sessionSteps?: any[];
-    /**
-     * F035 multi-turn: snapshots of completed prior rounds in this conversation.
-     * The top-level fields (question / tasks / sessionSteps / output_result)
-     * always represent the CURRENTLY-ACTIVE round (WS events update them in
-     * place). On a follow-up turn we snapshot the active round into `history`
-     * then reset the active fields, so ExecutionFlow can render every round
-     * stacked. The agent keeps full context server-side (same thread_id), so
-     * each round still reads against the whole conversation.
-     */
-    history?: LinsightRoundSnapshot[];
 }
-
-export type LinsightRoundSnapshot = {
-    /**
-     * Stable per-round identity for React keys. All rounds share one
-     * session_version (versionId), so a round needs its own id to key reliably
-     * across re-renders (array index keys break when rounds re-order/append).
-     * Assigned when the round is snapshotted into history.
-     */
-    roundId: string;
-    question: string;
-    tasks: any[];
-    sessionSteps: any[];
-    output_result: null | any;
-    file_list: any[];
-    /**
-     * Terminal state carried into the snapshot so a finished round can render
-     * its own stopped/error banner in history (not just the active round).
-     */
-    status?: string;
-    taskError?: string;
-    taskErrorInfo?: {
-        error_code?: number;
-        error_type?: string;
-        detail?: string;
-        reference_id?: string;
-        failure_info?: FailureInfo;
-    };
-};
 
 interface ApiTool {
     id: string | number;
@@ -155,12 +111,6 @@ interface ApiTool {
 export const linsightMapState = atom<Map<string, LinsightInfo>>({
     key: 'linsightMapState',
     default: new Map(),
-});
-
-// 当前活动会话ID
-export const activeSessionIdState = atom<string | null>({
-    key: 'activeSessionIdState',
-    default: null,
 });
 
 /**
@@ -203,7 +153,6 @@ export function isLinsightTaskRunning(info: LinsightInfo): boolean {
     const s = info.status;
     const running =
         s === SopStatus.NotStarted ||
-        s === SopStatus.SopGenerating ||
         s === SopStatus.SopGenerated ||
         s === SopStatus.Running;
     return running && !isLinsightParked(info);
@@ -242,15 +191,6 @@ export const conversationTaskRunningState = selectorFamily<boolean, string>({
             }
             return false;
         },
-});
-
-
-
-
-// 上传文件管理
-export const filesByIndex = atomFamily<Map<string, ExtendedFile>, string | number>({
-    key: 'linsightFilesByIndex',
-    default: new Map(),
 });
 
 export type TaskModeSkill = {

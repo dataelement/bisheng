@@ -1,15 +1,14 @@
 import { act, renderHook } from '@testing-library/react';
 import { normalizeApiError } from '@bisheng/api-client';
-import { addFilesApi, uploadFileToServerApi, uploadFolderApi, listKnowledgeFolders, deleteFileApi, retryDuplicateFilesApi } from '~/api/knowledge';
+import { addFilesApi, uploadFileToServerApi, uploadFolderApi, listKnowledgeFolders, retryDuplicateFilesApi } from '~/api/knowledge';
 import { showApiError } from '~/api/request';
 import { uploadFilesSequential, useFileUpload, buildUploadFailureMessage } from './useFileUpload';
 const mockToast = jest.fn();
 const mockSetFiles = jest.fn();
-const mockClearPending = jest.fn();
 const mockLoadFiles = jest.fn(async () => undefined);
 const mockRefresh = jest.fn(async () => undefined);
 const localize = (key: string, options?: Record<string, unknown>) => `${key}${options ? ':' + JSON.stringify(options) : ''}`;
-jest.mock('~/api/knowledge', () => ({ uploadFileToServerApi: jest.fn(), addFilesApi: jest.fn(), uploadFolderApi: jest.fn(), listKnowledgeFolders: jest.fn(), deleteFileApi: jest.fn(), retryDuplicateFilesApi: jest.fn(), FileStatus: { UPLOADING: 'uploading', WAITING: 'waiting', PROCESSING: 'processing', REBUILDING: 'rebuilding', FAILED: 'failed' }, FileType: { FOLDER: 'folder' } }));
+jest.mock('~/api/knowledge', () => ({ uploadFileToServerApi: jest.fn(), addFilesApi: jest.fn(), uploadFolderApi: jest.fn(), listKnowledgeFolders: jest.fn(), retryDuplicateFilesApi: jest.fn(), FileStatus: { UPLOADING: 'uploading', WAITING: 'waiting', PROCESSING: 'processing', REBUILDING: 'rebuilding', FAILED: 'failed' }, FileType: { FOLDER: 'folder' } }));
 jest.mock('~/api/request', () => ({ showApiError: jest.fn() }));
 jest.mock('./useFileManager', () => ({ dispatchKnowledgeSpaceFilesRefresh: jest.fn() }));
 jest.mock('../knowledgeUtils', () => ({ getFileTypeFromName: () => 'txt', isKnowledgeItemPending: () => false, getRootFolderName: (path: string) => path.split('/')[0], isHiddenName: () => false, MAX_FOLDER_DEPTH: 10, MAX_FOLDER_UPLOAD_COUNT: 1000, filterFolderUploadFiles: (files: File[]) => ({ valid: files, oversizeCount: 0, unsupportedCount: 0 }) }));
@@ -26,7 +25,7 @@ const makeError = (kind: string) => {
   if (kind === 'global') error.presentation = 'global';
   return error;
 };
-const mount = (knownFiles: Parameters<typeof useFileUpload>[0]['files'] = []) => renderHook(() => useFileUpload({ activeSpace: { id: '1' } as Parameters<typeof useFileUpload>[0]['activeSpace'], currentFolderId: undefined, currentPath: [], files: knownFiles, setFiles: mockSetFiles, setTotal: jest.fn(), loadFiles: mockLoadFiles, currentPage: 1, markPendingDeletion: jest.fn(), clearPendingDeletion: mockClearPending }));
+const mount = () => renderHook(() => useFileUpload({ activeSpace: { id: '1' } as Parameters<typeof useFileUpload>[0]['activeSpace'], currentFolderId: undefined, currentPath: [], files: [], setFiles: mockSetFiles, loadFiles: mockLoadFiles }));
 beforeEach(() => { jest.clearAllMocks(); (uploadFileToServerApi as jest.Mock).mockReset().mockResolvedValue({ file_path: '/upload/one.txt', preview_upload_ref: 'ref-one' }); (addFilesApi as jest.Mock).mockReset().mockResolvedValue([]); (uploadFolderApi as jest.Mock).mockReset().mockResolvedValue([]); (listKnowledgeFolders as jest.Mock).mockReset().mockResolvedValue({ items: [] }); });
 it('registers ordered path and reference pairs after a failed upload', async () => {
   (uploadFileToServerApi as jest.Mock).mockResolvedValueOnce({ file_path: '/a', preview_upload_ref: 'ref-a' }).mockRejectedValueOnce(new Error('failed')).mockResolvedValueOnce({ file_path: '/c', preview_upload_ref: 'ref-c' });
@@ -117,19 +116,6 @@ it('stops a folder batch when its duplicate-name precheck is globally rejected',
   expect(result.current.uploadingFolder).toBeNull();
 });
 
-it.each(['global', 'canceled'])('preserves deletion rollback without an ordinary toast for %s errors', async kind => {
-  const error = makeError(kind);
-  (deleteFileApi as jest.Mock).mockRejectedValueOnce(error);
-  const existing = { id: 'kept', type: 'txt' } as Parameters<typeof useFileUpload>[0]['files'][number];
-  const { result } = mount([existing]);
-  await act(async () => { await result.current.handleDeleteFile('kept'); });
-  expect(mockSetFiles.mock.calls[0][0]([existing])).toEqual([]);
-  expect(mockClearPending).toHaveBeenCalledWith(['kept']);
-  expect(mockLoadFiles).toHaveBeenCalledWith(1);
-  expect(showApiError).toHaveBeenCalledTimes(1);
-  expect((showApiError as jest.Mock).mock.calls[0]?.[0]).toBe(error);
-  expect(mockToast).not.toHaveBeenCalled();
-});
 it.each(['global', 'canceled'])('does not duplicate the %s notice when duplicate-file overwrite fails', async kind => {
   (addFilesApi as jest.Mock).mockResolvedValueOnce([{ id: 'duplicate', name: 'one.txt', status: 'failed', oldFileLevelPath: '', _raw: { id: 1 } }]);
   const error = makeError(kind);

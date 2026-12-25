@@ -53,15 +53,6 @@ export function getLinsightTaskList(versionId: string, linsight: LinsightInfo, s
 }
 
 
-// F035 多轮对话：在已完成的同一会话里追加新一轮（复用同一 session_version + agent thread，保留上下文）
-export function continueLinsight(session_version_id: string, question: string, model?: string): Promise<any> {
-    return request.post('/api/v1/linsight/workbench/continue', {
-        session_version_id,
-        question,
-        ...(model === undefined ? {} : { model }),
-    });
-}
-
 // 用户任务中输入事件
 export function userInputLinsightEvent(session_version_id: string, linsight_execute_task_id: string, input_content: string, files: any[]): Promise<any> {
     return request.post('/api/v1/linsight/workbench/user-input', {
@@ -77,11 +68,6 @@ export function userStopLinsightEvent(linsight_session_version_id: string): Prom
     return request.post('/api/v1/linsight/workbench/terminate-execute', {
         linsight_session_version_id
     });
-}
-
-// 获取灵思工具
-export function getLinsightTools(): Promise<any> {
-    return request.get('/api/v1/tool/linsight/preset');
 }
 
 /**
@@ -119,13 +105,6 @@ export function inviteCode() {
 // 绑定邀请码
 export function bindInviteCode(code: string) {
     return request.post('/api/v1/invite/bind', {code});
-}
-
-// 检查文件解析状态
-export function checkFileParseStatus(ids: string[]) {
-    return request.post('/api/v1/linsight/workbench/file-parsing-status', {
-        file_ids: ids
-    })
 }
 
 // 检查sop排队状态

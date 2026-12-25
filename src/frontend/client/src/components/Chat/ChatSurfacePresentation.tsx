@@ -12,7 +12,7 @@ import { composerPlaceholder, useRunStopped } from "./hooks/runComposerState";
 import { WorkspacePanel } from "~/components/Linsight/Artifacts/WorkspacePanel";
 import { TaskTurnLoadContext } from "~/components/Linsight/Execution/taskTurnLoad";
 import { PendingSteerMessages } from "./PendingSteerMessages";
-import { RunPageContext, TaskTurnRetryContext } from "~/components/Chat/runPageContext";
+import { TaskTurnRetryContext } from "~/components/Chat/runPageContext";
 import { cn } from "~/utils";
 import { ChatLanding } from "./ChatLanding";
 import Presentation from "./Presentation";
@@ -57,7 +57,6 @@ export function ChatSurfacePresentation({
     chatTitle,
     isLoading,
     historyError,
-    isClearing,
     retryHistory,
     isStreaming,
     isParsingMedia,
@@ -115,9 +114,8 @@ export function ChatSurfacePresentation({
   );
   return (
     <TaskTurnLoadContext.Provider value={reportTaskTurnLoadFailed}>
-      <RunPageContext.Provider value={!shareToken}>
       <TaskTurnRetryContext.Provider value={shareToken ? null : handleRetryTaskTurn}>
-      <Presentation isLingsi={false}>
+      <Presentation>
         {inviteQuotaDialog}
         <div className="dsh-chat-surface" data-testid="dsh-chat-surface">
           <div
@@ -229,7 +227,6 @@ export function ChatSurfacePresentation({
                               taskArtifacts.openPreview(file);
                             }}
                             hideEmptyState
-                            flatMode
                           />
                           {/* Soft translucent fade so the scrolling step flow
                             dissolves into the pinned task panel / input instead of
@@ -278,7 +275,6 @@ export function ChatSurfacePresentation({
                                 disabled={
                                   Boolean(historyError) ||
                                   isLoading ||
-                                  isClearing ||
                                   !bsConfig?.models?.length ||
                                   !!shareToken
                                 }
@@ -295,7 +291,6 @@ export function ChatSurfacePresentation({
                                   taskPlaceholder: (bsConfig as { linsightConfig?: { input_placeholder?: string } } | undefined)
                                     ?.linsightConfig?.input_placeholder,
                                 })}
-                                onScrollToBottom={() => {}}
                                 modelOptions={bsConfig?.models}
                                 modelValue={chatModel.id}
                                 onModelChange={handleModelChange}
@@ -515,7 +510,6 @@ export function ChatSurfacePresentation({
         </div>
       </Presentation>
       </TaskTurnRetryContext.Provider>
-      </RunPageContext.Provider>
     </TaskTurnLoadContext.Provider>
   );
 }

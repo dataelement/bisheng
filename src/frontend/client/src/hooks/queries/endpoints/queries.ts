@@ -1,7 +1,7 @@
 import type { QueryObserverResult, UseQueryOptions } from '@tanstack/react-query';
 import { useQuery } from '@tanstack/react-query';
 import { useRecoilValue } from 'recoil';
-import { BsConfig, QueryKeys, TEndpointsConfig, TStartupConfig, dataService } from '~/types/chat';
+import { BsConfig, QueryKeys, dataService } from '~/types/chat';
 import store from '~/store';
 import { modelConfigRefresh, normalizeModelNames } from '../modelConfig';
 
@@ -19,41 +19,6 @@ function withAppBaseUrl(url?: string) {
   if (!baseUrl || url.startsWith(`${baseUrl}/`)) return url;
   return url.startsWith('/') ? `${baseUrl}${url}` : `${baseUrl}/${url}`;
 }
-
-export const useGetEndpointsQuery = <TData = TEndpointsConfig>(
-  config?: UseQueryOptions<TEndpointsConfig, unknown, TData>,
-): QueryObserverResult<TData> => {
-  const queriesEnabled = useRecoilValue<boolean>(store.queriesEnabled);
-  return useQuery<TEndpointsConfig, unknown, TData>(
-    [QueryKeys.endpoints],
-    () => dataService.getAIEndpoints(),
-    {
-      staleTime: Infinity,
-      refetchOnWindowFocus: false,
-      refetchOnReconnect: false,
-      refetchOnMount: false,
-      ...config,
-      enabled: (config?.enabled ?? true) === true && queriesEnabled,
-    },
-  );
-};
-
-export const useGetStartupConfig = (
-  config?: UseQueryOptions<TStartupConfig>,
-): QueryObserverResult<TStartupConfig> => {
-  const queriesEnabled = useRecoilValue<boolean>(store.queriesEnabled);
-  return useQuery<TStartupConfig>(
-    [QueryKeys.startupConfig],
-    () => dataService.getStartupConfig(),
-    {
-      refetchOnWindowFocus: false,
-      refetchOnReconnect: false,
-      refetchOnMount: false,
-      ...config,
-      enabled: (config?.enabled ?? true) === true && queriesEnabled,
-    },
-  );
-};
 
 
 export const useGetBsConfig = (

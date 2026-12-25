@@ -16,19 +16,13 @@
   },
   "src/api/apps.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 11
+      "count": 6
     },
     "@typescript-eslint/no-unused-expressions": {
       "count": 2
     },
     "no-console": {
       "count": 2
-    },
-    "no-restricted-syntax": {
-      "count": 1
-    },
-    "prefer-const": {
-      "count": 6
     }
   },
   "src/api/channels.ts": {
@@ -37,12 +31,6 @@
     }
   },
   "src/api/chat/data-service.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 4
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 4
-    },
     "no-console": {
       "count": 1
     },
@@ -67,12 +55,12 @@
   },
   "src/api/knowledge.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 61
+      "count": 55
     }
   },
   "src/api/linsight.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 10
+      "count": 8
     },
     "no-useless-escape": {
       "count": 3
@@ -109,11 +97,6 @@
     }
   },
   "src/components/Artifacts/Artifacts.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/components/Banners/Banner.tsx": {
     "no-restricted-imports": {
       "count": 1
     }
@@ -168,11 +151,6 @@
       "count": 5
     }
   },
-  "src/components/Chat/Input/Files/FilePreview.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 4
-    }
-  },
   "src/components/Chat/Landing.tsx": {
     "@typescript-eslint/no-unused-vars": {
       "count": 2
@@ -198,20 +176,6 @@
       "count": 2
     }
   },
-  "src/components/Chat/Messages/Content/Mermaid.tsx": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    },
-    "no-console": {
-      "count": 1
-    },
-    "no-constant-binary-expression": {
-      "count": 1
-    },
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    }
-  },
   "src/components/Chat/Messages/Content/SearchWebUrls.tsx": {
     "@typescript-eslint/no-unused-vars": {
       "count": 2
@@ -233,26 +197,15 @@
     }
   },
   "src/components/Chat/Presentation.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
-    "no-console": {
-      "count": 2
-    },
     "no-restricted-imports": {
       "count": 1
     }
   },
   "src/components/Conversations/Convo.tsx": {
     "@typescript-eslint/no-unused-vars": {
-      "count": 2
+      "count": 1
     },
     "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/components/Conversations/ConvoOptions/ConvoOptions.tsx": {
-    "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
   },
@@ -277,11 +230,6 @@
   "src/components/Linsight/Artifacts/resolveArtifactUrl.test.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 9
-    }
-  },
-  "src/components/Linsight/Execution/ConversationRound.tsx": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
     }
   },
   "src/components/Linsight/Execution/ExecutionFlow.tsx": {
@@ -351,11 +299,6 @@
       "count": 1
     }
   },
-  "src/components/Nav/HubModuleNavTabs.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    }
-  },
   "src/components/Nav/MobileAppHistoryDropdown.tsx": {
     "no-restricted-imports": {
       "count": 1
@@ -383,12 +326,6 @@
     }
   },
   "src/components/SidePanel/SidePanelGroup.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 5
-    },
-    "no-restricted-imports": {
-      "count": 1
-    },
     "react-hooks/exhaustive-deps": {
       "count": 1
     }
@@ -396,9 +333,6 @@
   "src/components/Sop/Header.tsx": {
     "@typescript-eslint/no-explicit-any": {
       "count": 1
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 4
     }
   },
   "src/components/Sop/index.tsx": {
@@ -438,12 +372,6 @@
     }
   },
   "src/components/ui/icon/File/FileIcon.tsx": {
-    "@typescript-eslint/no-empty-object-type": {
-      "count": 1
-    },
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    },
     "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
@@ -463,14 +391,6 @@
       "count": 1
     }
   },
-  "src/hooks/Audio/usePauseGlobalAudio.ts": {
-    "no-console": {
-      "count": 1
-    },
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
   "src/hooks/AuthContext.tsx": {
     "@typescript-eslint/ban-ts-comment": {
       "count": 1
@@ -478,48 +398,6 @@
     "@typescript-eslint/no-unused-vars": {
       "count": 2
     },
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/hooks/Chat/useChatFunctions.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
-    "no-restricted-imports": {
-      "count": 2
-    }
-  },
-  "src/hooks/Chat/useChatHelpers.ts": {
-    "@typescript-eslint/no-unused-expressions": {
-      "count": 1
-    },
-    "no-restricted-imports": {
-      "count": 1
-    },
-    "no-restricted-syntax": {
-      "count": 1
-    },
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    }
-  },
-  "src/hooks/Config/useAppStartup.ts": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/hooks/Config/useClearStates.ts": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/hooks/Conversations/useNavigateToConvo.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/hooks/Conversations/useSearch.ts": {
     "no-restricted-imports": {
       "count": 1
     }
@@ -549,11 +427,6 @@
       "count": 4
     }
   },
-  "src/hooks/Websocket/mock.js": {
-    "no-restricted-syntax": {
-      "count": 37
-    }
-  },
   "src/hooks/queries/auth/mutations.ts": {
     "no-restricted-imports": {
       "count": 1
@@ -565,16 +438,6 @@
     }
   },
   "src/hooks/queries/endpoints/queries.ts": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/hooks/queries/files/queries.ts": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/hooks/queries/misc/queries.ts": {
     "no-restricted-imports": {
       "count": 1
     }
@@ -657,17 +520,6 @@
       "count": 1
     }
   },
-  "src/hooks/useNewConvo.ts": {
-    "no-console": {
-      "count": 2
-    },
-    "no-restricted-imports": {
-      "count": 1
-    },
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    }
-  },
   "src/hooks/useStreamChatSSE.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 2
@@ -697,9 +549,6 @@
   "src/pages/ChannelSquare.tsx": {
     "@typescript-eslint/no-explicit-any": {
       "count": 4
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
     }
   },
   "src/pages/DevLogin/index.tsx": {
@@ -720,11 +569,6 @@
       "count": 2
     }
   },
-  "src/pages/Subscription/AiChat/AiAssistantPanel.tsx": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    }
-  },
   "src/pages/Subscription/Article/AddToKnowledgeModal.tsx": {
     "@typescript-eslint/no-unused-vars": {
       "count": 2
@@ -733,9 +577,6 @@
   "src/pages/Subscription/Article/ArticleDetail.tsx": {
     "@typescript-eslint/no-explicit-any": {
       "count": 2
-    },
-    "@typescript-eslint/no-unused-expressions": {
-      "count": 1
     },
     "@typescript-eslint/no-unused-vars": {
       "count": 4
@@ -757,11 +598,6 @@
       "count": 5
     }
   },
-  "src/pages/Subscription/ChannelLayout.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
   "src/pages/Subscription/ChannelPreviewDrawer.tsx": {
     "@typescript-eslint/no-explicit-any": {
       "count": 7
@@ -775,9 +611,6 @@
       "count": 1
     },
     "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
-    "react-hooks/exhaustive-deps": {
       "count": 1
     }
   },
@@ -875,7 +708,7 @@
   },
   "src/pages/appChat/appUtils/skillMethod.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 5
+      "count": 1
     }
   },
   "src/pages/appChat/components/AppSidebarConvoItem.tsx": {
@@ -890,13 +723,10 @@
   },
   "src/pages/appChat/components/InputFileComponent.tsx": {
     "@typescript-eslint/no-unused-expressions": {
-      "count": 2
+      "count": 1
     },
     "@typescript-eslint/no-unused-vars": {
-      "count": 5
-    },
-    "no-console": {
-      "count": 2
+      "count": 4
     },
     "no-restricted-imports": {
       "count": 1
@@ -907,16 +737,13 @@
   },
   "src/pages/appChat/components/InputFiles.tsx": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 6
+      "count": 4
     },
     "@typescript-eslint/no-unused-vars": {
       "count": 1
     },
     "no-console": {
       "count": 1
-    },
-    "react-hooks/exhaustive-deps": {
-      "count": 2
     }
   },
   "src/pages/appChat/components/InputForm.tsx": {
@@ -939,21 +766,12 @@
   },
   "src/pages/appChat/index.tsx": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 4
-    },
-    "@typescript-eslint/no-unused-expressions": {
       "count": 1
     },
     "no-case-declarations": {
       "count": 2
     },
-    "no-empty": {
-      "count": 2
-    },
     "no-restricted-imports": {
-      "count": 1
-    },
-    "prefer-const": {
       "count": 1
     }
   },
@@ -963,12 +781,6 @@
     }
   },
   "src/pages/appChat/store/atoms.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 5
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 11
-    },
     "no-restricted-imports": {
       "count": 1
     }
@@ -1120,7 +932,7 @@
       "count": 1
     },
     "react-hooks/exhaustive-deps": {
-      "count": 5
+      "count": 3
     }
   },
   "src/pages/knowledge/hooks/useInlineRename.ts": {
@@ -1149,14 +961,6 @@
       "count": 1
     }
   },
-  "src/pages/knowledge/sidebar/KnowledgeSpaceSidebar.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 3
-    },
-    "react-hooks/exhaustive-deps": {
-      "count": 2
-    }
-  },
   "src/pages/knowledge/webLinkI18n.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 1
@@ -1169,7 +973,7 @@
   },
   "src/pages/standaloneChat/StandaloneChatPage.tsx": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 2
+      "count": 1
     },
     "no-restricted-imports": {
       "count": 1
@@ -1204,9 +1008,6 @@
     }
   },
   "src/routes/ChatRoute.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
     "react-hooks/exhaustive-deps": {
       "count": 1
     }
@@ -1232,22 +1033,12 @@
       "count": 1
     }
   },
-  "src/routes/useAuthRedirect.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    }
-  },
   "src/store/artifacts.ts": {
     "no-restricted-imports": {
       "count": 1
     }
   },
   "src/store/brand.ts": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/store/endpoints.ts": {
     "no-restricted-imports": {
       "count": 1
     }
@@ -1269,7 +1060,7 @@
   },
   "src/store/linsight.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 16
+      "count": 12
     },
     "no-restricted-imports": {
       "count": 1
@@ -1291,44 +1082,11 @@
     }
   },
   "src/store/modeltype.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    },
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/store/preset.ts": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/store/prompts.ts": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/store/search.ts": {
     "no-restricted-imports": {
       "count": 1
     }
   },
   "src/store/settings.ts": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/store/submission.ts": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/store/subscriptionLayout.ts": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/store/text.ts": {
     "no-restricted-imports": {
       "count": 1
     }

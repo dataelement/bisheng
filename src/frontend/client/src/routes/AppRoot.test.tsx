@@ -90,7 +90,6 @@ jest.mock("~/utils", () => ({
   cn: (...values: unknown[]) => values.filter(Boolean).join(" "),
   generateUUID: () => "fresh",
 }));
-jest.mock("~/components/Banners", () => ({ Banner: () => null }));
 jest.mock("~/components/Nav", () => ({
   MobileNav: jest.requireActual("~/components/Nav/MobileNav").default,
 }));

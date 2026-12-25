@@ -25,7 +25,7 @@ export function useKnowledgeFileActions({
   canBatchDelete,
   deletionScopeKey,
   space,
-  onDeleteFile,
+  onRefreshFiles,
   onEditTags,
 }: UseKnowledgeFileActionsOptions) {
   const { filePreview, openFilePreview, closeFilePreview } = useKnowledgeFilePreview(String(space.id));
@@ -47,7 +47,7 @@ export function useKnowledgeFileActions({
           .map((item) => String(item.id)),
       );
       setSelectedFiles((old) => new Set([...old].filter((id) => !accepted.has(id))));
-      onDeleteFile("");
+      onRefreshFiles();
       dispatchKnowledgeSpaceFilesRefresh(space.id);
     }
     return result;
@@ -76,7 +76,7 @@ export function useKnowledgeFileActions({
     onMoved: () => {
       setSelectedFiles(new Set());
       queryClient.invalidateQueries({ queryKey: ["file-versions"] });
-      onDeleteFile(""); // generic "file list changed, reload" signal (same as batch delete).
+      onRefreshFiles();
       // Refresh the left sidebar folder tree(s). No spaceId → global refresh,
       // so a cross-space move updates both the source and target trees.
       dispatchKnowledgeSpaceFilesRefresh();
@@ -182,7 +182,7 @@ export function useKnowledgeFileActions({
     });
     if (ok) {
       setSelectedFiles(new Set());
-      onDeleteFile("");
+      onRefreshFiles();
       dispatchKnowledgeSpaceFilesRefresh(space.id);
       void queryClient.invalidateQueries({ queryKey: ["file-versions"] });
       showToast({ message: localize("com_knowledge.deletion.success"), status: "success" });

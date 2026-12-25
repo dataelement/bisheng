@@ -1,41 +1,17 @@
 // @ts-strict-ignore
 import { modelConfigRefresh, normalizeModelNames } from './modelConfig';
 import type {
-  QueryObserverResult,
   UseInfiniteQueryOptions,
-  UseQueryOptions,
   UseQueryResult,
 } from '@tanstack/react-query';
-import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useRecoilValue } from 'recoil';
 import { getWorkbenchModelListApi } from '~/api';
 import { inviteCode } from '~/api/linsight';
 import type * as t from '~/types/chat';
-import type { AssistantListParams, AssistantListResponse, ConversationListParams, ConversationListResponse, TCheckUserKeyResponse, TEndpointsConfig } from '~/types/chat';
-import { QueryKeys, dataService, defaultAssistantsVersion, defaultOrderQuery } from '~/types/chat';
+import type { ConversationListParams, ConversationListResponse } from '~/types/chat';
+import { QueryKeys, dataService } from '~/types/chat';
 import store from '~/store';
-
-export const useSearchInfiniteQuery = (
-  params?: ConversationListParams & { searchQuery?: string },
-  config?: UseInfiniteQueryOptions<ConversationListResponse, unknown>,
-) => {
-  return useInfiniteQuery<ConversationListResponse, unknown>(
-    [QueryKeys.searchConversations, params], // Include the searchQuery in the query key
-    ({ pageParam = '1' }) =>
-      dataService.listConversationsByQuery({ ...params, pageNumber: pageParam }),
-    {
-      getNextPageParam: (lastPage) => {
-        const currentPageNumber = Number(lastPage.pageNumber);
-        const totalPages = Number(lastPage.pages);
-        return currentPageNumber < totalPages ? currentPageNumber + 1 : undefined;
-      },
-      refetchOnWindowFocus: false,
-      refetchOnReconnect: false,
-      refetchOnMount: false,
-      ...config,
-    },
-  );
-};
 
 export const useConversationsInfiniteQuery = (
   params?: ConversationListParams,
@@ -63,39 +39,6 @@ export const useConversationsInfiniteQuery = (
       refetchOnMount: false,
       ...config,
       enabled: (config?.enabled ?? true) === true && queriesEnabled,
-    },
-  );
-};
-
-/**
- * Hook for listing all assistants, with optional parameters provided for pagination and sorting
- */
-export const useListAssistantsQuery = <TData = AssistantListResponse>(
-  endpoint: t.AssistantsEndpoint,
-  params: Omit<AssistantListParams, 'endpoint'> = defaultOrderQuery,
-  config?: UseQueryOptions<AssistantListResponse, unknown, TData>,
-): QueryObserverResult<TData> => {
-  const queryClient = useQueryClient();
-  const endpointsConfig = queryClient.getQueryData<TEndpointsConfig>([QueryKeys.endpoints]);
-  const keyExpiry = queryClient.getQueryData<TCheckUserKeyResponse>([QueryKeys.name, endpoint]);
-  const userProvidesKey = !!(endpointsConfig?.[endpoint]?.userProvide ?? false);
-  const keyProvided = userProvidesKey ? !!(keyExpiry?.expiresAt ?? '') : true;
-  const enabled = !!endpointsConfig?.[endpoint] && keyProvided;
-  const version = endpointsConfig?.[endpoint]?.version ?? defaultAssistantsVersion[endpoint];
-  return useQuery<AssistantListResponse, unknown, TData>(
-    [QueryKeys.assistants, endpoint, params],
-    () => dataService.listAssistants({ ...params, endpoint }, version),
-    {
-      // Example selector to sort them by created_at
-      // select: (res) => {
-      //   return res.data.sort((a, b) => a.created_at - b.created_at);
-      // },
-      refetchOnWindowFocus: false,
-      refetchOnReconnect: false,
-      refetchOnMount: false,
-      retry: false,
-      ...config,
-      enabled: config?.enabled !== undefined ? config.enabled && enabled : enabled,
     },
   );
 };

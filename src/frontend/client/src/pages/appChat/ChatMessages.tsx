@@ -128,7 +128,6 @@ export default function ChatMessages({
           {(extras) => (
             <ClientChatMarkdown
               content={text}
-              readOnly={Boolean(readOnly)}
               citations={message.raw.citations as import("@bisheng/chat").ChatCitation[] | undefined}
               messageId={message.sourceMessageId}
               onOpenCitationPanel={onOpenCitationPanel}

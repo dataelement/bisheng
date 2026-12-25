@@ -1,10 +1,4 @@
 /** Knowledge-page entry: both gates must be on (tenant off hides it). */
-export function shouldShowPersonalTokenEntry(
-  deploymentEnabled: boolean,
-  effectiveEnabled: boolean | undefined,
-): boolean {
-  return deploymentEnabled && effectiveEnabled === true;
-}
 
 /**
  * Settings section: deployment gate only — while the tenant switch is off the

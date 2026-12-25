@@ -9,7 +9,7 @@ import { LiveAnnouncer } from '~/a11y';
 import Toast from './components/ui/Toast';
 import Notification from './components/ui/Notification';
 import { SystemMaintenanceOverlay } from './components/SystemMaintenanceOverlay';
-import { ScreenshotProvider, ThemeProvider, useApiErrorBoundary } from './hooks';
+import { ThemeProvider, useApiErrorBoundary } from './hooks';
 import { ToastProvider, ConfirmProvider } from './Providers';
 import { SessionKickListener } from './components/Auth/SessionKickListener';
 import { router } from './routes';
@@ -65,8 +65,4 @@ const App = () => {
   );
 };
 
-export default () => (
-  <ScreenshotProvider>
-    <App />
-  </ScreenshotProvider>
-);
+export default App;

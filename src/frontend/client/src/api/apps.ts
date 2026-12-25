@@ -129,66 +129,8 @@ export async function getRawAppChatHistoryApi({ flowId, chatId, id, shareToken, 
 
 export async function getChatHistoryApi({ flowId, chatId, flowType, id, shareToken, apiVersion = 'v1' }
     : { flowId: string, chatId: string, flowType: string, id?: number, shareToken?: string, apiVersion?: string }): Promise<any> {
-    if ([5, 10].includes(Number(flowType))) {
-        const rows = await getRawAppChatHistoryApi({ flowId, chatId, flowType, id, shareToken, apiVersion });
-        return historyForHost(rows, { mode: Number(flowType) === 10 ? 'workflow' : 'assistant', sessionKey: chatId, pageKey: String(id ?? 'first') });
-    }
-    const filterFlowMsg = (data) => {
-        return data.filter(item =>
-            ["question", "output_with_input_msg", "output_with_choose_msg", "stream_msg", "output_msg", "guide_question", "guide_word", "node_run", "answer"].includes(item.category)
-            && (item.message || item.reasoning_log))
-    }
-
-    const filterSkillMsg = (data) => {
-        return data.filter(item =>
-            ['answer', 'question', 'processing', 'system', 'report', 'tool', 'knowledge', 'divider', 'flow', 'reasoning_answer'].includes(item.category)
-        )
-    }
-
-    const headers = shareToken ? { 'share-token': shareToken } : {}
-
-    return await request.get(`/api/${apiVersion}/chat/history?flow_id=${flowId}&chat_id=${chatId}&page_size=40&id=${id || ''}`, {
-        headers
-    }).then(res => {
-        if (res.status_code !== 200) return []
-        const newData = Number(flowType) === 10 ? filterFlowMsg(res.data) : filterSkillMsg(res.data)
-
-        return newData.map(item => {
-            let { message, files, is_bot, isSend, intermediate_steps, category, ...other } = item
-            try {
-                message = message && message[0] === '{' ? JSON.parse(message) : message || ''
-            } catch (e) {
-                // 未考虑的情况暂不处理
-                console.error('消息 to JSON error :>> ', e);
-            }
-            // 修正数据
-            const _isSend = isSend || !is_bot;
-            const _category = _isSend ? 'question' : category
-            const _files = (files ? JSON.parse(files) : []).map(file => {
-                return {
-                    ...file,
-                    file_name: file.file_name || file.name,
-                    file_url: file.file_url || file.path,
-                }
-            })
-
-            let chatKey = Number(flowType) === 5 ? 'input' : (typeof message === 'string' ? undefined : Object.keys(message)[0]);
-            chatKey = chatKey === 'data' ? 'query' : chatKey // 排除data
-
-            return {
-                ...other,
-                category: _category,
-                chatKey,
-                end: true,
-                files: _files,
-                isSend: _isSend,
-                message,
-                thought: intermediate_steps,
-                reasoning_log: message.reasoning_content || '',
-                noAccess: true
-            }
-        })
-    });
+    const rows = await getRawAppChatHistoryApi({ flowId, chatId, flowType, id, shareToken, apiVersion });
+    return historyForHost(rows, { mode: Number(flowType) === 10 ? 'workflow' : 'assistant', sessionKey: chatId, pageKey: String(id ?? 'first') });
 }
 
 
@@ -211,7 +153,7 @@ export async function uploadChatFile(
     v,
     file: File | Blob,
     onProgress,
-    uploadMode?: 'linsight' | 'workstation',
+    uploadMode?: 'workstation',
     fileName?: string,
     /** Aborts the request when the user removes the attachment mid-upload. */
     signal?: AbortSignal,
@@ -224,15 +166,10 @@ export async function uploadChatFile(
         formData.append("file_id", generateUUID(32));
         formData.append("file_name", resolvedName);
     }
-    const urlMap = {
-        linsight: '/api/v1/linsight/workbench/upload-file',
-        // Daily chat used to have its own endpoint, which stored files under
-        // their raw filename — two users uploading "1.png" overwrote each other.
-        // The shared endpoint already names objects by uuid.
-        workstation: '/api/v1/knowledge/upload',
-    };
-    const url = uploadMode ? urlMap[uploadMode] : '/api/v1/knowledge/upload';
-    return await request.post(url, formData, {
+    // Daily chat used to have its own endpoint, which stored files under
+    // their raw filename — two users uploading "1.png" overwrote each other.
+    // The shared endpoint already names objects by uuid.
+    return await request.post('/api/v1/knowledge/upload', formData, {
         headers: {
             "Content-Type": "multipart/form-data"
         },
@@ -247,16 +184,6 @@ export async function uploadChatFile(
     });
 }
 
-export async function postBuildInit(data: {
-    flow: any
-    chatId?: string
-    versionId?: number
-}): Promise<any> {
-    const { flow, chatId, versionId } = data;
-    const qstr = versionId ? `?version_id=${versionId}` : ''
-    return await request.post(`/api/v1/build/init/${flow.id}${qstr}`, chatId ? { chat_id: chatId } : flow);
-}
-
 /**
  * 上传文件
  */
@@ -266,14 +193,6 @@ export async function uploadLibFile(data, config, type: 'knowledge' | 'icon', ur
         icon: '/api/v1/upload/icon',
     }
     return await request.post(url || urls[type], data, config);
-}
-export async function uploadFile(
-    file: File,
-    id: string
-): Promise<any> {
-    const formData = new FormData();
-    formData.append("file", file);
-    return await request.post(`/api/v1/upload/${id}`, formData);
 }
 
 // Function to upload the file with progress tracking
@@ -308,39 +227,6 @@ export const uploadFileWithProgress = async (file, callback, type: 'knowledge' |
     }
 };
 
-
-/**
- * get组件 variables 变量
- * params flow_id, node_id
- */
-const enum VariableType {
-    /** 文本 */
-    Text = "text",
-    /** 下拉框 */
-    Select = "select",
-    /** 文件 */
-    File = "file"
-}
-export function getVariablesApi(params) {
-    return (request.get(`/api/v1/variable/list`, { params }) as Promise<any[]>).then(res => {
-        return res.data.map((item) => {
-            const types = ['', VariableType.Text, VariableType.Select, VariableType.File]
-            return {
-                id: item.id,
-                update: true,
-                name: item.variable_name,
-                type: types[item.value_type],
-                nodeId: item.node_id,
-                required: item.is_option === 1,
-                maxLength: item.value_type === 1 ? item.value : '',
-                options: item.value_type === 2 ? item.value
-                    .split(',')
-                    .map((op, i) => ({ key: i, value: op })) : [],
-                value: ''
-            }
-        }) as any[]
-    });
-}
 export async function getFrequently(page, limit, flowType?: number, tagId?: number | "uncategorized") {
     return await request.get('/api/v1/workstation/app/used', {
         params: {

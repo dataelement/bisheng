@@ -1,8 +1,6 @@
 /**
- * F004 (T061): the inline task turn with and without its live channel.
- * With the channel (a carrier that follows no run events) the panel drives the
- * task WebSocket and the clarify card. Without it (the conversation page) it
- * only shows what is stored.
+ * F004 (T061): the inline task turn has no live channel of its own. It only
+ * shows what is stored, on the conversation page and on a share page.
  */
 import { act, render } from '@testing-library/react';
 import { useRunStore, type RunEvent } from '~/store/runStore';
@@ -10,11 +8,8 @@ import { TaskTurnRetryContext } from '~/components/Chat/runPageContext';
 import { TaskTurnPanel } from './TaskTurnPanel';
 
 const mockGetLinsight = jest.fn();
-const mockLegacyRetry = jest.fn();
 const mockReconcile = jest.fn();
-const mockSocketVersions: string[] = [];
-const mockSendInput = jest.fn();
-let mockClarifySubmit: ((taskId: string, answer: string) => void) | undefined;
+const mockSocket = jest.fn();
 let mockOnRetry: (() => void | Promise<void>) | undefined;
 let mockTransient = true;
 let mockQueueCards = 0;
@@ -25,16 +20,12 @@ jest.mock('~/api/linsight', () => ({ getLinsightSessionVersionList: jest.fn(), g
 jest.mock('~/hooks', () => ({ useLocalize: () => (key: string) => key }));
 jest.mock('~/hooks/useAutoScroll', () => ({ useAutoScroll: jest.fn() }));
 jest.mock('~/hooks/useLinsightManager', () => ({ useLinsightManager: () => ({
-    retryConversation: mockLegacyRetry,
     getLinsight: mockGetLinsight,
     switchAndUpdateLinsight: jest.fn(),
     updateLinsight: jest.fn(),
     reconcileLinsightFromServer: mockReconcile,
 }) }));
-jest.mock('~/hooks/Websocket', () => ({ useLinsightWebSocket: (versionId: string) => {
-    mockSocketVersions.push(versionId);
-    return { sendInput: mockSendInput, stop: jest.fn() };
-} }));
+jest.mock('~/hooks/Websocket', () => ({ useLinsightWebSocket: mockSocket }));
 jest.mock('~/hooks/useLinsightQueuePolling', () => ({
     useLinsightQueuePolling: (...args: unknown[]) => mockQueuePolling(...args),
 }));
@@ -51,12 +42,7 @@ jest.mock('~/components/ChatErrorCard', () => ({
 jest.mock('~/components/Linsight/Artifacts/ResultSection', () => ({ ResultSection: () => null }));
 jest.mock('./AnswerFallback', () => ({ AnswerFallback: () => null }));
 jest.mock('./BreathingRow', () => ({ BreathingRow: () => null }));
-jest.mock('./ClarifyCard', () => ({
-    ClarifyCard: ({ onSubmit }: { onSubmit: (taskId: string, answer: string) => void }) => {
-        mockClarifySubmit = onSubmit;
-        return null;
-    },
-}));
+jest.mock('./ClarifyCard', () => ({ ClarifyCard: () => <div data-testid="clarify-card" /> }));
 jest.mock('./ExecutionTimeline', () => ({ ExecutionTimeline: () => null }));
 jest.mock('./QueueCard', () => ({
     QueueCard: (props: { onCancel?: () => void }) => {
@@ -83,8 +69,6 @@ const failed = { ...parked, status: 'stoped', sessionSteps: [], taskError: 'boom
 beforeEach(() => {
     jest.clearAllMocks();
     jest.useFakeTimers();
-    mockSocketVersions.length = 0;
-    mockClarifySubmit = undefined;
     mockOnRetry = undefined;
     mockTransient = true;
     mockQueueCards = 0;
@@ -97,29 +81,6 @@ afterEach(() => {
     jest.useRealTimers();
 });
 
-describe('with the live channel', () => {
-    it('drives the task WebSocket and answers a question through it', () => {
-        mockGetLinsight.mockReturnValue(parked);
-        render(<TaskTurnPanel versionId="sv1" conversationId="c1" />);
-        expect(mockSocketVersions).toEqual(['sv1']);
-        mockClarifySubmit?.('task-9', 'my answer');
-        expect(mockSendInput).toHaveBeenCalledWith({ task_id: 'task-9', user_input: 'my answer', files: [] });
-        act(() => { jest.advanceTimersByTime(20000); });
-        expect(mockReconcile).not.toHaveBeenCalled();
-    });
-
-    it('keeps the queue card, queue polling and the retry action', () => {
-        mockGetLinsight.mockReturnValue(queued);
-        render(<TaskTurnPanel versionId="sv1" conversationId="c1" />);
-        expect(mockQueueCards).toBe(1);
-        expect(mockQueueCancel).toBe(true);
-        expect(mockQueuePolling).toHaveBeenCalledWith('sv1', true);
-        mockGetLinsight.mockReturnValue(failed);
-        render(<TaskTurnPanel versionId="sv1" conversationId="c1" />);
-        expect(mockOnRetry).toBeDefined();
-    });
-});
-
 describe('share page', () => {
     it('shows a waiting turn as stored and never asks for its queue position', () => {
         mockRouteParams = { token: 'share-1' };
@@ -127,27 +88,34 @@ describe('share page', () => {
         render(<TaskTurnPanel versionId="sv1" conversationId="c1" />);
         expect(mockQueueCards).toBe(0);
         expect(mockQueuePolling).toHaveBeenLastCalledWith('sv1', false);
-        expect(mockSocketVersions).toEqual(['']);
+        expect(mockSocket).not.toHaveBeenCalled();
+    });
+
+    it('never asks the server for the final state of a turn stored as running', async () => {
+        mockRouteParams = { token: 'share-1' };
+        mockGetLinsight.mockReturnValue(queued);
+        render(<TaskTurnPanel versionId="sv1" conversationId="c1" />);
+        await act(async () => { jest.advanceTimersByTime(20000); });
+        expect(mockReconcile).not.toHaveBeenCalled();
     });
 });
 
-describe('without the live channel (conversation page)', () => {
-    it('opens no task WebSocket and never offers the legacy answer or retry', () => {
+describe('conversation page', () => {
+    it('opens no task WebSocket and never offers an answer card, or a retry outside a retry provider', () => {
         mockGetLinsight.mockReturnValue(parked);
-        render(<TaskTurnPanel versionId="sv1" conversationId="c1" liveChannel={false} />);
-        expect(mockSocketVersions).toEqual(['']);
-        expect(mockClarifySubmit).toBeUndefined();
+        const view = render(<TaskTurnPanel versionId="sv1" conversationId="c1" />);
+        expect(view.queryByTestId('clarify-card')).toBeNull();
         mockGetLinsight.mockReturnValue(queued);
-        render(<TaskTurnPanel versionId="sv1" conversationId="c1" liveChannel={false} />);
+        render(<TaskTurnPanel versionId="sv1" conversationId="c1" />);
         // AC-36: a stored turn that still waits shows its place; the page's own
         // stop control cancels it, so the card offers no cancel button.
         expect(mockQueueCards).toBe(1);
         expect(mockQueueCancel).toBe(false);
         expect(mockQueuePolling).toHaveBeenLastCalledWith('sv1', true);
         mockGetLinsight.mockReturnValue(failed);
-        render(<TaskTurnPanel versionId="sv1" conversationId="c1" liveChannel={false} />);
+        render(<TaskTurnPanel versionId="sv1" conversationId="c1" />);
         expect(mockOnRetry).toBeUndefined();
-        expect(mockSendInput).not.toHaveBeenCalled();
+        expect(mockSocket).not.toHaveBeenCalled();
     });
 
     describe('retry of a failed turn (design §7 item 15)', () => {
@@ -155,7 +123,7 @@ describe('without the live channel (conversation page)', () => {
             mockGetLinsight.mockReturnValue(turn);
             return render(
                 <TaskTurnRetryContext.Provider value={retry}>
-                    <TaskTurnPanel versionId="sv1" conversationId="c1" liveChannel={false} />
+                    <TaskTurnPanel versionId="sv1" conversationId="c1" />
                 </TaskTurnRetryContext.Provider>,
             );
         };
@@ -167,8 +135,7 @@ describe('without the live channel (conversation page)', () => {
             await act(async () => { await mockOnRetry?.(); });
             expect(retry).toHaveBeenCalledTimes(1);
             expect(retry).toHaveBeenCalledWith('q');
-            expect(mockLegacyRetry).not.toHaveBeenCalled();
-            expect(mockSocketVersions.every((id) => id === '')).toBe(true);
+            expect(mockSocket).not.toHaveBeenCalled();
         });
 
         it('ignores a second click while the first retry is being sent', async () => {
@@ -202,24 +169,11 @@ describe('without the live channel (conversation page)', () => {
             renderWithRetry(jest.fn(), { ...failed, question: '' });
             expect(mockOnRetry).toBeUndefined();
         });
-
-        it('keeps the legacy retry on a page with the live channel, even inside a retry provider', async () => {
-            const retry = jest.fn();
-            mockGetLinsight.mockReturnValue(failed);
-            render(
-                <TaskTurnRetryContext.Provider value={retry}>
-                    <TaskTurnPanel versionId="sv1" conversationId="c1" />
-                </TaskTurnRetryContext.Provider>,
-            );
-            await act(async () => { await mockOnRetry?.(); });
-            expect(mockLegacyRetry).toHaveBeenCalledWith('sv1', 'q');
-            expect(retry).not.toHaveBeenCalled();
-        });
     });
 
     it('asks the server for the final state of a turn stored as running once no run is in progress', async () => {
         mockGetLinsight.mockReturnValue(queued);
-        render(<TaskTurnPanel versionId="sv1" conversationId="c1" liveChannel={false} />);
+        render(<TaskTurnPanel versionId="sv1" conversationId="c1" />);
         await act(async () => { jest.advanceTimersByTime(0); });
         expect(mockReconcile).toHaveBeenCalledWith('sv1');
         await act(async () => { jest.advanceTimersByTime(2000); });
@@ -231,7 +185,7 @@ describe('without the live channel (conversation page)', () => {
             useRunStore.getState().applyEvent('c1', { type: 'run_started', run_id: 'r1', data: {} } as RunEvent, '1-1');
         });
         mockGetLinsight.mockReturnValue(queued);
-        const first = render(<TaskTurnPanel versionId="sv1" conversationId="c1" liveChannel={false} />);
+        const first = render(<TaskTurnPanel versionId="sv1" conversationId="c1" />);
         await act(async () => { jest.advanceTimersByTime(20000); });
         expect(mockReconcile).not.toHaveBeenCalled();
         act(() => {
@@ -243,7 +197,7 @@ describe('without the live channel (conversation page)', () => {
         first.unmount();
         mockReconcile.mockClear();
         mockGetLinsight.mockReturnValue({ ...failed, taskError: '' });
-        render(<TaskTurnPanel versionId="sv2" conversationId="c2" liveChannel={false} />);
+        render(<TaskTurnPanel versionId="sv2" conversationId="c2" />);
         await act(async () => { jest.advanceTimersByTime(20000); });
         expect(mockReconcile).not.toHaveBeenCalled();
     });
