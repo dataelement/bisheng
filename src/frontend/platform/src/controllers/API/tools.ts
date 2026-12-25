@@ -1,17 +1,5 @@
 import axios from "../request";
 
-export interface AssistantItemDB {
-    create_time: string;
-    desc: string;
-    id: string;
-    logo?: string;
-    name: string;
-    update_time: string;
-    user_id: number;
-    user_name: string;
-    status: number;
-}
-
 /**
  * 创建工具接口
  * POST请求

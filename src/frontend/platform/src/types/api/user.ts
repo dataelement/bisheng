@@ -65,14 +65,3 @@ export type ROLE = {
     create_time?: string
     update_time?: string
 }
-
-export type UserGroup = {
-    id: number
-    group_name: string
-    adminUser: string
-    group_admins: any[]
-    createTime: string
-    updateTime: string
-    groupLimit?: number
-    visibility?: string
-}

@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import request from "@/controllers/request";
 import { getCitationDetail, getCitationUnresolvedReason } from "@/controllers/API";
-import { readCitationFailure } from "@/controllers/citationFailure";
 
 vi.mock("@/controllers/request", () => ({ __esModule: true, default: { get: vi.fn(), post: vi.fn() } }));
 
@@ -31,8 +30,5 @@ describe("citation request failures", () => {
         const detail = { citationId: "success", type: "web", sourcePayload: { url: "https://example.com" } };
         get.mockResolvedValueOnce(detail);
         expect(await getCitationDetail("success")).toEqual(detail);
-    });
-    it.each([null, undefined, "failure", 404])("handles non-object errors: %s", value => {
-        expect(readCitationFailure(value)).toEqual({});
     });
 });

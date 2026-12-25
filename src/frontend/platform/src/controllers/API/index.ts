@@ -1,11 +1,10 @@
 // @ts-strict-ignore
 import { getCitationAccessScope } from "../citationScope";
-import { AppNumType, AppType } from "@/types/app";
+import { AppType } from "@/types/app";
 import originAxios, { type AxiosRequestConfig } from "axios";
 import { AppConfig } from "../../types/api/app";
 import { FlowType } from "../../types/flow";
 import axios from "../request";
-import { APIClassType, BuildStatusTypeAPI, InitTypeAPI, RTServer } from "./../../types/api/index";
 
 export const paramsSerializer = (params) => {
   return Object.keys(params)
@@ -22,8 +21,6 @@ export const paramsSerializer = (params) => {
     .filter((item) => item !== null) // 过滤掉值为null的项
     .join("&");
 };
-
-const GITHUB_API_URL = "https://api.github.com";
 
 export type { ChatCitation, ChatCitationItem } from "@bisheng/chat/citations";
 import type { ChatCitation } from "@bisheng/chat/citations";
@@ -164,16 +161,6 @@ export async function resolveCitationDetails(citationIds: string[]): Promise<Cha
     .map((citationId) => citationDetailMemoryCache[citationCacheKey(citationId, scope)])
     .filter(Boolean)
     .concat(resolvedItems.filter((detail) => detail?.citationId && !citationIds.includes(detail.citationId)));
-}
-
-export async function getRepoStars(owner, repo) {
-  try {
-    const response = await axios.get(`${GITHUB_API_URL}/repos/${owner}/${repo}`);
-    return response.data.stargazers_count;
-  } catch (error) {
-    console.error("Error fetching repository data:", error);
-    return null;
-  }
 }
 
 /**
@@ -376,12 +363,6 @@ export async function readFileLibDatabase({
 }
 
 /**
- * 复制知识库
- */
-export async function copyLibDatabase(knowledge_id, newName) {
-  await axios.post(`/api/v1/knowledge/copy`, { knowledge_id, knowledge_name: newName });
-}
-/**
  * 复制qa知识库
  */
 export async function copyQaDatabase(knowledge_id, knowledge_name) {
@@ -440,20 +421,6 @@ export async function updateMetadataFields(
   });
 }
 /**
- * 用户自定义元数据
- */
-export async function saveUserMetadataApi(
-  knowledge_id: string | number,
-  updates: Array<{ field_name: string; field_value: any }>,
-  updated_at?: string | number,
-) {
-  await axios.put(`/api/v1/knowledge/file/user_metadata`, {
-    knowledge_file_id: knowledge_id,
-    user_metadata_list: updates,
-    updated_at: updated_at,
-  });
-}
-/**
  * 删除元数据
  */
 export async function deleteMetadataFields(knowledge_id: string | number, fieldNames: string[]) {
@@ -463,10 +430,6 @@ export async function deleteMetadataFields(knowledge_id: string | number, fieldN
       field_names: fieldNames,
     },
   });
-}
-// 获取元数据
-export async function getMetaFile(file_id): Promise<any> {
-  return await axios.get(`/api/v1/knowledge/file/info/${file_id}`);
 }
 
 /**
@@ -487,47 +450,6 @@ export async function uploadLibFile(data, config, type: "knowledge" | "icon", ur
   return await axios.post(url || urls[type], data, config);
 }
 
-/**
- * 确定上传文件
- * file_path knowledge_id chunck_size
- */
-
-type ExcelRule = {
-  slice_length: number;
-  append_header: boolean;
-  header_start_row: number;
-  header_end_row: number;
-};
-type UploadFileFc = {
-  knowledge_id: number; // 必需
-  separator: string[]; // 必需，切分相关参数，如果不传，使用默认值
-  separator_rule: ("after" | "before")[]; // 必需
-  chunk_size: number; // 必需
-  chunk_overlap: number; // 必需
-  file_list: { file_path: string; preview_upload_ref?: string }[]; // 必需
-  retain_images?: boolean; //保留文档图片
-  force_ocr?: boolean; //强制开启ocr
-  enable_formula?: boolean; //开启公式识别
-  filter_page_header_footer?: number; //过滤页眉页脚，0=不过滤，1=过滤
-  split_mode?: "auto" | "custom" | "hierarchical"; //切分模式
-  hierarchy_level?: number; //切分层级
-  append_title?: boolean; //切片是否追加章节标题
-  max_chunk_size?: number; //单 chunk 最大字符数
-  excel_rules: {
-    [uuid: string]: ExcelRule;
-  };
-};
-type DefaultUploadFileFc = {
-  knowledge_id: number; // 必需
-  file_list: { file_path: string; preview_upload_ref?: string }[]; // 必需
-};
-///
-export async function subUploadLibFile(data: UploadFileFc): Promise<any>;
-export async function subUploadLibFile(data: DefaultUploadFileFc): Promise<any>;
-export async function subUploadLibFile(data: UploadFileFc | DefaultUploadFileFc) {
-  return await axios.post(`/api/v1/knowledge/process`, data);
-}
-
 export async function importKnowledgeWebLinkApi(
   knowledgeId: string | number,
   data: { url: string; title?: string; overwrite?: boolean; parent_id?: number | null },
@@ -540,11 +462,6 @@ export async function importKnowledgeWebLinkApi(
 export async function rebUploadFile(data) {
   return await axios.post(`/api/v1/knowledge/process/rebuild`, data);
 }
-/**
- * 查看文件切片（SSE 版本）
- * 取消逻辑基于 EventSource.close()，无需 CancelToken
- */
-const currentEventSource = null; // 仅保留此变量用于跟踪当前连接
 
 // 用 fetch 实现 POST 方式的 SSE
 /**
@@ -709,27 +626,6 @@ export function previewFileSplitApi(
 }
 
 /**
- * 获取知识库下的切分段落
- */
-export async function getKnowledgeChunkApi(params): Promise<any> {
-  let queryStr = "";
-  if (params.file_ids?.length) {
-    queryStr = params.file_ids.map((id) => `file_ids=${id}`).join("&");
-  } else {
-    delete params.file_ids;
-    return Promise.resolve({ data: [] });
-  }
-  return await axios.get(`/api/v1/knowledge/chunk?${queryStr}`, { params });
-}
-
-/**
- * 删除知识库分块内容
- */
-export async function delChunkApi(data) {
-  return await axios.delete(`/api/v1/knowledge/chunk`, { data });
-}
-
-/**
  * 删除知识库分块内容(预览时)
  */
 export async function delChunkInPreviewApi(data) {
@@ -744,20 +640,6 @@ export async function updatePreviewChunkApi(data) {
 }
 
 /**
- * 删除知识库分块内容
- */
-type KnowledgePutRequest = {
-  knowledge_id: number;
-  file_id: number;
-  chunk_index: number;
-  text: string;
-  bbox: any;
-};
-export async function updateChunkApi(data: KnowledgePutRequest) {
-  return await axios.put(`/api/v1/knowledge/chunk`, data);
-}
-
-/**
  * 创建支持库
  */
 export async function createFileLib(data) {
@@ -765,42 +647,10 @@ export async function createFileLib(data) {
 }
 
 /**
- * 修改知识库
- */
-export async function updateKnowledgeApi(data) {
-  return await axios.put(`/api/v1/knowledge/`, data);
-}
-
-/**
  * 删除支持库
  */
 export async function deleteFileLib(id) {
   return await axios.delete(`/api/v1/knowledge/`, { data: { knowledge_id: id } });
-}
-
-// 获取灵思工具
-export async function getLinsightTools(): Promise<any> {
-  return await axios.get("/api/v1/tool/linsight/preset");
-}
-
-
-/**
- * 删除知识库下文件
- */
-export async function deleteFile(id) {
-  return await axios.delete(`/api/v1/knowledge/file/${id}`);
-}
-
-/**
- * 批量下载知识库下文件
- */
-export async function batchDownloadFileApi(data: {
-  knowledge_id: number;
-  file_ids: number[];
-}): Promise<string> {
-  const res: any = await axios.post(`/api/v1/knowledge/file/batch_download`, data);
-  // Depending on how backend wraps the URL, we may extract it from res.data or it's just the URL string
-  return res?.url ?? "";
 }
 
 /**
@@ -919,46 +769,11 @@ export async function generateSimilarQa(question, anwser) {
 }
 
 /**
- * 获取模型列表
- */
-export async function getEmbeddingModel(): Promise<{ models: string[] }> {
-  return await axios.get(`/api/v1/knowledge/embedding_param`);
-}
-
-/**
- * 获取文件地址
- */
-export async function getFilePathApi(file_id) {
-  return await axios.get(`/api/v1/knowledge/file_share`, { params: { file_id } });
-}
-
-/**
- * 获取文件chunk对应的文本
- */
-export async function getFileBboxApi(file_id) {
-  return await axios.get(`/api/v1/knowledge/file_bbox`, { params: { file_id } });
-}
-
-/**
  * 获取知识库详情
  */
 export async function getKnowledgeDetailApi(knowledge_id): Promise<any[]> {
   const queryStr = knowledge_id.map((id) => `knowledge_id=${id}`).join("&");
   return await axios.get(`/api/v1/knowledge/info?${queryStr}`);
-}
-
-/**
- * 获取RT服务列表
- */
-export async function getServicesApi(): Promise<RTServer[]> {
-  return await axios.get(`/api/v1/server/list_server`);
-}
-
-/**
- * 获取FT服务列表
- */
-export async function getFTServicesApi(server_id: number): Promise<RTServer[]> {
-  return await axios.get(`/api/v1/finetune/model/list?server_id=${server_id}`);
 }
 
 /**
@@ -969,100 +784,11 @@ export async function getAllServicesApi(): Promise<any[]> {
 }
 
 /**
- * 添加服务
- */
-export async function addServiceApi(name: string, ftUrl: string): Promise<{ id: number }> {
-  return await axios.post(`/api/v1/server/add`, {
-    endpoint: "",
-    sft_endpoint: ftUrl,
-    server: name,
-    remark: "RT模块创建",
-  });
-}
-
-/**
- * 删除知识库下文件
- *
- */
-export async function deleteServiceApi(id) {
-  return await axios.delete(`/api/v1/server/${id}`);
-}
-
-/**
  * 获取发布模型的状态信息
  */
 export async function getModelInfoApi(id) {
   return await axios.get(`/api/v1/server/model/${id}`);
 }
-
-export async function postValidateCode(code: string): Promise<any> {
-  return await axios.post("/api/v1/validate/code", { code });
-}
-
-/**
- * Checks the prompt for the code block by sending it to an API endpoint.
- * @param {string} name - The name of the field to check.
- * @param {string} template - The template string of the prompt to check.
- * @param {APIClassType} frontend_node - The frontend node to check.
- * @returns A promise that resolves to an AxiosResponse containing the validation results.
- */
-export async function postValidatePrompt(
-  name: string,
-  template: string,
-  frontend_node: APIClassType,
-): Promise<any> {
-  return await axios.post("/api/v1/validate/prompt", {
-    name: name,
-    template: template,
-    frontend_node: frontend_node,
-  });
-}
-
-/**
- * 获取会话列表
- */
-export const getChatsApi = (page) => {
-  function isJsonSerializable(str) {
-    try {
-      JSON.parse(str);
-      return true;
-    } catch (e) {
-      return false;
-    }
-  }
-
-  return (axios.get(`/api/v1/chat/list?page=${page}&limit=40`) as Promise<any[]>).then((res) => {
-    const result = res?.filter((el, i) => el.chat_id) || [];
-    return result.map((el) => {
-      const { intermediate_steps, message } = el.latest_message || { intermediate_steps: "", message: "" };
-      const _message = (function () {
-        if (intermediate_steps) return intermediate_steps;
-        if (isJsonSerializable(message)) {
-          const json = JSON.parse(message);
-          if (Array.isArray(json)) return message;
-          const chatKey = el.flow_type === AppNumType.FLOW ? "msg" : Object.keys(json)[0];
-          return json[chatKey] || "";
-        }
-        return message;
-      })();
-
-      return {
-        ...el,
-        latest_message: {
-          ...el.latest_message,
-          message: typeof _message === "string" ? _message.substring(0, 40) : "",
-        },
-      };
-    });
-  });
-};
-
-/**
- * 删除会话
- */
-export const deleteChatApi = (chatId) => {
-  return axios.delete(`/api/v1/chat/${chatId}`);
-};
 
 /**
  * 获取会话消息记录
@@ -1113,81 +839,6 @@ export async function getChatHistory(
   return await axios.get(`${url}?flow_id=${flowId}&chat_id=${chatId}&page_size=${pageSize}&id=${id || ""}`);
 }
 
-/**
- * 赞 踩消息
- */
-export const likeChatApi = (chatId, liked) => {
-  liked &&
-    copyTrackingApi({
-      message_id: chatId,
-      operation_type: liked === 1 ? "like" : "dislike",
-    });
-  return axios.post(`/api/v1/liked`, { message_id: chatId, liked });
-};
-
-/**
- * 踩消息反馈
- */
-export const disLikeCommentApi = (message_id, comment) => {
-  return axios.post(`/api/v1/chat/comment`, { message_id, comment });
-};
-
-/**
- * 点击复制上报
- * */
-export const copyTrackingApi = (msgId) => {
-  trackingApi({
-    message_id: msgId,
-    operation_type: "copy",
-  });
-  return axios.post(`/api/v1/chat/copied`, { message_id: msgId });
-};
-
-/**
- * Tracking
- */
-export const trackingApi = (data: { message_id: string; operation_type: "dislike" | "like" | "copy" }) => {
-  return axios.post(`/api/v1/session/chat/message/telemetry`, data);
-};
-
-/**
- * Fetches the version of the API.
- *
- * @returns {Promise<AxiosResponse<any>>} A promise that resolves to an AxiosResponse containing the version information.
- */
-export async function getVersion() {
-  const respnose = await axios.get("/api/v1/version");
-  return respnose.data;
-}
-
-/**
- * Fetches the build status of a flow.
- * @param {string} flowId - The ID of the flow to fetch the build status for.
- * @returns {Promise<BuildStatusTypeAPI>} A promise that resolves to an AxiosResponse containing the build status.
- *
- */
-export async function getBuildStatus(flowId: string, versionId?: number): Promise<BuildStatusTypeAPI> {
-  const qstr = versionId ? `?version_id=${versionId}` : "";
-  return await axios.get(`/api/v1/build/${flowId}/status${qstr}`);
-}
-
-//docs for postbuildinit
-/**
- * Posts the build init of a flow.
- * @param {string} flowId - The ID of the flow to fetch the build status for.
- * @returns {Promise<InitTypeAPI>} A promise that resolves to an AxiosResponse containing the build status.
- *
- */
-export async function postBuildInit(data: {
-  flow: FlowType;
-  chatId?: string;
-  versionId?: number;
-}): Promise<any> {
-  const { flow, chatId, versionId } = data;
-  const qstr = versionId ? `?version_id=${versionId}` : "";
-  return await axios.post(`/api/v1/build/init/${flow.id}${qstr}`, chatId ? { chat_id: chatId } : flow);
-}
-
 // fetch(`/upload/${id}`, {
 //   method: "POST",
 //   body: formData,
@@ -1203,33 +854,6 @@ export async function uploadFile(file: File, id: string): Promise<any> {
   return await axios.post(`/api/v1/upload/${id}`, formData);
 }
 
-/***************************
- * ************ model ************
- */
-/**
- * 获取知识库下文件列表
- *
- */
-export async function serverListApi(byRtName?: string): Promise<any[]> {
-  return await axios.get(`/api/v1/server/list`).then((list: any) => {
-    return byRtName ? list.filter((item) => item.server === byRtName) : list;
-  });
-}
-
-/**
- * 上下线
- */
-export async function switchOnLineApi(id, on) {
-  return await axios.post(`/api/v1/server/${on ? "load" : "unload"}`, { deploy_id: id });
-}
-
-/**
- * 修改配置
- */
-export async function updateConfigApi(id, config) {
-  return await axios.post(`/api/v1/server/update`, { id, config });
-}
-
 /**
  * 获取gpu
  *
@@ -1239,10 +863,6 @@ export async function GPUlistApi(): Promise<any> {
 }
 export async function GPUlistByFinetuneApi(): Promise<any> {
   return await axios.get(`/api/v1/finetune/gpu`);
-}
-// 工作台配置
-export async function setWorkstationConfigApi(data): Promise<any> {
-  return await axios.post(`api/v1/workstation/config`, data);
 }
 export async function getWorkstationConfigApi(purpose?: "navigation"): Promise<any> {
   return await axios.get(`api/v1/workstation/config`, purpose ? { params: { purpose } } : undefined);

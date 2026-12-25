@@ -504,19 +504,6 @@ export async function getActionsByModuleApi(moduleId: string, { multiTenantEnabl
     return filterMultiTenantOnly(moduleActions, multiTenantEnabled, isMultiTenantOnlyAction)
 }
 
-// 应用数据标记列表
-export async function getChatLabelsApi(params) {
-    const { page, pageSize, keyword } = params
-
-    return await axios.get('/api/v1/chat/app/list', {
-        params: {
-            page_num: page,
-            page_size: pageSize,
-            keyword
-        }
-    })
-}
-
 // 标注任务列表
 export async function getMarksApi({ status, pageSize, page }): Promise<{}> {
     return await axios.get('/api/v1/mark/list', {
@@ -643,22 +630,6 @@ export async function getAuditAppListApi(params: {
 // F003: user candidates of the app-usage tab, inside the caller's audit scope.
 export async function getAuditSessionUsersApi(keyword = '', limit = 50): Promise<{ user_id: number, user_name: string }[]> {
     return await axios.get('/api/v1/audit/session/users', { params: { keyword: keyword || undefined, limit } })
-}
-
-// 导出csv
-
-export async function exportCsvApi(params: {
-    flow_ids,
-    user_ids,
-    group_ids,
-    start_date,
-    end_date,
-    feedback,
-    sensitive_status
-}) {
-    return await axios.get('/api/v1/audit/session/export', {
-        params, paramsSerializer
-    })
 }
 
 // 包装csv的表格数据
