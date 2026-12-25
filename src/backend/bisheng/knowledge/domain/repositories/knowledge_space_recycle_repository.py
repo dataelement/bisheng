@@ -75,6 +75,13 @@ def member_query(tenant_id: int, space_id: int, states: tuple[str, ...] = Recycl
     )
 
 
+async def folder_is_unavailable(session, tenant_id: int, space_id: int, folder_id: int, *, listing: bool) -> bool:
+    # Queued deletions remain visible until trashed, but no longer accept writes.
+    states = RecycleState.HIDDEN if listing else RecycleState.ACTIVE
+    query = member_query(tenant_id, space_id, states).where(Member.resource_id == folder_id)
+    return (await session.exec(query)).first() is not None
+
+
 def hidden_file_predicate():
     """Use by SQL file lists and counts; queue-only entries remain in normal views."""
     return exists(

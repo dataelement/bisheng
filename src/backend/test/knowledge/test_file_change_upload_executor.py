@@ -848,3 +848,25 @@ async def test_post_commit_dispatch_failure_marks_request_failed_for_token_bound
     assert request.execution_checkpoint["failure_reason"] == "broker unavailable"
     assert request.executed_resource_id is not None
     assert len(await _rows(upload_engine, KnowledgeFile)) == 1
+
+
+async def test_approved_folder_upload_recreates_trashed_directory(upload_engine):
+    set_current_tenant_id(42)
+    request_id, _ = await _seed_upload_bundle(upload_engine, relative_path="reports/quarterly.pdf")
+    async with AsyncSession(upload_engine) as session, session.begin():
+        session.add_all([
+            KnowledgeFile(id=50, tenant_id=42, knowledge_id=8, file_type=0, file_name="reports", file_level_path=""),
+            KnowledgeSpaceRecycleEntry(
+                id=1, tenant_id=42, space_id=8, resource_id=50, file_type=0, file_name="reports",
+                deleter_id=7, operation_key="folder:50", state=RecycleState.TRASHED, created_at=datetime.now(UTC),
+            ),
+            KnowledgeSpaceRecycleMember(tenant_id=42, space_id=8, resource_id=50, file_type=0, entry_id=1),
+        ])
+
+    await _executor(upload_engine, _SideEffects(upload_engine)).execute(request_id=request_id)
+    rows = await _rows(upload_engine, KnowledgeFile)
+    new_folder, = [row for row in rows if row.file_name == "reports" and row.id != 50]
+    uploaded, = [row for row in rows if row.file_name == "quarterly.pdf"]
+    assert uploaded.file_level_path == f"/{new_folder.id}"
+    member, = await _rows(upload_engine, KnowledgeSpaceRecycleMember)
+    assert member.resource_id == 50

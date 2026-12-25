@@ -1148,7 +1148,9 @@ class KnowledgeSpaceService(KnowledgeUtils):
         await self._require_action("knowledge_space", space_id, "visible")
         return space
 
-    async def _require_recycle_open_space(self, space_id: int, parent_id: int | None = None) -> None:
+    async def _require_recycle_open_space(
+        self, space_id: int, parent_id: int | None = None, *, listing: bool = False,
+    ) -> None:
         from bisheng.knowledge.domain.repositories import knowledge_space_recycle_repository as recycle
 
         tenant_id = get_current_tenant_id()
@@ -1157,8 +1159,14 @@ class KnowledgeSpaceService(KnowledgeUtils):
         async with get_async_db_session() as session:
             if await recycle.space_is_deleting(session, tenant_id, space_id):
                 raise SpaceNotFoundError()
-        if parent_id is not None and await recycle.is_recycle_locked(tenant_id, space_id, parent_id):
-            raise SpaceFileChangeInvalidStateError(msg="The destination folder is being deleted or is in the recycle bin.")
+            if parent_id is None:
+                return
+            if await recycle.folder_is_unavailable(session, tenant_id, space_id, parent_id, listing=listing):
+                if listing:
+                    raise SpaceFolderNotFoundError()
+                raise SpaceFileChangeInvalidStateError(
+                    msg="The destination folder is being deleted or is in the recycle bin."
+                )
 
     async def _load_space_listing_scope(
         self,
@@ -1173,7 +1181,7 @@ class KnowledgeSpaceService(KnowledgeUtils):
         space = await KnowledgeDao.aquery_by_id(space_id)
         if not space or space.type != KnowledgeTypeEnum.SPACE.value:
             raise SpaceNotFoundError()
-        await self._require_recycle_open_space(space_id)
+        await self._require_recycle_open_space(space_id, parent_id, listing=True)
         parent_folder = None
         if parent_id:
             parent_folder = await self._get_folder_for_action(space_id, parent_id)
@@ -6044,15 +6052,7 @@ class KnowledgeSpaceService(KnowledgeUtils):
             await KnowledgeSpaceRecycleService(self).validate_restore(command.space_id, command.resource_id)
             return
         if command.action == "upload":
-            if command.source_parent_id is not None:
-                await self._get_folder_for_action(command.space_id, command.source_parent_id)
-                await self._require_action(
-                    "folder",
-                    command.source_parent_id,
-                    "upload_file",
-                )
-            else:
-                await self.authorize_upload_stage(command.space_id)
+            await self.authorize_upload_stage(command.space_id, command.source_parent_id)
             return
 
         is_folder = command.resource_type == "folder"
@@ -6516,6 +6516,7 @@ class KnowledgeSpaceService(KnowledgeUtils):
         from bisheng.knowledge.domain.models.knowledge_space_upload_stage import (
             KnowledgeSpaceUploadStageState,
         )
+        from bisheng.knowledge.domain.repositories import knowledge_space_recycle_repository as recycle
         from bisheng.knowledge.domain.repositories.knowledge_space_mutation_repository import (
             FormalUploadBundle,
             KnowledgeSpaceMutationRepository,
@@ -6567,7 +6568,9 @@ class KnowledgeSpaceService(KnowledgeUtils):
                 folder_id=int(request.source_parent_id),
                 for_update=True,
             )
-            if parent is None:
+            if parent is None or await recycle.folder_is_unavailable(
+                session, int(request.tenant_id), int(request.space_id), int(parent.id), listing=False,
+            ):
                 raise SpaceFolderNotFoundError()
             level = int(parent.level or 0) + 1
             file_level_path = f"{parent.file_level_path or ''}/{int(parent.id)}"
@@ -6607,6 +6610,10 @@ class KnowledgeSpaceService(KnowledgeUtils):
                 )
                 await repository.add_folder(folder)
                 created_folders.append(folder)
+            elif await recycle.folder_is_unavailable(
+                session, int(request.tenant_id), int(request.space_id), int(folder.id), listing=False,
+            ):
+                raise SpaceFolderNotFoundError()
             level = int(folder.level or 0) + 1
             file_level_path = f"{folder.file_level_path or ''}/{int(folder.id)}"
 

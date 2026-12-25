@@ -1253,7 +1253,8 @@ class KnowledgeSpaceMutationRepository:
                 KnowledgeFile.knowledge_id == int(space_id),
                 KnowledgeFile.file_type == FileType.DIR.value,
                 KnowledgeFile.file_name == folder_name,
-                KnowledgeFile.file_level_path == file_level_path,
+                self._same_path_condition(file_level_path),
+                ~hidden_file_predicate(),
             )
             .order_by(KnowledgeFile.id.asc())
             .with_for_update()

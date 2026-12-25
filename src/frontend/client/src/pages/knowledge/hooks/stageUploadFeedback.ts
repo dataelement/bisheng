@@ -19,14 +19,28 @@ export function handleUploadMutationFeedback(
     results: ReturnType<typeof partitionUploadMutationResults>,
     localize: Localize,
     showToast: ShowToast,
-): void {
+    names: ReadonlyMap<string, string>,
+): boolean {
     if (results.pending.length > 0) dispatchFileChangeApprovalRefresh(spaceId);
-    results.invalid.forEach((item) => {
-        showToast({
-            message: item.errorMessage
-                ? localize("com_knowledge.file_upload_failed_with_reason", { 0: item.inputId, 1: item.errorMessage })
-                : localize("com_knowledge.file_upload_failed", { 0: item.inputId }),
-            severity: NotificationSeverity.ERROR,
-        });
-    });
+    let destinationUnavailable = false;
+    for (const item of results.invalid) {
+        // 18074 also covers unrelated approval and upload state errors.
+        if (item.errorCode === 18010 || (item.errorCode === 18074
+            && item.errorMessage === "The destination folder is being deleted or is in the recycle bin.")) {
+            destinationUnavailable = true;
+            continue;
+        }
+        const name = names.get(item.inputId);
+        const reason = item.errorMessage;
+        const message = name
+            ? reason
+                ? localize("com_knowledge.file_upload_failed_with_reason", { 0: name, 1: reason })
+                : localize("com_knowledge.file_upload_failed", { 0: name })
+            : localize("com_knowledge.file_register_failed");
+        showToast({ message, severity: NotificationSeverity.ERROR });
+    }
+    if (destinationUnavailable) {
+        showToast({ message: localize("com_knowledge.folder_missing"), severity: NotificationSeverity.ERROR });
+    }
+    return destinationUnavailable;
 }
