@@ -3240,6 +3240,7 @@
     "toolStopped": "{{name}}を停止しました"
   },
   "runComposer": {
+    "contentAudit": "入力内容とモデルの回答は組織に記録されます。",
     "stoppedPlaceholder": "停止しました。メッセージを送ると続きから再開できます",
     "runningPlaceholder": "回答中でもいつでも入力できます。Enter で送信",
     "stopFailed": "停止できませんでした。もう一度お試しください",

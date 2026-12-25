@@ -274,6 +274,7 @@ export function ChatSurfacePresentation({
                               <AiChatInput
                                 key={composerIdentity}
                                 composerIdentity={composerIdentity}
+                                auditBelowInput
                                 allowConfiguration={false}
                                 disabled={
                                   Boolean(historyError) ||

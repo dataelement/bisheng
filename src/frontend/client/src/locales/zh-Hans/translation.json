@@ -3245,6 +3245,7 @@
     "toolStopped": "{{name}}已停止"
   },
   "runComposer": {
+    "contentAudit": "企业会记录你的输入和模型回复。",
     "stoppedPlaceholder": "已停止。说一句话就能接着做",
     "runningPlaceholder": "回答进行中，可随时补充，按 Enter 发送",
     "stopFailed": "没能停下来，请再试一次",
