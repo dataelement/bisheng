@@ -79,7 +79,7 @@ Platform 采用 **Zustand + React Context** 双层状态管理。
 | Store | 职责 |
 |-------|------|
 | `dashboardStore` | 仪表盘编辑器：撤销/重做栈、图表刷新、布局状态 |
-| `editFlowStore` | 工作流编辑器：节点/边操作、画布状态、变量管理 |
+| `flowStore`（`src/pages/BuildPage/flow/flowStore.ts`） | 工作流编辑器：当前工作流数据、画布适配、运行缓存、消息队列 |
 | `diffFlowStore` | 工作流版本对比：版本选择、差异高亮 |
 | `assistantStore` | AI 助手配置：模型参数、工具绑定、提示词 |
 
@@ -233,7 +233,7 @@ Platform 基于 Radix UI 原语 + Tailwind CSS 封装了一套业务组件库，
 
 ### 工作流画布
 
-工作流编辑器基于 `@xyflow/react`（v12.8.4）构建，提供节点拖拽、连线、缩放、小地图等交互能力。画布状态通过 `editFlowStore`（Zustand）管理，`ReactFlowProvider`（Context）提供实例访问。
+工作流编辑器基于 `@xyflow/react`（v12.8.4）构建，提供节点拖拽、连线、缩放、小地图等交互能力。画布状态通过 `flowStore`（Zustand）管理，`ReactFlowProvider`（Context）提供实例访问。
 
 ## 国际化
 
