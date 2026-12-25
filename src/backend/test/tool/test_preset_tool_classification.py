@@ -85,12 +85,13 @@ async def test_workstation_presets_with_creator_still_require_visibility(monkeyp
         business_authorization, "get_f048_resource_registry", AsyncMock(return_value=SimpleNamespace(resolve=resolve))
     )
     monkeypatch.setattr(business_authorization, "get_f048_runtime", AsyncMock(return_value=runtime))
-    groups = [{"id": 902, "name": "Web search", "children": [{"id": 123, "tool_key": "web_search"}]}]
     user = UserPayload(user_id=7, tenant_id=5, user_role=[])
 
-    result = await WorkStationService.afilter_tools_by_use_permission(groups, user)
+    result = await business_authorization.batch_check_business_actions(
+        user, resource_type="tool", resource_ids=[902], actions=("visible",)
+    )
 
-    assert result == (groups if allowed else [])
+    assert ("visible" in result.get("902", frozenset())) is allowed
     runtime.batch_check_actions.assert_awaited_once()
     assert runtime.batch_check_actions.await_args.args[0] == actor
     assert runtime.batch_check_actions.await_args.args[1][0].resource_id == "902"
