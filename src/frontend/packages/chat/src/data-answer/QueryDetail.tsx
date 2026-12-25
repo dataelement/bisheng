@@ -1,6 +1,5 @@
 import { useState } from 'react';
-import { useLocalize } from '~/hooks';
-import { copyText } from '~/utils';
+import { useChatHost } from '../components/ChatHost';
 import { formatSql, type QueryResult } from './queryResult';
 import { shapeOf } from './resultShape';
 import { PivotTable, ResultTable } from './ResultTable';
@@ -26,7 +25,7 @@ function markedSql(sql: string, names: string[]) {
 
 /** What a query returned and the SQL behind it. */
 export function QueryDetail({ query, labels, index = 0, active, showRows = true }: QueryDetailProps) {
-  const localize = useLocalize();
+  const { localize, copyText } = useChatHost();
   const [copied, setCopied] = useState(false);
   const columns = [...new Set([...(active ?? [])].filter((key) => key.startsWith(`${index}:`))
     .map((key) => query.columns[Number(key.split('-')[1])]))];
@@ -39,12 +38,12 @@ export function QueryDetail({ query, labels, index = 0, active, showRows = true 
         : <ResultTable query={query} labels={labels} index={index} active={active} />)}
       {query.sql && <>
         <div className="data-detail-head">
-          <span>{localize('dataAnswer.sqlRows', { count: query.rows.length })}</span>
+          <span>{localize('shared:data_answer.sqlRows', { count: query.rows.length })}</span>
           <button type="button" onClick={() => {
             void copyText(query.sql);
             setCopied(true);
             window.setTimeout(() => setCopied(false), 1500);
-          }}>{localize(copied ? 'dataAnswer.copied' : 'dataAnswer.copySql')}</button>
+          }}>{localize(copied ? 'shared:data_answer.copied' : 'shared:data_answer.copySql')}</button>
         </div>
         <pre className="scrollbar-os"><code>{markedSql(formatSql(query.sql), columns)}</code></pre>
       </>}

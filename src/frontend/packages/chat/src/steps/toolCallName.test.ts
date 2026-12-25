@@ -1,4 +1,5 @@
 import { toolCallDisplayName } from './toolCallName';
+import { expect, test } from 'vitest';
 
 test.each(['dalle_image_generator', 'image_generation', 'DALLE_IMAGE_GENERATOR'])(
   'image execution name %s displays as image_generation', (name) => {

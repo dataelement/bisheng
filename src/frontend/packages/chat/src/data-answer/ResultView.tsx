@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react';
-import { useLocalize } from '~/hooks';
-import { cn } from '~/utils';
+import { useChatHost } from '../components/ChatHost';
+import { cn } from '@bisheng/ui';
 import { useDataAnswer, type DrawnQuery } from './DataAnswerContext';
 import { formatCell, isNumeric } from './queryResult';
 import { cellKey } from './resultShape';
@@ -40,14 +40,14 @@ function Bars({ item, x, y }: { item: DrawnQuery; x: number; y: number }) {
 
 function Share({ item, x, y, shares }: { item: DrawnQuery; x: number; y: number; shares: number[] }) {
   const { active } = useDataAnswer();
-  const localize = useLocalize();
+  const { localize } = useChatHost();
   const { query, labels, index } = item;
   const order = shares.map((_, r) => r).sort((a, b) => shares[b] - shares[a]);
   const tone = (rank: number) => `${Math.max(14, 100 - rank * 20)}%`;
   const isOn = (r: number) => active.has(cellKey(index, r, y)) || active.has(cellKey(index, r, query.columns.length));
   return <>
     <div className="data-caption data-share">
-      <span /><span>{labels[x]}</span><span>{localize('dataAnswer.share')}</span><span>{labels[y]}</span>
+      <span /><span>{labels[x]}</span><span>{localize('shared:data_answer.share')}</span><span>{labels[y]}</span>
     </div>
     <div className="data-strip" aria-hidden="true">
       {order.map((r, rank) => shares[r] > 0 && (

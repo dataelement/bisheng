@@ -59,7 +59,7 @@ export function GroupHeaderLabel({ activityText, subagent, running }: GroupHeade
         // variants are the duration-free wording, which is now the only wording —
         // the "（用时 N 秒）" pair they were the counterpart to no longer renders.
         label = localize(
-            running ? 'com_linsight_deep_thinking_running_compact' : 'com_linsight_deep_thinking_done_compact',
+            running ? 'shared:run_steps.thinking_running' : 'shared:run_steps.thinking_done',
         );
     }
 

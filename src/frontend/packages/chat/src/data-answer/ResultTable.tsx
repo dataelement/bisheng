@@ -1,4 +1,4 @@
-import { cn } from '~/utils';
+import { cn } from '@bisheng/ui';
 import { formatCell, type QueryResult } from './queryResult';
 import { cellKey, type ResultShape } from './resultShape';
 

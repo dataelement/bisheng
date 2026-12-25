@@ -8,6 +8,7 @@
  * the history endpoint then replaces the whole list, so the persisted answer
  * takes the place of the live one and is never shown next to it.
  */
+import { STOPPED_TOOL_NOTE } from '@bisheng/chat/core';
 import type { ChatMessage } from '~/api/chatApi';
 import type { RunSendResult, RunState } from '~/store/runStore';
 import { isUmbrellaFailureCode, parseFailureInfo } from '~/utils/failureInfo';
@@ -169,11 +170,6 @@ export function failureFieldsOfRun(run: RunState, errorText: string): Partial<Ch
     };
 }
 
-/**
- * What the stored row of a stopped run keeps for a tool call that was still
- * running (backend `run_projector_direct.STOPPED_TOOL_NOTE`). Not a failure.
- */
-export const STOPPED_TOOL_NOTE = 'stopped by user';
 
 /**
  * Fields of the answer row of a run the user stopped: the content so far, the

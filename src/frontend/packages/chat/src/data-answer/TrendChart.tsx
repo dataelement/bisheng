@@ -1,7 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { useTranslation } from 'react-i18next';
-import { useLocalize } from '~/hooks';
-import { cn } from '~/utils';
+import { useChatHost } from '../components/ChatHost';
+import { cn } from '@bisheng/ui';
 import { useDataAnswer, type DrawnQuery } from './DataAnswerContext';
 import { formatCell } from './queryResult';
 import { cellKey, type ResultShape, type Series } from './resultShape';
@@ -28,8 +27,7 @@ function marked(series: Series, alone: boolean): Set<number> {
 
 /** One emphasized line; the others stay grey and are named where they start, so no legend is needed. */
 export function TrendChart({ item, shape }: { item: DrawnQuery; shape: LinesShape }) {
-  const localize = useLocalize();
-  const { i18n } = useTranslation();
+  const { localize, language = 'en' } = useChatHost();
   const { active } = useDataAnswer();
   const frame = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
@@ -52,7 +50,7 @@ export function TrendChart({ item, shape }: { item: DrawnQuery; shape: LinesShap
   const pointed = series.find((line) => line.points.some((point) => active.has(keyOf(point))))?.name;
   const front = pointed ?? (series.some((line) => line.name === picked) ? picked : series[0].name);
 
-  const labels = useMemo(() => tickLabels(ticks, i18n.language), [ticks, i18n.language]);
+  const labels = useMemo(() => tickLabels(ticks, language), [ticks, language]);
   const height = alone ? 220 : 260;
   const top = 30;
   const bottom = height - 34;
@@ -83,7 +81,7 @@ export function TrendChart({ item, shape }: { item: DrawnQuery; shape: LinesShap
       {shape.unit && <div className="data-caption"><span>{item.labels[item.query.columns.indexOf(shape.unit)]}</span></div>}
       {width > 0 && (
         <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="group"
-          aria-label={localize('dataAnswer.trend', { name: series.map((line) => line.name).join(', ') })}>
+          aria-label={localize('shared:data_answer.trend', { name: series.map((line) => line.name).join(', ') })}>
           <line x1={left} x2={right} y1={y(0)} y2={y(0)} className="data-axis" />
           {labels.map((label, tick) => tick % every === 0 && (tick === 0 || right - x(tick) > 24 || tick === ticks.length - 1) && (
             <text key={tick} x={x(tick)} y={bottom + 22} textAnchor={anchor(tick)}>{label}</text>

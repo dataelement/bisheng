@@ -91,28 +91,19 @@ export default function TestChat({ assisId, guideQuestion, onClear, outdated = f
                 {t('build.clearDebugConversation')}
             </Button>
         </div>
-        <div className="min-h-0 flex-1 px-4 [&_#message-panne]:pt-6"><ChatComponent
+        <div className="min-h-0 flex-1"><ChatComponent
             composerGuard={composerGuard}
-            composerAppearance={{ root: 'bg-bg-page' }}
             composerNotice={outdated && <div data-composer-notice role="status" className="mb-2 flex min-h-10 items-center gap-3 rounded-xl bg-blue-50 py-2 pl-4 pr-3">
                 <span className="min-w-0 flex-1 text-body text-text-1">{t(online ? 'build.onlineNotSavable' : 'build.previewOutdated')}</span>
                 {!online && <Button size="small" variant="link" className="shrink-0" disabled={inputLocked} onClick={onApply}>{t('build.saveAndRestart')}</Button>}
             </div>}
-            intro={<div className="mb-6 px-4">
-                <AppAvator id={assistantState.name} url={assistantState.viewLogo || assistantState.logo} flowType={5} className="size-12 rounded-xl [&>svg]:size-7"></AppAvator>
-                <p className="mt-4 break-words text-h3 font-medium text-text-1">{assistantState.name}</p>
-                <p className="mt-1 line-clamp-3 break-words text-body text-text-2">{assistantState.desc || t('build.previewHint')}</p>
-            </div>}
+            intro={assistantState.desc || t('build.previewHint')}
             chat={assistantState}
-            debug
-            logo={<AppAvator id={assistantState.name} url={assistantState.viewLogo || assistantState.logo} flowType={5} className=""></AppAvator>}
+            logo={<AppAvator id={assistantState.name} url={assistantState.viewLogo || assistantState.logo} flowType={5} className="size-9 min-w-9 rounded-md [&>svg]:size-6"></AppAvator>}
             questions={guideQuestion}
-            useName=''
-            guideWord=''
             wsUrl={wsUrl}
             onBeforSend={getWsParamData}
-            onClickClear={onClear}
-            composerAttachments={{ busy: uploading, hasAttachments: files.length > 0, onAttach: () => picker.current?.click(), onSent: () => setFiles([]), view: <div className="flex flex-wrap gap-2">
+            composerAttachments={{ busy: uploading, hasAttachments: files.length > 0, onAttach: () => picker.current?.click(), onSent: () => setFiles([]), view: <div className="flex flex-wrap gap-2 px-3.5 empty:hidden">
                 <input ref={picker} type="file" multiple className="hidden" aria-label={t('assistantRuntime.upload')} accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.md,.html,.wps,.dps,.et,.png,.jpg,.jpeg,.webp,.gif,.bmp" onChange={event => void handleUpload(event.target.files)} />
                 {files.map(file => <Tag key={file.file_id} closable onClose={() => setFiles(previous => previous.filter(item => item.file_id !== file.file_id))}>{file.file_name}</Tag>)}
             </div> }}

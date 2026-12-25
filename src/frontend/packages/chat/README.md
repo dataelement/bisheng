@@ -18,6 +18,15 @@ shared UI tokens. The renderer imports the scoped client Markdown/highlight
 styles itself; host legacy Markdown sheets cannot redefine this conversation
 scope. `@bisheng/chat/styles.css` is also an explicit CSS entry.
 
+`@bisheng/chat/steps` draws an assistant conversation as turns: `buildTurnItems`
+merges the thinking and tool calls between two answers, `ConversationRows` renders
+the result and `AssistantWelcome` is the centred opening. `@bisheng/chat/data-answer`
+ties an answer to the queries behind it. Both read copy, clipboard and the
+app-specific failure and memory views from `ChatHostProvider`; without
+`renderMemoryItems` a memory step cannot be opened.
+`@bisheng/chat/conversation.css` holds their layout under `.dsh-chat-surface`.
+The client assistant page and the platform debug preview use these entries.
+
 Composer action positioning belongs to the shared toolbar: pass `onAttach` and
 an inline voice control. The attachments slot owns selected-file content, not
 an absolutely positioned attachment button.

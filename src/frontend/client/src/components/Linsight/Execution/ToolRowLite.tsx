@@ -17,7 +17,7 @@ import { memo, useState, type FC } from 'react';
 import { useLocalize } from '~/hooks';
 import { cn } from '~/utils';
 import { parseQueryResult, QueryDetail, toDataCall } from '~/components/Chat/DataAnswer';
-import { DATA_SOURCE_STEP_I18N, toolCallDisplayName } from '~/utils/toolCallName';
+import { DATA_SOURCE_STEP_I18N, toolCallDisplayName } from '@bisheng/chat/steps';
 import CollapsibleTimelineItem from './CollapsibleTimelineItem';
 import { ACCENT, BODY, MUTED } from './execTokens';
 import { detailTextCls, formatStepParams, stepTypeIcon } from './StepRow';
@@ -39,12 +39,12 @@ export interface ToolRowLiteProps {
  * both `search_knowledge_base` and `search_knowledge_bases` resolve.
  */
 const TOOL_VERB_I18N: Record<string, string> = {
-    web_search: 'com_tools_state_web_search_done',
-    web_fetch: 'com_tools_state_web_fetch_done',
-    search_knowledge_base: 'com_tools_state_knowledge_done',
-    search_knowledge_bases: 'com_tools_state_knowledge_done',
-    write_file: 'com_tools_state_write_file_done',
-    write_todos: 'com_tools_state_write_todos_done',
+    web_search: 'shared:run_steps.state_web_search_done',
+    web_fetch: 'shared:run_steps.state_web_fetch_done',
+    search_knowledge_base: 'shared:run_steps.state_knowledge_done',
+    search_knowledge_bases: 'shared:run_steps.state_knowledge_done',
+    write_file: 'shared:run_steps.state_write_file_done',
+    write_todos: 'shared:run_steps.state_write_todos_done',
 };
 
 /** Detail text class (color applied via the Body token at the call site). */
@@ -63,16 +63,16 @@ function resolveTitle(step: MergedStep, localize: ReturnType<typeof useLocalize>
     const key = (step.name || '').toLowerCase();
     const dataStep = DATA_SOURCE_STEP_I18N[key];
     if (dataStep) return localize(step.running ? dataStep.running : dataStep.done);
-    const name = toolCallDisplayName(step.name || localize('com_tools_generic_fallback'));
+    const name = toolCallDisplayName(step.name || localize('shared:run_steps.generic_fallback'));
     const verb = TOOL_VERB_I18N[key];
     if (step.running) {
         // Mirror ToolCallDisplay inflight phrasing; verb maps are past-tense, so
         // running steps use the generic "Calling X" form with the display name.
-        return localize('com_tools_state_tool_running', { name });
+        return localize('shared:run_steps.state_tool_running', { name });
     }
     if (verb) return localize(verb);
     // Fallback: "Used {name}" (North Star generic-tool phrasing).
-    return localize('com_tools_state_tool_done', { name });
+    return localize('shared:run_steps.state_tool_done', { name });
 }
 
 const ToolRowLiteBase: FC<ToolRowLiteProps> = ({ step, memorySearches }) => {

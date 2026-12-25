@@ -3,10 +3,8 @@
  * knowledge base; the result card must not show it as a chip.
  */
 import { normaliseKnowledgeResults } from './ToolCallDisplay';
+import { expect, it } from 'vitest';
 
-jest.mock('~/hooks', () => ({ useLocalize: () => (key: string) => key }));
-jest.mock('~/components/ChatErrorCard', () => ({ ChatErrorCard: () => null }));
-jest.mock('~/components/Memory/MemorySearchHits', () => ({ MemorySearchHits: () => null }));
 
 const localize = ((key: string) => key) as Parameters<typeof normaliseKnowledgeResults>[1];
 const chunk = (id: string, name: string) =>

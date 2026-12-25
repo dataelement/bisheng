@@ -15,6 +15,8 @@ type State = {
     historyGeneration: number,
     running: boolean,
     inputLocked: boolean,
+    /** A question was sent and its round is not over. A conversation locked by an error is not running. */
+    roundRunning: boolean,
     /**
      * 会话 ID
      * 变更会触发 ws建立，解锁滚动
@@ -32,7 +34,7 @@ type State = {
 }
 
 type Actions = {
-    setInputLocked: (locked: boolean) => void;
+    setInputLocked: (locked: boolean, roundRunning?: boolean) => void;
     destory: () => void;
     createSendMsg: (inputs: any, inputKey?: string) => void;
     createWsMsg: (data: any) => void;
@@ -57,6 +59,7 @@ const store = createStore<State & Actions>((set, get) => ({
     historyGeneration: 0,
     running: false,
     inputLocked: false,
+    roundRunning: false,
     chatId: '',
     messages: [],
     hisMessages: [],
@@ -116,7 +119,7 @@ const store = createStore<State & Actions>((set, get) => ({
     updateCurrentMessage(data, cover = false) {
         set({ messages: assistantStreamForHost(get().messages, data, get().chatId, cover) as unknown as ChatMessageType[] });
     },
-    setInputLocked(inputLocked) { set({ inputLocked }); },
+    setInputLocked(inputLocked, roundRunning = false) { set({ inputLocked, roundRunning }); },
     changeChatId(chatId) {
         set((state) => ({ chatId }))
     },

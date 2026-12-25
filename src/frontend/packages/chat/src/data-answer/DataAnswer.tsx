@@ -8,9 +8,9 @@ import {
   useCallback, useId, useLayoutEffect, useMemo, useRef, useState,
   type FocusEvent, type MouseEvent, type PointerEvent, type ReactNode,
 } from 'react';
-import type { ChatMarkdownProps } from '@bisheng/chat';
-import { useLocalize } from '~/hooks';
-import { cn } from '~/utils';
+import type { ChatMarkdownProps } from '../content/ChatMarkdown';
+import { useChatHost } from '../components/ChatHost';
+import { cn } from '@bisheng/ui';
 import { analyzeAnswer } from './analyzeAnswer';
 import { DataAnswerContext } from './DataAnswerContext';
 import './dataAnswer.css';
@@ -46,7 +46,7 @@ export function DataAnswer(props: DataAnswerProps) {
 }
 
 function LinkedAnswer({ content, calls, streaming = false, children }: DataAnswerProps) {
-  const localize = useLocalize();
+  const { localize } = useChatHost();
   const detailId = useId();
   const root = useRef<HTMLDivElement>(null);
   const [streamed] = useState(streaming);
@@ -54,7 +54,7 @@ function LinkedAnswer({ content, calls, streaming = false, children }: DataAnswe
   const [pinned, setPinned] = useState<Pointed>(NONE);
   const [open, setOpen] = useState(false);
   const [lead, setLead] = useState<{ d: string; end: [number, number] | null } | null>(null);
-  const traceLabel = localize('dataAnswer.trace', { value: '\u0000' });
+  const traceLabel = localize('shared:data_answer.trace', { value: '\u0000' });
 
   const analysis = useMemo(() => (streaming ? null : analyzeAnswer(content, calls)), [streaming, content, calls]);
   const extras = useMemo<MarkdownExtras>(() => (analysis ? {
@@ -133,7 +133,7 @@ function LinkedAnswer({ content, calls, streaming = false, children }: DataAnswe
     if (next.from) setOpen(true);
   };
 
-  const sources = [...new Set(analysis?.evidence.map(({ query }) => query.sourceName).filter(Boolean))].join(localize('dataAnswer.separator'));
+  const sources = [...new Set(analysis?.evidence.map(({ query }) => query.sourceName).filter(Boolean))].join(localize('shared:data_answer.separator'));
   const cut = analysis?.evidence.find(({ query }) => query.truncated);
 
   return (
@@ -149,10 +149,10 @@ function LinkedAnswer({ content, calls, streaming = false, children }: DataAnswe
         {analysis?.below.map((index) => <ResultView key={index} index={index} />)}
         {analysis && (
           <div className="data-source">
-            {cut && <p className="data-cut">{localize('dataAnswer.incomplete', { count: cut.query.rows.length })}</p>}
+            {cut && <p className="data-cut">{localize('shared:data_answer.incomplete', { count: cut.query.rows.length })}</p>}
             <button type="button" className="data-source-toggle" aria-expanded={open} aria-controls={detailId} onClick={() => setOpen(!open)}>
-              {sources && <span className="truncate">{localize('dataAnswer.from', { name: sources })}</span>}
-              <span className="data-source-more">{localize('dataAnswer.viewSql')}</span>
+              {sources && <span className="truncate">{localize('shared:data_answer.from', { name: sources })}</span>}
+              <span className="data-source-more">{localize('shared:data_answer.viewSql')}</span>
               <Outlined.Down size={16} className={cn('shrink-0 transition-transform duration-200', open && 'rotate-180')} />
             </button>
             <div id={detailId} hidden={!open}>

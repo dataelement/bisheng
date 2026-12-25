@@ -3,8 +3,8 @@
  * answer. Clicking the tool row expands them under it, as knowledge and web
  * rows expand their results.
  */
-import type { AgentToolCall } from '~/api/chatApi';
-import { useLocalize } from '~/hooks';
+import { useChatHost } from '../components/ChatHost';
+import type { AgentToolCall } from './types';
 
 interface ToolCodeOutputProps {
     toolCall: AgentToolCall;
@@ -40,7 +40,7 @@ export function hasToolCodeOutput(toolCall: AgentToolCall): boolean {
 
 /** The call's parameters (or code) and its output, shown when its row is expanded. */
 export function ToolCodeOutput({ toolCall }: ToolCodeOutputProps) {
-    const localize = useLocalize();
+    const { localize } = useChatHost();
     const input = toolCallInputText(toolCall.args);
     const output = toolCallOutputText(toolCall.results);
     if (!input.text && !output) return null;
@@ -52,14 +52,14 @@ export function ToolCodeOutput({ toolCall }: ToolCodeOutputProps) {
             {input.text && (
                 <div className="flex min-w-0 flex-col gap-1">
                     <span className="text-caption text-text-3">
-                        {localize(input.isCode ? 'runTool.code' : 'runTool.params')}
+                        {localize(input.isCode ? 'shared:run_steps.code' : 'shared:run_steps.params')}
                     </span>
                     <pre className={blockClass}>{input.text}</pre>
                 </div>
             )}
             {output && (
                 <div className="flex min-w-0 flex-col gap-1">
-                    <span className="text-caption text-text-3">{localize('runTool.output')}</span>
+                    <span className="text-caption text-text-3">{localize('shared:run_steps.output')}</span>
                     <pre className={blockClass}>{output}</pre>
                 </div>
             )}

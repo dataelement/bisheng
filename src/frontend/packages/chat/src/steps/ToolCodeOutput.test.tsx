@@ -1,11 +1,12 @@
-import { fireEvent, render, screen } from '@testing-library/react';
-import type { AgentToolCall } from '~/api/chatApi';
-import ToolCallDisplay from './ToolCallDisplay';
+import { cleanup, fireEvent, screen } from '@testing-library/react';
+import { renderInHost } from './testHost';
+import type { AgentToolCall } from './types';
+import { ToolCallDisplay } from './ToolCallDisplay';
 import { toolCallInputText, toolCallOutputText } from './ToolCodeOutput';
+import { afterEach, describe, expect, it } from 'vitest';
 
-jest.mock('~/hooks', () => ({ useLocalize: () => (key: string) => key }));
-jest.mock('~/components/ChatErrorCard', () => ({ ChatErrorCard: () => null }));
-jest.mock('~/components/Memory/MemorySearchHits', () => ({ MemorySearchHits: () => null }));
+afterEach(cleanup);
+
 
 const call = (over: Partial<AgentToolCall> = {}): AgentToolCall => ({
     tool_call_id: 't1',
@@ -17,42 +18,42 @@ const call = (over: Partial<AgentToolCall> = {}): AgentToolCall => ({
     ...over,
 });
 
-const row = () => screen.getByText('com_tools_state_tool_done').closest('button') as HTMLButtonElement;
+const row = () => screen.getByText('shared:run_steps.state_tool_done').closest('button') as HTMLButtonElement;
 
 describe('generic tool row: clicking the row shows code and output (AC-25)', () => {
     it('opens the code and the output, then collapses', () => {
-        render(<ToolCallDisplay toolCall={call()} />);
+        renderInHost(<ToolCallDisplay toolCall={call()} />);
         expect(screen.queryByText('print(1 + 1)')).toBeNull();
-        expect(row()).not.toBeDisabled();
+        expect(row().disabled).toBe(false);
         fireEvent.click(row());
-        expect(screen.getByText('runTool.code')).toBeInTheDocument();
-        expect(screen.getByText('print(1 + 1)')).toBeInTheDocument();
-        expect(screen.getByText('runTool.output')).toBeInTheDocument();
-        expect(screen.getByText('2')).toBeInTheDocument();
+        expect(screen.getByText('shared:run_steps.code')).toBeTruthy();
+        expect(screen.getByText('print(1 + 1)')).toBeTruthy();
+        expect(screen.getByText('shared:run_steps.output')).toBeTruthy();
+        expect(screen.getByText('2')).toBeTruthy();
         fireEvent.click(row());
         expect(screen.queryByText('print(1 + 1)')).toBeNull();
     });
     it('shows all parameters when the call carries no code', () => {
-        render(<ToolCallDisplay toolCall={call({ tool_name: 'weather', args: { city: 'Taipei' }, results: { temp: 21 } })} />);
+        renderInHost(<ToolCallDisplay toolCall={call({ tool_name: 'weather', args: { city: 'Taipei' }, results: { temp: 21 } })} />);
         fireEvent.click(row());
-        expect(screen.getByText('runTool.params')).toBeInTheDocument();
-        expect(screen.getByText(/"city": "Taipei"/)).toBeInTheDocument();
-        expect(screen.getByText(/"temp": 21/)).toBeInTheDocument();
+        expect(screen.getByText('shared:run_steps.params')).toBeTruthy();
+        expect(screen.getByText(/"city": "Taipei"/)).toBeTruthy();
+        expect(screen.getByText(/"temp": 21/)).toBeTruthy();
     });
     it('has no separate link', () => {
-        render(<ToolCallDisplay toolCall={call()} />);
+        renderInHost(<ToolCallDisplay toolCall={call()} />);
         expect(screen.getAllByRole('button')).toHaveLength(1);
     });
     it('does not expand while the call runs or when it has nothing to show', () => {
-        const { rerender } = render(<ToolCallDisplay toolCall={call({ inflight: true })} />);
-        expect(screen.queryByText('runTool.code')).toBeNull();
+        const { rerender } = renderInHost(<ToolCallDisplay toolCall={call({ inflight: true })} />);
+        expect(screen.queryByText('shared:run_steps.code')).toBeNull();
         rerender(<ToolCallDisplay toolCall={call({ args: undefined, results: undefined })} />);
-        expect(row()).toBeDisabled();
+        expect(row().disabled).toBe(true);
     });
     it('a failed call shows its error, not code and output', () => {
-        render(<ToolCallDisplay toolCall={call({ error: 'boom' })} />);
-        expect(screen.getByText('boom')).toBeInTheDocument();
-        expect(screen.queryByText('runTool.code')).toBeNull();
+        renderInHost(<ToolCallDisplay toolCall={call({ error: 'boom' })} />);
+        expect(screen.getByText('boom')).toBeTruthy();
+        expect(screen.queryByText('shared:run_steps.code')).toBeNull();
     });
 });
 
@@ -76,7 +77,7 @@ describe("web search without structured source cards", () => {
     { response: { answer: "Weather today: sunny" } },
     [{ text: "Weather today: sunny" }],
   ])("can expand the actual output: %j", (results) => {
-    render(
+    renderInHost(
       <ToolCallDisplay
         toolCall={call({
           tool_name: "web_search",
@@ -87,19 +88,19 @@ describe("web search without structured source cards", () => {
       />,
     );
     const button = screen
-      .getByText("com_tools_state_web_search_done")
+      .getByText("shared:run_steps.state_web_search_done")
       .closest("button") as HTMLButtonElement;
-    expect(button).not.toBeDisabled();
-    expect(screen.getByText("runTool.output")).toBeInTheDocument();
-    expect(screen.getByText(/Weather today: sunny/)).toBeInTheDocument();
+    expect(button.disabled).toBe(false);
+    expect(screen.getByText("shared:run_steps.output")).toBeTruthy();
+    expect(screen.getByText(/Weather today: sunny/)).toBeTruthy();
     fireEvent.click(button);
-    expect(screen.queryByText("runTool.output")).toBeNull();
+    expect(screen.queryByText("shared:run_steps.output")).toBeNull();
     fireEvent.click(button);
-    expect(screen.getByText("runTool.output")).toBeInTheDocument();
+    expect(screen.getByText("shared:run_steps.output")).toBeTruthy();
   });
 
   it("keeps structured results as website links", () => {
-    render(
+    renderInHost(
       <ToolCallDisplay
         toolCall={call({
           tool_name: "web_search",
@@ -108,10 +109,7 @@ describe("web search without structured source cards", () => {
         })}
       />,
     );
-    expect(screen.getByRole("link", { name: "Weather" })).toHaveAttribute(
-      "href",
-      "https://example.com/weather",
-    );
-    expect(screen.queryByText("runTool.output")).toBeNull();
+    expect((screen.getByRole("link", { name: "Weather" })).getAttribute("href")).toBe("https://example.com/weather");
+    expect(screen.queryByText("shared:run_steps.output")).toBeNull();
   });
 });

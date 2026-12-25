@@ -1,16 +1,23 @@
 /* eslint-disable no-restricted-syntax -- fixtures are the Chinese text the tool returns and the model writes */
-import { fireEvent, render, screen, within } from '@testing-library/react';
-import { createElement, type ElementType, type ReactNode } from 'react';
-import { analyzeAnswer } from '../analyzeAnswer';
-import { DataAnswer } from '../DataAnswer';
-import { findNumbers, markdownTables } from '../matchNumbers';
-import { formatCell, formatSql, parseQueryResult, toDataCall } from '../queryResult';
-import { rehypeDataAnswer } from '../rehypeDataAnswer';
-import { shapeOf } from '../resultShape';
+import { cleanup, fireEvent, screen, within } from '@testing-library/react';
+import { renderInHost as renderWith } from '../steps/testHost';
+import { createElement, type ElementType, type ReactElement, type ReactNode } from 'react';
+import { analyzeAnswer } from './analyzeAnswer';
+import { DataAnswer } from './DataAnswer';
+import { findNumbers, markdownTables } from './matchNumbers';
+import { formatCell, formatSql, parseQueryResult, toDataCall } from './queryResult';
+import { rehypeDataAnswer } from './rehypeDataAnswer';
+import { shapeOf } from './resultShape';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
-jest.mock('~/hooks', () => ({
-  useLocalize: () => (key: string, values?: Record<string, unknown>) => [key, ...Object.values(values ?? {})].join(' '),
-}));
+vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+afterEach(cleanup);
+
+// Copy is the key followed by its values.
+const renderInHost = (element: ReactElement) => renderWith(element, {
+  localize: (key, values) => [key, ...Object.values(values ?? {})].join(' '),
+});
+
 
 const output = (csv: string, extra = '') => {
   const rows = csv.trim().split('\n').length - 1;
@@ -135,7 +142,7 @@ function show(content: string, calls = [call(REGIONS)], streaming = false) {
     if (plugin) plugin[0](plugin[1])(tree);
     return toReact(tree, extras.extraComponents ?? {});
   };
-  return render(<DataAnswer content={content} calls={calls} streaming={streaming}>{text}</DataAnswer>);
+  return renderInHost(<DataAnswer content={content} calls={calls} streaming={streaming}>{text}</DataAnswer>);
 }
 
 const marks = () => [...document.querySelectorAll('.data-number')].map((mark) => [mark.textContent, mark.getAttribute('data-c')]);
@@ -144,7 +151,7 @@ describe('an answer', () => {
   it('links the numbers that equal a cell and leaves derived ones alone', () => {
     show('**华南**最高，为 12,500,745.60 元，占 45.3%；华北约 219.68 万元，合计 27,607,178.80 元。');
     expect(marks()).toEqual([['12,500,745.60', '0:0-1'], ['219.68 万', '0:3-1']]);
-    expect(screen.getByTestId('data-result')).toHaveAttribute('data-shape', 'bars');
+    expect(screen.getByTestId('data-result').getAttribute('data-shape')).toBe('bars');
   });
 
   it('links a percentage once the page derives the same share', () => {
@@ -155,8 +162,8 @@ describe('an answer', () => {
   it('opens the SQL and highlights the value when a number is clicked', () => {
     show('华南最高，为 12,500,745.60 元。');
     fireEvent.click(screen.getByText('12,500,745.60', { selector: 'button' }));
-    expect(document.querySelector('.data-row.is-on')).toHaveTextContent('华南');
-    expect(document.querySelector('.data-detail pre')).toHaveTextContent('select 1');
+    expect(document.querySelector('.data-row.is-on')?.textContent).toContain('华南');
+    expect(document.querySelector('.data-detail pre')?.textContent).toContain('select 1');
     fireEvent.keyDown(screen.getByTestId('data-answer'), { key: 'Escape' });
     expect(document.querySelector('.data-row.is-on')).toBeNull();
   });
@@ -166,14 +173,14 @@ describe('an answer', () => {
     const mark = document.querySelector('.data-number')!;
     fireEvent.pointerOver(mark);
     expect(mark.isConnected).toBe(true);
-    expect(mark).toHaveClass('is-on');
+    expect(mark.classList.contains('is-on')).toBe(true);
   });
 
   it('draws in place of a table that repeats the result, with its titles', () => {
     show('结果：\n\n| 区域 | 销售额（元） |\n|---|---|\n| 华南 | 12,500,745.60 |\n| 华东 | 10,175,923.20 |\n| 西南 | 2,733,722.40 |\n| 华北 | 2,196,787.60 |\n\n以上。');
     expect(screen.getAllByTestId('data-result')).toHaveLength(1);
     expect(document.querySelector('table')).toBeNull();
-    expect(within(screen.getByTestId('data-result')).getByText('销售额（元）')).toBeInTheDocument();
+    expect(within(screen.getByTestId('data-result')).getByText('销售额（元）')).toBeTruthy();
   });
 
   it('keeps a table that says more than the result, and does not draw it twice', () => {
@@ -200,6 +207,6 @@ describe('an answer', () => {
 
   it('says so when the result was cut by the row limit', () => {
     show('华南为 12,500,745.60 元。', [call(REGIONS, {}, '已达到行数上限，结果不完整；请缩小范围。')]);
-    expect(screen.getByText('dataAnswer.incomplete 4')).toBeInTheDocument();
+    expect(screen.getByText('shared:data_answer.incomplete 4')).toBeTruthy();
   });
 });

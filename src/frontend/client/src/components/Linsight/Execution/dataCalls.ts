@@ -1,4 +1,4 @@
-import { toDataCall, type DataCall } from '~/components/Chat/DataAnswer/queryResult';
+import { toDataCall, type DataCall } from '@bisheng/chat/data-answer';
 import type { ExecStepEventData } from './execTypes';
 import { mergeStepFrames } from './stepTree';
 

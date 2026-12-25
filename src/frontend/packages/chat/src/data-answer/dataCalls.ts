@@ -1,6 +1,6 @@
 import { useRef } from "react";
-import { asRecord, type ChatMessage } from "@bisheng/chat/core";
-import { toDataCall, type DataCall } from "~/components/Chat/DataAnswer/queryResult";
+import { asRecord, type ChatMessage } from "../core";
+import { toDataCall, type DataCall } from "./queryResult";
 
 /** A finished `query_data` run row, or null. Its payload is `{ tool_key, input_str, output }`. */
 export function dataCallOf(message: ChatMessage): DataCall | null {

@@ -12,6 +12,7 @@ vi.mock('@/components/bs-comp/chatComponent/messageStore', async importOriginal 
         select ? select(store.getState()) : store.getState(),
 }));
 vi.mock('@bisheng/chat', () => ({
+    APP_COMPOSER_APPEARANCE: {},
     ConversationComposer: ({ showStop, onStop }: { showStop: boolean; onStop: () => void }) =>
         showStop ? <button onClick={onStop}>Stop</button> : null,
 }));
@@ -48,8 +49,7 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 it('marks the running tool interrupted when Stop is clicked, before its late error end frame', async () => {
-    render(<ChatInput wsUrl="localhost/assistant" onBeforSend={async () => [{}]} clear={false} form={false}
-        inputForm={null} onClickClear={vi.fn()} composerAttachments={undefined} />);
+    render(<ChatInput wsUrl="localhost/assistant" onBeforSend={async () => [{}]} composerAttachments={undefined} />);
     await waitFor(() => expect(TestSocket.current.send).toHaveBeenCalled());
     const frame = (data: Record<string, unknown>) => act(() => TestSocket.current.onmessage?.({
         data: JSON.stringify({ chat_id: 'test-chat', ...data }),
