@@ -1,9 +1,4 @@
-export {
-  TreeDepartmentSelect,
-  findDepartmentNodeById,
-  getDepartmentDisplayPath,
-  findDepartmentAncestorIds,
-} from "./TreeDepartmentSelect"
+export { TreeDepartmentSelect } from "./TreeDepartmentSelect"
 export type { TreeDepartmentSelectProps, TreeDepartmentSelectValue } from "./TreeDepartmentSelect"
 
 // F038 lazy department tree (per-layer browse / server search / locate).

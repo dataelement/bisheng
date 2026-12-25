@@ -1,5 +1,5 @@
 import { LoadingState } from "@/components/bs-icons/loading/LoadingState";
-import { Button, notification } from "@bisheng/ui";
+import { Button } from "@bisheng/ui";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FlowControl } from "@/components/Pro/FlowControl";
@@ -148,36 +148,6 @@ export function DepartmentTrafficView({
         type={5}
         onChange={(rows) => handleChange("workFlows", rows)}
       />
-    </div>
-  );
-}
-
-export function DepartmentTrafficControl({
-  dept,
-}: {
-  dept: DepartmentTreeNode;
-}) {
-  const controller = useDepartmentTrafficController(dept, true);
-  return (
-    <div>
-      <DepartmentTrafficView controller={controller} />
-      <Button
-        onClick={() => {
-          void controller
-            .save()
-            .then((saved) => {
-              if (saved)
-                notification.open({
-                  type: "success",
-                  title: controller.t("prompt"),
-                  description: controller.t("saved"),
-                });
-            })
-            .catch(showApiError);
-        }}
-      >
-        {controller.t("save")}
-      </Button>
     </div>
   );
 }

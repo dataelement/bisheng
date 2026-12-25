@@ -51,53 +51,6 @@ export interface TreeDepartmentSelectProps {
   testId?: string
 }
 
-/** 在树中按主键 id 查找节点（保留供仍持有整树的调用方使用）。 */
-export function findDepartmentNodeById(
-  nodes: DepartmentTreeNode[],
-  id: number
-): DepartmentTreeNode | null {
-  for (const n of nodes) {
-    if (n.id === id) return n
-    if (n.children?.length) {
-      const hit = findDepartmentNodeById(n.children, id)
-      if (hit) return hit
-    }
-  }
-  return null
-}
-
-/** 从根到该节点的完整路径文案，例如 `总部 / 研发中心` */
-export function getDepartmentDisplayPath(nodes: DepartmentTreeNode[], id: number): string {
-  const dfs = (arr: DepartmentTreeNode[], stack: string[]): string | null => {
-    for (const n of arr) {
-      if (n.id === id) return [...stack, n.name].join(" / ")
-      if (n.children?.length) {
-        const hit = dfs(n.children, [...stack, n.name])
-        if (hit) return hit
-      }
-    }
-    return null
-  }
-  return dfs(nodes, []) ?? ""
-}
-
-/** 从根到目标节点的 id 链，用于展开祖先节点 */
-export function findDepartmentAncestorIds(
-  nodes: DepartmentTreeNode[],
-  targetId: number,
-  prefix: number[] = []
-): number[] | null {
-  for (const n of nodes) {
-    const chain = [...prefix, n.id]
-    if (n.id === targetId) return chain
-    if (n.children?.length) {
-      const hit = findDepartmentAncestorIds(n.children, targetId, chain)
-      if (hit) return hit
-    }
-  }
-  return null
-}
-
 /** Join a single-path pruned tree (path-tree response) into a `a / b / c` label. */
 function pathLabelOf(tree: DepartmentSearchResult | null, defaultName: string): string {
   if (!tree) return ""
