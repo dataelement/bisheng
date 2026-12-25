@@ -37,8 +37,12 @@ async def get_all_files_from_session(
     :param execution_tasks: Execute Task List
     :return: List with file details
     """
-    # Process File List
-    all_from_session_files = file_details
+    # Platform-provided skills, user uploads and scratch files are not session
+    # output. Recording them put thousands of skill files into output_result and
+    # uploaded each one again when the task finished.
+    all_from_session_files = [
+        file for file in file_details if _zone_of(file.get("rel_path") or "") not in NON_DELIVERABLE_ZONES
+    ]
 
     # Deduplication
     seen = set()

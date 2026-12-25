@@ -7,6 +7,7 @@ from starlette.websockets import WebSocket, WebSocketDisconnect, WebSocketState
 from bisheng.linsight.domain.models.linsight_session_version import (
     LinsightSessionVersionDao,
     SessionVersionStatusEnum,
+    public_output_result,
 )
 from bisheng.linsight.domain.services.state_message_manager import (
     LinsightStateMessageManager,
@@ -48,7 +49,8 @@ class MessageStreamHandle:
             return None
         if info.status == SessionVersionStatusEnum.COMPLETED:
             return MessageData(
-                event_type=MessageEventType.FINAL_RESULT, data={"output_result": info.output_result or {}}
+                event_type=MessageEventType.FINAL_RESULT,
+                data={"output_result": public_output_result(info.output_result)},
             )
         if info.status == SessionVersionStatusEnum.TERMINATED:
             return MessageData(event_type=MessageEventType.TASK_TERMINATED, data={})
