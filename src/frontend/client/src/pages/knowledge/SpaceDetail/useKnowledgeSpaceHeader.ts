@@ -13,7 +13,7 @@ import { useAuthContext, useVersionManagementEnabled } from "~/hooks";
 export function useKnowledgeSpaceHeader({
   space,
   currentFolderId,
-  onDeleteFile,
+  onRefreshFiles,
   localize,
   showToast,
 }: UseKnowledgeSpaceHeaderOptions) {
@@ -74,7 +74,7 @@ export function useKnowledgeSpaceHeader({
     });
     queryClient.invalidateQueries({ queryKey: ["file-versions"] });
     // Signal parent to reload file list (same pattern used by batch delete/retry).
-    onDeleteFile("");
+    onRefreshFiles();
   };
 
   // Share = copy the space share link (mirrors the desktop CopyShareLinkButton);

@@ -1327,18 +1327,6 @@ export async function renameFolderApi(
     }
 }
 
-/**
- * Delete a folder (recursively deletes all children)
- */
-export async function deleteFolderApi(space_id: string, folder_id: string): Promise<void> {
-    const res = await request.delete(
-        `/api/v1/knowledge/space/${space_id}/folders/${folder_id}`
-    ) as ApiResponse<null> & { message?: string; msg?: string };
-    if (res?.status_code !== undefined && res.status_code !== 200) {
-        throw new Error(res.status_message || res.message || res.msg || "delete folder failed");
-    }
-}
-
 // ─────────────────────────────────────────────
 // API functions — File management
 // ─────────────────────────────────────────────
@@ -1466,13 +1454,6 @@ export async function renameFileApi(
     return request.put(`/api/v1/knowledge/space/${space_id}/files/${file_id}`, { name });
 }
 
-/**
- * Delete a single file
- */
-export async function deleteFileApi(space_id: string, file_id: string): Promise<void> {
-    return request.delete(`/api/v1/knowledge/space/${space_id}/files/${file_id}`);
-}
-
 // ─────────────────────────────────────────────
 // API functions — Move (F034)
 // ─────────────────────────────────────────────
@@ -1522,22 +1503,6 @@ export interface MoveResult {
 // ─────────────────────────────────────────────
 // API functions — Batch operations
 // ─────────────────────────────────────────────
-
-/**
- * Batch delete files and/or folders
- */
-export async function batchDeleteApi(
-    space_id: string,
-    data: { file_ids?: number[]; folder_ids?: number[] }
-): Promise<void> {
-    const res = await request.post(
-        `/api/v1/knowledge/space/${space_id}/files/batch-delete`,
-        data
-    ) as ApiResponse<null> & { message?: string; msg?: string };
-    if (res?.status_code !== undefined && res.status_code !== 200) {
-        throw new Error(res.status_message || res.message || res.msg || "batch delete failed");
-    }
-}
 
 /**
  * Retry duplicate files (replace existing)

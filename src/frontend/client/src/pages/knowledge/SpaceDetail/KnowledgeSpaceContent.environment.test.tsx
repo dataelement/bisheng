@@ -119,8 +119,7 @@ it("preserves search and selection through narrow/wide layout without rechecking
     onCreateFolder: mockNoop,
     onDownloadFile: mockNoop,
     onRenameFile: mockNoop,
-    onDeleteFile: mockNoop,
-    onBatchDeleteFiles: async () => true,
+    onRefreshFiles: mockNoop,
     onEditTags: mockNoop,
     onRetryFile: mockNoop,
   };

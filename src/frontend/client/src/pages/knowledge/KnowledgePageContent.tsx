@@ -332,8 +332,7 @@ export function KnowledgePageContent({ model }: KnowledgePageContentProps) {
                 })
               }
               onRenameFile={fileUpload.handleRenameFile}
-              onDeleteFile={fileUpload.handleDeleteFile}
-              onBatchDeleteFiles={fileUpload.handleBatchDelete}
+              onRefreshFiles={() => void fileManager.loadFiles(1)}
               onEditTags={fileUpload.handleEditTags}
               onRetryFile={() =>
                 showToast({

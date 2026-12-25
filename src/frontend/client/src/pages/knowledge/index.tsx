@@ -240,8 +240,6 @@ function useKnowledgePage({
     setTotal: fileManager.setTotal,
     loadFiles: fileManager.loadFiles,
     currentPage: fileManager.currentPage,
-    markPendingDeletion: fileManager.markPendingDeletion,
-    clearPendingDeletion: fileManager.clearPendingDeletion,
   });
 
   const detailFailed = useKnowledgePageRoutes({

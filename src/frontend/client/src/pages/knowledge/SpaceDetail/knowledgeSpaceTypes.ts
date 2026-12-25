@@ -47,9 +47,8 @@ export interface KnowledgeSpaceContentProps {
   onCreateFolder: () => void;
   onDownloadFile: (fileId: string) => void;
   onRenameFile: (fileId: string, newName: string) => void | Promise<void>;
-  onDeleteFile: (fileId: string) => void;
-  /** Optimistic batch delete: removes the given ids in place. Resolves true on success. */
-  onBatchDeleteFiles: (ids: Array<string | number>) => Promise<boolean>;
+  /** Reload the file list from its first page. A later page would be appended instead. */
+  onRefreshFiles: () => void;
   onEditTags: (fileId: string) => void;
   onRetryFile: (fileId: string) => void;
   currentPath: Array<{ id?: string; name: string }>;
@@ -108,7 +107,7 @@ export interface UseKnowledgeSpaceHeaderOptions {
   selectedFiles: Set<string>;
   space: KnowledgeSpaceContentProps["space"];
   currentFolderId?: KnowledgeSpaceContentProps["currentFolderId"];
-  onDeleteFile: KnowledgeSpaceContentProps["onDeleteFile"];
+  onRefreshFiles: KnowledgeSpaceContentProps["onRefreshFiles"];
   localize: KnowledgeUiPorts["localize"];
   showToast: KnowledgeUiPorts["showToast"];
 }
@@ -131,7 +130,7 @@ export interface UseKnowledgeUploadsOptions {
   space: KnowledgeSpaceContentProps["space"];
   onUploadFile: KnowledgeSpaceContentProps["onUploadFile"];
   onUploadFolder: KnowledgeSpaceContentProps["onUploadFolder"];
-  onDeleteFile: KnowledgeSpaceContentProps["onDeleteFile"];
+  onRefreshFiles: KnowledgeSpaceContentProps["onRefreshFiles"];
   currentFolderId: KnowledgeSpaceContentProps["currentFolderId"];
   onDragStateChange: KnowledgeSpaceContentProps["onDragStateChange"];
 }
@@ -154,8 +153,7 @@ export interface UseKnowledgeFileActionsOptions {
   canBatchDelete: boolean;
   deletionScopeKey: string;
   space: KnowledgeSpaceContentProps["space"];
-  onDeleteFile: KnowledgeSpaceContentProps["onDeleteFile"];
-  onBatchDeleteFiles: KnowledgeSpaceContentProps["onBatchDeleteFiles"];
+  onRefreshFiles: KnowledgeSpaceContentProps["onRefreshFiles"];
   onEditTags: KnowledgeSpaceContentProps["onEditTags"];
 }
 

@@ -40,7 +40,7 @@ describe("useFileManager — F027 infinite-scroll guards", () => {
     // isAppending = page > 1 is the trigger; append merges unique rows into the loaded snapshot.
     expect(src).toMatch(/const\s+isAppending\s*=\s*page\s*>\s*1/);
     expect(src).toMatch(
-      /const\s+nextFiles\s*=\s*isAppending\s*\?\s*mergeFilesById\(previous,\s*filteredData\)\s*:\s*filteredData/,
+      /const\s+nextFiles\s*=\s*isAppending\s*\?\s*mergeFilesById\(previous,\s*incomingData\)\s*:\s*incomingData/,
     );
     expect(src).toMatch(/setFiles\(nextFiles\)/);
   });

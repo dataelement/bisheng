@@ -35,7 +35,7 @@ export function useKnowledgeUploads({
   space,
   onUploadFile,
   onUploadFolder,
-  onDeleteFile,
+  onRefreshFiles,
   currentFolderId,
   onDragStateChange,
 }: UseKnowledgeUploadsOptions) {
@@ -65,7 +65,7 @@ export function useKnowledgeUploads({
   const refreshAfterWebLinkImport = () => {
     queryClient.invalidateQueries({ queryKey: ["file-versions"] });
     dispatchKnowledgeSpaceFilesRefresh(space.id);
-    onDeleteFile("");
+    onRefreshFiles();
     void refreshQuota();
   };
 
