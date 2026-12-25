@@ -354,6 +354,7 @@ const RegularToolCall: FC<ToolCallDisplayProps> = ({ toolCall: storedCall, showC
                 : 0;
     const name = resolveToolName(toolCall, localize);
     const label = (() => {
+        if (toolCall.title && !stopped) return toolCall.title;
         // web_fetch shares the web card but reads one page instead of searching.
         const phase =
             variant === "knowledge"

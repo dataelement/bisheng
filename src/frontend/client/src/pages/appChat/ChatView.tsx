@@ -24,6 +24,8 @@ import {
 } from "~/pages/Subscription/Article/AddToKnowledgeModal";
 import ChatInput from "./ChatInput";
 import ChatMessages from "./ChatMessages";
+import { AssistantWelcome } from "./components/AssistantWelcome";
+import { GuideQuestions } from "./components/GuideQuestions";
 import { ChatEmptyState } from "./components/ChatEmptyState";
 import { copyAppChatOrigin, copyAppChatReturnTo } from "~/pages/appChat/appChatOrigin";
 import { appConversationsState } from "./store/appSidebarAtoms";
@@ -154,8 +156,11 @@ export default function ChatView({ data, cid, v, readOnly, isGuestMode = false, 
   /** 与侧栏「分享应用」一致：仅 can_share === true 时展示对话顶栏分享入口 */
   const hideShare = canShareConversation === false;
 
+  // A new assistant conversation opens on the welcome layout.
+  const showWelcome = !hasMessages && !readOnly && Number(data?.flow_type) === 5;
+
   /** 无消息且无需展示开场白 / 引导问题 / 工作流表单时显示主区域空状态 */
-  const showChatEmptyState = messages.length === 0 && (
+  const showChatEmptyState = !hasMessages && !showWelcome && (
     readOnly || (conversations.length === 0 && !data?.guide_word && !running?.inputForm && !running?.guideWord?.length)
   );
 
@@ -164,8 +169,8 @@ export default function ChatView({ data, cid, v, readOnly, isGuestMode = false, 
   }, [data]);
 
   return (
-    <div className="relative h-full flex flex-col">
-      <div className="min-h-0 flex-1 flex flex-col bg-[position:0_100%] bg-repeat-x bg-[length:10px_432px]">
+    <div className="dsh-chat-surface app-chat-surface relative flex-col">
+      <div className="flex min-h-0 flex-1 flex-col">
         {showChatEmptyState ? (
           <div className="flex min-h-0 flex-1 flex-col">
             <HeaderTitle
@@ -182,7 +187,7 @@ export default function ChatView({ data, cid, v, readOnly, isGuestMode = false, 
           </div>
         ) : (
           <div className="flex min-h-0 flex-1 overflow-hidden">
-            <div className="relative flex min-w-0 flex-1 min-h-0 flex-col overflow-hidden">
+            <div className="dsh-chat-column relative overflow-hidden">
               <HeaderTitle
                 readOnly={readOnly}
                 hideShare={hideShare}
@@ -193,34 +198,47 @@ export default function ChatView({ data, cid, v, readOnly, isGuestMode = false, 
                   flowType: data.flow_type,
                 }}
               />
-              <div className="flex min-h-0 flex-1 overflow-hidden">
-                <div className="relative mx-auto h-full min-h-0 w-full max-w-[800px] flex-1">
-                  <ChatMessages
-                    title={data.name}
-                    logo={Logo}
-                    readOnly={readOnly}
-                    isGuestMode={isGuestMode}
-                    disabledSearch={data.flow_type === 10}
-                    onOpenCitationPanel={onOpenCitationPanel}
-                    activeCitationMessageId={activeCitationMessageId}
-                    selectionActive={!!(cid && selectionState.active && selectionState.chatId === cid)}
+              {/* The composer keeps its place in this list in both layouts, so its
+                  draft and attachments survive the first message. */}
+              <div className={showWelcome ? "app-chat-landing scrollbar-on-scroll" : "flex min-h-0 flex-1 flex-col"}>
+                {showWelcome ? (
+                  <AssistantWelcome
+                    name={data.name}
+                    greeting={data.guide_word?.trim() ? data.guide_word : data.desc}
+                    logo={<AppAvator className="size-9 min-w-9" iconClassName="size-9" url={data.logo} id={data.name} flowType={data.flow_type} />}
                   />
-                </div>
-              </div>
-              {!readOnly &&
-                (cid && selectionState.active && selectionState.chatId === cid ? (
-                  /* F028: input is replaced by the selection toolbar at 100% width */
-                  <div className="z-10 w-full max-w-[800px] mx-auto shrink-0 bg-[#fff] dark:bg-[#1B1B1B] py-1.5">
-                    <MessageSelectionToolbar
-                      chatId={cid}
-                      messages={selectableMessages}
-                      onExportToLocal={isH5 ? () => setExportSheetOpen(true) : undefined}
-                      onImportToKnowledge={() => setImportModalOpen(true)}
+                ) : (
+                  <div className="relative min-h-0 w-full flex-1">
+                    <ChatMessages
+                      title={data.name}
+                      logo={Logo}
+                      readOnly={readOnly}
+                      isGuestMode={isGuestMode}
+                      disabledSearch={data.flow_type === 10}
+                      onOpenCitationPanel={onOpenCitationPanel}
+                      activeCitationMessageId={activeCitationMessageId}
+                      selectionActive={!!(cid && selectionState.active && selectionState.chatId === cid)}
                     />
                   </div>
-                ) : (
-                  <ChatInput v={v} readOnly={readOnly} />
-                ))}
+                )}
+                {!readOnly &&
+                  (cid && selectionState.active && selectionState.chatId === cid ? (
+                    /* F028: input is replaced by the selection toolbar at 100% width */
+                    <div className="dsh-chat-composer-seat z-10">
+                      <MessageSelectionToolbar
+                        chatId={cid}
+                        messages={selectableMessages}
+                        onExportToLocal={isH5 ? () => setExportSheetOpen(true) : undefined}
+                        onImportToKnowledge={() => setImportModalOpen(true)}
+                      />
+                    </div>
+                  ) : (
+                    <ChatInput v={v} readOnly={readOnly} />
+                  ))}
+                {showWelcome && !running?.error?.code && !running?.inputDisabled && !!running?.guideWord?.length && (
+                  <GuideQuestions questions={running.guideWord} />
+                )}
+              </div>
             </div>
 
             {citationPanelElement}

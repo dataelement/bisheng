@@ -3198,7 +3198,8 @@
     "unknownApp": "不明なアプリ",
     "noDescription": "説明はありません",
     "emptyShared": "この共有会話にはまだメッセージがありません",
-    "stopped": "停止済み"
+    "stopped": "停止済み",
+    "resend": "再送信"
   },
   "knowledgeAccess": {
     "failed": "ナレッジスペースの権限を読み込めませんでした。ページを更新して再試行してください。",

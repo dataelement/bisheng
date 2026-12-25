@@ -55,11 +55,12 @@ const DeepThinkingGroup: FC<DeepThinkingGroupProps> = memo(
 
         // Auto-collapse the moment the run finishes — i.e. the main answer
         // starts streaming and isStreaming flips false — so focus moves to the
-        // answer body without a manual click. Manual toggling stays intact
-        // afterward since we only react to the streaming → done falling edge.
+        // answer body without a manual click. Once the user has toggled the
+        // group, their choice stands.
         const wasStreamingRef = useRef(isStreaming);
+        const toggledRef = useRef(false);
         useEffect(() => {
-            if (wasStreamingRef.current && !isStreaming) {
+            if (wasStreamingRef.current && !isStreaming && !toggledRef.current) {
                 setIsExpanded(false);
             }
             wasStreamingRef.current = isStreaming;
@@ -75,6 +76,7 @@ const DeepThinkingGroup: FC<DeepThinkingGroupProps> = memo(
 
         const handleClick = useCallback((e: MouseEvent<HTMLButtonElement>) => {
             e.preventDefault();
+            toggledRef.current = true;
             setIsExpanded((prev) => !prev);
         }, []);
 
@@ -129,6 +131,7 @@ const DeepThinkingGroup: FC<DeepThinkingGroupProps> = memo(
                 <button
                     type="button"
                     onClick={handleClick}
+                    aria-expanded={isExpanded}
                     className={cn(BUTTON_STYLES.base, isStreaming && "animate-pulse")}
                 >
                     <span>{label}</span>

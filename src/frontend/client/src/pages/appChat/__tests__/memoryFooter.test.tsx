@@ -1,6 +1,6 @@
 import { messagesForPresentation } from "@bisheng/chat/core";
 import { render, screen, waitFor } from "@testing-library/react";
-import { createRef } from "react";
+import { createRef, type ReactNode } from "react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { ClientMessageFooter } from "../components/ClientMessageFooter";
 import {
@@ -20,7 +20,7 @@ jest.mock("~/api/memory", () => ({
 jest.mock("~/hooks", () => ({ useLocalize: () => (key: string) => key }));
 // The package entry pulls the markdown stack (ESM); only the copy action is used here.
 jest.mock("@bisheng/chat", () => ({ CopyMessageAction: () => null }));
-jest.mock("~/components/Chat/Messages/Content/CitationReferencesDrawer", () => ({ __esModule: true, default: () => null }));
+jest.mock("~/components/Chat/Messages/Content/CitationReferencesDrawer", () => ({ __esModule: true, default: ({ actionButtons }: { actionButtons?: ReactNode }) => <>{actionButtons}</> }));
 jest.mock("~/components/Chat/MessageSelection", () => ({ ExportSelectionButton: () => null }));
 jest.mock("~/components/Voice/TextToSpeechButton", () => ({ TextToSpeechButton: () => null }));
 jest.mock("../components/MessageButtons", () => ({
@@ -38,7 +38,7 @@ const MEMORY_FRAME = {
   chat_id: "c1",
 };
 
-function renderFooter(rows: unknown[], mode: "assistant" | "workflow", alignActionsRight: boolean) {
+function renderFooter(rows: unknown[], mode: "assistant" | "workflow") {
   const messages = messagesForPresentation(rows, { mode, sessionKey: "c1" });
   const answer = messages[messages.length - 1];
   return render(
@@ -51,7 +51,6 @@ function renderFooter(rows: unknown[], mode: "assistant" | "workflow", alignActi
               message={answer}
               contentRef={createRef<HTMLDivElement>()}
               readOnly={false}
-              alignActionsRight={alignActionsRight}
             />
           }
         />
@@ -86,16 +85,18 @@ it("reads a memory WebSocket message and pins it on the round's answer (AC-21)",
   expect(takeQueuedMemoryFlags("c1")).toBeUndefined();
 });
 
-it("keeps assistant answer actions right-aligned without a memory entry", () => {
+it("keeps assistant answer actions always visible, without a memory entry", () => {
   const { rows } = attachMemoryFlags([QUESTION, ANSWER], readMemoryFrame(MEMORY_FRAME)!.flags);
-  renderFooter(rows, "assistant", true);
-  expect(screen.getByTestId("message-buttons").parentElement).toHaveClass("ml-auto");
+  renderFooter(rows, "assistant");
+  const actions = screen.getByTestId("message-buttons").parentElement;
+  expect(actions).toHaveClass("dsh-message-actions");
+  expect(actions?.className).not.toContain("opacity-0");
   expect(screen.queryByRole("button", { name: /memory\./ })).not.toBeInTheDocument();
   expect(mockApi.getMemoryTurnApi).not.toHaveBeenCalled();
 });
 
 it("does not fetch memory flags for an answer restored from history", () => {
-  renderFooter([QUESTION, ANSWER], "assistant", true);
+  renderFooter([QUESTION, ANSWER], "assistant");
   expect(screen.getByTestId("message-buttons")).toBeInTheDocument();
   expect(mockApi.getMemoryFlagsApi).not.toHaveBeenCalled();
 });
@@ -103,7 +104,7 @@ it("does not fetch memory flags for an answer restored from history", () => {
 it("never shows attribution under a workflow answer (AC-87)", async () => {
   const workflowAnswer = { ...ANSWER, category: "output_msg" };
   const { rows } = attachMemoryFlags([QUESTION, workflowAnswer], readMemoryFrame(MEMORY_FRAME)!.flags);
-  renderFooter(rows, "workflow", false);
+  renderFooter(rows, "workflow");
   await waitFor(() => expect(screen.getByTestId("message-buttons")).toBeInTheDocument());
   expect(screen.queryByRole("button", { name: /memory\.attribution\.entry/ })).toBeNull();
   expect(screen.queryByRole("button", { name: /memory\.notice/ })).toBeNull();

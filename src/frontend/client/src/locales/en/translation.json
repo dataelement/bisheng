@@ -3274,7 +3274,8 @@
     "unknownApp": "Unknown app",
     "noDescription": "No description available",
     "emptyShared": "This shared conversation has no messages yet",
-    "stopped": "Stopped"
+    "stopped": "Stopped",
+    "resend": "Resend"
   },
   "knowledgeAccess": {
     "failed": "Could not load knowledge space permissions. Refresh the page to try again.",

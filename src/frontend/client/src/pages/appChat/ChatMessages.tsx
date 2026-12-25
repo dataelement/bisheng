@@ -1,6 +1,5 @@
 // @ts-strict-ignore
-import { ConversationMessages, SuggestedQuestions } from "@bisheng/chat";
-import { UserAvatar } from "@bisheng/ui";
+import { ConversationMessages, type ConversationMessageSlots } from "@bisheng/chat";
 import {
   messagesForPresentation,
   asRecord,
@@ -11,9 +10,7 @@ import {
 } from "@bisheng/chat/core";
 import { ClientChatMarkdown } from "./components/ClientChatMarkdown";
 import { MessageCheckbox } from "~/components/Chat/MessageSelection";
-import { useAuthContext } from "~/hooks";
 import { ChatErrorCard } from "~/components/ChatErrorCard";
-import { resolveChatAuthor } from "~/utils/chatAuthor";
 import { ClientMessageFooter } from "./components/ClientMessageFooter";
 import { ClientMessageAttachments } from "./components/ClientMessageAttachments";
 import { ClientUserActions } from "./components/ClientUserActions";
@@ -25,7 +22,9 @@ import { SelectionMessagesProvider, SelectAllBelowBanner } from "~/components/Ch
 import type { SelectableMessage } from "~/hooks/useMessageSelection";
 import { useLocalize } from "~/hooks";
 import InputForm from "./components/InputForm";
-import InputFormSkill from "./components/InputFormSkill";
+import { ConversationRows } from "./components/ConversationRows";
+import { GuideQuestions } from "./components/GuideQuestions";
+import { buildTurnItems } from "./assistantTurns";
 import { bishengConfState, currentChatState, currentRunningState } from "./store/atoms";
 import { memoryStepLabel } from "~/components/Memory/memoryStep";
 import { MemorySearchHits } from "~/components/Memory/MemorySearchHits";
@@ -66,12 +65,10 @@ export default function ChatMessages({
   selectionActive = false,
 }: ChatMessagesProps) {
   const { messageScrollRef, messages, chatId } = useMessage(readOnly);
-  const { inputForm, guideWord, inputDisabled, error } = useRecoilValue(currentRunningState);
+  const { inputForm, guideWord, inputDisabled, error, running } = useRecoilValue(currentRunningState);
   const chatState = useRecoilValue(currentChatState);
   const config = useRecoilValue(bishengConfState);
   const localize = useLocalize();
-  const { user } = useAuthContext();
-  const privateViewer = readOnly || isGuestMode ? undefined : user;
 
   // F028 selection messages — filtered to question + answer categories so
   // ``buildPairGroup`` (array-position adjacency) walks the right
@@ -86,145 +83,143 @@ export default function ChatMessages({
       }));
   }, [messages]);
 
-  console.log("messages :>> ", chatState, messages, guideWord);
-
-  const remark = chatState?.flow?.guide_word;
-  const alignActionsRight = Number(chatState?.flow?.flow_type) === 5 && !readOnly && !isGuestMode;
-
-  const presented = maskMemoryRuns(
-    messagesForPresentation(
-      remark
-        ? [{ category: "guide_word", message: remark, chat_ui_key: `${chatId}:greeting` }, ...messages]
-        : messages,
-      { mode: chatState?.flow.flow_type === 10 ? "workflow" : "assistant", sessionKey: chatId ?? "" },
-    ),
-    (step) => memoryStepLabel(step, localize),
+  const flow = chatState?.flow;
+  const isWorkflow = Number(flow?.flow_type) === 10;
+  const remark = flow?.guide_word;
+  const runLabels = createRunLabels(localize);
+  const rows = messagesForPresentation(
+    remark ? [{ category: "guide_word", message: remark, chat_ui_key: `${chatId}:greeting` }, ...messages] : messages,
+    { mode: isWorkflow ? "workflow" : "assistant", sessionKey: chatId ?? "" },
   );
+  // The step group words memory runs itself; workflow rows get their label here.
+  const presented = isWorkflow ? maskMemoryRuns(rows, (step) => memoryStepLabel(step, localize)) : rows;
   const answerCalls = useStableDataCalls(presented);
+  const items = buildTurnItems(presented, {
+    catalog: flow,
+    labels: runLabels,
+    running: Boolean(running) && !isWorkflow,
+    groupRuns: !isWorkflow,
+  });
+  const lastItem = items[items.length - 1];
+
+  const slots: ConversationMessageSlots = {
+    runPresentation: (message) =>
+      isMemoryRun(message)
+        ? { title: message.text || localize("memory.tool_operation"), unavailable: false }
+        : dataStepOf(message)
+          ? { title: localize(dataStepOf(message)![message.final ? "done" : "running"]), unavailable: false }
+          : describeRun(message, flow, runLabels),
+    // F132: a memory search run opens to the items it returned (owner's own list).
+    runDetail: (message) => {
+      const call = dataCallOf(message);
+      const result = call && parseQueryResult(call);
+      if (result) return <QueryDetail query={result} />;
+      if (!isMemoryRun(message)) return undefined;
+      const ids = memoryRunItemIds(message);
+      return ids.length ? <MemorySearchHits itemIds={ids} /> : undefined;
+    },
+    content: (text, message) =>
+      message.category === "credit_exhausted" ? (
+        <ChatErrorCard errorType="credit_exhausted" errorCode={26121} />
+      ) : ["divider", "separator"].includes(message.category) ? (
+        localize(text)
+      ) : (
+        <DataAnswer content={text} calls={answerCalls(message.key)} streaming={!message.final}>
+          {(extras) => (
+            <ClientChatMarkdown
+              content={text}
+              readOnly={Boolean(readOnly)}
+              citations={message.raw.citations as import("@bisheng/chat").ChatCitation[] | undefined}
+              messageId={message.sourceMessageId}
+              onOpenCitationPanel={onOpenCitationPanel}
+              {...extras}
+            />
+          )}
+        </DataAnswer>
+      ),
+    attachments: (message) => (
+      <ClientMessageAttachments message={message} conversationId={chatId ?? ""} isGuestMode={isGuestMode} />
+    ),
+    selection: (message) =>
+      selectionActive && message.sourceMessageId && ["user", "answer"].includes(message.kind) ? (
+        <MessageCheckbox
+          chatId={chatId ?? ""}
+          messageId={message.sourceMessageId}
+          className="mt-2 ml-2 shrink-0"
+        />
+      ) : undefined,
+    footer: (message, contentRef) =>
+      message.category === "credit_exhausted" ? undefined : message.kind === "user" ? (
+        !readOnly && (
+          <ClientUserActions
+            createTime={displayText(message.raw.create_time)}
+            text={message.text}
+            canResend={!error?.code && !inputDisabled && !isWorkflow}
+            searchUrl={!disabledSearch ? config?.dialog_quick_search : undefined}
+          />
+        )
+      ) : (
+        <ClientMessageFooter
+          message={message}
+          contentRef={contentRef}
+          readOnly={Boolean(readOnly)}
+          hideFeedback={isGuestMode}
+          onOpenCitationPanel={onOpenCitationPanel}
+          activeCitationMessageId={activeCitationMessageId}
+        />
+      ),
+  };
+
+  const handleChoice = (message: ChatMessage, value: string) => {
+    const payload = asRecord(message.payload);
+    emitAreaTextEvent({
+      action: EVENT_TYPE.MESSAGE_INPUT,
+      data: {
+        nodeId: payload.node_id,
+        msgId: message.raw.id,
+        message: JSON.stringify({ ...payload, hisValue: value }),
+        data: { [String(payload.key)]: value },
+      },
+    });
+  };
 
   return (
     <div
       id="messageScrollPanne"
       data-testid="app-chat-messages"
       ref={messageScrollRef}
-      className="h-full overflow-y-auto scrollbar-hide pt-2 pb-44 px-4"
+      className="dsh-chat-message-scroll h-full overflow-y-auto scrollbar-on-scroll"
     >
       <SelectionMessagesProvider messages={selectableMessages}>
         {selectionActive && messages.length > 0 && <SelectAllBelowBanner scrollRef={messageScrollRef} />}
-        <ConversationMessages
-          messages={presented}
-          canExecute={!readOnly}
-          labels={{
-            confirm: localize("com_bschoose_confirm"),
-            confirmed: localize("com_bschoose_confirmed"),
-            thinking: localize("com_bs_reasoning_thinking"),
-            completed: localize("com_bs_reasoning_done"),
-            stopped: localize("appChat.stopped"),
-          }}
-          onChoice={(message, value) => {
-            const payload = asRecord(message.payload);
-            emitAreaTextEvent({
-              action: EVENT_TYPE.MESSAGE_INPUT,
-              data: {
-                nodeId: payload.node_id,
-                msgId: message.raw.id,
-                message: JSON.stringify({ ...payload, hisValue: value }),
-                data: { [String(payload.key)]: value },
-              },
-            });
-          }}
-          slots={{
-            runPresentation: (message) =>
-              isMemoryRun(message)
-                ? { title: message.text || localize("memory.tool_operation"), unavailable: false }
-                : dataStepOf(message)
-                  ? { title: localize(dataStepOf(message)![message.final ? "done" : "running"]), unavailable: false }
-                  : describeRun(message, chatState?.flow, createRunLabels(localize)),
-            // F132: a memory search run opens to the items it returned (owner's own list).
-            runDetail: (message) => {
-              const call = dataCallOf(message);
-              const result = call && parseQueryResult(call);
-              if (result) return <QueryDetail query={result} />;
-              if (!isMemoryRun(message)) return undefined;
-              const ids = memoryRunItemIds(message);
-              return ids.length ? <MemorySearchHits itemIds={ids} /> : undefined;
-            },
-            title: (message) => message.kind === "user"
-              ? resolveChatAuthor(message.raw, privateViewer).name ?? ""
-              : title,
-            avatar: (message) => {
-              if (message.kind !== "user") return logo;
-              const author = resolveChatAuthor(message.raw, privateViewer);
-              return <UserAvatar className="size-6" fallbackClassName="text-caption" name={author.name} src={author.avatar} />;
-            },
-            content: (text, message) =>
-              message.category === "credit_exhausted" ? (
-                <ChatErrorCard errorType="credit_exhausted" errorCode={26121} />
-              ) : ["divider", "separator"].includes(message.category) ? (
-                localize(text)
-              ) : (
-                <DataAnswer content={text} calls={answerCalls(message.key)} streaming={!message.final}>
-                  {(extras) => (
-                    <ClientChatMarkdown
-                      content={text}
-                      readOnly={Boolean(readOnly)}
-                      citations={message.raw.citations as import("@bisheng/chat").ChatCitation[] | undefined}
-                      messageId={message.sourceMessageId}
-                      onOpenCitationPanel={onOpenCitationPanel}
-                      {...extras}
-                    />
-                  )}
-                </DataAnswer>
-              ),
-            attachments: (message) => (
-              <ClientMessageAttachments message={message} conversationId={chatId ?? ""} isGuestMode={isGuestMode} />
-            ),
-            selection: (message) =>
-              selectionActive && message.sourceMessageId && ["user", "answer"].includes(message.kind) ? (
-                <MessageCheckbox
-                  chatId={chatId ?? ""}
-                  messageId={message.sourceMessageId}
-                  className="mt-2 ml-2 shrink-0"
-                />
-              ) : undefined,
-            footer: (message, contentRef) =>
-              message.category === "credit_exhausted" ? undefined : message.kind === "user" ? (
-                !readOnly && (
-                  <ClientUserActions
-                    createTime={displayText(message.raw.create_time)}
-                    text={message.text}
-                    canResend={!error?.code && !inputDisabled && chatState?.flow.flow_type !== 10}
-                    searchUrl={!disabledSearch ? config?.dialog_quick_search : undefined}
-                  />
-                )
-              ) : (
-                <ClientMessageFooter
-                  message={message}
-                  contentRef={contentRef}
-                  readOnly={Boolean(readOnly)}
-                  hideFeedback={isGuestMode}
-                  onOpenCitationPanel={onOpenCitationPanel}
-                  activeCitationMessageId={activeCitationMessageId}
-                  alignActionsRight={alignActionsRight}
-                />
-              ),
-          }}
-        />
-
-        {guideWord && !error?.code && !inputDisabled && !inputForm && !readOnly && (
-          <SuggestedQuestions
-            questions={guideWord}
-            canExecute={!readOnly}
-            onSelect={(word) => emitAreaTextEvent({ action: EVENT_TYPE.INPUT_SUBMIT, data: word })}
+        <div className="dsh-chat-content">
+          <ConversationRows
+            items={items}
+            slots={slots}
+            waiting={Boolean(running) && !isWorkflow && lastItem?.type === "message" && lastItem.message.kind === "user"}
+            renderOther={(message) => (
+              <ConversationMessages
+                messages={[message]}
+                canExecute={!readOnly}
+                labels={{
+                  confirm: localize("com_bschoose_confirm"),
+                  confirmed: localize("com_bschoose_confirmed"),
+                  thinking: localize("com_bs_reasoning_thinking"),
+                  completed: localize("com_bs_reasoning_done"),
+                  stopped: localize("appChat.stopped"),
+                }}
+                onChoice={handleChoice}
+                slots={{ ...slots, title: () => title, avatar: () => logo }}
+              />
+            )}
           />
-        )}
-        {!readOnly &&
-          !error?.code && inputForm &&
-          (chatState?.flow.flow_type === 10 ? (
-            <InputForm data={inputForm} flow={chatState.flow} logo={logo} />
-          ) : (
-            <InputFormSkill flow={chatState.flow} logo={logo} />
-          ))}
+          {isWorkflow && guideWord && !error?.code && !inputDisabled && !inputForm && !readOnly && (
+            <GuideQuestions questions={guideWord} />
+          )}
+          {isWorkflow && !readOnly && !error?.code && inputForm && (
+            <InputForm data={inputForm} flow={flow} logo={logo} />
+          )}
+        </div>
       </SelectionMessagesProvider>
     </div>
   );

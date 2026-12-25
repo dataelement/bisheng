@@ -7,7 +7,7 @@ import store from '~/store';
 import AppChat from './index';
 import Share from '../share';
 import { appConversationsState } from './store/appSidebarAtoms';
-import { chatIdState, chatsState } from './store/atoms';
+import { chatIdState, chatsState, runningState } from './store/atoms';
 
 jest.mock('~/hooks', () => ({
     useLocalize: () => (key: string) => key,
@@ -27,6 +27,8 @@ jest.mock('./useWebsocket', () => ({ useWebSocket: jest.fn() }));
 jest.mock('~/utils', () => ({ cn: (...values: string[]) => values.filter(Boolean).join(' '), generateUUID: () => 'new-chat' }));
 jest.mock('~/components/Avator', () => ({ __esModule: true, default: () => null }));
 jest.mock('./ChatInput', () => ({ __esModule: true, default: () => <textarea aria-label="Message input" /> }));
+jest.mock('./components/AssistantWelcome', () => ({ AssistantWelcome: ({ name, greeting }: { name: string; greeting?: string }) => <div data-testid="welcome">{name}|{greeting}</div> }));
+jest.mock('./components/GuideQuestions', () => ({ GuideQuestions: ({ questions }: { questions: string[] }) => <div data-testid="guide">{questions.join()}</div> }));
 jest.mock('./ChatMessages', () => ({ __esModule: true, default: () => <div>Conversation messages</div> }));
 jest.mock('~/components/illustrations', () => ({ ArticleQAIllustration: () => null }));
 jest.mock('~/components/Chat/ChatView', () => ({ __esModule: true, default: () => null }));
@@ -166,4 +168,37 @@ it('renders existing shared history as read-only', async () => {
     expect(screen.queryByText('appChat.emptyShared')).toBeNull();
     expect(screen.queryByRole('button', { name: 'com_app_chat_empty_cta' })).toBeNull();
     expect(screen.queryByRole('textbox', { name: 'Message input' })).toBeNull();
+});
+
+function setupAssistant(flow: Partial<Chat['flow']>) {
+    const chat = conversation([]);
+    Object.assign(chat.flow, { flow_type: 5, name: 'Sales helper' }, flow);
+    render(<RecoilRoot initializeState={({ set }) => {
+        set(chatIdState, 'current');
+        set(chatsState, { current: chat });
+        set(runningState, { current: { running: false, inputDisabled: false, error: { code: '', data: null }, inputForm: true, showUpload: true, showStop: false, guideWord: ['First question'], showReRun: false } } as never);
+    }}><MemoryRouter initialEntries={['/app/current/flow/5']}>
+        <Probe />
+        <Routes><Route path="/app/:conversationId/:fid/:type" element={<AppChat />} /></Routes>
+    </MemoryRouter></RecoilRoot>);
+    return chat;
+}
+
+it('opens a new assistant conversation on the welcome layout and keeps the draft when it starts (AC-01, AC-03)', async () => {
+    const chat = setupAssistant({ guide_word: 'Ask me about sales' });
+    expect(await screen.findByTestId('welcome')).toHaveTextContent('Sales helper|Ask me about sales');
+    expect(screen.getByTestId('guide')).toHaveTextContent('First question');
+    const input = screen.getByRole('textbox', { name: 'Message input' });
+    fireEvent.change(input, { target: { value: 'Unsent draft' } });
+    act(() => updateChats({ current: { ...chat, messages: [message('question')] } }));
+    expect(screen.getByText('Conversation messages')).toBeInTheDocument();
+    expect(screen.queryByTestId('welcome')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('guide')).not.toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Message input' })).toBe(input);
+    expect(input).toHaveValue('Unsent draft');
+});
+
+it.each([['a description', 'Sales data', 'Sales helper|Sales data'], ['nothing', '', 'Sales helper|']])('falls back to %s without an opening message (AC-01)', async (_name, desc, expected) => {
+    setupAssistant({ guide_word: '  ', desc } as never);
+    expect((await screen.findByTestId('welcome')).textContent).toBe(expected);
 });

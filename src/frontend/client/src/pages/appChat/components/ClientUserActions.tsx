@@ -2,21 +2,29 @@ import { Outlined } from 'bisheng-icons';
 import { emitAreaTextEvent, EVENT_TYPE } from '../useAreaText';
 import { useLocalize } from '~/hooks';
 import { formatStrTime } from '~/utils';
+import '~/components/Chat/message-actions.css';
+
 interface ClientUserActionsProps {
     text: string;
     canResend: boolean;
     searchUrl?: string;
     createTime?: string;
 }
+
 export function ClientUserActions({ text, canResend, searchUrl, createTime }: ClientUserActionsProps) {
     const localize = useLocalize();
     const handleResend = (send: boolean) => emitAreaTextEvent({ action: EVENT_TYPE.RE_ENTER, autoSend: send, text });
-    return <div className="flex justify-end mt-2 opacity-0 group-hover:opacity-100 transition-opacity gap-2">
-        {createTime && <span className="text-slate-400 text-sm pt-0.5">{formatStrTime(createTime, localize('shared:app_chat.timestamp_format'))}</span>}
-        <div className="flex gap-0.5 text-gray-400 cursor-pointer self-end">
-            {canResend && <Outlined.Edit className="size-6 p-1 hover:text-gray-500" onClick={() => handleResend(false)} />}
-            {canResend && <Outlined.Refresh className="size-6 p-1 hover:text-gray-500" onClick={() => handleResend(true)} />}
-            {searchUrl && <Outlined.Search className="size-6 p-1 hover:text-gray-500" onClick={() => window.open(searchUrl + encodeURIComponent(text))} />}
-        </div>
+    const actions = [
+        canResend && { label: localize('com_ui_edit'), Icon: Outlined.Edit, onClick: () => handleResend(false) },
+        canResend && { label: localize('appChat.resend'), Icon: Outlined.Refresh, onClick: () => handleResend(true) },
+        searchUrl && { label: localize('com_ui_search'), Icon: Outlined.Search, onClick: () => window.open(searchUrl + encodeURIComponent(text)) },
+    ].filter((action) => !!action);
+    return <div className="dsh-message-actions flex items-center justify-end">
+        {createTime && <time className="dsh-message-time">{formatStrTime(createTime, localize('shared:app_chat.timestamp_format'))}</time>}
+        {actions.map(({ label, Icon, onClick }) => (
+            <button key={label} type="button" className="dsh-message-action" title={label} aria-label={label} onClick={onClick}>
+                <Icon aria-hidden />
+            </button>
+        ))}
     </div>;
 }
