@@ -1,17 +1,15 @@
 // @ts-strict-ignore
 import { modelConfigRefresh, normalizeModelNames } from './modelConfig';
 import type {
-  QueryObserverResult,
   UseInfiniteQueryOptions,
-  UseQueryOptions,
   UseQueryResult,
 } from '@tanstack/react-query';
-import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useRecoilValue } from 'recoil';
 import { getWorkbenchModelListApi } from '~/api';
 import { inviteCode } from '~/api/linsight';
 import type * as t from '~/types/chat';
-import type { ConversationListParams, ConversationListResponse, TCheckUserKeyResponse, TEndpointsConfig } from '~/types/chat';
+import type { ConversationListParams, ConversationListResponse } from '~/types/chat';
 import { QueryKeys, dataService } from '~/types/chat';
 import store from '~/store';
 

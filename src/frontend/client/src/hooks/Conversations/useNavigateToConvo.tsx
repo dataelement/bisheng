@@ -5,13 +5,16 @@ import { Constants, QueryKeys } from '~/types/chat';
 import store from '~/store';
 import { logger } from '~/utils';
 
+/** The conversation list adds the app fields, which the shared type does not declare. */
+type ListedConversation = TConversation & { flowId?: string; flowType?: number };
+
 const useNavigateToConvo = (index = 0) => {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const clearAllConversations = store.useClearConvoState();
   const { setConversation } = store.useCreateConversationAtom(index);
 
-  const navigateToConvo = (conversation?: TConversation | null, invalidateMessages = false) => {
+  const navigateToConvo = (conversation?: ListedConversation | null, invalidateMessages = false) => {
     if (!conversation) {
       logger.warn('conversation', 'Conversation not provided to `navigateToConvo`');
       return;
