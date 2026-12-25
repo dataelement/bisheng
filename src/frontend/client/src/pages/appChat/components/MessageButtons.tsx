@@ -13,12 +13,10 @@ import { chatIdState, chatsState } from "../store/atoms";
 // copy, like, dislike, export, read aloud.
 interface MessageButtonsProps {
     id: string | number; text: string; onCopy: () => void; data?: number; hideFeedback?: boolean;
-    /** shown before the buttons (the timestamp) */
-    leading?: ReactNode;
     /** extra action buttons, placed after feedback (export) */
     children?: ReactNode;
 }
-export default function MessageButtons({ id, text, onCopy, data, hideFeedback = false, leading = null, children = null }: MessageButtonsProps) {
+export default function MessageButtons({ id, text, onCopy, data, hideFeedback = false, children = null }: MessageButtonsProps) {
     const localize = useLocalize();
     const [copied, setCopied] = useState(false)
     const chatId = useRecoilValue(chatIdState)
@@ -57,8 +55,7 @@ export default function MessageButtons({ id, text, onCopy, data, hideFeedback = 
         copyTrackingApi(id)
     }
 
-    return <div className="dsh-response-actions flex items-center opacity-0 group-hover:opacity-100 transition-opacity">
-        {leading}
+    return <>
         <button
             type="button"
             className="dsh-message-action"
@@ -77,5 +74,5 @@ export default function MessageButtons({ id, text, onCopy, data, hideFeedback = 
         )}
         {children}
         <TextToSpeechButton className="dsh-message-action" messageId={String(id)} text={text} />
-    </div>
+    </>
 };

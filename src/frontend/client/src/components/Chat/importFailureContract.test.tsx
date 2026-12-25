@@ -51,6 +51,8 @@ jest.mock('~/components/Chat/HeaderTitle', () => () => null);
 jest.mock('~/components/Avator', () => () => null);
 jest.mock('~/components/svg', () => ({ Spinner: () => null }));
 jest.mock('~/components/ui/Card', () => ({ Card: ({ children }: { children: React.ReactNode }) => <>{children}</>, CardContent: ({ children }: { children: React.ReactNode }) => <>{children}</> }));
+jest.mock('~/pages/appChat/components/AssistantWelcome', () => ({ AssistantWelcome: () => null }));
+jest.mock('~/pages/appChat/components/GuideQuestions', () => ({ GuideQuestions: () => null }));
 jest.mock('./Presentation', () => ({ __esModule: true, default: ({ children }: { children: React.ReactNode }) => <>{children}</> }));
 jest.mock('./Landing', () => () => null);
 jest.mock('~/pages/appChat/ChatInput', () => () => null);
