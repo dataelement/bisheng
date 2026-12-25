@@ -39,6 +39,3 @@
 
 /* Layout only: native component visuals come from @bisheng/ui. */
 .productTabs { flex: 1 1 auto; min-width: 0; }
-
-.productSegments { flex: 1 1 auto; min-width: 0; overflow-x: auto; }
-.segmentIcon { width: var(--vnext-geometry-16); height: var(--vnext-geometry-16); object-fit: contain; flex: none; }

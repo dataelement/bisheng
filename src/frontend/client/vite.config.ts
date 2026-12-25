@@ -5,7 +5,6 @@ import react from '@vitejs/plugin-react';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'path';
-import { visualizer } from "rollup-plugin-visualizer";
 import type { Plugin } from 'vite';
 import { defineConfig } from 'vite';
 import { compression } from 'vite-plugin-compression2';
@@ -116,41 +115,6 @@ export default defineConfig(({ command, mode }) => {
           navigateFallbackDenylist: [/^\/oauth/],
         },
         includeAssets: [],
-        // manifest: {
-        //   name: 'Deepseek',
-        //   short_name: 'Deepseek',
-        //   display: 'standalone',
-        //   background_color: '#000000',
-        //   theme_color: '#009688',
-        //   icons: [
-        //     {
-        //       src: 'assets/favicon-32x32.png',
-        //       sizes: '32x32',
-        //       type: 'image/png',
-        //     },
-        //     {
-        //       src: 'assets/favicon-16x16.png',
-        //       sizes: '16x16',
-        //       type: 'image/png',
-        //     },
-        //     {
-        //       src: 'assets/apple-touch-icon-180x180.png',
-        //       sizes: '180x180',
-        //       type: 'image/png',
-        //     },
-        //     {
-        //       src: 'assets/icon-192x192.png',
-        //       sizes: '192x192',
-        //       type: 'image/png',
-        //     },
-        //     {
-        //       src: 'assets/maskable-icon.png',
-        //       sizes: '512x512',
-        //       type: 'image/png',
-        //       purpose: 'maskable',
-        //     },
-        //   ],
-        // },
       }),
       sourcemapExclude({ excludeNodeModules: true }),
       compression({
@@ -179,10 +143,6 @@ export default defineConfig(({ command, mode }) => {
           }
         ]
       }),
-      // visualizer({
-      //   open: true, // 打包后自动打开分析页面
-      //   filename: "stats.html",
-      // })
     ],
     publicDir: './public',
     build: {
@@ -241,9 +201,6 @@ export default defineConfig(({ command, mode }) => {
               if (normalizedId.includes('@codesandbox/sandpack')) {
                 return 'sandpack';
               }
-              if (normalizedId.includes('react-virtualized')) {
-                return 'virtualization';
-              }
               if (normalizedId.includes('i18next') || normalizedId.includes('react-i18next')) {
                 return 'i18n';
               }
@@ -252,15 +209,6 @@ export default defineConfig(({ command, mode }) => {
               }
               if (normalizedId.includes('date-fns')) {
                 return 'date-utils';
-              }
-              if (normalizedId.includes('@dicebear')) {
-                return 'avatars';
-              }
-              // if (normalizedId.includes('react-dnd') || normalizedId.includes('react-flip-toolkit')) {
-              //   return 'react-interactions';
-              // }
-              if (normalizedId.includes('react-hook-form')) {
-                return 'forms';
               }
               if (normalizedId.includes('react-router-dom')) {
                 return 'routing';
@@ -292,9 +240,6 @@ export default defineConfig(({ command, mode }) => {
               ) {
                 return 'markdown-processing';
               }
-              if (normalizedId.includes('monaco-editor') || normalizedId.includes('@monaco-editor')) {
-                return 'code-editor';
-              }
               if (normalizedId.includes('react-window') || normalizedId.includes('react-virtual')) {
                 return 'virtualization';
               }
@@ -311,18 +256,6 @@ export default defineConfig(({ command, mode }) => {
                 normalizedId.includes('fetch')
               ) {
                 return 'http-client';
-              }
-              if (
-                normalizedId.includes('react-spring') ||
-                normalizedId.includes('react-transition-group')
-              ) {
-                return 'animations';
-              }
-              if (normalizedId.includes('react-select') || normalizedId.includes('downshift')) {
-                return 'advanced-inputs';
-              }
-              if (normalizedId.includes('heic-to')) {
-                return 'heic-converter';
               }
 
               // Existing chunks
@@ -343,9 +276,6 @@ export default defineConfig(({ command, mode }) => {
               }
               if (normalizedId.includes('@tanstack')) {
                 return 'tanstack-vendor';
-              }
-              if (normalizedId.includes('@headlessui')) {
-                return 'headlessui';
               }
               // xlsx-populate: Excel file handling
               if (normalizedId.includes('xlsx-populate')) {
@@ -413,10 +343,6 @@ export default defineConfig(({ command, mode }) => {
         $fonts: path.resolve(__dirname, 'public/fonts'),
         // SUL-licensed nodebox is unused (only static/react-ts templates); stub it out of the bundle.
         '@codesandbox/nodebox': path.resolve(__dirname, 'stubs/nodebox-stub.ts'),
-        // node-only dynamic imports (see stubs/empty-module.ts) — the polyfill
-        // plugin's `fs` alias mangles the /promises subpath under pnpm layout.
-        'node:fs/promises': path.resolve(__dirname, 'stubs/empty-module.ts'),
-        'fs/promises': path.resolve(__dirname, 'stubs/empty-module.ts'),
       },
     },
   };

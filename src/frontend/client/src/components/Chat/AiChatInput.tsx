@@ -186,7 +186,7 @@ const AiChatInput = memo(
             fileUpload = true,
             voiceInput = true,
             // Off by default: AiChatInput is reused by other surfaces (e.g.
-            // Subscription AiAssistantPanel) that must not expose task mode.
+            // the subscription dock) that must not expose task mode.
             taskModeEntry = false,
             taskMode = false,
         } = features ?? {};

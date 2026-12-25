@@ -141,28 +141,23 @@ Client 通过 `vite-plugin-pwa` 集成 Progressive Web App 能力：
 
 ### 状态管理
 
-Client 采用纯 Zustand 方案，通过 18 个 slice 组织状态（`src/frontend/client/src/store/`）：
+Client 以 Recoil 为主，运行状态（`runStore`）使用 Zustand。文件位于 `src/frontend/client/src/store/`：
 
-| Slice | 职责 |
+| 文件 | 职责 |
 |-------|------|
-| `families` | 对话/消息家族树 |
-| `endpoints` | API 端点配置 |
+| `families` | 按索引区分的对话状态 |
 | `settings` | 用户设置偏好 |
 | `language` | 语言切换 |
-| `linsight` | Linsight 智能体状态 |
-| `prompts` | 提示词模板 |
-| `modeltype` | 模型类型定义 |
-| `search` | 搜索状态 |
-| `submission` | 消息提交队列 |
-| `text` | 文本输入缓冲 |
-| `toast` | 提示通知 |
-| `user` | 用户认证 |
-| `artifacts` | 制品/附件管理 |
-| `preset` | 预设配置 |
-| `temporary` | 临时状态 |
+| `user` | 当前用户 |
+| `artifacts` | artifact 内容与面板开关 |
+| `modeltype` | 当前选中的模型 |
+| `brand` | 品牌配置 |
 | `misc` | 杂项 |
+| `linsight`、`linsightCollapse` | 深度研究任务状态与折叠状态 |
+| `messageSelectionStore` | 消息多选状态 |
+| `runStore` 及 `run*` | 会话运行事件、计划进度、未读消息（Zustand） |
 
-所有 slice 通过 `store/index.ts` 统一导出，组件按需导入对应的 selector。
+前 8 个文件的 atom 由 `store/index.ts` 统一导出，其余按需直接导入。
 
 ## API 通信层
 
