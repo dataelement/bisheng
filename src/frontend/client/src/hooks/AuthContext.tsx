@@ -10,10 +10,9 @@ import {
 } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useRecoilState } from 'recoil';
-import { setTokenHeader, SystemRoles } from '~/types/chat';
+import { setTokenHeader } from '~/types/chat';
 import type * as t from '~/types/chat';
 import {
-  useGetRole,
   useGetUserQuery,
   useLoginUserMutation,
   useLogoutUserMutation,
@@ -47,12 +46,6 @@ const AuthContextProvider = ({
   const [token, setToken] = useState<string | undefined>(undefined);
   const [error, setError] = useState<string | undefined>(undefined);
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
-  const { data: userRole = null } = useGetRole(SystemRoles.USER, {
-    enabled: !!(isAuthenticated && (user?.role ?? '')),
-  });
-  const { data: adminRole = null } = useGetRole(SystemRoles.ADMIN, {
-    enabled: !!(isAuthenticated && user?.role === SystemRoles.ADMIN),
-  });
   useEffect(() => {
     setIsAuthenticated(Boolean(user));
   }, [user])
@@ -257,15 +250,11 @@ const AuthContextProvider = ({
       login,
       logout,
       setError,
-      roles: {
-        [SystemRoles.USER]: userRole,
-        [SystemRoles.ADMIN]: adminRole,
-      },
       isAuthenticated,
       isUserLoading,
     }),
 
-    [user, error, isAuthenticated, token, userRole, adminRole, isUserLoading, login, logout],
+    [user, error, isAuthenticated, token, isUserLoading, login, logout],
   );
 
   return <AuthContext.Provider value={memoedValue}>

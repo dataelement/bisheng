@@ -274,7 +274,6 @@ function AgentTimeline({
                             content={block.content}
                             webContent={[]}
                             messageId={`${messageId}-intermediate-${i}`}
-                            readOnly={false}
                             renderImage={compactImages ? renderCompactImage : undefined}
                         />
                     );
@@ -752,7 +751,6 @@ function AssistantBubble({
                                         citations={message.citations}
                                         messageId={message.messageId}
                                         onOpenCitationPanel={onOpenCitationPanel}
-                                        readOnly={false}
                                         renderImage={knowledgeChatLayout ? renderCompactImage : undefined}
                                         renderLink={renderFileLink}
                                         {...extras}

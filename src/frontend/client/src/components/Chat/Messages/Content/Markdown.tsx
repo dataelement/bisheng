@@ -1,4 +1,4 @@
-export {codeNoExecution,code} from './LegacyMarkdownCode';
+export { codeNoExecution } from './LegacyMarkdownCode';
 import React, { memo, useMemo } from 'react';
 import { useRecoilValue } from 'recoil';
 import { useToastContext } from '~/Providers';

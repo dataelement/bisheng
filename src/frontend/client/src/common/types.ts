@@ -4,10 +4,6 @@ import type * as t from '~/types/chat';
 
 export type CodeBarProps = {
   lang: string;
-  error?: boolean;
-  plugin?: boolean;
-  blockIndex?: number;
-  allowExecution?: boolean;
   codeRef: RefObject<HTMLElement>;
 };
 
@@ -79,7 +75,6 @@ export type TAuthContext = {
   login: (data: t.TLoginUser) => void;
   logout: () => void;
   setError: React.Dispatch<React.SetStateAction<string | undefined>>;
-  roles?: Record<string, t.TRole | null | undefined>;
 };
 
 export type TUserContext = {

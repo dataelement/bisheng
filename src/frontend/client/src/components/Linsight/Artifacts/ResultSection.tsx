@@ -121,7 +121,6 @@ export function ResultSection({
                         {(extras) => (
                             <ClientChatMarkdown
                                 content={answerText}
-                                readOnly={false}
                                 citations={citations}
                                 messageId={messageId}
                                 renderLink={renderLink}

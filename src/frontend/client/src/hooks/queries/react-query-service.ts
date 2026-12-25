@@ -11,29 +11,6 @@ import { QueryKeys } from '~/types/chat/keys';
 import * as s from '~/types/chat/schemas';
 import * as t from '~/types/chat/types';
 
-export const useGetSharedLinkQuery = (
-  conversationId: string,
-  config?: UseQueryOptions<t.TSharedLinkGetResponse>,
-): QueryObserverResult<t.TSharedLinkGetResponse> => {
-  const queryClient = useQueryClient();
-  return useQuery<t.TSharedLinkGetResponse>(
-    [QueryKeys.sharedLinks, conversationId],
-    () => dataService.getSharedLink(conversationId),
-    {
-      refetchOnWindowFocus: false,
-      refetchOnReconnect: false,
-      refetchOnMount: false,
-      onSuccess: (data) => {
-        queryClient.setQueryData([QueryKeys.sharedLinks, conversationId], {
-          conversationId: data.conversationId,
-          shareId: data.shareId,
-        });
-      },
-      ...config,
-    },
-  );
-};
-
 export const useGetModelsQuery = (
   config?: UseQueryOptions<t.TModelsConfig>,
 ): QueryObserverResult<t.TModelsConfig> => {

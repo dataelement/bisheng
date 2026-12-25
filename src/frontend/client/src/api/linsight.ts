@@ -107,13 +107,6 @@ export function bindInviteCode(code: string) {
     return request.post('/api/v1/invite/bind', {code});
 }
 
-// 检查文件解析状态
-export function checkFileParseStatus(ids: string[]) {
-    return request.post('/api/v1/linsight/workbench/file-parsing-status', {
-        file_ids: ids
-    })
-}
-
 // 检查sop排队状态
 export function checkSopQueueStatus(id: string) {
     return request.get('/api/v1/linsight/workbench/queue-status', {
