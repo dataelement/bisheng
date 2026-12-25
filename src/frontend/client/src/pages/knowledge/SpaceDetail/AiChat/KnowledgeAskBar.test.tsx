@@ -100,7 +100,7 @@ test('loads real space tags and transfers the selected tag when asking', async (
 function renderTagInput() {
   const onSend = jest.fn();
   render(<KnowledgeAiInput availableTags={[{ id: 7, name: 'Report' }, { id: 8, name: 'Manual' }]}
-    onSend={onSend} onStop={jest.fn()} isStreaming={false} />);
+    onSend={onSend} />);
   const input = screen.getByTestId('knowledge-ai-input') as HTMLTextAreaElement;
   return { input, onSend };
 }

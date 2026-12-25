@@ -22,8 +22,6 @@ import { useGetBsConfig } from "~/hooks/queries/endpoints/queries";
 import { KnowledgeAiInput } from "./KnowledgeAiInput";
 import desktopLayout from "../KnowledgeSpaceLayout.module.css";
 
-const noop = () => undefined;
-
 interface KnowledgeAskBarProps {
     spaceId: string;
     spaceName: string;
@@ -70,11 +68,8 @@ export function KnowledgeAskBar({ spaceId, spaceName, modelValue }: KnowledgeAsk
                     modelValue={selectedModelId}
                     onModelChange={handleModelChange}
                     onModelAutoChange={handleModelChange}
-                    isStreaming={false}
                     disabled={!bsConfig?.models?.length}
                     onSend={handleSend}
-                    onStop={noop}
-                    variant="box"
                     placeholder={localize("com_knowledge.ask_bar_placeholder")}
                 />
             </div>
