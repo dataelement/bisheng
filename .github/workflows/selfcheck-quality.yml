@@ -55,6 +55,8 @@ jobs:
 
   backend:
     runs-on: ubuntu-latest
+    # Normally under 2 minutes; without a limit a hung test holds the runner for 6 hours.
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: src/backend
@@ -69,7 +71,8 @@ jobs:
       - name: Sync dependencies
         run: uv sync --frozen
       - name: Self-check and setup guide tests
-        run: uv run pytest -q test/selfcheck test/onboarding
+        # A test running over 60 seconds prints every thread's stack, so a hang can be located from the log.
+        run: uv run pytest -q -o faulthandler_timeout=60 test/selfcheck test/onboarding
 
   testids:
     runs-on: ubuntu-latest

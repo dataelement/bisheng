@@ -1,5 +1,11 @@
 import type { CascaderOption, CascaderPath, SelectOption } from '@bisheng/ui';
 
+/**
+ * Model ids are long and often differ only in the suffix, so the model column
+ * is not held to the Cascader's 240px cap (an inline style, hence `!`).
+ */
+export const MODEL_CASCADER_PANEL_CLASS = '[&_[data-cascader-column]:not(:first-child)]:!max-w-none';
+
 /** Provider → models tree as `useModel()` builds it. */
 export interface ModelProviderNode {
     value: string | number;

@@ -325,6 +325,34 @@ async def test_heartbeat_is_written_while_checks_run(db):
     assert seen[0] is not None and seen[1] > seen[0]
 
 
+async def test_the_heartbeat_ends_with_the_run_even_when_its_write_is_in_progress(db, monkeypatch):
+    """Cancelling a write can surface as a driver error; the heartbeat then slept on and pytest never exited."""
+    cleaned = asyncio.Event()
+    update = SelfcheckRunDao.aupdate_fields
+
+    async def slow_heartbeat_write(run_id, **fields):
+        if "heartbeat_at" in fields:
+            try:
+                await cleaned.wait()
+                await asyncio.sleep(0.05)
+            except asyncio.CancelledError:
+                raise RuntimeError("driver error") from None
+        return await update(run_id, **fields)
+
+    class SignalsCleanup(FakeCleanup):
+        async def run(self, run_id):
+            cleaned.set()
+            return []
+
+    monkeypatch.setattr(SelfcheckRunDao, "aupdate_fields", slow_heartbeat_write)
+    run_id = await _new_run()
+    before = asyncio.all_tasks()
+    await _executor([_spec("P", _ok())], cleanup=SignalsCleanup()).run(run_id, ["P"])
+    await asyncio.sleep(0.1)
+
+    assert asyncio.all_tasks() == before, "no heartbeat is left behind"
+
+
 async def test_browser_results_missing_at_the_end_become_unchecked_and_late_posts_are_rejected(db):
     run_id = await _new_run()
 
