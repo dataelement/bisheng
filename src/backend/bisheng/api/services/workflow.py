@@ -34,11 +34,10 @@ from bisheng.common.services.metric_log import emit_metric
 from bisheng.core.context.tenant import strict_tenant_filter
 from bisheng.core.database import get_async_db_session
 from bisheng.core.logger import trace_id_var
-from bisheng.database.models.flow import Flow, FlowDao, FlowStatus, FlowType, UserLinkType
+from bisheng.database.models.flow import Flow, FlowDao, FlowStatus, FlowType
 from bisheng.database.models.flow_version import FlowVersionDao
 from bisheng.database.models.group_resource import ResourceTypeEnum
 from bisheng.database.models.tag import TagBusinessTypeEnum, TagDao
-from bisheng.database.models.user_link import UserLinkDao
 from bisheng.permission.application.access import get_f048_runtime
 from bisheng.permission.application.business_authorization import (
     batch_check_business_actions,
@@ -1488,62 +1487,6 @@ class WorkFlowService(BaseService):
             ],
         )
         return workflow_event
-
-    @classmethod
-    async def get_frequently_used_flows(
-        cls, user: UserPayload, user_link_type: str, page: int = 1, page_size: int = 8
-    ) -> (list[dict], int):
-        """
-        Get common skills
-        """
-        # Setujuuser_idAndtagDapatkanidlist and keep pressingcreate_timeAscending order
-        flow_ids = []
-        user_link_order = {}  # Record the order of each app in the common list of users
-
-        ret = UserLinkDao.get_user_link(user.user_id, [app_type.value for app_type in UserLinkType.app.value])
-        if not ret:
-            return [], 0
-
-        # Save original order andflow_ids
-        for index, user_link in enumerate(ret):
-            flow_ids.append(user_link.type_detail)
-            user_link_order[user_link.type_detail] = index
-
-        # Get a list of skills visible to the user (no pagination as we need to sort manually)
-        with strict_tenant_filter():
-            data, _ = FlowDao.get_all_apps(status=FlowStatus.ONLINE.value, id_list=flow_ids, page=0, limit=0)
-        data = cls.filter_supported_apps(data)
-        data = await cls.filter_apps_by_action(
-            user,
-            data,
-            "visible",
-            exclude_flow_types=CHAT_ENTRY_EXCLUDED_FLOW_TYPES,
-        )
-
-        # Reorder users in the order they are added to the stock
-        data.sort(key=lambda x: user_link_order.get(x["id"], float("inf")))
-
-        # Manual pagination
-        total = len(data)
-        start_index = (page - 1) * page_size
-        end_index = start_index + page_size
-        data = data[start_index:end_index]
-
-        writeable_ids = await cls.aget_writeable_app_ids(user, data)
-        data = cls.add_extra_field(user, data, writeable_ids=writeable_ids)
-        data = await cls.aenrich_apps_can_share(user, data)
-
-        return data, total
-
-    @classmethod
-    def delete_frequently_used_flows(cls, user: UserPayload, user_link_type: str, type_detail: str):
-        UserLinkDao.delete_user_link(user.user_id, user_link_type, type_detail)
-        return True
-
-    @classmethod
-    def add_frequently_used_flows(cls, user: UserPayload, user_link_type: str, type_detail: str):
-        _user_link, is_new = UserLinkDao.add_user_link(user.user_id, user_link_type, type_detail)
-        return is_new
 
     @classmethod
     async def get_uncategorized_flows_envelope(

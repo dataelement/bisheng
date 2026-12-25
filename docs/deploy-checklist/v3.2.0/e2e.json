@@ -9141,10 +9141,10 @@
         "前台配置 recommendedApps（可选）"
       ],
       "method": "API",
-      "steps": "1) GET /api/v1/chat/app/list（分页参数待确认）期望 200；2) GET /api/v1/workstation/app/recommended；3) GET /api/v1/workstation/app/frequently_used；4) GET /api/v1/workstation/app/used。全新部署可能为空，需先在管理端发布一个助手/工作流并授权给测试用户后验证可见。",
+      "steps": "1) GET /api/v1/chat/app/list（分页参数待确认）期望 200；2) GET /api/v1/workstation/app/recommended；3) GET /api/v1/workstation/app/used。全新部署可能为空，需先在管理端发布一个助手/工作流并授权给测试用户后验证可见。",
       "expected": "已发布并授权的应用出现在列表中。",
       "symptom": "应用广场为空（未发布或 OpenFGA 授权缺失）；12044 应用未上线。",
-      "evidence": "src/backend/bisheng/chat_session/api/endpoints/chat.py:25; src/backend/bisheng/workstation/api/endpoints/apps.py:26-259",
+      "evidence": "src/backend/bisheng/chat_session/api/endpoints/chat.py:25; src/backend/bisheng/workstation/api/endpoints/apps.py:28-268",
       "note": "",
       "source": "领域梳理",
       "merged": [],

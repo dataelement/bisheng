@@ -38,11 +38,10 @@ async def app_lists(bot) -> None:
     from bisheng.chat_session.domain.chat import ChatSessionService
 
     # These endpoints filter and decorate in place; there is no single service function to call.
-    from bisheng.workstation.api.endpoints.apps import get_frequently_used_chat, get_recommended_apps, get_used_apps
+    from bisheng.workstation.api.endpoints.apps import get_recommended_apps, get_used_apps
 
     await asyncio.to_thread(lambda: ChatSessionService.get_app_chat_list(login_user=bot))
     await get_recommended_apps(login_user=bot)
-    await get_frequently_used_chat(login_user=bot)
     await get_used_apps(login_user=bot)
 
 
