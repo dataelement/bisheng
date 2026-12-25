@@ -52,7 +52,6 @@ from __future__ import annotations
 
 import asyncio
 import base64
-import hashlib
 import html
 import json
 import os
@@ -1618,7 +1617,3 @@ class WorkspaceBackend(FilesystemBackend):
         if data is None:
             return None
         return str(self._cache_path(rel))
-
-    @staticmethod
-    def md5_bytes(data: bytes) -> str:
-        return hashlib.md5(data).hexdigest()
