@@ -15,6 +15,7 @@ import asyncio
 import inspect
 import time
 from collections.abc import Awaitable, Callable, Iterable, Mapping
+from contextlib import suppress
 from dataclasses import asdict, dataclass, is_dataclass
 from datetime import datetime, timedelta
 from typing import Any, Protocol
@@ -179,7 +180,8 @@ class RunExecutor:
         if run is None:
             raise SelfcheckRunNotFoundError()
         specs = [self._checks[i] if self._checks is not None else registry.get_check(i) for i in item_ids]
-        heartbeat = asyncio.create_task(self._heartbeat(run_id))
+        run_ended = asyncio.Event()
+        heartbeat = asyncio.create_task(self._heartbeat(run_id, run_ended))
         status, error, retained = RUN_FAILED, None, []
         try:
             await self.sweep_stale_runs(exclude_run_id=run_id)
@@ -204,7 +206,9 @@ class RunExecutor:
             except Exception as e:
                 logger.exception("[selfcheck run={}] cleanup failed", run_id)
                 status, error = RUN_FAILED, error or f"清理自检临时数据时出错（{type(e).__name__}: {e}）"
-            heartbeat.cancel()
+            # Not cancel(): cancelling a database write can surface as a driver error, and the loop would go on.
+            run_ended.set()
+            await heartbeat
             try:
                 retained = [*retained, *(await _call(self._bot.release, run_id) or [])]
             except Exception as e:
@@ -334,14 +338,15 @@ class RunExecutor:
     async def _progress(self, run_id: int) -> None:
         await SelfcheckRunDao.aupdate_fields(run_id, summary={"running": sorted(self._running)})
 
-    async def _heartbeat(self, run_id: int) -> None:
-        while True:
+    async def _heartbeat(self, run_id: int, run_ended: asyncio.Event) -> None:
+        while not run_ended.is_set():
             try:
                 await SelfcheckRunDao.aupdate_fields(run_id, heartbeat_at=datetime.now())
             except Exception:
                 # A missed beat is retried next tick; five missed minutes is what marks the run interrupted.
                 logger.exception("[selfcheck run={}] heartbeat write failed", run_id)
-            await asyncio.sleep(self._heartbeat_interval)
+            with suppress(TimeoutError):
+                await asyncio.wait_for(run_ended.wait(), self._heartbeat_interval)
 
     async def _finish(self, run_id, status, browser_items, retained, error) -> dict:
         # Final status first: from here record_browser_result rejects posts.
