@@ -9,7 +9,6 @@ export * from './convos';
 export * from './endpoints';
 export * from './files';
 export { default as getDefaultEndpoint } from './getDefaultEndpoint';
-export { default as getLoginError } from './getLoginError';
 export * from './languages';
 export * from './localStorage';
 export { default as logger } from './logger';

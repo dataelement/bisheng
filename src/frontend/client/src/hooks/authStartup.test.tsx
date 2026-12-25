@@ -31,7 +31,7 @@ jest.mock('~/store', () => ({ __esModule: true, default: jest.requireActual('~/s
 jest.mock('~/hooks/queries/data-provider', () => ({
   useGetBsConfig: () => jest.requireActual('@tanstack/react-query').useQuery(['bishengConfig'], () => mockGetConfig(), { retry: false }),
   useGetRole: () => ({ data: null }),
-  useLoginUserMutation: () => ({ mutate: jest.fn() }), useLogoutUserMutation: (options: typeof mockLogoutOptions) => { mockLogoutOptions = options; return { mutate: mockMutateLogout }; },
+  useLogoutUserMutation: (options: typeof mockLogoutOptions) => { mockLogoutOptions = options; return { mutate: mockMutateLogout }; },
   useGetUserQuery: (config: { enabled: boolean }) => jest.requireActual('@tanstack/react-query').useQuery(['user'], () => mockGetUser(), { enabled: config.enabled, retry: false }),
 }));
 jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: mockTranslate }) }));

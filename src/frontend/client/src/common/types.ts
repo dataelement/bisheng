@@ -65,18 +65,12 @@ export type TOptions = {
 
 export type TAskFunction = (props: TAskProps, options?: TOptions) => void;
 
-export type TResError = {
-  response: { data: { message: string } };
-  message: string;
-};
-
 export type TAuthContext = {
   user: t.TUser | undefined;
   token: string | undefined;
   isAuthenticated: boolean;
   isUserLoading: boolean;
   error: string | undefined;
-  login: (data: t.TLoginUser) => void;
   logout: () => void;
   setError: React.Dispatch<React.SetStateAction<string | undefined>>;
   roles?: Record<string, t.TRole | null | undefined>;
@@ -124,15 +118,6 @@ export interface ExtendedFile {
 }
 
 export type ContextType = { navVisible: boolean; setNavVisible: (visible: boolean) => void };
-export type TLoginLayoutContext = {
-  startupConfig: t.TStartupConfig | null;
-  startupConfigError: unknown;
-  isFetching: boolean;
-  error: string | null;
-  setError: React.Dispatch<React.SetStateAction<string | null>>;
-  headerText: string;
-  setHeaderText: React.Dispatch<React.SetStateAction<string>>;
-};
 
 declare global {
   interface Window {
