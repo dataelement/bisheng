@@ -13,7 +13,6 @@ export * from "./Roles";
 
 export * from "./AuthContext";
 export * from "./ThemeContext";
-export * from "./ScreenshotContext";
 export * from "./ApiErrorBoundaryContext";
 export { default as useToast } from "./useToast";
 export { default as useNewConvo } from "./useNewConvo";
