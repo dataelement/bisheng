@@ -70,11 +70,6 @@ export function userStopLinsightEvent(linsight_session_version_id: string): Prom
     });
 }
 
-// 获取灵思工具
-export function getLinsightTools(): Promise<any> {
-    return request.get('/api/v1/tool/linsight/preset');
-}
-
 /**
  * F035 Track H: skills for the end-user picker (plain login auth). The list
  * holds the turned-on skills plus recommended enterprise skills the user may

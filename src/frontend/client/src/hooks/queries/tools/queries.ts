@@ -2,7 +2,6 @@ import { useQuery } from '@tanstack/react-query';
 import { Constants, QueryKeys, dataService } from '~/types/chat';
 import type { QueryObserverResult, UseQueryOptions } from '@tanstack/react-query';
 import type * as t from '~/types/chat';
-import { getLinsightTools } from '~/api/linsight';
 
 export const useVerifyAgentToolAuth = (
   params: t.VerifyToolAuthParams,
@@ -40,18 +39,3 @@ export const useGetToolCalls = <TData = t.ToolCallResults>(
     },
   });
 };
-
-
-// 灵思内置工具列表
-export const useGetLinsightToolList = () => {
-  return useQuery({
-    queryKey: ['LinsightTools'],
-    queryFn: getLinsightTools,
-    select(data) {
-      return data?.data;
-    },
-    refetchOnWindowFocus: false,
-    refetchOnReconnect: false,
-    refetchOnMount: false,
-  });
-}
