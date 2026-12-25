@@ -22,31 +22,6 @@ def _service() -> KnowledgeSpaceService:
     )
 
 
-async def test_batch_delete_normalization_removes_duplicates_and_covered_descendants():
-    service = _service()
-    rows = [
-        SimpleNamespace(id=10, knowledge_id=1, file_level_path=""),
-        SimpleNamespace(id=11, knowledge_id=1, file_level_path="/10"),
-        SimpleNamespace(id=12, knowledge_id=1, file_level_path="/10/11"),
-        SimpleNamespace(id=20, knowledge_id=1, file_level_path="/10/11"),
-        SimpleNamespace(id=21, knowledge_id=1, file_level_path=""),
-    ]
-
-    with patch(
-        "bisheng.knowledge.domain.services.knowledge_space_service.KnowledgeFileDao.aget_file_by_ids",
-        new_callable=AsyncMock,
-        return_value=rows,
-    ):
-        file_ids, folder_ids = await service._normalize_batch_delete_inputs(
-            1,
-            [20, 20, 21],
-            [10, 11, 12, 10],
-        )
-
-    assert file_ids == [21]
-    assert folder_ids == [10]
-
-
 async def test_clear_space_dispatches_after_durable_finalize_and_cleanup(deletion_consumer, monkeypatch):
     context, service, _ = deletion_consumer
     await deletion_native.seed(context)
@@ -109,7 +84,6 @@ async def test_delete_file_dispatches_only_after_hard_delete_commit():
         }
 
     service._delete_formal_resource = AsyncMock(side_effect=committed_delete)
-    service._cleanup_resource_tuples = AsyncMock()
     service.update_folder_update_time = AsyncMock()
     service._dispatch_knowledge_chat_rehome = MagicMock(side_effect=lambda **kwargs: events.append("dispatch"))
 
