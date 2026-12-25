@@ -250,6 +250,30 @@ body[data-dsh-chat-theme=dark] .chat-welcome-examples { --chat-welcome-icon-ligh
   to { opacity:1; transform:translateX(0); }
 }
 
+/* App conversations (assistant, workflow) reuse the chat surface outside the
+   daily-chat palette, so they supply the bubble color and the centered opening. */
+.app-chat-surface { --dsh-bubble-bg:var(--brand-50); }
+.dark .app-chat-surface { --dsh-bubble-bg:var(--fill-2); }
+/* Room for the workflow "run again" button, which floats 56px above the composer. */
+.app-chat-surface.dsh-chat-surface .dsh-chat-content { padding-bottom:72px; }
+.app-chat-surface .dsh-chat-composer-seat { padding-bottom:0; }
+.app-chat-landing {
+  display:grid; flex:1; min-height:0; overflow-y:auto; padding-block:24px 64px;
+  grid-template:minmax(min-content,1fr) auto minmax(min-content,1fr) / minmax(0,1fr);
+}
+.app-chat-welcome {
+  align-self:end; width:100%; margin-inline:auto; padding:0 32px 20px;
+  max-width:calc(clamp(680px,64cqw,920px) + 64px);
+}
+.app-chat-welcome .app-chat-welcome-greeting { margin-top:12px; color:rgb(var(--text-2)); }
+.app-chat-welcome-greeting :is(p,li) { line-height:24px; }
+.app-chat-questions { width:100%; margin-block-start:4px; }
+.app-chat-questions .chat-welcome-example { cursor:pointer; }
+.app-chat-questions .chat-welcome-example:focus-visible { outline:2px solid rgb(var(--brand-500)); outline-offset:-2px; }
+@media (max-width:767px) {
+  .app-chat-welcome { max-width:100%; padding-inline:16px; }
+}
+
 /* The embedded Chat document may not have the Work palette, so mirror the
    native InputBar aliases with matching light and dark fallbacks. */
 :root[data-bisheng-surface='desktop'] :is(.dsh-chat-surface,.app-chat-composer) {
