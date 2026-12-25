@@ -1,13 +1,14 @@
 """F034 — cross-space retrieval-data migration worker.
 
-When a file is moved to another knowledge space, ``move_items`` flips the DB
-ownership synchronously and dispatches this task per file. The task moves the
+After the DB ownership of a file moves to another knowledge space, the legacy
+task ``migrate_file_vectors`` runs once per file. The task moves the
 file's *retrieval data* (Milvus vectors + ES chunks) from the source space's
 collection/index into the target space's, re-embedding via the target space's
 own model (``add_texts`` — handles differing embedding models), then deletes the
 source-space copies and settles the status.
 
-The legacy entry below retains its callers. ``apply_move_index_item`` is the
+No code dispatches the legacy task any more; it stays registered so that messages
+already in the queue still run. ``apply_move_index_item`` is the
 bounded replacement/checkpoint port for the later F118 Move Owner/J1 assembly.
 Object lifetimes belong to that business operation and deletion manifests;
 the original image-directory name alone does not imply deletion of its keys.
