@@ -13,8 +13,6 @@ vi.mock("@/controllers/API", () => ({}));
 vi.mock("@/controllers/request", () => ({ default: {}, showApiError: vi.fn() }));
 vi.mock("@/pages/KnowledgePage/components/DocxFileViewer", () => ({ default: () => null }));
 vi.mock("@/pages/KnowledgePage/components/TxtFileViewer", () => ({ default: () => null }));
-vi.mock("@/pages/KnowledgePage/components/Guide", () => ({ default: () => null }));
-vi.mock("@/pages/KnowledgePage/components/Markdown", () => ({ default: () => null }));
 vi.mock("@/pages/KnowledgePage/components/RichPreviewFile", () => ({
   default: () => null, isRichKnowledgePreview: () => false,
 }));

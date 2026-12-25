@@ -46,20 +46,6 @@ export async function createKnowledgeTagApi(
 }
 
 /**
- * 修改标签名称
- */
-export async function updateKnowledgeTagApi(
-    knowledge_id: number,
-    tag_id: number,
-    tag_name: string
-): Promise<KnowledgeTagItem> {
-    return await axios.put(`/api/v1/knowledge/tags/${tag_id}`, {
-        knowledge_id,
-        tag_name
-    });
-}
-
-/**
  * 删除指定的标签
  */
 export async function deleteKnowledgeTagApi(knowledge_id: number, tag_id: number, isSpace = false) {
