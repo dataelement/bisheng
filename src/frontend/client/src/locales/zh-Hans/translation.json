@@ -213,8 +213,6 @@
   "com_linsight_step_input": "输入",
   "com_linsight_step_output": "输出",
   "com_linsight_subagent_track": "子智能体 {{0}}",
-  "com_linsight_deep_thinking_done_compact": "已深度思考",
-  "com_linsight_deep_thinking_running_compact": "正在深度思考…",
   "com_linsight_act_web_search": "联网搜索 {{0}} 次",
   "com_linsight_act_web_fetch": "读取网页 {{0}} 次",
   "com_linsight_act_knowledge": "检索知识库 {{0}} 次",
@@ -407,32 +405,6 @@
   "com_search_results": "搜索结果",
   "com_share_desc": "任何人只要拥有链接都可以查看此对话。",
   "com_share_title": "分享对话",
-  "com_tools_web_search": "联网搜索",
-  "com_tools_list_data_tables": "查找可查询的表",
-  "com_tools_describe_data_table": "查看表说明",
-  "com_tools_query_data": "查询数据",
-  "com_tools_web_fetch": "网页读取",
-  "com_tools_state_knowledge_running": "正在检索知识",
-  "com_tools_state_knowledge_failed": "检索知识失败",
-  "com_tools_state_knowledge_done": "已检索知识",
-  "com_tools_state_web_search_running": "正在联网搜索",
-  "com_tools_state_web_search_failed": "联网搜索失败",
-  "com_tools_state_web_search_done": "已联网搜索",
-  "com_tools_state_web_fetch_running": "正在读取网页",
-  "com_tools_state_web_fetch_failed": "读取网页失败",
-  "com_tools_state_web_fetch_done": "已读取网页",
-  "com_tools_state_write_file_done": "已写入文件",
-  "com_tools_state_write_todos_done": "已更新任务清单",
-  "com_tools_state_tool_running": "正在调用 {{name}}",
-  "com_tools_state_tool_failed": "{{name}} 失败",
-  "com_tools_state_tool_done": "已使用 {{name}}",
-  "com_tools_web_page_fallback": "网页",
-  "com_tools_result_fallback": "结果",
-  "com_tools_knowledge_base_fallback": "知识库",
-  "com_tools_knowledge_base_search_failed": "{{name}} 检索失败：{{error}}",
-  "com_tools_knowledge_search": "知识库检索",
-  "com_tools_generic_fallback": "工具",
-  "com_tools_result_count": "{{count}} 个结果",
   "com_ui_all_proper": "所有",
   "com_ui_artifact_click": "点击以打开",
   "com_ui_cancel": "取消",
@@ -502,7 +474,6 @@
   "com_ui_stop": "停止",
   "com_ui_submit": "提交",
   "com_ui_subscription": "订阅",
-  "com_ui_thoughts": "思考内容",
   "com_ui_loading": "正在加载...",
   "com_ui_exit_selection": "退出选择",
   "com_ui_rename_failed": "重命名失败",
@@ -1954,9 +1925,6 @@
   "chatImage": {
     "processingRequired": "图片已保留。请切换到支持识图的模型，或请管理员配置图片解析服务后再发送。"
   },
-  "skillReference": {
-    "readFile": "读取技能参考文件"
-  },
   "com_app_featured_tag": "精选",
   "com_feedback_like": "点赞",
   "com_feedback_dislike": "点踩",
@@ -2118,9 +2086,6 @@
     "awaitingAnswer": "等你回答后继续",
     "stoppedNote": "已停止，做完的步骤和文件都保留着。"
   },
-  "runMessage": {
-    "toolStopped": "{{name}}已停止"
-  },
   "runComposer": {
     "stoppedPlaceholder": "已停止。说一句话就能接着做",
     "runningPlaceholder": "回答进行中，可随时补充，按 Enter 发送",
@@ -2226,11 +2191,6 @@
       "source": "来源"
     }
   },
-  "runTool": {
-    "code": "代码",
-    "params": "参数",
-    "output": "输出"
-  },
   "platformAuth": {
     "sessionChanged": "其他标签页的登录状态已变化，请刷新此页面后继续操作。",
     "reload": "刷新页面",
@@ -2250,24 +2210,5 @@
   },
   "com_notifications_action_request_market_import": "提交了「{{target}}」的企业插件 / 工作台导入申请",
   "com_skill_recommended_enabled": "已允许在对话中选用「{{0}}」",
-  "com_skill_recommended_enable_failed": "没能打开这个技能，请重试",
-  "com_tools_search_tools": "查找工具",
-  "dataAnswer": {
-    "share": "占比",
-    "trace": "{{value}}，查看出处",
-    "from": "数据来自 {{name}}",
-    "viewSql": "查看 SQL",
-    "sqlRows": "SQL，返回 {{count}} 行",
-    "copySql": "复制 SQL",
-    "copied": "已复制",
-    "incomplete": "结果超过行数上限，以下内容只依据前 {{count}} 行。",
-    "trend": "{{name}} 的变化趋势",
-    "separator": "、",
-    "listing": "正在查找相关的表",
-    "listed": "已查找相关的表",
-    "describing": "正在查看表说明",
-    "described": "已查看表说明",
-    "querying": "正在查询数据",
-    "queried": "已查询数据"
-  }
+  "com_skill_recommended_enable_failed": "没能打开这个技能，请重试"
 }

@@ -1,5 +1,6 @@
-import type { ChatMessage } from '@bisheng/chat/core';
-import { dataCallsByAnswer } from './appDataCalls';
+import type { ChatMessage } from '../core';
+import { dataCallsByAnswer } from './dataCalls';
+import { expect, it } from 'vitest';
 
 const row = (key: string, kind: string, payload = {}) => ({ key, kind, final: true, payload }) as unknown as ChatMessage;
 const query = (sql: string) => row(sql, 'run', { tool_key: 'query_data', input_str: JSON.stringify({ sql }), output: 'rows' });

@@ -22,15 +22,14 @@ import { SelectionMessagesProvider, SelectAllBelowBanner } from "~/components/Ch
 import type { SelectableMessage } from "~/hooks/useMessageSelection";
 import { useLocalize } from "~/hooks";
 import InputForm from "./components/InputForm";
-import { ConversationRows } from "./components/ConversationRows";
 import { GuideQuestions } from "./components/GuideQuestions";
-import { buildTurnItems } from "./assistantTurns";
 import { bishengConfState, currentChatState, currentRunningState } from "./store/atoms";
 import { memoryStepLabel } from "~/components/Memory/memoryStep";
 import { MemorySearchHits } from "~/components/Memory/MemorySearchHits";
-import { dataCallOf, useStableDataCalls } from "./appDataCalls";
+import { dataCallOf, useStableDataCalls } from "@bisheng/chat/data-answer";
+import { buildTurnItems, ConversationRows, DATA_SOURCE_STEP_I18N } from "@bisheng/chat/steps";
+import { ClientChatHost } from "~/components/Chat/ClientChatHost";
 import { DataAnswer, parseQueryResult, QueryDetail } from "~/components/Chat/DataAnswer";
-import { DATA_SOURCE_STEP_I18N } from "~/utils/toolCallName";
 import { isMemoryRun, maskMemoryRuns, memoryRunItemIds } from "./appMemory";
 import { useMessage } from "./useMessages";
 
@@ -192,7 +191,7 @@ export default function ChatMessages({
       <SelectionMessagesProvider messages={selectableMessages}>
         {selectionActive && messages.length > 0 && <SelectAllBelowBanner scrollRef={messageScrollRef} />}
         <div className="dsh-chat-content">
-          <ConversationRows
+          <ClientChatHost><ConversationRows
             items={items}
             slots={slots}
             waiting={Boolean(running) && !isWorkflow && lastItem?.type === "message" && lastItem.message.kind === "user"}
@@ -211,7 +210,7 @@ export default function ChatMessages({
                 slots={{ ...slots, title: () => title, avatar: () => logo }}
               />
             )}
-          />
+          /></ClientChatHost>
           {isWorkflow && guideWord && !error?.code && !inputDisabled && !inputForm && !readOnly && (
             <GuideQuestions questions={guideWord} />
           )}

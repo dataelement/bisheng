@@ -14,22 +14,17 @@
  *                     "查看代码和输出" opens the
  *                     call's parameters and output (ToolCodeOutput, F004 T060)
  */
-import { ChatErrorCard } from '~/components/ChatErrorCard';
-import { parseFailureInfo } from '~/utils/failureInfo';
 import { Outlined } from "bisheng-icons";
 import { AlertCircle, StopCircle } from "lucide-react";
 import { memo, useEffect, useState, type FC } from "react";
-import type { AgentToolCall } from "~/api/chatApi";
-import { isMemoryToolEvent } from "~/api/memory";
-import { MemorySearchHits } from "~/components/Memory/MemorySearchHits";
-import { describeMemoryStep, memoryStepLabel, mergeMemorySearchSteps } from "~/components/Memory/memoryStep";
-import { useLocalize } from "~/hooks";
-import { STOPPED_TOOL_NOTE } from "~/hooks/unifiedRun";
-import { cn } from "~/utils";
-import { toolCallDisplayName } from "~/utils/toolCallName";
-import { DATA_SOURCE_STEP_I18N, DATA_SOURCE_TOOL_I18N } from "~/utils/toolCallName";
-import { parseQueryResult, QueryDetail, toDataCall } from "../DataAnswer";
+import { cn } from "@bisheng/ui";
+import { describeMemoryStep, isMemoryToolEvent, memoryStepLabel, mergeMemorySearchSteps, STOPPED_TOOL_NOTE } from "../core";
+import { useChatHost, type ChatHost } from "../components/ChatHost";
+import { QueryDetail } from "../data-answer/QueryDetail";
+import { parseQueryResult, toDataCall } from "../data-answer/queryResult";
+import { DATA_SOURCE_STEP_I18N, DATA_SOURCE_TOOL_I18N, toolCallDisplayName } from "./toolCallName";
 import { hasToolCodeOutput, ToolCodeOutput } from "./ToolCodeOutput";
+import type { AgentToolCall } from "./types";
 
 export interface ToolCallDisplayProps {
     toolCall: AgentToolCall;
@@ -57,23 +52,33 @@ function classifyToolType(tc: AgentToolCall): "knowledge" | "web" | "tool" {
 // to whatever the backend advertises (tool.name).
 const BUILTIN_TOOL_I18N: Record<string, string> = {
     ...DATA_SOURCE_TOOL_I18N,
-    search_knowledge_bases: "com_tools_knowledge_search",
-    web_search: "com_tools_web_search",
-    web_fetch: "com_tools_web_fetch",
-    read_skill_file: "skillReference.readFile",
-    search_tools: "com_tools_search_tools",
+    search_knowledge_bases: "shared:run_steps.knowledge_search",
+    web_search: "shared:run_steps.web_search",
+    web_fetch: "shared:run_steps.web_fetch",
+    read_skill_file: "shared:run_steps.read_skill_file",
+    search_tools: "shared:run_steps.search_tools",
 };
 
 function resolveToolName(
     tc: AgentToolCall,
-    localize: ReturnType<typeof useLocalize>,
+    localize: ChatHost["localize"],
 ): string {
     const key = BUILTIN_TOOL_I18N[(tc.tool_name || "").toLowerCase()];
     if (key) return localize(key);
-    return toolCallDisplayName(tc.display_name || tc.tool_name || localize("com_tools_generic_fallback"));
+    return toolCallDisplayName(tc.display_name || tc.tool_name || localize("shared:run_steps.generic_fallback"));
 }
 
-function parseResults(raw: any): any[] {
+/** The fields read from a tool result, which has no fixed shape. */
+interface ResultFields {
+    title?: string; name?: string; source?: string; url?: string; label?: string;
+    text?: unknown; output?: unknown; result?: unknown; value?: unknown;
+    chunk?: unknown; content?: unknown; retrieval_summary?: unknown;
+    knowledge_base_name?: string; kb_name?: string;
+    file_title?: string;
+}
+type ResultItem = string | ResultFields;
+
+function parseResults(raw: unknown): ResultItem[] {
     if (raw === null || raw === undefined || raw === "") return [];
     if (Array.isArray(raw)) return raw;
     if (typeof raw === "string") {
@@ -91,7 +96,7 @@ function parseResults(raw: any): any[] {
     return [{ text: String(raw) }];
 }
 
-function extractChipLabel(item: any, variant: string, localize: ReturnType<typeof useLocalize>): string {
+function extractChipLabel(item: ResultItem, variant: string, localize: ChatHost["localize"]): string {
     if (!item) return "";
     if (typeof item === "string") {
         return item.slice(0, 24);
@@ -101,7 +106,7 @@ function extractChipLabel(item: any, variant: string, localize: ReturnType<typeo
             item.title ||
             item.name ||
             item.source ||
-            (item.url ? safeHostname(item.url) : localize("com_tools_web_page_fallback"))
+            (item.url ? safeHostname(item.url) : localize("shared:run_steps.web_page_fallback"))
         )
             .toString()
             .slice(0, 24);
@@ -115,7 +120,7 @@ function extractChipLabel(item: any, variant: string, localize: ReturnType<typeo
         item.output ||
         item.result ||
         item.value ||
-        localize("com_tools_result_fallback");
+        localize("shared:run_steps.result_fallback");
     return String(value).slice(0, 48);
 }
 
@@ -128,8 +133,8 @@ function safeHostname(url: string): string {
  * favicon service — Google's s2 endpoint is blocked in mainland China), and
  * falls back to the Globe icon on load failure.
  */
-const WebResultChip: FC<{ item: any; chip: string }> = ({ item, chip }) => {
-    const url = item?.url;
+const WebResultChip: FC<{ item: ResultItem; chip: string }> = ({ item, chip }) => {
+    const url = typeof item === "string" ? undefined : item.url;
     const host = url ? safeHostname(url) : "";
     const [faviconFailed, setFaviconFailed] = useState(false);
     const showFavicon = !!host && !faviconFailed;
@@ -165,9 +170,9 @@ const WebResultChip: FC<{ item: any; chip: string }> = ({ item, chip }) => {
 };
 
 /** For web results: dedupe by hostname (or title if no url), preserve search-result order. */
-function normaliseWebResults(items: any[]): any[] {
+function normaliseWebResults(items: ResultItem[]): ResultFields[] {
     const seen = new Set<string>();
-    const out: any[] = [];
+    const out: ResultFields[] = [];
     for (const raw of items) {
         if (!raw) continue;
         const item = typeof raw === "string" ? { title: raw } : raw;
@@ -192,8 +197,8 @@ function normaliseWebResults(items: any[]): any[] {
  * inline with the successful chips instead of dropping them silently.
  */
 export function normaliseKnowledgeResults(
-    items: any[],
-    localize: ReturnType<typeof useLocalize>,
+    items: ResultItem[],
+    localize: ChatHost["localize"],
 ): { id: string; name: string; error?: string }[] {
     const seen = new Map<string, { id: string; name: string; error?: string }>();
     const order: string[] = [];
@@ -229,7 +234,7 @@ export function normaliseKnowledgeResults(
                 return "";
             })()
             : name;
-        const finalName = fallbackName || localize("com_tools_knowledge_base_fallback");
+        const finalName = fallbackName || localize("shared:run_steps.knowledge_base_fallback");
         const key = id || finalName;
         const existing = seen.get(key);
         if (existing) {
@@ -265,17 +270,17 @@ const variantStyles = {
  * The row says what the call did and whether it worked — "已记下 1 条记忆",
  * "记忆写入被拒绝：内容里有相对时间" — but never shows memory text, which is not in
  * the event. A finished search with hits, or a finished remember/correct, opens to
- * list its items (MemorySearchHits); several back-to-back searches arrive as one row.
+ * list its items when the host can show them; several back-to-back searches arrive as one row.
  */
 export const MemoryToolStep: FC<{ toolCalls: ToolCallDisplayProps["toolCall"][]; showConnector: boolean }> = ({
     toolCalls,
     showConnector,
 }) => {
-    const localize = useLocalize();
+    const { localize, renderMemoryItems } = useChatHost();
     const [open, setOpen] = useState(false);
     const steps = toolCalls.map((call) => describeMemoryStep(call));
     const step = steps.length > 1 ? mergeMemorySearchSteps(steps) : steps[0];
-    const expandable = step.state === "done" && step.itemIds.length > 0;
+    const expandable = Boolean(renderMemoryItems) && step.state === "done" && step.itemIds.length > 0;
     const icon =
         step.state === "running" ? (
             <Outlined.Loading size={16} className="shrink-0 animate-spin text-primary" />
@@ -315,7 +320,7 @@ export const MemoryToolStep: FC<{ toolCalls: ToolCallDisplayProps["toolCall"][];
                 )}
                 {expandable && open && (
                     <div className="mt-2">
-                        <MemorySearchHits itemIds={step.itemIds} />
+                        {renderMemoryItems?.(step.itemIds)}
                     </div>
                 )}
             </div>
@@ -323,7 +328,7 @@ export const MemoryToolStep: FC<{ toolCalls: ToolCallDisplayProps["toolCall"][];
     );
 };
 
-const ToolCallDisplay: FC<ToolCallDisplayProps> = memo(({ toolCall, showConnector = false }) =>
+export const ToolCallDisplay: FC<ToolCallDisplayProps> = memo(({ toolCall, showConnector = false }) =>
     isMemoryToolEvent(toolCall) ? (
         <MemoryToolStep toolCalls={[toolCall]} showConnector={showConnector} />
     ) : (
@@ -332,7 +337,7 @@ const ToolCallDisplay: FC<ToolCallDisplayProps> = memo(({ toolCall, showConnecto
 );
 
 const RegularToolCall: FC<ToolCallDisplayProps> = ({ toolCall: storedCall, showConnector = false }) => {
-    const localize = useLocalize();
+    const { localize, renderFailure } = useChatHost();
     // F004: a call that was running when the user stopped the run is stored
     // with this note in `error`. It is shown as stopped, not as a failure.
     const stopped = !storedCall.inflight && storedCall.error === STOPPED_TOOL_NOTE;
@@ -366,8 +371,8 @@ const RegularToolCall: FC<ToolCallDisplayProps> = ({ toolCall: storedCall, showC
         const dataStep = DATA_SOURCE_STEP_I18N[toolCall.tool_name];
         if (dataStep && state !== "failed" && !stopped) return localize(dataStep[state]);
         return stopped
-            ? localize("runMessage.toolStopped", { name })
-            : localize(`com_tools_state_${phase}_${state}`, { name });
+            ? localize("shared:run_steps.tool_stopped", { name })
+            : localize(`shared:run_steps.state_${phase}_${state}`, { name });
     })();
     const style = variantStyles[variant];
     // Panel only renders when there is actual content: errors, or finished
@@ -441,7 +446,7 @@ const RegularToolCall: FC<ToolCallDisplayProps> = ({ toolCall: storedCall, showC
                         variant !== "tool" &&
                         resultCount > 0 && (
                             <span>
-                                （{localize("com_tools_result_count", { count: resultCount })}）
+                                （{localize("shared:run_steps.result_count", { count: resultCount })}）
                             </span>
                         )}
                     {hasDetails && !toolCall.inflight && (
@@ -458,8 +463,8 @@ const RegularToolCall: FC<ToolCallDisplayProps> = ({ toolCall: storedCall, showC
                     className={cn("grid transition-all duration-300 ease-out", expanded && "mt-2")}
                     style={{ gridTemplateRows: expanded ? "1fr" : "0fr" }}
                 >
-                    <div className="overflow-hidden min-h-0 text-xs text-text-secondary">
-                        {parseFailureInfo(toolCall.failure_info) && <ChatErrorCard failureInfo={toolCall.failure_info} />}
+                    <div className="overflow-hidden min-h-0 text-xs text-text-2">
+                        {toolCall.failure_info ? renderFailure?.(toolCall.failure_info) : null}
                         {toolCall.error && !toolCall.failure_info && (
                             <div className="leading-[22px]">{toolCall.error}</div>
                         )}
@@ -479,7 +484,7 @@ const RegularToolCall: FC<ToolCallDisplayProps> = ({ toolCall: storedCall, showC
                                                 ? "bg-red-50 text-red-600 dark:bg-red-950/30 dark:text-red-300"
                                                 : "bg-[#F7F7F7] text-text-1",
                                         )}
-                                        title={kb.error ? localize("com_tools_knowledge_base_search_failed", { name: kb.name, error: kb.error }) : kb.name}
+                                        title={kb.error ? localize("shared:run_steps.knowledge_base_search_failed", { name: kb.name, error: kb.error }) : kb.name}
                                     >
                                         {kb.error ? (
                                             <AlertCircle className="size-[14px] shrink-0 text-red-500" />
@@ -511,5 +516,3 @@ const RegularToolCall: FC<ToolCallDisplayProps> = ({ toolCall: storedCall, showC
 };
 
 ToolCallDisplay.displayName = "ToolCallDisplay";
-
-export default ToolCallDisplay;

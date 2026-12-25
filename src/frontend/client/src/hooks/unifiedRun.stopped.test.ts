@@ -2,10 +2,10 @@
  * F004 design §7 items 2, 3 and 6 — pure helpers: the stopped mark of an
  * answer, a blocked send, and the rows of unread messages given back.
  */
+import { STOPPED_TOOL_NOTE } from '@bisheng/chat/core';
 import type { ChatMessage } from '~/api/chatApi';
 import { emptyConversationRunState, reduceRunEvent, type RunState } from '~/store/runStore';
 import {
-    STOPPED_TOOL_NOTE,
     addEndedRunRow,
     applyBlockedSend,
     classifySendResponse,

@@ -6,19 +6,19 @@ import {
   parsePayload,
   sourceId,
   splitMessageContent,
+  STOPPED_TOOL_NOTE,
   type ChatMessage,
   type RunLabels,
-} from "@bisheng/chat/core";
-import type { AgentEvent } from "~/api/chatApi";
-import { STOPPED_TOOL_NOTE } from "~/hooks/unifiedRun";
-import { DATA_SOURCE_STEP_I18N } from "~/utils/toolCallName";
+} from "../core";
+import { DATA_SOURCE_STEP_I18N } from "./toolCallName";
+import type { StepEvent } from "./types";
 
-type ToolCallEvent = Extract<AgentEvent, { type: "tool_call" }>;
+type ToolCallEvent = Extract<StepEvent, { type: "tool_call" }>;
 
 /** What the conversation renders: a message, or the thinking and tool calls between two answers. */
 export type TurnItem =
   | { type: "message"; key: string; message: ChatMessage }
-  | { type: "process"; key: string; events: AgentEvent[]; live: boolean; withFiles: ChatMessage[] };
+  | { type: "process"; key: string; events: StepEvent[]; live: boolean; withFiles: ChatMessage[] };
 
 export interface TurnOptions {
   /** The application detail, which lists the tools, knowledge bases and workflows the viewer may see. */

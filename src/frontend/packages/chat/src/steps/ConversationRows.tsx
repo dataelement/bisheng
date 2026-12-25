@@ -1,9 +1,9 @@
 import { Fragment, useRef, type ReactNode } from "react";
-import type { ConversationMessageSlots } from "@bisheng/chat";
-import { asRecord, displayText, splitMessageContent, type ChatMessage } from "@bisheng/chat/core";
-import DeepThinkingGroup from "~/components/Chat/Messages/DeepThinkingGroup";
-import { RunStoppedNote } from "~/components/Chat/RunMessageNotes";
-import { runtimeWarningsOf, type TurnItem } from "../assistantTurns";
+import { asRecord, displayText, splitMessageContent, type ChatMessage } from "../core";
+import type { ConversationMessageSlots } from "../components/ConversationMessages";
+import { DeepThinkingGroup } from "./DeepThinkingGroup";
+import { RunStoppedNote } from "./RunStoppedNote";
+import { runtimeWarningsOf, type TurnItem } from "./turnItems";
 
 type RowSlots = Pick<ConversationMessageSlots, "content" | "attachments" | "selection" | "footer">;
 
@@ -16,7 +16,7 @@ interface ConversationRowsProps {
   renderOther: (message: ChatMessage) => ReactNode;
 }
 
-const PendingDot = () => <span aria-hidden className="inline-block size-3 animate-pulse-scale rounded-full bg-text-1" />;
+const PendingDot = () => <span aria-hidden className="chat-pending-dot inline-block size-3 rounded-full bg-text-1" />;
 
 function UserRow({ message, slots }: { message: ChatMessage; slots: RowSlots }) {
   const contentRef = useRef<HTMLDivElement>(null);
