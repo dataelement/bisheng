@@ -67,7 +67,7 @@
   },
   "src/api/knowledge.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 61
+      "count": 55
     }
   },
   "src/api/linsight.ts": {
@@ -1140,7 +1140,7 @@
       "count": 1
     },
     "react-hooks/exhaustive-deps": {
-      "count": 5
+      "count": 3
     }
   },
   "src/pages/knowledge/hooks/useInlineRename.ts": {
@@ -1171,10 +1171,7 @@
   },
   "src/pages/knowledge/sidebar/KnowledgeSpaceSidebar.tsx": {
     "@typescript-eslint/no-unused-vars": {
-      "count": 3
-    },
-    "react-hooks/exhaustive-deps": {
-      "count": 2
+      "count": 1
     }
   },
   "src/pages/knowledge/webLinkI18n.ts": {
