@@ -491,18 +491,6 @@ class KnowledgeFileDao(KnowledgeFileBase):
             session.exec(statement)
             session.commit()
 
-    @classmethod
-    async def aupdate_file_status(cls, file_ids: list[int], status: KnowledgeFileStatus, reason: str | None = None):
-        """Batch update file status"""
-        statement = (
-            apply_strict_tenant_filter(update(KnowledgeFile), KnowledgeFile.tenant_id)
-            .where(KnowledgeFile.id.in_(file_ids))
-            .values(status=status.value, remark=_limit_remark(reason))
-        )
-        async with get_async_db_session() as session:
-            await session.exec(statement)
-            await session.commit()
-
     @staticmethod
     def _current_version_filter():
         """Rows the file list can show: legacy rows without any version, or the primary of their chain.
@@ -998,26 +986,6 @@ class KnowledgeFileDao(KnowledgeFileBase):
         return False
 
     @classmethod
-    async def aget_files_by_similar_status(
-        cls,
-        knowledge_id: int,
-        similar_status: int,
-    ) -> list["KnowledgeFile"]:
-        """Files in a space whose similar_status equals the given value.
-
-        Only parsed-SUCCESS files are returned — pending similar UI shouldn't surface
-        files that aren't yet usable.
-        """
-        statement = select(KnowledgeFile).where(
-            KnowledgeFile.knowledge_id == knowledge_id,
-            KnowledgeFile.similar_status == similar_status,
-            KnowledgeFile.status == KnowledgeFileStatus.SUCCESS.value,
-        )
-        async with get_async_db_session() as session:
-            result = await session.execute(statement)
-            return list(result.scalars().all())
-
-    @classmethod
     def update_file_updater(cls, file_id: int, updater_id: int, updater_name: str) -> None:
         """
         Update Knowledge File Updater Information
@@ -1051,11 +1019,6 @@ class QAKnoweldgeDao(QAKnowledgeBase):
         )
         with get_sync_db_session() as session:
             return session.exec(state).all()
-
-    @classmethod
-    def get_qa_knowledge_by_knowledge_ids(cls, knowledge_ids: list[int]) -> list[QAKnowledge]:
-        with get_sync_db_session() as session:
-            return session.exec(select(QAKnowledge).where(QAKnowledge.knowledge_id.in_(knowledge_ids))).all()
 
     @classmethod
     async def aget_qa_knowledge_by_knowledge_ids(cls, knowledge_ids: list[int]) -> list[QAKnowledge]:
@@ -1183,26 +1146,6 @@ class QAKnoweldgeDao(QAKnowledgeBase):
 
         statement = apply_strict_tenant_filter(update(QAKnowledge), QAKnowledge.tenant_id).where(
             col(QAKnowledge.id).in_(qa_ids)
-        )
-
-        statement = statement.values(status=status.value).values(remark=_limit_remark(remark))
-        with get_sync_db_session() as session:
-            session.exec(statement)
-            session.commit()
-
-    # according knowledge_id Update status
-    @classmethod
-    def update_status_by_knowledge_id(cls, knowledge_id: int, status: QAStatus, remark: str = "") -> None:
-        """
-        according knowledge_id Update status
-        :param knowledge_id: The knowledge base uponID
-        :param status: Status
-        :param remark: Remark
-        :return:
-        """
-
-        statement = apply_strict_tenant_filter(update(QAKnowledge), QAKnowledge.tenant_id).where(
-            col(QAKnowledge.knowledge_id) == knowledge_id
         )
 
         statement = statement.values(status=status.value).values(remark=_limit_remark(remark))

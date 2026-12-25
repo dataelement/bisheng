@@ -187,15 +187,6 @@ class KnowledgePermissionService:
         del owner_user_id
         await self.ensure_action_async(login_user, knowledge_id, "edit")
 
-    async def ensure_knowledge_delete_async(
-        self,
-        login_user: UserPayload,
-        owner_user_id: int,
-        knowledge_id: int,
-    ) -> None:
-        del owner_user_id
-        await self.ensure_action_async(login_user, knowledge_id, "delete")
-
     async def ensure_knowledge_read_async(
         self,
         login_user: UserPayload,
@@ -223,25 +214,7 @@ class KnowledgePermissionService:
         del owner_user_id
         self.ensure_action_sync(login_user, knowledge_id, "edit")
 
-    def ensure_knowledge_delete_sync(
-        self,
-        login_user: UserPayload,
-        owner_user_id: int,
-        knowledge_id: int,
-    ) -> None:
-        del owner_user_id
-        self.ensure_action_sync(login_user, knowledge_id, "delete")
-
     def ensure_knowledge_read_sync(
-        self,
-        login_user: UserPayload,
-        owner_user_id: int,
-        knowledge_id: int,
-    ) -> None:
-        del owner_user_id
-        self.ensure_action_sync(login_user, knowledge_id, "visible")
-
-    def ensure_knowledge_use_sync(
         self,
         login_user: UserPayload,
         owner_user_id: int,

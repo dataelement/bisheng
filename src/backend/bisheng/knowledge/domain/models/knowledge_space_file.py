@@ -8,7 +8,6 @@ from bisheng.core.database import get_async_db_session, get_sync_db_session
 from bisheng.knowledge.domain.models.knowledge_file import (
     PORTAL_USER_UPLOAD_FILE_SOURCES,
     FileSource,
-    FileType,
     KnowledgeFile,
     KnowledgeFileDao,
     KnowledgeFileStatus,
@@ -168,29 +167,6 @@ class SpaceFileDao(KnowledgeFileDao):
             return (await session.exec(statement)).all()
 
     @classmethod
-    async def get_max_level_in_subtree(cls, knowledge_id: int, folder_id: int, folder_level_path: str) -> int:
-        """Deepest FOLDER ``level`` within a folder's own subtree (the folder itself
-        + descendant folders; files excluded — they don't count as a layer).
-        F034 depth check (AC-11): a folder move is allowed only if
-        ``target_level + (max_subtree_level - folder_level) <= 9`` (0-based, 10 layers);
-        this returns the ``max_subtree_level`` term. Subtree prefix = ``{folder_level_path}/{folder_id}``;
-        the folder itself (``file_level_path == folder_level_path``) is included so a
-        leaf folder still reports its own level.
-        """
-        subtree_prefix = f"{folder_level_path}/{folder_id}"
-        statement = select(func.max(KnowledgeFile.level)).where(
-            KnowledgeFile.knowledge_id == knowledge_id,
-            KnowledgeFile.file_type == FileType.DIR.value,
-            or_(
-                KnowledgeFile.id == folder_id,
-                col(KnowledgeFile.file_level_path) == subtree_prefix,
-                col(KnowledgeFile.file_level_path).like(f"{subtree_prefix}/%"),
-            ),
-        )
-        async with get_async_db_session() as session:
-            return await session.scalar(statement) or 0
-
-    @classmethod
     async def async_list_children(
         cls,
         knowledge_id: int,
@@ -325,60 +301,6 @@ class SpaceFileDao(KnowledgeFileDao):
         if order_field != "update_time":
             order_text += ", update_time desc"
         return order_text
-
-    @classmethod
-    async def async_count_children(
-        cls,
-        knowledge_id: int,
-        parent_id: int | None,
-        file_ids: list[int] | None = None,
-        file_status: list[int] | None = None,
-    ) -> int:
-        """
-        Async: Count direct children under a given parent.
-        When parent_id is None, counts root-level items.
-        """
-        if parent_id is None:
-            exact_path = ""
-            path_filter = cls._root_path_filter()
-        else:
-            parent = await KnowledgeFileDao.query_by_id(parent_id)
-            if parent:
-                exact_path = f"{parent.file_level_path}/{parent_id}" if parent.file_level_path else f"/{parent_id}"
-            else:
-                exact_path = f"/{parent_id}"
-            path_filter = KnowledgeFile.file_level_path == exact_path
-        filters = [KnowledgeFile.knowledge_id == knowledge_id, path_filter]
-        if file_ids:
-            filters.append(KnowledgeFile.id.in_(file_ids))
-
-        if file_status:
-            from sqlalchemy import and_, exists
-            from sqlalchemy.orm import aliased
-
-            Descendant = aliased(KnowledgeFile)
-            folder_prefix = func.concat(exact_path, "/", KnowledgeFile.id)
-            descendant_exists = exists().where(
-                Descendant.knowledge_id == knowledge_id,
-                Descendant.file_type == FileType.FILE.value,
-                Descendant.status.in_(file_status),
-                or_(
-                    Descendant.file_level_path == folder_prefix,
-                    Descendant.file_level_path.like(func.concat(folder_prefix, "/%")),
-                ),
-            )
-            status_filter = or_(
-                and_(KnowledgeFile.file_type == FileType.FILE.value, KnowledgeFile.status.in_(file_status)),
-                and_(
-                    KnowledgeFile.file_type == FileType.DIR.value,
-                    or_(KnowledgeFile.status.in_(file_status), descendant_exists),
-                ),
-            )
-            filters.append(status_filter)
-
-        statement = select(func.count(KnowledgeFile.id)).where(*filters)
-        async with get_async_db_session() as session:
-            return await session.scalar(statement)
 
     @classmethod
     async def get_user_total_file_size(cls, user_id: int) -> int:

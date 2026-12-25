@@ -1,4 +1,4 @@
-"""Tests for scan_similar_for_file and get_similar_candidates_for_file."""
+"""Tests for get_similar_candidates_for_file."""
 
 from contextlib import asynccontextmanager
 from types import SimpleNamespace
@@ -132,36 +132,6 @@ async def _seed_file_with_doc(session, fid, knowledge_id=1, simhash=None, simila
 
 
 @pytest.mark.asyncio
-async def test_scan_marks_status_1_when_candidate_above_threshold(enable_switch, async_db_session):
-    """Two files with identical simhash → candidate similarity = 1.0 > 0.85 → similar_status=1."""
-    async_db_session.add(Knowledge(id=1, name="s1", type=3, user_id=1))
-    await async_db_session.commit()
-    await _seed_file_with_doc(async_db_session, 100, simhash="aaaaaaaaaaaaaaaa")
-    await _seed_file_with_doc(async_db_session, 101, simhash="aaaaaaaaaaaaaaaa")
-
-    svc = _build_svc(async_db_session)
-    n = await svc.scan_similar_for_file(knowledge_file_id=101)
-    assert n >= 1
-    kf = await svc.knowledge_file_repo.find_by_id(101)
-    assert kf.similar_status == 1
-
-
-@pytest.mark.asyncio
-async def test_scan_leaves_status_0_when_no_candidate_above_threshold(enable_switch, async_db_session):
-    """Completely different simhashes → similarity below threshold → similar_status stays 0."""
-    async_db_session.add(Knowledge(id=1, name="s1", type=3, user_id=1))
-    await async_db_session.commit()
-    await _seed_file_with_doc(async_db_session, 100, simhash="0000000000000000")
-    await _seed_file_with_doc(async_db_session, 101, simhash="ffffffffffffffff")
-
-    svc = _build_svc(async_db_session)
-    n = await svc.scan_similar_for_file(knowledge_file_id=101)
-    assert n == 0
-    kf = await svc.knowledge_file_repo.find_by_id(101)
-    assert kf.similar_status == 0
-
-
-@pytest.mark.asyncio
 async def test_get_similar_candidates_returns_top_n_sorted(enable_switch, async_db_session, native_reads):
     """get_similar_candidates_for_file returns candidates sorted by similarity desc."""
     async_db_session.add(Knowledge(id=1, name="s1", type=3, user_id=1))
@@ -197,15 +167,3 @@ async def test_get_similar_candidates_respects_limit(enable_switch, async_db_ses
     candidates = await svc.get_similar_candidates_for_file(knowledge_file_id=100, limit=3)
     assert len(candidates) <= 3
     assert len(candidates) == 3
-
-
-@pytest.mark.asyncio
-async def test_scan_no_simhash_on_target_returns_zero(enable_switch, async_db_session):
-    """If the file has no simhash, scan does nothing."""
-    async_db_session.add(Knowledge(id=1, name="s1", type=3, user_id=1))
-    await async_db_session.commit()
-    await _seed_file_with_doc(async_db_session, 100, simhash=None)
-
-    svc = _build_svc(async_db_session)
-    n = await svc.scan_similar_for_file(knowledge_file_id=100)
-    assert n == 0

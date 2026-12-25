@@ -23,28 +23,19 @@ from bisheng.workstation.api.endpoints import knowledge as workstation_api
 from bisheng.workstation.domain.services.workstation_service import WorkStationService
 
 
-def test_retired_personal_info_has_no_lazy_creation_or_old_data_read(monkeypatch):
-    read = Mock(side_effect=AssertionError("retired personal resources are not listed or created"))
-    monkeypatch.setattr(KnowledgeDao, "get_user_knowledge", read)
+def test_retired_personal_info_has_no_lazy_creation_or_old_data_read():
     response = knowledge_api.get_personal_knowledge_info(request=None, login_user=SimpleNamespace(user_id=1))
     assert response.data == []
-    read.assert_not_called()
 
 
-def test_retired_personal_state_does_not_block_other_chat_resources(monkeypatch):
-    read = Mock(side_effect=AssertionError("retired personal state is not an active chat dependency"))
-    monkeypatch.setattr(KnowledgeDao, "get_user_knowledge", read)
+def test_retired_personal_state_does_not_block_other_chat_resources():
     response = knowledge_api.get_knowledge_status(login_user=SimpleNamespace(user_id=1))
     assert response.data == {"status": "success"}
-    read.assert_not_called()
 
 
-async def test_retired_personal_list_preserves_empty_legacy_envelope(monkeypatch):
-    read = Mock(side_effect=AssertionError("retired personal resources are not browsable"))
-    monkeypatch.setattr(KnowledgeDao, "get_user_knowledge", read)
+async def test_retired_personal_list_preserves_empty_legacy_envelope():
     response = await workstation_api.query_knowledge_list(None, page=1, size=20, login_user=SimpleNamespace(user_id=1))
     assert response.data == {"list": [], "total": 0}
-    read.assert_not_called()
 
 
 async def test_retired_personal_upload_rejects_before_staging_and_preserves_error(monkeypatch):

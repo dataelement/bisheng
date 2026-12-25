@@ -58,16 +58,13 @@ def version_case(monkeypatch, tenant_context):
     file_repo = MagicMock()
     file_repo.find_by_id = AsyncMock(side_effect=lambda key: files.get(key))
     file_repo.find_by_ids = AsyncMock(side_effect=lambda keys: [files[k] for k in keys if k in files])
-    file_repo.find_main_version_files_in_space = AsyncMock(return_value=[files[101]])
     for repo in (doc_repo, version_repo, file_repo):
         for method in ("save", "update", "delete", "update_primary_version_id"):
             setattr(repo, method, AsyncMock(return_value=SimpleNamespace(id=99)))
     monkeypatch.setattr(KnowledgeDao, "aquery_by_id", AsyncMock(return_value=knowledge))
     from bisheng.api.services import knowledge_imp
-    from bisheng.knowledge.domain.models.knowledge_file import KnowledgeFileDao
     from bisheng.knowledge.domain.services.knowledge_audit_telemetry_service import KnowledgeAuditTelemetryService
 
-    monkeypatch.setattr(KnowledgeFileDao, "aget_files_by_similar_status", AsyncMock(return_value=list(files.values())))
     for name in ("delete_minio_files", "delete_vector_files"):
         monkeypatch.setattr(knowledge_imp, name, MagicMock())
     for name in (
