@@ -5,7 +5,6 @@ import { useRecoilState, useRecoilValue } from "recoil";
 import { ChevronLeft } from "lucide-react";
 import { useUnactivate } from "react-activation";
 import type { ContextType } from "~/common";
-import { Banner } from "~/components/Banners";
 import { MobileNav } from "~/components/Nav";
 import { MobileAppHistoryDropdown } from "~/components/Nav/MobileAppHistoryDropdown";
 import NavToggle from "~/components/Nav/NavToggle";
@@ -28,7 +27,6 @@ import { cn, generateUUID } from "~/utils";
 export default function AppRoot() {
   const location = useLocation();
   const localize = useLocalize();
-  const [bannerHeight, setBannerHeight] = useState(0);
   const [navVisible, setNavVisible] = useState(() => {
     const savedNavVisible = localStorage.getItem("navVisible");
     return savedNavVisible !== null ? JSON.parse(savedNavVisible) : true;
@@ -177,16 +175,13 @@ export default function AppRoot() {
   // height is; inner height math is relative (100%) too.
   return (
     <div className="h-full w-full overflow-hidden">
-      {/* Page header banner */}
-      <Banner onHeightChange={setBannerHeight} />
       <div
         className={cn(
-          "flex w-full overflow-hidden bg-white",
+          "flex h-full w-full overflow-hidden bg-white",
           isAppConversationRoute
             ? " touch-mobile:p-0 max-[768px]:p-0"
             : " touch-mobile:p-0",
         )}
-        style={{ height: `calc(100% - ${bannerHeight}px)` }}
       >
         <div
           className={cn(

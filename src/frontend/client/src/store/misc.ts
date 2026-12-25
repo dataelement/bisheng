@@ -23,8 +23,6 @@ const chatMobileNavHiddenState = atom<boolean>({
   default: false,
 });
 
-const hideBannerHint = atomWithLocalStorage('hideBannerHint', [] as string[]);
-
 const messageAttachmentsMap = atom<Record<string, TAttachment[] | undefined>>({
   key: 'messageAttachmentsMap',
   default: {},
@@ -45,7 +43,6 @@ const mobileSystemMenuOpenState = atom<boolean>({
 });
 
 export default {
-  hideBannerHint,
   messageAttachmentsMap,
   queriesEnabled,
   chatHistoryDrawerOpen,

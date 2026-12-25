@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { Outlet, useLocation } from "react-router-dom";
 import { useRecoilState, useRecoilValue } from "recoil";
 import {
@@ -9,7 +9,6 @@ import {
   SetConvoProvider,
 } from "~/Providers";
 import type { ContextType } from "~/common";
-import { Banner } from "~/components/Banners";
 import { StartupLoading } from "~/components/ui/icon/Loading/StartupLoading";
 import { MobileNav } from "~/components/Nav";
 import {
@@ -23,7 +22,6 @@ import { useClientEnvironment } from "~/hooks/useClientEnvironment";
 import store from "~/store";
 
 export default function Root() {
-  const [, setBannerHeight] = useState(0);
   const {
     channel,
     layout: { isNarrowViewport: isSmallScreen },
@@ -68,7 +66,6 @@ export default function Root() {
                 the page never scrolls the input box out of the viewport.
               */}
               <div className="dsh-chat-root flex h-[100dvh] max-h-[100dvh] min-w-0 flex-col overflow-hidden">
-                <Banner onHeightChange={setBannerHeight} />
                 <div className="flex min-h-0 flex-1 overflow-hidden">
                   <div className="relative z-0 flex min-h-0 w-full flex-1 overflow-hidden">
                     {/* Global conversation navigation belongs to MainLayout on every width. */}
