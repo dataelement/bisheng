@@ -419,3 +419,12 @@ it("leaves the wide layout's floating back button to the mobile App host", () =>
   expect(screen.queryByRole("button", { name: "com_ui_go_back" })).toBeNull();
   expect(screen.getByText("Conversation content")).toBeVisible();
 });
+
+it.each([true, false])("reserves title space for the back button when the sidebar is %s", (visible) => {
+  mockMobile = true;
+  mockCompact = false;
+  mockSidebarVisible = visible;
+  const view = render(<AppRoot />);
+  expect(screen.queryAllByRole("button", { name: "com_ui_go_back" })).toHaveLength(visible ? 0 : 1);
+  expect(view.container.innerHTML.includes("dsh-chat-header]:!pl-16")).toBe(!visible);
+});

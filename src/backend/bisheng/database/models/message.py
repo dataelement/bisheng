@@ -121,27 +121,6 @@ class ChatMessageDao(MessageBase):
                 return None
 
     @classmethod
-    def get_latest_message_by_chat_ids(
-        cls, chat_ids: list[str], category: str | None = None, exclude_category: str | None = None
-    ):
-        """
-        Get the most recent message content for each session
-        """
-        statement = select(ChatMessage.chat_id, func.max(ChatMessage.id)).where(ChatMessage.chat_id.in_(chat_ids))
-        if category:
-            statement = statement.where(ChatMessage.category == category)
-        if exclude_category:
-            statement = statement.where(ChatMessage.category != exclude_category)
-        statement = statement.group_by(ChatMessage.chat_id)
-        with get_sync_db_session() as session:
-            # Get the latestidVertical
-            res = session.exec(statement).all()
-            ids = [one[1] for one in res]
-            # Get the details of your message
-            statement = select(ChatMessage).where(ChatMessage.id.in_(ids))
-            return session.exec(statement).all()
-
-    @classmethod
     def get_messages_by_chat_id(
         cls, chat_id: str, category_list: list | None = None, limit: int = 10, *, before: ChatMessage | None = None
     ) -> list[ChatMessage]:

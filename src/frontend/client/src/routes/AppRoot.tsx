@@ -59,6 +59,7 @@ export default function AppRoot() {
   const isCompactAppSurface =
     !isDesktopEmbed && isCompactViewport && location.pathname.includes("/app/");
   const showCompactAppHeader = isCompactAppSurface && !hasHostChatHeader;
+  const showFloatingBack = !hasHostChatHeader && !appSidebarVisible && !isCompactAppSurface;
   const scrollLockPrevRef = useRef<{ body: string; html: string } | null>(null);
 
   type AppSurfaceLocationState = { appSurfaceReturn?: string };
@@ -231,23 +232,25 @@ export default function AppRoot() {
           )}
 
           {/* Keep the return action available while the app sidebar is hidden. */}
-          {!hasHostChatHeader && !appSidebarVisible && !isCompactAppSurface && (
-            <div className="absolute left-3 top-3 z-[40] flex items-center gap-2 transition-all duration-300">
+          {showFloatingBack && (
+            <div className="absolute left-3 top-[9px] z-[40] flex items-center gap-2">
               <button
                 type="button"
                 onClick={handleGoBack}
-                className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-border-base bg-white text-text-1 shadow-sm transition-colors hover:bg-gray-50"
+                className="flex size-8 shrink-0 items-center justify-center rounded-lg text-text-1 transition-colors hover:bg-fill-1"
                 aria-label={localize("com_ui_go_back")}
               >
                 <ChevronLeft size={16} className="text-text-1" />
               </button>
+              <span aria-hidden="true" className="h-4 w-px shrink-0 bg-fill-3" />
             </div>
           )}
 
           {/* Chat panel (routed) */}
           <div className={cn(
             "relative flex h-full max-w-full min-w-0 flex-1 flex-col overflow-hidden",
-            isDesktopEmbed && (overlaysDesktopSidebar || !appSidebarVisible) && "[&_.dsh-chat-header]:pl-14",
+            // The title shares its row with the back button above.
+            (showFloatingBack || (isDesktopEmbed && (overlaysDesktopSidebar || !appSidebarVisible))) && "[&_.dsh-chat-header]:!pl-16",
           )}>
             {showCompactAppHeader && !mobileNavHidden && (
               <div className="shrink-0 overflow-hidden rounded-t-xl bg-white">
