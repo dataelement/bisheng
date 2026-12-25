@@ -21,11 +21,3 @@ export function getBrandAssetUrl(key: BrandAssetKey, fallback: string) {
     const configuredUrl = window.BRAND_CONFIG?.assets?.[key]?.url || "";
     return withBrandBaseUrl(configuredUrl || fallback);
 }
-
-export function getBrandLoadingIconUrl() {
-    return withBrandBaseUrl(
-        window.BRAND_CONFIG?.URLLoadingIcon
-        || window.BRAND_CONFIG?.loadingIcon
-        || "",
-    );
-}

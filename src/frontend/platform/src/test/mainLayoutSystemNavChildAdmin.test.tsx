@@ -31,14 +31,6 @@ vi.mock("@/components/bs-icons/loading", () => ({
   LoadingIcon: () => <span aria-hidden="true" />,
 }));
 
-vi.mock("@/components/bs-icons/menu/dataset", () => ({
-  DatasetIcon: () => <span aria-hidden="true" />,
-}));
-
-vi.mock("@/components/bs-icons/menu/system", () => ({
-  DashboardIcon: () => <span aria-hidden="true" />,
-}));
-
 vi.mock("@/components/bs-ui/separator", () => ({
   Separator: () => null,
 }));

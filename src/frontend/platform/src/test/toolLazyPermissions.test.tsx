@@ -56,10 +56,6 @@ vi.mock("@/components/bs-icons/loading", () => ({
   LoadingIcon: () => <span data-testid="loading-icon" />,
 }))
 
-vi.mock("@/components/bs-icons/setting", () => ({
-  SettingIcon: () => <span data-testid="setting-icon" />,
-}))
-
 vi.mock("@/components/bs-icons/tool", () => ({
   ToolIcon: () => <span data-testid="tool-icon" />,
 }))

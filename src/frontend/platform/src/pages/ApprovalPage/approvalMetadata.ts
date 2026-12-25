@@ -74,16 +74,6 @@ export const CONDITION_FIELD_META: Record<string, ConditionFieldMeta> = {
   },
 };
 
-export const APPROVER_SOURCE_LABEL_KEYS: Record<string, string> = {
-  direct_user: "approvalPage.approverSource.direct_user",
-  department_admin: "approvalPage.approverSource.department_admin",
-  tenant_admin: "approvalPage.approverSource.tenant_admin",
-  channel_admin: "approvalPage.approverSource.channel_admin",
-  space_admin: "approvalPage.approverSource.space_admin",
-  knowledge_space_owner: "approvalPage.approverSource.knowledge_space_owner",
-  knowledge_space_manager: "approvalPage.approverSource.knowledge_space_manager",
-};
-
 export type TFn = (key: string, opts?: Record<string, string>) => string;
 
 /** The branch's conditions as a flat list; a branch without conditions gives []. */
@@ -139,14 +129,6 @@ export function conditionLabel(
   return `${fieldLabel} = ${valLabel}`;
 }
 
-export const APPROVER_SOURCE_OPTIONS = [
-  { value: "direct_user", labelKey: "approvalPage.approverSource.direct_user" },
-  { value: "department_admin", labelKey: "approvalPage.approverSource.department_admin" },
-  { value: "knowledge_space_owner", labelKey: "approvalPage.approverSource.knowledge_space_owner" },
-  { value: "knowledge_space_manager", labelKey: "approvalPage.approverSource.knowledge_space_manager" },
-  { value: "channel_owner", labelKey: "approvalPage.approverSource.channel_owner" },
-  { value: "channel_manager", labelKey: "approvalPage.approverSource.channel_manager" },
-];
 export interface ApproverSource {
   type: string;
   label?: string;
