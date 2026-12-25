@@ -1,6 +1,5 @@
 /* config */
 export * from './config';
-export * from './file-config';
 /* artifacts  */
 export * from './artifacts';
 /* types */

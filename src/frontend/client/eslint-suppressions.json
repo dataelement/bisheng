@@ -151,11 +151,6 @@
       "count": 5
     }
   },
-  "src/components/Chat/Input/Files/FilePreview.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 4
-    }
-  },
   "src/components/Chat/Landing.tsx": {
     "@typescript-eslint/no-unused-vars": {
       "count": 2
@@ -377,12 +372,6 @@
     }
   },
   "src/components/ui/icon/File/FileIcon.tsx": {
-    "@typescript-eslint/no-empty-object-type": {
-      "count": 1
-    },
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    },
     "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
