@@ -116,7 +116,6 @@ interface AddSourceDropdownProps {
     onExpandChange: (v: boolean) => void;
     onEnqueueCrawl: (url: string) => void;
     queueInProgressCount: number;
-    resetToken?: number;
 }
 
 export function AddSourceDropdown({
@@ -124,8 +123,7 @@ export function AddSourceDropdown({
     onSourcesChange,
     expanded,
     onExpandChange,
-    onEnqueueCrawl,
-    resetToken
+    onEnqueueCrawl
 }: AddSourceDropdownProps) {
     const localize = useLocalize();
     const isH5 = usePrefersMobileLayout();
@@ -193,13 +191,6 @@ export function AddSourceDropdown({
             setInputValue("");
         }
     }, [mgr.searchKeyword]);
-
-    // 外部触发重置：清空输入框 + 清空已提交搜索关键字
-    useEffect(() => {
-        if (resetToken === undefined) return;
-        setInputValue("");
-        mgr.handleClearSearch();
-    }, [resetToken]);
 
     const displayList = mgr.filteredSources;
     const handleCollapsedListScroll = () => {

@@ -40,7 +40,6 @@ jest.mock('react-activation', () => ({ useActivate: noop, useUnactivate: noop })
 jest.mock('p-limit', () => () => (work: () => Promise<unknown>) => work());
 jest.mock('recoil', () => ({ useSetRecoilState: () => mockMenuOpen, useRecoilValue: () => false }));
 jest.mock('~/store', () => ({ __esModule: true, default: { mobileSystemMenuOpenState: 'menu' } }));
-jest.mock('~/store/subscriptionLayout', () => ({ subscriptionMobileChannelDropdownOpenState: 'dropdown' }));
 jest.mock('./hooks/useChannelLists', () => ({
   useChannelLists: () => ({
     created: { data: mockEmpty ? [] : [channel], isFetched: !mockLoading },
@@ -80,7 +79,6 @@ jest.mock('./ChannelPreviewDrawer', () => ({
   ChannelPreviewDrawer: ({ open, channelId, onOpenChange }: { open: boolean; channelId: string; onOpenChange: (open: boolean) => void }) =>
     open ? <div role="dialog">{channelId}<button onClick={() => onOpenChange(false)}>Close preview</button></div> : null,
 }));
-jest.mock('./Article/FullScreenArticle', () => ({ __esModule: true, default: () => null }));
 
 function Harness() {
   const location = useLocation();

@@ -13,22 +13,16 @@ import useMediaQuery from "~/hooks/useMediaQuery";
 import { CrawlFeedbackDialog } from "./CrawlFeedbackDialog";
 import type { CrawlPreview } from "../hooks/useCrawlQueue";
 import { ChannelRightSmallUpIcon } from "~/components/icons/channels";
-import { CrawlingIllustration, EmptyStateIllustration } from "~/components/illustrations";
 import { cn } from "~/utils";
-import { crawlErrorMessageKey } from "./crawlErrorUtils";
-
-type CrawlStatus = "loading" | "success" | "error";
 
 interface PreviewBodyProps {
     url: string;
-    status: CrawlStatus;
-    previewData: CrawlPreview | null;
-    errorCode: number | null;
+    previewData: CrawlPreview;
     noHoverDevice: boolean;
 }
 
-/** Shared preview body — URL input + loading/success/error states (no header / no footer). */
-function PreviewBody({ url, status, previewData, errorCode, noHoverDevice }: PreviewBodyProps) {
+/** Preview body — URL input + crawled content (no header / no footer). */
+function PreviewBody({ url, previewData, noHoverDevice }: PreviewBodyProps) {
     const localize = useLocalize();
     const [isArticlesScrolling, setIsArticlesScrolling] = useState(false);
     const articlesScrollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -47,111 +41,89 @@ function PreviewBody({ url, status, previewData, errorCode, noHoverDevice }: Pre
                 <Input value={url} readOnly />
             </div>
 
-            {status === "loading" && (
-                <div className="flex flex-1 flex-col items-center justify-center gap-4 py-12">
-                    <CrawlingIllustration className="w-[120px] h-[120px]" />
-                    <p className="text-[14px] font-normal text-text-3">
-                        {localize("com_subscription.crawling_waiting") || localize("com_subscription.crawling_please_wait")}
-                    </p>
-                </div>
-            )}
-
-            {status === "success" && previewData && (
+            <div
+                className={cn(
+                    "flex min-w-0 flex-col",
+                    previewData.articles?.length ? "min-h-0 flex-1" : "shrink-0"
+                )}
+            >
                 <div
                     className={cn(
-                        "flex min-w-0 flex-col",
+                        "flex min-w-0 flex-col overflow-hidden rounded-lg border border-border-base p-3",
                         previewData.articles?.length ? "min-h-0 flex-1" : "shrink-0"
                     )}
                 >
-                    <div
-                        className={cn(
-                            "flex min-w-0 flex-col overflow-hidden rounded-lg border border-border-base p-3",
-                            previewData.articles?.length ? "min-h-0 flex-1" : "shrink-0"
-                        )}
-                    >
-                        <div className="flex shrink-0 items-center gap-3">
-                            <Avatar className="h-10 w-10 border border-border-base">
-                                {previewData.icon ? (
-                                    <AvatarImage src={previewData.icon} alt={previewData.name} />
-                                ) : (
-                                    <AvatarName name={previewData.name} className="text-xs" />
-                                )}
-                            </Avatar>
-                            <div className="min-w-0">
-                                <p className="text-[14px] font-medium text-text-1">
-                                    {previewData.name}
-                                </p>
-                                <a
-                                    href={url}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="break-all text-[12px] text-blue-500 hover:underline"
-                                >
-                                    {url}
-                                </a>
-                            </div>
+                    <div className="flex shrink-0 items-center gap-3">
+                        <Avatar className="h-10 w-10 border border-border-base">
+                            {previewData.icon ? (
+                                <AvatarImage src={previewData.icon} alt={previewData.name} />
+                            ) : (
+                                <AvatarName name={previewData.name} className="text-xs" />
+                            )}
+                        </Avatar>
+                        <div className="min-w-0">
+                            <p className="text-[14px] font-medium text-text-1">
+                                {previewData.name}
+                            </p>
+                            <a
+                                href={url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="break-all text-[12px] text-blue-500 hover:underline"
+                            >
+                                {url}
+                            </a>
                         </div>
-                        {previewData.articles && previewData.articles.length > 0 && (
-                            <>
-                                <p className="mb-2 mt-4 shrink-0 text-[14px] font-medium text-text-1">
-                                    {localize("com_subscription.parsed_articles")}
-                                </p>
-                                <div
-                                    className="min-h-0 flex-1 space-y-2 overflow-y-auto scroll-on-scroll pr-0.5"
-                                    onScroll={handleArticlesScroll}
-                                    data-scrolling={isArticlesScrolling ? "true" : "false"}
-                                >
-                                    {previewData.articles.map((a, i) => (
-                                        <a
-                                            key={i}
-                                            href={a.url}
-                                            target="_blank"
-                                            rel="noopener noreferrer"
+                    </div>
+                    {previewData.articles && previewData.articles.length > 0 && (
+                        <>
+                            <p className="mb-2 mt-4 shrink-0 text-[14px] font-medium text-text-1">
+                                {localize("com_subscription.parsed_articles")}
+                            </p>
+                            <div
+                                className="min-h-0 flex-1 space-y-2 overflow-y-auto scroll-on-scroll pr-0.5"
+                                onScroll={handleArticlesScroll}
+                                data-scrolling={isArticlesScrolling ? "true" : "false"}
+                            >
+                                {previewData.articles.map((a, i) => (
+                                    <a
+                                        key={i}
+                                        href={a.url}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className={cn(
+                                            "flex min-w-0 items-center gap-1 text-[13px] text-blue-500",
+                                            noHoverDevice ? "" : "group/item hover:text-blue-500"
+                                        )}
+                                    >
+                                        <span
                                             className={cn(
-                                                "flex min-w-0 items-center gap-1 text-[13px] text-blue-500",
-                                                noHoverDevice ? "" : "group/item hover:text-blue-500"
+                                                "mr-2 h-[6px] w-[6px] flex-shrink-0 rounded-full",
+                                                noHoverDevice ? "bg-blue-500" : "bg-fill-4 group-hover/item:bg-blue-500"
+                                            )}
+                                            aria-hidden
+                                        />
+                                        <span
+                                            className={cn(
+                                                "min-w-0 flex-1 truncate underline-offset-2",
+                                                noHoverDevice ? "underline" : "group-hover/item:underline"
                                             )}
                                         >
-                                            <span
-                                                className={cn(
-                                                    "mr-2 h-[6px] w-[6px] flex-shrink-0 rounded-full",
-                                                    noHoverDevice ? "bg-blue-500" : "bg-fill-4 group-hover/item:bg-blue-500"
-                                                )}
-                                                aria-hidden
-                                            />
-                                            <span
-                                                className={cn(
-                                                    "min-w-0 flex-1 truncate underline-offset-2",
-                                                    noHoverDevice ? "underline" : "group-hover/item:underline"
-                                                )}
-                                            >
-                                                {a.title}
-                                            </span>
-                                            <ChannelRightSmallUpIcon
-                                                className={cn(
-                                                    "h-4 w-4 flex-shrink-0 text-inherit transition-opacity",
-                                                    noHoverDevice ? "opacity-100" : "opacity-0 group-hover/item:opacity-100"
-                                                )}
-                                            />
-                                        </a>
-                                    ))}
-                                </div>
-                            </>
-                        )}
-                    </div>
+                                            {a.title}
+                                        </span>
+                                        <ChannelRightSmallUpIcon
+                                            className={cn(
+                                                "h-4 w-4 flex-shrink-0 text-inherit transition-opacity",
+                                                noHoverDevice ? "opacity-100" : "opacity-0 group-hover/item:opacity-100"
+                                            )}
+                                        />
+                                    </a>
+                                ))}
+                            </div>
+                        </>
+                    )}
                 </div>
-            )}
-
-            {status === "error" && (
-                <div className="flex min-h-[270px] flex-1 flex-col justify-between rounded border border-border-base px-6 py-8">
-                    <div className="flex flex-1 flex-col items-center justify-center text-center">
-                        <EmptyStateIllustration className="mb-4 size-[80px]" />
-                        <p className="text-[14px] leading-6 text-text-2">
-                            {localize(crawlErrorMessageKey(errorCode))}
-                        </p>
-                    </div>
-                </div>
-            )}
+            </div>
         </div>
     );
 }
@@ -207,9 +179,7 @@ export function CrawlPreviewDialog({ open, onOpenChange, url, initialPreview }: 
 
                 <PreviewBody
                     url={url}
-                    status="success"
                     previewData={initialPreview}
-                    errorCode={null}
                     noHoverDevice={noHoverDevice}
                 />
 

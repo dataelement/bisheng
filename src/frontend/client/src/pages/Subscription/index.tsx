@@ -11,11 +11,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useActivate, useUnactivate } from "react-activation";
 import { useAuthContext } from "~/hooks/AuthContext";
-import { Article, Channel, ChannelRole, SortType, getChannelDetailApi } from "~/api/channels";
+import { Channel, ChannelRole, SortType, getChannelDetailApi } from "~/api/channels";
 import { NotificationSeverity } from "~/common";
 import { useToastContext } from "~/Providers";
 import { buildClientShareUrl } from "~/components/CopyShareLinkButton";
-import { SubscriptionArticleOverlay, SubscriptionLoadingView } from "./SubscriptionViews";
+import { SubscriptionLoadingView } from "./SubscriptionViews";
 import ChannelSquare from "../ChannelSquare";
 import { ChannelLayout } from "./ChannelLayout";
 import { ChannelDiscoveryContent, ChannelDiscoveryHome } from "./ChannelDiscoveryHome";
@@ -49,13 +49,7 @@ export default function Subscription() {
   const previewChannelId = routePreviewChannelId || manualPreviewChannelId;
   const detailChannelId = !isShareRoute ? extractDetailChannelIdFromPath(location.pathname) : undefined;
   const [activeChannel, setActiveChannel] = useState<Channel | null>(null);
-  const [channelRefreshToken] = useState(0);
   const [showChannelSquare, setShowChannelSquare] = useState(false);
-  const [fullScreenArticle, setFullScreenArticle] = useState<Article | null>(null);
-  const [showAiAssistant, setShowAiAssistant] = useState(false);
-  const [showFullScreenBtn, setShowFullScreenBtn] = useState(true);
-  // Track whether fullscreen was entered via AI assistant button (not fullscreen button)
-  const enteredFullscreenViaAiRef = useRef(false);
   /** When true, ignore stale async completion that would re-open the share preview (e.g. user closed overlay while user ref/effect re-ran). */
   const userClosedSharePreviewRef = useRef(false);
   const [previewDrawerOpen, setPreviewDrawerOpen] = useState(false);
@@ -384,8 +378,6 @@ export default function Subscription() {
   useChannelAccessGuard(activeChannel?.id, () => {
     const channelId = activeChannel?.id;
     setActiveChannel(null);
-    setFullScreenArticle(null);
-    setShowAiAssistant(false);
     if (channelId) navigate(`/channel/share/${encodeURIComponent(channelId)}`, { replace: true });
   });
   const {
@@ -444,16 +436,6 @@ export default function Subscription() {
     navigate(squareTypePath("channel"));
   };
 
-  // Esc to exit full screen
-  useEffect(() => {
-    if (!fullScreenArticle) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setFullScreenArticle(null);
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [fullScreenArticle]);
-
   if (channelPluginGate === "disabled") {
     return null;
   }
@@ -501,25 +483,15 @@ export default function Subscription() {
           <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
             {activeChannel ? (
               <ChannelLayout
-                key={`${activeChannel.id}-${channelRefreshToken}`}
+                key={activeChannel.id}
                 channel={activeChannel}
                 onChannelSelect={handleChannelSelect}
                 onChannelSettings={handleChannelSettings}
-                onGoChannelSquare={handleChannelSquare}
                 onCreateChannel={handleCreateChannel}
-                onFullScreen={(article, ai) => {
-                  // 全屏 button (ai === false): open the standalone article page in a new tab.
-                  // AI assistant button (ai === true): keep the existing in-app fullscreen overlay
-                  // so the assistant panel can dock alongside the article.
-                  if (!ai) {
-                    const url = buildClientShareUrl(`/channel/${article.channelId}/article/${article.id}`);
-                    window.open(url, "_blank", "noopener,noreferrer");
-                    return;
-                  }
-                  enteredFullscreenViaAiRef.current = true;
-                  setFullScreenArticle(article);
-                  setShowAiAssistant(true);
-                  setShowFullScreenBtn(true);
+                onFullScreen={(article) => {
+                  // Open the standalone article page in a new tab.
+                  const url = buildClientShareUrl(`/channel/${article.channelId}/article/${article.id}`);
+                  window.open(url, "_blank", "noopener,noreferrer");
                 }}
               />
             ) : channelsError ? (
@@ -555,20 +527,6 @@ export default function Subscription() {
             )}
           </div>
         </>
-      )}
-
-      {/* Full-screen overlay — absolute inset-0 covers the entire Subscription (including the channel sidebar), but doesn't affect MainLayout's primary navigation */}
-      {fullScreenArticle && (
-        <SubscriptionArticleOverlay
-          article={fullScreenArticle}
-          mobile={isH5}
-          showAiAssistant={showAiAssistant}
-          showFullScreenBtn={showFullScreenBtn}
-          enteredViaAiRef={enteredFullscreenViaAiRef}
-          onClose={() => setFullScreenArticle(null)}
-          onAiAssistantChange={setShowAiAssistant}
-          onShowFullScreenBtnChange={setShowFullScreenBtn}
-        />
       )}
 
       {/* Channel Preview Drawer (opened via share link route) */}
