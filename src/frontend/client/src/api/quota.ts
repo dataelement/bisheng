@@ -6,6 +6,7 @@ export interface EffectiveQuotaItem {
     tenant_quota: number;
     tenant_used: number;
     user_used: number;
+    library_used?: number | null;
     /** -1 = unlimited */
     effective: number;
 }

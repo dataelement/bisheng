@@ -4,6 +4,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, Query, Request, Response
 
+from bisheng.common.dependencies.personal_files import personal_file_user
 from bisheng.common.dependencies.user_deps import UserPayload
 from bisheng.common.schemas.api import resp_200
 from bisheng.dsh.api.endpoints.mobile import mobile_service
@@ -19,7 +20,7 @@ async def get_knowledge_space_service(request: Request, user: UserPayload = Depe
 
 
 async def personal_files(
-    response: Response, user: UserPayload = Depends(UserPayload.get_login_user), objects=Depends(work_objects)
+    response: Response, user: UserPayload = Depends(personal_file_user), objects=Depends(work_objects)
 ):
     response.headers["Cache-Control"] = "private, no-store"
     return WorkFileService(

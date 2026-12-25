@@ -101,6 +101,7 @@ export default function MainLayout() {
   // Settings also need the active router context for their return route and search target.
   const isLiveRoute =
     isQueryDrivenRoute ||
+    /^\/library(\/|$)/.test(pathname) ||
     isKnowledgeRoute ||
     isChannelRoute ||
     isAppChatRoute ||

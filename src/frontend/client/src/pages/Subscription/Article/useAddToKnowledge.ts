@@ -92,7 +92,8 @@ export function useAddToKnowledge(
     loader
       .then((spaces) => {
         const nodes: KnowledgeNode[] = spaces.map((s) => ({
-          id: s.id,
+          // Spaces and folders have independent numeric IDs. Only namespace the tree key.
+          id: `space:${s.id}`,
           name: s.name,
           type: "space" as const,
           level: 1,
@@ -367,13 +368,14 @@ export function useAddToKnowledge(
       if (!canConfirm || !selectedId) return;
       const node = findNode(tree, selectedId);
       if (!node) return;
-      const spaceNode = findNode(tree, node.spaceId) || node;
+      const spaceNode = tree.find((root) => root.spaceId === node.spaceId);
+      if (!spaceNode) return;
       // Compose folder path from ancestors (excluding the space root).
       const buildPath = (): string | null => {
         if (node.type === "space") return null;
         const chain: string[] = [];
         let cur: KnowledgeNode | null = node;
-        while (cur && cur.id !== node.spaceId) {
+        while (cur && cur.type !== "space") {
           chain.unshift(cur.name);
           cur = cur.parentId ? (findNode(tree, cur.parentId) ?? null) : null;
         }

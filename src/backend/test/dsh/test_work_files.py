@@ -15,6 +15,7 @@ from bisheng.dsh.domain.schemas.work_files import Copy, Source, Upload
 from bisheng.dsh.domain.services.profile import profile_scope
 from bisheng.dsh.domain.services.work_files import WorkFileService, clean_tenant
 from bisheng.knowledge.domain.models.knowledge_file import KnowledgeFile
+from bisheng.workstation.domain.models.library import LibraryChatItem, LibraryHidden
 
 
 class Objects:
@@ -45,7 +46,7 @@ async def env():
             )
         )
         await conn.execute(text("INSERT INTO tenant (id) VALUES(1),(2)"))
-        for model in [WorkFile, WorkTask, WorkVersion, KnowledgeFile, ApprovalRequest]:
+        for model in [WorkFile, WorkTask, WorkVersion, KnowledgeFile, ApprovalRequest, LibraryChatItem, LibraryHidden]:
             await conn.run_sync(model.__table__.create)
     sessions = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
     ctx = SimpleNamespace(now=1000, objects=Objects(), engine=engine)

@@ -165,6 +165,7 @@ class WorkflowFileRepository:
                     ChatProjectMembership.tenant_id == tenant_id,
                 )
             )
+            session.info.setdefault("deleted_owned_sessions", []).append((tenant_id, user_id, chat_id))
             await session.commit()
 
     @staticmethod

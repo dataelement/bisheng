@@ -86,7 +86,12 @@ export function WorkbenchSidebar({ hidden = false, mobile = false, open = false,
   const triggerRef = externalTriggerRef ?? fallbackTriggerRef;
 
   const homeLink = links.find((link) => link.section === 'home');
-  const { shown: entries, more: moreEntries } = splitSidebarEntries(allEntries, homeLink !== undefined);
+  const { shown: entries, more } = splitSidebarEntries(allEntries, homeLink !== undefined);
+  // Web-only. Keep the library in overflow even when fewer modules are granted.
+  const moreEntries = [
+    { id: 'library', to: '/library', icon: <Outlined.Books />, label: localize('com_library.title'), active: pathname === '/library' },
+    ...more,
+  ];
   const moreActive = moreEntries.some((entry) => entry.active);
   const brandName = bsConfig?.homeMenuDisplayName?.trim() || localize('bisheng'); // blank = white-label brand name
   const logoSrc = bsConfig?.sidebarIcon?.image ? __APP_ENV__.BASE_URL + bsConfig.sidebarIcon.image : '';

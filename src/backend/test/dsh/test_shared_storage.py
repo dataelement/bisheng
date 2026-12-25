@@ -98,3 +98,29 @@ async def test_simultaneous_reservations_share_one_remaining_slot(env):
             return exc.detail["code"]
 
     assert sorted(await asyncio.gather(reserve(1), reserve(2))) == ["admitted", "tenant_quota"]
+
+
+async def test_chat_original_shared_across_delivery_refs_and_hidden_entries(env):
+    from bisheng.workstation.domain.models.library import LibraryHidden
+    from test.workstation.test_library import item
+
+    await add_file(env, 3)
+    async with env.files.repo.transaction() as rows:
+        for key, owner in [("a", 1), ("b", 1), ("c", 2), ("d", 1)]:
+            entry = item(key, user=owner)
+            entry.storage_key = "f" * 64
+            if key == "d":
+                entry.availability = "missing"
+                entry.size = 32
+            rows.db.add(entry)
+        rows.db.add(LibraryHidden(tenant_id=1, user_id=1, identity_key="a" * 64, hidden_at=1))
+    env.files.personal_limit.return_value = 14
+    with pytest.raises(HTTPException) as blocked:
+        await env.files.reserve(work.upload())
+    assert blocked.value.detail["code"] == "personal_quota"
+    env.files.personal_limit.return_value = 15
+    await work.create(env.files)
+    async with env.files.repo.transaction() as rows:
+        assert await rows.db.scalar(storage_bytes(1, 1, now=env.now)) == 15
+        assert await rows.db.scalar(storage_bytes(1, 1, library_only=True, now=env.now)) == 12
+        assert await rows.db.scalar(storage_bytes(1, now=env.now)) == 23

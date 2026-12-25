@@ -17,6 +17,9 @@ export function usePersonalStorageQuota() {
     return useMemo(
         () => ({
             ...derivePersonalStorage(item?.user_used, item?.effective),
+            libraryUsedText: item?.library_used == null
+                ? undefined
+                : derivePersonalStorage(item.library_used, -1).usedText,
             loading,
             refresh,
         }),

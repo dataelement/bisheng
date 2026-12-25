@@ -27,6 +27,7 @@ task_routes.setdefault("bisheng.worker.selfcheck.*", {"queue": "celery"})
 redis_backend_health_check_interval = 5
 
 beat_schedule = dict(settings.celery_task.beat_schedule)
+beat_schedule.setdefault("workstation-library", {"task": "workstation.sync_library", "schedule": 60.0})
 beat_schedule.setdefault(
     "assistant-workspace-cleanup", {"task": "assistant.workspace.dispatch_cleanup", "schedule": 60.0}
 )

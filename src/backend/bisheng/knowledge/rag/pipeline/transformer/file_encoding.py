@@ -7,6 +7,7 @@ Example: GF-STD-SC-20260500000001
 
 from __future__ import annotations
 
+import asyncio
 import re
 from collections.abc import Sequence
 from datetime import datetime
@@ -21,7 +22,7 @@ from bisheng.common.services.config_service import settings as bisheng_settings
 from bisheng.core.database import get_async_db_session
 from bisheng.knowledge.domain.models.knowledge_file import KnowledgeFile
 from bisheng.llm.domain.services.llm import LLMService
-from bisheng.utils.async_utils import run_async_safe
+from bisheng.utils.async_utils import run_async_safe, run_on_bridge_loop
 
 CLASSIFY_PROMPT = """# 角色
 你是一个企业文件编码分类助手。你的任务是根据给定的文件标题、摘要或正文内容,为文件生成标准化的文件编码。
@@ -106,18 +107,25 @@ class FileEncodingTransformer(BaseDocumentTransformer):
         self.knowledge_file = knowledge_file
 
     def transform_documents(self, documents: Sequence[Document], **kwargs: Any) -> Sequence[Document]:
-        # Sync entry point. Pipeline.run calls this directly. Pipeline.arun's
-        # default atransform_documents wraps us in a thread executor. We
-        # run the async work on the process's one bridge loop (run_async_safe).
-        # A private loop here would drive the process-wide aiomysql / aioredis
-        # clients from a second loop: "Future attached to a different loop".
+        # Redis and DB pools are shared with library scans and approval jobs.
+        # Keep all access on the bridge loop registered by the worker.
         try:
             run_async_safe(self._do_work(), timeout=120)
-        except Exception as e:
-            logger.warning(
-                f"[shougang.encoding] file_id={getattr(self.knowledge_file, 'id', None)} transformer_error: {e}"
-            )
+        except Exception as exc:
+            self._log_error(exc)
         return list(documents)
+
+    async def atransform_documents(self, documents: Sequence[Document], **kwargs: Any) -> Sequence[Document]:
+        try:
+            await run_on_bridge_loop(asyncio.wait_for(self._do_work(), timeout=120))
+        except Exception as exc:
+            self._log_error(exc)
+        return list(documents)
+
+    def _log_error(self, exc: Exception) -> None:
+        logger.warning(
+            f"[shougang.encoding] file_id={getattr(self.knowledge_file, 'id', None)} transformer_error: {exc}"
+        )
 
     async def _do_work(self) -> None:
         shougang_conf = await bisheng_settings.aget_shougang_conf()

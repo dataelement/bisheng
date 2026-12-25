@@ -78,6 +78,11 @@ const SquarePage = lazy(() =>
     default: module.SquarePage,
   })),
 );
+const LibraryPage = lazy(() =>
+  import("~/pages/Library/LibraryPage").then((module) => ({
+    default: module.LibraryPage,
+  })),
+);
 const CapabilityCenterPage = lazy(() =>
   import("~/pages/capabilities/CapabilityCenterPage").then((module) => ({
     default: module.CapabilityCenterPage,
@@ -301,7 +306,7 @@ export const router = createBrowserRouter(
                   ),
                 },
 
-                // grants, so the page needs no plugin gate of its own).
+                { path: "library", element: suspended(<LibraryPage />) },
                 { path: "square", element: suspended(<SquarePage />) },
                 {
                   path: "capabilities",
