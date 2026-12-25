@@ -50,7 +50,6 @@ jest.mock('./components/ClientMessageFooter', () => ({ ClientMessageFooter: () =
 jest.mock('./components/ClientMessageAttachments', () => ({ ClientMessageAttachments: () => null }));
 jest.mock('./components/ClientUserActions', () => ({ ClientUserActions: () => null }));
 jest.mock('./components/InputForm', () => ({ __esModule: true, default: () => null }));
-jest.mock('./components/InputFormSkill', () => ({ __esModule: true, default: () => null }));
 jest.mock('~/components/Chat/MessageSelection', () => ({
     SelectionMessagesProvider: ({ children }: { children: ReactNode }) => <>{children}</>,
     SelectAllBelowBanner: () => null,

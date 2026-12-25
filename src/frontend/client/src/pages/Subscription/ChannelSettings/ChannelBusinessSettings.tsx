@@ -96,7 +96,6 @@ export function ChannelBusinessSettings({
               onSourcesChange={form.setSources}
               expanded={form.showAddSourcePanel}
               onExpandChange={form.setShowAddSourcePanel}
-              resetToken={form.sourceSearchResetToken}
               queueInProgressCount={crawlQueue.inProgressCount}
               onEnqueueCrawl={handleEnqueueCrawl}
             />

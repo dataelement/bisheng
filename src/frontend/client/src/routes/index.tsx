@@ -1,5 +1,5 @@
 import { ClientEnvironmentSync } from "./ClientEnvironmentSync";
-import { ApiErrorWatcher, Login, TwoFactorScreen } from "@/components/Auth";
+import { ApiErrorWatcher } from "@/components/Auth";
 import { AuthContextProvider } from "@/hooks/AuthContext";
 import { lazy, Suspense, type ReactNode } from "react";
 import {
@@ -198,8 +198,9 @@ export const router = createBrowserRouter(
               path: __APP_ENV__.BISHENG_HOST,
               element: <LoginLayout />,
               children: [
-                { path: "login", element: <Login /> },
-                { path: "login/2fa", element: <TwoFactorScreen /> },
+                // LoginLayout has no outlet: these addresses stay blank instead of falling through to 404.
+                { path: "login", element: null },
+                { path: "login/2fa", element: null },
               ],
             },
             {

@@ -21,8 +21,6 @@ import { AppSearchBar } from "./components/AppSearchBar";
 import { AgentNavigation, type AppCategoryId } from "./components/AgentNavigation";
 import { squareTypePath } from "~/pages/square/squarePaths";
 
-const appFlowOriginKey = (flowId: string) => `app-flow-origin:${flowId}`;
-const appLastOriginKey = "app-last-origin";
 const ALL_TAGS = -1;
 const PAGE_SIZE = 20;
 
@@ -184,12 +182,6 @@ export function ExplorePlaza() {
       return;
     }
     const returnTo = isUnifiedSquare ? squareTypePath("apps") : "/apps/explore";
-    try {
-      sessionStorage.setItem(appFlowOriginKey(String(flowId)), "explore");
-      sessionStorage.setItem(appLastOriginKey, "explore");
-    } catch {
-      // ignore storage failures
-    }
     // Enter without chatId — AppChatEntry will resolve to most recent conversation,
     // or create a new one if the user has no conversations for this app yet.
     navigate(`/app/${flowId}/${flowType}?from=explore&returnTo=${encodeURIComponent(returnTo)}`, {

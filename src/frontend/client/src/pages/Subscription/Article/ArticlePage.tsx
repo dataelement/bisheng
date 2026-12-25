@@ -143,7 +143,6 @@ export default function ArticlePage() {
                 <div className="mx-auto h-full w-full max-w-[1000px]">
                     <ArticleDetail
                         screenFull
-                        showFullScreenBtn={false}
                         article={article}
                     />
                 </div>

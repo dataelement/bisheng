@@ -16,19 +16,13 @@
   },
   "src/api/apps.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 11
+      "count": 6
     },
     "@typescript-eslint/no-unused-expressions": {
       "count": 2
     },
     "no-console": {
       "count": 2
-    },
-    "no-restricted-syntax": {
-      "count": 1
-    },
-    "prefer-const": {
-      "count": 6
     }
   },
   "src/api/channels.ts": {
@@ -103,11 +97,6 @@
     }
   },
   "src/components/Artifacts/Artifacts.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/components/Banners/Banner.tsx": {
     "no-restricted-imports": {
       "count": 1
     }
@@ -312,11 +301,6 @@
       "count": 1
     },
     "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "src/components/Nav/HubModuleNavTabs.tsx": {
-    "react-hooks/exhaustive-deps": {
       "count": 1
     }
   },
@@ -576,9 +560,6 @@
   "src/pages/ChannelSquare.tsx": {
     "@typescript-eslint/no-explicit-any": {
       "count": 4
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
     }
   },
   "src/pages/DevLogin/index.tsx": {
@@ -599,11 +580,6 @@
       "count": 2
     }
   },
-  "src/pages/Subscription/AiChat/AiAssistantPanel.tsx": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    }
-  },
   "src/pages/Subscription/Article/AddToKnowledgeModal.tsx": {
     "@typescript-eslint/no-unused-vars": {
       "count": 2
@@ -612,9 +588,6 @@
   "src/pages/Subscription/Article/ArticleDetail.tsx": {
     "@typescript-eslint/no-explicit-any": {
       "count": 2
-    },
-    "@typescript-eslint/no-unused-expressions": {
-      "count": 1
     },
     "@typescript-eslint/no-unused-vars": {
       "count": 4
@@ -636,11 +609,6 @@
       "count": 5
     }
   },
-  "src/pages/Subscription/ChannelLayout.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
   "src/pages/Subscription/ChannelPreviewDrawer.tsx": {
     "@typescript-eslint/no-explicit-any": {
       "count": 7
@@ -654,9 +622,6 @@
       "count": 1
     },
     "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
-    "react-hooks/exhaustive-deps": {
       "count": 1
     }
   },
@@ -757,7 +722,7 @@
   },
   "src/pages/appChat/appUtils/skillMethod.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 5
+      "count": 1
     }
   },
   "src/pages/appChat/components/AppSidebarConvoItem.tsx": {
@@ -772,13 +737,10 @@
   },
   "src/pages/appChat/components/InputFileComponent.tsx": {
     "@typescript-eslint/no-unused-expressions": {
-      "count": 2
+      "count": 1
     },
     "@typescript-eslint/no-unused-vars": {
-      "count": 5
-    },
-    "no-console": {
-      "count": 2
+      "count": 4
     },
     "no-restricted-imports": {
       "count": 1
@@ -803,23 +765,6 @@
       "count": 1
     }
   },
-  "src/pages/appChat/components/InputFormSkill.tsx": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unused-expressions": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
-    "no-console": {
-      "count": 1
-    },
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    }
-  },
   "src/pages/appChat/components/MessageButtons.tsx": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
@@ -835,21 +780,12 @@
   },
   "src/pages/appChat/index.tsx": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 4
-    },
-    "@typescript-eslint/no-unused-expressions": {
       "count": 1
     },
     "no-case-declarations": {
       "count": 2
     },
-    "no-empty": {
-      "count": 2
-    },
     "no-restricted-imports": {
-      "count": 1
-    },
-    "prefer-const": {
       "count": 1
     }
   },
@@ -859,12 +795,6 @@
     }
   },
   "src/pages/appChat/store/atoms.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 5
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 11
-    },
     "no-restricted-imports": {
       "count": 1
     }
@@ -1057,7 +987,7 @@
   },
   "src/pages/standaloneChat/StandaloneChatPage.tsx": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 2
+      "count": 1
     },
     "no-restricted-imports": {
       "count": 1
@@ -1117,11 +1047,6 @@
       "count": 1
     }
   },
-  "src/routes/useAuthRedirect.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    }
-  },
   "src/store/artifacts.ts": {
     "no-restricted-imports": {
       "count": 1
@@ -1176,11 +1101,6 @@
     }
   },
   "src/store/settings.ts": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/store/subscriptionLayout.ts": {
     "no-restricted-imports": {
       "count": 1
     }

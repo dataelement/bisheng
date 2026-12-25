@@ -3,17 +3,12 @@ import React, {
   useState,
   useRef,
   useCallback,
-  useEffect,
   useLayoutEffect,
 } from "react";
 import { useNavigate } from "react-router-dom";
 import { useUnactivate } from "react-activation";
-import { useSetRecoilState } from "recoil";
 import { Article, Channel, getArticleDetailApi } from "~/api/channels";
-import { subscriptionDetailPaneWidthState } from "~/store/subscriptionLayout";
 import NavToggle from "~/components/Nav/NavToggle";
-import { useLocalize } from "~/hooks";
-import { AiAssistantPanel } from "./AiChat/AiAssistantPanel";
 import { ArticleList } from "./ArticleList/ArticleList";
 import { ArticleDetail } from "./Article/ArticleDetail";
 import { useResizablePanel } from "./hooks/useResizablePanel";
@@ -23,11 +18,10 @@ import desktopLayout from "./ChannelLayout.module.css";
 
 interface ChannelLayoutProps {
   channel: Channel;
-  onFullScreen?: (article: Article, aiAssistant?: boolean) => void;
+  onFullScreen?: (article: Article) => void;
 
   onChannelSelect?: (channel: Channel | null) => void;
   onChannelSettings?: (channel: Channel) => void;
-  onGoChannelSquare?: () => void;
   onCreateChannel?: () => void;
 }
 
@@ -65,11 +59,8 @@ export function ChannelLayout({
   onFullScreen,
   onChannelSelect,
   onChannelSettings,
-  onGoChannelSquare,
   onCreateChannel,
 }: ChannelLayoutProps) {
-  const localize = useLocalize();
-
   const {
     channel: runtimeChannel,
     layout: { isNarrowViewport },
@@ -86,17 +77,11 @@ export function ChannelLayout({
   const closeEmbeddedFullscreen = useCallback(() => setEmbeddedFullscreen(false), []);
   useUnactivate(closeEmbeddedFullscreen);
 
-  const [h5AiAssistantOpen, setH5AiAssistantOpen] = useState(false);
   const [isToggleHovering, setIsToggleHovering] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
-  const setDetailPaneWidth = useSetRecoilState(
-    subscriptionDetailPaneWidthState,
-  );
-
   const {
     leftWidth,
-    containerWidth,
     canSplit,
     isResizing,
     startResizing,
@@ -125,7 +110,6 @@ export function ChannelLayout({
       if (!article) {
         setDetailLoading(false);
         setSelectedArticle(null);
-        setH5AiAssistantOpen(false);
         return;
       }
 
@@ -136,8 +120,6 @@ export function ChannelLayout({
         navigate(`/channel/${article.channelId}/article/${article.id}`);
         return;
       }
-
-      setH5AiAssistantOpen(false);
 
       setSelectedArticle(article);
       setDetailLoading(true);
@@ -184,23 +166,6 @@ export function ChannelLayout({
     wasOpenRef.current = isOpen;
   }, [selectedArticle, resetToDefault]);
 
-  // Publish the right-area width (detail panel + splitter) so the page-level
-
-  // when the detail panel opens. 0 when closed / on H5.
-  useEffect(() => {
-    if (!splitDetail) {
-      setDetailPaneWidth(0);
-      return;
-    }
-    setDetailPaneWidth(
-      containerWidth > 0 ? Math.max(0, containerWidth - leftWidth) : 0,
-    );
-  }, [splitDetail, containerWidth, leftWidth, setDetailPaneWidth]);
-
-  // Reset when leaving the channel view (unmount), e.g. switching to the square,
-  // so its tab returns to the full content-area right edge.
-  useEffect(() => () => setDetailPaneWidth(0), [setDetailPaneWidth]);
-
   return (
     <div
       className={cn(
@@ -242,7 +207,6 @@ export function ChannelLayout({
             selectedArticleId={selectedArticle?.id}
             onChannelSelect={onChannelSelect}
             onChannelSettings={onChannelSettings}
-            onGoChannelSquare={onGoChannelSquare}
             onCreateChannel={onCreateChannel}
           />
         </div>
@@ -292,33 +256,10 @@ export function ChannelLayout({
                 if (usesEmbeddedReader) {
                   if (embeddedDetailReady) setEmbeddedFullscreen(true);
                 } else {
-                  onFullScreen?.(selectedArticle, false);
+                  onFullScreen?.(selectedArticle);
                 }
               }}
-              onAiAssistant={() =>
-                canSplit
-                  ? onFullScreen?.(selectedArticle, true)
-                  : setH5AiAssistantOpen(true)
-              }
             />
-            {h5AiAssistantOpen && (
-              <div
-                className="absolute inset-0 z-[40] flex flex-col bg-white"
-                role="dialog"
-                aria-modal="true"
-                aria-label={localize("com_subscription.ai_assistant")}
-              >
-                <AiAssistantPanel
-                  features={{
-                    tools: false,
-                    knowledgeBase: false,
-                    fileUpload: false,
-                  }}
-                  articleDocId={selectedArticle.id}
-                  onClose={() => setH5AiAssistantOpen(false)}
-                />
-              </div>
-            )}
           </div>
         )}
       </div>

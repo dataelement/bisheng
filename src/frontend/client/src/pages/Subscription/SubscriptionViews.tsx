@@ -1,11 +1,8 @@
 import { useClientEnvironment } from "~/hooks/useClientEnvironment";
 import { WorkbenchMenuButton } from "~/layouts/WorkbenchMenuButton";
-import type { MutableRefObject } from "react";
 import { Outlined } from "bisheng-icons";
-import type { Article } from "~/api/channels";
 import { PageLoading } from "~/components/ui/icon/Loading/PageLoading";
 import { useLocalize, useWorkbenchMenuNames } from "~/hooks";
-import FullScreenArticle from "./Article/FullScreenArticle";
 
 interface SubscriptionLoadingViewProps {
   mobile: boolean;
@@ -40,54 +37,6 @@ export function SubscriptionLoadingView({
         </div>
       )}
       <PageLoading />
-    </div>
-  );
-}
-
-interface SubscriptionArticleOverlayProps {
-  article: Article;
-  mobile: boolean;
-  showAiAssistant: boolean;
-  showFullScreenBtn: boolean;
-  enteredViaAiRef: MutableRefObject<boolean>;
-  onClose: () => void;
-  onAiAssistantChange: (open: boolean) => void;
-  onShowFullScreenBtnChange: (show: boolean) => void;
-}
-
-export function SubscriptionArticleOverlay({
-  article,
-  mobile,
-  showAiAssistant,
-  showFullScreenBtn,
-  enteredViaAiRef,
-  onClose,
-  onAiAssistantChange,
-  onShowFullScreenBtnChange,
-}: SubscriptionArticleOverlayProps) {
-  const closeOverlay = () => {
-    onClose();
-    onAiAssistantChange(false);
-    enteredViaAiRef.current = false;
-  };
-  return (
-    <div className="absolute inset-0 z-50 flex h-full flex-col bg-white">
-      <FullScreenArticle
-        article={article}
-        showAiAssistant={showAiAssistant}
-        showFullScreenBtn={showFullScreenBtn}
-        setShowAiAssistant={onAiAssistantChange}
-        onExit={closeOverlay}
-        onSwitchToFullScreen={() => {
-          onAiAssistantChange(false);
-          onShowFullScreenBtnChange(false);
-          enteredViaAiRef.current = false;
-        }}
-        onCloseAiAssistant={() => {
-          if (enteredViaAiRef.current && !mobile) closeOverlay();
-          else onAiAssistantChange(false);
-        }}
-      />
     </div>
   );
 }

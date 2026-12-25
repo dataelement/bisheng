@@ -60,23 +60,4 @@ export const ChannelMinusIcon: React.FC<React.ImgHTMLAttributes<HTMLImageElement
   />
 );
 
-export const ChannelClearIcon: React.FC<ChannelIconProps> = (props) => (
-  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" {...props}>
-    <g clipPath="url(#clip0_clear)">
-      <path d="M16 0H0V16H16V0Z" fill="white" fillOpacity="0.01" />
-      <path fillRule="evenodd" clipRule="evenodd" d="M6.66663 1.97144H9.33329V4.63812H14.3333V7.30478H1.66663V4.63812H6.66663V1.97144Z" stroke="#818181" strokeWidth="1.25" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M2.66663 13.3333H13.3333V7.33325H2.66663V13.3333Z" stroke="#818181" strokeWidth="1.25" strokeLinejoin="round" />
-      <path d="M5.33337 13.2992V11.3047" stroke="#818181" strokeWidth="1.25" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M8 13.2991V11.2991" stroke="#818181" strokeWidth="1.25" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M10.6666 13.2992V11.3047" stroke="#818181" strokeWidth="1.25" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M4 13.3333H12" stroke="#818181" strokeWidth="1.25" strokeLinecap="round" strokeLinejoin="round" />
-    </g>
-    <defs>
-      <clipPath id="clip0_clear">
-        <rect width="16" height="16" fill="white" />
-      </clipPath>
-    </defs>
-  </svg>
-);
-
 

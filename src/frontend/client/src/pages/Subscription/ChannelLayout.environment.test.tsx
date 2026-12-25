@@ -19,10 +19,6 @@ jest.mock("react-router-dom", () => ({ useNavigate: () => mockNavigate }));
 jest.mock("react-activation", () => ({
   useUnactivate: (callback: () => void) => { mockUnactivate = callback; },
 }));
-jest.mock("recoil", () => ({ useSetRecoilState: () => jest.fn() }));
-jest.mock("~/store/subscriptionLayout", () => ({
-  subscriptionDetailPaneWidthState: {},
-}));
 jest.mock("~/hooks/useClientEnvironment", () => ({
   useClientEnvironment: () => ({
     channel: mockChannel,
@@ -30,7 +26,6 @@ jest.mock("~/hooks/useClientEnvironment", () => ({
     capabilities: { hasHostChatHeader: mockHostHeader },
   }),
 }));
-jest.mock("~/hooks", () => ({ useLocalize: () => (key: string) => key }));
 jest.mock("~/api/channels", () => ({
   getArticleDetailApi: (articleId: string, channelId: string) => mockGetDetail(articleId, channelId),
 }));
@@ -76,9 +71,6 @@ jest.mock("./Article/ArticleDetail", () => ({
       )}
     </div>
   ),
-}));
-jest.mock("./AiChat/AiAssistantPanel", () => ({
-  AiAssistantPanel: () => null,
 }));
 jest.mock("~/utils", () => ({
   cn: (...values: unknown[]) => values.filter(Boolean).join(" "),
@@ -179,7 +171,7 @@ it("keeps the existing external fullscreen action in a wide browser", async () =
   render(<ChannelLayout channel={{ id: "channel" } as never} onFullScreen={openFullscreen} />);
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Read article" })));
   fireEvent.click(screen.getByRole("button", { name: "Fullscreen" }));
-  expect(openFullscreen).toHaveBeenCalledWith(expect.objectContaining({ id: "article" }), false);
+  expect(openFullscreen).toHaveBeenCalledWith(expect.objectContaining({ id: "article" }));
 });
 
 it("keeps article clicks in the current mobile app WebView on narrow screens", () => {

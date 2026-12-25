@@ -71,8 +71,7 @@ export function ArticleAiDock({
  * loses its box and gains a divider line. Collapsing (down-chevron) hides the panel
  * again without losing the conversation.
  *
- * Self-contained (channel chat only), separate from AiAssistantPanel, the side
- * panel of the article pages.
+ * Self-contained (channel chat only).
  */
 function ArticleAiInPlaceDock({
   articleDocId,

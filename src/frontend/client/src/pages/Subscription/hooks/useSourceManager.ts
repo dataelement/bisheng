@@ -149,8 +149,6 @@ export function useSourceManager(
     // Source count is no longer hard-capped on the front end. The real ceiling is
     // the backend / external API-key quota, which rejects over-quota subscriptions
     // (errcode 19007) on save; the number shown in the UI is just a default reference.
-    const canSelectMore = true;
-    const isAtLimit = false;
 
     // `info_source_subscribe` role quota preview: mirrors the backend's own dedup
     // check (QuotaService.check_info_source_subscribe_limit) — usage is the union
@@ -457,7 +455,7 @@ export function useSourceManager(
             const next = workingSources.filter((s) => s.id !== source.id);
             if (expanded) setPendingSources(next);
             else onSourcesChange(next);
-        } else if (canSelectMore && !isSourceQuotaBlocked(source.id)) {
+        } else if (!isSourceQuotaBlocked(source.id)) {
             const next = [...workingSources, source];
             if (expanded) setPendingSources(next);
             else onSourcesChange(next);
@@ -510,7 +508,6 @@ export function useSourceManager(
         filteredSources,
         isSearchMode,
         selectedIds,
-        isAtLimit,
         sourceQuotaUsed,
         sourceQuotaLimit,
         isSourceQuotaBlocked,

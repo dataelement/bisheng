@@ -98,7 +98,6 @@ export function useCreateChannelForm() {
     const [visibility, setVisibility] = useState<VisibilityType>("review");
     const [publishToSquare, setPublishToSquare] = useState<PublishToSquare>("yes");
     const [contentFilter, setContentFilter] = useState(false);
-    const [contentFilterCollapsed, setContentFilterCollapsed] = useState(false);
     const [filterGroups, setFilterGroups] = useState<FilterGroup[]>([]);
     const [topFilterRelation, setTopFilterRelation] = useState<FilterRelation>("and");
     const [createSubChannel, setCreateSubChannel] = useState(false);
@@ -106,33 +105,7 @@ export function useCreateChannelForm() {
 
     // UI state
     const [showAddSourcePanel, setShowAddSourcePanel] = useState(false);
-    const [showCancelConfirm, setShowCancelConfirm] = useState(false);
-    const [showSuccess, setShowSuccess] = useState(false);
-    const [submitting, setSubmitting] = useState(false);
-    const [createdChannelId, setCreatedChannelId] = useState<string | null>(null);
     const [lastAddedSubChannelId, setLastAddedSubChannelId] = useState<string | null>(null);
-    const [sourceSearchResetToken, setSourceSearchResetToken] = useState(0);
-
-    const resetForm = useCallback(() => {
-        setSources([]);
-        setChannelName("");
-        setChannelDesc("");
-        setVisibility("review");
-        setPublishToSquare("yes");
-        setContentFilter(false);
-        setFilterGroups([]);
-        setTopFilterRelation("and");
-        setCreateSubChannel(false);
-        setSubChannels([]);
-        subChannelNameSeqRef.current = 0;
-        setLastAddedSubChannelId(null);
-        setShowAddSourcePanel(false);
-        setShowCancelConfirm(false);
-        setShowSuccess(false);
-        setSubmitting(false);
-        setCreatedChannelId(null);
-        setSourceSearchResetToken((t) => t + 1);
-    }, []);
 
     const initFromChannel = useCallback((channel: Channel) => {
         // 基础信息
@@ -165,7 +138,6 @@ export function useCreateChannelForm() {
                 setContentFilter(true);
                 setFilterGroups(parsedMain.groups);
                 setTopFilterRelation(parsedMain.topRelation);
-                setContentFilterCollapsed(false);
             } else {
                 setContentFilter(false);
                 setFilterGroups([]);
@@ -330,7 +302,7 @@ export function useCreateChannelForm() {
         channelDesc, setChannelDesc,
         visibility, setVisibility,
         publishToSquare, setPublishToSquare,
-        contentFilter, contentFilterCollapsed, setContentFilterCollapsed,
+        contentFilter,
         filterGroups, setFilterGroups,
         topFilterRelation, setTopFilterRelation,
         createSubChannel,
@@ -338,15 +310,9 @@ export function useCreateChannelForm() {
 
         // UI state
         showAddSourcePanel, setShowAddSourcePanel,
-        showCancelConfirm, setShowCancelConfirm,
-        showSuccess, setShowSuccess,
-        submitting, setSubmitting,
-        createdChannelId, setCreatedChannelId,
         lastAddedSubChannelId, setLastAddedSubChannelId,
-        sourceSearchResetToken, setSourceSearchResetToken,
 
         // Handlers
-        resetForm,
         initFromChannel,
         loadSourcesByIds,
         handleAddSubChannel,

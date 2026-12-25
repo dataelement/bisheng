@@ -14,7 +14,7 @@ import { closeAppChatWebSocket } from './useWebsocket';
 
 const mockToast = jest.fn();
 jest.mock('~/api/apps', () => ({
-  getChatHistoryApi: jest.fn(), postBuildInit: jest.fn(),
+  getChatHistoryApi: jest.fn(),
   getFlowApi: async () => ({ data: { id: 'app', flow_type: 10 } }),
   getAssistantDetailApi: async () => ({ data: { id: 'app', flow_type: 5 } }),
 }));

@@ -30,10 +30,6 @@ export type DeleteConversationOptions = MutationOptions<
   types.TDeleteConversationResponse,
   types.TDeleteConversationRequest
 >;
-export type ResendVerifcationOptions = MutationOptions<
-  types.VerifyEmailResponse,
-  types.TResendVerificationEmail
->;
 
 export type TLogoutResponse = {
   message: string;

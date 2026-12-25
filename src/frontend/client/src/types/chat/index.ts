@@ -3,7 +3,6 @@ export * from './config';
 export * from './file-config';
 /* artifacts  */
 export * from './artifacts';
-export * from './models';
 /* types */
 export * from './types';
 export * from './agents';

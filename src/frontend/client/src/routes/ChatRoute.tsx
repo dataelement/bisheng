@@ -1,14 +1,13 @@
 import { useEffect } from 'react';
 import { useToastContext } from '~/Providers';
 import ChatView from '~/components/Chat/ChatView';
-import { useLocalize } from '~/hooks';
-import useAuthRedirect from './useAuthRedirect';
+import { useAuthContext, useLocalize } from '~/hooks';
 
 
 export default function ChatRoute() {
   useErrorPrompt();
 
-  const { isAuthenticated } = useAuthRedirect();
+  const { isAuthenticated } = useAuthContext();
 
   if (!isAuthenticated) {
     return null;

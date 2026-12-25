@@ -5,8 +5,9 @@ import { emitAreaTextEvent } from './useAreaText';
 
 let mockRunning = { guideWord: ['Example question'], error: { code: '', data: null }, inputDisabled: false, inputForm: false as boolean | object };
 type PresentedUserMessage = { kind: 'user'; category: 'question'; raw: { user_id: number; user_name: string } };
+let mockFlowType = 5;
 let mockUserMessage: PresentedUserMessage | undefined;
-jest.mock('recoil', () => ({ useRecoilValue: (key: string) => key === 'running' ? mockRunning : key === 'chat' ? { flow: { flow_type: 5 } } : {} }));
+jest.mock('recoil', () => ({ useRecoilValue: (key: string) => key === 'running' ? mockRunning : key === 'chat' ? { flow: { flow_type: mockFlowType } } : {} }));
 jest.mock('./store/atoms', () => ({ currentRunningState: 'running', currentChatState: 'chat', bishengConfState: 'config' }));
 jest.mock('~/store', () => ({ __esModule: true, default: { LaTeXParsing: 'latex' } }));
 jest.mock('./useMessages', () => ({ useMessage: () => ({ messages: [], chatId: 'assistant-chat', messageScrollRef: { current: null } }) }));
@@ -24,10 +25,10 @@ jest.mock('./components/ClientMessageFooter', () => ({ ClientMessageFooter: () =
 jest.mock('./components/ClientMessageAttachments', () => ({ ClientMessageAttachments: () => null }));
 jest.mock('./components/ClientUserActions', () => ({ ClientUserActions: () => null }));
 jest.mock('./components/InputForm', () => ({ __esModule: true, default: () => <div>Workflow form</div> }));
-jest.mock('./components/InputFormSkill', () => ({ __esModule: true, default: () => <div>Skill form</div> }));
 jest.mock('./useAreaText', () => ({ emitAreaTextEvent: jest.fn(), EVENT_TYPE: { INPUT_SUBMIT: 'input_submit' } }));
 
 beforeEach(() => {
+  mockFlowType = 5;
   mockUserMessage = undefined;
   mockRunning = { guideWord: ['Example question'], error: { code: '', data: null }, inputDisabled: false, inputForm: false };
   jest.clearAllMocks();
@@ -52,16 +53,18 @@ it.each(['error', 'disabled', 'form', 'readOnly'])('hides guide questions while 
 });
 
 it('keeps the input form visible when there is no error code', () => {
-  mockRunning.inputForm = true;
+  mockFlowType = 10;
+  mockRunning.inputForm = {};
   open();
-  expect(screen.getByText('Skill form')).toBeInTheDocument();
+  expect(screen.getByText('Workflow form')).toBeInTheDocument();
 });
 
 it('hides the input form when there is an actual error', () => {
-  mockRunning.inputForm = true;
+  mockFlowType = 10;
+  mockRunning.inputForm = {};
   mockRunning.error.code = '13010';
   open();
-  expect(screen.queryByText('Skill form')).not.toBeInTheDocument();
+  expect(screen.queryByText('Workflow form')).not.toBeInTheDocument();
 });
 
 it('uses the author name and shared fallback for read-only or guest conversations', () => {

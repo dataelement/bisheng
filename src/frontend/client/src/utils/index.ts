@@ -6,7 +6,6 @@ import { stripCitationMarkers } from '~/components/Chat/Messages/Content/citatio
 export { default as cn } from './cn';
 export * from './convos';
 export * from './files';
-export { default as getLoginError } from './getLoginError';
 export * from './languages';
 export * from './localStorage';
 export { default as logger } from './logger';

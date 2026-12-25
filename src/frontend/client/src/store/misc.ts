@@ -22,7 +22,6 @@ const chatMobileNavHiddenState = atom<boolean>({
   default: false,
 });
 
-const hideBannerHint = atomWithLocalStorage('hideBannerHint', [] as string[]);
 
 const queriesEnabled = atom<boolean>({
   key: 'queriesEnabled',
@@ -39,7 +38,6 @@ const mobileSystemMenuOpenState = atom<boolean>({
 });
 
 export default {
-  hideBannerHint,
   queriesEnabled,
   chatHistoryDrawerOpen,
   chatMobileHeaderState,

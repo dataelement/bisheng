@@ -1,10 +1,9 @@
 // @ts-strict-ignore
-import { JSEncrypt } from 'jsencrypt';
 import { resolveUserAvatarUrl } from '@bisheng/identity';
 import type { AxiosResponse } from 'axios';
 import * as endpoints from './api-endpoints';
 import * as config from '~/types/chat/config';
-import request, { logoutBrowserSession, platformAuth } from '~/api/request';
+import request, { logoutBrowserSession } from '~/api/request';
 import { getPlatformAdminPanelUrl } from '~/utils/platformAdminUrl';
 import { canOpenPlatformAdminPanel, canOpenWorkbench } from '~/utils/platformAccess';
 import type * as t from '~/types/chat/types';
@@ -86,78 +85,8 @@ export function getUser(): Promise<t.TUser> {
   });
 }
 
-export const login = async (payload: t.TLoginUser): Promise<t.TLoginResponse> => {
-  const response = await request.get('/api/v1/user/public_key');
-  const encrypt = new JSEncrypt();
-  encrypt.setPublicKey(response.data.public_key);
-  const password = encrypt.encrypt(payload.password);
-  if (!password) throw new Error('Password encryption failed');
-  await platformAuth.login({ user_name: payload.email, password });
-  return { user: await getUser(), token: undefined };
-};
-
 export const logout = (): Promise<m.TLogoutResponse> => {
   return logoutBrowserSession().then(() => ({ message: '' }));
-};
-
-export const resendVerificationEmail = (
-  payload: t.TResendVerificationEmail,
-): Promise<t.VerifyEmailResponse> => {
-  return request.post(endpoints.resendVerificationEmail(), payload);
-};
-
-/* Config */
-
-export const getStartupConfig = (): Promise<config.TStartupConfig> => {
-  // return request.get(endpoints.config());
-  return Promise.resolve({
-    "appTitle": "BISHENG",
-    "socialLogins": [
-      "github",
-      "google",
-      "discord",
-      "openid",
-      "facebook",
-      "apple"
-    ],
-    "discordLoginEnabled": false,
-    "facebookLoginEnabled": false,
-    "githubLoginEnabled": false,
-    "googleLoginEnabled": false,
-    "appleLoginEnabled": false,
-    "openidLoginEnabled": false,
-    "openidLabel": "Continue with OpenID",
-    "openidImageUrl": "",
-    "serverDomain": "http://localhost:3080",
-    "emailLoginEnabled": true,
-    "registrationEnabled": true,
-    "socialLoginEnabled": false,
-    "emailEnabled": false,
-    "passwordResetEnabled": false,
-    "checkBalance": false,
-    "showBirthdayIcon": false,
-    "helpAndFaqURL": "",
-    "interface": {
-      "endpointsMenu": true,
-      "modelSelect": true,
-      "parameters": true,
-      "presets": true,
-      "sidePanel": true,
-      "bookmarks": true,
-      "prompts": true,
-      "multiConvo": true,
-      "agents": true,
-      "temporaryChat": true,
-      "runCode": true,
-      "customWelcome": ""
-    },
-    "sharedLinksEnabled": true,
-    "publicSharedLinksEnabled": true,
-    "instanceProjectId": "67c96484a4e95437007d43eb",
-    "ldap": {
-      "enabled": false
-    }
-  })
 };
 
 export const getBishengConfig = (): Promise<config.BsConfig> => {
@@ -228,12 +157,6 @@ export function updateConversation(
 
 export function genTitle(payload: m.TGenTitleRequest, version: 'v1' | 'v2' | 'v3' = 'v1'): Promise<m.TGenTitleResponse> {
   return request.post(endpoints.genTitle(version), payload).then(res => res.data);
-}
-
-export function verifyTwoFactorTemp(
-  payload: t.TVerify2FATempRequest,
-): Promise<t.TVerify2FATempResponse> {
-  return request.post(endpoints.verifyTwoFactorTemp(), payload);
 }
 export async function getFilePathApi(file_id: string) {
   return request.get(`/api/v1/knowledge/file_share`, { params: { file_id } });

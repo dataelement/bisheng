@@ -1,14 +1,9 @@
 import { X } from "lucide-react";
 import { useLocalize } from "~/hooks";
-import { HubModuleNavTabs, type HubModuleLink } from "./HubModuleNavTabs";
 
 interface MobileSidebarHeaderProps {
   logoSrc?: string;
   onClose?: () => void;
-}
-
-interface MobileSidebarHeaderTabsProps extends MobileSidebarHeaderProps {
-  onLinkClick?: (link: HubModuleLink) => void;
 }
 
 /** Shared logo and close action for mobile sidebar headers. */
@@ -39,17 +34,5 @@ export function MobileSidebarHeader({ logoSrc, onClose }: MobileSidebarHeaderPro
         ) : null}
       </div>
     </div>
-  );
-}
-
-/** Channel and knowledge drawers retain their module navigation. */
-export function MobileSidebarHeaderTabs({ logoSrc, onClose, onLinkClick }: MobileSidebarHeaderTabsProps) {
-  return (
-    <>
-      <MobileSidebarHeader logoSrc={logoSrc} onClose={onClose} />
-      <div className="shrink-0 pt-1">
-        <HubModuleNavTabs equalWidth squareItems onLinkClick={onLinkClick} />
-      </div>
-    </>
   );
 }

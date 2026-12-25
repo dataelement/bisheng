@@ -9,9 +9,6 @@ export const genTitle = (version: 'v1' | 'v2' | 'v3' = 'v1') =>
 export const updateConversation = () => `/api/v1/chat/conversation/rename`;
 
 export const deleteConversation = () => `/api/v1/chat/`;
-
-export const resendVerificationEmail = () => '/api/user/verify/resend';
 export const bsConfig = () => '/api/v1/workstation/config';
 
 export const files = () => '/api/files';
-export const verifyTwoFactorTemp = () => '/api/auth/2fa/verify-temp';

@@ -14,7 +14,6 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { Article } from "~/api/channels";
 import { NotificationSeverity } from "~/common";
-import { AiChatIcon } from "~/components/icons";
 import { Outlined } from "bisheng-icons";
 import { useToastContext } from "~/Providers";
 import { formatTime } from "~/utils";
@@ -28,11 +27,7 @@ interface ArticleDetailProps {
   article: Article;
   loading?: boolean;
   screenFull?: boolean;
-  aiAssistantOpen?: boolean;
-  showFullScreenBtn?: boolean;
   onFullScreen?: () => void;
-  onExitAiAssistant?: () => void;
-  onAiAssistant?: () => void;
   onBack?: () => void;
   compactMode?: boolean;
   preserveAiDraft?: boolean;
@@ -45,11 +40,7 @@ export function ArticleDetail({
   article,
   loading = false,
   screenFull = false,
-  showFullScreenBtn = true,
-  aiAssistantOpen = false,
   onFullScreen,
-  onExitAiAssistant,
-  onAiAssistant,
   onBack,
   compactMode = false,
   preserveAiDraft = false,
@@ -349,18 +340,13 @@ export function ArticleDetail({
               </button>
             )}
 
-            {!isNarrowShell &&
-            (!isFullscreen || (showFullScreenBtn && aiAssistantOpen)) ? (
+            {!isNarrowShell && !isFullscreen ? (
               <button
                 ref={fullscreenButtonRef}
                 type="button"
                 disabled={fullscreenDisabled}
                 className="group flex items-center gap-1 text-xs transition-colors text-gray-900 hover:text-[#333] disabled:cursor-not-allowed disabled:opacity-50"
-                onClick={() => {
-                  screenFull && showFullScreenBtn
-                    ? onExitAiAssistant?.()
-                    : onFullScreen?.();
-                }}
+                onClick={() => onFullScreen?.()}
               >
                 <Outlined.FullScreen className="size-3.5 text-text-3 transition-colors group-hover:text-[#333]" />
                 {localize("com_subscription.fullscreen")}
@@ -381,20 +367,6 @@ export function ArticleDetail({
                     {formatTime(article.publishedAt || "", true)}
                   </span>
                 </div>
-              )}
-              {/* Mobile keeps the toolbar AI button (opens the full-screen overlay);
-                                PC uses the bottom AI dock instead. */}
-              {isNarrowShell && !preserveAiDraft && !aiAssistantOpen && (
-                <button
-                  className="ai-btn-border-draw flex items-center gap-1 text-xs transition-colors px-1.5 h-6 rounded-md"
-                  onClick={() => onAiAssistant?.()}
-                >
-                  <span className="ai-btn-shimmer-overlay" />
-                  <AiChatIcon className="size-3.5 text-blue-200" />
-                  <span className="text-[#000D4D]">
-                    {localize("com_subscription.ai_assistant")}
-                  </span>
-                </button>
               )}
             </div>
           </div>
@@ -430,8 +402,8 @@ export function ArticleDetail({
           </button>
         )}
 
-        {/* PC-only AI dock (self-contained component): collapsed input bar that slides
-                    up into the chat panel. Mobile keeps the toolbar button + full-screen overlay. */}
+        {/* AI dock (self-contained component): collapsed input bar that slides
+                    up into the chat panel. */}
         {(!isNarrowShell || preserveAiDraft) && (
           <ArticleAiDock
             articleDocId={article.id}

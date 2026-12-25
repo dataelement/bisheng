@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import type { AppItem } from "~/@types/app";
 import { getRecommendedAppsApi } from "~/api/apps";
-import { writeAppChatOrigin, writeAppChatReturnTo } from "~/pages/appChat/appChatOrigin";
+import { writeAppChatReturnTo } from "~/pages/appChat/appChatOrigin";
 import { AgentCard } from "~/pages/apps/components/AgentCard";
 import { generateUUID } from "~/utils";
 
@@ -22,8 +22,6 @@ type FeaturedApp = Omit<AppItem, "description" | "logo" | "user_id" | "flow_type
 
 export function DailyFeaturedApps({ t, configuredAppIds }: DailyFeaturedAppsProps) {
   const navigate = useNavigate();
-  const appFlowOriginKey = (flowId: string) => `app-flow-origin:${flowId}`;
-  const appLastOriginKey = "app-last-origin";
 
   // A missing field is supported by older config responses; an empty list hides the section.
   const enabled = configuredAppIds === undefined || Boolean(configuredAppIds?.length);
@@ -55,14 +53,7 @@ export function DailyFeaturedApps({ t, configuredAppIds }: DailyFeaturedAppsProp
     const flowId = agent.id;
     const flowType = agent.flow_type;
     const returnTo = "/apps";
-    writeAppChatOrigin(_chatId, "center");
     writeAppChatReturnTo(_chatId, returnTo);
-    try {
-      sessionStorage.setItem(appFlowOriginKey(String(flowId)), "center");
-      sessionStorage.setItem(appLastOriginKey, "center");
-    } catch {
-      // ignore storage failures
-    }
     navigate(
       `/app/${_chatId}/${flowId}/${flowType}?from=center&returnTo=${encodeURIComponent(returnTo)}`,
       {

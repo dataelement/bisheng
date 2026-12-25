@@ -29,10 +29,8 @@ interface ArticleListProps {
   channel: Channel;
   onArticleSelect: (article: Article | null) => void;
   selectedArticleId?: string;
-  /** PC：顶部标题下拉切换频道（替代左侧 ChannelSidebar） */
   onChannelSelect?: (channel: Channel | null) => void;
   onChannelSettings?: (channel: Channel) => void;
-  onGoChannelSquare?: () => void;
   onCreateChannel?: () => void;
 }
 
@@ -43,7 +41,6 @@ export function ArticleList({
   onArticleSelect,
   onChannelSelect,
   onChannelSettings,
-  onGoChannelSquare,
   onCreateChannel,
 }: ArticleListProps) {
   const mobileHeadIconBtnClassName = "inline-flex size-5 shrink-0 items-center justify-center text-text-1";
@@ -239,10 +236,7 @@ export function ArticleList({
               </button>
               {onChannelSelect ? (
                 <ChannelSwitcher
-                  activeChannelId={channel.id}
                   channelName={channelDetail?.name || channel.name}
-                  onChannelSelect={onChannelSelect}
-                  onChannelSquare={onGoChannelSquare}
                   // Browse mode (full-width pane): title on the pane's absolute
                   // midpoint. Reading mode (detail open): flex centering that
                   // truncates to the space between the side groups.
