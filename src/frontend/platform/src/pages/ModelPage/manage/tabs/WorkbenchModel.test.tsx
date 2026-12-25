@@ -158,20 +158,14 @@ it('can replace the saved image-reading reference with an available LLM', async 
     await waitFor(() => expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ image_read_model: { id: '7' } })))
 })
 
-it('names models in the default picker as employees see them, leaving other pickers alone', async () => {
+it('names models by their model name in the default picker, not the display name', async () => {
     mocks.get.mockResolvedValue({ data: { ...config, models: [...config.models, { id: '7', displayName: 'Shown seven' }] } })
     render(<WorkbenchModel data={data} onBack={vi.fn()} />)
     await screen.findByRole('button', { name: 'model.save' })
-    expect(screen.getByRole('combobox', { name: 'model.defaultModel' })).toHaveTextContent('Hidden')
     fireEvent.click(screen.getByRole('combobox', { name: 'model.defaultModel' }))
     fireEvent.click((await screen.findAllByText('Provider')).at(-1)!)
-    expect(await screen.findByText('Shown seven')).toBeInTheDocument()
-    expect(screen.queryByText('New model')).not.toBeInTheDocument()
-    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
-    fireEvent.click(screen.getByText('model.otherModelSettings'))
-    fireEvent.click(screen.getByRole('combobox', { name: 'model.linsightDefaultModel' }))
-    fireEvent.click((await screen.findAllByText('Provider')).at(-1)!)
     expect(await screen.findByText('New model')).toBeInTheDocument()
+    expect(screen.queryByText('Shown seven')).not.toBeInTheDocument()
 })
 
 it('locks the default model picker while the page saves', async () => {

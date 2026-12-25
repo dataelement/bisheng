@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getAssistantRuntimeModels, type AssistantRuntimeScope } from '@/controllers/API/assistantRuntime';
 import { showApiError } from '@/controllers/request';
+import { MODEL_CASCADER_PANEL_CLASS } from './modelOptions';
 import { useSelectLabels } from './useSelectLabels';
 
 interface AssistantModelSelectProps {
@@ -50,7 +51,7 @@ export function AssistantModelSelect({ scope, value, onChange, defaultFirst = fa
 
     return <div className="space-y-2">
         {error != null && <div role="alert">{t('flow:modelLoadFailed')} <Button variant="text" onClick={() => void refetch()}>{t('flow:retryModelLoad')}</Button></div>}
-        <Cascader {...labels} className="nodrag w-full" loading={isLoading} disabled={Boolean(error)} status={status} showSearch
+        <Cascader {...labels} className="nodrag w-full" panelClassName={MODEL_CASCADER_PANEL_CLASS} loading={isLoading} disabled={Boolean(error)} status={status} showSearch
             backLabel={t('back')} searchPlaceholder={t('build.selectModel')}
             options={[...groups.values()]}
             value={selected ? paths.get(selected) : null} onChange={path => { if (path?.length === 2) onChange(String(path[1])); }}

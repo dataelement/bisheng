@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogT
 import { Label } from "@/components/bs-ui/label";
 import { useSelectLabels } from "@/components/bs-comp/formFields/useSelectLabels";
 import {
+    MODEL_CASCADER_PANEL_CLASS,
     fromModelCascaderValue,
     toModelCascaderOptions,
     toModelCascaderValue,
@@ -46,6 +47,7 @@ export const ModelSelect = ({ required = false, close = false, label, tooltipTex
             <Cascader
                 {...selectLabels}
                 className="w-full"
+                panelClassName={MODEL_CASCADER_PANEL_CLASS}
                 options={cascaderOptions}
                 value={cascaderValue}
                 allowClear={close}
