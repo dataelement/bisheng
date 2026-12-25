@@ -401,9 +401,7 @@ export function buildTimelineGroups(steps: MergedStep[]): TimelineNode[] {
             }
             return min;
         }
-        if (n.kind === 'deep_step_group') return n.startedAt;
-        if (n.kind === 'intent' || n.kind === 'user_message') return n.startedAt;
-        return n.step.startedAt;
+        return n.startedAt;
     };
     for (let i = 0; i < out.length; i++) {
         const n = out[i];
