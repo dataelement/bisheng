@@ -219,10 +219,7 @@ export function KnowledgePageContent({ model }: KnowledgePageContentProps) {
             >
               <div className="min-h-0 flex-1 overflow-hidden">
                 <KnowledgeSpaceSidebar
-                  mobileDrawerMode
-                  compactMode
-                  onDrawerClose={() => setSpaceListDrawerOpen(false)}
-                  onNavigateAway={() => setSpaceListDrawerOpen(false)}
+                  mode="drawer"
                   activeSpaceId={activeSpace?.id}
                   onSpaceSelect={(space) => {
                     handleSpaceSelect(space);
@@ -429,7 +426,7 @@ export function KnowledgePageContent({ model }: KnowledgePageContentProps) {
             <>
               <div className="min-h-0 flex-1 overflow-hidden">
                 <KnowledgeSpaceSidebar
-                  mobilePageMode
+                  mode="page"
                   onSpaceSelect={handleSpaceSelect}
                   onActiveSpaceUpdate={handleActiveSpaceUpdate}
                   onCreateSpace={handleCreateSpace}

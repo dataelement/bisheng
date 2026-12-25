@@ -23,10 +23,8 @@ interface SectionHeaderProps {
     /** When provided, renders a knowledge-square entry icon in the right group. */
     onSquare?: () => void;
     squareLabel?: string;
-    /** Mobile full-page list styling: larger title/padding, dark icons, always-visible chevron. */
-    mobile?: boolean;
-    /** Compact dropdown styling: dark right-side icons. */
-    compact?: boolean;
+    /** Drawer dropdown styling; otherwise the mobile full-page list styling (larger title/padding). */
+    compact: boolean;
 }
 
 export function SectionHeader({
@@ -41,22 +39,13 @@ export function SectionHeader({
     addLabel,
     onSquare,
     squareLabel,
-    mobile = false,
-    compact = false,
+    compact,
 }: SectionHeaderProps) {
-    // Mobile right-side icon button: same color as the title (#212121), larger hit area.
-    const mobileIconBtnClassName =
-        "flex size-6 items-center justify-center rounded text-text-1 outline-none active:bg-fill-2";
-    // Right-side icon button (+ / square / sort). Compact dropdown uses dark icons (#212121),
-    // the PC sidebar keeps grey (#999); mobile full-page uses its own larger button.
-    const rightIconBtn = mobile
-        ? mobileIconBtnClassName
-        : compact
-            ? "flex size-5 items-center justify-center rounded text-text-1 outline-none"
-            : "flex size-5 items-center justify-center rounded text-text-3 outline-none hover:bg-fill-2 hover:text-text-2";
+    // Right-side icon button (+ / square / sort): the full-page list has a larger hit area.
+    const rightIconBtn = compact
+        ? "flex size-5 items-center justify-center rounded text-text-1 outline-none"
+        : "flex size-6 items-center justify-center rounded text-text-1 outline-none active:bg-fill-2";
     return (
-        // group: enables hover-reveal for the collapse chevron.
-        // h-7 (28px) + rounded-md + hover bg: matches the tree nodes below.
         // The whole row is the toggle target; right-side icons stop propagation.
         <div
             role="button"
@@ -80,34 +69,27 @@ export function SectionHeader({
                  the true edge, so the header does NOT shift on horizontal scroll.
                • Inner px-4 (16px) aligns the title text with the items' left gutter. */
             className={
-                mobile
+                compact
+                    ? "group sticky top-0 left-0 z-[2] mb-2 flex h-[38px] w-[100cqi] cursor-pointer items-center justify-between bg-[#FBFBFB] px-4"
                     // bg-white, not transparent: the header is sticky, so it still has to mask the
                     // cards scrolling under it — it just matches the page instead of tinting a band.
-                    ? "group sticky top-0 left-0 z-[2] flex w-[100cqi] cursor-pointer items-center justify-between bg-white px-5 py-2"
-                    : compact
-                        ? "group sticky top-0 left-0 z-[2] mb-2 flex h-[38px] w-[100cqi] cursor-pointer items-center justify-between bg-[#FBFBFB] px-4"
-                        : "group sticky top-0 left-0 z-[2] mb-2 flex h-7 w-[100cqi] cursor-pointer items-center justify-between bg-[#FBFBFB] px-4 transition-colors hover:bg-[#F4F4F4]"
+                    : "group sticky top-0 left-0 z-[2] flex w-[100cqi] cursor-pointer items-center justify-between bg-white px-5 py-2"
             }
         >
             <div
                 className={
-                    mobile
-                        ? "flex items-center gap-1 text-[14px] leading-5 text-text-1"
-                        : compact
-                            ? "flex h-full items-center gap-1 text-[14px] text-text-3"
-                            : "flex h-full items-center gap-1 text-[12px] text-text-3 group-hover:text-text-2"
+                    compact
+                        ? "flex h-full items-center gap-1 text-[14px] text-text-3"
+                        : "flex items-center gap-1 text-[14px] leading-5 text-text-1"
                 }
             >
                 <span>{title}</span>
-                {/* Collapse arrow: placed after the title. Always visible in mobile/compact modes;
-                    hidden by default on PC and revealed on row hover. */}
+                {/* Collapse arrow: placed after the title, always visible. */}
                 <Outlined.Down
-                    className={`size-4 transition-[opacity,transform] group-hover:opacity-100 ${
-                        mobile || compact ? "opacity-100" : "opacity-0"
-                    } ${collapsed ? "-rotate-90" : ""}`}
+                    className={`size-4 transition-transform ${collapsed ? "-rotate-90" : ""}`}
                 />
             </div>
-            <div className={mobile ? "flex items-center gap-2" : compact ? "flex items-center gap-3" : "flex items-center gap-1"}>
+            <div className={compact ? "flex items-center gap-3" : "flex items-center gap-2"}>
                 {onAdd && (
                     <button
                         onClick={(e) => {
