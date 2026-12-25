@@ -11,8 +11,8 @@ import { useRecoilValue } from 'recoil';
 import { getWorkbenchModelListApi } from '~/api';
 import { inviteCode } from '~/api/linsight';
 import type * as t from '~/types/chat';
-import type { AssistantListParams, AssistantListResponse, ConversationListParams, ConversationListResponse, TCheckUserKeyResponse, TEndpointsConfig } from '~/types/chat';
-import { QueryKeys, dataService, defaultAssistantsVersion, defaultOrderQuery } from '~/types/chat';
+import type { ConversationListParams, ConversationListResponse, TCheckUserKeyResponse, TEndpointsConfig } from '~/types/chat';
+import { QueryKeys, dataService } from '~/types/chat';
 import store from '~/store';
 
 export const useConversationsInfiniteQuery = (

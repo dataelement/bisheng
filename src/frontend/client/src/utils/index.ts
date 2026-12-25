@@ -10,8 +10,6 @@ export { default as getLoginError } from './getLoginError';
 export * from './languages';
 export * from './localStorage';
 export { default as logger } from './logger';
-export * from './map';
-export * from './messages';
 export * from './theme';
 export const removeFocusRings =
   'focus:outline-none focus:ring-0 focus:ring-opacity-0 focus:ring-offset-0';

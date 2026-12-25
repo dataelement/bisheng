@@ -1,7 +1,6 @@
 // src/state/linsightState.ts
 import type { FailureInfo } from '~/utils/failureInfo';
 import { atom, atomFamily, selectorFamily } from 'recoil';
-import { ExtendedFile } from '~/common';
 
 /**
  * Linsight session lifecycle status.
@@ -192,15 +191,6 @@ export const conversationTaskRunningState = selectorFamily<boolean, string>({
             }
             return false;
         },
-});
-
-
-
-
-// 上传文件管理
-export const filesByIndex = atomFamily<Map<string, ExtendedFile>, string | number>({
-    key: 'linsightFilesByIndex',
-    default: new Map(),
 });
 
 export type TaskModeSkill = {
