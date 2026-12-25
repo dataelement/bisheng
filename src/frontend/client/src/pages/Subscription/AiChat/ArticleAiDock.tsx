@@ -261,7 +261,6 @@ function ArticleAiInPlaceDock({
               ]}
               hideShare
               hideHeaderTitle
-              flatMode
               knowledgeChatLayout
               contentWidthClassName="max-w-none px-4"
               emptyStateIllustration={
@@ -455,7 +454,6 @@ function ArticleAiInPlaceDock({
                   ]}
                   hideShare
                   hideHeaderTitle
-                  flatMode
                   knowledgeChatLayout
                   contentWidthClassName="max-w-none px-4"
                   emptyStateIllustration={

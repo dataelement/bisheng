@@ -226,7 +226,6 @@ export function FileAiDock({ spaceId, fileId }: FileAiDockProps) {
               presetQuestions={[]}
               hideShare
               hideHeaderTitle
-              flatMode
               knowledgeChatLayout
               contentWidthClassName="max-w-none px-4"
               emptyStateIllustration={
@@ -406,7 +405,6 @@ export function FileAiDock({ spaceId, fileId }: FileAiDockProps) {
                   presetQuestions={[]}
                   hideShare
                   hideHeaderTitle
-                  flatMode
                   knowledgeChatLayout
                   contentWidthClassName="max-w-none px-4"
                   emptyStateIllustration={

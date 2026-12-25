@@ -137,9 +137,6 @@ export interface ChatMessage {
     unfinished?: boolean;
     isCreatedByUser?: boolean;
     createdAt?: string;
-    children?: ChatMessage[];
-    depth?: number;
-    siblingIndex?: number;
     flow_name?: string;
     // Web search results
     searchResult?: SearchWebItem[];
@@ -495,38 +492,6 @@ export async function resolveCitationDetails(citationIds: string[]): Promise<Cha
 export function getChannelSSEUrl(): string {
     const base = import.meta.env.BASE_URL?.replace(/\/$/, "") || "";
     return `${base}/api/v1/channel/chat/completions`;
-}
-
-/** Build a message tree from a flat message array */
-export function buildMessageTree(messages: ChatMessage[]): ChatMessage[] {
-    if (!messages || messages.length === 0) return [];
-
-    const map: Record<string, ChatMessage & { children: ChatMessage[] }> = {};
-    const roots: ChatMessage[] = [];
-    const childrenCount: Record<string, number> = {};
-
-    messages.forEach((msg) => {
-        const parentId = msg.parentMessageId ?? "";
-        childrenCount[parentId] = (childrenCount[parentId] || 0) + 1;
-
-        const extended = {
-            ...msg,
-            children: [],
-            depth: 0,
-            siblingIndex: childrenCount[parentId] - 1,
-        };
-        map[msg.messageId] = extended;
-
-        const parent = map[parentId];
-        if (parent) {
-            parent.children.push(extended);
-            extended.depth = parent.depth! + 1;
-        } else {
-            roots.push(extended);
-        }
-    });
-
-    return roots;
 }
 
 // --- Channel Article Chat API Functions ---

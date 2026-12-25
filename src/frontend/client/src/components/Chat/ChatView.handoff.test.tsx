@@ -96,7 +96,7 @@ jest.mock('~/hooks/useAiChat', () => ({
     return { selectedOrgKbs, setSelectedOrgKbs, messages, sendMessage, regenerate: mockRegenerate,
       knowledgeAccessVerifying: mockKnowledgeAccessVerifying,
       conversationId: 'new', isStreaming: mockStreaming,
-      isLoading: false, isClearing: false, stopGenerating: mockNoop };
+      isLoading: false, stopGenerating: mockNoop };
   },
 }));
 jest.mock('~/components/Chat/TaskInviteQuota', () => ({

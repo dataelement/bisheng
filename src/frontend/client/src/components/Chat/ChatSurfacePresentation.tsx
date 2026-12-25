@@ -57,7 +57,6 @@ export function ChatSurfacePresentation({
     chatTitle,
     isLoading,
     historyError,
-    isClearing,
     retryHistory,
     isStreaming,
     isParsingMedia,
@@ -116,7 +115,7 @@ export function ChatSurfacePresentation({
   return (
     <TaskTurnLoadContext.Provider value={reportTaskTurnLoadFailed}>
       <TaskTurnRetryContext.Provider value={shareToken ? null : handleRetryTaskTurn}>
-      <Presentation isLingsi={false}>
+      <Presentation>
         {inviteQuotaDialog}
         <div className="dsh-chat-surface" data-testid="dsh-chat-surface">
           <div
@@ -228,7 +227,6 @@ export function ChatSurfacePresentation({
                               taskArtifacts.openPreview(file);
                             }}
                             hideEmptyState
-                            flatMode
                           />
                           {/* Soft translucent fade so the scrolling step flow
                             dissolves into the pinned task panel / input instead of
@@ -277,7 +275,6 @@ export function ChatSurfacePresentation({
                                 disabled={
                                   Boolean(historyError) ||
                                   isLoading ||
-                                  isClearing ||
                                   !bsConfig?.models?.length ||
                                   !!shareToken
                                 }

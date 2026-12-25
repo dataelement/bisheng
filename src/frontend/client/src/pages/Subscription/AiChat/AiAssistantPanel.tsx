@@ -151,7 +151,6 @@ export function AiAssistantPanel({
                 presetQuestions={presetQuestions}
                 hideShare
                 hideHeaderTitle
-                flatMode
                 knowledgeChatLayout
                 contentWidthClassName="max-w-none px-4"
                 emptyStateIllustration={<ArticleQAIllustration grey className="mx-auto block size-[80px]" />}
