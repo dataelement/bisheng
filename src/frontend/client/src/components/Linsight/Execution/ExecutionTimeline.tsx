@@ -3,8 +3,7 @@
  * (Wave2 / F5). Replaces StepList's bare dispatch: it walks
  * buildTimelineGroups(mergeStepFrames(history)) and renders the Wave2 timeline
  * node family (deep_step_group / subagent_group), isomorphic to the daily /c
- * "深度思考" surface. All four carrier surfaces (ExecutionFlow / TaskTurnPanel /
- * ConversationRound / TaskStepRow) collapse onto this one component so the
+ * "深度思考" surface. All carrier surfaces (ExecutionFlow / TaskTurnPanel / TaskStepRow) collapse onto this one component so the
  * live-vs-refresh / per-task / session-scoped views can never drift.
  *
  * It does NOT import or touch any Chat/Messages (daily /c) component — the shared

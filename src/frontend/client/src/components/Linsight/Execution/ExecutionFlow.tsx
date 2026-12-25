@@ -26,7 +26,6 @@ import { useLocalize } from '~/hooks';
 import { collectDataCalls } from './dataCalls';
 import { BreathingRow } from './BreathingRow';
 import { ClarifyCard } from './ClarifyCard';
-import { ConversationRound } from './ConversationRound';
 import { LegacySopRow } from './LegacySopRow';
 import { QueueCard } from './QueueCard';
 import { ExecutionTimeline } from './ExecutionTimeline';
@@ -141,9 +140,9 @@ export function ExecutionFlow({ versionId, isSharePage = false, artifactsPanel }
     });
 
     return (
-        // Liveness for the SESSION-LEVEL timeline (the active round's planning
-        // thinking). This context only reaches that ExecutionTimeline — ConversationRound
-        // (history) and TaskStepRow re-provide their own. Live ⇒ NOT a dangling step
+        // Liveness for the SESSION-LEVEL timeline (the planning thinking).
+        // This context only reaches that ExecutionTimeline — TaskStepRow re-provides
+        // its own. Live ⇒ NOT a dangling step
         // after the turn ends, NOT a park (ask_user suspends the agent), AND no task
         // has started yet (!realTasks.length). Once the first task appears the
         // planning is done, so the planning thinking collapses to "已深度思考" instead
@@ -159,18 +158,7 @@ export function ExecutionFlow({ versionId, isSharePage = false, artifactsPanel }
             {/* ── conversational flow ─────────────────────────────────────── */}
             <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto scroll-hover">
                 <div className="mx-auto w-full max-w-[800px] px-4 pb-6 pt-4">
-                    {/* F035 multi-turn: completed prior rounds, stacked above the
-                        active round so the conversation reads top-to-bottom. */}
-                    {(linsight?.history || []).map((round, i) => (
-                        <ConversationRound
-                            key={round.roundId || `round_${i}`}
-                            round={round}
-                            versionId={versionId}
-                            onPreview={(file) => artifactsPanel.openPreview(file)}
-                        />
-                    ))}
-
-                    {/* user question bubble (active round) */}
+                    {/* user question bubble */}
                     {linsight?.question && (
                         <div className="mb-4 flex justify-end">
                             <div className="max-w-[80%] whitespace-pre-wrap rounded-[12px] bg-[#F4F4F4] px-4 py-3 text-[14px] leading-relaxed text-text-1">

@@ -1,8 +1,9 @@
 /** @jest-environment node */
 import { renderToStaticMarkup } from 'react-dom/server';
+import { TaskTurnRetryContext } from '~/components/Chat/runPageContext';
 import { TaskTurnPanel } from './TaskTurnPanel';
 
-const mockContinue = jest.fn();
+const mockRetry = jest.fn();
 const mockGetLinsight = jest.fn();
 let mockOnRetry: (() => void | Promise<void>) | undefined;
 let mockShareToken: string | undefined;
@@ -11,13 +12,10 @@ jest.mock('~/api/linsight', () => ({ getLinsightSessionVersionList: jest.fn(), g
 jest.mock('~/hooks', () => ({ useLocalize: () => (key: string) => key }));
 jest.mock('~/hooks/useAutoScroll', () => ({ useAutoScroll: jest.fn() }));
 jest.mock('~/hooks/useLinsightManager', () => ({ useLinsightManager: () => ({
-    retryConversation: mockContinue,
-    continueConversation: jest.fn().mockResolvedValue(true),
     getLinsight: mockGetLinsight,
     switchAndUpdateLinsight: jest.fn(),
     updateLinsight: jest.fn(),
 }) }));
-jest.mock('~/hooks/Websocket', () => ({ useLinsightWebSocket: () => ({ sendInput: jest.fn(), stop: jest.fn() }) }));
 jest.mock('~/hooks/useLinsightQueuePolling', () => ({ useLinsightQueuePolling: jest.fn() }));
 jest.mock('react-router-dom', () => ({ useParams: () => ({ token: mockShareToken }) }));
 jest.mock('~/store/linsight', () => ({ SopStatus: { Running: 'running', Stoped: 'stoped', completed: 'completed' } }));
@@ -29,18 +27,23 @@ jest.mock('~/components/ChatErrorCard', () => ({
 jest.mock('~/components/Linsight/Artifacts/ResultSection', () => ({ ResultSection: () => null }));
 jest.mock('./AnswerFallback', () => ({ AnswerFallback: () => null }));
 jest.mock('./BreathingRow', () => ({ BreathingRow: () => null }));
-jest.mock('./ClarifyCard', () => ({ ClarifyCard: () => null }));
 jest.mock('./ExecutionTimeline', () => ({ ExecutionTimeline: () => null }));
 jest.mock('./QueueCard', () => ({ QueueCard: () => null }));
 jest.mock('./ResultPanel', () => ({ ResultPanel: () => null }));
 jest.mock('./TaskStepRow', () => ({ TaskStepRow: () => null }));
 jest.mock('./taskTurnLoad', () => ({ useReportTaskTurnLoadFailed: () => jest.fn() }));
 
+const renderPanel = (props: { readOnly?: boolean } = {}) => renderToStaticMarkup(
+    <TaskTurnRetryContext.Provider value={mockRetry}>
+        <TaskTurnPanel versionId="task-1" {...props} />
+    </TaskTurnRetryContext.Provider>,
+);
+
 beforeEach(() => {
     jest.clearAllMocks();
     mockOnRetry = undefined;
     mockShareToken = undefined;
-    mockContinue.mockResolvedValue(true);
+    mockRetry.mockResolvedValue(true);
     mockGetLinsight.mockReturnValue({
         status: 'stoped', question: 'Original question', taskError: 'failed',
         taskErrorInfo: { error_type: 'rate_limit' },
@@ -48,40 +51,40 @@ beforeEach(() => {
     });
 });
 
-it.each(['rate_limit', 'network_timeout', 'service_unavailable'])('retries a recoverable %s through the existing task continuation', async (errorType) => {
+it.each(['rate_limit', 'network_timeout', 'service_unavailable'])('retries a recoverable %s through the send entry of the page', async (errorType) => {
     mockGetLinsight.mockReturnValue({ ...mockGetLinsight(), taskErrorInfo: { error_type: errorType } });
-    renderToStaticMarkup(<TaskTurnPanel versionId="task-1" />);
+    renderPanel();
     expect(mockOnRetry).toBeDefined();
     await mockOnRetry?.();
-    expect(mockContinue).toHaveBeenCalledWith('task-1', 'Original question');
+    expect(mockRetry).toHaveBeenCalledWith('Original question');
 });
 
-it('blocks duplicate clicks while the existing continuation request is pending', async () => {
+it('blocks duplicate clicks while the first retry is pending', async () => {
     let resolve: ((accepted: boolean) => void) | undefined;
-    mockContinue.mockImplementation(() => new Promise<boolean>((done) => { resolve = done; }));
-    renderToStaticMarkup(<TaskTurnPanel versionId="task-1" />);
+    mockRetry.mockImplementation(() => new Promise<boolean>((done) => { resolve = done; }));
+    renderPanel();
     const first = mockOnRetry?.();
     await mockOnRetry?.();
-    expect(mockContinue).toHaveBeenCalledTimes(1);
+    expect(mockRetry).toHaveBeenCalledTimes(1);
     resolve?.(true);
     await first;
 });
 
 it.each(['auth_error', 'content_filter', 'quota_exhausted', 'credit_exhausted', 'context_overflow', 'unknown'])('does not offer a blind retry for %s', (errorType) => {
     mockGetLinsight.mockReturnValue({ ...mockGetLinsight(), taskErrorInfo: { error_type: errorType } });
-    renderToStaticMarkup(<TaskTurnPanel versionId="task-1" />);
+    renderPanel();
     expect(mockOnRetry).toBeUndefined();
 });
 
 it('keeps the share/read-only carrier non-interactive', () => {
-    renderToStaticMarkup(<TaskTurnPanel versionId="task-1" readOnly />);
+    renderPanel({ readOnly: true });
     expect(mockOnRetry).toBeUndefined();
-    expect(mockContinue).not.toHaveBeenCalled();
+    expect(mockRetry).not.toHaveBeenCalled();
 });
 
-it('does not offer task continuation on a share route without an explicit readOnly prop', () => {
+it('does not offer a retry on a share route without an explicit readOnly prop', () => {
     mockShareToken = 'shared-conversation';
-    renderToStaticMarkup(<TaskTurnPanel versionId="task-1" />);
+    renderPanel();
     expect(mockOnRetry).toBeUndefined();
-    expect(mockContinue).not.toHaveBeenCalled();
+    expect(mockRetry).not.toHaveBeenCalled();
 });

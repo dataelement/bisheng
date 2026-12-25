@@ -1,21 +1,18 @@
 /**
- * F004 (T061): how a deep-research turn renders on the conversation page and
- * on a carrier that follows no run events.
+ * F004 (T061): how a deep-research turn renders in the message list.
  */
 import { act, render } from "@testing-library/react";
-import type { ReactNode } from "react";
 import type { ChatMessage } from "~/api/chatApi";
 import { useRunStore, type RunEvent } from "~/store/runStore";
 import AiMessageBubble from "./AiMessageBubble";
-import { RunPageContext } from "./runPageContext";
 
-const mockTaskPanels: Array<{ versionId: string; liveChannel?: boolean }> = [];
+const mockTaskPanels: Array<{ versionId: string }> = [];
 const mockMarkdown: Array<{ content: string }> = [];
 const mockErrorCards: unknown[] = [];
 
 jest.mock("~/components/Linsight/Execution/TaskTurnPanel", () => ({
-  TaskTurnPanel: (props: { versionId: string; liveChannel?: boolean }) => {
-    mockTaskPanels.push({ versionId: props.versionId, liveChannel: props.liveChannel });
+  TaskTurnPanel: (props: { versionId: string }) => {
+    mockTaskPanels.push({ versionId: props.versionId });
     return null;
   },
 }));
@@ -84,10 +81,7 @@ const taskRow = (extra: Partial<ChatMessage> = {}): ChatMessage => ({
   ...extra,
 });
 
-const renderBubble = (message: ChatMessage, runPage: boolean) => {
-  const wrap = (node: ReactNode) => <RunPageContext.Provider value={runPage}>{node}</RunPageContext.Provider>;
-  return render(wrap(<AiMessageBubble message={message} isLatest />));
-};
+const renderBubble = (message: ChatMessage) => render(<AiMessageBubble message={message} isLatest />);
 const emit = (event: Record<string, unknown>, id: string) =>
   act(() => {
     useRunStore.getState().applyEvent("c1", { run_id: "r1", data: {}, ...event } as RunEvent, id);
@@ -112,7 +106,7 @@ it("renders composer references at their text positions using the input box styl
       { kind: "space", label: "#Library", offset: 13 },
       { kind: "space", label: "#Reports", offset: 13, is_tag: true },
     ],
-  }), true);
+  }));
   const bubble = view.container.querySelector(".dsh-user-bubble")!;
   expect(bubble.textContent).toBe("Web reportMake Searcha report#Library#Reports");
   expect(Array.from(bubble.querySelectorAll(".dsh-inline-reference"), (element) => element.textContent))
@@ -128,30 +122,23 @@ it("uses the same inline style for a tag saved in an older knowledge question", 
   const view = renderBubble(taskRow({
     text: ':::tag {"id":7,"name":"Reports"}:::\nMake a report',
     isCreatedByUser: true,
-  }), true);
+  }));
   const tag = view.container.querySelector('[data-reference-kind="tag"]')!;
   expect(tag).toHaveClass("dsh-inline-reference");
   expect(tag).toHaveTextContent("#Reports");
   expect(tag.querySelector("svg")).toBeNull();
 });
 
-describe("carrier that follows no run events (share view)", () => {
-  it("renders a task turn in the inline task panel with its live channel", () => {
-    renderBubble(taskRow(), false);
-    expect(mockTaskPanels).toEqual([{ versionId: "sv1", liveChannel: true }]);
-    expect(mockMarkdown).toHaveLength(0);
-  });
-});
-
 describe("conversation page", () => {
-  it("shows a stored task turn for review, without the live channel", () => {
-    renderBubble(taskRow(), true);
-    expect(mockTaskPanels).toEqual([{ versionId: "sv1", liveChannel: false }]);
+  it("shows a stored task turn in the inline task panel", () => {
+    renderBubble(taskRow());
+    expect(mockTaskPanels).toEqual([{ versionId: "sv1" }]);
+    expect(mockMarkdown).toHaveLength(0);
   });
 
   it("renders the task turn in progress with the shared timeline, not the task panel", () => {
     emit({ type: "run_started" }, "1-1");
-    renderBubble(taskRow({ liveRunId: "r1", text: "partial answer" }), true);
+    renderBubble(taskRow({ liveRunId: "r1", text: "partial answer" }));
     expect(mockTaskPanels).toHaveLength(0);
     expect(mockMarkdown[mockMarkdown.length - 1]).toEqual({ content: "partial answer" });
   });
@@ -161,7 +148,7 @@ describe("queue position of a deep-research run (AC-36)", () => {
   it("shows the position while the run in progress has produced nothing", () => {
     mockQueue.position = 3;
     emit({ type: "run_started" }, "1-1");
-    const view = renderBubble(taskRow({ liveRunId: "r1" }), true);
+    const view = renderBubble(taskRow({ liveRunId: "r1" }));
     expect(view.getByTestId("queue-card").textContent).toBe("3");
     expect(mockQueue.calls[mockQueue.calls.length - 1]).toEqual(["c1", true]);
   });
@@ -169,7 +156,7 @@ describe("queue position of a deep-research run (AC-36)", () => {
   it("stops asking once the run writes anything", () => {
     mockQueue.position = 3;
     emit({ type: "run_started" }, "1-1");
-    const view = renderBubble(taskRow({ liveRunId: "r1" }), true);
+    const view = renderBubble(taskRow({ liveRunId: "r1" }));
     emit({ type: "thinking", data: { text: "thinking", call_id: "t1" } }, "1-2");
     expect(view.queryByTestId("queue-card")).toBeNull();
     expect(mockQueue.calls[mockQueue.calls.length - 1]).toEqual(["c1", false]);
@@ -178,8 +165,8 @@ describe("queue position of a deep-research run (AC-36)", () => {
   it("never asks for a direct answer or a stored deep-research turn", () => {
     mockQueue.position = 3;
     emit({ type: "run_started" }, "1-1");
-    renderBubble(taskRow({ liveRunId: "r1", category: "agent_answer" }), true);
-    renderBubble(taskRow(), true);
+    renderBubble(taskRow({ liveRunId: "r1", category: "agent_answer" }));
+    renderBubble(taskRow());
     expect(mockQueue.calls.every(([, enabled]) => enabled === false)).toBe(true);
   });
 });
@@ -190,27 +177,27 @@ describe("stopped answer (design §7 item 2)", () => {
   const text = (content: string) => ({ events: [{ type: "text" as const, content }], text: content });
 
   it("shows the content written so far with the neutral stopped note, not the error style", () => {
-    const view = renderBubble(answer({ ...text("so far"), stopped: true }), true);
+    const view = renderBubble(answer({ ...text("so far"), stopped: true }));
     expect(mockMarkdown[mockMarkdown.length - 1].content).toBe("so far");
     expect(view.queryByTestId("message-stopped")).not.toBeNull();
     expect(mockErrorCards).toHaveLength(0);
   });
 
   it("shows only the note when the run was stopped before it wrote anything", () => {
-    const view = renderBubble(answer({ stopped: true, events: [] }), true);
+    const view = renderBubble(answer({ stopped: true, events: [] }));
     expect(view.queryByTestId("message-stopped")).not.toBeNull();
     expect(mockMarkdown).toHaveLength(0);
     expect(mockErrorCards).toHaveLength(0);
   });
 
   it("keeps the error style for a run torn down without a terminal event", () => {
-    const view = renderBubble(answer({ error: true, errorText: "stream interrupted", events: [] }), true);
+    const view = renderBubble(answer({ error: true, errorText: "stream interrupted", events: [] }));
     expect(view.queryByTestId("message-stopped")).toBeNull();
     expect(mockErrorCards).toHaveLength(1);
   });
 
   it("shows no note on an ordinary answer", () => {
-    const view = renderBubble(answer(text("done")), true);
+    const view = renderBubble(answer(text("done")));
     expect(view.queryByTestId("message-stopped")).toBeNull();
   });
 });
@@ -226,7 +213,7 @@ describe("failed direct answer", () => {
     ["frozen from the live run", { ...failed, errorText: "" }],
     ["reloaded from the history", failed],
   ])("is a chat failure card with the detail and the reference, %s", (_name, row) => {
-    renderBubble(taskRow(row), true);
+    renderBubble(taskRow(row));
     expect(mockTaskPanels).toHaveLength(0);
     expect(mockErrorCards).toHaveLength(1);
     expect(mockErrorCards[0]).toMatchObject({
@@ -246,7 +233,7 @@ describe("queued mark of a user message", () => {
     emit({ type: "run_started" }, "2-1");
     emit({ type: "steer_accepted", data: { message_id: "m1" } }, "2-2");
     emit({ type: "run_finished" }, "2-3");
-    const view = renderBubble(question(), true);
+    const view = renderBubble(question());
     expect(view.queryByTestId("message-queued")).not.toBeNull();
     emit({ type: "run_started", run_id: "r2", data: { relay: true } }, "2-4");
     expect(view.queryByTestId("message-queued")).not.toBeNull();
@@ -257,7 +244,7 @@ describe("queued mark of a user message", () => {
   it("is found by the inbox id on a row loaded from the history", () => {
     emit({ type: "run_started" }, "2-1");
     emit({ type: "steer_accepted", data: { message_id: "m1" } }, "2-2");
-    const view = renderBubble(question({ messageId: "8801", steerMessageId: "m1" }), true);
+    const view = renderBubble(question({ messageId: "8801", steerMessageId: "m1" }));
     expect(view.queryByTestId("message-queued")).not.toBeNull();
   });
 });

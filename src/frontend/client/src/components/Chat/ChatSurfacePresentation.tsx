@@ -12,7 +12,7 @@ import { composerPlaceholder, useRunStopped } from "./hooks/runComposerState";
 import { WorkspacePanel } from "~/components/Linsight/Artifacts/WorkspacePanel";
 import { TaskTurnLoadContext } from "~/components/Linsight/Execution/taskTurnLoad";
 import { PendingSteerMessages } from "./PendingSteerMessages";
-import { RunPageContext, TaskTurnRetryContext } from "~/components/Chat/runPageContext";
+import { TaskTurnRetryContext } from "~/components/Chat/runPageContext";
 import { cn } from "~/utils";
 import { ChatLanding } from "./ChatLanding";
 import Presentation from "./Presentation";
@@ -115,7 +115,6 @@ export function ChatSurfacePresentation({
   );
   return (
     <TaskTurnLoadContext.Provider value={reportTaskTurnLoadFailed}>
-      <RunPageContext.Provider value={!shareToken}>
       <TaskTurnRetryContext.Provider value={shareToken ? null : handleRetryTaskTurn}>
       <Presentation isLingsi={false}>
         {inviteQuotaDialog}
@@ -515,7 +514,6 @@ export function ChatSurfacePresentation({
         </div>
       </Presentation>
       </TaskTurnRetryContext.Provider>
-      </RunPageContext.Provider>
     </TaskTurnLoadContext.Provider>
   );
 }

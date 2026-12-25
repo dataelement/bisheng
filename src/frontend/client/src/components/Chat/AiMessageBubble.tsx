@@ -36,7 +36,6 @@ import { queueIdOf } from "~/hooks/unifiedRun";
 import { selectIsMessageQueued, useRunStore } from "~/store/runStore";
 import { MessageQueuedNote, RunStoppedNote } from "./RunMessageNotes";
 import { InsertedUserMessage } from "./Messages/InsertedUserMessage";
-import { useRunPage } from "~/components/Chat/runPageContext";
 import {
     ExportSelectionButton,
     MessageCheckbox,
@@ -498,7 +497,6 @@ function AssistantBubble({
     const isStreaming = isLiveRun || isStreamingProp;
     // F004 (T061): on a page that follows run events a stored deep-research turn
     // is review only; the turn in progress is this same row fed by the run store.
-    const runPage = useRunPage();
     const isLiveTaskRow = isLiveRun && message.category === "task";
     // AC-36: a deep-research run that has produced nothing yet may still wait in
     // the worker queue; its position is asked for until work starts.
@@ -665,7 +663,6 @@ function AssistantBubble({
                         conversationId={message.conversationId}
                         answer={message.text}
                         onPreviewFile={onPreviewFile}
-                        liveChannel={!runPage}
                     />
                 </div>
             </div>

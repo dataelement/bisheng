@@ -178,7 +178,6 @@ export function toUploadedArtifacts(files: any[] | undefined): ArtifactFile[] {
 export interface WorkspaceArtifactSnapshot {
     files?: Parameters<typeof toUploadedArtifacts>[0];
     file_list?: ArtifactFile[];
-    history?: Array<{ file_list?: ArtifactFile[] }>;
 }
 
 function getWorkspaceArtifactKey(file: ArtifactFile): string {
@@ -217,9 +216,6 @@ export function collectConversationWorkspaceFiles(
     for (const { versionId, snapshot } of turns) {
         if (!snapshot) continue;
         addFiles(toUploadedArtifacts(snapshot.files), versionId);
-        for (const round of snapshot.history || []) {
-            addFiles(round.file_list, versionId);
-        }
         addFiles(snapshot.file_list, versionId);
     }
 
