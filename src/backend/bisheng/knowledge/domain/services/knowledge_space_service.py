@@ -8,6 +8,7 @@ from copy import deepcopy
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from hashlib import sha256
+from tempfile import TemporaryDirectory
 from time import perf_counter
 from typing import TYPE_CHECKING
 from urllib.parse import urlparse
@@ -106,6 +107,7 @@ from bisheng.knowledge.domain.models.knowledge_space_tag_library import (
 from bisheng.knowledge.domain.models.knowledge_space_user_pin import KnowledgeSpaceUserPinDao
 from bisheng.knowledge.domain.repositories.knowledge_space_listing_repository import KnowledgeSpaceListingRepository
 from bisheng.knowledge.domain.repositories.knowledge_space_tag_repository import KnowledgeSpaceTagRepository
+from bisheng.knowledge.domain.repositories.space_subscription_repository import stage_space_subscription
 from bisheng.knowledge.domain.schemas.direct_delete_scope import DeleteSelection
 from bisheng.knowledge.domain.schemas.knowledge_space_schema import (
     FolderUploadItem,
@@ -145,6 +147,7 @@ from bisheng.knowledge.domain.services.knowledge_space_tag_library_service impor
     KnowledgeSpaceTagLibraryService,
 )
 from bisheng.knowledge.domain.services.knowledge_utils import KnowledgeUtils
+from bisheng.knowledge.domain.services.upload_io import upload_io
 from bisheng.knowledge.domain.services.web_link_import_service import (
     KnowledgeWebLinkImportService,
     is_web_link_non_dedup_markdown,
@@ -291,6 +294,8 @@ class KnowledgeSpaceService(KnowledgeUtils):
         self.upload_application_factory = upload_application_factory
         self._upload_accounting_user = None
         self._upload_execution_guard = None
+        self._upload_registration_hook = None
+        self._upload_ready_hook = None
         self.space_listing_repository = space_listing_repository or KnowledgeSpaceListingRepository()
         # Injected by DI factory after construction (same pattern as message_service).
         # When set, list_space_children will exclude non-primary version files and
@@ -3950,7 +3955,7 @@ class KnowledgeSpaceService(KnowledgeUtils):
                 raise SpaceFileDuplicateError()
             raise SpaceFileNameDuplicateError()
 
-        role_user_limit_bytes = await QuotaService.get_knowledge_space_upload_limit_bytes(self.login_user)
+        role_user_limit_bytes = await QuotaService.get_knowledge_space_upload_limit_bytes(self.login_user, role_only=True)
         current_user_total = int(await SpaceFileDao.get_user_total_file_size(self.login_user.user_id))
         if role_user_limit_bytes is not None and current_user_total + len(markdown_bytes) > role_user_limit_bytes:
             raise SpaceFileSizeLimitError()
@@ -3994,6 +3999,7 @@ class KnowledgeSpaceService(KnowledgeUtils):
             )
 
         application = self.upload_application_factory()
+        application.storage_account = (self.login_user.user_id, role_user_limit_bytes)
         try:
             db_file = await application.acreate_web_link(
                 knowledge=db_knowledge,
@@ -4153,7 +4159,9 @@ class KnowledgeSpaceService(KnowledgeUtils):
         _deferred: _UploadDispatchBatch | None = None,
         _upload_entries: dict[str, PreparedUpload] | None = None,
         trusted_sources: list | None = None,
-    ) -> list[KnowledgeSpaceFileResponse]:
+    ) -> list[KnowledgeFile | KnowledgeSpaceFileResponse]:
+        # Request-scoped outcome for callers that must not repeat an uncertain write.
+        self.upload_may_have_written = False
         if (_legacy_inputs is None) != (_legacy_request is None):
             raise ValueError("Legacy inputs and request must be paired")
         if _legacy_inputs is not None:
@@ -4198,7 +4206,11 @@ class KnowledgeSpaceService(KnowledgeUtils):
 
         if (_application is None) != (_deferred is None):
             raise ValueError("Shared upload application and dispatch batch must be paired")
-        with self._upload_execution_scope(db_knowledge):
+        # Content-hashed cache paths can be shared by unrelated callers. A copy
+        # owns its staging directory and may safely remove it on every exit.
+        is_copy = trusted_sources is not None and getattr(self, "_upload_registration_hook", None) is not None
+        staging = TemporaryDirectory(prefix="bisheng-copy-") if is_copy else nullcontext()
+        with staging as staging_dir, self._upload_execution_scope(db_knowledge):
             return await self._add_files_in_execution_scope(
                 db_knowledge,
                 file_path,
@@ -4210,6 +4222,7 @@ class KnowledgeSpaceService(KnowledgeUtils):
                 audit=audit,
                 legacy_inputs=_legacy_inputs,
                 legacy_request=_legacy_request,
+                staging_dir=staging_dir,
                 application=_application,
                 deferred=_deferred,
                 **({"_upload_entries": _upload_entries} if _upload_entries is not None else {}),
@@ -4253,11 +4266,12 @@ class KnowledgeSpaceService(KnowledgeUtils):
         audit: bool = True,
         legacy_inputs: tuple[KnowledgeFileOne, ...] | None = None,
         legacy_request: FileProcessBase | None = None,
+        staging_dir: str | None = None,
         application=None,
         deferred: _UploadDispatchBatch | None = None,
         _upload_entries: dict[str, PreparedUpload] | None = None,
         trusted_sources: list | None = None,
-    ) -> list[KnowledgeSpaceFileResponse]:
+    ) -> list[KnowledgeFile | KnowledgeSpaceFileResponse]:
         knowledge_id = db_knowledge.id
         file_level_path = ""
 
@@ -4269,7 +4283,7 @@ class KnowledgeSpaceService(KnowledgeUtils):
         accounting_user = self._upload_accounting_user or self.login_user
         if self._upload_accounting_user is not None and accounting_user.tenant_id != db_knowledge.tenant_id:
             raise SpaceTenantMismatchError.http_exception()
-        role_user_limit_bytes = await QuotaService.get_knowledge_space_upload_limit_bytes(accounting_user)
+        role_user_limit_bytes = await QuotaService.get_knowledge_space_upload_limit_bytes(accounting_user, role_only=True)
         logger.debug(f"space_file_upload_limit_bytes={role_user_limit_bytes} user_id={self.login_user.user_id}")
         current_user_total = int(await SpaceFileDao.get_user_total_file_size(accounting_user.user_id))
 
@@ -4320,6 +4334,9 @@ class KnowledgeSpaceService(KnowledgeUtils):
         failed_files = []
         preview_cache_keys = []
         application = application if application is not None else self.upload_application_factory()
+        application.storage_account = (accounting_user.user_id, role_user_limit_bytes)
+        if getattr(self, "_upload_registration_hook", None) is not None:
+            application.on_registration = self._upload_registration_hook
 
         if trusted_sources is not None and len(trusted_sources) != len(file_path):
             raise ValueError("Upload sources do not match file paths")
@@ -4337,7 +4354,9 @@ class KnowledgeSpaceService(KnowledgeUtils):
                     )
                 if self._upload_execution_guard is not None:
                     await self._upload_execution_guard()
-                prepared = KnowledgeService.prepare_one_file(
+                prepared = await upload_io(
+                    staging_dir is not None,
+                    KnowledgeService.prepare_one_file,
                     self.login_user,
                     knowledge=db_knowledge,
                     file_info=legacy_inputs[index] if legacy_inputs is not None else KnowledgeFileOne(file_path=one),
@@ -4346,6 +4365,7 @@ class KnowledgeSpaceService(KnowledgeUtils):
                     processing_rule_request=file_split_rule,
                     ordinary_overrides_only=legacy_inputs is None and not legacy_overrides,
                     trusted_source=trusted_sources[index] if trusted_sources is not None else None,
+                    **({"staging_dir": staging_dir} if staging_dir is not None else {}),
                 )
                 if self._upload_execution_guard is not None:
                     await self._upload_execution_guard()
@@ -4353,13 +4373,17 @@ class KnowledgeSpaceService(KnowledgeUtils):
                 # be registered, so neither the size the caller reported at
                 # staging nor a skipped staging step can widen it.
                 validate_knowledge_upload_file(prepared.original_file_name, prepared.file_size)
-                repeat_files = KnowledgeFileDao.get_file_by_condition(
-                    knowledge_id=knowledge_id,
-                    md5_=prepared.md5,
-                    file_name=prepared.original_file_name,
-                    current_versions_only=True,
+                repeat_files = (
+                    []
+                    if skip_dedup
+                    else KnowledgeFileDao.get_file_by_condition(
+                        knowledge_id=knowledge_id,
+                        md5_=prepared.md5,
+                        file_name=prepared.original_file_name,
+                        current_versions_only=True,
+                    )
                 )
-                if repeat_files and not skip_dedup:
+                if repeat_files:
                     db_file = KnowledgeService.stage_prepared_duplicate(prepared=prepared, repeat_files=repeat_files)
                 else:
                     projected_user_total = current_user_total + prepared.file_size
@@ -4376,6 +4400,7 @@ class KnowledgeSpaceService(KnowledgeUtils):
                     if role_user_limit_bytes is not None and projected_user_total > role_user_limit_bytes:
                         raise SpaceFileSizeLimitError()
                     resolved_source = self._resolve_upload_file_source(prepared.original_file_name, file_source.value)
+                    self.upload_may_have_written = True
                     db_file = await application.acreate_file(
                         knowledge=db_knowledge,
                         parent_id=parent_id,
@@ -4406,9 +4431,13 @@ class KnowledgeSpaceService(KnowledgeUtils):
                     selected_upload.rows.append(
                         KnowledgeSpaceFileResponse(**db_file.model_dump()).model_dump(mode="json")
                     )
+            ready = getattr(self, "_upload_ready_hook", None)
+            if ready is not None:
+                (created,) = process_files
+                await ready(created.id)
         except BaseException:
-            if deferred is None:
-                await self._compensate_upload(application)
+            if deferred is None and await self._compensate_upload(application):
+                self.upload_may_have_written = False
             raise
         batch = deferred if deferred is not None else _UploadDispatchBatch()
         batch.files.extend(zip(process_files, preview_cache_keys, strict=True))
@@ -4425,30 +4454,49 @@ class KnowledgeSpaceService(KnowledgeUtils):
         return failed_files + process_files
 
     @staticmethod
-    async def _compensate_upload(application) -> None:
+    async def _compensate_upload(application) -> bool:
         try:
             await application.arollback_created()
+            return True
         except BaseException:
             # Keep the staging error primary; uncertain ownership is retained.
             logger.opt(exception=True).error("Initial SPACE upload compensation requires reconciliation")
+            return False
 
     async def _dispatch_upload_batch(
         self, knowledge_id: int, batch: _UploadDispatchBatch, *, callback_url: str | None = None
     ) -> None:
+        from bisheng.knowledge.domain.repositories.upload_registration_repository import UploadRegistrationRepository
         from bisheng.worker.knowledge import scheduler as file_scheduler
 
+        is_copy = getattr(self, "_upload_ready_hook", None) is not None
         if self._upload_execution_guard is not None:
-            await self._upload_execution_guard()
+            try:
+                await self._upload_execution_guard()
+            except BaseException:
+                # The independent copy is durable but has definitely not been
+                # enqueued. Make it available to the normal SPACE retry flow.
+                if is_copy:
+                    ((created, _),) = batch.files
+                    async with get_async_db_session() as session, session.begin():
+                        await UploadRegistrationRepository.afail_undispatched(
+                            session, space_id=knowledge_id, file=created
+                        )
+                raise
+
         # Dispatch can have succeeded even when its acknowledgement fails.
         # Callers must not compensate registered resources after entering here.
-        for row, cache_key in batch.files:
-            file_scheduler.enqueue_or_dispatch(
-                user_id=row.user_id,
-                file_id=row.id,
-                file_name=row.file_name,
-                preview_cache_key=cache_key,
-                callback_url=callback_url,
-            )
+        def enqueue():
+            for row, cache_key in batch.files:
+                file_scheduler.enqueue_or_dispatch(
+                    user_id=row.user_id,
+                    file_id=row.id,
+                    file_name=row.file_name,
+                    preview_cache_key=cache_key,
+                    callback_url=callback_url,
+                )
+
+        await upload_io(is_copy, enqueue)
         for folder_path in dict.fromkeys(batch.folder_paths):
             await self.update_folder_update_time(folder_path)
         await KnowledgeDao.async_update_knowledge_update_time_by_id(knowledge_id)
@@ -4553,7 +4601,7 @@ class KnowledgeSpaceService(KnowledgeUtils):
         # sizes give the all-or-nothing UX; add_file keeps the authoritative
         # per-file check during registration.
         total_size = sum(item.size or 0 for item in items)
-        role_user_limit_bytes = await QuotaService.get_knowledge_space_upload_limit_bytes(self.login_user)
+        role_user_limit_bytes = await QuotaService.get_knowledge_space_upload_limit_bytes(self.login_user, role_only=True)
         if role_user_limit_bytes is not None:
             current_user_total = int(await SpaceFileDao.get_user_total_file_size(self.login_user.user_id))
             if current_user_total + total_size > role_user_limit_bytes:
@@ -5142,14 +5190,35 @@ class KnowledgeSpaceService(KnowledgeUtils):
         previous_status = existing.status if existing else None
 
         if space.auth_type == AuthTypeEnum.APPROVAL:
-            # Run the approval gate BEFORE persisting any membership change. If the
-            # scenario is missing/disabled the gate raises ApprovalScenarioDisabledError;
-            # we must not leave a stray PENDING membership behind, otherwise the early
-            # "already pending" return above would short-circuit before the gate on the
-            # next click and mask the error (first click errors, second click silently
-            # "succeeds"). The membership is written only once the gate has decided.
+            # Disabled scenarios and duplicate requests must not change membership.
+            # New instances stage their member before approval tasks become visible.
             gate = self.approval_gate or self._build_space_approval_gate()
             primary_dept = await UserDepartmentDao.aget_user_primary_department(self.login_user.user_id)
+
+            async def prepare_subscription(session):
+                await stage_space_subscription(
+                    session,
+                    tenant_id=self.login_user.tenant_id,
+                    space_id=space_id,
+                    user_id=self.login_user.user_id,
+                    previous_status=previous_status,
+                )
+
+            async def activate_on_pass(_outbox):
+                member = await SpaceChannelMemberDao.async_find_member(space_id, self.login_user.user_id)
+                if not member or member.status != MembershipStatusEnum.PENDING:
+                    raise RuntimeError("Subscription is no longer pending")
+                await self.__class__.sync_direct_space_user_permissions(
+                    space_id,
+                    member.user_id,
+                    member.user_role,
+                    is_active=True,
+                    operator_user_id=self.login_user.user_id,
+                )
+                member.status = MembershipStatusEnum.ACTIVE
+                await SpaceChannelMemberDao.update(member)
+                return True, None
+
             gate_result = await gate.request_or_pass(
                 ApprovalGateRequest(
                     tenant_id=self.login_user.tenant_id,
@@ -5168,27 +5237,12 @@ class KnowledgeSpaceService(KnowledgeUtils):
                         "applicant_user_id": self.login_user.user_id,
                     },
                     ip_address=get_request_ip(self.request) if self.request else None,
-                )
+                ),
+                prepare_instance=prepare_subscription,
+                pass_executor=activate_on_pass,
             )
-
-            # PASS → activate immediately; PENDING/EXCEPTION → keep as pending member.
-            resolved_status = (
-                MembershipStatusEnum.ACTIVE if gate_result.decision == "pass" else MembershipStatusEnum.PENDING
-            )
-            member = await self._persist_space_member(existing, space_id, resolved_status)
-
             if gate_result.decision == "pass":
-                await self.__class__.sync_direct_space_user_permissions(
-                    space_id,
-                    member.user_id,
-                    member.user_role,
-                    is_active=True,
-                    operator_user_id=self.login_user.user_id,
-                )
-                return {
-                    "status": "subscribed",
-                    "space_id": space_id,
-                }
+                return {"status": "subscribed", "space_id": space_id}
 
             if gate_result.decision == ApprovalGateDecision.PENDING and gate_result.task_ids and self.message_service:
                 await self._send_space_approval_notification(
@@ -5255,13 +5309,14 @@ class KnowledgeSpaceService(KnowledgeUtils):
         instance_id: int,
         task_ids: list[int],
     ) -> None:
+        from bisheng.approval.domain.models.approval_instance import ApprovalTaskStatus
         from bisheng.approval.domain.repositories.approval_instance_repository import ApprovalInstanceRepository
 
         approver_user_ids: list[int] = []
         seen: set[int] = set()
         for task_id in task_ids:
             task = await ApprovalInstanceRepository.get_task(task_id)
-            if task and task.approver_user_id not in seen:
+            if task and task.status == ApprovalTaskStatus.PENDING and task.approver_user_id not in seen:
                 seen.add(task.approver_user_id)
                 approver_user_ids.append(task.approver_user_id)
         if not approver_user_ids:

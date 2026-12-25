@@ -60,6 +60,7 @@ class EffectiveQuotaItem(BaseModel):
     effective: int | float  # min(tenant_remaining, role_quota), -1=unlimited
     available: int | float = -1
     usage_state: str = "AVAILABLE"
+    library_used: float | None = None  # GB included in user_used, only for shared storage
 
 
 class MenuUpdateRequest(BaseModel):

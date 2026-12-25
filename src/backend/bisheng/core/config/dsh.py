@@ -179,6 +179,12 @@ class DshSettings(BaseModel):
     audit_observation_window_seconds: float = Field(
         default=300.0, gt=0, description="Adjustable audit observation window, not a model timeout."
     )
+    work_files_metadata_retention_days: int = Field(
+        default=30, ge=30, description="Retain terminal Work receipts and deleted object metadata for at least 30 days."
+    )
+    work_files_tenant_bytes: int = Field(
+        default=0, ge=0, description="Quota per tenant. Enable only with a private work-files/ prefix."
+    )
     audit_state_scan_interval_seconds: float = Field(
         default=60.0, ge=10, le=3600, description="Beat interval for bounded historical audit convergence."
     )

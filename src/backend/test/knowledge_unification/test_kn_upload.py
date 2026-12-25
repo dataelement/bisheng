@@ -34,11 +34,15 @@ legacy = fixtures.legacy
 
 @pytest.fixture
 async def upload(legacy, monkeypatch):
+    from bisheng.dsh.domain.models.work_files import WorkTask, WorkVersion
     from bisheng.knowledge.application import space_upload
     from bisheng.knowledge.domain.services.knowledge_permission_service import F048KnowledgeFilePermissionAdapter
     from bisheng.knowledge.rag import knowledge_file_pipeline
 
     context = legacy.files.context
+    async with context.engine.begin() as conn:
+        for model in (WorkTask, WorkVersion):
+            await conn.run_sync(model.__table__.create, checkfirst=True)
 
     # SQLite legacy mode must have a real root BEGIN before a SAVEPOINT;
     # otherwise releasing the first savepoint durably commits the test data.
@@ -190,3 +194,33 @@ async def test_active_rebuild_refuses_upload_before_storage_or_dispatch(upload):
         await upload.service.add_file(40, ["opaque-document"])
     upload.publish.assert_not_called()
     upload.legacy.storage.put_object_sync.assert_not_called()
+
+
+@pytest.mark.parametrize("abort", [False, True])
+async def test_registration_receipt_and_space_file_share_commit(upload, abort):
+    async with upload.context.engine.begin() as conn:
+        await conn.execute(sa.text("CREATE TABLE receipt (file_id INTEGER PRIMARY KEY)"))
+    seen = []
+
+    async def record(session, file_id):
+        assert session.in_transaction()
+        seen.append(file_id)
+        await session.execute(sa.text("INSERT INTO receipt VALUES (:id)"), {"id": file_id})
+        if abort:
+            raise RuntimeError("registration expired")
+
+    upload.service._upload_registration_hook = record
+    if abort:
+        with pytest.raises(RuntimeError, match="registration expired"):
+            await upload.service.add_file(40, ["opaque-document"])
+        upload.publish.assert_not_called()
+    else:
+        (file,) = await upload.service.add_file(40, ["opaque-document"])
+        assert file.id == seen[0]
+        upload.publish.assert_called_once()
+    assert len(seen) == 1
+    async with upload.context.sessions() as session:
+        assert (await session.execute(sa.text("SELECT file_id FROM receipt"))).scalars().all() == (
+            [] if abort else seen
+        )
+        assert (await session.get(KnowledgeFile, seen[0]) is None) == abort

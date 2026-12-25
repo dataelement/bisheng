@@ -92,6 +92,7 @@ def context(monkeypatch):
     members = SimpleNamespace(
         async_find_member=AsyncMock(return_value=member), async_count_space_members=AsyncMock(return_value=2)
     )
+    members.update = AsyncMock()
     knowledge = SimpleNamespace(
         aquery_by_id=AsyncMock(return_value=space),
         async_get_public_spaces_paginated=AsyncMock(return_value=[(space, Membership.ACTIVE, None, 2)]),
@@ -115,6 +116,7 @@ def context(monkeypatch):
         "KnowledgeSpaceInfoResp": Info,
         "KnowledgeDao": knowledge,
         "SpaceChannelMemberDao": members,
+        "stage_space_subscription": AsyncMock(),
         "KnowledgeFileDao": SimpleNamespace(async_count_success_files_batch=AsyncMock(return_value={74: 1})),
         "UserDao": SimpleNamespace(
             aget_user=AsyncMock(return_value=SimpleNamespace(user_name="owner")),
@@ -157,9 +159,12 @@ def context(monkeypatch):
     service._check_action = AsyncMock(return_value=False)
     service._decorate_department_metadata = AsyncMock()
     service._decorate_auto_tag_for_info = AsyncMock()
-    service.approval_gate = SimpleNamespace(
-        request_or_pass=AsyncMock(return_value=SimpleNamespace(decision="pending", task_ids=[]))
-    )
+
+    async def submit(req, *, prepare_instance, pass_executor):
+        await prepare_instance("transaction")
+        return SimpleNamespace(decision="pending", task_ids=[])
+
+    service.approval_gate = SimpleNamespace(request_or_pass=AsyncMock(side_effect=submit))
     service._persist_space_member = AsyncMock(
         return_value=SimpleNamespace(user_id=7, user_role=Role.MEMBER, status=Membership.PENDING)
     )
@@ -292,7 +297,10 @@ async def test_stale_active_membership_reenters_approval(context, role):
     result = await context.service.subscribe_space(74)
     assert result == {"status": "pending", "space_id": 74}
     context.service.approval_gate.request_or_pass.assert_awaited_once()
-    context.service._persist_space_member.assert_awaited_once_with(context.member, 74, Membership.PENDING)
+    context.namespace["stage_space_subscription"].assert_awaited_once_with(
+        "transaction", tenant_id=1, space_id=74, user_id=7, previous_status=Membership.ACTIVE
+    )
+    context.service._persist_space_member.assert_not_awaited()
     context.service.sync_direct_space_user_permissions.assert_not_awaited()
 
 
@@ -305,7 +313,13 @@ async def test_member_with_current_access_keeps_idempotent_join(context):
 
 
 async def test_approval_auto_pass_still_projects_the_new_member(context):
-    context.service.approval_gate.request_or_pass.return_value = SimpleNamespace(decision="pass")
+    async def auto_pass(req, *, prepare_instance, pass_executor):
+        await prepare_instance("transaction")
+        context.member.status = Membership.PENDING
+        await pass_executor(None)
+        return SimpleNamespace(decision="pass")
+
+    context.service.approval_gate.request_or_pass.side_effect = auto_pass
     assert await context.service.subscribe_space(74) == {"status": "subscribed", "space_id": 74}
     context.service.sync_direct_space_user_permissions.assert_awaited_once_with(
         74,

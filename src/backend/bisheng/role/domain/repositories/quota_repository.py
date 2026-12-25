@@ -28,7 +28,6 @@ def usage_statement(resource_type: str, tenant_id: int, user_id: int | None = No
     from bisheng.database.models.tenant import UserTenant
     from bisheng.knowledge.domain.models.department_knowledge_space import DepartmentKnowledgeSpace
     from bisheng.knowledge.domain.models.knowledge import Knowledge, _personal_space_quota_count_predicate
-    from bisheng.knowledge.domain.models.knowledge_file import KnowledgeFile
     from bisheng.llm.domain.models.llm_token_log import LLMTokenLog
     from bisheng.tool.domain.models.gpts_tools import GptsTools
     from bisheng.user.domain.models.user import User
@@ -53,11 +52,10 @@ def usage_statement(resource_type: str, tenant_id: int, user_id: int | None = No
             conditions.append(
                 ~select(DepartmentKnowledgeSpace.id).where(DepartmentKnowledgeSpace.space_id == Knowledge.id).exists()
             )
-    elif resource_type in ("storage_gb", "knowledge_space_file"):
-        statement = select(func.coalesce(func.sum(KnowledgeFile.file_size), 0)).where(
-            KnowledgeFile.tenant_id == tenant_id, KnowledgeFile.file_source.in_(["channel", "space_upload"])
-        )
-        return statement.where(KnowledgeFile.user_id == user_id) if user_id is not None else statement
+    elif resource_type in ("storage_gb", "knowledge_space_file", "library_storage_gb"):
+        from bisheng.role.domain.repositories.storage import storage_bytes
+
+        return storage_bytes(tenant_id, user_id, library_only=resource_type == "library_storage_gb")
     elif resource_type in ("channel_subscribe", "knowledge_space_subscribe"):
         parent = Channel if resource_type == "channel_subscribe" else Knowledge
         statement = (
@@ -115,7 +113,7 @@ class QuotaRepository:
                 with bypass_tenant_filter() if shared_subscription else nullcontext():
                     async with get_async_db_session() as session:
                         value = (await session.exec(statement)).one()
-            if resource_type in ("storage_gb", "knowledge_space_file"):
+            if resource_type in ("storage_gb", "knowledge_space_file", "library_storage_gb"):
                 return float(value or 0) / (1024**3)
             return int(value or 0)
         except Exception as exc:

@@ -179,6 +179,9 @@ class MobileAccessService:
                     return _relayed(message)
                 if await self.store.current_connection(desktop_id) != connection_id:
                     break
+            else:
+                if method == "work.requestUpload":
+                    return MobileResult(504, {"error": "timeout"})
         except RedisError:
             logger.exception("mobile rpc failed desktop={}", desktop_id)
             return _unavailable()

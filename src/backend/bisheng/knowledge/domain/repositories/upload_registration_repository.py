@@ -148,6 +148,26 @@ class UploadRegistrationRepository:
         self._issued = WeakKeyDictionary()
         self._commits, self._acknowledged = UploadCommitObserver(), WeakSet()
 
+    @staticmethod
+    async def afail_undispatched(session: AsyncSession, *, space_id: int, file: KnowledgeFile) -> None:
+        """Only the original, still waiting registration can become retryable."""
+        tenant = _scope(session, clean=True)
+        if file.tenant_id != tenant or file.knowledge_id != space_id or not _positive(file.id):
+            _blocked("invalid_location")
+        with strict_tenant_filter():
+            await session.execute(
+                sa.update(KnowledgeFile)
+                .where(
+                    KnowledgeFile.tenant_id == tenant,
+                    KnowledgeFile.knowledge_id == space_id,
+                    KnowledgeFile.id == file.id,
+                    KnowledgeFile.user_id == file.user_id,
+                    KnowledgeFile.object_name == file.object_name,
+                    KnowledgeFile.status == KnowledgeFileStatus.WAITING.value,
+                )
+                .values(status=KnowledgeFileStatus.FAILED.value)
+            )
+
     async def alock_space_for_upload(self, session: AsyncSession, *, space_id: int) -> Knowledge:
         tenant = _scope(session, clean=True)
         if not _positive(space_id):

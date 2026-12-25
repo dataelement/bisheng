@@ -112,17 +112,22 @@ class KnowledgeSpaceSubscribeScenarioHandler:
 
     async def on_approved(self, instance_id: int, payload_snapshot: dict) -> dict:
         member = await self.find_member(int(payload_snapshot["space_id"]), int(payload_snapshot["applicant_user_id"]))
-        if not member:
-            logger.warning("Knowledge space member not found when approval instance=%s approved", instance_id)
-            return {"status": "missing_membership"}
-        member.status = MembershipStatusEnum.ACTIVE
-        await self.update_member(member)
+        # A normal return acknowledges the outbox. Never revive a withdrawn
+        # application, or report success when there is no membership to activate.
+        if not member or member.status == MembershipStatusEnum.REJECTED:
+            raise RuntimeError(f"No eligible knowledge space membership for approval instance={instance_id}")
+
+        # A failed projection must leave the pending row intact for outbox retry.
+        # Retry also repairs active rows left by the previous write order.
         await self.sync_permissions(
             int(payload_snapshot["space_id"]),
             member.user_id,
             member.user_role,
             is_active=True,
         )
+        if member.status != MembershipStatusEnum.ACTIVE:
+            member.status = MembershipStatusEnum.ACTIVE
+            await self.update_member(member)
         return {"status": MembershipStatusEnum.ACTIVE.value}
 
     async def on_rejected(self, instance_id: int, payload_snapshot: dict, reason: str | None) -> None:

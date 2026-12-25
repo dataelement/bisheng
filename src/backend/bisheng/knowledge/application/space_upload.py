@@ -38,6 +38,7 @@ from bisheng.knowledge.domain.repositories.upload_registration_repository import
 from bisheng.knowledge.domain.services.knowledge_processing_guard import require_space_processing_idle
 from bisheng.knowledge.domain.services.knowledge_service import KnowledgeService, PreparedUpload
 from bisheng.knowledge.domain.services.knowledge_utils import KnowledgeUtils
+from bisheng.knowledge.domain.services.upload_io import upload_io
 from bisheng.permission.application.access import get_f048_resource_adapter
 from bisheng.permission.application.data_scope import DATA_SCOPE_ALL
 from bisheng.permission.application.identity import PermissionActor, resolve_permission_actor
@@ -106,6 +107,8 @@ class SpaceUploadApplication:
         self._original_identity, self._stopped = None, False
         self._creations, self._seen = [], WeakSet()
         self._folders = []
+        self.on_registration = None
+        self.storage_account = None
 
     async def _check_identity(self, tenant):
         if (
@@ -232,6 +235,17 @@ class SpaceUploadApplication:
         async with self._session() as session:
             await session.begin()
             try:
+                if self.storage_account is not None:
+                    from time import time
+
+                    from bisheng.common.errcode.knowledge_space import SpaceFileSizeLimitError
+                    from bisheng.role.domain.repositories.storage import check_storage, lock_storage
+
+                    chain = await lock_storage(session, knowledge.tenant_id)
+                    size = len(prepared.markdown_bytes) if web else prepared.file_size
+                    violation = await check_storage(session, chain, *self.storage_account, size, int(time()))
+                    if violation == "personal_quota":
+                        raise SpaceFileSizeLimitError()
                 actual = await self.repository.alock_space_for_upload(session, space_id=knowledge.id)
                 require_space_processing_idle(actual, operation="upload_file")
                 (receipt,) = await self.repository.aregister_initial(
@@ -262,6 +276,9 @@ class SpaceUploadApplication:
                     entry.registration = await self.repository.areserve_object_key(
                         session, registration=receipt, object_name=key
                     )
+                # A caller's durable receipt and the new space file must commit together.
+                if self.on_registration is not None:
+                    await self.on_registration(session, entry.file_id)
                 entry.stage, entry.commit_outcome = "commit", "unknown"
                 await session.commit()
                 entry.commit_outcome = "ack"
@@ -316,7 +333,9 @@ class SpaceUploadApplication:
             entry.bucket_name = entry.storage.bucket
             await self._check_identity(entry.tenant_id)
             entry.blob_attempted = True
-            entry.storage.put_object_sync(
+            await upload_io(
+                self.on_registration is not None,
+                entry.storage.put_object_sync,
                 bucket_name=entry.bucket_name,
                 object_name=entry.object_name,
                 file=prepared.local_path,
@@ -526,7 +545,12 @@ class SpaceUploadApplication:
                     entry.stage = "rollback_blob"
                     if entry.blob_attempted:
                         for key in reversed(entry.attempted_objects or (entry.object_name,)):
-                            entry.storage.remove_object_sync(bucket_name=entry.bucket_name, object_name=key)
+                            await upload_io(
+                                self.on_registration is not None,
+                                entry.storage.remove_object_sync,
+                                bucket_name=entry.bucket_name,
+                                object_name=key,
+                            )
                     entry.cleaned, entry.stage = True, "cleaned"
                 except Exception as error:
                     self._report(error)
@@ -540,6 +564,15 @@ class SpaceUploadApplication:
         except BaseException as error:
             self._report(error)
             raise
+
+
+def make_space_upload_service(request, identity):
+    """Build the request-scoped upload and permission ports for an authenticated caller."""
+    from bisheng.knowledge.domain.services.knowledge_space_service import KnowledgeSpaceService
+
+    service = KnowledgeSpaceService(request, identity)
+    service.upload_application_factory = lambda: make_space_upload_application(service)
+    return service
 
 
 def make_space_upload_application(service):
