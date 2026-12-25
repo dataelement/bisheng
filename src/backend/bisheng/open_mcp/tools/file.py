@@ -155,7 +155,14 @@ async def move_items(arguments: OpenFileMove):
 async def issue_upload_token(arguments: UploadTokenInput):
     from bisheng.bootstrap.open_api_knowledge import issue_upload_token as _issue
 
-    return UploadTokenData.model_validate(await _issue())
+    return UploadTokenData.model_validate(
+        await _issue(
+            application.current_request(),
+            knowledge_id=arguments.knowledge_id,
+            parent_id=arguments.parent_id,
+            file_size=arguments.file_size,
+        )
+    )
 
 
 FILE_HANDLERS = {
