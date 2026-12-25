@@ -1,4 +1,5 @@
 // @ts-strict-ignore
+import { SearchHistory } from "~/components/Conversations/SearchHistory";
 import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { useActivate } from 'react-activation';
@@ -46,7 +47,8 @@ export default function SopPage({ id = '', vid = '', shareToken = '' }) {
                 onOpenWorkspace={artifactsPanel.openWorkspace}
             />
 
-            <div className='w-full h-[calc(100vh-68px)]'>
+            <div className='relative w-full h-[calc(100vh-68px)]'>
+                {!isSharePage && !sopId && <SearchHistory chatId={conversationId} />}
                 <ExecutionFlow
                     versionId={versionId}
                     isSharePage={!!(isSharePage || sopId)}

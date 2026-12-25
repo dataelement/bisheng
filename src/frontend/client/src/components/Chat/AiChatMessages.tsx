@@ -24,6 +24,7 @@ import type { ConversationData } from "~/types/chat/queries";
 
 interface AiChatMessagesProps {
     messages: ChatMessage[];
+    historyView?: ReactNode;
     conversationId?: string;
     title?: string;
     isLoading?: boolean;
@@ -73,6 +74,7 @@ interface AiChatMessagesProps {
 }
 
 export default function AiChatMessages({
+    historyView,
     messages,
     conversationId = "",
     title = "",
@@ -264,6 +266,7 @@ export default function AiChatMessages({
                 />
             )}
             <div className="relative flex min-h-0 flex-1 flex-col">
+            {historyView}
             {/* Soft top fade: content dissolves into the page as it scrolls under the
                 top edge instead of a hard cut. Sits ABOVE normal scroll content
                 (z-10) so it fades, but BELOW pinned sticky headers (z-20) — the
@@ -271,6 +274,7 @@ export default function AiChatMessages({
                 bubbles up to outrank this overlay and stays crisp. */}
             <div className="dsh-chat-scroll-fade pointer-events-none absolute inset-x-0 top-0 z-10 h-10 bg-gradient-to-b from-white to-transparent" />
             <div
+                data-live-history=""
                 ref={(el) => {
                     scrollRef.current = el;
                     messagesScrollRevealRef(el);

@@ -156,7 +156,7 @@ export function ExecutionFlow({ versionId, isSharePage = false, artifactsPanel }
                 bubbles up to outrank this overlay and stays crisp. */}
             <div className="pointer-events-none absolute inset-x-0 top-0 z-10 h-8 bg-gradient-to-b from-white to-transparent" />
             {/* ── conversational flow ─────────────────────────────────────── */}
-            <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto scroll-hover">
+            <div data-live-history="" ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto scroll-hover">
                 <div className="mx-auto w-full max-w-[800px] px-4 pb-6 pt-4">
                     {/* user question bubble */}
                     {linsight?.question && (

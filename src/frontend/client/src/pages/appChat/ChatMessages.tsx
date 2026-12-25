@@ -184,6 +184,7 @@ export default function ChatMessages({
   return (
     <div
       id="messageScrollPanne"
+      data-live-history=""
       data-testid="app-chat-messages"
       ref={messageScrollRef}
       className="dsh-chat-message-scroll h-full overflow-y-auto scrollbar-on-scroll"

@@ -145,6 +145,7 @@ class WorkflowFileRepository:
     async def soft_delete_owned_session(chat_id: str, *, user_id: int, tenant_id: int) -> None:
         """Soft-delete a natural-person session and unbind its project membership in one commit."""
         from bisheng.chat_session.domain.models.project import ChatProjectMembership
+        from bisheng.chat_session.domain.models.search import ConversationText
 
         async with get_async_db_session() as session:
             # Bulk statements do not receive the automatic tenant filter: scope explicitly.
@@ -157,6 +158,13 @@ class WorkflowFileRepository:
                     MessageSession.api_subject_type.is_(None),
                 )
                 .values(is_delete=True)
+            )
+            await session.exec(
+                delete(ConversationText).where(
+                    ConversationText.chat_id == chat_id,
+                    ConversationText.user_id == user_id,
+                    ConversationText.tenant_id == tenant_id,
+                )
             )
             await session.exec(
                 delete(ChatProjectMembership).where(

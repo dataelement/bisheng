@@ -31,7 +31,7 @@ const useNavigateToConvo = (index = 0) => {
       // Deep research task
       navigate(`/linsight/${conversationId}`);
     } else if (flowType === 1 || flowType === 5 || flowType === 10) {
-      navigate(`/chat/${conversationId}/${flowId}/${flowType}`);
+      navigate(`/app/${conversationId}/${flowId}/${flowType}`);
     } else {
       navigate(`/c/${conversationId ?? Constants.NEW_CONVO}`);
     }

@@ -1,4 +1,20 @@
 {
+  "conversationSearch": {
+    "label": "Search conversations",
+    "placeholder": "Search titles or messages",
+    "recent": "Recent conversations",
+    "count": "{{count}} results",
+    "empty": "No matching conversations",
+    "loading": "Loading…",
+    "retry": "Search failed. Retry",
+    "indexing": "Updating history…",
+    "switch": "Select",
+    "open": "Open",
+    "close": "Close",
+    "latest": "Back to latest",
+    "missing": "Message unavailable",
+    "loadError": "Could not load. Retry"
+  },
   "knowledgeProcessing": {
     "conflict": {
       "file_parsing": "This file is still being parsed. Wait until this parse finishes. Reparsing or resplitting stays unavailable until then.",

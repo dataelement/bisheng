@@ -1,4 +1,20 @@
 {
+  "conversationSearch": {
+    "label": "搜索对话",
+    "placeholder": "搜索对话标题或聊天内容",
+    "recent": "最近对话",
+    "count": "共 {{count}} 条结果",
+    "empty": "没有找到相关对话",
+    "loading": "加载中…",
+    "retry": "搜索失败，点击重试",
+    "indexing": "正在更新历史消息…",
+    "switch": "切换",
+    "open": "打开",
+    "close": "关闭",
+    "latest": "回到最新",
+    "missing": "原消息已失效",
+    "loadError": "加载失败，点击重试"
+  },
   "knowledgeProcessing": {
     "conflict": {
       "file_parsing": "该文件正在解析中，请等本次解析结束后再操作。解析完成前不能重新解析或重新切分。",

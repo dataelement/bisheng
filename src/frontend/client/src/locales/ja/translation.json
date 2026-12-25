@@ -1,4 +1,20 @@
 {
+  "conversationSearch": {
+    "label": "会話を検索",
+    "placeholder": "タイトルまたはメッセージを検索",
+    "recent": "最近の会話",
+    "count": "全 {{count}} 件",
+    "empty": "該当する会話がありません",
+    "loading": "読み込み中…",
+    "retry": "検索に失敗しました。再試行",
+    "indexing": "履歴を更新中…",
+    "switch": "選択",
+    "open": "開く",
+    "close": "閉じる",
+    "latest": "最新に戻る",
+    "missing": "メッセージが見つかりません",
+    "loadError": "読み込みに失敗しました。再試行"
+  },
   "knowledgeProcessing": {
     "conflict": {
       "file_parsing": "このファイルは解析中です。今回の解析が終わるまでお待ちください。解析が完了するまで、再解析や再分割はできません。",

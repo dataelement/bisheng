@@ -106,6 +106,7 @@ export const useWebSocket = (helpers, { canExecute = true }: { canExecute?: bool
     genTitle({ conversationId: chatId }, apiVersion)
       .then((res: { title?: string }) => {
         if (!res?.title) return;
+        window.dispatchEvent(new Event('workbench:chat-saved'));
         // A saved rename or list refresh replaces the row while this request waits.
         setAppConversations((prev) => prev.map((c) => (c === conversation ? { ...c, title: res.title! } : c)));
       })
@@ -198,6 +199,10 @@ export const useWebSocket = (helpers, { canExecute = true }: { canExecute?: bool
     ws.onmessage = (event) => {
       try {
         const data = JSON.parse(event.data);
+        if (canExecute && !standaloneContext && apiVersion === 'v1' &&
+          (data.type === 'end' || data.type === 'end_cover' || data.type === 'close')) {
+          window.dispatchEvent(new Event('workbench:chat-saved'));
+        }
         console.log("data :>> ", data);
         handleMessages(data, ws);
 

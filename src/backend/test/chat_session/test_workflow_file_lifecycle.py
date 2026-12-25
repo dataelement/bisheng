@@ -36,7 +36,9 @@ SOURCE = "http://storage/tmp/a.pdf?old"
 @pytest.fixture
 async def async_database(database, monkeypatch):
     from bisheng.chat_session.domain.models.project import ChatProjectMembership
+    from bisheng.chat_session.domain.models.search import ConversationText
 
+    ConversationText.__table__.create(database, checkfirst=True)
     ChatProjectMembership.__table__.create(database, checkfirst=True)
     engine = create_async_engine(str(database.url).replace("sqlite:", "sqlite+aiosqlite:"))
 
