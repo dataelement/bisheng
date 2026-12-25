@@ -4,7 +4,7 @@ import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { isApiError } from "@bisheng/api-client";
 import { useRecoilState, useRecoilValue, useSetRecoilState } from "recoil";
 import { ChatMessageType, FlowData } from "~/@types/chat";
-import { getAssistantDetailApi, getChatHistoryApi, getFlowApi, postBuildInit } from "~/api/apps";
+import { getAssistantDetailApi, getChatHistoryApi, getFlowApi } from "~/api/apps";
 import { checkResourceAction } from "~/api/permission";
 import { NotificationSeverity } from "~/common";
 import { useToastContext } from "~/Providers";
@@ -19,9 +19,8 @@ import {
   chatsState,
   currentChatState,
   runningState,
-  tabsState,
 } from "./store/atoms";
-import { managementStreamUrl, showApiError } from "~/api/request";
+import { showApiError } from "~/api/request";
 import { Button } from "@bisheng/ui";
 import { createAssistantRuntimeContext } from '~/api/assistantRuntime';
 
@@ -62,7 +61,6 @@ export default function AppChat({
   const [conversations, setConversations] = useRecoilState(appConversationsState);
   const setChatMobileHeader = useSetRecoilState(store.chatMobileHeaderState);
   const localize = useLocalize();
-  const build = useBuild();
   const navigate = useNavigate();
   const location = useLocation();
   const { showToast } = useToastContext();
@@ -154,17 +152,6 @@ export default function AppChat({
       // Validate cached conversations before reconnecting a potentially deleted session.
       await history;
       if (!isCurrentRequest()) return;
-      numericType === FLOW_TYPES.SKILL &&
-        setRunningState((prev) => {
-          // Reset the input state for a skill conversation.
-          return {
-            ...prev,
-            [cid]: {
-              ...(prev?.[cid] || {}),
-              inputDisabled: false,
-            },
-          };
-        });
       setReadyChatId(cid);
       return;
     }
@@ -183,12 +170,6 @@ export default function AppChat({
 
         messages = msgRes.reverse();
         flowData = { ...flowRes.data, isNew: !messages.length };
-
-        if (numericType === FLOW_TYPES.SKILL) {
-          try {
-            await build(flowData, cid);
-          } catch {}
-        }
         break;
       case FLOW_TYPES.ASSISTANT:
         // Fetch assistant detail, skip global 403 redirect
@@ -299,103 +280,3 @@ export default function AppChat({
     />
   );
 }
-
-/**
- * build flow
- * Validate each node, show its progress, and close the stream on end_of_stream.
- * Persist input_keys into the flow tab's formKeysData state.
- */
-
-const useBuild = () => {
-  const [, setTabsState] = useRecoilState(tabsState);
-
-  // Consume the server-sent validation stream.
-  async function streamNodeData(flow: any, chatId: string) {
-    // Step 1: Make a POST request to send the flow data and receive a unique session ID
-    const res = await postBuildInit({ flow, chatId });
-    const flowId = res.data.flowId;
-    // Step 2: Use the session ID to establish an SSE connection using EventSource
-    let validationResults = [];
-    let finished = false;
-    let buildEnd = false;
-    const apiUrl = `${__APP_ENV__.BASE_URL}/api/v1/build/stream/${flowId}?chat_id=${chatId}`;
-    const eventSource = new EventSource(managementStreamUrl(apiUrl));
-
-    eventSource.onmessage = (event) => {
-      // If the event is parseable, return
-      if (!event.data) {
-        return;
-      }
-      const parsedData = JSON.parse(event.data);
-      // if the event is the end of the stream, close the connection
-      if (parsedData.end_of_stream) {
-        eventSource.close(); // Close the completed stream.
-        buildEnd = true;
-        return;
-      } else if (parsedData.log) {
-        // If the event is a log, log it
-        // setSuccessData({ title: parsedData.log });
-      } else if (parsedData.input_keys) {
-        setTabsState((old) => {
-          return {
-            ...old,
-            [flowId]: {
-              ...old[flowId],
-              formKeysData: parsedData,
-            },
-          };
-        });
-      } else {
-        // setProgress(parsedData.progress);
-        validationResults.push(parsedData.valid);
-      }
-    };
-
-    eventSource.onerror = (error: any) => {
-      buildEnd = true;
-      console.error("EventSource failed:", error);
-      eventSource.close();
-      // if (error.data) {
-      //     const parsedData = JSON.parse(error.data);
-      //     showToast({ message: parsedData.error, status: 'warning' });
-      // }
-    };
-    // Step 3: Wait for the stream to finish
-    while (!finished) {
-      await new Promise((resolve) => setTimeout(resolve, 100));
-      finished = buildEnd; // validationResults.length === flow.data.nodes.length;
-    }
-    // Step 4: Return true if all nodes are valid, false otherwise
-    return validationResults.every((result) => result);
-  }
-
-  // Enforce the minimum loading duration.
-  async function enforceMinimumLoadingTime(startTime: number, minimumLoadingTime: number) {
-    const elapsedTime = Date.now() - startTime;
-    const remainingTime = minimumLoadingTime - elapsedTime;
-
-    if (remainingTime > 0) {
-      return new Promise((resolve) => setTimeout(resolve, remainingTime));
-    }
-  }
-
-  async function handleBuild(flow: any, chatId: string) {
-    try {
-      // const errors = flow.data.nodes.flatMap((n) => validateNode(n, flow.data.edges))
-      // if (errors.length > 0) {
-      //     return showToast({ message: errors.join('\n'), status: 'warning' });
-      // }
-
-      const minimumLoadingTime = 200; // in milliseconds
-      const startTime = Date.now();
-
-      await streamNodeData(flow, chatId);
-      await enforceMinimumLoadingTime(startTime, minimumLoadingTime);
-    } catch (error) {
-      console.error("Error:", error);
-    } finally {
-    }
-  }
-
-  return handleBuild;
-};

@@ -25,7 +25,6 @@ import { SelectionMessagesProvider, SelectAllBelowBanner } from "~/components/Ch
 import type { SelectableMessage } from "~/hooks/useMessageSelection";
 import { useLocalize } from "~/hooks";
 import InputForm from "./components/InputForm";
-import InputFormSkill from "./components/InputFormSkill";
 import { bishengConfState, currentChatState, currentRunningState } from "./store/atoms";
 import { memoryStepLabel } from "~/components/Memory/memoryStep";
 import { MemorySearchHits } from "~/components/Memory/MemorySearchHits";
@@ -219,12 +218,9 @@ export default function ChatMessages({
           />
         )}
         {!readOnly &&
-          !error?.code && inputForm &&
-          (chatState?.flow.flow_type === 10 ? (
+          !error?.code && inputForm && chatState?.flow.flow_type === 10 && (
             <InputForm data={inputForm} flow={chatState.flow} logo={logo} />
-          ) : (
-            <InputFormSkill flow={chatState.flow} logo={logo} />
-          ))}
+          )}
       </SelectionMessagesProvider>
     </div>
   );

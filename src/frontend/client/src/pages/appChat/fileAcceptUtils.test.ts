@@ -1,14 +1,13 @@
 import { fileAcceptToInputAccept, normalizeSuffixList } from './fileAcceptUtils';
 
-// Regression guard. The two file forms disagree on the shape of `suffixes`:
-// InputFormSkill hands over an array off the node template, InputForm hands over
-// the joined string fileAcceptToInputAccept() returns. A consumer that assumed
+// Regression guard. InputForm hands over `suffixes` as the joined string
+// fileAcceptToInputAccept() returns. A consumer that assumed
 // the array shape called .join(',') on the string and threw
 // `join is not a function`, which is why the workflow form's upload field
 // opened no picker — and, once the same call moved into render, why the whole
 // form stopped rendering.
 describe('normalizeSuffixList', () => {
-  it('accepts the array shape the skill form passes', () => {
+  it('accepts an array of extensions', () => {
     expect(normalizeSuffixList(['.pdf', '.docx'])).toEqual(['.pdf', '.docx']);
   });
 
