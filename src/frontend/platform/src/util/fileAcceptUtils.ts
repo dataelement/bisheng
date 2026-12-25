@@ -75,13 +75,6 @@ export function fileAcceptToInputAccept(kinds: UploadFileKind[]): string {
     return parts.join(',');
 }
 
-export function getFileKindByExt(ext: string): UploadFileKind {
-    const normalized = ext.replace(/^\./, '').toLowerCase();
-    if (MEDIA_EXTENSIONS.has(normalized)) return 'media';
-    if (['png', 'jpg', 'jpeg', 'bmp'].includes(normalized)) return 'image';
-    return 'file';
-}
-
 export function isMediaFileName(name: string): boolean {
     const ext = name.split('.').pop()?.toLowerCase() ?? '';
     return MEDIA_EXTENSIONS.has(ext);

@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useState } from "react";
+import { createContext, useCallback, useState } from "react";
 
 const initialValue = {
   updateSSEData: ({}) => {},
@@ -8,10 +8,6 @@ const initialValue = {
 };
 
 const SSEContext = createContext(initialValue);
-
-export function useSSE() {
-  return useContext(SSEContext);
-}
 
 export function SSEProvider({ children }) {
   const [sseData, setSSEData] = useState({});

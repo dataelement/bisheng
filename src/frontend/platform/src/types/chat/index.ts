@@ -1,8 +1,5 @@
-import { ReactFlowInstance } from "@xyflow/react";
 import type { ChatCitation } from "@/controllers/API";
-import { FlowType } from "../flow";
 
-export type ChatType = { flow: FlowType; reactFlowInstance: ReactFlowInstance };
 export type ChatMessageType = {
   message: string | object;
   template?: string;
