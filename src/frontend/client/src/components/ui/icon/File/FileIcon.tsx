@@ -125,14 +125,6 @@ export const FileIcon: React.FC<FileIconProps> = ({ loading = false, type, class
     });
 };
 
-const getSizeClass = (size: 'sm' | 'md' | 'lg') => {
-    switch (size) {
-        case 'sm': return 'size-8';
-        case 'lg': return 'size-12';
-        default: return 'size-10';
-    }
-};
-
 export const getFileTypebyFileName = (fileName: string) => {
     return fileName ? fileName.split('.').pop()?.toLocaleLowerCase() as FileType : '';
 }

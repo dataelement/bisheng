@@ -20,21 +20,6 @@ export const useGetFiles = <TData = t.TFile[] | boolean>(
   });
 };
 
-export const useGetFileConfig = <TData = t.FileConfig>(
-  config?: UseQueryOptions<t.FileConfig, unknown, TData>,
-): QueryObserverResult<TData, unknown> => {
-  return useQuery<t.FileConfig, unknown, TData>(
-    [QueryKeys.fileConfig],
-    () => dataService.getFileConfig(),
-    {
-      refetchOnWindowFocus: false,
-      refetchOnReconnect: false,
-      refetchOnMount: false,
-      ...config,
-    },
-  );
-};
-
 export const useFileDownload = (userId?: string, file_id?: string): QueryObserverResult<string> => {
   const queryClient = useQueryClient();
   return useQuery(
@@ -86,23 +71,4 @@ export const useCodeOutputDownload = (url = ''): QueryObserverResult<string> => 
       retry: false,
     },
   );
-};
-
-export const useGetKnowledgeFiles = <TData = t.TFile[] | boolean>(
-  queryKey: any[],
-  config?: UseQueryOptions<t.TFile[], unknown, TData>,
-): QueryObserverResult<TData, unknown> => {
-  const queriesEnabled = useRecoilValue<boolean>(store.queriesEnabled);
-  return useQuery<t.TFile[], unknown, TData>(['knowledgeFile', ...queryKey], () => dataService.queryKnowledge({ keyword: queryKey[1], page: queryKey[0], size: 20 }), {
-    refetchOnWindowFocus: false,
-    refetchOnReconnect: false,
-    refetchOnMount: false,
-    ...config,
-    enabled: (config?.enabled ?? true) === true && queriesEnabled,
-  });
-};
-
-// 获取下载链接
-export const useGetDownloadUrl = (object_id: string) => {
-  return dataService.getFilePathApi(object_id);
 };

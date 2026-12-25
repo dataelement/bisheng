@@ -52,10 +52,8 @@ jest.mock('~/pages/ChannelSquare', () => ({ __esModule: true, default: () => <h1
 jest.mock('~/pages/Subscription/ChannelLayout', () => ({ ChannelLayout: ({ channel }: { channel: { name: string } }) => <h1>{channel.name}</h1> }));
 jest.mock('~/pages/Subscription/ChannelHomePage', () => ({ ChannelHomePage: ({ onChannelSelect }: { onChannelSelect: (channel: { id: string; name: string }) => void }) => <section><h1>Channel home</h1><button onClick={() => onChannelSelect({ id: 'one', name: 'one' })}>Open one</button></section> }));
 jest.mock('~/pages/Subscription/ChannelDiscoveryHome', () => ({ ChannelDiscoveryHome: () => <h1>Discovery</h1> }));
-jest.mock('~/pages/Subscription/ChannelSquareTabs', () => ({ ChannelSquareTabs: () => null }));
 jest.mock('~/pages/Subscription/ChannelPreviewDrawer', () => ({ ChannelPreviewDrawer: () => null }));
 jest.mock('~/pages/Subscription/Article/FullScreenArticle', () => ({ __esModule: true, default: () => null }));
-jest.mock('~/pages/Subscription/Sidebar/ChannelSidebar', () => ({ ChannelSidebar: () => null }));
 jest.mock('@bisheng/ui', () => ({ Button: () => null, Tooltip: () => null }));
 
 function Controls() {

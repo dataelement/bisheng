@@ -1,12 +1,8 @@
-import type { OpenAPIV3 } from 'openapi-types';
 import type { AssistantsEndpoint, AgentProvider } from './schemas';
 import type { ContentTypes } from './runs';
 import type { Agents } from './agents';
 import type { TFile } from './files';
 import { ArtifactModes } from './artifacts';
-
-export type Schema = OpenAPIV3.SchemaObject & { description?: string };
-export type Reference = OpenAPIV3.ReferenceObject & { description?: string };
 
 export type Metadata = {
   avatar?: string;
@@ -28,10 +24,6 @@ export enum EToolResources {
   execute_code = 'execute_code',
   file_search = 'file_search',
 }
-
-export type Tool = {
-  [type: string]: Tools;
-};
 
 export type FunctionTool = {
   type: Tools;
@@ -134,17 +126,6 @@ export type AssistantListResponse = {
   first_id: string;
   last_id: string;
   has_more: boolean;
-};
-
-export type File = {
-  file_id: string;
-  id?: string;
-  temp_file_id?: string;
-  bytes: number;
-  created_at: number;
-  filename: string;
-  object: string;
-  purpose: 'fine-tune' | 'fine-tune-results' | 'assistants' | 'assistants_output';
 };
 
 /* Agent types */
@@ -268,17 +249,6 @@ export type AgentListResponse = {
   has_more: boolean;
 };
 
-export type AgentFile = {
-  file_id: string;
-  id?: string;
-  temp_file_id?: string;
-  bytes: number;
-  created_at: number;
-  filename: string;
-  object: string;
-  purpose: 'fine-tune' | 'fine-tune-results' | 'agents' | 'agents_output';
-};
-
 /**
  * Details of the Code Interpreter tool call the run step was involved in.
  * Includes the tool call ID, the code interpreter definition, and the type of tool call.
@@ -324,15 +294,6 @@ export type FileSearchToolCall = {
   id: string; // The ID of the tool call object.
   file_search: unknown; // An empty object for now.
   type: 'file_search'; // The type of tool call, always 'retrieval'.
-};
-
-/**
- * Details of the tool calls involved in a run step.
- * Can be associated with one of three types of tools: `code_interpreter`, `retrieval`, or `function`.
- */
-export type ToolCallsStepDetails = {
-  tool_calls: Array<CodeToolCall | RetrievalToolCall | FileSearchToolCall | FunctionToolCall>; // An array of tool calls the run step was involved in.
-  type: 'tool_calls'; // Always 'tool_calls'.
 };
 
 export type ImageFile = TFile & {
@@ -386,37 +347,6 @@ export type Text = {
   value: string;
 };
 
-export enum AnnotationTypes {
-  FILE_CITATION = 'file_citation',
-  FILE_PATH = 'file_path',
-}
-
-export enum StepStatus {
-  IN_PROGRESS = 'in_progress',
-  CANCELLED = 'cancelled',
-  FAILED = 'failed',
-  COMPLETED = 'completed',
-  EXPIRED = 'expired',
-}
-
-export enum MessageContentTypes {
-  TEXT = 'text',
-  IMAGE_FILE = 'image_file',
-}
-
-//enum for RunStatus
-// The status of the run: queued, in_progress, requires_action, cancelling, cancelled, failed, completed, or expired.
-export enum RunStatus {
-  QUEUED = 'queued',
-  IN_PROGRESS = 'in_progress',
-  REQUIRES_ACTION = 'requires_action',
-  CANCELLING = 'cancelling',
-  CANCELLED = 'cancelled',
-  FAILED = 'failed',
-  COMPLETED = 'completed',
-  EXPIRED = 'expired',
-}
-
 export type PartMetadata = {
   progress?: number;
   asset_pointer?: string;
@@ -425,17 +355,6 @@ export type PartMetadata = {
   auth?: string;
   expires_at?: number;
 };
-
-export type ContentPart = (
-  | CodeToolCall
-  | RetrievalToolCall
-  | FileSearchToolCall
-  | FunctionToolCall
-  | Agents.AgentToolCall
-  | ImageFile
-  | Text
-) &
-  PartMetadata;
 
 export type TMessageContentParts =
   | { type: ContentTypes.ERROR; text: Text & PartMetadata }
@@ -454,26 +373,6 @@ export type TMessageContentParts =
     }
   | { type: ContentTypes.IMAGE_FILE; image_file: ImageFile & PartMetadata }
   | Agents.MessageContentImageUrl;
-
-export type StreamContentData = TMessageContentParts & {
-  /** The index of the current content part */
-  index: number;
-  /** The current text content was already served but edited to replace elements therein */
-  edited?: boolean;
-};
-
-export type TContentData = StreamContentData & {
-  messageId: string;
-  conversationId: string;
-  userMessageId: string;
-  thread_id: string;
-  stream?: boolean;
-};
-
-export const actionDelimiter = '_action_';
-export const actionDomainSeparator = '---';
-export const hostImageIdSuffix = '_host_copy';
-export const hostImageNamePrefix = 'host_copy_';
 
 export enum AuthTypeEnum {
   ServiceHttp = 'service_http',
@@ -513,12 +412,6 @@ export type ActionMetadata = {
   oauth_client_secret?: string;
 };
 
-export type ActionMetadataRuntime = ActionMetadata & {
-  oauth_access_token?: string;
-  oauth_refresh_token?: string;
-  oauth_token_expires_at?: Date;
-};
-
 /* Assistant types */
 
 export type Action = {
@@ -554,14 +447,6 @@ export type AgentAvatar = {
   source: string;
 };
 
-export enum FilePurpose {
-  Vision = 'vision',
-  FineTune = 'fine-tune',
-  FineTuneResults = 'fine-tune-results',
-  Assistants = 'assistants',
-  AssistantsOutput = 'assistants_output',
-}
-
 export const defaultOrderQuery: {
   order: 'desc';
   limit: 100;
@@ -569,29 +454,3 @@ export const defaultOrderQuery: {
   order: 'desc',
   limit: 100,
 };
-
-export enum AssistantStreamEvents {
-  ThreadCreated = 'thread.created',
-  ThreadRunCreated = 'thread.run.created',
-  ThreadRunQueued = 'thread.run.queued',
-  ThreadRunInProgress = 'thread.run.in_progress',
-  ThreadRunRequiresAction = 'thread.run.requires_action',
-  ThreadRunCompleted = 'thread.run.completed',
-  ThreadRunFailed = 'thread.run.failed',
-  ThreadRunCancelling = 'thread.run.cancelling',
-  ThreadRunCancelled = 'thread.run.cancelled',
-  ThreadRunExpired = 'thread.run.expired',
-  ThreadRunStepCreated = 'thread.run.step.created',
-  ThreadRunStepInProgress = 'thread.run.step.in_progress',
-  ThreadRunStepCompleted = 'thread.run.step.completed',
-  ThreadRunStepFailed = 'thread.run.step.failed',
-  ThreadRunStepCancelled = 'thread.run.step.cancelled',
-  ThreadRunStepExpired = 'thread.run.step.expired',
-  ThreadRunStepDelta = 'thread.run.step.delta',
-  ThreadMessageCreated = 'thread.message.created',
-  ThreadMessageInProgress = 'thread.message.in_progress',
-  ThreadMessageCompleted = 'thread.message.completed',
-  ThreadMessageIncomplete = 'thread.message.incomplete',
-  ThreadMessageDelta = 'thread.message.delta',
-  ErrorEvent = 'error',
-}

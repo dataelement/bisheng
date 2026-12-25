@@ -76,13 +76,11 @@ jest.mock('@bisheng/ui', () => ({
 }));
 jest.mock('./ChannelLayout', () => ({ ChannelLayout: ({ channel: selected, onChannelSelect }: { channel: typeof channel; onChannelSelect: (value: null) => void }) => <div><h1>{selected.name} articles</h1><button onClick={() => onChannelSelect(null)}>Home</button></div> }));
 jest.mock('../ChannelSquare', () => ({ __esModule: true, default: () => <h1>Channel square</h1> }));
-jest.mock('./ChannelSquareTabs', () => ({ ChannelSquareTabs: ({ onChannelClick, onSquareClick }: { onChannelClick: () => void; onSquareClick: () => void }) => <nav><button onClick={onChannelClick}>Channels</button><button onClick={onSquareClick}>Square</button></nav> }));
 jest.mock('./ChannelPreviewDrawer', () => ({
   ChannelPreviewDrawer: ({ open, channelId, onOpenChange }: { open: boolean; channelId: string; onOpenChange: (open: boolean) => void }) =>
     open ? <div role="dialog">{channelId}<button onClick={() => onOpenChange(false)}>Close preview</button></div> : null,
 }));
 jest.mock('./Article/FullScreenArticle', () => ({ __esModule: true, default: () => null }));
-jest.mock('./Sidebar/ChannelSidebar', () => ({ ChannelSidebar: () => null }));
 
 function Harness() {
   const location = useLocation();

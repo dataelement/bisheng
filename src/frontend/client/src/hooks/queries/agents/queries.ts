@@ -4,26 +4,6 @@ import type { QueryObserverResult, UseQueryOptions } from '@tanstack/react-query
 import type * as t from '~/types/chat';
 
 /**
- * AGENTS
- */
-
-/**
- * Hook for getting all available tools for A
- */
-export const useAvailableAgentToolsQuery = (): QueryObserverResult<t.TPlugin[]> => {
-  const queryClient = useQueryClient();
-  const endpointsConfig = queryClient.getQueryData<t.TEndpointsConfig>([QueryKeys.endpoints]);
-
-  const enabled = !!endpointsConfig?.[EModelEndpoint.agents];
-  return useQuery<t.TPlugin[]>([QueryKeys.tools], () => dataService.getAvailableAgentTools(), {
-    refetchOnWindowFocus: false,
-    refetchOnReconnect: false,
-    refetchOnMount: false,
-    enabled,
-  });
-};
-
-/**
  * Hook for listing all Agents, with optional parameters provided for pagination and sorting
  */
 export const useListAgentsQuery = <TData = t.AgentListResponse>(
@@ -48,29 +28,6 @@ export const useListAgentsQuery = <TData = t.AgentListResponse>(
       retry: false,
       ...config,
       enabled: config?.enabled !== undefined ? config.enabled && enabled : enabled,
-    },
-  );
-};
-
-/**
- * Hook for retrieving details about a single agent
- */
-export const useGetAgentByIdQuery = (
-  agent_id: string,
-  config?: UseQueryOptions<t.Agent>,
-): QueryObserverResult<t.Agent> => {
-  return useQuery<t.Agent>(
-    [QueryKeys.agent, agent_id],
-    () =>
-      dataService.getAgentById({
-        agent_id,
-      }),
-    {
-      refetchOnWindowFocus: false,
-      refetchOnReconnect: false,
-      refetchOnMount: false,
-      retry: false,
-      ...config,
     },
   );
 };

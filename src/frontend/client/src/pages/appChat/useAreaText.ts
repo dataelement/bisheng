@@ -22,13 +22,6 @@ export const enum EVENT_TYPE {
     RE_ENTER = 're_enter'
 }
 
-export const FileTypes = {
-    ALL: ['.PNG', '.JPEG', '.JPG', '.BMP', '.PDF', '.OFD', '.TXT', '.MD', '.HTML', '.XLS', '.XLSX', '.CSV', '.DOC', '.DOCX', '.PPT', '.PPTX'],
-    IMAGE: ['.PNG', '.JPEG', '.JPG', '.BMP'],
-    FILE: ['.PDF', '.OFD', '.TXT', '.MD', '.HTML', '.XLS', '.XLSX', '.CSV', '.DOC', '.DOCX', '.PPT', '.PPTX'],
-    MEDIA: ['.MP3', '.WAV', '.M4A', '.AAC', '.FLAC', '.OGG', '.MP4', '.MOV', '.AVI', '.MKV', '.WEBM'],
-}
-
 export const useAreaText = (getAssistantContext?: () => Promise<RuntimeContextReceipt | undefined>) => {
     const textareaRef = useRef<HTMLTextAreaElement>(null)
     const [_, setSubmitDataState] = useRecoilState(submitDataState)

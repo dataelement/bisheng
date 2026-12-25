@@ -1,29 +1,5 @@
-import {
-  EModelEndpoint,
-  defaultEndpoints,
-  modularEndpoints,
-  LocalStorageKeys,
-  isAgentsEndpoint,
-  isAssistantsEndpoint,
-} from '~/types/chat';
+import { EModelEndpoint, defaultEndpoints, LocalStorageKeys } from '~/types/chat';
 import type * as t from '~/types/chat';
-import type { LocalizeFunction, IconsRecord } from '~/common';
-
-export const getEntityName = ({
-  name = '',
-  localize,
-  isAgent,
-}: {
-  name?: string;
-  isAgent?: boolean;
-  localize: LocalizeFunction;
-}) => {
-  if (name && name.length > 0) {
-    return name;
-  } else {
-    return isAgent === true ? localize('com_ui_agent') : localize('com_ui_assistant');
-  }
-};
 
 export const getEndpointsFilter = (endpointsConfig: t.TEndpointsConfig) => {
   const filter: Record<string, boolean> = {};
@@ -114,68 +90,6 @@ export function updateLastSelectedModel({
   localStorage.setItem(LocalStorageKeys.LAST_MODEL, JSON.stringify(lastSelectedModels));
 }
 
-interface ConversationInitParams {
-  conversation: t.TConversation | null;
-  newEndpoint: EModelEndpoint | string | null;
-  endpointsConfig: t.TEndpointsConfig;
-  modularChat?: boolean;
-}
-
-interface InitiatedTemplateResult {
-  template: Partial<t.TPreset>;
-  shouldSwitch: boolean;
-  isExistingConversation: boolean;
-  isCurrentModular: boolean;
-  isNewModular: boolean;
-  newEndpointType: EModelEndpoint | undefined;
-}
-
-/** Get the conditional logic for switching conversations */
-export function getConvoSwitchLogic(params: ConversationInitParams): InitiatedTemplateResult {
-  const { conversation, newEndpoint, endpointsConfig, modularChat = false } = params;
-
-  const currentEndpoint = conversation?.endpoint;
-  const template: Partial<t.TPreset> = {
-    ...conversation,
-    endpoint: newEndpoint,
-    conversationId: 'new',
-  };
-
-  const isAssistantSwitch =
-    isAssistantsEndpoint(newEndpoint) &&
-    isAssistantsEndpoint(currentEndpoint) &&
-    currentEndpoint === newEndpoint;
-
-  const conversationId = conversation?.conversationId ?? '';
-  const isExistingConversation = !!(conversationId && conversationId !== 'new');
-
-  const currentEndpointType =
-    getEndpointField(endpointsConfig, currentEndpoint, 'type') ?? currentEndpoint;
-  const newEndpointType =
-    getEndpointField(endpointsConfig, newEndpoint, 'type') ??
-    (newEndpoint as EModelEndpoint | undefined);
-
-  const hasEndpoint = modularEndpoints.has(currentEndpoint ?? '');
-  const hasCurrentEndpointType = modularEndpoints.has(currentEndpointType ?? '');
-  const isCurrentModular = hasEndpoint || hasCurrentEndpointType || isAssistantSwitch;
-
-  const hasNewEndpoint = modularEndpoints.has(newEndpoint ?? '');
-  const hasNewEndpointType = modularEndpoints.has(newEndpointType ?? '');
-  const isNewModular = hasNewEndpoint || hasNewEndpointType || isAssistantSwitch;
-
-  const endpointsMatch = currentEndpoint === newEndpoint;
-  const shouldSwitch = endpointsMatch || modularChat || isAssistantSwitch;
-
-  return {
-    template,
-    shouldSwitch,
-    isExistingConversation,
-    isCurrentModular,
-    newEndpointType,
-    isNewModular,
-  };
-}
-
 /** Gets the default spec by order.
  *
  * First, the admin defined default, then last selected spec, followed by first spec
@@ -194,69 +108,3 @@ export function getDefaultModelSpec(modelSpecs?: t.TModelSpec[]) {
 export function getModelSpecIconURL(modelSpec: t.TModelSpec) {
   return modelSpec.iconURL ?? modelSpec.preset.iconURL ?? modelSpec.preset.endpoint ?? '';
 }
-
-/** Gets the default frontend-facing endpoint, dependent on iconURL definition.
- *
- * If the iconURL is defined in the endpoint config, use it, otherwise use the endpoint
- */
-export function getIconEndpoint({
-  endpointsConfig,
-  iconURL,
-  endpoint,
-}: {
-  endpointsConfig?: t.TEndpointsConfig;
-  iconURL?: string | null;
-  endpoint?: string | null;
-}) {
-  return (endpointsConfig?.[iconURL ?? ''] ? iconURL ?? endpoint : endpoint) ?? '';
-}
-
-/** Gets the key to use for the default endpoint iconURL, as defined by the custom config */
-export function getIconKey({
-  endpoint,
-  endpointType: _eType,
-  endpointsConfig,
-  endpointIconURL: iconURL,
-}: {
-  endpoint?: string | null;
-  endpointsConfig?: t.TEndpointsConfig;
-  endpointType?: string | null;
-  endpointIconURL?: string;
-}): keyof IconsRecord {
-  const endpointType = _eType ?? getEndpointField(endpointsConfig, endpoint, 'type') ?? '';
-  const endpointIconURL = iconURL ?? getEndpointField(endpointsConfig, endpoint, 'iconURL') ?? '';
-  if (endpointIconURL && EModelEndpoint[endpointIconURL] != null) {
-    return endpointIconURL;
-  }
-  return endpointType ? 'unknown' : endpoint ?? 'unknown';
-}
-
-export const getEntity = ({
-  endpoint,
-  assistant_id,
-  agent_id,
-  agentsMap,
-  assistantMap,
-}: {
-  endpoint: EModelEndpoint | string | null | undefined;
-  assistant_id: string | undefined;
-  agent_id: string | undefined;
-  agentsMap: t.TAgentsMap | undefined;
-  assistantMap: t.TAssistantsMap | undefined;
-}): {
-  entity: t.Agent | t.Assistant | undefined | null;
-  isAgent: boolean;
-  isAssistant: boolean;
-} => {
-  const isAgent = isAgentsEndpoint(endpoint);
-  const isAssistant = isAssistantsEndpoint(endpoint);
-
-  if (isAgent) {
-    const agent = agentsMap?.[agent_id ?? ''];
-    return { entity: agent, isAgent, isAssistant };
-  } else if (isAssistant) {
-    const assistant = assistantMap?.[endpoint ?? '']?.[assistant_id ?? ''];
-    return { entity: assistant, isAgent, isAssistant };
-  }
-  return { entity: null, isAgent, isAssistant };
-};

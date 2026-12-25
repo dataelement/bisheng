@@ -1,29 +1,11 @@
 import React, { useEffect, useCallback, useRef, useState } from 'react';
 import throttle from 'lodash/throttle';
-import { visit } from 'unist-util-visit';
 import { useSetRecoilState } from 'recoil';
-import type { Pluggable } from 'unified';
 import type { Artifact } from '~/common';
 import { useMessageContext, useArtifactContext } from '~/Providers';
 import { artifactsState } from '~/store/artifacts';
 import { logger, extractContent } from '~/utils';
 import ArtifactButton from './ArtifactButton';
-
-export const artifactPlugin: Pluggable = () => {
-  return (tree) => {
-    visit(tree, ['textDirective', 'leafDirective', 'containerDirective'], (node) => {
-      if (node.name !== 'artifact') {
-        return;
-      }
-      node.data = {
-        hName: node.name,
-        hProperties: node.attributes,
-        ...node.data,
-      };
-      return node;
-    });
-  };
-};
 
 export function Artifact({
   // eslint-disable-next-line @typescript-eslint/no-unused-vars

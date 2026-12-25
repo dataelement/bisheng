@@ -7,7 +7,6 @@ import { ResizableHandleAlt, ResizablePanel, ResizablePanelGroup } from '~/compo
 import { useGetStartupConfig } from '~/hooks/queries/data-provider';
 import { normalizeLayout } from '~/utils';
 import { usePrefersMobileLayout } from '~/hooks';
-import SidePanel from './SidePanel';
 import store from '~/store';
 
 interface SidePanelProps {

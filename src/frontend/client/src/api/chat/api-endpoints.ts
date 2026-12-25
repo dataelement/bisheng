@@ -3,8 +3,6 @@ import type { AssistantsEndpoint } from '~/types/chat/schemas';
 export const health = () => '/health';
 export const user = () => '/api/v1/user/info';
 
-export const balance = () => '/api/balance';
-
 export const userPlugins = () => '/api/user/plugins';
 
 export const deleteUser = () => '/api/user/delete';
@@ -32,8 +30,6 @@ const keysEndpoint = '/api/keys';
 
 export const keys = () => keysEndpoint;
 
-export const userKeyQuery = (name: string) => `${keysEndpoint}?name=${name}`;
-
 export const revokeUserKey = (name: string) => `${keysEndpoint}/${name}`;
 
 export const revokeAllUserKeys = () => `${keysEndpoint}?all=true`;
@@ -44,8 +40,6 @@ export const conversationsRoot = '/api/convos';
 
 export const conversations = (pageNumber: string, isArchived?: boolean, tags?: string[]) =>
   `/api/v1/chat/list?page=${pageNumber}&limit=40${tags?.map((tag) => `&tags=${tag}`).join('')}`;
-
-export const conversationById = (id: string) => `${conversationsRoot}/${id}`;
 
 export const genTitle = (version: 'v1' | 'v2' | 'v3' = 'v1') =>
   version === 'v1' ? `/api/v1/workstation/gen_title` : `/api/${version}/chat/gen_title`;
@@ -63,31 +57,18 @@ export const duplicateConversation = () => `/api/v1/chat/conversation/copy`;
 export const search = (q: string, pageNumber: string) =>
   `/api/search?q=${q}&pageNumber=${pageNumber}`;
 
-export const searchEnabled = () => '/api/search/enable';
-
 export const presets = () => '/api/presets';
 
 export const deletePreset = () => '/api/presets/delete';
 
-export const aiEndpoints = () => '/api/endpoints';
-
 export const endpointsConfigOverride = () => '/api/endpoints/config/override';
 
-export const models = () => '/api/models';
-
 export const tokenizer = () => '/api/tokenizer';
-
-export const login = () => '/api/auth/login';
-
-export const logout = () => '/api/v1/user/logout';
 
 export const register = () => '/api/auth/register';
 
 
 export const loginGoogle = () => '/api/auth/google';
-
-export const refreshToken = (retry?: boolean) =>
-  `/api/auth/refresh${retry === true ? '?retry=true' : ''}`;
 
 export const requestPasswordReset = () => '/api/auth/requestPasswordReset';
 
@@ -96,10 +77,6 @@ export const resetPassword = () => '/api/auth/resetPassword';
 export const verifyEmail = () => '/api/user/verify';
 
 export const resendVerificationEmail = () => '/api/user/verify/resend';
-
-export const plugins = () => '/api/plugins';
-
-export const config = () => '/api/config';
 export const bsConfig = () => '/api/v1/workstation/config';
 
 export const prompts = () => '/api/prompts';

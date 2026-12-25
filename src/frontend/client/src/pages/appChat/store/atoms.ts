@@ -1,5 +1,5 @@
 import { atom, selector } from "recoil"
-import type { BishengConfig, Chat, RunningStatus, SubmitData, WebSocketStatus } from "~/@types/chat"
+import type { BishengConfig, Chat, RunningStatus, SubmitData } from "~/@types/chat"
 
 // Conversation data keyed by chatId.
 /**
@@ -25,13 +25,6 @@ export const currentChatState = selector<Chat | null>({
         if (!currentChatId) return null
         return chatsMap[currentChatId] || null
     },
-})
-
-
-// Files selected for upload in the current conversation.
-export const chatUploadFileState = atom<File[]>({
-    key: "chatUploadFileState",
-    default: [],
 })
 
 // Per-conversation UI state.
@@ -75,16 +68,6 @@ export const chatApiVersionState = atom<'v1' | 'v2' | 'v3'>({
 export const bishengConfState = atom<BishengConfig | null>({
     key: "bishengConfState",
     default: null,
-})
-
-export const webSocketStatusState = atom<Record<string, WebSocketStatus>>({
-    key: "webSocketStatusState",
-    default: {},
-})
-
-export const errorState = atom<Record<string, string>>({
-    key: "errorState",
-    default: {},
 })
 
 export const tabsState = atom<any>({

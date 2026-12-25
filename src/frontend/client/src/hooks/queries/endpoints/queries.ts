@@ -1,8 +1,6 @@
 import type { QueryObserverResult, UseQueryOptions } from '@tanstack/react-query';
 import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
 import { useRecoilValue } from 'recoil';
-import { getKnowledgeStatusApi } from '~/api';
 import { BsConfig, QueryKeys, TEndpointsConfig, TStartupConfig, dataService } from '~/types/chat';
 import store from '~/store';
 import { modelConfigRefresh, normalizeModelNames } from '../modelConfig';
@@ -100,25 +98,3 @@ export const useGetBsConfig = (
     },
   );
 };
-
-export const useModelBuilding = () => {
-  const [shouldPoll, setShouldPoll] = useState(true);
-
-  const { data, refetch } = useQuery({
-    queryKey: ['knowledgeStatus'],
-    queryFn: async () => {
-      const res = await getKnowledgeStatusApi();
-
-      if (res.data?.status === 'success') {
-        setShouldPoll(false);
-        return false
-      }
-      return true
-    },
-    refetchOnWindowFocus: false,
-    enabled: shouldPoll, // 由状态控制是否启用查询
-    refetchInterval: shouldPoll ? 3000 : false, // 轮询间隔3秒，停止时设为false
-  });
-
-  return [data === undefined ? true : data, refetch] as const;
-}

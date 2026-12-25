@@ -1,13 +1,5 @@
-import {
-  parseISO,
-} from 'date-fns';
 import { EModelEndpoint, LocalStorageKeys } from '~/types/chat';
-import type {
-  TConversation,
-  ConversationData,
-  GroupedConversations,
-  ConversationListResponse,
-} from '~/types/chat';
+import type { TConversation, ConversationData, ConversationListResponse } from '~/types/chat';
 
 import { addData, deleteData, updateData, findPage } from './collection';
 import { InfiniteData } from '@tanstack/react-query';
@@ -29,141 +21,6 @@ export const dateKeys = {
   october: 'com_ui_date_october',
   november: 'com_ui_date_november',
   december: 'com_ui_date_december',
-};
-
-/**
- * Determine the time-group label for a date.
- * Uses startOfDay boundary comparisons — same algorithm as the app
- * conversation sidebar (appUtils.groupConversationsByTime).
- */
-const getGroupName = (date: Date) => {
-  const now = new Date();
-  const todayStart = startOfDay(now);
-  const yesterdayStart = startOfDay(addDays(todayStart, -1));
-  const past7Start = startOfDay(addDays(todayStart, -6));
-  const past30Start = startOfDay(addDays(todayStart, -29));
-
-  if (date >= todayStart) {
-    return dateKeys.today;
-  }
-  if (date >= yesterdayStart) {
-    return dateKeys.yesterday;
-  }
-  if (date >= past7Start) {
-    return dateKeys.previous7Days;
-  }
-  if (date >= past30Start) {
-    return dateKeys.previous30Days;
-  }
-  return ' ' + date.getFullYear().toString();
-};
-
-function startOfDay(date: Date): Date {
-  const d = new Date(date);
-  d.setHours(0, 0, 0, 0);
-  return d;
-}
-
-function addDays(date: Date, days: number): Date {
-  const d = new Date(date);
-  d.setDate(d.getDate() + days);
-  return d;
-}
-
-const monthOrderMap = new Map([
-  ['december', 11],
-  ['november', 10],
-  ['october', 9],
-  ['september', 8],
-  ['august', 7],
-  ['july', 6],
-  ['june', 5],
-  ['may', 4],
-  ['april', 3],
-  ['march', 2],
-  ['february', 1],
-  ['january', 0],
-]);
-
-const dateKeysReverse = Object.fromEntries(
-  Object.entries(dateKeys).map(([key, value]) => [value, key]),
-);
-
-const dateGroupsSet = new Set([
-  dateKeys.today,
-  dateKeys.yesterday,
-  dateKeys.previous7Days,
-  dateKeys.previous30Days,
-]);
-
-export const groupConversationsByDate = (
-  conversations: Array<TConversation | null>,
-): GroupedConversations => {
-  if (!Array.isArray(conversations)) {
-    return [];
-  }
-
-  const seenConversationIds = new Set();
-  const groups = new Map();
-  const now = new Date(Date.now());
-
-  conversations.forEach((conversation) => {
-    if (!conversation || seenConversationIds.has(conversation.conversationId)) {
-      return;
-    }
-    seenConversationIds.add(conversation.conversationId);
-
-    let date: Date;
-    if (conversation.updatedAt) {
-      date = parseISO(conversation.updatedAt);
-    } else {
-      date = now;
-    }
-
-    const groupName = getGroupName(date);
-    if (!groups.has(groupName)) {
-      groups.set(groupName, []);
-    }
-    groups.get(groupName).push(conversation);
-  });
-
-  const sortedGroups = new Map();
-
-  // Add date groups first
-  dateGroupsSet.forEach((group) => {
-    if (groups.has(group)) {
-      sortedGroups.set(group, groups.get(group));
-    }
-  });
-
-  // Sort and add year/month groups
-  const yearMonthGroups = Array.from(groups.keys())
-    .filter((group) => !dateGroupsSet.has(group))
-    .sort((a, b) => {
-      const [yearA, yearB] = [parseInt(a.trim()), parseInt(b.trim())];
-      if (yearA !== yearB) {
-        return yearB - yearA;
-      }
-
-      const [monthA, monthB] = [dateKeysReverse[a], dateKeysReverse[b]];
-      const bOrder = monthOrderMap.get(monthB) ?? -1;
-      const aOrder = monthOrderMap.get(monthA) ?? -1;
-      return bOrder - aOrder;
-    });
-
-  yearMonthGroups.forEach((group) => {
-    sortedGroups.set(group, groups.get(group));
-  });
-
-  // Sort conversations within each group
-  sortedGroups.forEach((conversations) => {
-    conversations.sort(
-      (a: TConversation, b: TConversation) =>
-        new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime(),
-    );
-  });
-
-  return Array.from(sortedGroups, ([key, value]) => [key, value]);
 };
 
 export const addConversation = (
@@ -244,23 +101,6 @@ export const deleteConversation = (
   return deleteData<ConversationListResponse, ConversationData>(data, 'conversations', (page) =>
     page.conversations.findIndex((c) => c.conversationId === conversationId),
   );
-};
-
-export const getConversationById = (
-  data: ConversationData | undefined,
-  conversationId: string | null,
-): TConversation | undefined => {
-  if (!data || !(conversationId ?? '')) {
-    return undefined;
-  }
-
-  for (const page of data.pages) {
-    const conversation = page.conversations.find((c) => c.conversationId === conversationId);
-    if (conversation) {
-      return conversation;
-    }
-  }
-  return undefined;
 };
 
 export function storeEndpointSettings(conversation: TConversation | null) {

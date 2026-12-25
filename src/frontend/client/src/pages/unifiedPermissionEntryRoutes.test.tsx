@@ -31,18 +31,13 @@ describe("F050 unified permission entry structure", () => {
 
   it("uses one settings callback and retains unrelated channel actions", () => {
     const articleMenu = source("pages/Subscription/ArticleList/ChannelActionsMenu.tsx");
-    const sidebarItem = source("pages/Subscription/Sidebar/ChannelItem.tsx");
-
-    for (const menu of [articleMenu, sidebarItem]) {
-      expect(menu).toContain("onChannelSettings");
-      expect(menu).not.toContain("onManageMembers");
-      expect(menu).not.toContain("ChannelPermissionDialog");
-      expect(menu).not.toContain("ChannelShareDialog");
-    }
+    expect(articleMenu).toContain("onChannelSettings");
+    expect(articleMenu).not.toContain("onManageMembers");
+    expect(articleMenu).not.toContain("ChannelPermissionDialog");
+    expect(articleMenu).not.toContain("ChannelShareDialog");
     expect(articleMenu).toContain("handleDeleteChannel");
     expect(articleMenu).toContain("handleUnsubscribeChannel");
     expect(articleMenu).toContain("onShare");
-    expect(sidebarItem).toContain("onPin");
   });
 
   it("uses one space settings callback and retains pin, leave, and delete actions", () => {

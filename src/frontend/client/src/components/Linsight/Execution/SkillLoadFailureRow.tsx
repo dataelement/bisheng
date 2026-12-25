@@ -43,5 +43,3 @@ export const SkillLoadFailureRow: FC<SkillLoadFailureRowProps> = ({ step }) => {
 };
 
 SkillLoadFailureRow.displayName = 'SkillLoadFailureRow';
-
-export default SkillLoadFailureRow;

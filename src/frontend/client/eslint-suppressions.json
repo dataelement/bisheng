@@ -11,12 +11,12 @@
   },
   "src/api/approval.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 17
+      "count": 12
     }
   },
   "src/api/apps.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 14
+      "count": 11
     },
     "@typescript-eslint/no-unused-expressions": {
       "count": 2
@@ -33,12 +33,7 @@
   },
   "src/api/channels.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 36
-    }
-  },
-  "src/api/chat/actions.ts": {
-    "no-restricted-imports": {
-      "count": 1
+      "count": 31
     }
   },
   "src/api/chat/data-service.ts": {
@@ -58,35 +53,26 @@
   "src/api/chat/headers-helpers.ts": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
-    },
-    "no-restricted-imports": {
-      "count": 1
     }
   },
   "src/api/chatApi.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 9
+      "count": 8
     }
   },
   "src/api/index.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 8
+      "count": 7
     }
   },
   "src/api/knowledge.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 62
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
+      "count": 61
     }
   },
   "src/api/linsight.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 11
-    },
-    "no-console": {
-      "count": 1
+      "count": 10
     },
     "no-useless-escape": {
       "count": 3
@@ -94,17 +80,12 @@
   },
   "src/api/message.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 6
+      "count": 5
     }
   },
   "src/api/messageExport.ts": {
     "no-restricted-imports": {
       "count": 1
-    }
-  },
-  "src/api/notifications.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 4
     }
   },
   "src/api/quota.ts": {
@@ -114,12 +95,7 @@
   },
   "src/api/user.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 9
-    }
-  },
-  "src/common/types.ts": {
-    "no-restricted-imports": {
-      "count": 1
+      "count": 6
     }
   },
   "src/components/Artifacts/Artifact.tsx": {
@@ -137,82 +113,9 @@
       "count": 1
     }
   },
-  "src/components/Artifacts/Code.tsx": {
-    "@typescript-eslint/ban-ts-comment": {
-      "count": 1
-    }
-  },
-  "src/components/Artifacts/Thinking.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/components/Artifacts/useDebounceCodeBlock.ts": {
-    "no-console": {
-      "count": 1
-    },
-    "no-restricted-imports": {
-      "count": 1
-    },
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    }
-  },
-  "src/components/Audio/TTS.tsx": {
-    "jsx-a11y/media-has-caption": {
-      "count": 1
-    },
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/components/Audio/Voices.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/components/Auth/AuthLayout.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "src/components/Auth/Registration.tsx": {
-    "no-constant-binary-expression": {
-      "count": 1
-    }
-  },
-  "src/components/Auth/VerifyEmail.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    }
-  },
   "src/components/Banners/Banner.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
     "no-restricted-imports": {
       "count": 1
-    }
-  },
-  "src/components/Bookmarks/BookmarkEditDialog.tsx": {
-    "no-console": {
-      "count": 1
-    }
-  },
-  "src/components/ChannelMemberDialog.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
-    "no-restricted-syntax": {
-      "count": 12
-    }
-  },
-  "src/components/ChannelMemberManagementPanel.tsx": {
-    "no-restricted-syntax": {
-      "count": 12
     }
   },
   "src/components/Chat/AiChatInput.tsx": {
@@ -250,23 +153,8 @@
       "count": 1
     }
   },
-  "src/components/Chat/ExportAndShareMenu.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/components/Chat/Footer.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 3
-    }
-  },
   "src/components/Chat/HeaderTitle.tsx": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    }
-  },
-  "src/components/Chat/Input/AddedConvo.tsx": {
-    "no-restricted-imports": {
       "count": 1
     }
   },
@@ -280,117 +168,13 @@
       "count": 5
     }
   },
-  "src/components/Chat/Input/AudioRecorder.tsx": {
-    "no-console": {
-      "count": 1
-    }
-  },
-  "src/components/Chat/Input/ChatKnowledge.tsx": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    }
-  },
-  "src/components/Chat/Input/Files/FileFormWrapper.tsx": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    },
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
   "src/components/Chat/Input/Files/FilePreview.tsx": {
     "@typescript-eslint/no-unused-vars": {
-      "count": 5
-    }
-  },
-  "src/components/Chat/Input/Files/FileRow.tsx": {
-    "@typescript-eslint/no-unused-expressions": {
-      "count": 1
-    },
-    "no-console": {
-      "count": 2
-    }
-  },
-  "src/components/Chat/Input/Files/Table/Columns.tsx": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    },
-    "react-hooks/rules-of-hooks": {
-      "count": 8
-    }
-  },
-  "src/components/Chat/Input/Files/Table/SortFilterHeader.tsx": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    }
-  },
-  "src/components/Chat/Input/HeaderOptions.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    },
-    "react-hooks/exhaustive-deps": {
-      "count": 2
-    }
-  },
-  "src/components/Chat/Input/PopoverButtons.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/components/Chat/Input/StreamAudio.tsx": {
-    "jsx-a11y/media-has-caption": {
-      "count": 1
-    },
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/components/Chat/Input/TextareaHeader.tsx": {
-    "no-restricted-imports": {
-      "count": 1
+      "count": 4
     }
   },
   "src/components/Chat/Landing.tsx": {
     "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    }
-  },
-  "src/components/Chat/Menus/BookmarkMenu.tsx": {
-    "no-console": {
-      "count": 2
-    },
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/components/Chat/Menus/Endpoints/MenuItem.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/components/Chat/Menus/Models/ModelSpecsMenu.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/components/Chat/Menus/Presets/EditPresetDialog.tsx": {
-    "no-console": {
-      "count": 2
-    },
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/components/Chat/Menus/Presets/PresetItems.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/components/Chat/Messages/Content/ActionIcon.tsx": {
-    "react/no-unknown-property": {
       "count": 2
     }
   },
@@ -404,38 +188,7 @@
       "count": 1
     }
   },
-  "src/components/Chat/Messages/Content/CodeAnalyze.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/components/Chat/Messages/Content/ContentParts.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/components/Chat/Messages/Content/EditMessage.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/components/Chat/Messages/Content/Files.tsx": {
-    "no-useless-escape": {
-      "count": 1
-    }
-  },
-  "src/components/Chat/Messages/Content/ImageGen.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    }
-  },
   "src/components/Chat/Messages/Content/Markdown.tsx": {
-    "@typescript-eslint/ban-ts-comment": {
-      "count": 2
-    },
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    },
     "no-restricted-imports": {
       "count": 1
     }
@@ -459,116 +212,14 @@
       "count": 1
     }
   },
-  "src/components/Chat/Messages/Content/MessageContent.tsx": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 2
-    },
-    "no-console": {
-      "count": 1
-    },
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/components/Chat/Messages/Content/Parts/EditTextPart.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/components/Chat/Messages/Content/Parts/ExecuteCode.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/components/Chat/Messages/Content/Parts/Text.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/components/Chat/Messages/Content/SearchContent.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
   "src/components/Chat/Messages/Content/SearchWebUrls.tsx": {
     "@typescript-eslint/no-unused-vars": {
-      "count": 3
-    }
-  },
-  "src/components/Chat/Messages/Content/ToolCall.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "src/components/Chat/Messages/Content/WrenchIcon.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
+      "count": 2
     }
   },
   "src/components/Chat/Messages/Content/useCitationReferencePanel.tsx": {
     "react-hooks/exhaustive-deps": {
       "count": 1
-    }
-  },
-  "src/components/Chat/Messages/HoverButtons.tsx": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 2
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 7
-    },
-    "no-restricted-imports": {
-      "count": 1
-    },
-    "react-hooks/rules-of-hooks": {
-      "count": 1
-    }
-  },
-  "src/components/Chat/Messages/Message.tsx": {
-    "import/no-cycle": {
-      "count": 1
-    },
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/components/Chat/Messages/MessageAudio.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/components/Chat/Messages/MessageParts.tsx": {
-    "import/no-cycle": {
-      "count": 1
-    },
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/components/Chat/Messages/MessagesView.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 5
-    },
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/components/Chat/Messages/MultiMessage.tsx": {
-    "import/no-cycle": {
-      "count": 3
-    },
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/components/Chat/Messages/SearchMessage.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/components/Chat/Messages/SiblingSwitch.tsx": {
-    "@typescript-eslint/no-unused-expressions": {
-      "count": 2
     }
   },
   "src/components/Chat/Messages/ThinkingContent.tsx": {
@@ -579,11 +230,6 @@
   "src/components/Chat/Messages/ToolCallDisplay.tsx": {
     "@typescript-eslint/no-explicit-any": {
       "count": 8
-    }
-  },
-  "src/components/Chat/Messages/ui/MessageRender.tsx": {
-    "no-restricted-imports": {
-      "count": 1
     }
   },
   "src/components/Chat/Presentation.tsx": {
@@ -608,129 +254,6 @@
   "src/components/Conversations/ConvoOptions/ConvoOptions.tsx": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
-    }
-  },
-  "src/components/Conversations/Fork.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/components/Endpoints/AlternativeSettings.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/components/Endpoints/EndpointSettings.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/components/Endpoints/MinimalIcon.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "src/components/Endpoints/Settings/OpenAI.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "src/components/Endpoints/Settings/Plugins.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/components/Files/ActionButton.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "src/components/Files/DeleteIconButton.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "src/components/Files/FileList/DataTableFile.tsx": {
-    "no-console": {
-      "count": 2
-    }
-  },
-  "src/components/Files/FileList/FileList.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "src/components/Files/FileList/FileListItem.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "src/components/Files/FileList/FilePreview.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 4
-    },
-    "no-console": {
-      "count": 4
-    }
-  },
-  "src/components/Files/FileList/FileSidePanel.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
-    "no-console": {
-      "count": 3
-    }
-  },
-  "src/components/Files/FileList/FileTableColumns.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 6
-    }
-  },
-  "src/components/Files/FileList/UploadFileModal.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 4
-    },
-    "no-console": {
-      "count": 1
-    }
-  },
-  "src/components/Files/FilesSectionSelector.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "src/components/Files/VectorStore/VectorStorePreview.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 4
-    },
-    "no-console": {
-      "count": 2
-    }
-  },
-  "src/components/Files/VectorStore/VectorStoreSidePanel.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 3
-    },
-    "no-console": {
-      "count": 3
-    }
-  },
-  "src/components/Input/ModelSelect/PluginsByIndex.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/components/Input/ModelSelect/TemporaryChat.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    },
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    }
-  },
-  "src/components/Input/SetKeyDialog/InputWithLabel.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 4
     }
   },
   "src/components/Linsight/Artifacts/artifactUtils.test.ts": {
@@ -815,14 +338,9 @@
       "count": 1
     }
   },
-  "src/components/Linsight/Execution/stepTree.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "src/components/Linsight/Execution/stepUtils.test.ts": {
     "no-restricted-syntax": {
-      "count": 141
+      "count": 139
     }
   },
   "src/components/Linsight/Execution/taskStatus.ts": {
@@ -830,29 +348,6 @@
       "count": 1
     },
     "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "src/components/Linsight/Input/ContextChips.tsx": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 2
-    }
-  },
-  "src/components/Messages/ContentRender.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    },
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    }
-  },
-  "src/components/Messages/MessageContent.tsx": {
-    "import/no-cycle": {
-      "count": 1
-    }
-  },
-  "src/components/Nav/Bookmarks/BookmarkNav.tsx": {
-    "no-restricted-imports": {
       "count": 1
     }
   },
@@ -879,324 +374,6 @@
       "count": 1
     }
   },
-  "src/components/Nav/SearchBar.tsx": {
-    "@typescript-eslint/no-unused-expressions": {
-      "count": 1
-    },
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/components/Nav/Settings.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 4
-    }
-  },
-  "src/components/Nav/SettingsTabs/Account/Avatar.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    },
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    }
-  },
-  "src/components/Nav/SettingsTabs/Account/BackupCodesItem.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/components/Nav/SettingsTabs/Account/DisableTwoFactorToggle.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 3
-    }
-  },
-  "src/components/Nav/SettingsTabs/Account/DisplayUsernameMessages.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/components/Nav/SettingsTabs/Account/TwoFactorAuthentication.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    },
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    }
-  },
-  "src/components/Nav/SettingsTabs/Account/TwoFactorPhases/SetupPhase.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "src/components/Nav/SettingsTabs/Beta/CodeArtifacts.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/components/Nav/SettingsTabs/Chat/ChatDirection.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/components/Nav/SettingsTabs/Chat/EnterToSend.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/components/Nav/SettingsTabs/Chat/FontSizeSelector.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/components/Nav/SettingsTabs/Chat/ForkSettings.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/components/Nav/SettingsTabs/Chat/LaTeXParsing.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/components/Nav/SettingsTabs/Chat/MaximizeChatSpace.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/components/Nav/SettingsTabs/Chat/ModularChat.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/components/Nav/SettingsTabs/Chat/SaveDraft.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/components/Nav/SettingsTabs/Chat/ScrollButton.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/components/Nav/SettingsTabs/Chat/ShowCodeSwitch.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/components/Nav/SettingsTabs/Chat/ShowThinking.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/components/Nav/SettingsTabs/Commands/AtCommandSwitch.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/components/Nav/SettingsTabs/Commands/PlusCommandSwitch.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/components/Nav/SettingsTabs/Commands/SlashCommandSwitch.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/components/Nav/SettingsTabs/Data/ImportConversations.tsx": {
-    "no-console": {
-      "count": 1
-    }
-  },
-  "src/components/Nav/SettingsTabs/Data/SharedLinks.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    }
-  },
-  "src/components/Nav/SettingsTabs/General/AutoScrollSwitch.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/components/Nav/SettingsTabs/General/General.tsx": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    },
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/components/Nav/SettingsTabs/General/HideSidePanelSwitch.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/components/Nav/SettingsTabs/General/UserMsgMarkdownSwitch.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/components/Nav/SettingsTabs/Speech/ConversationModeSwitch.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/components/Nav/SettingsTabs/Speech/STT/AutoSendTextSelector.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/components/Nav/SettingsTabs/Speech/STT/AutoTranscribeAudioSwitch.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/components/Nav/SettingsTabs/Speech/STT/DecibelSelector.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/components/Nav/SettingsTabs/Speech/STT/EngineSTTDropdown.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/components/Nav/SettingsTabs/Speech/STT/LanguageSTTDropdown.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/components/Nav/SettingsTabs/Speech/STT/SpeechToTextSwitch.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/components/Nav/SettingsTabs/Speech/Speech.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/components/Nav/SettingsTabs/Speech/TTS/AutomaticPlaybackSwitch.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/components/Nav/SettingsTabs/Speech/TTS/CacheTTSSwitch.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/components/Nav/SettingsTabs/Speech/TTS/CloudBrowserVoicesSwitch.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/components/Nav/SettingsTabs/Speech/TTS/EngineTTSDropdown.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/components/Nav/SettingsTabs/Speech/TTS/PlaybackRate.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/components/Nav/SettingsTabs/Speech/TTS/TextToSpeechSwitch.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/components/Nav/SettingsTabs/Speech/TTS/VoiceDropdown.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/components/Prompts/AdvancedSwitch.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/components/Prompts/Groups/AlwaysMakeProd.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/components/Prompts/Groups/AutoSendPrompt.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/components/Prompts/Groups/DashGroupItem.tsx": {
-    "no-console": {
-      "count": 1
-    }
-  },
-  "src/components/Prompts/Groups/FilterPrompts.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/components/Prompts/Groups/VariableForm.tsx": {
-    "@typescript-eslint/ban-ts-comment": {
-      "count": 4
-    }
-  },
-  "src/components/Prompts/ManagePrompts.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/components/Prompts/PromptDetails.tsx": {
-    "@typescript-eslint/ban-ts-comment": {
-      "count": 4
-    }
-  },
-  "src/components/Prompts/PromptEditor.tsx": {
-    "@typescript-eslint/ban-ts-comment": {
-      "count": 3
-    },
-    "@typescript-eslint/no-unused-expressions": {
-      "count": 1
-    },
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/components/Prompts/PromptForm.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    },
-    "react-hooks/exhaustive-deps": {
-      "count": 2
-    }
-  },
-  "src/components/Share/Message.tsx": {
-    "import/no-cycle": {
-      "count": 1
-    },
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/components/Share/MessageIcon.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "src/components/Share/MultiMessage.tsx": {
-    "import/no-cycle": {
-      "count": 1
-    },
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
   "src/components/Share/ShareChat.tsx": {
     "@typescript-eslint/no-unused-expressions": {
       "count": 1
@@ -1205,64 +382,9 @@
       "count": 1
     }
   },
-  "src/components/SidePanel/Agents/ActionsPanel.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "src/components/SidePanel/Builder/ActionsInput.tsx": {
-    "no-console": {
-      "count": 2
-    }
-  },
-  "src/components/SidePanel/Builder/ActionsPanel.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "src/components/SidePanel/Builder/AssistantAvatar.tsx": {
-    "no-console": {
-      "count": 2
-    }
-  },
-  "src/components/SidePanel/Builder/ContextButton.tsx": {
-    "no-console": {
-      "count": 1
-    }
-  },
-  "src/components/SidePanel/Builder/ImageVision.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "src/components/SidePanel/Builder/Retrieval.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "src/components/SidePanel/Files/PanelTable.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/components/SidePanel/Nav.tsx": {
-    "@typescript-eslint/no-unused-expressions": {
-      "count": 1
-    }
-  },
-  "src/components/SidePanel/Parameters/DynamicTextarea.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "src/components/SidePanel/SidePanel.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 2
-    }
-  },
   "src/components/SidePanel/SidePanelGroup.tsx": {
     "@typescript-eslint/no-unused-vars": {
-      "count": 6
+      "count": 5
     },
     "no-restricted-imports": {
       "count": 1
@@ -1297,21 +419,6 @@
       "count": 1
     }
   },
-  "src/components/icons/DocxIcon.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    }
-  },
-  "src/components/icons/PptxIcon.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    }
-  },
-  "src/components/icons/XlsxIcon.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    }
-  },
   "src/components/illustrations/KnowledgeSpaceIcon.tsx": {
     "no-restricted-imports": {
       "count": 1
@@ -1320,28 +427,8 @@
       "count": 1
     }
   },
-  "src/components/svg/DownIcon.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "src/components/ui/MultiSelectDropDown.tsx": {
-    "@typescript-eslint/ban-ts-comment": {
-      "count": 1
-    }
-  },
   "src/components/ui/OriginalDialog.tsx": {
     "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "src/components/ui/Steps.tsx": {
-    "no-restricted-syntax": {
-      "count": 2
-    }
-  },
-  "src/components/ui/TermsAndConditionsModal.tsx": {
-    "jsx-a11y/no-noninteractive-tabindex": {
       "count": 1
     }
   },
@@ -1358,22 +445,11 @@
       "count": 1
     },
     "@typescript-eslint/no-unused-vars": {
-      "count": 2
+      "count": 1
     }
   },
   "src/components/ui/icon/Loading/index.tsx": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    }
-  },
-  "src/components/ui/icon/Voice/index.tsx": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
-    "react-hooks/exhaustive-deps": {
       "count": 1
     }
   },
@@ -1387,35 +463,10 @@
       "count": 1
     }
   },
-  "src/hooks/Audio/useAudioRef.ts": {
-    "no-console": {
-      "count": 3
-    }
-  },
-  "src/hooks/Audio/useCustomAudioRef.ts": {
-    "no-console": {
-      "count": 4
-    }
-  },
   "src/hooks/Audio/usePauseGlobalAudio.ts": {
     "no-console": {
       "count": 1
     },
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/hooks/Audio/useTTSBrowser.ts": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/hooks/Audio/useTTSEdge.ts": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/hooks/Audio/useTTSExternal.ts": {
     "no-restricted-imports": {
       "count": 1
     }
@@ -1431,14 +482,9 @@
       "count": 1
     }
   },
-  "src/hooks/Chat/useAddedHelpers.ts": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
   "src/hooks/Chat/useChatFunctions.ts": {
     "@typescript-eslint/no-unused-vars": {
-      "count": 2
+      "count": 1
     },
     "no-restricted-imports": {
       "count": 2
@@ -1468,46 +514,7 @@
       "count": 1
     }
   },
-  "src/hooks/Config/useConfigOverride.ts": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/hooks/Conversations/useBookmarkSuccess.ts": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/hooks/Conversations/useDebouncedInput.ts": {
-    "no-restricted-imports": {
-      "count": 1
-    },
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    }
-  },
-  "src/hooks/Conversations/useGenerateConvo.ts": {
-    "no-restricted-imports": {
-      "count": 2
-    },
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    }
-  },
   "src/hooks/Conversations/useNavigateToConvo.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/hooks/Conversations/usePresetIndexOptions.ts": {
-    "no-constant-binary-expression": {
-      "count": 1
-    },
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/hooks/Conversations/usePresets.ts": {
     "no-restricted-imports": {
       "count": 1
     }
@@ -1515,182 +522,6 @@
   "src/hooks/Conversations/useSearch.ts": {
     "no-restricted-imports": {
       "count": 1
-    }
-  },
-  "src/hooks/Conversations/useSetIndexOptions.ts": {
-    "no-constant-binary-expression": {
-      "count": 1
-    },
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/hooks/Files/useDelayedUploadToast.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 3
-    }
-  },
-  "src/hooks/Files/useDeleteFilesFromTable.tsx": {
-    "no-console": {
-      "count": 2
-    }
-  },
-  "src/hooks/Files/useDragHelpers.ts": {
-    "no-console": {
-      "count": 1
-    },
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/hooks/Files/useFileDeletion.ts": {
-    "no-console": {
-      "count": 1
-    }
-  },
-  "src/hooks/Files/useFileHandling.ts": {
-    "no-console": {
-      "count": 3
-    },
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/hooks/Input/useAutoSave.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 3
-    },
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/hooks/Input/useGetAudioSettings.ts": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/hooks/Input/useHandleKeyUp.ts": {
-    "no-restricted-imports": {
-      "count": 2
-    }
-  },
-  "src/hooks/Input/useQueryParams.ts": {
-    "no-console": {
-      "count": 1
-    },
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/hooks/Input/useSelectMention.ts": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/hooks/Input/useSpeechToTextBrowser.ts": {
-    "no-restricted-imports": {
-      "count": 1
-    },
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    }
-  },
-  "src/hooks/Input/useSpeechToTextExternal.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/hooks/Input/useTextToSpeech.ts": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/hooks/Input/useTextToSpeechBrowser.ts": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/hooks/Input/useTextToSpeechEdge.ts": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/hooks/Input/useTextToSpeechExternal.ts": {
-    "@typescript-eslint/no-unused-expressions": {
-      "count": 2
-    },
-    "no-console": {
-      "count": 2
-    },
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/hooks/Input/useTextarea.ts": {
-    "@typescript-eslint/no-unused-expressions": {
-      "count": 1
-    },
-    "no-console": {
-      "count": 1
-    },
-    "no-restricted-imports": {
-      "count": 1
-    },
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    }
-  },
-  "src/hooks/Messages/useBuildMessageTree.ts": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/hooks/Messages/useMessageActions.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/hooks/Messages/useMessageProcess.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/hooks/Messages/useMessageScrolling.ts": {
-    "@typescript-eslint/no-unused-expressions": {
-      "count": 1
-    },
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/hooks/Messages/useSubmitMessage.ts": {
-    "@typescript-eslint/no-unused-expressions": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/hooks/Plugins/usePluginInstall.ts": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/hooks/Prompts/usePromptGroupsNav.ts": {
-    "@typescript-eslint/no-unused-expressions": {
-      "count": 2
-    },
-    "no-restricted-imports": {
-      "count": 1
-    },
-    "react-hooks/exhaustive-deps": {
-      "count": 2
     }
   },
   "src/hooks/ThemeContext.tsx": {
@@ -1724,9 +555,6 @@
     }
   },
   "src/hooks/queries/auth/mutations.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
     "no-restricted-imports": {
       "count": 1
     }
@@ -1742,19 +570,11 @@
     }
   },
   "src/hooks/queries/files/queries.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    },
     "no-restricted-imports": {
       "count": 1
     }
   },
   "src/hooks/queries/misc/queries.ts": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/hooks/queries/prompts.ts": {
     "no-restricted-imports": {
       "count": 1
     }
@@ -1802,11 +622,6 @@
       "count": 1
     },
     "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/hooks/useKnowledgeAiSession.ts": {
-    "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
   },
@@ -1858,11 +673,6 @@
       "count": 2
     }
   },
-  "src/hooks/useTimeout.tsx": {
-    "no-console": {
-      "count": 1
-    }
-  },
   "src/hooks/useVersionManagementEnabled.ts": {
     "no-restricted-imports": {
       "count": 1
@@ -1882,21 +692,6 @@
   "src/locales/i18n.ts": {
     "no-restricted-syntax": {
       "count": 3
-    }
-  },
-  "src/mock/channels.ts": {
-    "no-restricted-syntax": {
-      "count": 62
-    }
-  },
-  "src/mock/notifications.ts": {
-    "no-restricted-syntax": {
-      "count": 24
-    }
-  },
-  "src/mock/sources.ts": {
-    "no-restricted-syntax": {
-      "count": 18
     }
   },
   "src/pages/ChannelSquare.tsx": {
@@ -1971,16 +766,8 @@
     "@typescript-eslint/no-explicit-any": {
       "count": 7
     },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
     "react-hooks/exhaustive-deps": {
       "count": 1
-    }
-  },
-  "src/pages/Subscription/ChannelSquareTabs.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 2
     }
   },
   "src/pages/Subscription/CreateChannel/AddSourceDropdown.tsx": {
@@ -1994,22 +781,12 @@
       "count": 1
     }
   },
-  "src/pages/Subscription/CreateChannel/CrawlPreviewDialog.tsx": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 6
-    }
-  },
   "src/pages/Subscription/CreateChannel/FilterConditionEditor.tsx": {
     "@typescript-eslint/no-unused-vars": {
       "count": 2
     }
   },
   "src/pages/Subscription/CreateChannel/SyncSpaceItem.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "src/pages/Subscription/Sidebar/SectionHeader.tsx": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
@@ -2112,11 +889,6 @@
   "src/pages/appChat/components/AppSwitcherDropdown.tsx": {
     "@typescript-eslint/no-explicit-any": {
       "count": 1
-    }
-  },
-  "src/pages/appChat/components/ConversationList.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
     }
   },
   "src/pages/appChat/components/InputFileComponent.tsx": {
@@ -2279,37 +1051,6 @@
       "count": 1
     }
   },
-  "src/pages/apps/components/AgentGrid.tsx": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
-    "no-restricted-imports": {
-      "count": 1
-    },
-    "no-restricted-syntax": {
-      "count": 9
-    },
-    "react-hooks/exhaustive-deps": {
-      "count": 3
-    }
-  },
-  "src/pages/apps/components/SearchOverlay.tsx": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 4
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 3
-    },
-    "no-console": {
-      "count": 3
-    },
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
   "src/pages/apps/explore.tsx": {
     "@typescript-eslint/no-explicit-any": {
       "count": 4
@@ -2322,11 +1063,6 @@
   },
   "src/pages/apps/store/appCenterAtoms.ts": {
     "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/pages/knowledge/FilePreview/DocumentViewer.tsx": {
-    "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
   },
@@ -2632,29 +1368,8 @@
       "count": 1
     }
   },
-  "src/types/chat/file-config.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "src/types/chat/schemas.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    }
-  },
-  "src/utils/cleanupPreset.ts": {
-    "@typescript-eslint/ban-ts-comment": {
-      "count": 1
-    }
-  },
-  "src/utils/files.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 2
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    },
-    "no-console": {
       "count": 1
     }
   },
@@ -2663,18 +1378,13 @@
       "count": 1
     },
     "no-console": {
-      "count": 2
+      "count": 1
     },
     "no-restricted-imports": {
       "count": 1
     },
     "no-restricted-syntax": {
-      "count": 4
-    }
-  },
-  "src/utils/json.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
+      "count": 1
     }
   },
   "src/utils/logger.ts": {
@@ -2684,11 +1394,6 @@
   },
   "src/utils/mediaAttachmentUtils.ts": {
     "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "src/utils/resetConvo.ts": {
-    "no-console": {
       "count": 1
     }
   },

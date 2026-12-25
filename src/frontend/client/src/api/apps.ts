@@ -41,16 +41,6 @@ export async function getFlowApi(
 }
 
 /**
- * 删除的技能 工作流详情
- */
-export async function getDeleteFlowApi(chatId: string): Promise<any> {
-    return await request.get(`/api/v1/chat/info?chat_id=${chatId}`).then(res => {
-        res.data.name = res.data.flow_name
-        return res
-    })
-}
-
-/**
  * Fetch assistant detail.
  * Set skip403Redirect to let the caller handle 403 instead of the global interceptor.
  */
@@ -199,63 +189,6 @@ export async function getChatHistoryApi({ flowId, chatId, flowType, id, shareTok
             }
         })
     });
-}
-
-
-// 溯源-分词
-export async function splitWordApi(word: string, messageId: string): Promise<string[]> {
-    return await request.get(`/api/v1/qa/keyword?message_id=${messageId}`)
-}
-
-// 溯源-获取 chunks
-export async function getSourceChunksApi(chatId: string, messageId: number, keys: string) {
-    try {
-        const res: any[] = await request.post(`/api/v1/qa/chunk`, {
-            chat_id: chatId,
-            message_id: messageId,
-            keys,
-        })
-        const fileMap = {}
-        const chunks = res.data
-        chunks.forEach(chunk => {
-            const list = fileMap[chunk.file_id]
-            if (list) {
-                fileMap[chunk.file_id].push(chunk)
-            } else {
-                fileMap[chunk.file_id] = [chunk]
-            }
-        });
-
-        return Object.keys(fileMap).map(fileId => {
-            const { file_id: id, source: fileName, preview_url: previewUrl, original_url: originUrl, ...other } = fileMap[fileId][0]
-
-            const chunks = fileMap[fileId].sort((a, b) => b.score - a.score)
-                .map(chunk => ({
-                    box: chunk.chunk_bboxes,
-                    score: chunk.score
-                }))
-            const score = chunks[0].score
-
-            // 兼容后端历史逻辑；无权限条目可能没有可解析的扩展名
-            let fileUrl = ''
-            const rawName = fileName || ''
-            let suffix = (rawName.split('.').pop() || '').toLowerCase()
-            let isNew = false
-            if (['uns', 'local'].includes(other.parse_type)) {
-                fileUrl = other.chunk_bboxes ? previewUrl : originUrl;
-                if (other.chunk_bboxes) {
-                    suffix = 'pdf'
-                }
-            } else if (['etl4lm', 'un_etl4lm', 'mineru', 'mineru_v4'].includes(other.parse_type)) {
-                fileUrl = previewUrl || originUrl
-                isNew = true
-            }
-            return { id, fileName, suffix, isNew, fileUrl, originUrl, chunks, ...other, score }
-        }).sort((a, b) => b.score - a.score)
-    } catch (error) {
-        console.error(error);
-        throw error;
-    }
 }
 
 
@@ -455,21 +388,6 @@ export async function getUncategorized(
     }) as { data?: { data?: unknown[]; has_more?: boolean; next_cursor?: string | null } }
     const env = res?.data || {}
     return { list: env.data || [], hasMore: !!env.has_more, nextCursor: env.next_cursor || null }
-}
-
-export async function getAppsApi({ page = 1, pageSize = 8, keyword, tag_id = -1, type }) {
-    const tagIdStr = tag_id === -1 ? '' : `&tag_id=${tag_id}`
-    const map = { assistant: 5, skill: 1, flow: 10 }
-    const flowType = map[type] ? `&flow_type=${map[type]}` : ''
-    const { data, total }: { data: any[], total: number } = await request.get(`/api/v1/workflow/list?page_num=${page}&page_size=${pageSize}&name=${keyword}${tagIdStr}${flowType}`);
-    const newData = data.data.map(item => {
-        if (item.flow_type !== 5) return item
-        return {
-            ...item,
-            version_list: item.version_list || [],
-        }
-    })
-    return { data: newData, total };
 }
 
 

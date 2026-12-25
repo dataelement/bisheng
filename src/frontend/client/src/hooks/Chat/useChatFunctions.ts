@@ -7,10 +7,7 @@ import type {
   TMessage,
   TSubmission
 } from '~/types/chat';
-import {
-  Constants,
-  EModelEndpoint
-} from '~/types/chat';
+import { Constants } from '~/types/chat';
 import useSetFilesToDelete from '~/hooks/Files/useSetFilesToDelete';
 import store from '~/store';
 import { logger } from '~/utils';
@@ -19,15 +16,6 @@ const logChatRequest = (request: Record<string, unknown>) => {
   logger.log('=====================================\nAsk function called with:');
   logger.dir(request);
   logger.log('=====================================');
-};
-
-const usesContentStream = (endpoint: EModelEndpoint | undefined, endpointType?: string) => {
-  if (endpointType === EModelEndpoint.custom) {
-    return true;
-  }
-  if (endpoint === EModelEndpoint.openAI || endpoint === EModelEndpoint.azureOpenAI) {
-    return true;
-  }
 };
 
 export default function useChatFunctions({

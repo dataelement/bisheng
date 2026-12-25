@@ -1,11 +1,6 @@
 // @ts-strict-ignore
 import { useCallback, useRef } from 'react';
-import {
-    useRecoilCallback,
-    useRecoilState,
-    useRecoilValue,
-    useSetRecoilState
-} from 'recoil';
+import { useRecoilCallback, useRecoilState, useSetRecoilState } from 'recoil';
 import { continueLinsight, getLinsightSessionVersionList, getLinsightTaskList } from '~/api/linsight';
 import store from '~/store';
 import { activeSessionIdState, LinsightInfo, linsightMapState, SopStatus } from '~/store/linsight';
@@ -201,16 +196,6 @@ export const useLinsightManager = () => {
         reconcileLinsightFromServer,
         linsightMap
     };
-};
-
-// 获取当前活动会话的Hook
-export const useActiveLinsight = () => {
-    const activeSessionId = useRecoilValue(activeSessionIdState);
-    const linsightMap = useRecoilValue(linsightMapState);
-
-    return activeSessionId
-        ? linsightMap.get(activeSessionId) || null
-        : null;
 };
 
 /**

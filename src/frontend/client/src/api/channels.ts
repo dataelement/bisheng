@@ -161,25 +161,6 @@ export interface ArticleSearchPageResponse {
     page_size: number;
 }
 
-export interface ChannelItemResponse {
-    id: string;
-    name: string;
-    description?: string | null;
-    creator_name?: string | null;
-    creator_avatar?: string | null;
-    source_list: string[];
-    source_previews?: ChannelSourcePreview[];
-    visibility: "public" | "private" | "review";
-    is_released: boolean;
-    latest_article_update_time?: string;
-    create_time?: string;
-    user_role: ChannelRole;
-    actions?: ChannelAction[];
-    is_pinned: boolean;
-    subscribed_at?: string;
-    unread_count?: number;
-}
-
 // Channel detail response from GET /api/v1/channel/manager/{channel_id}
 export interface ChannelDetailResponse {
     id: string;
@@ -249,17 +230,6 @@ export async function getChannelsApi(params: {
 }
 
 /**
- * 创建频道
- */
-export async function createChannelApi(data: {
-    name: string;
-    description?: string;
-    subChannels?: string[];
-}): Promise<Channel> {
-    return await request.post(`/api/v1/channels`, data);
-}
-
-/**
  * 更新频道信息
  * PUT /api/v1/channel/manager/{channel_id}
  */
@@ -269,13 +239,6 @@ export async function updateChannelApi(
 ): Promise<any> {
     const res: any = await request.put(`/api/v1/channel/manager/${channelId}`, data, { showError: true } as any);
     return res;
-}
-
-/**
- * 订阅频道
- */
-export async function subscribeChannelApi(channelId: string): Promise<void> {
-    return await request.post(`/api/v1/channels/${channelId}/subscribe`);
 }
 
 /**
@@ -363,57 +326,6 @@ export async function getChannelDetailApi(channelId: string, options?: Parameter
 export async function getChannelUnreadCountsApi(channelId: string): Promise<Record<string, number>> {
     const res: any = await request.get(`/api/v1/channel/manager/${channelId}/unread-counts`);
     return res?.data ?? res ?? {};
-}
-
-/**
- * 标记文章为已读
- */
-export async function markArticleAsReadApi(articleId: string): Promise<void> {
-    return await request.post(`/api/v1/articles/${articleId}/read`);
-}
-
-/**
- * 获取信息源列表
- */
-export async function getSourcesApi(channelId: string): Promise<{
-    id: string;
-    name: string;
-    avatar?: string;
-}[]> {
-    return await request.get(`/api/v1/channels/${channelId}/sources`);
-}
-
-/**
- * 分享频道
- */
-export async function shareChannelApi(channelId: string): Promise<{
-    shareUrl: string;
-}> {
-    return await request.post(`/api/v1/channels/${channelId}/share`);
-}
-
-// 频道预览数据（分享链接访问时返回）
-export interface ChannelPreview {
-    id: string;
-    name: string;
-    description?: string;
-    creator: string;
-    creatorAvatar?: string;
-    articleCount: number;
-    subscriberCount: number;
-    sources: { id: string; name: string; avatar?: string }[];
-    articles: Article[];
-    isSubscribed: boolean;       // 当前用户已订阅
-    needsApproval: boolean;      // 频道需要审批才能订阅
-    isPending: boolean;          // 当前用户已申请，等待审批
-    isDeleted: boolean;          // 频道已删除
-}
-
-/**
- * 获取频道预览信息（分享链接用）
- */
-export async function getChannelPreviewApi(channelId: string): Promise<ChannelPreview> {
-    return await request.get(`/api/v1/channels/${channelId}/preview`);
 }
 
 /**
@@ -645,69 +557,6 @@ export async function subscribeManagerChannelApi(body: {
     channel_id: string;
 }): Promise<any> {
     return await request.post(`/api/v1/channel/manager/subscribe`, body, { showError: true } as any);
-}
-
-// 频道成员
-export interface ChannelMember {
-    user_id: number;
-    user_name: string;
-    avatar?: string;
-    role: ChannelRole;
-    groups?: string[];
-}
-
-/**
- * GET /api/v1/channel/manager/members
- * 查询频道成员
- */
-export async function getChannelMembersApi(params: {
-    channel_id: string;
-    keyword?: string;
-    page?: number;
-    page_size?: number;
-}): Promise<{
-    data: ChannelMember[];
-    total: number;
-}> {
-    const res: any = await request.get(`/api/v1/channel/manager/members`, { params });
-    // 标准返回: { status_code, status_message, data: { data: [], total } }
-    const payload = res?.status_code ? res.data : (res?.data ?? res);
-    return {
-        data: (payload?.data ?? payload?.members ?? []).map((m: any) => {
-            const avatar = m.user_avatar === undefined ? m.avatar ?? m.icon : m.user_avatar;
-            return {
-                user_id: Number(m.user_id),
-                user_name: String(m.user_name ?? ""),
-                avatar: resolveUserAvatarUrl(typeof avatar === "string" ? avatar : undefined, __APP_ENV__.BASE_URL),
-                role: (m.user_role ?? m.role ?? "member") as ChannelMember["role"],
-                groups: (m.user_groups ?? m.groups ?? []).map((g: any) => String(g.name ?? g)).filter(Boolean)
-            };
-        }),
-        total: payload?.total ?? 0
-    };
-}
-
-/**
- * POST /api/v1/channel/manager/update_member_role
- * 设置成员角色（管理员 / 普通成员）
- */
-export async function updateChannelMemberRoleApi(body: {
-    channel_id: string;
-    user_id: number;
-    role: "admin" | "member";
-}): Promise<any> {
-    return await request.post(`/api/v1/channel/manager/update_member_role`, body);
-}
-
-/**
- * POST /api/v1/channel/manager/remove_member
- * 移除频道成员
- */
-export async function removeChannelMemberApi(body: {
-    channel_id: string;
-    user_id: number;
-}): Promise<any> {
-    return await request.post(`/api/v1/channel/manager/remove_member`, body);
 }
 
 // ─────────────────────────────────────────────────────────────────────────

@@ -1,30 +1,5 @@
 /** 技能 module home: 我的技能 by default, `?view=square` is the 技能广场, `?skill=<id>` opens a detail. */
 export const skillCenterPath = "/capabilities?type=skill";
-export const skillSquarePath = skillCenterPath;
-export function skillDetailPath(skill: { id: number | string; source?: "personal" | "platform" }): string {
-  return `${skillCenterPath}&skill=${encodeURIComponent(skill.id)}`;
-}
-
-export interface SkillManifest {
-  name: string;
-  displayName: string;
-  description: string;
-  instructions: string;
-  files: string[];
-  fileName: string;
-  size: number;
-}
-
-export interface PersonalSkill extends SkillManifest {
-  resourceId?: number;
-  id: string;
-  scope: string;
-  source: "personal";
-  enabled: boolean;
-  updatedAt: string;
-  revision: string;
-  file: Blob;
-}
 
 export interface PlatformSkill {
   resourceId?: number;
@@ -37,8 +12,6 @@ export interface PlatformSkill {
   searchText?: string;
   enabled: boolean;
 }
-
-export type CenterSkill = PersonalSkill | PlatformSkill;
 
 /** One row from the skill-center or task-candidate API. */
 export interface SkillRecord {
@@ -62,11 +35,4 @@ export interface SkillRecord {
   /** Raw SKILL.md, including the YAML header. Present on the detail response. */
   sourceText?: string;
   files: string[];
-}
-
-export class SkillError extends Error {
-  constructor(public readonly code: string) {
-    super(code);
-    this.name = "SkillError";
-  }
 }
