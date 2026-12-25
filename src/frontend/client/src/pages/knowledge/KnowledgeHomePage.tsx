@@ -8,7 +8,6 @@ import { Button as ProductButton, Tabs, TooltipProvider } from '@bisheng/ui';
 import { MODULE_HOME_BODY, MODULE_HOME_COLUMN, MODULE_HOME_EDGE_SCROLL, MODULE_HOME_FRAME, MODULE_HOME_TOOLBAR, ModuleHomeHeader } from '~/components/ModuleHome';
 import { ExpandableSearchField } from '~/components/ui/ExpandableSearchField';
 import cn from '~/utils/cn';
-import { USE_PRODUCT_COMPONENTS } from './home/vnext/componentMode';
 import { Filled, Outlined } from 'bisheng-icons';
 import type { KnowledgeSpace } from '~/api/knowledge';
 import { showApiError } from '~/api/request';
@@ -230,12 +229,10 @@ export function KnowledgeHomePage({ enabled = true, category: controlledCategory
   return (
     <section className={cn(MODULE_HOME_FRAME, MODULE_HOME_EDGE_SCROLL, tokens.scope, styles.page)} aria-label={menuNames.knowledge}>
       <ModuleHomeHeader title={menuNames.knowledge}>
-        {USE_PRODUCT_COMPONENTS ? <ProductButton type="button" color="primary" variant="solid" size="medium"
+        <ProductButton type="button" color="primary" variant="solid" size="medium"
           data-product-control disabled={!enabled} onClick={onCreateSpace} data-testid="kspace-create">
           <Outlined.Plus aria-hidden />{localize('com_knowledge.create_knowledge_space')}
-        </ProductButton> : <button type="button" className={styles.primaryButton} disabled={!enabled} onClick={onCreateSpace} data-testid="kspace-create">
-          <Outlined.Plus aria-hidden />{localize('com_knowledge.create_knowledge_space')}
-        </button>}
+        </ProductButton>
       </ModuleHomeHeader>
       <div className={cn(MODULE_HOME_COLUMN, MODULE_HOME_TOOLBAR, styles.toolbar)}>
         <div ref={tabsRef} className={styles.productTabs}>
