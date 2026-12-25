@@ -25,7 +25,7 @@ import {
 import ChatInput from "./ChatInput";
 import ChatMessages from "./ChatMessages";
 import { ChatEmptyState } from "./components/ChatEmptyState";
-import { copyAppChatOrigin, copyAppChatReturnTo } from "~/pages/appChat/appChatOrigin";
+import { copyAppChatReturnTo } from "~/pages/appChat/appChatOrigin";
 import { appConversationsState } from "./store/appSidebarAtoms";
 import { currentChatState, currentRunningState } from "./store/atoms";
 import { useSessionPresence } from "~/hooks/useSessionPresence";
@@ -61,7 +61,6 @@ export default function ChatView({ data, cid, v, readOnly, isGuestMode = false, 
   const createNewChat = useCallback(() => {
     if (!flowId || !flowType) return;
     const chatId = generateUUID(32);
-    if (cid) copyAppChatOrigin(cid, chatId);
     if (cid) copyAppChatReturnTo(cid, chatId);
     setConversations((prev) => [
       {

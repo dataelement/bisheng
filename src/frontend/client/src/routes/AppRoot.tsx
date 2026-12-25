@@ -12,7 +12,6 @@ import { useAuthContext, useLocalize } from "~/hooks";
 import { SideNav } from "~/pages/appChat/SideNav";
 import {
   copyAppChatReturnTo,
-  copyAppChatOrigin,
   normalizeAppChatReturn,
   resolveAppChatExitNavigateTarget,
   writeAppChatReturnTo,
@@ -94,7 +93,6 @@ export default function AppRoot() {
       return;
     }
     const chatId = generateUUID(32);
-    if (conversationId) copyAppChatOrigin(conversationId, chatId);
     if (conversationId) copyAppChatReturnTo(conversationId, chatId);
     const now = new Date().toISOString();
     setAppConversations((prev) => [

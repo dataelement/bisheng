@@ -16,7 +16,6 @@ import {
 } from "~/pages/apps/store/appCenterAtoms";
 import {
   normalizeAppChatReturn,
-  writeAppChatOrigin,
   writeAppChatReturnTo,
 } from "~/pages/appChat/appChatOrigin";
 import { isDemoId } from "~/mock/demo/ids";
@@ -47,7 +46,6 @@ export function useAppCenter() {
   const location = useLocation();
   const { showToast } = useToastContext();
   const localize = useLocalize();
-  const appFlowOriginKey = (flowId: string) => `app-flow-origin:${flowId}`;
   /** DEV sample rows (~/mock/demo) exist only in the list response: say so instead of acting. */
   const blockDemoApp = useCallback(
     (app: AppItem) => {
@@ -57,7 +55,6 @@ export function useAppCenter() {
     },
     [localize, showToast],
   );
-  const appLastOriginKey = "app-last-origin";
 
   const [, setRecentApps] = useRecoilState(recentAppsState);
   const [searchQuery, setSearchQuery] = useRecoilState(appSearchQueryState);
@@ -223,14 +220,7 @@ export function useAppCenter() {
       }
       const chatId = generateUUID(32);
       const returnTo = normalizeAppChatReturn(location.pathname) ?? "/apps";
-      writeAppChatOrigin(chatId, "center");
       if (returnTo === "/apps") writeAppChatReturnTo(chatId, returnTo);
-      try {
-        sessionStorage.setItem(appFlowOriginKey(String(app.id)), "center");
-        sessionStorage.setItem(appLastOriginKey, "center");
-      } catch {
-        // ignore storage failures
-      }
       navigate(
         `/app/${chatId}/${app.id}/${app.flow_type}?from=center&returnTo=${encodeURIComponent(returnTo)}`,
         {
