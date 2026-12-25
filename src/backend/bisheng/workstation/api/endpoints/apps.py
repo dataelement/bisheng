@@ -4,10 +4,10 @@ from fastapi import APIRouter, Body
 from sqlmodel import select
 
 from bisheng.api.services.workflow import CHAT_ENTRY_EXCLUDED_FLOW_TYPES, WorkFlowService
-from bisheng.api.v1.schemas import ChatList, FrequentlyUsedChat, UnifiedResponseModel, UsedAppPin, resp_200
+from bisheng.api.v1.schemas import ChatList, UnifiedResponseModel, UsedAppPin, resp_200
 from bisheng.chat_session.domain.session_subject import SessionSubject
 from bisheng.common.errcode.http_error import UnAuthorizedError
-from bisheng.common.errcode.workstation import AgentAlreadyExistsError, UsedAppNotFoundError, UsedAppNotOnlineError
+from bisheng.common.errcode.workstation import UsedAppNotFoundError, UsedAppNotOnlineError
 from bisheng.core.context.tenant import strict_tenant_filter
 from bisheng.database.models.flow import FlowDao, FlowStatus, FlowType
 from bisheng.database.models.message import ChatMessageDao
@@ -62,35 +62,6 @@ async def get_recommended_apps(login_user=LoginUserDep):
     data = WorkFlowService.add_extra_field(login_user, data, writeable_ids=writeable_ids)
     data = await WorkFlowService.aenrich_apps_can_share(login_user, data)
     return resp_200(data=data)
-
-
-@router.get("/app/frequently_used")
-async def get_frequently_used_chat(
-    login_user=LoginUserDep,
-    user_link_type: str | None = "app",
-    page: int | None = 1,
-    limit: int | None = 8,
-):
-    data, _ = await WorkFlowService.get_frequently_used_flows(login_user, user_link_type, page, limit)
-    return resp_200(data=data)
-
-
-@router.post("/app/frequently_used")
-def add_frequently_used_chat(login_user=LoginUserDep, data: FrequentlyUsedChat = Body(...)):
-    is_new = WorkFlowService.add_frequently_used_flows(login_user, data.user_link_type, data.type_detail)
-    if is_new:
-        return resp_200(message="Added")
-    return AgentAlreadyExistsError.return_resp()
-
-
-@router.delete("/app/frequently_used")
-def delete_frequently_used_chat(
-    login_user=LoginUserDep,
-    user_link_type: str | None = None,
-    type_detail: str | None = None,
-):
-    WorkFlowService.delete_frequently_used_flows(login_user, user_link_type, type_detail)
-    return resp_200(message="Delete successful")
 
 
 @router.get("/app/uncategorized")

@@ -402,14 +402,6 @@ class SkillService:
         if not await ausage_modes_writable(get_current_tenant_id() or DEFAULT_TENANT_ID):
             raise ToolUsageModeMigratingError()
 
-    async def set_default_checked(self, name: str, default_checked: bool) -> None:
-        await self._require_usage_modes_writable()
-        await self._update_switches(name, default_checked=default_checked)
-
-    async def set_auto_enabled(self, name: str, auto_enabled: bool) -> bool:
-        await self._require_usage_modes_writable()
-        return await self._update_switches(name, auto_enabled=auto_enabled)
-
     async def set_usage_mode(self, name: str, usage_mode: str) -> dict:
         """F006: one call, one transaction; disabled and personal skills are rejected by the DAO."""
         await self._require_usage_modes_writable()

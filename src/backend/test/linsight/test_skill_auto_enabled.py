@@ -21,7 +21,7 @@ from test.linsight.test_personal_skill_provisioning import TENANT, USER, env  # 
 
 
 async def test_admin_switch_is_stored_and_listed(env):  # noqa: F811
-    assert await LinsightSkillDao.set_auto_enabled("he-tong", True)
+    assert await LinsightSkillDao.update_switches("he-tong", auto_enabled=True) is not None
 
     row = await LinsightSkillDao.get_by_name("he-tong")
     assert row.auto_enabled
@@ -30,11 +30,11 @@ async def test_admin_switch_is_stored_and_listed(env):  # noqa: F811
 
 async def test_a_personal_skill_cannot_be_auto_enabled(env):  # noqa: F811
     # Only owner 0 rows are touched; the personal ``ting-yong`` of USER is not a tenant skill.
-    assert not await LinsightSkillDao.set_auto_enabled("ting-yong", True)
+    assert await LinsightSkillDao.update_switches("ting-yong", auto_enabled=True) is None
 
 
 async def test_picker_leaves_out_an_auto_enabled_skill(env, monkeypatch):  # noqa: F811
-    await LinsightSkillDao.set_auto_enabled("he-tong", True)
+    await LinsightSkillDao.update_switches("he-tong", auto_enabled=True)
 
     names = [item.name for item in await SkillService(store=env.store).get_selectable(USER)]
 
@@ -48,7 +48,7 @@ async def test_a_personal_opt_out_does_not_stop_an_auto_enabled_skill(env, monke
         AsyncMock(return_value={env.contract.id: False}),
     )
     before = {row.name for row, _ in await UserSkillsService(USER).records()}
-    await LinsightSkillDao.set_auto_enabled("he-tong", True)
+    await LinsightSkillDao.update_switches("he-tong", auto_enabled=True)
     after = {row.name for row, _ in await UserSkillsService(USER).records()}
 
     assert "he-tong" not in before
@@ -56,7 +56,7 @@ async def test_a_personal_opt_out_does_not_stop_an_auto_enabled_skill(env, monke
 
 
 async def test_a_disabled_skill_stays_off_even_when_auto_enabled(env):  # noqa: F811
-    await LinsightSkillDao.set_auto_enabled("he-tong", True)
+    await LinsightSkillDao.update_switches("he-tong", auto_enabled=True)
     await LinsightSkillDao.set_enabled("he-tong", False)
 
     names = {row.name for row, _ in await UserSkillsService(USER).records()}
@@ -79,7 +79,7 @@ async def test_builtin_reseed_keeps_the_admin_choice(env):  # noqa: F811
                 content_hash=ref.content_hash,
             )
         )
-    await LinsightSkillDao.set_auto_enabled("bisheng-pptx", True)
+    await LinsightSkillDao.update_switches("bisheng-pptx", auto_enabled=True)
 
     outcome = await builtin_skill_seeder._seed_one(
         env.store,
@@ -128,7 +128,8 @@ async def test_clear_default_checked_returns_the_cleared_ids(env):  # noqa: F811
     from bisheng.linsight.domain.models import linsight_skill as model_module
 
     await LinsightSkillDao.update_switches("he-tong", default_checked=True)
-    await LinsightSkillDao.set_default_checked("pdf", True, owner_user_id=USER)
+    env.personal.default_checked = True
+    await LinsightSkillDao.update(env.personal)
     async with model_module.get_async_db_session() as session:
         assert await LinsightSkillDao.aclear_default_checked_for_tenant(session) == [env.contract.id]
         await session.commit()

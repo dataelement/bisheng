@@ -17,7 +17,7 @@ from bisheng.database.models.department import Department
 from bisheng.database.models.tenant import Tenant
 from bisheng.knowledge.domain.models import knowledge as module
 from bisheng.knowledge.domain.models.department_knowledge_space import DepartmentKnowledgeSpace
-from bisheng.knowledge.domain.models.knowledge import Knowledge, KnowledgeDao
+from bisheng.knowledge.domain.models.knowledge import Knowledge
 from bisheng.knowledge.domain.models.knowledge_file import KnowledgeFile
 from bisheng.knowledge.domain.services.knowledge_space_service import KnowledgeSpaceService, SpaceLimitError
 from bisheng.role.domain.services.quota_service import QuotaService
@@ -99,23 +99,6 @@ async def native(tmp_path, monkeypatch):
         sync_engine.dispose()
 
 
-@pytest.mark.parametrize(
-    "tenant,user,exclude,expected",
-    [
-        (101, 7, True, 2),
-        (101, 7, False, 3),
-        (202, 7, True, 1),
-        (101, 8, True, 1),
-    ],
-)
-async def test_real_sync_and_async_creation_counters_exclude_only_migration_origin(
-    native, tenant, user, exclude, expected
-):
-    with tenant_execution_scope(tenant):
-        assert KnowledgeDao.count_spaces_by_user(user, exclude_department_spaces=exclude) == expected
-        assert await KnowledgeDao.async_count_spaces_by_user(user, exclude_department_spaces=exclude) == expected
-
-
 @pytest.mark.parametrize("tenant,user,expected", [(101, 7, 2), (202, 7, 1), (101, 8, 1)])
 async def test_quota_display_counts_same_tenant_and_preserves_origin_exemption(native, tenant, user, expected):
     with tenant_execution_scope(tenant):
@@ -126,10 +109,8 @@ async def test_origin_survives_fresh_sessions_and_owner_change(native):
     with native.engine.begin() as connection:
         connection.execute(sa.update(Knowledge).where(Knowledge.id == 2).values(user_id=8))
     with tenant_execution_scope(101):
-        assert KnowledgeDao.count_spaces_by_user(7, True) == 2
-        assert await KnowledgeDao.async_count_spaces_by_user(8, True) == 1
         assert await QuotaService.get_user_resource_count(8, "knowledge_space", tenant_id=101) == 1
-        assert {row.id for row in KnowledgeDao.get_spaces_by_user(8)} == {2, 11, 12}
+        assert await QuotaService.get_user_resource_count(7, "knowledge_space", tenant_id=101) == 2
 
 
 @pytest.mark.parametrize("tenant,expected", [(101, 7), (202, 2)])

@@ -6,6 +6,7 @@ setting -1) did nothing. These tests pin the new behaviour, above all that
 raising the quota actually raises the ceiling.
 """
 
+from contextlib import contextmanager
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -110,63 +111,49 @@ class TestEffectiveQuota:
         assert result == -1
 
 
+@contextmanager
+def _creation_quota(limit, used=0):
+    """Set the role limit and the current usage read by ``QuotaService.check_quota``."""
+    policy = MagicMock(roles=[_make_role(3, {"knowledge_space": limit})])
+    count = AsyncMock(return_value=used)
+    with (
+        patch(f"{_QUOTA}.QuotaService._budget_policy", new=AsyncMock(return_value=policy)),
+        patch(f"{_QUOTA}.QuotaService._apply_tenant_chain_cap", new=AsyncMock(return_value=(-1, None))),
+        patch(f"{_QUOTA}.QuotaService.get_user_resource_count", new=count),
+    ):
+        yield count
+
+
 class TestCreationGate:
     async def test_unlimited_quota_skips_counting(self):
         """-1 must short-circuit before the COUNT — that is the cheap path."""
         service = _service()
-        with (
-            patch(f"{_SVC}.QuotaService.get_effective_quota", new=AsyncMock(return_value=-1)),
-            patch(f"{_SVC}.KnowledgeDao.async_count_spaces_by_user", new_callable=AsyncMock) as count,
-        ):
+        with _creation_quota(-1) as count:
             await service._assert_space_creation_quota()
         count.assert_not_awaited()
 
     async def test_allows_when_below_quota(self):
         service = _service()
-        with (
-            patch(f"{_SVC}.QuotaService.get_effective_quota", new=AsyncMock(return_value=50)),
-            patch(f"{_SVC}.KnowledgeDao.async_count_spaces_by_user", new=AsyncMock(return_value=49)),
-        ):
+        with _creation_quota(50, used=49):
             await service._assert_space_creation_quota()
 
     async def test_blocks_when_quota_reached(self):
         service = _service()
-        with (
-            patch(f"{_SVC}.QuotaService.get_effective_quota", new=AsyncMock(return_value=50)),
-            patch(f"{_SVC}.KnowledgeDao.async_count_spaces_by_user", new=AsyncMock(return_value=50)),
-        ):
+        with _creation_quota(50, used=50):
             with pytest.raises(SpaceLimitError):
                 await service._assert_space_creation_quota()
 
     async def test_raised_quota_lets_the_51st_through(self):
         """Under the old hardcoded 30 this user was blocked regardless of role."""
         service = _service()
-        with (
-            patch(f"{_SVC}.QuotaService.get_effective_quota", new=AsyncMock(return_value=100)),
-            patch(f"{_SVC}.KnowledgeDao.async_count_spaces_by_user", new=AsyncMock(return_value=50)),
-        ):
+        with _creation_quota(100, used=50):
             await service._assert_space_creation_quota()
 
     async def test_zero_quota_blocks_immediately(self):
         service = _service()
-        with (
-            patch(f"{_SVC}.QuotaService.get_effective_quota", new=AsyncMock(return_value=0)),
-            patch(f"{_SVC}.KnowledgeDao.async_count_spaces_by_user", new=AsyncMock(return_value=0)),
-        ):
+        with _creation_quota(0, used=0):
             with pytest.raises(SpaceLimitError):
                 await service._assert_space_creation_quota()
-
-    async def test_counts_exclude_department_spaces(self):
-        """Department spaces carry the operator as user_id — counting them would
-        burn an admin's personal quota after a batch create."""
-        service = _service()
-        with (
-            patch(f"{_SVC}.QuotaService.get_effective_quota", new=AsyncMock(return_value=50)),
-            patch(f"{_SVC}.KnowledgeDao.async_count_spaces_by_user", new_callable=AsyncMock) as count,
-        ):
-            count.return_value = 0
-            await service._assert_space_creation_quota()
-        count.assert_awaited_once_with(service.login_user.user_id, exclude_department_spaces=True)
 
     async def test_skip_user_limit_bypasses_the_gate(self):
         """Department batch-create passes skip_user_limit=True and must not be

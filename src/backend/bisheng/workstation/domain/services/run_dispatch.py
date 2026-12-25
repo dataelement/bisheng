@@ -688,9 +688,6 @@ class RunDispatchService:
         item = await self._enqueue_waiting(conversation_id, run_id, _s(res[2]))
         return FinishResult(outcome=OUTCOME_PENDING, run_id=run_id, profile=PROFILE_PLANNED, item=item)
 
-    async def pending_length(self, conversation_id: str) -> int:
-        return int(await self._redis.llen(pending_key(conversation_id)))
-
     async def sweep_pending(self) -> int:
         """Start waiting runs whose conversation was freed without the finish script.
 

@@ -21,17 +21,23 @@ def usage_modes_writable(monkeypatch):
     monkeypatch.setattr(user_availability, "_aread_marker", marker)
 
 
-@pytest.mark.parametrize("switch,value", [("set_status", False), ("set_auto_enabled", True)])
-async def test_ineligible_clears_recommendation_and_recovery_does_not_restore(env, switch, value):  # noqa: F811
+@pytest.mark.parametrize("switch", ["status", "usage_mode"])
+async def test_ineligible_clears_recommendation_and_recovery_does_not_restore(env, switch):  # noqa: F811
     service = SkillService(store=env.store)
-    change = getattr(service, switch)
+
+    async def change(eligible: bool) -> bool:
+        if switch == "status":
+            return await service.set_status("he-tong", eligible)
+        result = await service.set_usage_mode("he-tong", "optional" if eligible else "auto")
+        return result["recommendation_cleared"]
+
     await service.set_recommended("he-tong", True)
     assert next(s for s in await service.get_selectable(USER) if s.name == "he-tong").recommended
-    assert await change("he-tong", value) is True
+    assert await change(False) is True
     assert "he-tong" not in {s.name for s in await service.get_selectable(USER)}
     with pytest.raises(SkillValidationError):
         await service.set_recommended("he-tong", True)
-    assert await change("he-tong", not value) is False
+    assert await change(True) is False
     assert not next(s for s in await service.get_selectable(USER) if s.name == "he-tong").recommended
 
 

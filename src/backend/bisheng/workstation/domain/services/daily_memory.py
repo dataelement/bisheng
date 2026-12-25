@@ -72,7 +72,6 @@ class DailyMemoryTurn:
         # True when this execution continues a turn that an earlier execution opened
         # (a unified run resumed after ask_user): the summary row already exists.
         self.continued = False
-        self._last_signal: dict | None = None
 
     @property
     def enabled(self) -> bool:
@@ -162,22 +161,11 @@ class DailyMemoryTurn:
     def _flags(self) -> dict:
         return {"turn_id": self.ctx.turn_id, "has_write": self.has_write, "has_attribution": self.has_attribution}
 
-    def pending_signal(self) -> dict | None:
-        """Flags to stream now: set, and changed since the last signal; otherwise None."""
-        if not self.enabled or not (self.has_write or self.has_attribution):
-            return None
-        flags = self._flags()
-        if flags == self._last_signal:
-            return None
-        self._last_signal = flags
-        return flags
-
     def final_signal(self) -> dict | None:
         """Flags sent once more just before the answer ends, alongside the answer's message id."""
         if not self.enabled or not (self.has_write or self.has_attribution):
             return None
-        self._last_signal = self._flags()
-        return self._last_signal
+        return self._flags()
 
     # ---- end of turn (decisions 7 and 15) ---------------------------------------------
     async def finish(self, message_id: int | None) -> None:
@@ -194,14 +182,3 @@ class DailyMemoryTurn:
             await MemoryActivity.end_turn(self.chat_id, message_id, self.enabled)
         except Exception:
             logger.exception("memory: ending daily turn failed for chat {}", self.chat_id)
-
-    def finish_sync(self, message_id: int | None) -> None:
-        """Interrupt path: the task is being cancelled, so no ``await`` (design pitfall 24)."""
-        if not self.registered:
-            return
-        try:
-            if self.enabled:
-                TurnRecordService.bind_turn_sync(self.ctx, message_id)
-            MemoryActivity.end_turn_sync(self.chat_id, message_id, self.enabled)
-        except Exception:
-            logger.exception("memory: ending interrupted daily turn failed for chat {}", self.chat_id)

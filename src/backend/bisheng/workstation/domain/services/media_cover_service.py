@@ -81,15 +81,6 @@ class WorkstationMediaCoverService:
         return ext in VIDEO_EXTENSIONS
 
     @classmethod
-    def write_temp_video(cls, content: bytes, file_name: str) -> str:
-        suffix = os.path.splitext(file_name)[1] or ".mp4"
-        fd, temp_path = tempfile.mkstemp(suffix=suffix)
-        os.close(fd)
-        with open(temp_path, "wb") as handle:
-            handle.write(content)
-        return temp_path
-
-    @classmethod
     async def materialize_upload_to_temp(
         cls,
         upload_file,

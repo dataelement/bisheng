@@ -135,11 +135,7 @@ def _creation_patches(space: Knowledge):
 
     return (
         nullcontext(),
-        patch(
-            "bisheng.knowledge.domain.services.knowledge_space_service.KnowledgeDao.async_count_spaces_by_user",
-            new_callable=AsyncMock,
-            return_value=0,
-        ),
+        nullcontext(),
         patch(
             "bisheng.knowledge.domain.services.knowledge_space_service.LLMService.get_workbench_llm",
             new_callable=AsyncMock,
@@ -163,9 +159,9 @@ def _creation_patches(space: Knowledge):
         # Creation quota is role-configurable; stub the lookup so these tests
         # stay about the permission/creation flow rather than the quota engine.
         patch(
-            "bisheng.knowledge.domain.services.knowledge_space_service.QuotaService.get_effective_quota",
+            "bisheng.knowledge.domain.services.knowledge_space_service.QuotaService.check_quota",
             new_callable=AsyncMock,
-            return_value=50,
+            return_value=True,
         ),
     )
 

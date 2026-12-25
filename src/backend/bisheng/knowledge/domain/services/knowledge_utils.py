@@ -90,14 +90,6 @@ class KnowledgeUtils(BaseService):
         return cls.preview_cache_key_for_split_rule(knowledge_id, file_path, split_rule)
 
     @classmethod
-    def resolve_preview_cache_key_sync(cls, knowledge_id: int, file_path: str, split_rule=None) -> str:
-        redis_client = get_redis_client_sync()
-        bound_key = redis_client.get(cls._preview_active_key_index(knowledge_id, file_path))
-        if bound_key:
-            return bound_key
-        return cls.preview_cache_key_for_split_rule(knowledge_id, file_path, split_rule)
-
-    @classmethod
     def legacy_preview_cache_key(cls, knowledge_id: int, file_path: str, md5_value: str | None = None) -> str:
         return cls.get_preview_cache_key(knowledge_id, file_path, md5_value=md5_value)
 
@@ -108,12 +100,6 @@ class KnowledgeUtils(BaseService):
         if metadata.get("abstract", ""):
             res += f"<file_abstract>{metadata.get('abstract', '')}</file_abstract>\n"
         res += f"<paragraph_content>{chunk}</paragraph_content>}}"
-        return res
-
-    @classmethod
-    def chunk2promt(cls, chunk: str, metadata: dict) -> str:
-        # Video Wall ProcessingchunkAndmetadatadata in to get a newchunk
-        res = f"[file name]:{metadata.get('source', '')}\n[file content begin]\n{chunk}[file content end]\n"
         return res
 
     @classmethod

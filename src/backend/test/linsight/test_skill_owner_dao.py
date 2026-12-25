@@ -134,15 +134,11 @@ class TestSkillOwnerDao:
 
     async def test_mutations_do_not_touch_other_owners(self, dao):
         assert await dao.set_enabled("pdf", False, owner_user_id=USER_A) is True
-        assert await dao.set_default_checked("pdf", True, owner_user_id=USER_A) is True
 
         rows = {row.owner_user_id: row for row in await _all("pdf") if row.tenant_id == TENANT}
         assert bool(rows[0].enabled) is True
-        assert bool(rows[0].default_checked) is False
         assert bool(rows[USER_A].enabled) is False
-        assert bool(rows[USER_A].default_checked) is True
         assert bool(rows[USER_B].enabled) is False
-        assert bool(rows[USER_B].default_checked) is False
 
         assert await dao.delete_by_name("pdf", owner_user_id=USER_B) is True
         remaining = {row.owner_user_id for row in await _all("pdf") if row.tenant_id == TENANT}

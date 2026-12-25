@@ -155,7 +155,7 @@ async def test_legacy_task_index_uses_sql_ids_but_preserves_newer_redis_history(
     monkeypatch.undo()
 
 
-async def test_task_index_includes_new_tasks_and_cleanup_is_scoped(redis_indexes, monkeypatch):
+async def test_task_index_includes_new_tasks(redis_indexes, monkeypatch):
     redis, token = redis_indexes
     manager = manager_for(redis, token, monkeypatch)
     monkeypatch.setattr(state.LinsightExecuteTaskDao, "get_by_session_version_id", AsyncMock(return_value=[]))
@@ -164,12 +164,6 @@ async def test_task_index_includes_new_tasks_and_cleanup_is_scoped(redis_indexes
     assert [row.id for row in await manager.get_execution_tasks()] == [a.id]
     await manager.set_execution_tasks([b])
     assert {row.id for row in await manager.get_execution_tasks()} == {a.id, b.id}
-    unrelated = f"other:{token}"
-    await redis.set(unrelated, "keep")
-    await manager.cleanup_session_data()
-    assert not await redis.exists(manager._keys["task_ids"])
-    assert not await redis.exists(manager._keys["execution_tasks"] + a.id)
-    assert await redis.get(unrelated) == b"keep"
 
 
 async def test_real_langgraph_interrupt_resumes_in_another_worker_without_scan(redis_indexes, monkeypatch):

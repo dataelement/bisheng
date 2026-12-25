@@ -33,9 +33,6 @@ class MessageStreamHandle:
     async def send_message(self, message_data: str) -> None:
         await self._websocket.send_text(message_data)
 
-    async def receive_message(self) -> str:
-        return await self._websocket.receive_text()
-
     async def send_json(self, json_data: dict) -> None:
         await self._websocket.send_json(json_data)
 

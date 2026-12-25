@@ -68,12 +68,10 @@ async def test_channel_prospective_gate_uses_independent_budgets(creation_budget
 
 async def test_space_creation_gate_uses_independent_budgets(creation_budget, monkeypatch):
     """AC-22: the real space guard preserves its resource-specific error."""
-    from bisheng.knowledge.domain.models.knowledge import KnowledgeDao
     from bisheng.knowledge.domain.services.knowledge_space_service import KnowledgeSpaceService
 
     service = KnowledgeSpaceService.__new__(KnowledgeSpaceService)
     service.login_user = SimpleNamespace(user_id=77, tenant_id=2, is_admin=lambda: False)
-    monkeypatch.setattr(KnowledgeDao, "async_count_spaces_by_user", AsyncMock(return_value=5))
     with management_scope(home=2, target=2):
         await service._assert_space_creation_quota()
     with bypass_tenant_filter():

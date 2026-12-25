@@ -55,22 +55,3 @@ class ImportMessagesToKnowledgeResponse(BaseModel):
     file_id: int
     target_filename: str = Field(..., description='Final filename after dedup rename')
     dup_renamed: bool = Field(..., description='True when a (N) suffix was appended (AC-19)')
-
-
-class UploadableSpaceItem(BaseModel):
-    """One row in the uploadable-knowledge-space list."""
-
-    id: int
-    name: str
-    icon: Optional[str] = None
-    description: Optional[str] = None
-
-
-class UploadableSpaceListResponse(BaseModel):
-    """Response body for GET /api/v1/knowledge/space/uploadable.
-
-    Not cursor-paginated: a single user's uploadable spaces are bounded (~<=100),
-    INV-6 high-frequency-list rule does not apply. See spec §3 boundary notes.
-    """
-
-    data: list[UploadableSpaceItem]

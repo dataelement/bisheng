@@ -86,7 +86,6 @@ from bisheng.knowledge.domain.models.knowledge_file import (
     KnowledgeFileDao,
     KnowledgeFileStatus,
     ParseType,
-    QAKnoweldgeDao,
 )
 from bisheng.knowledge.domain.repositories.interfaces.knowledge_file_repository import KnowledgeFileRepository
 from bisheng.knowledge.domain.repositories.interfaces.knowledge_repository import KnowledgeRepository
@@ -462,14 +461,6 @@ class KnowledgeService(KnowledgeUtils):
         for tag in tags:
             if tag.business_type != TagBusinessTypeEnum.KNOWLEDGE or tag.business_id != str(knowledge_id):
                 raise KnowledgeTagNotExistError()
-
-    @classmethod
-    def get_all_knowledge_by_time_range(
-        cls, start_data: datetime, end_data: datetime, page: int = 1, page_size: int = 10
-    ):
-        """Get all the knowledge bases created in a certain timeframe"""
-
-        return KnowledgeDao.get_knowledge_by_time_range(start_data, end_data, page, page_size)
 
     @classmethod
     def get_first_knowledge(cls) -> Knowledge | None:
@@ -3172,15 +3163,6 @@ class KnowledgeService(KnowledgeUtils):
         return target
 
     @classmethod
-    def judge_qa_batch_write(cls, login_user: UserPayload, qa_ids: list[int]):
-        """Resolve the complete batch and its one authorized vector collection."""
-        rows = QAKnoweldgeDao.select_list(qa_ids)
-        if len({row.knowledge_id for row in rows}) != 1:
-            raise NotFoundError()
-        knowledge = cls.judge_qa_knowledge_write(login_user, rows[0].knowledge_id)
-        return knowledge, rows
-
-    @classmethod
     def judge_qa_knowledge_write(cls, login_user: UserPayload, qa_knowledge_id: int) -> Knowledge:
         db_knowledge = KnowledgeDao.query_by_id(qa_knowledge_id)
         # Query the current knowledge base, whether there are write permissions
@@ -3516,33 +3498,3 @@ class KnowledgeService(KnowledgeUtils):
         resource_type = ResourceTypeEnum.KNOWLEDGE_FILE
         for file_id in valid_file_ids:
             await TagDao.add_tags(tag_ids, str(file_id), resource_type, login_user.user_id)
-
-    @classmethod
-    async def apply_tag_pre_filter(cls, tag_ids: list[int], knowledge_id: int) -> list[str] | None:
-        """
-        根据标签 ID 获取 document_id (知识库文件的 file_id 的字符串列表)，用于传入向量检索的 filter_expr。
-        返回 None 表示无需过滤（未指定标签）。
-        返回 [] 表示指定了标签但没有找到任何文件（检索应返回空）。
-        """
-        if not tag_ids:
-            return None
-
-        links = await TagDao.aget_resources_by_tags(tag_ids, ResourceTypeEnum.KNOWLEDGE_FILE)
-
-        # We need the resource IDs from links, but we must verify they belong to knowledge_id
-        # To avoid extra DB queries, if we assume tags are already scoped to knowledge_id,
-        # we can just return the resource_ids. But to be safe, let's filter valid file ids.
-        if not links:
-            return []
-
-        resource_ids = list({link.resource_id for link in links})
-
-        # Verify the resources actually belong to this knowledge base
-        file_ids = [int(rid) for rid in resource_ids if rid.isdigit()]
-        if not file_ids:
-            return []
-
-        files = await KnowledgeFileDao.aget_file_by_ids(file_ids)
-        valid_file_ids = [str(f.id) for f in files if f.knowledge_id == knowledge_id]
-
-        return valid_file_ids

@@ -15,7 +15,6 @@ from bisheng.common.errcode.knowledge_space import (
     SpaceNotFoundError,
     SpacePermissionDeniedError,
 )
-from bisheng.common.errcode.llm import WorkbenchEmbeddingError
 from bisheng.common.models.space_channel_member import (
     BusinessTypeEnum,
     MembershipStatusEnum,
@@ -133,36 +132,6 @@ async def test_get_space_info_raises_when_space_is_missing(
     ):
         with pytest.raises(SpaceNotFoundError):
             await service.get_space_info(1)
-
-
-async def test_create_limit_count_excludes_department_spaces(
-    service: KnowledgeSpaceService,
-) -> None:
-    with (
-        # A finite quota keeps the count path alive; -1 would skip it entirely.
-        patch(
-            "bisheng.knowledge.domain.services.knowledge_space_service.QuotaService.get_effective_quota",
-            new_callable=AsyncMock,
-            return_value=50,
-        ),
-        patch(
-            "bisheng.knowledge.domain.services.knowledge_space_service.KnowledgeDao.async_count_spaces_by_user",
-            new_callable=AsyncMock,
-            return_value=0,
-        ) as mock_count,
-        patch(
-            "bisheng.knowledge.domain.services.knowledge_space_service.LLMService.get_workbench_llm",
-            new_callable=AsyncMock,
-            return_value=None,
-        ),
-    ):
-        with pytest.raises(WorkbenchEmbeddingError):
-            await service.create_knowledge_space(name="Space")
-
-    mock_count.assert_awaited_once_with(
-        service.login_user.user_id,
-        exclude_department_spaces=True,
-    )
 
 
 async def test_created_spaces_exclude_department_bound_spaces(

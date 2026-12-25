@@ -10,7 +10,7 @@ from bisheng.common.models.base import SQLModelSerializable
 from bisheng.common.services.failure_context import FailureContextAdapter
 from bisheng.common.services.llm_error_classifier import recover_model_transport_failure
 from bisheng.core.database import get_async_db_session
-from bisheng.core.database.dialect_helpers import UPDATE_TIME_SERVER_DEFAULT, JsonType, json_search_exists
+from bisheng.core.database.dialect_helpers import UPDATE_TIME_SERVER_DEFAULT, JsonType
 from bisheng.database.base import uuid_hex
 
 logger = logging.getLogger(__name__)
@@ -307,21 +307,6 @@ class LinsightSessionVersionDao:
             ).all()
             by_id = {row.id: row for row in rows}
             return [by_id[version_id] for version_id in ordered_ids if version_id in by_id]
-
-    @staticmethod
-    async def get_session_version_by_file_id(file_id: str) -> LinsightSessionVersion | None:
-        """
-        According to DOCUMENTIDGet Ideas Conversation Version
-        :param file_id: Doc.ID
-        :return: Inspiration Conversation Version Object
-        """
-        async with get_async_db_session() as session:
-            dialect = session.get_bind().dialect.name
-            statement = select(LinsightSessionVersion).where(
-                json_search_exists(LinsightSessionVersion.files, file_id, dialect)
-            )
-            result = await session.exec(statement)
-            return result.first()
 
     # Get a list of Ideas session versions based on task status
     @staticmethod

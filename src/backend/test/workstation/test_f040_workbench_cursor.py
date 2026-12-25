@@ -6,9 +6,7 @@ enrichment is bounded by ``limit`` instead of the whole used-app history.
 
 Equivalence red line: same page items, same pinned+recency order, same total as
 the legacy path; enrichment must be page-bounded (tags fetched only for the page's
-ids). The "常用" list reverted to the existing offset
-``WorkFlowService.get_frequently_used_flows`` (covered by
-test_workflow_service_app_permissions.py), so it is not re-tested here.
+ids).
 """
 
 from __future__ import annotations

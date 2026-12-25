@@ -1,10 +1,8 @@
 import json
-import os
 import re
 from contextlib import nullcontext
 from typing import Any
 
-import aiofiles
 import requests
 from langchain_classic.schema.document import Document
 from loguru import logger
@@ -27,7 +25,7 @@ from bisheng.common.schemas.telemetry.event_data_schema import FileParseEventDat
 from bisheng.common.services import telemetry_service
 from bisheng.common.services.config_service import settings
 from bisheng.core.logger import trace_id_var
-from bisheng.core.storage.minio.minio_manager import get_minio_storage, get_minio_storage_sync
+from bisheng.core.storage.minio.minio_manager import get_minio_storage_sync
 from bisheng.knowledge.domain.knowledge_rag import KnowledgeRag
 from bisheng.knowledge.domain.models.knowledge import Knowledge, KnowledgeDao, KnowledgeTypeEnum
 from bisheng.knowledge.domain.models.knowledge_file import (
@@ -51,36 +49,6 @@ from bisheng.llm.domain.services import LLMService
 from bisheng.llm.domain.utils import to_llm_invoke_error
 from bisheng.sensitive_word.domain.services.exceptions import ContentSafetyViolation
 from bisheng.utils.exceptions import EtlException
-
-
-def put_images_to_minio(local_image_dir, knowledge_id, doc_id):
-    if not os.path.exists(local_image_dir):
-        return
-
-    minio_client = get_minio_storage_sync()
-
-    files = list(os.listdir(local_image_dir))
-    for file_name in files:
-        local_file_name = f"{local_image_dir}/{file_name}"
-        object_name = f"{KnowledgeUtils.get_knowledge_file_image_dir(doc_id, knowledge_id)}/{file_name}"
-        with open(local_file_name, "rb") as file_obj:
-            minio_client.put_object_sync(object_name=object_name, file=file_obj.read(), bucket_name=minio_client.bucket)
-
-
-async def async_images_to_minio(local_image_dir, knowledge_id, doc_id):
-    if not os.path.exists(local_image_dir):
-        return
-
-    minio_client = await get_minio_storage()
-
-    files = list(os.listdir(local_image_dir))
-    for file_name in files:
-        local_file_name = f"{local_image_dir}/{file_name}"
-        object_name = f"{KnowledgeUtils.get_knowledge_file_image_dir(doc_id, knowledge_id)}/{file_name}"
-        async with aiofiles.open(local_file_name, "rb") as file_obj:
-            await minio_client.put_object(
-                object_name=object_name, file=await file_obj.read(), bucket_name=minio_client.bucket
-            )
 
 
 def process_file_task(
@@ -388,66 +356,6 @@ def addEmbedding(
                     "error_msg": db_file.remark,
                 }
                 requests.post(url=callback, json=inp, timeout=3)
-
-
-def add_text_into_vector(
-    vector_client,
-    es_client,
-    db_file: KnowledgeFile,
-    texts: list[str],
-    metadatas: list[dict],
-):
-    logger.info(f"add_vectordb file={db_file.id} file_name={db_file.file_name}")
-    # Depositmilvus
-    vector_client.add_texts(texts=texts, metadatas=metadatas)
-
-    logger.info(f"add_es file={db_file.id} file_name={db_file.file_name}")
-    # Deposites
-    es_client.add_texts(texts=texts, metadatas=metadatas)
-
-
-def parse_partitions(partitions: list[Any]) -> dict:
-    """Resolve BuildbboxCorrespondence with text"""
-    if not partitions:
-        return {}
-    res = {}
-    for part_index, part in enumerate(partitions):
-        bboxes = part["metadata"]["extra_data"]["bboxes"]
-        indexes = part["metadata"]["extra_data"]["indexes"]
-        pages = part["metadata"]["extra_data"]["pages"]
-        text = part["text"]
-        for index, bbox in enumerate(bboxes):
-            key = f"{pages[index]}-" + "-".join([str(int(one)) for one in bbox])
-            if index == len(bboxes) - 1:
-                val = text[indexes[index][0] :]
-            else:
-                val = text[indexes[index][0] : indexes[index][1]]
-            res[key] = {"text": val, "type": part["type"], "part_id": part_index}
-    return res
-
-
-def upload_preview_file_to_minio(original_file_path: str, preview_file_path: str):
-    if os.path.basename(original_file_path).split(".")[0] != os.path.basename(preview_file_path).split(".")[0]:
-        logger.error(f"Original and preview file paths do not match: {original_file_path} vs {preview_file_path}")
-
-    minio_client = get_minio_storage_sync()
-    object_name = KnowledgeUtils.get_tmp_preview_file_object_name(original_file_path)
-    with open(preview_file_path, "rb") as file_obj:
-        # Upload preview file tominio
-        minio_client.put_object_tmp_sync(object_name=object_name, file=file_obj.read())
-    return object_name
-
-
-async def async_upload_preview_file_to_minio(original_file_path: str, preview_file_path: str):
-    if os.path.basename(original_file_path).split(".")[0] != os.path.basename(preview_file_path).split(".")[0]:
-        logger.error(f"Original and preview file paths do not match: {original_file_path} vs {preview_file_path}")
-
-    minio_client = await get_minio_storage()
-    object_name = KnowledgeUtils.get_tmp_preview_file_object_name(original_file_path)
-    async with aiofiles.open(preview_file_path, "rb") as file_obj:
-        # Upload preview file tominio
-        await minio_client.put_object_tmp(object_name=object_name, file=await file_obj.read())
-    return object_name
 
 
 def parse_document_title(title: str) -> str:

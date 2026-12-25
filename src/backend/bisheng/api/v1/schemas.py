@@ -792,11 +792,6 @@ class KnowledgeFileReProcess(FileProcessBase):
     extra: dict | None = Field(default=None, description="Additional Information")
 
 
-class FrequentlyUsedChat(BaseModel):
-    user_link_type: str = Field(..., description="User-associatedtype")
-    type_detail: str = Field(..., description="User-associatedtype_id")
-
-
 class UsedAppPin(BaseModel):
     """Schema for pinning/unpinning used apps"""
 
