@@ -5,9 +5,8 @@ import type { ComponentProps } from 'react';
 import Knowledge from './index';
 import MainLayout from '~/layouts/MainLayout';
 import { AliveScope } from 'react-activation';
-import { KnowledgeSpaceSections as MockKnowledgeSpaceSections } from './sidebar/KnowledgeSpaceSections';
 import { KnowledgeSpaceHeader as MockKnowledgeSpaceHeader } from './SpaceDetail/KnowledgeSpaceHeader';
-import { SpaceRole, SpaceSortType as MockSpaceSortType, VisibilityType, type KnowledgeSpace } from '~/api/knowledge';
+import { SpaceRole, VisibilityType, type KnowledgeSpace } from '~/api/knowledge';
 import { unsubscribeSpaceApi } from '~/api/knowledge';
 const mockSpaceActionConfirm = jest.fn().mockResolvedValue(true);
 
@@ -36,7 +35,6 @@ jest.mock('~/api/knowledge', () => ({
   })),
   getMineSpacesApi: jest.fn(async () => [mockSpaces[1]]),
   getJoinedSpacesApi: jest.fn(async () => [mockSpaces[2]]),
-  getDepartmentSpacesApi: jest.fn(async () => [mockSpaces[0]]),
   getSpaceInfoApi: jest.fn(async (id: string) => mockSpaces.find((space) => space.id === id)),
   unsubscribeSpaceApi: jest.fn(async () => ({ status_code: 200 })),
 }));
@@ -49,7 +47,6 @@ jest.mock('~/store', () => ({ __esModule: true, default: { mobileSystemMenuOpenS
 jest.mock('~/pages/appChat/store/atoms', () => ({ bishengConfState: {} }));
 jest.mock('react-activation', () => ({ __esModule: true, ...jest.requireActual('react-activation'), useActivate: () => undefined, useUnactivate: () => undefined }));
 jest.mock('~/utils', () => ({ cn: (...values: string[]) => values.filter(Boolean).join(' ') }));
-jest.mock('./sidebar/SectionHeader', () => ({ SectionHeader: () => null }));
 jest.mock('./KnowledgeSpacePreviewDrawer', () => ({ KnowledgeSpacePreviewDrawer: () => null }));
 jest.mock('./KnowledgeSquare', () => ({ __esModule: true, default: () => null }));
 jest.mock('./SpaceDetail/AiChat/KnowledgeAiBottomDock', () => ({ KnowledgeAiBottomDock: () => null }));
@@ -64,21 +61,10 @@ jest.mock('./hooks/useFileManager', () => ({
   },
 }));
 // Keep real page navigation, home, Tabs and detail Back; isolate data-heavy children.
-jest.mock('./sidebar/KnowledgeSpaceSidebar', () => ({
-  KnowledgeSpaceSidebar: ({ onSpaceSelect }: { onSpaceSelect: (space: KnowledgeSpace) => void }) => (
-    <MockKnowledgeSpaceSections
-      sections={(['department', 'created', 'joined'] as const).map((type, index) => ({
-        type, title: type, spaces: [mockSpaces[index]], collapsed: false, onToggle: jest.fn(), sortValue: MockSpaceSortType.UPDATE_TIME,
-      }))}
-      sortOptions={[]} onSortChange={jest.fn()}
-      renderSpaceItem={(space) => <button key={space.id} onClick={() => onSpaceSelect(space)}>{space.name}</button>}
-      onCreateSpace={jest.fn()} compactMode={false} mobilePageMode pageGrid
-    />
-  ),
-}));
+jest.mock('./sidebar/KnowledgeSpaceSidebar', () => ({ KnowledgeSpaceSidebar: () => null }));
 jest.mock('./SpaceDetail', () => ({
   KnowledgeSpaceContent: (props: ComponentProps<typeof MockKnowledgeSpaceHeader>) => (
-    <><MockKnowledgeSpaceHeader {...props} selectedCount={0} />
+    <><MockKnowledgeSpaceHeader {...props} />
       <button onClick={props.onLeaveSpace}>Leave {props.space.name}</button>
       <button onClick={() => props.onNavigateFolder('folder-1')}>Open folder</button></>
   ),

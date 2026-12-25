@@ -65,7 +65,6 @@ export function useFileManager({ activeSpace, initialFolderId, enabled = true }:
     const [downloadEpoch, setDownloadEpoch] = useState(0);
     const [currentPage, setCurrentPage] = useState(1);
     const [pageSize] = useState(SPACE_CHILDREN_DEFAULT_PAGE_SIZE);
-    const [total, setTotal] = useState(0);
     // F027: cursor-based pagination for the non-search path. `nextCursor`
     // holds the token to fetch the next page; null/undefined means "no
     // further pages" (or first page). The search path keeps the legacy
@@ -90,27 +89,12 @@ export function useFileManager({ activeSpace, initialFolderId, enabled = true }:
     const [currentFolderId, setCurrentFolderId] = useState<string | undefined>();
     const [currentPath, setCurrentPath] = useState<Array<{ id?: string; name: string }>>([]);
 
-    // Optimistic-deletion ignore set. Held in a ref so loadFiles can read the
-    // latest value synchronously without re-rendering. Items in this set are
-    // dropped from any list fetched by the server until cleared, preventing
-    // the auto-refresh poll from "reviving" a row whose delete API hasn't
-    // returned yet (folders with many files can take a long time on the API).
-    const pendingDeletionIdsRef = useRef<Set<string>>(new Set());
-
     // Serialises concurrent loadFiles calls: each call bumps this counter and
     // remembers its own id; when the response returns, it only applies state
     // if it's still the latest request. Fixes status-filter race where rapid
     // clicks let a stale response overwrite a newer one (mangled list state).
     const loadRequestIdRef = useRef(0);
     const loadedFolderRef = useRef<string | null>(null);
-
-    const markPendingDeletion = useCallback((ids: Array<string | number>) => {
-        ids.forEach(id => pendingDeletionIdsRef.current.add(String(id)));
-    }, []);
-
-    const clearPendingDeletion = useCallback((ids: Array<string | number>) => {
-        ids.forEach(id => pendingDeletionIdsRef.current.delete(String(id)));
-    }, []);
 
     const { showToast } = useToastContext();
 
@@ -193,25 +177,19 @@ export function useFileManager({ activeSpace, initialFolderId, enabled = true }:
 
                 const incomingData = res.data;
 
-                // Filter out rows that the user has optimistically deleted but
-                // whose backend deletion has not yet returned (ghosts).
-                const ignore = pendingDeletionIdsRef.current;
-                const filteredData = ignore.size > 0
-                    ? incomingData.filter(f => !ignore.has(String(f.id)))
-                    : incomingData;
                 const previous = isAppending ? filesRef.current : [];
-                const nextFiles = isAppending ? mergeFilesById(previous, filteredData) : filteredData;
+                const nextFiles = isAppending ? mergeFilesById(previous, incomingData) : incomingData;
                 const uniqueAddedCount = nextFiles.length - previous.length;
                 const responseHasMore = Boolean((res as any).has_more);
                 const responseNextCursor = (res as any).next_cursor ?? null;
                 const invalidCursor = !isSearching && responseHasMore && !responseNextCursor;
-                const invalidEmptyPage = responseHasMore && filteredData.length === 0;
+                const invalidEmptyPage = responseHasMore && incomingData.length === 0;
                 const invalidDuplicatePage = isAppending && responseHasMore && uniqueAddedCount === 0;
 
                 loadedFolderRef.current = folderKey;
                 filesRef.current = nextFiles;
                 setFiles(nextFiles);
-                const pageIds = filteredData.map(file => String(file.id));
+                const pageIds = incomingData.map(file => String(file.id));
                 setDownloadPages(previous => isAppending ? [...previous, pageIds] : [pageIds]);
 
                 if (invalidCursor || invalidEmptyPage || invalidDuplicatePage) {
@@ -256,13 +234,6 @@ export function useFileManager({ activeSpace, initialFolderId, enabled = true }:
         },
         [enabled, activeSpace?.id, activeSpace?.role, searchQuery, searchTagIds, searchScope, statusFilter, sortBy, sortDirection, currentFolderId, pageSize, nextCursor, nextSearchPage, showToast, localize]
     );
-
-    // Derive total from accumulated files + has_more for UI progress badges.
-    // Replaces the old per-batch setTotal in loadFiles; setTotal is still
-    // exposed for optimistic deletion adjustments by callers.
-    useEffect(() => {
-        setTotal(files.length + (hasMore ? 1 : 0));
-    }, [files.length, hasMore]);
 
     // Bumped on space switch to guarantee the filter effect fires even when
     // search state was already empty (no dep change otherwise).
@@ -383,11 +354,8 @@ export function useFileManager({ activeSpace, initialFolderId, enabled = true }:
                 // refreshed row; nextCursor / accumulated tail untouched.
                 const merged = prev.map(f => updatesById.get(String(f.id)) ?? f);
                 // Prepend rows we haven't seen (likely user-uploaded since
-                // last load). Filter pending-deletion ghosts here too.
-                const ignore = pendingDeletionIdsRef.current;
-                const newRows = res.data.filter(f =>
-                    !knownIds.has(String(f.id)) && !ignore.has(String(f.id))
-                );
+                // last load).
+                const newRows = res.data.filter(f => !knownIds.has(String(f.id)));
                 return newRows.length > 0 ? [...newRows, ...merged] : merged;
             });
         } catch {
@@ -442,53 +410,10 @@ export function useFileManager({ activeSpace, initialFolderId, enabled = true }:
     }, []);
 
     // ─── Pagination ─────────────────────────────────────────────────────
-    const handlePageChange = useCallback(
-        (page: number) => {
-            loadFiles(page);
-        },
-        [loadFiles]
-    );
-
     const loadMore = useCallback(() => {
         if (loading || !hasMore || loadMoreError) return;
         loadFiles(currentPage + 1);
     }, [currentPage, hasMore, loadFiles, loadMoreError, loading]);
-
-    // ─── Folder navigation ───────────────────────────────────────────────
-    const handleNavigateFolder = useCallback(
-        async (folderId?: string) => {
-            if (!folderId || !activeSpace) {
-                // Navigate back to root
-                setCurrentFolderId(undefined);
-                setCurrentPath([]);
-                return;
-            }
-
-            setCurrentFolderId(folderId);
-
-            // Check if clicking a breadcrumb item already in the path
-            const existingIdx = currentPath.findIndex(p => p.id === folderId);
-            if (existingIdx >= 0) {
-                setCurrentPath(prev => prev.slice(0, existingIdx + 1));
-                return;
-            }
-
-            // Fetch the full breadcrumb path from API. It now includes the
-            // target folder itself as the leaf (with its authoritative name),
-            // so we use it directly instead of guessing the leaf name from the
-            // local file list (which is often stale right after navigating in
-            // from the sidebar tree, and used to fall back to the raw id).
-            try {
-                const parentPath = await getFolderParentPathApi(activeSpace.id, folderId);
-                setCurrentPath(parentPath);
-            } catch {
-                // API failed: best-effort leaf from the local list, else the id.
-                const folder = files.find(f => f.id === folderId);
-                setCurrentPath(prev => [...prev, { id: folderId, name: folder?.name || folderId }]);
-            }
-        },
-        [activeSpace, currentPath, files]
-    );
 
     return {
         files,
@@ -496,32 +421,18 @@ export function useFileManager({ activeSpace, initialFolderId, enabled = true }:
         downloadEpoch,
         setFiles,
         currentPage,
-        pageSize,
-        total,
-        setTotal,
         // F027: cursor-based progress hints — the SpaceDetail page consumes
         // `hasMore` to decide whether to render the infinite-scroll loader.
-        nextCursor,
         hasMore,
         loading,
         loadError,
         loadMoreError,
-        searchQuery,
-        searchTagIds,
-        searchScope,
-        statusFilter,
         setStatusFilter,
-        sortBy,
-        sortDirection,
         currentFolderId,
         currentPath,
         loadFiles,
         loadMore,
         handleSearch,
         handleSort,
-        handlePageChange,
-        handleNavigateFolder,
-        markPendingDeletion,
-        clearPendingDeletion,
     };
 }

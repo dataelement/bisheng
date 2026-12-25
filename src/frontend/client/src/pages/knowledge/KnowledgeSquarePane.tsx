@@ -11,7 +11,7 @@ type SquareSpaceStatus = "join" | "joined" | "pending" | "rejected";
  * 知识广场 as a self-contained pane — the square list plus the preview drawer a card
  * opens, with the join status the two share — for hosts that are not the 知识空间 page
  * (the unified 广场). The 知识空间 page keeps its own copy of this wiring: there the square
- * is also driven by deep links (`?square=1`, `?previewSpace=`, notification events).
+ * is also driven by deep links (`?square=1`, `?previewSpace=`).
  */
 export function KnowledgeSquarePane() {
     const localize = useLocalize();

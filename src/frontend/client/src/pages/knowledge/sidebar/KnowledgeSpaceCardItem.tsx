@@ -1,15 +1,12 @@
 import { getSpaceMembershipAction } from "./spaceMembershipAction";
 import { Outlined } from "bisheng-icons";
-import { useState, type MouseEvent } from "react";
-import { createPortal } from "react-dom";
-import { KnowledgeSpaceFolderArt } from "./KnowledgeSpaceFolderArt";
+import { useState } from "react";
 
 import { KnowledgeSpace } from "~/api/knowledge";
 import { Dropdown, DropdownItem, DropdownSeparator } from "@bisheng/ui";
 import { ActionMenuLoadingRow } from "~/components/ActionMenu";
 import { useConfirm } from "~/Providers";
 import { useLocalize } from "~/hooks";
-import { cn } from "~/utils";
 import { DemoTag } from "~/mock/demo/DemoTag";
 import { formatTimeCard } from "../knowledgeUtils";
 import { KnowledgeSpaceCategoryIcon } from "../KnowledgeSpaceCategoryIcon";
@@ -19,8 +16,6 @@ interface KnowledgeSpaceCardItemProps {
   space: KnowledgeSpace;
   isActive: boolean;
   type: "created" | "joined" | "department";
-  /** Desktop home grid: a folder tile (name on the front cover) instead of a list row. */
-  card?: boolean;
   onSelect: (space: KnowledgeSpace) => void;
   onDelete: (id: string) => void;
   onLeave: (id: string) => void;
@@ -37,15 +32,13 @@ interface KnowledgeSpaceCardItemProps {
 }
 
 /**
- * Mobile full-page list row. Same data/actions as the desktop {@link KnowledgeSpaceItem}
- * (sort/create/pin/settings/members/delete come from the shared sidebar handlers),
- * only the presentation differs: large illustrated icon + name + item count, no folder tree.
+ * Mobile full-page list row: large illustrated icon + name + update time, with the
+ * space actions (settings/pin/leave/delete) behind its "..." menu.
  */
 export default function KnowledgeSpaceCardItem({
   space,
   isActive,
   type,
-  card = false,
   onSelect,
   onDelete,
   onLeave,
@@ -59,8 +52,6 @@ export default function KnowledgeSpaceCardItem({
 }: KnowledgeSpaceCardItemProps) {
   const localize = useLocalize();
   const [menuOpen, setMenuOpen] = useState(false);
-  const [contextMenuOpen, setContextMenuOpen] = useState(false);
-  const [contextMenuPosition, setContextMenuPosition] = useState({ x: 0, y: 0 });
   const confirm = useConfirm();
   const membershipAction = getSpaceMembershipAction(type, canDeleteSpace);
   const isDeleteAction = membershipAction === "delete";
@@ -144,63 +135,10 @@ export default function KnowledgeSpaceCardItem({
     );
 
     const updatedAt = space.updatedAt ? (
-        <div className={cn("truncate text-[12px] leading-4 text-text-3 tabular-nums", !card && "mt-1")}>
+        <div className="mt-1 truncate text-[12px] leading-4 text-text-3 tabular-nums">
             {formatTimeCard(space.updatedAt)}
         </div>
     ) : null;
-
-
-    const handleTileContextMenu = (e: MouseEvent<HTMLDivElement>) => {
-        e.preventDefault();
-        setContextMenuPosition({ x: e.clientX, y: e.clientY });
-        setContextMenuOpen(true);
-        onMenuOpen?.();
-    };
-
-    // Desktop home grid: folder tile — name / date sit on the folder's front cover. Hovering
-    // reveals a plain "open" arrow; the space actions live on right click.
-    if (card) {
-        return (
-            <div
-                className="group cursor-pointer"
-                onClick={() => onSelect(space)}
-                onContextMenu={handleTileContextMenu}
-            >
-                {/* Right-click menu — same cursor-anchored invisible trigger as KnowledgeSpaceItem.
-                    Portaled to <body>: the scroll container has `container-type: inline-size`,
-                    which would otherwise become the fixed trigger's containing block. */}
-                {createPortal(
-                    <span onClick={(event) => event.stopPropagation()}><Dropdown open={contextMenuOpen} onOpenChange={setContextMenuOpen} menu={moreMenuItems}>
-                            <button
-                                type="button"
-                                aria-hidden="true"
-                                tabIndex={-1}
-                                className="fixed size-0 opacity-0"
-                                style={{ left: contextMenuPosition.x, top: contextMenuPosition.y }}
-                                onClick={(e) => e.stopPropagation()}
-                            />
-                        </Dropdown></span>,
-                    document.body,
-                )}
-                {/* No fileCount on purpose: the list endpoints only count files sitting in the
-                    space ROOT (backend _populate_root_file_counts), so a space whose content
-                    lives in sub-folders reports 0 and would wrongly render as an empty folder. */}
-                <KnowledgeSpaceFolderArt tone={type}>
-                    <div className="flex items-end gap-1">
-                        <div className="min-w-0 flex-1">
-                            {nameRow}
-                            {updatedAt}
-                        </div>
-                        <Outlined.ArrowRight
-                            className="mb-1 size-4 shrink-0 -translate-x-1 text-text-2 opacity-0 transition duration-200 group-hover:translate-x-0 group-hover:opacity-100 motion-reduce:transition-none coarse-pointer:hidden"
-                            aria-hidden
-                        />
-                        {moreMenu}
-                    </div>
-                </KnowledgeSpaceFolderArt>
-            </div>
-        );
-    }
   return (
     <div
       className={`group flex cursor-pointer items-center gap-2 rounded-lg py-3 transition-colors ${

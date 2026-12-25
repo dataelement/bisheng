@@ -34,10 +34,6 @@ it("shows the desktop batch menu as soon as a file is selected and hides it afte
         onTriggerUpload={jest.fn()}
         onTriggerUploadFolder={jest.fn()}
         onTriggerWebLink={jest.fn()}
-        selectedCount={selectedCount}
-        hasFoldersSelected={false}
-        hasFailedFiles={false}
-        onClearSelection={jest.fn()}
         canBatchDownload={selectedCount > 0}
         onBatchDownload={onBatchDownload}
         onBatchTag={jest.fn()}
@@ -91,10 +87,6 @@ it.each([
         onTriggerUpload={jest.fn()}
         onTriggerUploadFolder={jest.fn()}
         onTriggerWebLink={jest.fn()}
-        selectedCount={1}
-        hasFoldersSelected={false}
-        hasFailedFiles={false}
-        onClearSelection={jest.fn()}
         onBatchDownload={jest.fn()}
         onBatchTag={jest.fn()}
         onBatchRetry={jest.fn()}

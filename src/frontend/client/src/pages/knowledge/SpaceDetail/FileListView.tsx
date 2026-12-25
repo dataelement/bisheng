@@ -22,7 +22,6 @@ interface FileListViewProps {
     onEnsureFilePermissions?: (file: KnowledgeFile) => void;
     selectedFiles: Set<string>;
     handleSelectFile: (id: string, selected: boolean) => void;
-    isAdmin: boolean;
     /** The current user's role within this specific space. Used to gate encoding edits. */
     currentUserRole?: SpaceRole | null;
     onDownload: (id: string) => void;
@@ -44,9 +43,7 @@ interface FileListViewProps {
     /** F034: open the move dialog for a file/folder. Shown when provided. */
     onMove?: (file: KnowledgeFile) => void;
     /** Each concrete source resolves its actual move action lazily. */
-    canMoveFile?: boolean;
     moveEntryIds?: Set<string>;
-    canMoveFolder?: boolean;
     /** F034 drag-move: drop dragged items into a same-space folder. */
     onMoveToFolder?: (folderId: string, items: KnowledgeFile[], folderName: string) => void;
     versionManagementEnabled?: boolean;
@@ -68,7 +65,6 @@ export function FileListView({
     onEnsureFilePermissions,
     selectedFiles,
     handleSelectFile,
-    isAdmin,
     currentUserRole,
     onDownload,
     onEditTags,
@@ -159,7 +155,6 @@ export function FileListView({
                         key={file.id}
                         file={file}
                         index={index}
-                        isAdmin={isAdmin}
                         onEnsureFilePermissions={onEnsureFilePermissions}
                         permissionsLoading={Boolean(pendingFileIds?.has(String(file.id)))}
                         isSelected={selectedFiles.has(file.id)}

@@ -75,10 +75,7 @@ describe("useFileUpload helpers", () => {
 
     expect(
       mergeVisibleRegisteredFiles([existingFile], [newWaitingFile, duplicateExistingFile]),
-    ).toEqual({
-      files: [newWaitingFile, existingFile],
-      addedCount: 1,
-    });
+    ).toEqual([newWaitingFile, existingFile]);
   });
 
   test("extractKnowledgeFileError uses registered copy instead of server exception placeholders", () => {
@@ -164,5 +161,5 @@ test("repeated conflicts for one existing file render and submit only the latest
   const duplicates = extractDuplicateFileEntries([duplicate, duplicate, duplicate, duplicate, latest, unique]);
   expect(duplicates).toHaveLength(1);
   expect(duplicates[0].rawObj).toBe(latest._raw);
-  expect(mergeVisibleRegisteredFiles([], [unique]).addedCount).toBe(1);
+  expect(mergeVisibleRegisteredFiles([], [unique])).toEqual([unique]);
 });

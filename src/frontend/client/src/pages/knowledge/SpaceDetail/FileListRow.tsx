@@ -119,7 +119,6 @@ export interface FileListRowProps {
   file: KnowledgeFile;
   /** Row position, for the zebra stripe (Figma 13198:75866). */
   index: number;
-  isAdmin: boolean;
   /** F040: lazily resolve this file's action permissions when its menu opens. */
   onEnsureFilePermissions?: (file: KnowledgeFile) => void;
   /** True while that lookup is in flight — the menu shows a loading row instead

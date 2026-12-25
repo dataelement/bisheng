@@ -40,7 +40,7 @@ describe("useFileManager — F027 infinite-scroll guards", () => {
     // isAppending = page > 1 is the trigger; append merges unique rows into the loaded snapshot.
     expect(src).toMatch(/const\s+isAppending\s*=\s*page\s*>\s*1/);
     expect(src).toMatch(
-      /const\s+nextFiles\s*=\s*isAppending\s*\?\s*mergeFilesById\(previous,\s*filteredData\)\s*:\s*filteredData/,
+      /const\s+nextFiles\s*=\s*isAppending\s*\?\s*mergeFilesById\(previous,\s*incomingData\)\s*:\s*incomingData/,
     );
     expect(src).toMatch(/setFiles\(nextFiles\)/);
   });
@@ -51,11 +51,6 @@ describe("useFileManager — F027 infinite-scroll guards", () => {
 
   it("search path computes next page from nextSearchPage", () => {
     expect(src).toMatch(/isAppending\s*\?\s*nextSearchPage\s*\+\s*1\s*:\s*1/);
-  });
-
-  it("derives total from accumulated files + has_more (no per-batch setTotal)", () => {
-    // useEffect that sets total from files.length + hasMore
-    expect(src).toMatch(/setTotal\(files\.length\s*\+\s*\(hasMore\s*\?\s*1\s*:\s*0\)\)/);
   });
 
   it("5s poll uses refreshLoadedStatuses, not loadFiles(currentPage)", () => {

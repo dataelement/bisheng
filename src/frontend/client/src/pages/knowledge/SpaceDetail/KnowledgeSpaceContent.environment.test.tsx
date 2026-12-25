@@ -105,7 +105,6 @@ it("preserves search and selection through narrow/wide layout without rechecking
   const props: KnowledgeSpaceContentProps = {
     space: { id: "10", name: "Space" } as never,
     files: [{ id: "1", name: "File", type: "file" }] as never,
-    total: 1,
     hasMore: false,
     loading: false,
     currentPath: [],
@@ -117,12 +116,9 @@ it("preserves search and selection through narrow/wide layout without rechecking
     onUploadFile: mockNoop,
     onUploadFolder: mockNoop,
     onCreateFolder: mockNoop,
-    onDownloadFile: mockNoop,
     onRenameFile: mockNoop,
-    onDeleteFile: mockNoop,
-    onBatchDeleteFiles: async () => true,
+    onRefreshFiles: mockNoop,
     onEditTags: mockNoop,
-    onRetryFile: mockNoop,
   };
   const view = render(<KnowledgeSpaceContent {...props} />);
   await act(async () => {});
