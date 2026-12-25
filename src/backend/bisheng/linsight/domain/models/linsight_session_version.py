@@ -74,6 +74,14 @@ class SessionVersionStatusEnum(str, Enum):
     WAITING_FOR_USER_INPUT = "waiting_for_user_input"
 
 
+def public_output_result(output_result: dict | None) -> dict:
+    """``output_result`` without ``all_from_session_files``, which no client reads.
+
+    Rows written before skill files were excluded can hold megabytes there.
+    """
+    return {key: value for key, value in (output_result or {}).items() if key != "all_from_session_files"}
+
+
 class LinsightSessionVersionBase(SQLModelSerializable):
     """
     Inspiration Conversation Version Model Base Class
@@ -232,7 +240,7 @@ class LinsightSessionVersion(LinsightSessionVersionBase, table=True):
         if isinstance(data.get("output_result"), dict):
             if self.status == SessionVersionStatusEnum.FAILED:
                 data["output_result"] = recover_model_transport_failure(data["output_result"])
-            data["output_result"] = FailureContextAdapter.public_payload(data["output_result"])
+            data["output_result"] = FailureContextAdapter.public_payload(public_output_result(data["output_result"]))
         if isinstance(data.get("files"), list):
             data["files"] = [
                 FailureContextAdapter.public_payload(item) if isinstance(item, dict) else item for item in data["files"]
