@@ -39,6 +39,8 @@ import DragDropOverlay from "~/components/Chat/Input/Files/DragDropOverlay";
 import { Outlined } from "bisheng-icons";
 import { ArrowDown, ShieldAlert } from "lucide-react";
 import { Tooltip } from "@bisheng/ui";
+import { Popover, PopoverContent, PopoverTrigger } from "~/components/ui/Popover";
+import useMediaQuery from "~/hooks/useMediaQuery";
 import { Button } from "~/components/ui";
 import { useVoiceDraft } from "~/hooks/Input/useVoiceDraft";
 import SpeechToTextComponent from "~/components/Voice/SpeechToText";
@@ -86,8 +88,8 @@ interface AiChatInputProps {
     /** Identifies the composer across async admission checks and navigation. */
     composerIdentity?: string;
     size?: '' | 'mini';
-    /** False on an established conversation: only switches the placeholder to the follow-up wording. */
     auditBelowInput?: boolean;
+    /** False on an established conversation: only switches the placeholder to the follow-up wording. */
     allowConfiguration?: boolean;
     features?: AiChatInputFeatures;
     disabled?: boolean;
@@ -147,6 +149,34 @@ interface AiChatInputProps {
     onToggleTaskMode?: () => void;
     recommendationSlot?: HTMLDivElement | null;
     welcomeExampleRef?: Ref<ApplyChatWelcomeExample>;
+}
+
+function ChatRetentionHint({ label }: { label: string }) {
+    const touch = useMediaQuery("(pointer: coarse), (hover: none)");
+    const icon = <ShieldAlert aria-hidden="true" className="size-4" />;
+    const classes = "dsh-chat-audit-indicator inline-flex shrink-0 items-center text-text-3";
+    if (touch) {
+        return (
+            <Popover>
+                <PopoverTrigger asChild>
+                    <button type="button" aria-label={label} className={`${classes} relative btn-touch-hit justify-center size-8`}>
+                        {icon}
+                    </button>
+                </PopoverTrigger>
+                <PopoverContent side="top" collisionPadding={12} aria-label={label}
+                    className="max-w-[calc(100vw-24px)] p-3 text-body-sm">
+                    {label}
+                </PopoverContent>
+            </Popover>
+        );
+    }
+    return (
+        <Tooltip content={label}>
+            <span role="img" tabIndex={0} aria-label={label} className={`${classes} cursor-help`}>
+                {icon}
+            </span>
+        </Tooltip>
+    );
 }
 
 const AiChatInput = memo(
@@ -805,16 +835,7 @@ const AiChatInput = memo(
                                 </span>
                             )}
                             {runComposer && !auditBelowInput && (
-                                <Tooltip content={auditLabel}>
-                                    <span
-                                        role="img"
-                                        tabIndex={0}
-                                        aria-label={auditLabel}
-                                        className="dsh-chat-audit-indicator inline-flex shrink-0 cursor-help items-center text-text-3"
-                                    >
-                                        <ShieldAlert aria-hidden="true" className="size-4" />
-                                    </span>
-                                </Tooltip>
+                                <ChatRetentionHint label={auditLabel} />
                             )}
                             {/* Model select */}
                             {modelSelect && modelOptions && !isLingsi && (() => {
@@ -892,7 +913,7 @@ const AiChatInput = memo(
                     </div>
                 </div>
                 {runComposer && auditBelowInput && (
-                    <div className="dsh-chat-audit-indicator mt-1 flex items-center justify-center gap-1.5 text-xs leading-5 text-text-3">
+                    <div className="dsh-chat-audit-indicator mt-1 flex items-center justify-center gap-1.5 text-caption text-text-3">
                         <ShieldAlert aria-hidden="true" className="size-3.5 shrink-0" />
                         <span>{auditLabel}</span>
                     </div>

@@ -131,11 +131,31 @@ test('workbench audit changes from a grey tooltip to one persistent caption afte
   for (const streaming of [true, false]) {
     view.rerender(<AiChatInput {...input} composerIdentity="conversation" auditBelowInput allowConfiguration={false} isStreaming={streaming} features={{ taskMode: true }} />);
     expect(screen.queryByRole('img', { name })).toBeNull();
-    expect(screen.getByText(name).parentElement).toHaveClass('text-text-3');
+    expect(screen.getByText(name).parentElement).toHaveClass('text-text-3', 'text-caption');
     expect(view.container.querySelectorAll('.dsh-chat-audit-indicator')).toHaveLength(1);
   }
   expect(input.onSend).not.toHaveBeenCalled();
   expect(input.onStop).not.toHaveBeenCalled();
+});
+
+test('touch users can read the retention notice before sending and dismiss it outside', async () => {
+  const user = userEvent.setup();
+  const input = props();
+  const name = 'runComposer.contentAudit';
+  const original = window.matchMedia;
+  try {
+    window.matchMedia = (query) => ({ matches: query.includes('pointer: coarse') } as MediaQueryList);
+    render(<AiChatInput {...input} composerIdentity="draft" />);
+    const trigger = screen.getByRole('button', { name });
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    await user.pointer([{ keys: '[TouchA]', target: trigger }]);
+    expect(await screen.findByRole('dialog', { name })).toHaveTextContent(name);
+    await user.click(document.body);
+    await waitFor(() => expect(screen.queryByRole('dialog', { name })).toBeNull());
+    expect(input.onSend).not.toHaveBeenCalled();
+  } finally {
+    window.matchMedia = original;
+  }
 });
 
 test('standalone composers do not inherit the workbench chat audit indicator', () => {
