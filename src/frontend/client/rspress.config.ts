@@ -239,8 +239,7 @@ export default defineConfig({
 
   builderConfig: {
     source: {
-      // The app entry (src/main.jsx) imports this too — react-speech-recognition
-      // (reached via the ~/hooks barrel) needs a global regeneratorRuntime.
+      // The app entry (src/main.jsx) imports this too.
       // rspress-overrides.css: docs-site-only fixes on top of the app css
       // (restores document flow so the sticky nav works — see file header).
       preEntry: [
@@ -308,26 +307,8 @@ export default defineConfig({
           filter: (url: string) => !url.startsWith('/') && !url.startsWith('$fonts'),
         },
       },
-      rspack: (config, { rspack }) => {
-        // node:-scheme imports reached only on node-only paths (e.g.
-        // @dicebear/core toFile → import('node:fs/promises') via the ~/hooks
-        // barrel) — replace with an empty stub; rspack has no node: handling.
-        config.plugins = config.plugins || [];
-        config.plugins.push(
-          new rspack.NormalModuleReplacementPlugin(
-            /^node:fs\/promises$/,
-            path.join(__dirname, 'stubs/empty-module.ts'),
-          ),
-        );
+      rspack: (config) => {
         config.resolve = config.resolve || {};
-        // filenamify (ESM, imports node:path — an unbundlable scheme) comes
-        // in via the ~/hooks barrel (usePresets); no demo executes it. The
-        // alias must live at the raw-rspack layer — rsbuild's resolve.alias
-        // did not take effect for this package.
-        config.resolve.alias = {
-          ...(config.resolve.alias as Record<string, unknown>),
-          filenamify: path.join(__dirname, 'stubs/filenamify-stub.ts'),
-        };
         // Some ui components reach the `~/utils` barrel, which transitively
         // imports api modules using Node builtins. Demos never execute those
         // paths at runtime; stub them out so the browser bundle compiles.

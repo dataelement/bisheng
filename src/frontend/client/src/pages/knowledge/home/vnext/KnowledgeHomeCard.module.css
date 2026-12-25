@@ -16,14 +16,6 @@
   background: var(--vnext-surface-card);
 }
 
-:global(html[data-bisheng-surface='desktop']:is(.dark, [data-dsh-host-theme='dark'])) .squareCard .squareDescription {
-  color: var(--vnext-text-secondary);
-}
-
-:global(html[data-bisheng-surface='desktop']:is(.dark, [data-dsh-host-theme='dark'])) .squareCard .squareDescription:is(:not([title]), [title='']) {
-  color: var(--vnext-text-placeholder);
-}
-
 @media (hover: hover) {
   :global(html[data-bisheng-surface='desktop']:is(.dark, [data-dsh-host-theme='dark'])) .squareCard:hover {
     background: var(--vnext-surface-card-hover);

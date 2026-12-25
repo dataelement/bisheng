@@ -46,9 +46,3 @@ export type TAuthConfig = {
 };
 
 export type ContextType = { navVisible: boolean; setNavVisible: (visible: boolean) => void };
-
-declare global {
-  interface Window {
-    google_tag_manager?: unknown;
-  }
-}

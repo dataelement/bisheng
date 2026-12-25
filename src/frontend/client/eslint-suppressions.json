@@ -1153,22 +1153,9 @@
       "count": 2
     }
   },
-  "test/extract_ts.mjs": {
-    "no-console": {
-      "count": 1
-    }
-  },
   "test/layout-test-utils.tsx": {
     "no-restricted-imports": {
       "count": 1
-    }
-  },
-  "test/replace_ts.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    },
-    "no-console": {
-      "count": 2
     }
   },
   "test/setupTests.js": {
