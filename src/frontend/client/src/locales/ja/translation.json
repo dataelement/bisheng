@@ -473,6 +473,7 @@
   "com_ui_download_error": "ダウンロード中にエラーが発生しました。ファイルは削除された可能性があります。",
   "com_ui_duplicate": "複製",
   "com_ui_duplicated": "複製しました",
+  "com_ui_edit": "編集",
   "com_ui_error": "エラー",
   "com_ui_expand": "展開",
   "com_ui_go_back": "戻る",
