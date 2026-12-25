@@ -1,5 +1,7 @@
 import { expect, it } from 'vitest';
 import { assistantStreamForHost, startAssistantForHost } from './assistantStream';
+import { normalizeHistory } from './normalizeHistory';
+import { dataCallOf } from '../data-answer/dataCalls';
 it('keeps repeated delta tokens and reconciles the final cover with a persisted ID', () => {
   const started = startAssistantForHost([], { type: 'start', category: 'processing' }, 'a');
   const first = assistantStreamForHost(started, { type: 'stream', message: { content: 'ha', reasoning_content: 'r' } }, 'a');
@@ -39,4 +41,12 @@ it('closes only the current turn on the host runtime-error control frame without
   expect(closed.slice(2).every(row => row.end === true)).toBe(true);
   expect(closed[0]).toBe(previousTurn[0]);
   expect(closed[2].message).toEqual({ tool_key: 'search' });
+});
+it('keeps the arguments of a run when its end frame brings only the output', () => {
+  const started = startAssistantForHost([], { type: 'start', category: 'tool', extra: 'a',
+    message: JSON.stringify({ tool_key: 'query_data', input_str: '{"sql":"SELECT 1","display":"share"}' }) }, 's');
+  const done = assistantStreamForHost(started, { type: 'end', category: 'tool', extra: 'a',
+    message: JSON.stringify({ tool_key: 'query_data', output: 'rows' }) }, 's');
+  expect(dataCallOf(normalizeHistory(done, { mode: 'assistant', sessionKey: 's' })[0]))
+    .toMatchObject({ sql: 'SELECT 1', display: 'share', output: 'rows' });
 });

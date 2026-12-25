@@ -7,6 +7,11 @@ const isUser = (row: RawMessage) => row.isSend === true || row.is_bot === false 
 function runId(row: RawMessage): unknown {
   return asRecord(parsePayload(row.extra)).run_id ?? row.extra;
 }
+/** The end frame carries only the output; the arguments came with the start frame. */
+function runPayload(started: unknown, payload: unknown): unknown {
+  const update = asRecord(payload);
+  return Object.keys(update).length ? { ...asRecord(parsePayload(started)), ...update } : payload;
+}
 /** Assistant start is a UI placeholder, never a persisted message identity. */
 export function startAssistantForHost(rows: readonly unknown[], frame: RawMessage, sessionKey: string): RawMessage[] {
   const raw = rows.map(asRecord);
@@ -57,7 +62,7 @@ export function assistantStreamForHost(rows: readonly unknown[], frame: RawMessa
     category: run ? frame.category : 'stream_msg',
     chat_ui_key: previous.chat_ui_key, chat_source_message_id: persistedId,
     id: persistedId === undefined ? previous.id : (frame.message_id ?? frame.messageId ?? previous.id ?? persistedId), isSend: false, is_bot: true,
-    message: run ? payload : replace ? text : displayText(previous.message) + text,
+    message: run ? runPayload(previous.message, payload) : replace ? text : displayText(previous.message) + text,
     reasoning_log: replace && reasoning ? reasoning : displayText(previous.reasoning_log) + reasoning,
     thought: displayText(previous.thought) + (thought ? `${thought}\n` : ''),
     files, end: final, issues };
