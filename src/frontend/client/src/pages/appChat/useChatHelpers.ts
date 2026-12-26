@@ -407,7 +407,7 @@ export default function useChatHelpers(flowLeaseId?: string | null) {
                 ]),
             )
 
-            // 滚动到底部
+            window.dispatchEvent(new CustomEvent('workbench:message-sent', { detail: chatId }));
             const dom = document.getElementById('messageScrollPanne')
             setTimeout(() => {
                 if (dom) {

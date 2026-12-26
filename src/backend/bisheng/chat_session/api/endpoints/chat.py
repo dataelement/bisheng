@@ -1,6 +1,6 @@
 from typing import Union
 
-from fastapi import APIRouter, Body, Query, Request
+from fastapi import APIRouter, BackgroundTasks, Body, Query, Request
 from fastapi.params import Depends
 
 from bisheng.api.v1.schemas import AddChatMessages, resp_200
@@ -174,10 +174,15 @@ def del_message_id(*, message_id: str, login_user: UserPayload = Depends(UserPay
 
 @router.get("/chat/list")
 def get_session_list(
+    background: BackgroundTasks,
     page: int | None = Query(default=1, ge=1, le=1000),
     limit: int | None = Query(default=10, ge=1, le=100),
     login_user: UserPayload = Depends(UserPayload.get_login_user),
 ):
-    """Get session list sorted by update_time descending. Only shows daily chat and linsight sessions."""
+    """Get session list sorted by update_time descending. Includes personal app conversations."""
+    from bisheng.chat_session.domain.services import conversation_search
+
+    if page == 1:
+        background.add_task(conversation_search.backfill, conversation_search.actor(login_user))
     chat_sessions = ChatSessionService.get_user_session_list(login_user, page, limit)
     return resp_200(chat_sessions)

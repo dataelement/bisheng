@@ -132,3 +132,13 @@ export function maskMemoryRuns<T extends RunLike>(messages: T[], labelFor: (step
   }
   return out;
 }
+
+/**
+ * A memory tool event as persisted or streamed: tool input and output are each
+ * replaced by `{redacted: true, op, item_ids}`. Recognised by name too, so an
+ * in-flight call never shows its arguments.
+ */
+export function isMemoryToolEvent(call: { tool_name?: string | null; args?: unknown; results?: unknown }): boolean {
+  return MEMORY_TOOL_NAMES.has(call.tool_name || "")
+    || asObject(call.args).redacted === true || asObject(call.results).redacted === true;
+}

@@ -157,3 +157,10 @@ it('keeps the mobile explore return target', async () => {
   await waitFor(() => expect(screen.getByTestId('address')).toHaveTextContent(/^\/apps\/explore$/));
   await screen.findByRole('button', { name: 'Category' });
 });
+
+it('starts a fresh web conversation even when the assistant has history', async () => {
+  mockMobile = true;
+  mockHistory = [{ chat_id: 'previous' }];
+  open('/app/assistant/5');
+  expect(await screen.findByTestId('chat-address')).toHaveTextContent('/app/fresh-chat/assistant/5');
+});

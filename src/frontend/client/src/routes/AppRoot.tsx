@@ -199,7 +199,7 @@ export default function AppRoot() {
           }}
         >
           {/* Keep the toggle before the sidebar in the keyboard tab order. */}
-          {(isDesktopEmbed || !isNarrowViewport) && !isCompactAppSurface && (
+          {isDesktopEmbed && !isCompactAppSurface && (
             <NavToggle
               navVisible={appSidebarVisible}
               onToggle={toggleSidebar}
@@ -215,7 +215,7 @@ export default function AppRoot() {
             />
           )}
 
-          {(!isNarrowViewport || (overlaysDesktopSidebar && appHistoryOpen)) && (
+          {(isDesktopEmbed || isCompactAppSurface) && (!isNarrowViewport || (overlaysDesktopSidebar && appHistoryOpen)) && (
             <div
               id="chat-history-nav"
               className={cn(

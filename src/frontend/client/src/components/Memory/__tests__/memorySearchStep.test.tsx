@@ -12,11 +12,7 @@ jest.mock("~/api/memory", () => ({
   ...jest.requireActual("~/api/memory"),
   listMemoryItemsApi: () => mockList(),
 }));
-// Reasoning text itself is not under test here (it reads a Recoil setting).
-jest.mock("~/components/Chat/Messages/ThinkingContent", () => ({
-  __esModule: true,
-  default: ({ reasoning }: { reasoning: string }) => <p>{reasoning}</p>,
-}));
+jest.mock("~/hooks/useShowThinking", () => ({ useShowThinking: () => true }));
 jest.mock("~/hooks", () => ({
   useLocalize: () => (key: string, options?: Record<string, unknown>) =>
     options && Object.keys(options).length ? `${key}|${Object.values(options).join("|")}` : key,

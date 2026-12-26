@@ -85,7 +85,7 @@
 ## Wave 5：前端 Client
 
 - [x] **T009**: 步骤展示与三语文案
-  **文件**: `components/Chat/Messages/ToolCallDisplay.tsx`、`components/Linsight/Execution/ToolRowLite.tsx`、`narration.ts`、三个语言文件
+  **文件**: `packages/chat/src/steps/ToolCallDisplay.tsx`、`client/src/components/Linsight/Execution/{ToolRowLite.tsx,activity.ts,narration.ts}`、`packages/locales/src/shared/` 三个语言文件及其生成文件
   **逻辑**: 新工具按普通工具展示，不进入知识库检索分支
   **覆盖 AC**: AC-17
   **手动验证**: 在 114 工作台执行 TC-KBD-001、TC-KBD-014

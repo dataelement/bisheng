@@ -1,3 +1,4 @@
+import { SearchHistory } from "~/components/Conversations/SearchHistory";
 import { isApiError } from "@bisheng/api-client";
 import { useCallback, useMemo, useState } from "react";
 import { useUnactivate } from "react-activation";
@@ -208,6 +209,7 @@ export default function ChatView({ data, cid, v, readOnly, isGuestMode = false, 
                   />
                 ) : (
                   <div className="relative min-h-0 w-full flex-1">
+                    {!readOnly && !isGuestMode && <SearchHistory chatId={cid} />}
                     <ChatMessages
                       title={data.name}
                       logo={Logo}

@@ -1,6 +1,6 @@
 // @ts-strict-ignore
 import { managementStreamUrl, showApiError } from "@/controllers/request";
-import { ConversationComposer } from '@bisheng/chat';
+import { APP_COMPOSER_APPEARANCE, ConversationComposer } from '@bisheng/chat';
 import { Button, notification } from '@bisheng/ui';
 import { Outlined } from "bisheng-icons";
 
@@ -21,21 +21,19 @@ import { useVoiceDraft } from "@/hooks/useVoiceDraft";
 import { isBlockingChatError,resolveChatErrorMessage } from "./chatErrorMessage";
 import { useMessageStore } from "./messageStore";
 
-export default function ChatInput({ clear, form, inputForm, wsUrl, onBeforSend, onClickClear, composerAttachments, composerNotice = undefined, composerGuard = undefined, composerAppearance = undefined }) {
+export default function ChatInput({ wsUrl, onBeforSend, composerAttachments, composerNotice = undefined, composerGuard = undefined }) {
 
     const eventTarget = useMessageStore(state => state.eventTarget)
     const { t } = useTranslation(['bs', 'shared'])
     const { appConfig } = useContext(locationContext)
 
-    const [formShow, setFormShow] = useState(false)
-    const [showWhenLocked, setShowWhenLocked] = useState(false) // 强制开启表单按钮，不限制于input锁定
     const [inputLock, setInputLock] = useState({ locked: false, reason: '' })
     const { data: linsightConfig } = useWorkbenchRuntimeConfig();
 
     const { isLoading: audioOpening } = useAudioStore()
 
-    const { messages, hisMessages, chatId, createSendMsg, createWsMsg, updateCurrentMessage, closeDanglingRunLogs, destory, setShowGuideQuestion, setInputLocked } = useMessageStore()
-    useEffect(() => { setInputLocked(inputLock.locked); }, [inputLock.locked, setInputLocked]);
+    const { chatId, createSendMsg, createWsMsg, updateCurrentMessage, closeDanglingRunLogs, destory, setShowGuideQuestion, setInputLocked } = useMessageStore()
+    useEffect(() => { setInputLocked(inputLock.locked, inputLock.locked && !inputLock.reason); }, [inputLock, setInputLocked]);
     const currentChatIdRef = useRef(null)
     const inputRef = useRef<HTMLTextAreaElement>(null)
     const voice = useVoiceDraft(inputRef, '', (value) => {
@@ -54,17 +52,7 @@ export default function ChatInput({ clear, form, inputForm, wsUrl, onBeforSend, 
     useEffect(() => {
         if (!chatId) return
         continueRef.current = false
-        // console.log('message chatid', messages, form, chatId);
-
-        if (form && messages.length === 0 && hisMessages.length === 0) {
-            setInputLock({ locked: true, reason: '' })
-            setFormShow(true)
-            setShowWhenLocked(true)
-        } else {
-            setFormShow(false)
-            setShowWhenLocked(false)
-            setInputLock({ locked: false, reason: '' })
-        }
+        setInputLock({ locked: false, reason: '' })
         currentChatIdRef.current = chatId
         createWebSocket(chatId).then(async () => {
             // 切换会话默认发送一条空消息
@@ -85,13 +73,8 @@ export default function ChatInput({ clear, form, inputForm, wsUrl, onBeforSend, 
 
     const handleSendClick = async () => {
         if (voice.busy || composerAttachments?.busy || inputLock.locked) return
-        // 解除锁定状态下 form 按钮开放的状态
-        setShowWhenLocked(false)
         // 关闭引导词
         setShowGuideQuestion(false)
-        // 收起表单
-        // formShow && setFormShow(false)
-        setFormShow(false)
 
         const value = inputRef.current.value
         if (value.trim() === '' && !composerAttachments?.hasAttachments) return
@@ -269,7 +252,7 @@ export default function ChatInput({ clear, form, inputForm, wsUrl, onBeforSend, 
     useEffect(() => {
         const handleCustomEvent = (e) => {
             if (voice.busy) return
-            if (!showWhenLocked && inputLock.locked) return console.error('弹窗已锁定，消息无法发送')
+            if (inputLock.locked) return console.error('弹窗已锁定，消息无法发送')
             const { send, message } = e.detail
             inputRef.current.value = message
             if (send) handleSendClick()
@@ -278,23 +261,18 @@ export default function ChatInput({ clear, form, inputForm, wsUrl, onBeforSend, 
         return () => {
             eventTarget.removeEventListener('userResendMsgEvent', handleCustomEvent)
         }
-    }, [inputLock.locked, showWhenLocked, voice.busy])
+    }, [inputLock.locked, voice.busy])
 
-    return <div className="absolute bottom-0 w-full z-10" {...composerGuard}>
-        {formShow && <div className="relative"><div className="absolute left-0 border bottom-2 bg-background-login px-4 py-2 rounded-md w-[50%] min-w-80 z-40">{inputForm}</div></div>}
+    return <div className="shrink-0" {...composerGuard}>
         <ConversationComposer inputRef={inputRef} canExecute inputDisabled={inputLock.locked} busy={audioOpening || voice.busy || composerAttachments?.busy}
-            overlay={composerNotice} appearance={composerAppearance} attachments={composerAttachments?.view} onAttach={composerAttachments?.onAttach} hasAttachments={composerAttachments?.hasAttachments}
+            overlay={composerNotice} appearance={APP_COMPOSER_APPEARANCE} attachments={composerAttachments?.view} onAttach={composerAttachments?.onAttach} hasAttachments={composerAttachments?.hasAttachments}
             showStop={stop.show} stopDisabled={stop.disable}
             labels={{ attach: t('shared:app_chat.attach'), send: t('shared:app_chat.send'), stop: t('shared:app_chat.stop'), restart: t('chat.runNewWorkflow') }}
             placeholder={inputLock.locked ? inputLock.reason : t('chat.inputPlaceholder')} hint={appConfig.dialogTips}
             onSend={handleSendClick} onStop={() => { if (!stop.disable) { setStop({ show: true, disable: true }); closeDanglingRunLogs(); sendWsMsg({ action: 'stop' }); } }}
             onInput={event => voice.handleEdit(event.currentTarget.value)} onCompositionStart={voice.compositionStart} onCompositionEnd={voice.compositionEnd}
             voice={linsightConfig?.asr_model?.id ? <SpeechToTextComponent inline key={chatId} {...voice.props} disabled={inputLock.locked}
-                realtime={!!linsightConfig.asr_model.realtime} modelId={linsightConfig.asr_model.id} /> : undefined}
-            leadingActions={<div className="flex absolute left-0 top-4 z-10">
-                {clear && <Button size="small" variant="text" color="default" disabled={inputLock.locked} onClick={() => onClickClear?.()}><Outlined.Delete size={16} /></Button>}
-                {form && <Button size="small" variant="text" color="default" disabled={!showWhenLocked && inputLock.locked} onClick={() => setFormShow(!formShow)}><Outlined.Upload size={16} /></Button>}
-            </div>} />
+                realtime={!!linsightConfig.asr_model.realtime} modelId={linsightConfig.asr_model.id} /> : undefined} />
         {autogenStop && <Button variant="outlined" color="default" onClick={() => { if (!stop.disable) { setStop({ show: true, disable: true }); setAutogenStop(false); closeDanglingRunLogs(); sendWsMsg({ action: 'stop' }); } }}><Outlined.PlayerPause size={16} />{t('shared:app_chat.stop')}</Button>}
     </div>;
 }

@@ -581,13 +581,17 @@ class ChatSessionService:
         subject: SessionSubject,
         page: int = 1,
         limit: int = 10,
+        *,
+        workbench: bool = False,
     ) -> list[ChatList]:
         """List daily chat and linsight sessions for a user, sorted by update_time descending."""
         allowed_flow_types = [FlowType.WORKSTATION.value, FlowType.LINSIGHT.value]
+        if workbench:
+            allowed_flow_types.extend([FlowType.ASSISTANT.value, FlowType.WORKFLOW.value])
         statement = subject.filter_statement(select(MessageSession)).where(
             col(MessageSession.flow_type).in_(allowed_flow_types)
         )
-        statement = statement.order_by(col(MessageSession.update_time).desc())
+        statement = statement.order_by(col(MessageSession.update_time).desc(), col(MessageSession.chat_id).desc())
         res = MessageSessionDao.get_statement_results_sync(statement, page=page, limit=limit)
 
         if not res:
@@ -617,7 +621,7 @@ class ChatSessionService:
             tenant_id=_resolve_leaf_tenant_id(login_user),
             user_id=login_user.user_id,
         )
-        return ChatSessionService.get_subject_session_list(subject, page, limit)
+        return ChatSessionService.get_subject_session_list(subject, page, limit, workbench=True)
 
     @staticmethod
     def get_or_create_session(

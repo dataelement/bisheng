@@ -1,3 +1,4 @@
+import { SearchHistory } from "~/components/Conversations/SearchHistory";
 import { PageLoading } from "~/components/ui/icon/Loading/PageLoading";
 import { TaskWorkspacePresentation } from "./TaskWorkspacePresentation";
 import { ApiRequestFailure } from "~/components/ApiRequestFailure";
@@ -193,6 +194,7 @@ export function ChatSurfacePresentation({
                             />
                           )}
                           <AiChatMessages
+                            historyView={!shareToken && <SearchHistory chatId={activeConvoId} />}
                             messages={listMessages}
                             conversationId={activeConvoId}
                             title={chatTitle}
@@ -295,7 +297,11 @@ export function ChatSurfacePresentation({
                                 modelValue={chatModel.id}
                                 onModelChange={handleModelChange}
                                 onModelAutoChange={handleModelAutoChange}
-                                onSend={handleSend}
+                                onSend={async (...args) => {
+                                  const accepted = await handleSend(...args);
+                                  if (accepted) window.dispatchEvent(new CustomEvent('workbench:message-sent', {detail: activeConvoId}));
+                                  return accepted;
+                                }}
                                 onStop={stopGenerating}
                                 value={inputText}
                                 onChange={setInputText}

@@ -19,6 +19,23 @@ interface ConversationComposerAppearance {
   sendIcon?: ReactNode;
 }
 
+/** The composer of app conversations. Its styles are in `@bisheng/chat/conversation.css`. */
+export const APP_COMPOSER_APPEARANCE: ConversationComposerAppearance = {
+  root: 'app-chat-composer',
+  seat: 'dsh-chat-composer-seat',
+  panel: 'dsh-chat-composer',
+  toolbar: 'dsh-composer-toolbar',
+  field: 'dsh-composer-writing',
+  editor: 'dsh-composer-editor',
+  hint: 'text-caption text-text-3',
+  rows: 1,
+  attachButton: 'dsh-composer-add',
+  sendButton: 'dsh-composer-submit dsh-composer-send',
+  stopButton: 'dsh-composer-submit',
+  attachIcon: <Outlined.Plus size={14} aria-hidden />,
+  sendIcon: <Outlined.ArrowUp size={18} aria-hidden />,
+};
+
 export interface ConversationComposerProps {
   inputRef: RefObject<HTMLTextAreaElement>;
   canExecute: boolean;

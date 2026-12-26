@@ -2,7 +2,7 @@ import { Dropdown, DropdownItem } from "@bisheng/ui";
 import { Tooltip } from '@bisheng/ui';
 import { Outlined } from 'bisheng-icons';
 import type { MouseEvent, MutableRefObject, ReactElement, ReactNode } from 'react';
-import { cloneElement, useRef, useState } from 'react';
+import { cloneElement, useEffect, useRef, useState } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { SidebarCredits } from '~/components/dsh/SidebarCredits';
 import { useStartNewChat } from '~/components/Nav/NewChat';
@@ -12,6 +12,7 @@ import { cn } from '~/utils';
 import { getPlatformAdminPanelUrl } from '~/utils/platformAdminUrl';
 import { UserPopMenu } from '../UserPopMenu';
 import { useWorkbenchNavLinks } from '../useWorkbenchNavLinks';
+import { ConversationSearch } from './ConversationSearch';
 import { SidebarConversationList } from './SidebarConversationList';
 import { SidebarProjects } from './SidebarProjects';
 import type { SidebarEntry } from './useSidebarEntries';
@@ -73,7 +74,7 @@ interface WorkbenchSidebarProps {
 
 export function WorkbenchSidebar({ hidden = false, mobile = false, open = false, onOpenChange = noop, triggerRef: externalTriggerRef }: WorkbenchSidebarProps) {
   const localize = useLocalize();
-  const { isAuthenticated } = useAuthContext();
+  const { isAuthenticated, user } = useAuthContext();
   const { pathname } = useLocation();
   const { data: bsConfig } = useGetBsConfig();
   const navigate = useNavigate();
@@ -99,6 +100,20 @@ export function WorkbenchSidebar({ hidden = false, mobile = false, open = false,
     { pageNumber: '1', isArchived: false },
     { enabled: isAuthenticated && homeGranted },
   );
+  const refreshHistory = conversationsQuery.refetch;
+  useEffect(() => {
+    if (!isAuthenticated || !homeGranted) return;
+    let timer: ReturnType<typeof setTimeout>;
+    const saved = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => void refreshHistory(), 350);
+    };
+    window.addEventListener('workbench:chat-saved', saved);
+    return () => {
+      window.removeEventListener('workbench:chat-saved', saved);
+      clearTimeout(timer);
+    };
+  }, [refreshHistory, isAuthenticated, homeGranted]);
   const handleNavigate = () => {
     if (!mobile) return;
     // Navigation owns the next page's focus; do not restore an obsolete trigger.
@@ -147,6 +162,9 @@ export function WorkbenchSidebar({ hidden = false, mobile = false, open = false,
           </NavLink>
         ) : (
           <div className={BRAND_LINK}>{brand}</div>
+        )}
+        {isAuthenticated && homeGranted && !hidden && (
+          <ConversationSearch key={JSON.stringify([user?.tenant_id,user?.id])} onNavigate={handleNavigate} />
         )}
       </div>
 

@@ -12,3 +12,4 @@ export * from './describeRun';
 export { messagesForTransport } from './hostMessages';
 export * from './memoryStep';
 export * from './memoryRuns';
+export { STOPPED_TOOL_NOTE } from './stoppedTool';

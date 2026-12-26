@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useSetRecoilState } from 'recoil';
+import { useClientEnvironment } from '~/hooks/useClientEnvironment';
 import { getAppConversationsApi } from '~/api/apps';
 import { useLocalize } from '~/hooks';
 import { generateUUID } from '~/utils';
@@ -15,13 +16,14 @@ import { appConversationsState } from './store/appSidebarAtoms';
  * Landing route for `/app/:fid/:type` (no chatId).
  *
  * Two entry modes:
- * - Normal entry (from explore card): resolve to the most recent conversation,
+ * - Web starts a new conversation. Desktop resolves the most recent conversation,
  *   or create a fresh one if the user has none yet. Redirects to
  *   `/app/{chatId}/:fid/:type` and this component unmounts.
  * - Post-delete-all (`location.state.fromDelete === true`): stays mounted and
  *   renders the empty-state panel; no auto-create.
  */
 export default function AppChatEntry() {
+    const { channel } = useClientEnvironment();
     const { fid, type } = useParams();
     const navigate = useNavigate();
     const location = useLocation();
@@ -76,6 +78,10 @@ export default function AppChatEntry() {
     useEffect(() => {
         if (fromDelete || resolvedRef.current || !fid || !type) return;
         resolvedRef.current = true;
+        if (channel === 'web') {
+            navigateToNewChat();
+            return;
+        }
         (async () => {
             try {
                 const res = await getAppConversationsApi(fid, 1, 100) as { data?: { list?: Array<{ chat_id: string }> } };
@@ -95,7 +101,7 @@ export default function AppChatEntry() {
                 navigateToNewChat();
             }
         })();
-    }, [fromDelete, fid, type, navigate, navigateToNewChat, buildQs, deriveReturnTo, location.state]);
+    }, [channel, fromDelete, fid, type, navigate, navigateToNewChat, buildQs, deriveReturnTo, location.state]);
 
     if (fromDelete) {
         return (

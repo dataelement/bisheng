@@ -1,0 +1,186 @@
+/* Conversation layout shared by the client chat pages and the admin assistant preview:
+   message column, question bubble, answer, actions, composer and the centered opening. */
+.dsh-chat-surface {
+  display: flex;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  background: rgb(var(--bg-page));
+  color: rgb(var(--text-1));
+}
+/* Harness reserves a 5px scrollbar and a 2px trailing margin in its conversation column. */
+.dsh-chat-column {
+  --dsh-chat-scroll-clearance:7px;
+  display:flex; flex:1; min-width:0; min-height:0; flex-direction:column;
+  container-type:inline-size; margin-inline-end:var(--dsh-chat-scroll-clearance);
+}
+.dsh-chat-content { width:100%; margin-inline:auto; }
+.dsh-chat-composer-seat { width:100%; margin-inline:auto; flex-shrink:0; }
+.dsh-chat-headline { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:12px 10px; min-height:34px; }
+.dsh-chat-headline-title { max-width:100%; margin:0; text-align:center; color:rgb(var(--text-1)); font-size:26px; font-weight:500; line-height:32px; }
+.dsh-chat-content { max-width:calc(clamp(680px,64%,920px) + 32px); max-width:calc(clamp(680px,64cqw,920px) + 32px); padding-inline:16px; }
+.dsh-chat-composer-seat { max-width:calc(clamp(680px,64%,920px) + 64px); max-width:calc(clamp(680px,64cqw,920px) + 64px); padding:8px 16px 20px; }
+@supports not (margin-inline:auto) {
+  .dsh-chat-content,
+  .dsh-chat-composer-seat {
+    margin-left:auto;
+    margin-right:auto;
+  }
+
+  .dsh-chat-content {
+    padding-left:16px;
+    padding-right:16px;
+  }
+}
+.app-chat-composer .dsh-chat-composer { border:0; border-radius:28px; corner-shape:superellipse(1.5); padding:8px 0 0; background:rgb(var(--dsh-composer-bg, var(--bg-page))); box-shadow:0 0 0 .5px rgb(var(--border-base)),0 2px 8px rgb(0 0 0 / 4%); gap:12px; }
+.app-chat-composer .dsh-chat-composer .dsh-composer-editor { box-sizing:border-box; border:0; min-height:36px; margin:0; padding:4px 8px 0 14px; font-family:inherit; font-size:var(--dsh-composer-font-size, 14px); line-height:var(--dsh-composer-line-height, 24px); color:rgb(var(--text-1)); }
+.dsh-chat-surface .dsh-chat-composer .dsh-composer-editor[data-empty=true]::before { color:rgb(var(--text-3)); }
+.app-chat-composer .dsh-chat-composer:focus-within { outline:1px solid rgb(var(--border-deep)); }
+.app-chat-composer .dsh-composer-toolbar { height:auto; min-height:42px; flex-wrap:wrap; gap:12px; container-type:inline-size; padding:2px 8px 6px; }
+
+/* The application composer keeps its own textarea and attachment picker. */
+.dark .app-chat-composer { --dsh-composer-bg:var(--fill-2); }
+.app-chat-composer .dsh-chat-composer { display:flex; flex-direction:column; row-gap:0; }
+.app-chat-composer .dsh-composer-toolbar { order:1; justify-content:flex-end; gap:8px; margin-block-start:12px; }
+.app-chat-composer .dsh-composer-toolbar > :is(.dsh-composer-add, :has(> .dsh-composer-add)) { margin-inline-end:auto; }
+.app-chat-composer .dsh-composer-writing { border-width:0; }
+.app-chat-composer .dsh-composer-editor { display:block; height:36px; max-height:20rem; }
+.app-chat-composer .dsh-chat-composer .dsh-composer-editor::placeholder { color:rgb(var(--text-3)); }
+.chat-welcome-examples {
+  max-width:var(--dsh-welcome-max-width, calc(clamp(680px,64cqw,920px) + 64px));
+  margin:22px auto 0; padding:0 16px 16px;
+}
+.chat-welcome-examples-list { list-style:none; margin:0; padding:0; }
+.chat-welcome-examples .chat-welcome-example {
+  display:flex; justify-content:flex-start; width:100%; min-width:0; height:auto; min-height:40px;
+  gap:10px; padding:8px 12px; border-radius:var(--dsw-radius-panel, 28px);
+  corner-shape:var(--dsw-corner-shape, superellipse(1.5)); color:rgb(var(--text-2));
+  font-size:14px; line-height:20px; text-align:start; white-space:normal; overflow-wrap:anywhere;
+}
+@media (hover:hover) and (pointer:fine) {
+  .chat-welcome-examples :is(.chat-welcome-examples-next,.chat-welcome-example):hover { background:rgb(var(--fill-2)); }
+}
+@media (pointer:coarse) {
+  .chat-welcome-examples :is(.chat-welcome-examples-next,.chat-welcome-example) { min-height:44px; }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .chat-welcome-examples-list li { animation:chat-welcome-example-in 280ms cubic-bezier(.25,.55,.35,1) backwards; }
+  .chat-welcome-examples-list li:nth-child(2) { animation-delay:100ms; }
+  .chat-welcome-examples-list li:nth-child(3) { animation-delay:200ms; }
+  .chat-welcome-examples-list li:nth-child(4) { animation-delay:300ms; }
+}
+@keyframes chat-welcome-example-in {
+  from { opacity:0; transform:translateX(-8px); }
+  to { opacity:1; transform:translateX(0); }
+}
+
+/* App conversations (assistant, workflow) reuse the chat surface outside the
+   daily-chat palette, so they supply the bubble color and the centered opening. */
+.app-chat-surface { --dsh-bubble-bg:var(--brand-50); }
+.dark .app-chat-surface { --dsh-bubble-bg:var(--fill-2); }
+/* Room for the workflow "run again" button, which floats 56px above the composer. */
+.app-chat-surface.dsh-chat-surface .dsh-chat-content { padding-bottom:72px; }
+.app-chat-surface .dsh-chat-composer-seat { padding-bottom:0; }
+.app-chat-landing {
+  display:grid; flex:1; min-height:0; overflow-y:auto; padding-block:24px 64px;
+  grid-template:minmax(min-content,1fr) auto minmax(min-content,1fr) / minmax(0,1fr);
+}
+.app-chat-welcome {
+  align-self:end; width:100%; margin-inline:auto; padding:0 32px 20px;
+  max-width:calc(clamp(680px,64cqw,920px) + 64px);
+}
+.app-chat-welcome .app-chat-welcome-greeting { margin-top:12px; color:rgb(var(--text-2)); }
+.app-chat-welcome-greeting :is(p,li) { line-height:24px; }
+.app-chat-questions { width:100%; margin-block-start:4px; }
+.app-chat-questions .chat-welcome-example { cursor:pointer; }
+.app-chat-questions .chat-welcome-example:focus-visible { outline:2px solid rgb(var(--brand-500)); outline-offset:-2px; }
+@media (max-width:767px) {
+  .app-chat-welcome { max-width:100%; padding-inline:16px; }
+}
+
+/* The first message owns the 16px top inset, shared with Harness. */
+.dsh-chat-surface .dsh-chat-message-scroll { padding-top:16px; scrollbar-width:thin; }
+.dsh-chat-surface .dsh-chat-content { padding-top:0; padding-bottom:16px; }
+/* The composer seat adds 8px above the input, for an 80px total gap. */
+.dsh-chat-column:has(> .dsh-chat-composer-seat > .dsh-chat-input-shell) .dsh-chat-content { padding-bottom:72px; }
+.dsh-chat-surface .dsh-user-message { padding-block:0; flex-shrink:0; }
+.dsh-chat-surface .dsh-user-message > div:last-child { max-width:min(calc(clamp(680px,64cqw,920px) * .702),82%); }
+.dsh-chat-surface .dsh-user-bubble { padding:10px 16px; border-radius:20px; background:rgb(var(--dsh-bubble-bg)); color:rgb(var(--text-1)); font-size:14px; line-height:22px; }
+.dsh-chat-surface .dsh-assistant-message { padding-block:0; flex-shrink:0; }
+.dsh-chat-surface .dsh-chat-content > :is(.dsh-user-message,.dsh-assistant-message) + :is(.dsh-user-message,.dsh-assistant-message) { margin-top:12px; }
+.dsh-chat-surface .dsh-assistant-message .message-content { padding:0; --markdown-font-size:14px; font-size:14px; line-height:24px; color:rgb(var(--text-1)); word-break:normal; overflow-wrap:anywhere; }
+.dsh-chat-surface .dsh-assistant-message .message-content :is(p,li) { line-height:24px; color:inherit; }
+.dsh-chat-surface .message-content > :first-child { margin-top:0; }
+.dsh-chat-surface .message-content > :last-child { margin-bottom:0; }
+.dsh-chat-surface .message-content > p + p { margin-top:16px; }
+.dsh-chat-surface .message-content :is(h1,h2,h3,h4) { color:inherit; }
+.dsh-chat-surface .message-content :is(pre,table) { max-width:100%; }
+.dsh-chat-surface .dsh-message-actions { min-height:28px; gap:8px; margin-top:16px; margin-left:-6px; color:rgb(var(--text-3)); }
+.dsh-chat-surface .dsh-user-message .dsh-message-actions { margin-top:6px; margin-left:0; gap:8px; }
+.dsh-message-time { font-size:12px; line-height:24px; color:rgb(var(--text-3)); font-variant-numeric:tabular-nums; }
+.dsh-chat-surface .dsh-user-message .dsh-message-time { font-size:13px; padding-right:12px; }
+@media (hover:hover) and (pointer:fine) {
+  .dsh-chat-surface .dsh-chat-content > :is(.dsh-user-message,.dsh-assistant-message):not(:hover) .dsh-message-time { opacity:0; }
+}
+.dsh-chat-surface .dsh-message-actions button { width:28px; height:28px; padding:6px; border-radius:8px; color:rgb(var(--text-3)); }
+.dsh-chat-surface .dsh-message-actions button svg { width:17px; height:17px; color:inherit; }
+.dsh-chat-surface .dsh-user-message .dsh-message-actions button svg { width:15px; height:15px; }
+.dsh-chat-surface .dsh-message-actions button:hover { color:rgb(var(--text-1)); background:rgb(var(--fill-2)); }
+@media (max-width:767px) {
+  .app-chat-composer { --dsh-composer-font-size:16px; }
+  .dsh-chat-column { margin-inline-end:0; }
+  .dsh-chat-column:has(.dsh-chat-landing) { margin-inline-end:var(--dsh-chat-scroll-clearance); }
+  .dsh-chat-content { max-width:100%; padding-inline:16px; }
+  .dsh-chat-composer-seat { max-width:100%; padding:8px 12px max(12px,env(safe-area-inset-bottom)); }
+}
+
+/* Composer controls */
+:is(.dsh-chat-surface,.app-chat-composer) .dsh-composer-add {
+  display:grid; place-items:center; width:28px; height:28px; flex:none;
+  padding:0; border:0; border-radius:999px; cursor:pointer;
+  color:rgb(var(--text-1)); background:var(--dsh-add-background);
+  outline:none;
+}
+:is(.dsh-chat-surface,.app-chat-composer) .dsh-composer-add svg { width:14px; height:14px; }
+:is(.dsh-chat-surface,.app-chat-composer) .dsh-composer-add:disabled { opacity:.5; cursor:default; }
+:is(.dsh-chat-surface,.app-chat-composer) { --dsh-add-background:rgba(0,0,0,.04); }
+body[data-dsh-chat-theme=dark] .dsh-chat-surface,
+.dark .app-chat-composer { --dsh-add-background:rgba(255,255,255,.05); }
+.app-chat-composer .dsh-composer-submit {
+  --dsh-composer-submit-fill: rgb(var(--brand-500));
+  --dsh-composer-submit-hover: rgb(var(--brand-600));
+  display:inline-flex; flex:none; align-items:center; justify-content:center;
+  width:34px; height:34px; padding:5px; border:0; border-radius:50%;
+  transform:translateY(-2px); color:white; background:var(--dsh-composer-submit-fill);
+  transition:background-color 150ms ease-out,transform 150ms ease-out;
+}
+/* The app's submit handler already guards empty drafts and attachment-only sends. */
+.app-chat-composer .dsh-chat-composer .dsh-composer-submit:disabled,
+.app-chat-composer .dsh-chat-composer:not([data-has-attachments]):has(textarea:placeholder-shown) .dsh-composer-send {
+  --dsh-primary-fill: rgb(var(--fill-3));
+  --dsh-primary-hover: var(--dsh-primary-fill);
+  --dsh-primary-foreground: rgb(var(--text-3));
+  background:var(--dsh-primary-fill) !important;
+  color:var(--dsh-primary-foreground) !important;
+  opacity:1;
+}
+.app-chat-composer .dsh-composer-submit svg { width:18px; height:18px; }
+.app-chat-composer .dsh-composer-submit svg { color:inherit; }
+.app-chat-composer .dsh-composer-submit:active:enabled { transform:translateY(-2px) scale(.96); }
+:is(.dsh-chat-surface,.app-chat-composer) .dsh-composer-toolbar button:focus-visible,
+.dsh-chat-surface .dsh-message-actions button:focus-visible {
+  outline:2px solid rgb(var(--brand-500)); outline-offset:2px;
+}
+@media (hover:hover) and (pointer:fine) {
+  :is(.dsh-chat-surface,.app-chat-composer) .dsh-composer-add:hover { background:rgb(var(--fill-1)); }
+  .app-chat-composer .dsh-composer-submit:hover:enabled { background:var(--dsh-composer-submit-hover); }
+}
+@media (prefers-reduced-motion:reduce) {
+  .app-chat-composer .dsh-composer-submit { transition:none; }
+}
+
+/* Step rows */
+.chat-step-appear { animation:chat-step-appear .25s ease-out; }
+@keyframes chat-step-appear { from { opacity:0; transform:translateY(4px); } to { opacity:1; transform:none; } }
+.chat-pending-dot { animation:chat-pending-dot 1s ease-in-out infinite; }
+@keyframes chat-pending-dot { 0%,100% { transform:scale(.6); } 50% { transform:scale(1); } }

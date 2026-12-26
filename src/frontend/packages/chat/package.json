@@ -15,7 +15,10 @@
     "./citation-views": "./src/citations/views.ts",
     "./citation-locate": "./src/citations/citationLocate.ts",
     "./citation-locate-hook": "./src/citations/useCitedPassageLocate.ts",
-    "./citation-inline": "./src/citations/inline.tsx"
+    "./citation-inline": "./src/citations/inline.tsx",
+    "./steps": "./src/steps/index.ts",
+    "./data-answer": "./src/data-answer/index.ts",
+    "./conversation.css": "./src/styles/conversation.css"
   },
   "scripts": {
     "test": "vitest run --maxWorkers=1 --minWorkers=1",
