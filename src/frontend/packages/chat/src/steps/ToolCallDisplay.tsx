@@ -38,7 +38,8 @@ export interface ToolCallDisplayProps {
 
 function classifyToolType(tc: AgentToolCall): "knowledge" | "web" | "tool" {
     // `search_tools` finds and loads tools; its name must not trip the web heuristic.
-    if ((tc.tool_name || "").toLowerCase() === "search_tools") return "tool";
+    // `list_knowledge_bases` returns names, not retrieved chunks.
+    if (["search_tools", "list_knowledge_bases"].includes((tc.tool_name || "").toLowerCase())) return "tool";
     if (tc.tool_type === "knowledge") return "knowledge";
     if (tc.tool_type === "web") return "web";
     // Heuristics for legacy rows / server variants:
@@ -53,6 +54,7 @@ function classifyToolType(tc: AgentToolCall): "knowledge" | "web" | "tool" {
 const BUILTIN_TOOL_I18N: Record<string, string> = {
     ...DATA_SOURCE_TOOL_I18N,
     search_knowledge_bases: "shared:run_steps.knowledge_search",
+    list_knowledge_bases: "shared:run_steps.knowledge_list",
     web_search: "shared:run_steps.web_search",
     web_fetch: "shared:run_steps.web_fetch",
     read_skill_file: "shared:run_steps.read_skill_file",

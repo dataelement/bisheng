@@ -129,6 +129,7 @@ from bisheng.workstation.domain.services.daily_memory import (
     register_session,
 )
 from bisheng.workstation.domain.services.direct_run import DirectRunContext, start_direct_run
+from bisheng.workstation.domain.services.knowledge_selection import build_selection_note, merge_knowledge
 from bisheng.workstation.domain.services.run_dispatch import (
     KIND_ANSWER,
     KIND_BUSY,
@@ -501,6 +502,25 @@ async def _relay_model(conversation_id: str, redis: Any) -> str:
     return str(previous.get("model_id") or "")
 
 
+async def _relay_knowledge(login_user: UserPayload, messages: list[dict]) -> dict | None:
+    """The knowledge bases picked in any of the messages that the user can still view.
+
+    ``submit_task_turn`` refuses the whole turn for one id without permission, and
+    a grant may have been removed while the messages waited.
+    """
+    from bisheng.knowledge.domain.knowledge_rag import KnowledgeRag
+
+    merged = merge_knowledge([message.get("knowledge") for message in messages])
+    if merged is None:
+        return None
+    allowed = await KnowledgeRag.afilter_usable_knowledge_ids(login_user, merged["knowledge_space_ids"])
+    ids = [i for i in merged["knowledge_space_ids"] if i in allowed]
+    if not ids:
+        return None
+    tags = {i: tag for i, tag in merged["knowledge_space_tag_filters"].items() if i in allowed}
+    return {"knowledge_space_ids": ids, "knowledge_space_tag_filters": tags}
+
+
 async def start_planned_relay(item: dict, messages: list[dict], *, redis: Any = None) -> Any:
     """Create and queue the deep-research run that answers unread inbox messages (design §7 item 1).
 
@@ -509,8 +529,9 @@ async def start_planned_relay(item: dict, messages: list[dict], *, redis: Any = 
     ``submit_task_turn``, the code of a normal deep-research send; only these
     differ:
 
-    * the question is the text of all unread messages, oldest first, and the
-      settings (tools, skills, knowledge) are those of the first one;
+    * the question is the text of all unread messages, oldest first, with the
+      knowledge bases and skills picked in any of them (F021); the other settings
+      (tools, data source) are those of the first one;
     * no question row is written: every message got its row when it joined the
       inbox, and ``steer_read`` clears that row's "queued" mark when the run starts;
     * the queue item carries ``item["run_id"]``, the id the conversation is
@@ -525,7 +546,11 @@ async def start_planned_relay(item: dict, messages: list[dict], *, redis: Any = 
     head = messages[0]
     texts = [str(message.get("text") or "") for message in messages if message.get("text")]
     files = [f for message in messages for f in (message.get("files") or [])]
-    knowledge = head.get("knowledge")
+    login_user = await UserPayload.init_login_user(
+        user_id=int(item["user_id"]), user_name="", require_current_super=True
+    )
+    knowledge = await _relay_knowledge(login_user, messages)
+    skills = list(dict.fromkeys(name for message in messages for name in (message.get("skills") or [])))
     data = APIChatCompletion(
         clientTimestamp=str(int(time.time() * 1000)),
         conversationId=conversation_id,
@@ -533,13 +558,10 @@ async def start_planned_relay(item: dict, messages: list[dict], *, redis: Any = 
         text="\n\n".join(texts),
         tools=[ToolPayload(**tool) for tool in (head.get("tools") or []) if isinstance(tool, dict)] or None,
         task_mode=True,
-        skills=list(head.get("skills") or []) or None,
-        use_knowledge_base=UseKnowledgeBaseParam(**knowledge) if isinstance(knowledge, dict) and knowledge else None,
+        skills=skills or None,
+        use_knowledge_base=UseKnowledgeBaseParam(**knowledge) if knowledge else None,
         data_source_id=head.get("data_source_id"),
         files=files or None,
-    )
-    login_user = await UserPayload.init_login_user(
-        user_id=int(item["user_id"]), user_name="", require_current_super=True
     )
     # Before the run is queued: the worker that executes it reads this at ``run_started``.
     await run_message_persist.remember_relay_messages(
@@ -549,7 +571,9 @@ async def start_planned_relay(item: dict, messages: list[dict], *, redis: Any = 
     return version
 
 
-async def _enqueue_planned_resume(conversation_id: str, run_id: str, answer: str, tenant_id: int) -> Any:
+async def _enqueue_planned_resume(
+    conversation_id: str, run_id: str, answer: str, tenant_id: int, *, selection_note: str = ""
+) -> Any:
     """Wake the parked deep-research run ``run_id`` of this conversation with the user's answer.
 
     Same queue item as ``/linsight/workbench/user-input``; the worker resumes
@@ -572,7 +596,11 @@ async def _enqueue_planned_resume(conversation_id: str, run_id: str, answer: str
         )
 
     queue = LinsightQueue("queue", namespace="linsight", redis=await get_redis_client())
-    await queue.put_head(encode_queue_item(version.id, resume=True, user_input=answer, tenant_id=tenant_id))
+    await queue.put_head(
+        encode_queue_item(
+            version.id, resume=True, user_input=answer, tenant_id=tenant_id, selection_note=selection_note or None
+        )
+    )
     return version
 
 
@@ -822,6 +850,10 @@ async def _send(
     else:
         knowledge = await chat_service._resolve_user_kb_selection(data)
     tools = [tool.model_dump() for tool in (data.tools or [])]
+    # The Open API keeps its whitelist and pinned tags; its runs get no note (F021 AC-18).
+    selection_note = ""
+    if session_subject is None:
+        selection_note = await build_selection_note(login_user, knowledge, data.skills)
 
     svc = await run_services()
 
@@ -837,6 +869,7 @@ async def _send(
         # T053: a direct run mounts the selected skills too (AC-45).
         "skills": list(data.skills or []),
         "knowledge": knowledge,
+        "selection_note": selection_note,
         "data_source_id": data.data_source_id,
         "files": data.files or [],
         "user_id": login_user.user_id,
@@ -857,7 +890,15 @@ async def _send(
     try:
         if result.profile == PROFILE_PLANNED:
             return await _start_planned(
-                request, data, login_user, conversation, result, negotiated, memory_register, tenant_id
+                request,
+                data,
+                login_user,
+                conversation,
+                result,
+                negotiated,
+                memory_register,
+                tenant_id,
+                selection_note=selection_note,
             )
         return await _start_direct(
             svc,
@@ -871,6 +912,7 @@ async def _send(
             tenant_id=tenant_id,
             tools=tools,
             knowledge=knowledge if isinstance(knowledge, list) else [],
+            selection_note=selection_note,
             sender=sender,
             session_subject=session_subject,
             execution_lease_id=execution_lease_id,
@@ -884,10 +926,23 @@ async def _send(
         raise
 
 
-async def _start_planned(request, data, login_user, conversation, result, negotiated, memory_register, tenant_id):
+async def _start_planned(
+    request,
+    data,
+    login_user,
+    conversation,
+    result,
+    negotiated,
+    memory_register,
+    tenant_id,
+    *,
+    selection_note: str = "",
+):
     conversation_id = conversation.chat_id
     if result.kind == KIND_ANSWER:
-        version = await _enqueue_planned_resume(conversation_id, result.run_id, data.text or "", tenant_id)
+        version = await _enqueue_planned_resume(
+            conversation_id, result.run_id, data.text or "", tenant_id, selection_note=selection_note
+        )
     else:
 
         async def register(session, _version):
@@ -926,6 +981,7 @@ async def _start_direct(
     tenant_id: int,
     tools: list,
     knowledge: list,
+    selection_note: str = "",
     sender: str,
     session_subject: SessionSubject | None = None,
     execution_lease_id: str | None = None,
@@ -990,6 +1046,7 @@ async def _start_direct(
         tools=tools,
         skills=list(data.skills or []),
         knowledge=knowledge,
+        selection_note=selection_note,
         data_source_id=data.data_source_id,
         files=data.files or [],
         question_message_id=question.id,

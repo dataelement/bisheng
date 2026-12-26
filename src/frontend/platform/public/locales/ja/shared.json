@@ -312,6 +312,7 @@
     "state_knowledge_running": "ナレッジを検索中",
     "state_knowledge_failed": "ナレッジの検索に失敗しました",
     "state_knowledge_done": "ナレッジを検索しました",
+    "state_knowledge_list_done": "ナレッジベースを探しました",
     "state_web_search_running": "ウェブを検索中",
     "state_web_search_failed": "ウェブ検索に失敗しました",
     "state_web_search_done": "ウェブを検索しました",
@@ -328,6 +329,7 @@
     "knowledge_base_fallback": "ナレッジベース",
     "knowledge_base_search_failed": "{{name}} の検索に失敗しました：{{error}}",
     "knowledge_search": "ナレッジベース検索",
+    "knowledge_list": "ナレッジベースを探す",
     "generic_fallback": "ツール",
     "result_count": "{{count}}件の結果",
     "search_tools": "ツールを検索"

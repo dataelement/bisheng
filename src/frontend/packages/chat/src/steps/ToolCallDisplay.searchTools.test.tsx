@@ -19,3 +19,13 @@ it('shows search_tools as a tool step named "Find tools"', () => {
     expect(screen.getByText('shared:run_steps.state_tool_done')).toBeTruthy();
     expect(screen.queryByText('shared:run_steps.state_web_search_done')).toBeNull();
 });
+
+it('shows list_knowledge_bases as a tool step, not as retrieved knowledge (F021 AC-17)', () => {
+    const call: AgentToolCall = {
+        tool_call_id: 't2', tool_name: 'list_knowledge_bases', tool_type: 'tool', inflight: false,
+        results: '{"knowledge_bases": [{"id": "7", "name": "HR"}], "has_more": false}', params: { keyword: 'HR' },
+    } as AgentToolCall;
+    renderInHost(<ToolCallDisplay toolCall={call} />);
+    expect(screen.getByText('shared:run_steps.state_tool_done')).toBeTruthy();
+    expect(screen.queryByText('shared:run_steps.state_knowledge_done')).toBeNull();
+});

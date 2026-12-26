@@ -116,6 +116,7 @@ from bisheng.llm.domain.services.privacy_settings import identify_privacy_questi
 from bisheng.workstation.domain.services import direct_attachments, direct_run_turn
 from bisheng.workstation.domain.services.custom_system_prompt import custom_system_prompt
 from bisheng.workstation.domain.services.direct_attachments import AttachmentIntake, AttachmentView
+from bisheng.workstation.domain.services.knowledge_selection import with_note
 from bisheng.workstation.domain.services.run_dispatch import EXPIRED_REASON, RunDispatchService
 from bisheng.workstation.domain.services.run_lease import LEASE_SECONDS, RENEW_INTERVAL_SECONDS, RunLeaseService
 
@@ -175,6 +176,9 @@ class DirectRunContext:
     tools: list = field(default_factory=list)
     skills: list = field(default_factory=list)
     knowledge: list = field(default_factory=list)
+    # F021: what the user picked with ``text``, written for the model (``knowledge_selection``).
+    # The messages of a relay run carry their own.
+    selection_note: str = ""
     data_source_id: str | None = None
     files: list = field(default_factory=list)
     # Relay run: its input is the unread inbox of the conversation.
@@ -1348,6 +1352,7 @@ class DirectRunner:
                 clock=self._clock,
                 record_wait=metrics.record_steer_wait if metrics is not None else None,
                 on_read=on_read,
+                answer_note=ctx.selection_note if ctx.is_resume else None,
             )
         }
 
@@ -1483,6 +1488,7 @@ class DirectRunner:
                 plan=plan,
                 channel=channel,
                 knowledge_bases_info=list(ctx.knowledge or []) or None,
+                knowledge_discovery=channel == "workbench",
                 data_source_id=ctx.data_source_id,
                 tenant_id=ctx.tenant_id,
                 app_id=ctx.conversation_id,
@@ -1662,7 +1668,7 @@ class DirectRunner:
         from bisheng.linsight.domain import utils as linsight_utils
         from bisheng.linsight.domain.task_exec import LinsightWorkflowTask
 
-        texts = [ctx.text] if ctx.text else []
+        texts = [with_note(ctx.text, ctx.selection_note)] if ctx.text else []
         if ctx.relay:
             # ``_work`` has read the inbox; a direct caller of this function has not.
             unread = ctx.inbox_messages
@@ -1670,7 +1676,7 @@ class DirectRunner:
                 unread = await self.dispatch.drain_inbox(ctx.conversation_id)
             for message in unread:
                 if message.get("text"):
-                    texts.append(message["text"])
+                    texts.append(with_note(message["text"], message.get("selection_note")))
         if not texts:
             raise ValueError(f"direct run {ctx.run_id} has no input message")
 

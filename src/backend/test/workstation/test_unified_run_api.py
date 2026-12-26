@@ -1103,3 +1103,43 @@ async def test_expired_after_resume_keeps_the_rounds_and_the_later_text(world: _
         ("text", "写到一半"),
     ]
     assert stored["events"][3]["results"] == "活动宣传页"
+
+
+# ---- F021: the send entry writes what the user picked for the model
+
+
+async def test_send_writes_the_note_of_each_message(world: _World, client: httpx.AsyncClient, monkeypatch):
+    note = AsyncMock(side_effect=lambda user, knowledge, skills: f"NOTE:{skills}")
+    monkeypatch.setattr(run_send, "build_selection_note", note)
+    gate = asyncio.Event()
+
+    def held_start(ctx, **kwargs):
+        world.started.append(ctx)
+        world.tasks.append(asyncio.create_task(gate.wait()))
+
+    monkeypatch.setattr(run_send, "start_direct_run", held_start)
+    await client.post(f"{PREFIX}/chat/completions", json=_body(skills=["a"]), headers=V2)
+    await client.post(f"{PREFIX}/chat/completions", json=_body(skills=["b"]), headers=V2)
+
+    assert world.started[0].selection_note == "NOTE:['a']"
+    (queued,) = await world.dispatch.drain_inbox(CID)
+    assert queued["selection_note"] == "NOTE:['b']" and queued["text"] == "你好"
+    # The stored question is what the user wrote.
+    assert all("NOTE" not in str(row) for row in world.question_rows)
+
+
+async def test_answer_to_deep_research_carries_the_note(world: _World, client: httpx.AsyncClient, monkeypatch):
+    monkeypatch.setattr(run_send, "build_selection_note", AsyncMock(return_value="NOTE"))
+    run_id = await _park_planned(world)
+    _versions(monkeypatch, [_version("sv-parked", run_id)])
+    await client.post(f"{PREFIX}/chat/completions", json=_body(text="第一种"), headers=V2)
+    assert _ResumeQueue.items[0]["user_input"] == "第一种" and _ResumeQueue.items[0]["selection_note"] == "NOTE"
+
+
+async def test_open_api_send_gets_no_note(world: _World, subject, no_department_limit, monkeypatch):
+    note = AsyncMock(return_value="NOTE")
+    monkeypatch.setattr(run_send, "build_selection_note", note)
+    world.script = ANSWER_SCRIPT
+    await _open_api_send(world, subject)
+    assert world.started[0].selection_note == ""
+    note.assert_not_awaited()

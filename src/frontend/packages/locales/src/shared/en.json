@@ -312,6 +312,7 @@
     "state_knowledge_running": "Searching knowledge",
     "state_knowledge_failed": "Knowledge search failed",
     "state_knowledge_done": "Searched knowledge",
+    "state_knowledge_list_done": "Looked up knowledge bases",
     "state_web_search_running": "Searching the web",
     "state_web_search_failed": "Web search failed",
     "state_web_search_done": "Searched the web",
@@ -328,6 +329,7 @@
     "knowledge_base_fallback": "Knowledge base",
     "knowledge_base_search_failed": "Search in {{name}} failed: {{error}}",
     "knowledge_search": "Knowledge Base Search",
+    "knowledge_list": "Find knowledge bases",
     "generic_fallback": "Tool",
     "result_count": "{{count}} results",
     "search_tools": "Find tools"

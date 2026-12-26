@@ -160,15 +160,16 @@ class _Env:
         assert result.disposition == "started"
         self.run_id = result.run_id
 
-    async def steer(self, text: str) -> str:
+    async def steer(self, text: str, **extra: Any) -> str:
         """A message sent while the run holds the conversation; returns its message id."""
-        result = await self.dispatch.submit(CID, self.message(text))
+        result = await self.dispatch.submit(CID, self.message(text, **extra))
         assert result.disposition == "queued"
         return result.message_id
 
-    def middleware(self) -> InboxMiddleware:
+    def middleware(self, **extra: Any) -> InboxMiddleware:
         return InboxMiddleware(
-            CID,
+            **extra,
+            conversation_id=CID,
             run_id=self.run_id,
             drain=self.dispatch.drain_inbox,
             emit=self.emit,
@@ -257,6 +258,31 @@ async def test_injected_before_next_model_call(env: _Env):
     # Nothing follows the injected message: it does not split a batch of tool messages.
     assert steer_index == len(call_1) - 1
     assert isinstance(call_1[steer_index - 1], ToolMessage)
+
+
+async def test_what_the_user_picked_reaches_the_model_and_not_the_screen(env: _Env):
+    """F021 AC-11, AC-12: each message carries its own note; the shown step has the text only."""
+    await env.start()
+
+    async def on_call(index: int) -> None:
+        if index == 0:
+            await env.steer("查一下", selection_note="<user_selection>A</user_selection>")
+            await env.steer("再写短些")
+
+    env.model.on_call = on_call
+    await env.run(await env.build())
+
+    assert _steer_texts(env.model.inputs[1]) == ["查一下\n\n<user_selection>A</user_selection>", "再写短些"]
+    assert [text for _, text, _ in env.reads] == ["查一下", "再写短些"]
+    assert "user_selection" not in str(env.events)
+
+
+async def test_note_of_an_answer_is_injected_once(env: _Env):
+    """F021 AC-14: the pick made together with an ask_user answer."""
+    await env.start()
+    await env.run(await env.build(inbox=env.middleware(answer_note="NOTE")))
+    assert [_steer_texts(call) for call in env.model.inputs] == [["NOTE"]] * len(env.model.inputs)
+    assert env.reads == [] and env.events == []
 
 
 async def test_does_not_split_a_batch_of_tool_messages(env: _Env):

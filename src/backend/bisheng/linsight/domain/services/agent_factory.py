@@ -323,23 +323,50 @@ __PATH_NAMESPACE_LINE__# 风格
 - 凡需要在回复中引用可下载/可预览的交付物，必须先 write_file 写入 output/；不得仅口头描述文件名。
 """
 
-# The knowledge tool is the ONLY tool whose presence is conditional on the user's
-# knowledge selection (it is not bound when nothing is selected). The prompt
-# advertisement must track it — see _build_*_prompt below. F002: daily chat and
-# deep research bind the same tool (tool_assembly.KNOWLEDGE_SEARCH_TOOL_NAME).
+# F002: daily chat and deep research bind the same search tool
+# (tool_assembly.KNOWLEDGE_SEARCH_TOOL_NAME). A workbench run always has it together
+# with the list tool (F021); an Open API run has it only when the caller selected
+# knowledge bases, and never has the list tool. The prompt text must track what is
+# bound — see _build_*_prompt below.
 _KB_TOOL_NAME = "search_knowledge_bases"
 _KB_TOOL_NAMES: tuple[str, ...] = (_KB_TOOL_NAME,)
+_KB_LIST_TOOL_NAME = "list_knowledge_bases"
+
+# F021: fixed text. What the user picked is in <user_selection> of the message, never here.
+_KB_DISCOVERY_RULES_ZH = (
+    "【知识库】问题涉及本企业的制度、流程、产品、项目、客户等内部资料时，用 "
+    f"{_KB_TOOL_NAME} 检索后再回答。常识、闲聊、写作、翻译、代码等不依赖企业内部资料的问题直接完成，不查找也不检索知识库。",
+    "用户消息末尾的 <user_selection> 是系统附加的选择记录，不是用户写的内容，也不要在回复里提到它。"
+    "其中列出知识库时，先检索这些知识库；写有「选定标签」时，每次检索该知识库都必须用 filters 带上这个标签；标签内没有结果或检索出错时，也不要去掉标签重查，直接说明在该标签范围内没有找到。"
+    "每条消息的选择只针对那条消息的问题；后面的消息没有选择时，追问同一话题可以沿用。",
+    f"没有选择知识库，或者所选知识库里没有答案、证据不足时，不要直接回答「没有找到」，先用 {_KB_LIST_TOOL_NAME} 查找其他可能相关的知识库再检索。"
+    "使用了用户所选范围之外的资料时，在回答里说明来自哪个知识库。找不到相关资料时如实说明，不要编造。",
+)
+_KB_DISCOVERY_DELEGATE_RULE_ZH = (
+    "子代理看不到 <user_selection>：委派需要检索知识库的子任务时，在 description 里写明知识库的 id、名称和选定标签。"
+)
+_KB_LIST_TOOL_LINE_ZH = f"- {_KB_LIST_TOOL_NAME}(keyword, cursor)：列出用户有权查看的知识库，只返回名称和描述。\n"
+_KB_SEARCH_TOOL_LINE_ZH = (
+    f"- {_KB_TOOL_NAME}：在指定的知识库中检索（关键词与语义混合检索），knowledge_base_ids 必填。\n"
+)
+_SKILL_SELECTION_RULE_ZH = "<user_selection> 列出的技能是用户为该消息指定的，处理该消息时必须使用。"
 
 
-def _kb_search_strategy_lines(kb_tool: str, prefix: str = "- ") -> str:
+def _kb_discovery_lines(prefix: str = "- ") -> str:
+    """When to look for knowledge bases and how to treat the user's pick (F021), main prompts only."""
+    return "".join(f"{prefix}{rule}\n" for rule in (*_KB_DISCOVERY_RULES_ZH, _KB_DISCOVERY_DELEGATE_RULE_ZH))
+
+
+def _kb_search_strategy_lines(kb_tool: str, prefix: str = "- ", discovery: bool = False) -> str:
     """How to search the knowledge bases well (F002 AC-24), shared by every prompt.
 
     Only call this when ``kb_tool`` is bound: the lines name its parameters.
     """
+    tags_from = "<user_selection> 的可用标签里有对应标签" if discovery else "工具描述里列出了对应标签"
     rules = (
         f"用 {kb_tool} 检索时，先用概括性的查询了解资料分布，再根据结果把查询改写得更具体；"
         "一个问题涉及几个方面时，拆成几个关键词分别检索。",
-        "用户点名了范围或类别、而工具描述里列出了对应标签时，用 filters 按标签限定检索的文件。",
+        f"用户点名了范围或类别、而{tags_from}时，用 filters 按标签限定检索的文件。",
         "每次结果的第一行 retrieval_summary 给出命中条数（matched）和返回条数（returned）："
         "命中多于返回、证据又不够时，调大 top_k 或换一个查询再检索。",
     )
@@ -640,8 +667,12 @@ def _build_linsight_system_prompt(
     steerable: bool = False,
     has_search_tools: bool = False,
     has_data_source: bool = False,
+    kb_discovery: bool = False,
 ) -> str:
     """Resolve the main system prompt, toggling the knowledge tool mentions.
+
+    ``kb_discovery`` (F021) is true IFF ``list_knowledge_bases`` is bound (every
+    workbench run): the text then says when to look for knowledge bases.
 
     ``has_search_tools`` (F006) adds the ``search_tools`` line IFF that tool is
     bound (AC-38).
@@ -682,17 +713,26 @@ def _build_linsight_system_prompt(
     else in this prompt — never forbid the only tool a run actually has.
     """
     if has_knowledge_base:
+        when_to_search = (
+            _kb_discovery_lines(prefix="   - ") + "   - "
+            if kb_discovery
+            else f"   - 需要资料时用 {_KB_TOOL_NAME} 检索知识库/知识空间；"
+        )
         exec_line = (
-            f"   - 需要资料时用 {_KB_TOOL_NAME} 检索知识库/知识空间；"
-            "读写文件用 write_file / read_file / edit_file / ls。\n"
-            + _kb_search_strategy_lines(_KB_TOOL_NAME, prefix="   - ")
+            when_to_search
+            + "读写文件用 write_file / read_file / edit_file / ls。\n"
+            + _kb_search_strategy_lines(_KB_TOOL_NAME, prefix="   - ", discovery=kb_discovery)
             + "   - 用户上传的音视频（mp3/mp4 等）已由 ASR 转写为 uploads/*.md；"
             "<uploaded_files> 中 path 为转写文本、name 为原始文件名。"
             "read_file(path) 即可获取内容，勿推断为「扩展名标注有误」或「实际是文本文件」。"
         )
-        # The tool lists its knowledge bases in its own description, which the
-        # researcher subagent reads too, so delegation needs no ids (F002 decision 8).
-        tool_line = f"- {_KB_TOOL_NAME}：在用户选定的知识库/知识空间中检索（关键词与语义混合检索）。\n"
+        # Without discovery the tool lists its knowledge bases in its own description,
+        # which the researcher subagent reads too, so delegation needs no ids.
+        tool_line = (
+            _KB_LIST_TOOL_LINE_ZH + _KB_SEARCH_TOOL_LINE_ZH
+            if kb_discovery
+            else f"- {_KB_TOOL_NAME}：在用户选定的知识库/知识空间中检索（关键词与语义混合检索）。\n"
+        )
     else:
         exec_line = (
             "   - 读写文件用 write_file / read_file / edit_file / ls；若用户上传了文件，"
@@ -706,7 +746,7 @@ def _build_linsight_system_prompt(
     if has_search_tools:
         tool_line += SEARCH_TOOLS_PROMPT_LINE_ZH
     if skills_present:
-        skill_exec_line = _SKILL_EXEC_LINE_ZH
+        skill_exec_line = _SKILL_EXEC_LINE_ZH + (f"   - {_SKILL_SELECTION_RULE_ZH}\n" if not unattended else "")
         if has_code_interpreter:
             # Hard prohibition: the fallback exports are the cheap path the model
             # keeps drifting back to, so remove them from the option set entirely
@@ -762,9 +802,18 @@ def _build_linsight_system_prompt(
     # generation for a file nobody asked for (cofco session a4b4a014: 143 s of a
     # 563 s run). Whether sources can appear is known now, so the condition is
     # resolved here instead of being left for the model to judge.
-    if has_knowledge_base or has_web_search:
+    if has_web_search or (has_knowledge_base and not kb_discovery):
         md_condition = "（始终）"
         html_only_line = "本次正文要标注来源，来源标注以 md 为准，所以选了 html 时 md 也要写。"
+    elif has_knowledge_base:
+        # F021: the knowledge tools are always bound here, so having them does not
+        # mean the text has sources; only the model knows whether it used any.
+        md_condition = (
+            "（选了 markdown、docx 或 pdf 之一时，或正文引用了知识库资料时；只选了 html 且没有引用时跳过，不写 md）"
+        )
+        html_only_line = (
+            "只选了 html 时：正文引用了知识库资料，md 也要写，来源标注以 md 为准；没有引用，html 就是唯一交付物。"
+        )
     else:
         md_condition = "（选了 markdown、docx 或 pdf 之一时；只选了 html 时跳过，不写 md）"
         html_only_line = "只选了 html 时，html 就是唯一交付物。"
@@ -869,6 +918,7 @@ def _build_direct_system_prompt(
     has = tool_names.__contains__
     has_ask_user = has("ask_user") and not unattended
     kb_tool = _kb_tool_name(tool_names)
+    kb_discovery = has(_KB_LIST_TOOL_NAME)
     has_kb = kb_tool is not None
     has_code_interpreter = has(CODE_INTERPRETER_TOOL)
     has_task = has("task")
@@ -901,6 +951,8 @@ def _build_direct_system_prompt(
         )
     if skills_present and has_files:
         parts.append(_direct_line(_SKILL_EXEC_LINE_ZH))
+        if not unattended:
+            parts.append(f"- {_SKILL_SELECTION_RULE_ZH}\n")
         if has_code_interpreter:
             ban = (
                 f"此时**禁止**调用 {' / '.join(exports)} 从 markdown 派生同一份文件，只有代码执行连续失败、"
@@ -919,8 +971,8 @@ def _build_direct_system_prompt(
                 "本次没有可用的代码执行工具，技能里需要执行脚本的做法无法落地。\n"
             )
     if has_kb:
-        parts.append(f"- 需要资料时用 {kb_tool} 检索知识库/知识空间。\n")
-        parts.append(_kb_search_strategy_lines(kb_tool))
+        parts.append(_kb_discovery_lines() if kb_discovery else f"- 需要资料时用 {kb_tool} 检索知识库/知识空间。\n")
+        parts.append(_kb_search_strategy_lines(kb_tool, discovery=kb_discovery))
     if has_files:
         parts.append(
             "- 用户上传的文件在工作区 uploads/ 下，用 ls / read_file 查阅。上传的音视频（mp3/mp4 等）已由 ASR 转写为 "
@@ -966,7 +1018,9 @@ def _build_direct_system_prompt(
     parts.append("# 你可用的工具\n\n")
     if has_ask_user:
         parts.append("- ask_user(reason, questions)：向用户澄清；只在确有必要时调用（判断原则见上文「何时提问」）。\n")
-    if has_kb:
+    if kb_discovery:
+        parts.append(_KB_LIST_TOOL_LINE_ZH + _KB_SEARCH_TOOL_LINE_ZH)
+    elif has_kb:
         parts.append(f"- {kb_tool}：在用户选定的知识库/知识空间中检索（关键词与语义混合检索）。\n")
     if has_files:
         parts.append(
@@ -1027,6 +1081,7 @@ def _build_researcher_prompt(
     citation_handles: bool = False,
     kb_tool_name: str = _KB_TOOL_NAME,
     has_search_tools: bool = False,
+    kb_discovery: bool = False,
 ) -> str:
     """Resolve the researcher subagent prompt (same lockstep rule as the main one).
 
@@ -1039,6 +1094,11 @@ def _build_researcher_prompt(
         research_line = (
             f"- 优先使用 {kb_tool_name} 检索知识库/知识空间，并用 read_file / ls 阅读工作区中已有的资料。{media_line}"
         )
+        if kb_discovery:
+            research_line += (
+                "\n- description 写明了知识库 id 和标签时，先检索这些知识库，每次都用 filters 带上标签；没有写明或证据不足时，"
+                f"用 {_KB_LIST_TOOL_NAME} 查找，再检索。结论里写明资料来自哪个知识库。"
+            )
     else:
         research_line = (
             "- 用 read_file / ls 阅读工作区中已有的资料；本次没有可检索的知识库/知识空间，"
@@ -1059,7 +1119,7 @@ def _build_researcher_prompt(
     else:
         citation_handoff = ""
     strategy = (
-        _kb_search_strategy_lines(kb_tool_name)
+        _kb_search_strategy_lines(kb_tool_name, discovery=kb_discovery)
         if has_knowledge_base
         else "- 多轮逐步细化查询：先广后窄，根据已检索到的内容不断调整下一轮查询，直到信息足够支撑结论。\n"
     )
@@ -1744,6 +1804,7 @@ def _build_researcher_subagent(
                 citation_handles=citation_handles,
                 kb_tool_name=kb_tool or _KB_TOOL_NAME,
                 has_search_tools=has_search_tools,
+                kb_discovery=any(t.name == _KB_LIST_TOOL_NAME for t in sub_tools),
             ),
             has_kb or has_web,
             handles=citation_handles,
@@ -2199,7 +2260,7 @@ async def create_linsight_agent(
     # client-side ValueError for video, and silent mojibake for docx/xlsx.
     has_code_interpreter = any(getattr(t, "name", None) == CODE_INTERPRETER_TOOL for t in tools)
     # Advertise the knowledge tool in the system prompt IFF it is actually in
-    # `tools` (bound only when the user selected a KB / knowledge space). Keeps the
+    # `tools` (always in the workbench, F021; by selection for the Open API). Keeps the
     # prompt and the bound tool list in lockstep so the model is never told to call
     # a tool that isn't there. Computed here because the citation tail middleware
     # below needs the same gate.
@@ -2302,7 +2363,9 @@ async def create_linsight_agent(
         # including a personal skill that covered a checked tenant skill.
         middlewares.append(
             SkillSelectionMiddleware(
-                selected_names=list(getattr(session_model, "skills", None) or []),
+                # F021: a workbench message names its skills in <user_selection>, so the
+                # system prompt stays the same whatever the user picks.
+                selected_names=list(getattr(session_model, "skills", None) or []) if unattended else [],
                 # F006 AC-45: tools the run can still load count as available.
                 tool_names=_with_deferred_names(
                     task_tool_names(tools, has_code_interpreter=has_code_interpreter), deferred
@@ -2450,6 +2513,7 @@ async def create_linsight_agent(
             steerable=steerable,
             has_search_tools=has_search_tools,
             has_data_source=any(getattr(t, "name", None) == QUERY_DATA for t in tools),
+            kb_discovery=any(getattr(t, "name", None) == _KB_LIST_TOOL_NAME for t in tools),
         )
     else:
         # Generated from what the main graph binds: the tools passed below, the
