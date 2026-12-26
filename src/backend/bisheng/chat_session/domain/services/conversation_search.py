@@ -1,40 +1,28 @@
-from threading import Lock
-
-from sqlalchemy.exc import IntegrityError
+from loguru import logger
+from redis.exceptions import RedisError
 
 from bisheng.chat_session.domain.repositories import search
 from bisheng.chat_session.domain.services.chat_message_service import _resolve_leaf_tenant_id
 from bisheng.chat_session.domain.session_subject import SessionSubject
-
-_running: set[SessionSubject] = set()
-_guard = Lock()
+from bisheng.core.cache.redis_manager import get_redis_client_sync
 
 
 def actor(user):
     return SessionSubject.natural_person(tenant_id=_resolve_leaf_tenant_id(user), user_id=user.user_id)
 
 
-def backfill(subject):
-    # Polling and multiple tabs should not rebuild the same history in this worker.
-    with _guard:
-        if subject in _running:
-            return
-        _running.add(subject)
-    try:
-        for _ in range(10):
-            if not search.refresh(subject, 100):
-                break
-    except IntegrityError:
-        # Another worker can commit the same batch first.
-        return
-    finally:
-        with _guard:
-            _running.discard(subject)
-
-
 def results(user, keyword, offset):
     subject = actor(user)
-    return search.search(subject, keyword.strip(), offset if keyword.strip() else 0)
+    page = search.search(subject, keyword.strip(), offset if keyword.strip() else 0)
+    if keyword.strip():
+        try:
+            page["indexing"] = bool(
+                get_redis_client_sync().connection.exists(f"chat:index:{subject.tenant_id}:backfill")
+            )
+        except RedisError:
+            # Progress is advisory. Do not fail search if the worker heartbeat is unavailable.
+            logger.warning("Search progress unavailable tenant={}", subject.tenant_id)
+    return page
 
 
 def window(user, request):

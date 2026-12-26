@@ -839,6 +839,9 @@ class ScheduleCenterProcess(Process):
             register_f048_permission_runtime_context(initialize)
             register_department_projection_runtime_context()
 
+        from bisheng.chat_session.domain.services.search_events import register_search_events
+
+        register_search_events()
         loop.run_until_complete(_prepare_reference_runtime())
 
         # F004: a direct run executed by this worker hands its relay run to this queue.
