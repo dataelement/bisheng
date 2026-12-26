@@ -5,16 +5,7 @@
  */
 import { USER_MESSAGE_STEP_TYPE } from '~/components/Chat/steerRows';
 import { failureMetadataEqual } from '~/utils/failureInfo';
-import type {
-    DeepStepGroup,
-    ExecStepEventData,
-    FlowNode,
-    MergedStep,
-    SubagentAgent,
-    SubagentGroup,
-    SubagentSegment,
-    TimelineNode,
-} from './execTypes';
+import type { ExecStepEventData, FlowNode, MergedStep, SubagentAgent, SubagentGroup, SubagentSegment, TimelineNode } from './execTypes';
 
 /**
  * Explode a namespace-grouped subagent team into one flat top-level segment per
@@ -410,9 +401,7 @@ export function buildTimelineGroups(steps: MergedStep[]): TimelineNode[] {
             }
             return min;
         }
-        if (n.kind === 'deep_step_group') return n.startedAt;
-        if (n.kind === 'intent' || n.kind === 'user_message') return n.startedAt;
-        return n.step.startedAt;
+        return n.startedAt;
     };
     for (let i = 0; i < out.length; i++) {
         const n = out[i];
@@ -445,43 +434,4 @@ export function buildTimelineGroups(steps: MergedStep[]): TimelineNode[] {
  */
 export function hasRenderableTimeline(history: ExecStepEventData[] | null | undefined): boolean {
     return buildTimelineGroups(mergeStepFrames(history)).length > 0;
-}
-
-/** True if a timeline node is still running (any agent / any step / the step). */
-export function isTimelineNodeRunning(node: TimelineNode): boolean {
-    if (node.kind === 'subagent_group') return node.agents.some((a) => a.step.running);
-    if (node.kind === 'deep_step_group') return node.running;
-    // An intent node is an already-answered clarify — it carries no step to run.
-    if (node.kind === 'intent' || node.kind === 'user_message') return false;
-    return node.step.running;
-}
-
-/** True if a flow node is still running (any agent for a group; the step otherwise). */
-export function isFlowNodeRunning(node: FlowNode): boolean {
-    return node.kind === 'subagent_group' ? node.agents.some((a) => a.step.running) : node.step.running;
-}
-
-/**
- * The flow node a collapsed task header should summarize: the last running node,
- * or the most recent node if none is running. Returns null for an empty history.
- */
-export function activeFlowNode(history: ExecStepEventData[] | null | undefined): FlowNode | null {
-    // Exclude write_todos boundary markers AND call_user_input clarifies: both are
-    // segment cuts, never a renderable header — returning one would let a consumer
-    // render it as a row ("已更新任务清单" / a stray intent), breaking the same
-    // contract buildTimelineGroups enforces (write_todos cut, clarify → IntentRow).
-    const nodes = buildFlowNodes(mergeStepFrames(history)).filter(
-        (n) =>
-            !(
-                n.kind === 'step' &&
-                (isSegmentBoundary(n.step) ||
-                    n.step.stepType === 'call_user_input' ||
-                    n.step.stepType === USER_MESSAGE_STEP_TYPE)
-            ),
-    );
-    if (!nodes.length) return null;
-    for (let i = nodes.length - 1; i >= 0; i--) {
-        if (isFlowNodeRunning(nodes[i])) return nodes[i];
-    }
-    return nodes[nodes.length - 1];
 }

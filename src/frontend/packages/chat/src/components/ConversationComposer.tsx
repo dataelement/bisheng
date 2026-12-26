@@ -4,6 +4,8 @@ import { useRef, useState, type ClipboardEventHandler, type CompositionEventHand
 
 interface ConversationComposerAppearance {
   root?: string;
+  /** Width and gutters of the centered column. */
+  seat?: string;
   panel?: string;
   toolbar?: string;
   field?: string;
@@ -16,6 +18,23 @@ interface ConversationComposerAppearance {
   attachIcon?: ReactNode;
   sendIcon?: ReactNode;
 }
+
+/** The composer of app conversations. Its styles are in `@bisheng/chat/conversation.css`. */
+export const APP_COMPOSER_APPEARANCE: ConversationComposerAppearance = {
+  root: 'app-chat-composer',
+  seat: 'dsh-chat-composer-seat',
+  panel: 'dsh-chat-composer',
+  toolbar: 'dsh-composer-toolbar',
+  field: 'dsh-composer-writing',
+  editor: 'dsh-composer-editor',
+  hint: 'text-caption text-text-3',
+  rows: 1,
+  attachButton: 'dsh-composer-add',
+  sendButton: 'dsh-composer-submit dsh-composer-send',
+  stopButton: 'dsh-composer-submit',
+  attachIcon: <Outlined.Plus size={14} aria-hidden />,
+  sendIcon: <Outlined.ArrowUp size={18} aria-hidden />,
+};
 
 export interface ConversationComposerProps {
   inputRef: RefObject<HTMLTextAreaElement>;
@@ -60,7 +79,7 @@ export function ConversationComposer({ inputRef, canExecute, inputDisabled = fal
     finally { inFlight.current = false; setPending(false); }
   };
   return <div className={cn('z-10 w-full shrink-0', appearance?.root ?? 'bg-[#fff] dark:bg-[#1B1B1B]')}>
-    <div className="mx-auto w-full max-w-[800px] px-4 pt-1">
+    <div className={appearance?.seat ?? 'mx-auto w-full max-w-[800px] px-4 pt-1'}>
       {overlay}
       <div className={cn('relative', appearance?.panel ?? 'px-4 rounded-3xl')}
         data-has-attachments={hasAttachments || undefined}

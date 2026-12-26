@@ -13,12 +13,10 @@ import { useAuthContext, useVersionManagementEnabled } from "~/hooks";
 export function useKnowledgeSpaceHeader({
   space,
   currentFolderId,
-  onDeleteFile,
+  onRefreshFiles,
   localize,
   showToast,
 }: UseKnowledgeSpaceHeaderOptions) {
-  const isAdmin =
-    space.role === SpaceRole.CREATOR || space.role === SpaceRole.ADMIN;
   const { actions: spaceActions, ensureSpaceActions } =
     useKnowledgeSpaceActions([space.id]);
   useEffect(() => {
@@ -74,7 +72,7 @@ export function useKnowledgeSpaceHeader({
     });
     queryClient.invalidateQueries({ queryKey: ["file-versions"] });
     // Signal parent to reload file list (same pattern used by batch delete/retry).
-    onDeleteFile("");
+    onRefreshFiles();
   };
 
   // Share = copy the space share link (mirrors the desktop CopyShareLinkButton);
@@ -99,7 +97,6 @@ export function useKnowledgeSpaceHeader({
   };
 
   return {
-    isAdmin,
     ensureSpaceActions,
     canShareSpace,
     canDeleteSpace,

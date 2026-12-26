@@ -42,25 +42,6 @@ def user_message(msg_id, conversation_id, sender, text):
     return f"event: message\ndata: {msg}\n\n"
 
 
-def step_message(step_id, run_id, index, msg_id):
-    msg = json.dumps(
-        {
-            "event": "on_run_step",
-            "data": {
-                "id": step_id,
-                "runId": run_id,
-                "type": "message_creation",
-                "index": index,
-                "stepDetails": {
-                    "type": "message_creation",
-                    "message_creation": {"message_id": msg_id},
-                },
-            },
-        }
-    )
-    return f"event: message\ndata: {msg}\n\n"
-
-
 async def resolve_title_llm(chat_llm: BaseChatModel, login_user: UserPayload) -> BaseChatModel:
     """Pick the model that names a workbench conversation.
 

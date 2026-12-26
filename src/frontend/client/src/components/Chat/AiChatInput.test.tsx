@@ -28,7 +28,7 @@ let mockSelectedTools: { id: number; name: string; auto?: boolean }[] = [];
 jest.mock('~/store', () => ({ __esModule: true, default: { selectedAgentTools: 'tools' } }));
 jest.mock('@tanstack/react-query', () => ({ useQuery: () => ({ data: mockAvailableSkills }), useQueryClient: () => ({}) }));
 jest.mock('~/api/skillCenter', () => ({ setSkillAvailability: jest.fn() }));
-jest.mock('~/api/linsight', () => ({ getSelectableSkills: jest.fn(), checkFileParseStatus: jest.fn() }));
+jest.mock('~/api/linsight', () => ({ getSelectableSkills: jest.fn() }));
 jest.mock('react-router-dom', () => ({ useNavigate: () => jest.fn() }));
 jest.mock('recoil', () => ({
   useRecoilValue: () => ({}),
@@ -109,7 +109,7 @@ function props() {
   return {
     bsConfig: config, selectedOrgKbs: knowledge, onSelectedOrgKbsChange: jest.fn(),
     features: { taskModeEntry: true, taskMode: true }, modelOptions: [{ id: 'model' }],
-    onSend: jest.fn(), onStop: jest.fn(), onScrollToBottom: jest.fn(), onToggleTaskMode: jest.fn(),
+    onSend: jest.fn(), onStop: jest.fn(), onToggleTaskMode: jest.fn(),
   };
 }
 beforeEach(() => { mockSetSkills.mockClear(); mockAvailableSkills = mockSkills; mockSelectedTools = []; mockUseRealUploader = false; });
@@ -596,11 +596,8 @@ test('conversation composer shows no stop button when nothing runs', () => {
   expect(screen.getByRole('button', { name: 'Send message' })).toBeInTheDocument();
 });
 
-test.each([
-  ['the input is not the conversation composer', {}],
-  ['the input is the /linsight composer', { composerIdentity: 'c1', isLingsi: true }],
-])('a streaming run still blocks the composer when %s', (_name, extra) => {
-  const input = { ...props(), features: { taskMode: false }, ...extra };
+test('a streaming run still blocks the composer when the input is not the conversation composer', () => {
+  const input = { ...props(), features: { taskMode: false } };
   render(<AiChatInput {...input} allowConfiguration={false} isStreaming value="Change step 3" />);
   expect(screen.getByRole('textbox')).toHaveAttribute('contenteditable', 'false');
   expect(screen.queryByRole('button', { name: 'Send message' })).toBeNull();

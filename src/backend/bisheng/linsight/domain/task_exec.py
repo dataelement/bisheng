@@ -1096,6 +1096,7 @@ class LinsightWorkflowTask:
         user_input=None,
         tenant_id: int | None = None,
         run_id: str | None = None,
+        selection_note: str | None = None,
     ) -> None:
         """Resume a parked (WAITING_FOR_USER_INPUT) task after the user answered.
 
@@ -1111,7 +1112,10 @@ class LinsightWorkflowTask:
         self._run_id_hint = run_id
         self._unified_resume = True
         self._unified_answer = user_input
-        self._queue_item = self._encode_own_queue_item(tenant_id=tenant_id, resume=True, user_input=user_input)
+        self._answer_note = selection_note
+        self._queue_item = self._encode_own_queue_item(
+            tenant_id=tenant_id, resume=True, user_input=user_input, selection_note=selection_note
+        )
         trace_id_var.set(self.session_version_id)
         logger.info(f"Resume the task: session_version_id={self.session_version_id}")
         tenant_context_token: Token | None = None
@@ -2185,23 +2189,40 @@ class LinsightWorkflowTask:
         return scope
 
     async def _build_task_knowledge_tool(self, session_model: LinsightSessionVersion) -> list:
-        """The workstation knowledge search tool for this run, or [] with nothing selected (F002).
+        """The knowledge tools of this run, from the same builders as daily chat (F002).
 
-        The same builder as daily chat: the selected bases are the whitelist, the
-        pinned tag scopes the search, and the run's citation scope numbers the hits.
-        Images are read by KbImageViewMiddleware, so no image registry is passed.
+        A workbench run always gets the list and the search tool (F021). An Open API
+        run gets the search tool only when it selected knowledge bases: they are the
+        whitelist and the pinned tag scopes the search. The run's citation scope
+        numbers the hits. Images are read by KbImageViewMiddleware, so no image
+        registry is passed.
         """
         from bisheng.citation.domain.services.citation_prompt_helper import CitationRegistryCollector
         from bisheng.common.constants.enums.telemetry import ApplicationTypeEnum
+        from bisheng.linsight.domain.services.unattended_run import is_unattended_run
         from bisheng.workstation.domain.services.chat_service import (
+            _build_knowledge_list_tool,
             _build_knowledge_search_tool,
             _knowledge_bases_info,
         )
 
         try:
+            if not is_unattended_run(session_model):
+                login_user = await self._knowledge_search_user(session_model)
+                if login_user is None:
+                    return []
+                tool = await _build_knowledge_search_tool(
+                    [],
+                    login_user,
+                    CitationRegistryCollector(),
+                    citation_scope=await self._run_citation_scope(session_model),
+                    app_type=ApplicationTypeEnum.LINSIGHT,
+                    allow_discovery=True,
+                )
+                return [_build_knowledge_list_tool(login_user), tool]
             kbs = await self._resolve_user_knowledge_bases(session_model)
-            login_user = await self._knowledge_search_user(session_model, {str(kb.id) for kb in kbs})
-            if not kbs or login_user is None:
+            login_user = await self._knowledge_search_user(session_model) if kbs else None
+            if login_user is None:
                 return []
 
             # Queued and resumed runs may outlive a grant. Filter before building model-visible metadata.
@@ -2229,6 +2250,23 @@ class LinsightWorkflowTask:
             )
             return []
         return [tool] if tool is not None else []
+
+    async def _selection_note(self, session_model: LinsightSessionVersion) -> str:
+        """What the user picked for this turn, written for the model (F021). "" for the Open API."""
+        from bisheng.linsight.domain.services.unattended_run import is_unattended_run
+        from bisheng.workstation.domain.services.knowledge_selection import build_selection_note, selected_ids
+
+        if is_unattended_run(session_model):
+            return ""
+        knowledge = {
+            "organization_knowledge_ids": getattr(session_model, "organization_knowledge_ids", None),
+            "knowledge_space_ids": getattr(session_model, "knowledge_space_ids", None),
+            "knowledge_space_tag_filters": getattr(session_model, "knowledge_space_tag_filters", None),
+        }
+        login_user = await self._knowledge_search_user(session_model) if selected_ids(knowledge)[0] else None
+        if login_user is None:
+            knowledge = None
+        return await build_selection_note(login_user, knowledge, getattr(session_model, "skills", None))
 
     async def _create_agent(self, session_model: LinsightSessionVersion, tools: list, checkpointer=None):
         """Create the deepagents-backed agent (F035 §2.1).
@@ -2316,6 +2354,7 @@ class LinsightWorkflowTask:
             clock=self._unified_clock,
             record_wait=metrics.record_steer_wait if metrics is not None else None,
             on_read=self._push_user_message_step,
+            answer_note=getattr(self, "_answer_note", None),
         )
 
     async def _push_user_message_step(self, message_id: str, text: str) -> None:
@@ -2624,10 +2663,11 @@ class LinsightWorkflowTask:
             # this turn's question (the per-session checkpointer can't see earlier
             # daily/task turns — design §3.2).
             history_summary = await self._prior_context_for_run(session_model)
-            # First-message input: prior context + question + file pointer block. The
-            # selected knowledge bases are listed in the knowledge tool's own
-            # description (F002 decision 8), not here.
-            task_input = self._build_agent_input(session_model, file_list, history_summary)
+            # First-message input: prior context + question + what the user picked (F021)
+            # + file pointer block.
+            task_input = self._build_agent_input(
+                session_model, file_list, history_summary, await self._selection_note(session_model)
+            )
             await self._stream_agent(agent, task_input, session_model)
 
         try:
@@ -2670,6 +2710,7 @@ class LinsightWorkflowTask:
         session_model: LinsightSessionVersion,
         file_list,
         history_summary: str | None = None,
+        selection_note: str | None = None,
     ) -> dict:
         """Assemble the first-message input for the deepagents graph.
 
@@ -2689,6 +2730,8 @@ class LinsightWorkflowTask:
             # # 前情回顾) so it is clearly delimited from the time
             # block above it instead of bleeding into it.
             parts.append(f"# 用户问题\n{session_model.question}")
+        if selection_note:
+            parts.append(f"\n{selection_note}")
         if file_list:
             # file_list is a list[str] (prepare_file_list returns a single-element
             # list holding the <uploaded_files> block). Join it — interpolating the
@@ -2729,9 +2772,9 @@ class LinsightWorkflowTask:
             return []
 
     @staticmethod
-    async def _knowledge_search_user(session_model: LinsightSessionVersion, allowed_knowledge_ids: set[str]):
-        """The user the knowledge tool searches as, or None when there is nothing to search."""
-        if not allowed_knowledge_ids or getattr(session_model, "user_id", None) is None:
+    async def _knowledge_search_user(session_model: LinsightSessionVersion):
+        """The user the knowledge tools search as, or None for a run without an owner."""
+        if getattr(session_model, "user_id", None) is None:
             return None
         from bisheng.common.dependencies.user_deps import UserPayload
 

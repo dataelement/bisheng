@@ -41,9 +41,7 @@ export function isKnowledgeApprovalRejected(file: KnowledgeFile): boolean {
 }
 
 export {
-    isWebLinkKnowledgeFile,
     resolveWebLinkDisplayName,
-    toWebLinkFileName,
 } from "~/api/knowledge";
 
 /**
@@ -144,9 +142,6 @@ export const ALLOWED_MIME_TYPES = [
 const ALLOWED_MIME_TYPES_NO_ETL4LM: readonly string[] = ALLOWED_MIME_TYPES.filter(
     (m) => !m.startsWith("image/")
 );
-
-/** Accept attribute value for <input type="file"> — full set, prefer `getFileInputAccept()`. */
-export const FILE_INPUT_ACCEPT = ALLOWED_EXTENSIONS.map(e => `.${e}`).join(",");
 
 /** Returns extension list based on whether ETL4LM is deployed. */
 export function getAllowedExtensions(
@@ -283,22 +278,6 @@ export function triggerUrlDownload(url: string, filename?: string) {
     document.body.removeChild(a);
 }
 
-/** Format ISO date string for display — shows time if today, otherwise date */
-export function formatTime(dateString: string): string {
-    const date = new Date(dateString);
-    const yyyy = date.getFullYear();
-    const mm = String(date.getMonth() + 1).padStart(2, "0");
-    const dd = String(date.getDate()).padStart(2, "0");
-    const HH = String(date.getHours()).padStart(2, "0");
-    const min = String(date.getMinutes()).padStart(2, "0");
-
-    const now = new Date();
-    const isToday = date.toDateString() === now.toDateString();
-
-    const todayStr = i18next.t("com_ui_date_today");
-    return isToday ? `${todayStr} ${HH}:${min}` : `${yyyy}-${mm}-${dd} ${HH}:${min}`;
-}
-
 /**
  * Card-mode compact date display.
  * Today  → "HH:mm"
@@ -381,31 +360,6 @@ export function filterFolderUploadFiles(
         valid.push(file);
     }
     return { valid, oversizeCount, unsupportedCount };
-}
-
-/**
- * Validate a single file for upload eligibility (size + extension).
- * @param file - File to validate
- * @param maxSizeMB - Maximum file size in MB (from env config or default 200)
- * Returns an error message string, or null if valid.
- */
-export function validateFileForUpload(
-    file: File,
-    maxSizeMB: number = DEFAULT_MAX_FILE_SIZE_MB,
-    limits?: UploadSizeLimits,
-): string | null {
-    const resolvedLimits = limits ?? { defaultMaxMB: maxSizeMB, mediaMaxMB: maxSizeMB };
-    if (file.size > getMaxFileSizeBytesForFile(file.name, resolvedLimits)) {
-        return i18next.t("com_knowledge.file_exceeds_limit", {
-            name: file.name,
-            size: getMaxFileSizeMBForFile(file.name, resolvedLimits),
-        });
-    }
-    const ext = file.name.split(".").pop()?.toLowerCase();
-    if (!ext || !(ALLOWED_EXTENSIONS as readonly string[]).includes(ext)) {
-        return i18next.t("com_knowledge.unsupported_file_format", { 0: file.name });
-    }
-    return null;
 }
 
 /**

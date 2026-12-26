@@ -38,8 +38,6 @@ import { handleComposerResourceKeyDown } from "./Input/composerResourceKeyboard"
 import { AttachmentBar } from "~/components/Chat/Input/AttachmentBar";
 import DragDropOverlay from "~/components/Chat/Input/Files/DragDropOverlay";
 import { Outlined } from "bisheng-icons";
-import { ArrowDown } from "lucide-react";
-import { Button } from "~/components/ui";
 import { useVoiceDraft } from "~/hooks/Input/useVoiceDraft";
 import SpeechToTextComponent from "~/components/Voice/SpeechToText";
 import { useContainerCompact, TOOLBAR_COMPACT_THRESHOLD } from "~/hooks";
@@ -95,7 +93,6 @@ interface AiChatInputProps {
     isParsingMedia?: boolean;
     modelOptions?: any[];
     modelValue?: any;
-    hasMessages?: boolean;
     /**
      * Landing-page only: render the soft drop shadow (Figma 12669:66966).
      * In-conversation inputs sit flush above the message list, so they keep
@@ -111,7 +108,6 @@ interface AiChatInputProps {
     /** files: uploaded file list [{path, name}], null means still uploading */
     onSend: (text: string, files?: any[] | null, references?: SentComposerReference[]) => void | boolean | Promise<void | boolean>;
     onStop: () => void;
-    onScrollToBottom: () => void;
     /** Optional controlled value — for filling in preset questions */
     value?: string;
     onChange?: (val: string) => void;
@@ -123,8 +119,6 @@ interface AiChatInputProps {
     onSelectedOrgKbsChange?: (val: any[]) => void;
     dataSource?: ConversationDataSource | null;
     onDataSourceChange?: (value: ConversationDataSource | null) => void;
-    /** Support Lingsi mode UI differences */
-    isLingsi?: boolean;
     /**
      * Landing page coordination: fires whenever the attachment bar's presence
      * changes (kb / file / skill mounted or cleared) so the parent can hide the
@@ -162,14 +156,12 @@ const AiChatInput = memo(
         modelOptions,
         modelValue,
         placeholder = '',
-        hasMessages,
         elevated = false,
         onModelChange,
         onModelAutoChange,
         defaultModelNotice = false,
         onSend,
         onStop,
-        onScrollToBottom,
         value: externalValue,
         onChange: onExternalChange,
         bsConfig,
@@ -178,7 +170,6 @@ const AiChatInput = memo(
         onSelectedOrgKbsChange,
         dataSource,
         onDataSourceChange,
-        isLingsi = false,
         onSelectionPresenceChange,
         onToggleTaskMode,
         attachmentAsk,
@@ -195,7 +186,7 @@ const AiChatInput = memo(
             fileUpload = true,
             voiceInput = true,
             // Off by default: AiChatInput is reused by other surfaces (e.g.
-            // Subscription AiAssistantPanel) that must not expose task mode.
+            // the subscription dock) that must not expose task mode.
             taskModeEntry = false,
             taskMode = false,
         } = features ?? {};
@@ -208,8 +199,8 @@ const AiChatInput = memo(
         // F004: on the conversation page a run in progress accepts messages
         // (AC-12), so `isStreaming` does not block the composer. Only that page
         // passes a composer identity; the other surfaces that reuse this input
-        // (subscription dock, /linsight) own a stream that takes one turn at a time.
-        const runComposer = !isLingsi && !!composerIdentity;
+        // (subscription dock) own a stream that takes one turn at a time.
+        const runComposer = !!composerIdentity;
         const blockedByRun = isStreaming && !runComposer;
         // F004: a message sent while a run is in progress carries text only, and
         // the run keeps its model. Uploading and the model selector wait for the
@@ -226,7 +217,7 @@ const AiChatInput = memo(
         // The layout's useSkillPreferences prunes and persists the selection; this
         // shares its cache to show recommended skills, including ones not yet turned on.
         const skillCatalog = useQuery({ queryKey: ['linsightSelectableSkills'], queryFn: getSelectableSkills,
-            enabled: !isLingsi, refetchOnWindowFocus: false, staleTime: 0, retry: false });
+            refetchOnWindowFocus: false, staleTime: 0, retry: false });
 
         const [selectedTools, setSelectedTools] = useRecoilState(store.selectedAgentTools);
 
@@ -318,7 +309,7 @@ const AiChatInput = memo(
             if (prevTaskModeRef.current && !taskMode) {
                 const dailyAccept = buildChatAccept({
                     enableMedia: !!envConfig?.enable_media_upload,
-                    includeOfd: !isLingsi,
+                    includeOfd: true,
                 });
                 const isKept = (name: string) => isFileNameAccepted(name || "", dailyAccept);
                 const dropped: string[] = [];
@@ -361,17 +352,17 @@ const AiChatInput = memo(
         // and files coexist freely — there is no mutex.
         // Skills work in daily chat and in deep research, so the picker does not
         // depend on the task-mode entry.
-        const showSkillPicker = !isLingsi && !!onSelectedOrgKbsChange && showAddSkill;
+        const showSkillPicker = !!onSelectedOrgKbsChange && showAddSkill;
         // Tools are sent with every request (see useAiChat), so an established
         // conversation keeps the picker: a tool removed from the composer can be
         // added back, and a later turn can use a tool the first one did not.
         // The entry stays without turned-on tools; the menu then says where to
         // turn them on (AC-27).
-        const showToolPicker = !!tools && !isLingsi && !!onSelectedOrgKbsChange;
+        const showToolPicker = !!tools && !!onSelectedOrgKbsChange;
         const filesDisabled = !!disabled || runLocked;
 
         // Resource IDs share the native editor document while execution metadata stays in state.
-        const mountedSkills = !isLingsi ? dailySkills : [];
+        const mountedSkills = dailySkills;
         const showMountedTools = showToolPicker;
         const mountedTools = useMemo(
             () => (showMountedTools ? selectedTools : []),
@@ -380,8 +371,8 @@ const AiChatInput = memo(
         // F005: configured knowledge bases the admin hid from the composer stay selected
         // without a tag. The editor rebuilds the list from its tags, so add them back.
         const { visible: composerKbs, hidden: hiddenKbs } = useMemo(
-            () => splitComposerKnowledge(isLingsi ? [] : selectedOrgKbs, bsConfig?.orgKbs),
-            [isLingsi, selectedOrgKbs, bsConfig?.orgKbs],
+            () => splitComposerKnowledge(selectedOrgKbs, bsConfig?.orgKbs),
+            [selectedOrgKbs, bsConfig?.orgKbs],
         );
         const handleComposerKbsChange = useMemo(
             () => onSelectedOrgKbsChange && ((items: typeof selectedOrgKbs) => onSelectedOrgKbsChange([...items, ...hiddenKbs])),
@@ -441,7 +432,7 @@ const AiChatInput = memo(
             // Workbench: uploaded files require accompanying text before send.
             if (!trimmed || disabled || blockedByRun || isParsingMedia || fileUploading || filesParsing) return;
             if (sendPendingRef.current?.identity === composerIdentity) return;
-            if (!taskMode && !isLingsi && chatFiles?.some((file) => !canProcessChatImage(
+            if (!taskMode && chatFiles?.some((file) => !canProcessChatImage(
                 file.name || file.file_name || file.filename || '', supportsVision, supportsImageParsing,
             ))) {
                 showToast?.({ message: localize('chatImage.processingRequired'), status: 'warning' });
@@ -480,7 +471,7 @@ const AiChatInput = memo(
                 window.clearTimeout(textareaScrollHideTimerRef.current);
                 textareaScrollHideTimerRef.current = null;
             }
-        }, [text, disabled, blockedByRun, isParsingMedia, fileUploading, filesParsing, onSend, chatFiles, setText, taskMode, isLingsi, supportsVision, supportsImageParsing, showToast, localize, composerIdentity, references]);
+        }, [text, disabled, blockedByRun, isParsingMedia, fileUploading, filesParsing, onSend, chatFiles, setText, taskMode, supportsVision, supportsImageParsing, showToast, localize, composerIdentity, references]);
 
         // ── Handed-over ask (chatAskHandoff): upload its file, then send unattended ──
         const startedAskKeyRef = useRef<string | null>(null);
@@ -562,7 +553,7 @@ const AiChatInput = memo(
         }, []);
 
         const hasMountedKbs = composerKbs.length > 0 || mountedSkills.length > 0 || mountedTools.length > 0;
-        const hasInlineAttachments = ((chatFiles && chatFiles.length > 0) || uploadingFiles.length > 0) && !isLingsi;
+        const hasInlineAttachments = (chatFiles && chatFiles.length > 0) || uploadingFiles.length > 0;
         const hasSelectionTags = hasMountedKbs || hasInlineAttachments;
 
         useImperativeHandle(welcomeExampleRef, (): ApplyChatWelcomeExample => (example) => {
@@ -609,19 +600,6 @@ const AiChatInput = memo(
                 {/* Drag-drop overlay */}
                 {isDragging && !runLocked && <DragDropOverlay />}
 
-                {/* Scroll to bottom button — above input */}
-                {hasMessages && <div className="absolute -top-10 w-full">
-                    <div className="flex justify-center">
-                        <Button
-                            className="flex items-center h-8 justify-center gap-2 rounded-2xl bg-blue-100 px-4 py-1 font-medium text-blue-main hover:bg-blue-200"
-                            onClick={onScrollToBottom}
-                        >
-                            <ArrowDown className="size-4" />
-                            <span className="text-sm">{localize('dshChat.scrollToBottom')}</span>
-                        </Button>
-                    </div>
-                </div>}
-
                 <div
                     onKeyDownCapture={(event) => handleComposerResourceKeyDown(event, !!disabled || blockedByRun, isComposingRef.current)}
                     className={cn(
@@ -656,7 +634,7 @@ const AiChatInput = memo(
                         const InputFilesAny = InputFiles as any;
                         const accept = buildChatAccept({
                             enableMedia: !!envConfig?.enable_media_upload,
-                            includeOfd: !isLingsi,
+                            includeOfd: true,
                             // Task mode also takes data/config/source files: it has a
                             // workspace and a code interpreter to use them with. Daily
                             // chat has neither, and would fail the turn on parse.
@@ -670,7 +648,7 @@ const AiChatInput = memo(
                             disabled={filesDisabled}
                             hideTrigger
                             hideList
-                            uploadMode={isLingsi ? 'linsight' : 'workstation'}
+                            uploadMode="workstation"
                             allowFolderUpload={taskMode}
                             uploadSizeLimits={resolveUploadSizeLimits(envConfig)}
                             size={envConfig?.uploaded_files_maximum_size || 200}
@@ -761,7 +739,7 @@ const AiChatInput = memo(
                         {/* Toolbar：flex-1 + overflow-hidden，避免与右侧语音/发送横向重叠 */}
                         <div ref={toolbarRef} className="input-bottom-left flex min-w-0 flex-1 items-center gap-1 overflow-hidden">
                             {/* Add files and knowledge spaces to the conversation context. */}
-                            {!isLingsi && onSelectedOrgKbsChange && (
+                            {onSelectedOrgKbsChange && (
                                 <ChatResourceMenu
                                     onReturnEditorFocus={() => editorActions.current?.focusAtSelection()}
                                     availableTools={Array.isArray(bsConfig?.tools) ? bsConfig.tools : undefined}
@@ -786,7 +764,7 @@ const AiChatInput = memo(
                                         : undefined}
                                 >
                                     {/* Selecting a skill keeps the current mode. */}
-                                    {showSkillPicker ? <ChatSkillSelector menu
+                                    {showSkillPicker ? <ChatSkillSelector
                                             selected={dailySkills} disabled={!!disabled}
                                             onChange={setDailySkills} />
                                         : null}
@@ -807,7 +785,7 @@ const AiChatInput = memo(
                                 </span>
                             )}
                             {/* Model select */}
-                            {modelSelect && modelOptions && !isLingsi && (() => {
+                            {modelSelect && modelOptions && (() => {
                                 const picker = (
                                     <AiModelSelect
                                         disabled={!!disabled || runLocked}

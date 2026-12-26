@@ -36,10 +36,8 @@ const guestAuthValue = {
   isAuthenticated: false,
   isUserLoading: false,
   error: undefined,
-  login: noop as any,
   logout: noop,
   setError: noop as any,
-  roles: {},
 };
 
 export default function StandaloneChatPage({ mode, flowType }: StandaloneChatPageProps) {

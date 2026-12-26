@@ -1,17 +1,12 @@
 /**
- * Single source of truth for “where did this app chat session come from”.
+ * Single source of truth for “where does leaving this app chat session lead”.
  * Keyed by conversation id so intra-app navigations don't leak stale URL params or router state.
  */
-export type AppChatOrigin = 'home' | 'center' | 'explore';
 export type AppChatReturnTo =
     | '/apps'
     | '/apps/explore'
     | '/square?type=apps'
     | '/c/new';
-
-export function appChatOriginStorageKey(conversationId: string): string {
-    return `app-chat-origin:${conversationId}`;
-}
 
 export function appChatReturnStorageKey(conversationId: string): string {
     return `app-chat-return:${conversationId}`;
@@ -29,35 +24,6 @@ export function normalizeAppChatReturn(path?: string | null): AppChatReturnTo | 
 
 export function isAllowedAppChatReturn(path?: string | null): path is AppChatReturnTo {
     return normalizeAppChatReturn(path) !== null;
-}
-
-export function writeAppChatOrigin(conversationId: string, origin: AppChatOrigin): void {
-    if (!conversationId) return;
-    try {
-        sessionStorage.setItem(appChatOriginStorageKey(conversationId), origin);
-    } catch {
-        // ignore quota / private mode
-    }
-}
-
-export function readAppChatOrigin(conversationId: string): AppChatOrigin | null {
-    if (!conversationId) return null;
-    try {
-        const v = sessionStorage.getItem(appChatOriginStorageKey(conversationId));
-        if (v === 'home' || v === 'center' || v === 'explore') return v;
-    } catch {
-        // ignore
-    }
-    return null;
-}
-
-/** Copy origin when spawning a new conversation inside the same app shell (sidebar / toolbar). */
-export function copyAppChatOrigin(fromConversationId: string, toConversationId: string): void {
-    if (!fromConversationId || !toConversationId || fromConversationId === toConversationId) return;
-    const existing = readAppChatOrigin(toConversationId);
-    if (existing) return;
-    const from = readAppChatOrigin(fromConversationId);
-    if (from) writeAppChatOrigin(toConversationId, from);
 }
 
 export function writeAppChatReturnTo(conversationId: string, returnTo: AppChatReturnTo): void {
@@ -111,27 +77,4 @@ export function resolveAppChatExitNavigateTarget(
     );
     if (fromQuery) return fromQuery;
     return '/apps';
-}
-
-/**
- * Derive origin from the first-load URL (?from=…) or navigate `state.appSurfaceReturn`
- * (used by AppChatEntry before query params are stripped).
- */
-export function deriveAppChatOriginFromEntry(search: string, state: unknown): AppChatOrigin | null {
-    const sp = new URLSearchParams(search || '');
-    const returnTo = normalizeAppChatReturn(sp.get('returnTo'));
-    const from = sp.get('from');
-    const entry = sp.get('entry');
-    if (returnTo === '/apps') return 'center';
-    if (returnTo === '/apps/explore' || returnTo === '/square?type=apps') return 'explore';
-    if (returnTo === '/c/new') return 'home';
-    if (from === 'center') return 'center';
-    if (from === 'explore') return 'explore';
-    if (from === 'home-recommended' && entry === 'home') return 'home';
-    const sr = (state as { appSurfaceReturn?: string } | null | undefined)?.appSurfaceReturn;
-    const normalizedSurfaceReturn = normalizeAppChatReturn(sr);
-    if (normalizedSurfaceReturn === '/apps') return 'center';
-    if (normalizedSurfaceReturn === '/apps/explore' || normalizedSurfaceReturn === '/square?type=apps') return 'explore';
-    if (normalizedSurfaceReturn === '/c/new') return 'home';
-    return null;
 }

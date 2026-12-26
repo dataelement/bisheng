@@ -304,7 +304,7 @@ export function CascaderPanel(props: CascaderPanelProps) {
   const visibleColumns = phone ? columns.slice(-1) : columns;
   const levelOffset = phone ? columns.length - 1 : 0;
   return (
-    <div role="group" className={cn('flex min-w-0', phone && 'min-h-0 flex-col')}>
+    <div role="group" className={cn('flex min-w-0', phone ? 'min-h-0 flex-col' : 'grow')}>
       {visibleColumns.map((column, visibleIndex) => {
         const level = visibleIndex + levelOffset;
         return (
@@ -314,7 +314,7 @@ export function CascaderPanel(props: CascaderPanelProps) {
               ref={(node) => setColumnRef(JSON.stringify(column.parentPath), node)}
               data-cascader-column
               role="group"
-              className={cn(MENU_COLUMN, 'min-h-0 flex-1', phone ? 'min-w-0' : 'min-w-40 basis-40')}
+              className={cn(MENU_COLUMN, 'min-h-0 flex-1', phone ? 'min-w-0' : 'min-w-40 basis-auto')}
               style={phone ? undefined : { maxWidth: 240 }}
             >
               {column.options.map((option, index) => {

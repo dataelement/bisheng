@@ -14,7 +14,7 @@ jest.mock('~/hooks/AuthContext', () => ({
 }));
 jest.mock('~/api/permission', () => ({ checkResourceAction: jest.fn() }));
 jest.mock('~/api/apps', () => ({
-  getAssistantDetailApi: jest.fn(), getChatHistoryApi: jest.fn(), getFlowApi: jest.fn(), postBuildInit: jest.fn(),
+  getAssistantDetailApi: jest.fn(), getChatHistoryApi: jest.fn(), getFlowApi: jest.fn(),
 }));
 jest.mock('~/Providers', () => ({ useToastContext: () => ({ showToast: mockToast }) }));
 jest.mock('~/hooks', () => ({ useLocalize: () => (key: string) => key }));

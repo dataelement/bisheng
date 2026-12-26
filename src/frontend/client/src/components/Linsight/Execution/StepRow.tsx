@@ -14,11 +14,6 @@ import { cn } from '~/utils';
  *  its children, so no prop-plumbing through the row components is needed. */
 const StepDepthContext = createContext(0);
 
-/** Shared spinner glyph for in-progress steps. */
-export function RunningSpinner() {
-    return <Outlined.Loading size={16} className="animate-spin text-blue-main" />;
-}
-
 /** Map a step/tool name to its leading icon (completed state). */
 export function stepTypeIcon(name?: string, size = 16) {
     const n = (name || '').toLowerCase();

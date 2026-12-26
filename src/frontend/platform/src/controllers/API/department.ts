@@ -181,20 +181,6 @@ export async function searchGlobalMembersApi(params: {
   })
 }
 
-export async function addDepartmentMembersApi(
-  deptId: string,
-  data: { user_ids: number[]; is_primary: number }
-): Promise<any> {
-  return await axios.post(`/api/v1/departments/${depSeg(deptId)}/members`, data)
-}
-
-export async function removeDepartmentMemberApi(
-  deptId: string,
-  userId: number
-): Promise<any> {
-  return await axios.delete(`/api/v1/departments/${depSeg(deptId)}/members/${userId}`)
-}
-
 export type DepartmentMemberEditMode = "affiliate" | "local_primary" | "synced_primary"
 
 export type DepartmentMemberEditForm = {
@@ -307,13 +293,4 @@ export async function getDepartmentAdminsApi(
   deptId: string
 ): Promise<DepartmentAdmin[]> {
   return await axios.get(`/api/v1/departments/${depSeg(deptId)}/admins`)
-}
-
-export async function setDepartmentAdminsApi(
-  deptId: string,
-  userIds: number[]
-): Promise<DepartmentAdmin[]> {
-  return await axios.put(`/api/v1/departments/${depSeg(deptId)}/admins`, {
-    user_ids: userIds,
-  })
 }

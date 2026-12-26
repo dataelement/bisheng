@@ -1,15 +1,13 @@
 // @ts-strict-ignore
 import { useEffect, useMemo, useState, useRef } from "react";
 import { useRecoilState, useRecoilValue } from "recoil";
-import { ConversationComposer, useRuntimeContext, type RuntimeContextReceipt } from '@bisheng/chat';
+import { APP_COMPOSER_APPEARANCE, ConversationComposer, useRuntimeContext, type RuntimeContextReceipt } from '@bisheng/chat';
 import { ASSISTANT_FILE_ACCEPT, createAssistantRuntimeContext, uploadAssistantRuntimeFile } from '~/api/assistantRuntime';
 import { showApiError } from '~/api/request';
-import { Outlined } from "bisheng-icons";
 import SpeechToTextComponent from "~/components/Voice/SpeechToText";
 import { useRecordingAudioLoading } from "~/components/Voice/textToSpeechStore";
 import { useVoiceModels } from "~/hooks/useVoice";
 import { useLocalize } from "~/hooks";
-import { useOptionalStandaloneChatContext } from "~/pages/standaloneChat/StandaloneChatContext";
 import InputFiles from "./components/InputFiles";
 import { bishengConfState, currentRunningState } from "./store/atoms";
 import { useAreaText } from "./useAreaText";
@@ -17,23 +15,7 @@ import DragDropOverlay from "~/components/Chat/Input/Files/DragDropOverlay";
 import { useFileDropAndPaste } from "./useFileDropAndPaste";
 import "~/components/Chat/chat-surface.css";
 
-const composerAppearance = {
-    root: "app-chat-composer",
-    panel: "dsh-chat-composer",
-    toolbar: "dsh-composer-toolbar",
-    field: "dsh-composer-writing",
-    editor: "dsh-composer-editor",
-    hint: "text-caption text-text-3",
-    rows: 1,
-    attachButton: "dsh-composer-add",
-    sendButton: "dsh-composer-submit dsh-composer-send",
-    stopButton: "dsh-composer-submit",
-    attachIcon: <Outlined.Plus size={14} aria-hidden />,
-    sendIcon: <Outlined.ArrowUp size={18} aria-hidden />,
-};
-
 export default function ChatInput({ readOnly, v }) {
-    const standaloneChat = useOptionalStandaloneChatContext();
     const [bishengConfig] = useRecoilState(bishengConfState);
     const { inputDisabled, error: inputMsg, showUpload, showStop, showReRun } = useRecoilValue(currentRunningState);
     // useAreaText
@@ -81,7 +63,7 @@ export default function ChatInput({ readOnly, v }) {
         }, 60)
     }, [inputDisabled]);
 
-    return <ConversationComposer appearance={standaloneChat ? undefined : composerAppearance}
+    return <ConversationComposer appearance={APP_COMPOSER_APPEARANCE}
         inputRef={inputRef} canExecute={!readOnly} inputDisabled={inputDisabled}
         busy={fileUploading || audioOpening || preparingSend} hasAttachments={fileCount > 0} showStop={showStop}
         showRestart={showReRun && !inputMsg.code && !showStop}

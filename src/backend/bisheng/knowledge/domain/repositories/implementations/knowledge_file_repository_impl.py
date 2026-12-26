@@ -41,35 +41,6 @@ class KnowledgeFileRepositoryImpl(BaseRepositoryImpl[KnowledgeFile, int], Knowle
         result = await self.session.execute(stmt.execution_options(populate_existing=True))
         return result.scalars().first()
 
-    async def find_main_version_files_in_space(
-        self,
-        knowledge_id: int,
-        exclude_file_id: int | None = None,
-    ) -> list[KnowledgeFile]:
-        """Parsed-SUCCESS files in a space that are the primary version of their logical document.
-
-        Joins KnowledgeDocumentVersion to filter only rows where is_primary=True,
-        then applies the SUCCESS status filter. Optionally excludes a single file
-        (used to skip the file currently being scanned from its own results).
-        """
-        from bisheng.knowledge.domain.models.knowledge_document_version import KnowledgeDocumentVersion
-        from bisheng.knowledge.domain.models.knowledge_file import KnowledgeFileStatus
-
-        stmt = (
-            select(KnowledgeFile)
-            .join(KnowledgeDocumentVersion, KnowledgeDocumentVersion.knowledge_file_id == KnowledgeFile.id)
-            .where(
-                KnowledgeFile.knowledge_id == knowledge_id,
-                KnowledgeFile.status == KnowledgeFileStatus.SUCCESS.value,
-                KnowledgeFile.file_type == 1,  # FILE
-                KnowledgeDocumentVersion.is_primary == True,  # noqa: E712
-            )
-        )
-        if exclude_file_id is not None:
-            stmt = stmt.where(KnowledgeFile.id != exclude_file_id)
-        result = await self.session.execute(stmt)
-        return list(result.scalars().all())
-
     async def find_folder_descendant_status_flags(
         self,
         knowledge_id: int,

@@ -1,5 +1,4 @@
 import {
-    activeFlowNode,
     buildFlowNodes,
     buildTimelineGroups,
     CLARIFY_SKIP_SIGNAL,
@@ -520,18 +519,6 @@ describe('stepUtils — call_user_input inline IntentRow (时序内联)', () => 
         expect(nodes.map((n) => n.kind)).toEqual(['deep_step_group']);
         expect(nodes.some((n) => n.kind === 'intent')).toBe(false);
     });
-
-    it('activeFlowNode never surfaces a call_user_input as a collapsed-task header', () => {
-        const history: ExecStepEventData[] = [
-            frame({ call_id: 'tA', name: 'web_search', step_type: 'tool', output: 'hit', timestamp: 1 }),
-            frame({ step_type: 'call_user_input', status: undefined, call_reason: 'q', params: clarifyParams, is_completed: true, user_input: '中文', timestamp: 2 }),
-        ];
-        const node = activeFlowNode(history);
-        expect(node).not.toBeNull();
-        // falls back to the last NON-clarify node, not the clarify boundary
-        expect(node!.kind === 'step' && node!.step.stepType === 'call_user_input').toBe(false);
-        expect(node!.kind === 'step' && node!.step.name === 'web_search').toBe(true);
-    });
 });
 
 describe('stepUtils — a message sent into the run (user_message step)', () => {
@@ -547,11 +534,6 @@ describe('stepUtils — a message sent into the run (user_message step)', () => 
         expect(nodes[1]).toMatchObject({ kind: 'user_message', text: 'Add a risk note at the end' });
         expect((nodes[0] as DeepStepGroup).steps.map((s) => s.output)).toEqual(['Write the body first.']);
         expect((nodes[2] as DeepStepGroup).steps.map((s) => s.output)).toEqual(['Got it, adding a risk note.']);
-    });
-
-    it('activeFlowNode never surfaces the message as a collapsed-task header', () => {
-        const node = activeFlowNode(history.slice(0, 2));
-        expect(node!.kind === 'step' && node!.step.stepType === 'user_message').toBe(false);
     });
 });
 
@@ -651,29 +633,6 @@ describe('stepUtils — explodeSubagentGroup (R3 完全拆平)', () => {
         ];
         const segs = explodeSubagentGroup(teamOf(history));
         expect(segs[0].running).toBe(true);
-    });
-});
-
-describe('stepUtils — activeFlowNode (write_todos boundary never surfaces as a header)', () => {
-    it('never returns a write_todos boundary node, even when it is the last frame', () => {
-        const history: ExecStepEventData[] = [
-            frame({ call_id: 't1', name: 'web_search', step_type: 'tool', output: 'hit', timestamp: 1 }),
-            // a trailing write_todos boundary (e.g. the model marks the plan done)
-            frame({ call_id: 't2', name: 'write_todos', step_type: 'tool', output: '清单', timestamp: 2 }),
-        ];
-        const node = activeFlowNode(history);
-        expect(node).not.toBeNull();
-        expect(node!.kind === 'step' && node!.step.name === 'write_todos').toBe(false);
-        // it falls back to the last NON-boundary node
-        expect(node!.kind === 'step' && node!.step.name === 'web_search').toBe(true);
-    });
-
-    it('returns null when the history is only boundaries / empty', () => {
-        expect(activeFlowNode([])).toBeNull();
-        const onlyBoundary: ExecStepEventData[] = [
-            frame({ call_id: 'b', name: 'write_todos', step_type: 'tool', output: 'x', timestamp: 1 }),
-        ];
-        expect(activeFlowNode(onlyBoundary)).toBeNull();
     });
 });
 

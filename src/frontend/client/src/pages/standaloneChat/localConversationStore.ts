@@ -50,15 +50,3 @@ export function deleteLocalConversation(flowId: string, chatId: string): void {
   const list = getLocalConversations(flowId).filter((c) => c.id !== chatId);
   saveLocalConversations(flowId, list);
 }
-
-export function updateLocalConversationTimestamp(flowId: string, chatId: string): void {
-  const list = getLocalConversations(flowId);
-  const idx = list.findIndex((c) => c.id === chatId);
-  if (idx !== -1) {
-    list[idx].updatedAt = new Date().toISOString();
-    // Move to front (most recent)
-    const [item] = list.splice(idx, 1);
-    list.unshift(item);
-    saveLocalConversations(flowId, list);
-  }
-}

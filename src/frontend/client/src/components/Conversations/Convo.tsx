@@ -5,12 +5,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { useRecoilValue } from "recoil";
 import { NotificationSeverity } from "~/common";
-import {
-  useGetEndpointsQuery,
-  useUpdateConversationMutation,
-} from "~/hooks/queries/data-provider";
+import { useUpdateConversationMutation } from "~/hooks/queries/data-provider";
 import type { TConversation } from "~/types/chat";
-import { Constants } from "~/types/chat";
 import { useLocalize, usePrefersMobileLayout, useNavigateToConvo } from "~/hooks";
 import { useToastContext } from "~/Providers";
 import store from "~/store";
@@ -51,10 +47,12 @@ export default function Conversation({
     currentConvoId ?? ""
   );
   const activeConvos = useRecoilValue(store.allConversationsSelector);
-  const { data: endpointsConfig } = useGetEndpointsQuery();
-  const { navigateWithLastTools } = useNavigateToConvo();
+  const { navigateToConvo } = useNavigateToConvo();
   const { showToast } = useToastContext();
   const { conversationId, title } = conversation;
+  const conversationPath = [5,10].includes(conversation.flowType)
+    ? `/app/${conversationId}/${conversation.flowId}/${conversation.flowType}`
+    : `/${conversation.flowType === 20 ? "linsight" : "c"}/${conversationId}`;
   // Task-mode execution indicator: true while this conversation's linsight
   // session is still running, driving the sidebar spinner.
   const isTaskRunning = useRecoilValue(
@@ -97,11 +95,7 @@ export default function Conversation({
       // document.title = title;
     }
 
-    /* Note: Latest Message should not be reset if existing convo */
-    navigateWithLastTools(
-      conversation,
-      !(conversationId ?? "") || conversationId === Constants.NEW_CONVO
-    );
+    navigateToConvo(conversation);
   };
 
   const renameHandler = useCallback(() => {
@@ -261,7 +255,7 @@ export default function Conversation({
       ) : (
         <a
           // Toggle conversation
-          href={`${__APP_ENV__.BASE_URL}/c/${conversationId}`}
+          href={`${__APP_ENV__.BASE_URL}${conversationPath}`}
           aria-current={isActiveConvo ? "page" : undefined}
           data-testid="convo-item"
           onClick={clickHandler}
@@ -271,12 +265,6 @@ export default function Conversation({
           )}
           title={displayTitle}
         >
-          {/* <EndpointIcon
-            conversation={conversation}
-            endpointsConfig={endpointsConfig}
-            size={20}
-            context="menu-item"
-          /> */}
           <div
             className="relative flex items-center gap-[8px] flex-1 grow overflow-hidden"
             onDoubleClick={(e) => {

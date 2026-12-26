@@ -79,7 +79,7 @@ Platform 采用 **Zustand + React Context** 双层状态管理。
 | Store | 职责 |
 |-------|------|
 | `dashboardStore` | 仪表盘编辑器：撤销/重做栈、图表刷新、布局状态 |
-| `editFlowStore` | 工作流编辑器：节点/边操作、画布状态、变量管理 |
+| `flowStore`（`src/pages/BuildPage/flow/flowStore.ts`） | 工作流编辑器：当前工作流数据、画布适配、运行缓存、消息队列 |
 | `diffFlowStore` | 工作流版本对比：版本选择、差异高亮 |
 | `assistantStore` | AI 助手配置：模型参数、工具绑定、提示词 |
 
@@ -141,28 +141,23 @@ Client 通过 `vite-plugin-pwa` 集成 Progressive Web App 能力：
 
 ### 状态管理
 
-Client 采用纯 Zustand 方案，通过 18 个 slice 组织状态（`src/frontend/client/src/store/`）：
+Client 以 Recoil 为主，运行状态（`runStore`）使用 Zustand。文件位于 `src/frontend/client/src/store/`：
 
-| Slice | 职责 |
+| 文件 | 职责 |
 |-------|------|
-| `families` | 对话/消息家族树 |
-| `endpoints` | API 端点配置 |
+| `families` | 按索引区分的对话状态 |
 | `settings` | 用户设置偏好 |
 | `language` | 语言切换 |
-| `linsight` | Linsight 智能体状态 |
-| `prompts` | 提示词模板 |
-| `modeltype` | 模型类型定义 |
-| `search` | 搜索状态 |
-| `submission` | 消息提交队列 |
-| `text` | 文本输入缓冲 |
-| `toast` | 提示通知 |
-| `user` | 用户认证 |
-| `artifacts` | 制品/附件管理 |
-| `preset` | 预设配置 |
-| `temporary` | 临时状态 |
+| `user` | 当前用户 |
+| `artifacts` | artifact 内容与面板开关 |
+| `modeltype` | 当前选中的模型 |
+| `brand` | 品牌配置 |
 | `misc` | 杂项 |
+| `linsight`、`linsightCollapse` | 深度研究任务状态与折叠状态 |
+| `messageSelectionStore` | 消息多选状态 |
+| `runStore` 及 `run*` | 会话运行事件、计划进度、未读消息（Zustand） |
 
-所有 slice 通过 `store/index.ts` 统一导出，组件按需导入对应的 selector。
+前 8 个文件的 atom 由 `store/index.ts` 统一导出，其余按需直接导入。
 
 ## API 通信层
 
@@ -233,7 +228,7 @@ Platform 基于 Radix UI 原语 + Tailwind CSS 封装了一套业务组件库，
 
 ### 工作流画布
 
-工作流编辑器基于 `@xyflow/react`（v12.8.4）构建，提供节点拖拽、连线、缩放、小地图等交互能力。画布状态通过 `editFlowStore`（Zustand）管理，`ReactFlowProvider`（Context）提供实例访问。
+工作流编辑器基于 `@xyflow/react`（v12.8.4）构建，提供节点拖拽、连线、缩放、小地图等交互能力。画布状态通过 `flowStore`（Zustand）管理，`ReactFlowProvider`（Context）提供实例访问。
 
 ## 国际化
 

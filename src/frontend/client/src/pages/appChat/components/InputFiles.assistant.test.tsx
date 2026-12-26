@@ -4,7 +4,6 @@ import { createRef } from 'react';
 import InputFiles from './InputFiles';
 
 jest.mock('~/api/apps', () => ({ uploadChatFile: jest.fn() }));
-jest.mock('~/api/linsight', () => ({ checkFileParseStatus: jest.fn() }));
 jest.mock('~/hooks/useLocalize', () => ({ __esModule: true, default: () => (key: string) => key }));
 jest.mock('~/Providers', () => ({ useToastContext: () => ({ showToast: jest.fn() }) }));
 jest.mock('~/components/svg', () => ({ AttachmentIcon: () => null }));

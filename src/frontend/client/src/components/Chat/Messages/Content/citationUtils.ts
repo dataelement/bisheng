@@ -38,7 +38,6 @@ export async function resolveCitationDocumentUrls(detail?: ChatCitation | null) 
   });
   return { originalUrl: file.original_url, previewUrl: file.preview_url || file.html_preview_url };
 }
-export async function resolveCitationDocumentUrl(detail?: ChatCitation | null) {const resource=await resolveCitationDocumentUrls(detail);return resource.previewUrl || resource.originalUrl;}
 export async function resolveCitationDownloadUrl(detail?: ChatCitation | null, showError = false) {
   const target = knowledgeCitationTarget(detail);
   if (!target) return (await resolveResource(detail, getCitationAccessScope())).originalUrl;

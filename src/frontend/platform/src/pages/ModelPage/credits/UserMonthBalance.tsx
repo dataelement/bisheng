@@ -1,7 +1,8 @@
 import { getUserCredits } from "@/controllers/API/modelPricing";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { USER_CREDITS_QUERY_KEY } from "@/pages/SystemPage/dsh/UserCreditsCard";
+
+export const USER_CREDITS_QUERY_KEY = "dsh-admin-user-credits";
 
 interface UserMonthBalanceProps {
   userId: number;

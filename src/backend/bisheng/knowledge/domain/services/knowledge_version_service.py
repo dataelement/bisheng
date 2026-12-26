@@ -15,7 +15,7 @@ from __future__ import annotations
 from fastapi import HTTPException, Request
 
 from bisheng.common.dependencies.user_deps import UserPayload
-from bisheng.common.errcode.knowledge_space import SpaceFileNotFoundError, SpaceNotFoundError
+from bisheng.common.errcode.knowledge_space import SpaceFileNotFoundError
 from bisheng.common.services.config_service import settings as bisheng_settings
 from bisheng.core.context.tenant import get_current_tenant_id
 from bisheng.knowledge.domain.models.knowledge import KnowledgeDao, KnowledgeState, KnowledgeTypeEnum
@@ -28,7 +28,6 @@ from bisheng.knowledge.domain.repositories.interfaces.knowledge_document_version
 from bisheng.knowledge.domain.repositories.interfaces.knowledge_file_repository import (
     KnowledgeFileRepository,
 )
-from bisheng.knowledge.domain.services.knowledge_processing_guard import require_space_processing_idle
 from bisheng.permission.application.business_authorization import require_business_action
 
 
@@ -164,13 +163,6 @@ class KnowledgeVersionService:
         if vmc is None or not vmc.enabled:
             raise VersionManagementDisabledError()
 
-    async def _require_processing_idle(self, knowledge_id: int, operation: str) -> None:
-        space = await KnowledgeDao.aquery_by_id(knowledge_id)
-        if space is None:
-            raise SpaceNotFoundError()
-        if space.type == KnowledgeTypeEnum.SPACE.value:
-            require_space_processing_idle(space, operation=operation)
-
     async def list_versions_for_file(self, knowledge_file_id: int):
         version = await self.version_repo.find_by_knowledge_file_id(knowledge_file_id)
         if version is None:
@@ -275,50 +267,6 @@ class KnowledgeVersionService:
         return DeleteVersionResponse(
             document_id=deleted["document_id"], deleted_version_no=deleted["deleted_version_no"]
         )
-
-    async def scan_similar_for_file(
-        self,
-        knowledge_file_id: int,
-        *,
-        threshold: float | None = None,
-    ) -> int:
-        """Scan main-version files in the same space; if any candidate's similarity
-        is >= threshold, set this file's similar_status = 1.
-
-        Returns the number of candidates above threshold.
-        Does nothing if the file has no simhash yet (e.g., scan called before parse finishes).
-        """
-        from bisheng.common.utils.simhash_utils import similarity as _similarity
-
-        kf = await self._require_file(knowledge_file_id, "edit")
-        self_version = await self.version_repo.find_by_knowledge_file_id(knowledge_file_id)
-        if self_version is not None:
-            await self._require_version(self_version, knowledge_id=kf.knowledge_id)
-        if not kf.simhash:
-            return 0
-
-        if threshold is None:
-            conf = await bisheng_settings.async_get_knowledge()
-            vmc = getattr(conf, "version_management", None)
-            threshold = vmc.simhash_similarity_threshold if vmc else 0.85
-
-        # Find all main-version files in the same space (excluding self)
-        candidates = await self.knowledge_file_repo.find_main_version_files_in_space(
-            knowledge_id=kf.knowledge_id,
-            exclude_file_id=knowledge_file_id,
-        )
-
-        above_count = 0
-        for c in candidates:
-            if not c.simhash:
-                continue
-            if _similarity(kf.simhash, c.simhash) >= threshold:
-                above_count += 1
-
-        if above_count > 0 and kf.similar_status != 1:
-            kf.similar_status = 1
-            await self.knowledge_file_repo.update(kf)
-        return above_count
 
     async def list_pending_similar_files(self, knowledge_id: int) -> list:
         """List files in this space with similar_status=1 (pending user action).

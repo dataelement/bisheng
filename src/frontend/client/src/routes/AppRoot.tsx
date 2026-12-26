@@ -5,7 +5,6 @@ import { useRecoilState, useRecoilValue } from "recoil";
 import { ChevronLeft } from "lucide-react";
 import { useUnactivate } from "react-activation";
 import type { ContextType } from "~/common";
-import { Banner } from "~/components/Banners";
 import { MobileNav } from "~/components/Nav";
 import { MobileAppHistoryDropdown } from "~/components/Nav/MobileAppHistoryDropdown";
 import NavToggle from "~/components/Nav/NavToggle";
@@ -13,7 +12,6 @@ import { useAuthContext, useLocalize } from "~/hooks";
 import { SideNav } from "~/pages/appChat/SideNav";
 import {
   copyAppChatReturnTo,
-  copyAppChatOrigin,
   normalizeAppChatReturn,
   resolveAppChatExitNavigateTarget,
   writeAppChatReturnTo,
@@ -28,7 +26,6 @@ import { cn, generateUUID } from "~/utils";
 export default function AppRoot() {
   const location = useLocation();
   const localize = useLocalize();
-  const [bannerHeight, setBannerHeight] = useState(0);
   const [navVisible, setNavVisible] = useState(() => {
     const savedNavVisible = localStorage.getItem("navVisible");
     return savedNavVisible !== null ? JSON.parse(savedNavVisible) : true;
@@ -62,6 +59,7 @@ export default function AppRoot() {
   const isCompactAppSurface =
     !isDesktopEmbed && isCompactViewport && location.pathname.includes("/app/");
   const showCompactAppHeader = isCompactAppSurface && !hasHostChatHeader;
+  const showFloatingBack = !hasHostChatHeader && !appSidebarVisible && !isCompactAppSurface;
   const scrollLockPrevRef = useRef<{ body: string; html: string } | null>(null);
 
   type AppSurfaceLocationState = { appSurfaceReturn?: string };
@@ -96,7 +94,6 @@ export default function AppRoot() {
       return;
     }
     const chatId = generateUUID(32);
-    if (conversationId) copyAppChatOrigin(conversationId, chatId);
     if (conversationId) copyAppChatReturnTo(conversationId, chatId);
     const now = new Date().toISOString();
     setAppConversations((prev) => [
@@ -177,16 +174,13 @@ export default function AppRoot() {
   // height is; inner height math is relative (100%) too.
   return (
     <div className="h-full w-full overflow-hidden">
-      {/* Page header banner */}
-      <Banner onHeightChange={setBannerHeight} />
       <div
         className={cn(
-          "flex w-full overflow-hidden bg-white",
+          "flex h-full w-full overflow-hidden bg-white",
           isAppConversationRoute
             ? " touch-mobile:p-0 max-[768px]:p-0"
             : " touch-mobile:p-0",
         )}
-        style={{ height: `calc(100% - ${bannerHeight}px)` }}
       >
         <div
           className={cn(
@@ -205,7 +199,7 @@ export default function AppRoot() {
           }}
         >
           {/* Keep the toggle before the sidebar in the keyboard tab order. */}
-          {(isDesktopEmbed || !isNarrowViewport) && !isCompactAppSurface && (
+          {isDesktopEmbed && !isCompactAppSurface && (
             <NavToggle
               navVisible={appSidebarVisible}
               onToggle={toggleSidebar}
@@ -221,7 +215,7 @@ export default function AppRoot() {
             />
           )}
 
-          {(!isNarrowViewport || (overlaysDesktopSidebar && appHistoryOpen)) && (
+          {(isDesktopEmbed || isCompactAppSurface) && (!isNarrowViewport || (overlaysDesktopSidebar && appHistoryOpen)) && (
             <div
               id="chat-history-nav"
               className={cn(
@@ -238,23 +232,25 @@ export default function AppRoot() {
           )}
 
           {/* Keep the return action available while the app sidebar is hidden. */}
-          {!hasHostChatHeader && !appSidebarVisible && !isCompactAppSurface && (
-            <div className="absolute left-3 top-3 z-[40] flex items-center gap-2 transition-all duration-300">
+          {showFloatingBack && (
+            <div className="absolute left-3 top-[9px] z-[40] flex items-center gap-2">
               <button
                 type="button"
                 onClick={handleGoBack}
-                className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-border-base bg-white text-text-1 shadow-sm transition-colors hover:bg-gray-50"
+                className="flex size-8 shrink-0 items-center justify-center rounded-lg text-text-1 transition-colors hover:bg-fill-1"
                 aria-label={localize("com_ui_go_back")}
               >
                 <ChevronLeft size={16} className="text-text-1" />
               </button>
+              <span aria-hidden="true" className="h-4 w-px shrink-0 bg-fill-3" />
             </div>
           )}
 
           {/* Chat panel (routed) */}
           <div className={cn(
             "relative flex h-full max-w-full min-w-0 flex-1 flex-col overflow-hidden",
-            isDesktopEmbed && (overlaysDesktopSidebar || !appSidebarVisible) && "[&_.dsh-chat-header]:pl-14",
+            // The title shares its row with the back button above.
+            (showFloatingBack || (isDesktopEmbed && (overlaysDesktopSidebar || !appSidebarVisible))) && "[&_.dsh-chat-header]:!pl-16",
           )}>
             {showCompactAppHeader && !mobileNavHidden && (
               <div className="shrink-0 overflow-hidden rounded-t-xl bg-white">

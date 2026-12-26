@@ -6,7 +6,6 @@ import { referenceErrorMessage } from "@bisheng/api-client";
 import { useRecoilState, useRecoilValue } from "recoil";
 import { NotificationSeverity } from "~/common";
 import { useLocalize, useToast } from "~/hooks";
-import { SkillMethod } from "./appUtils/skillMethod";
 import { chatApiVersionState, submitDataState } from "./store/atoms";
 import { appConversationsState } from "./store/appSidebarAtoms";
 import { genTitle } from "~/api/chat/data-service";
@@ -68,7 +67,6 @@ export const enum ActionType {
   FORM_SUBMIT = "form_submit",
   MESSAGE_INPUT = "message_input",
   SKILL_INPUT = "skill_input",
-  SKILL_FORM_SUBMIT = "skill_form_submit",
 }
 
 export const useWebSocket = (helpers, { canExecute = true }: { canExecute?: boolean } = {}) => {
@@ -108,6 +106,7 @@ export const useWebSocket = (helpers, { canExecute = true }: { canExecute?: bool
     genTitle({ conversationId: chatId }, apiVersion)
       .then((res: { title?: string }) => {
         if (!res?.title) return;
+        window.dispatchEvent(new Event('workbench:chat-saved'));
         // A saved rename or list refresh replaces the row while this request waits.
         setAppConversations((prev) => prev.map((c) => (c === conversation ? { ...c, title: res.title! } : c)));
       })
@@ -194,17 +193,16 @@ export const useWebSocket = (helpers, { canExecute = true }: { canExecute?: bool
           description: helpers.flow.description,
         };
         ws?.send(JSON.stringify(msg));
-        // skill hack
-        if (helpers.flow.flow_type === 1 && callBack) {
-          callBack?.(ws);
-          callBack = null;
-        }
       }
     };
 
     ws.onmessage = (event) => {
       try {
         const data = JSON.parse(event.data);
+        if (canExecute && !standaloneContext && apiVersion === 'v1' &&
+          (data.type === 'end' || data.type === 'end_cover' || data.type === 'close')) {
+          window.dispatchEvent(new Event('workbench:chat-saved'));
+        }
         console.log("data :>> ", data);
         handleMessages(data, ws);
 
@@ -345,12 +343,11 @@ export const useWebSocket = (helpers, { canExecute = true }: { canExecute?: bool
       return helpers.message.endMsg(helpers.chatId, data);
     }
 
-    /***** 技能 & 助手 start******/
+    /***** 助手 start******/
     if (helpers.flow.flow_type !== 10) {
       if (Array.isArray(data) && data.length) return;
       if (data.type === "start") {
-        const _data = helpers.flow.flow_type === 5 ? data : SkillMethod.getStartParam(data, helpers.chatId);
-        helpers.message.createMsg(helpers.chatId, _data);
+        helpers.message.createMsg(helpers.chatId, data);
       } else if (data.type === "stream") {
         helpers.message.skillStreamMsg(helpers.chatId, data);
       }
@@ -373,7 +370,7 @@ export const useWebSocket = (helpers, { canExecute = true }: { canExecute?: bool
 
       return;
     }
-    /***** 技能 end******/
+    /***** 助手 end******/
     if (data.type === "close" && data.category === "processing") {
       if (!stopped) helpers.message.insetSeparator(helpers.chatId, "com_chat_round_finished");
       // 重启会话按钮,接收close确认后端处理结束后重启会话
@@ -551,11 +548,6 @@ export const useWebSocket = (helpers, { canExecute = true }: { canExecute?: bool
               },
             },
           });
-
-          helpers.message.createSendMsg(submitData.input);
-          break;
-        case ActionType.SKILL_FORM_SUBMIT:
-          sendWsMsg(submitData.data);
 
           helpers.message.createSendMsg(submitData.input);
           break;

@@ -19,14 +19,6 @@ export interface LayoutConfig {
   layouts: LayoutItem[] // 布局数组
 }
 
-// 主题配置
-export interface ThemeConfig {
-  backgroundColor: string
-  textColor: string
-  borderColor: string
-  chartColors: string[] // echarts 配色
-}
-
 // 看板样式配置
 export interface StyleConfig {
   theme: 'light' | 'dark'// 当前主题

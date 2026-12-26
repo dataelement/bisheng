@@ -1,5 +1,5 @@
 // @ts-strict-ignore
-import { FileDB, FileItem, TaskDB } from "../../types/api/finetune";
+import { TaskDB } from "../../types/api/finetune";
 import axios from "../request";
 
 interface Tasks_query {
@@ -33,32 +33,9 @@ export const getTasksApi = async (params: Tasks_query): Promise<TaskDB[]> => {
     return await axios.get(`/api/v1/finetune/job`, { params: { ...params, server, status } });
 };
 
-// 创建任务
-export const createTaskApi = async (data: any): Promise<TaskDB> => {
-    const filterData = (arr) => {
-        return arr?.reduce((res, el) => {
-            const item = {
-                id: el.id,
-                num: el.sampleSize,
-                url: el.dataSource,
-                name: el.name
-            }
-            return el.checked ? [...res, item] : res
-        }, []) || []
-    }
-    const train_data = filterData(data.train_data)
-    const preset_data = filterData(data.preset_data)
-    return await axios.post(`/api/v1/finetune/job`, { ...data, train_data, preset_data });
-};
-
 // 删除任务
 export const deleteTaskApi = async (taskId: string) => {
     return await axios.delete(`/api/v1/finetune/job?job_id=${taskId}`);
-};
-
-// 取消任务训练
-export const cancelTaskApi = async (taskId: string): Promise<TaskDB> => {
-    return await axios.post(`/api/v1/finetune/job/cancel?job_id=${taskId}`);
 };
 
 // 取消发布任务
@@ -71,54 +48,12 @@ export const publishTaskApi = async (taskId: string): Promise<TaskDB> => {
     return await axios.post(`/api/v1/finetune/job/publish?job_id=${taskId}`);
 };
 
-// 获取任务详情
-export const getTaskInfoApi = async (taskId: string): Promise<{ finetune: TaskDB, model_online: boolean, log: any, report: any, loss_data: any }> => {
-    return await axios.get(`/api/v1/finetune/job/info?job_id=${taskId}`);
-};
-
 // 修改任务名
 export const updataTaskNameApi = async (taskId: string, name: string) => {
     return await axios.patch(`/api/v1/finetune/job/model`, {
         id: taskId,
         model_name: name
     });
-};
-
-// 上传文件
-export const uploadTaskFileApi = async (data, config): Promise<FileItem> => {
-    return await axios.post(`/api/v1/finetune/job/file`, data, config).then((res: any) => {
-        if (!res.length) return null
-        const { id, url, name } = res[0]
-        return {
-            id,
-            name,
-            checked: true,
-            sampleSize: 1000,
-            dataSource: url
-        }
-    });
-};
-
-// 获取预设文件列表
-export const getPresetFileApi = async (data: { page_size: number, page_num: number, keyword: string }, forTask = false): Promise<FileItem[]> => {
-    return await (axios.get(forTask ? '/api/v1/finetune/training-data' : '/api/v1/finetune/job/file/preset', { params: data }) as Promise<FileDB[]>).then((data) => {
-        const list = data.list.map(item => {
-            return {
-                ...item,
-                id: item.id,
-                checked: false,
-                sampleSize: 1000,
-                name: item.name,
-                dataSource: item.url
-            }
-        })
-        return { data: list, total: data.total }
-    });
-};
-
-// 获取下载链接
-export const getFileUrlApi = async (urlkey, forTask = false): Promise<{ url: string }> => {
-    return await axios.get(forTask ? '/api/v1/finetune/training-data/download' : '/api/v1/finetune/job/file/download', { params: { file_url: urlkey } });
 };
 
 // 获模型列表
@@ -148,11 +83,6 @@ export const updateLLmServer = async (data: any) => {
         } : item
     })
     return await axios.put(`/api/v1/llm`, data, { showError: false })
-}
-
-// 删除模型
-export const deleteLLmServer = async (server_id: string) => {
-    return await axios.delete(`/api/v1/llm`, { data: { server_id } })
 }
 
 // 模型上下线
@@ -220,19 +150,7 @@ export const updateLinsightModelConfig = async (data: any): Promise<any> => {
 export const getAssistantModelConfig = async (): Promise<any> => {
     return unwrap(await axios.get(`/api/v1/llm/assistant`))
 }
-export const getAssistantModelEnvelope = async (): Promise<SystemModelConfigEnvelope> => {
-    return await axios.get(`/api/v1/llm/assistant`)
-}
 
-// 更新助手模型配置
-export const updateAssistantModelConfig = async (data: any): Promise<any> => {
-    return await axios.post(`/api/v1/llm/assistant`, data)
-}
-
-// 获取评测模型配置 (legacy)
-export const getEvaluationModelConfig = async (): Promise<any> => {
-    return unwrap(await axios.get(`/api/v1/llm/evaluation`))
-}
 export const getEvaluationModelEnvelope = async (): Promise<SystemModelConfigEnvelope> => {
     return await axios.get(`/api/v1/llm/evaluation`)
 }
@@ -263,11 +181,3 @@ export async function getLlmDefaultModelEnvelope(): Promise<SystemModelConfigEnv
 export const getAssistantModelList = async (): Promise<any> => {
     return await axios.get(`/api/v1/llm/assistant/llm_list`)
 }
-
-// 删除数据集
-export const deleteDatasetApi = async (id) => {
-    return await axios.delete(`/api/v1/finetune/job/file/preset?file_id=${id}`);
-}
-export const getTrainingServicesApi = async (): Promise<{ id: number; server: string }[]> => {
-    return await axios.get('/api/v1/finetune/server/options');
-};

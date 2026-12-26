@@ -1,4 +1,4 @@
-import { FileText, PanelRight } from 'lucide-react';
+import { PanelRight } from 'lucide-react';
 import { useMemo } from 'react';
 import { useParams } from 'react-router-dom';
 import { useConversationsInfiniteQuery } from '~/hooks/queries/data-provider';
@@ -7,7 +7,7 @@ import { useLinsightManager } from '~/hooks/useLinsightManager';
 import { toUploadedArtifacts } from '~/components/Linsight/Artifacts/artifactUtils';
 import ShareChat from '../Share/ShareChat';
 
-export const Header = ({ chatId, isSharePage, setVersionId, versionId, versions, onOpenWorkspace }) => {
+export const Header = ({ isSharePage, versionId, onOpenWorkspace }) => {
     const { getLinsight } = useLinsightManager()
     const localize = useLocalize()
     const linsight = useMemo(() => {

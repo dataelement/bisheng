@@ -36,8 +36,7 @@ function timelineShape(history: ExecStepEventData[]): unknown {
             };
         }
         if (node.kind === 'intent') return { kind: 'intent', startedAt: node.startedAt };
-        if (node.kind === 'user_message') return node;
-        return { kind: node.kind, step: comparable([node.step])[0] };
+        return node;
     });
 }
 

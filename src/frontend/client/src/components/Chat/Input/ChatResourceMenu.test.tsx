@@ -102,7 +102,7 @@ test('the tools entry stays without turned-on tools and explains where to turn t
   fireEvent.click(screen.getByRole('menuitem', { name: 'com_ui_tools' }));
   expect(await screen.findByRole('status')).toHaveTextContent('dshChat.toolsEmpty');
   expect(screen.queryByRole('searchbox')).toBeNull();
-  expect(screen.queryByRole('menuitemcheckbox', { name: 'com_tools_web_search' })).toBeNull();
+  expect(screen.queryByRole('menuitemcheckbox', { name: 'shared:run_steps.web_search' })).toBeNull();
 });
 
 test('a long tool menu mounts only the rows in view and finds any row by search', async () => {
@@ -315,7 +315,7 @@ test('skills open a search-first list and keep selected rows after Escape and re
   function SkillResources() {
     const [selected, setSelected] = useState<TaskModeSkill[]>([]);
     return <ChatResourceMenu value={[]} onChange={jest.fn()} showFileUpload>
-      <ChatSkillSelector menu selected={selected} disabled={false} onChange={setSelected} />
+      <ChatSkillSelector selected={selected} disabled={false} onChange={setSelected} />
     </ChatResourceMenu>;
   }
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });

@@ -32,9 +32,3 @@ export function messageHeatLevel(value: number | null, unit: 'hour' | 'day'): nu
     const step = MESSAGE_HEAT_MAX[unit] / levels
     return Math.min(levels, 1 + Math.floor(value / step))
 }
-
-export function relativeUsageHeatLevel(value: number | null, maximum: number): number {
-    if (value === null || !Number.isFinite(value) || value <= 0 || maximum <= 0) return 0
-    const levels = USAGE_HEAT_COLORS.length - 1
-    return Math.min(levels, Math.ceil((value / maximum) * levels))
-}

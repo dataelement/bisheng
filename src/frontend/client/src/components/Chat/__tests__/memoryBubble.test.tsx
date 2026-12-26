@@ -1,8 +1,10 @@
 import { render, screen } from "@testing-library/react";
-import type { ChatMessage } from "~/api/chatApi";
+import type { AgentToolCall, ChatMessage } from "~/api/chatApi";
 import AiMessageBubble from "../AiMessageBubble";
-import ToolCallDisplay from "../Messages/ToolCallDisplay";
+import { ToolCallDisplay as SharedToolCall } from "@bisheng/chat/steps";
+import { ClientChatHost } from "../ClientChatHost";
 
+jest.mock("~/hooks/useShowThinking", () => ({ useShowThinking: () => true }));
 jest.mock("~/hooks", () => ({
   useLocalize: () => (key: string) => key,
   useAuthContext: () => ({ user: { id: 1, username: "alice" } }),
@@ -31,6 +33,8 @@ jest.mock("~/components/Chat/attachments/MediaAttachmentChip", () => ({
   isMediaChipFile: () => false,
 }));
 jest.mock("~/components/Chat/Messages/Content/MessageImage", () => ({ MessageImage: () => null }));
+
+const ToolCallDisplay = (props: { toolCall: AgentToolCall }) => <ClientChatHost><SharedToolCall {...props} /></ClientChatHost>;
 
 const answer = (overrides: Partial<ChatMessage>): ChatMessage => ({
   messageId: "101",
@@ -94,5 +98,5 @@ it("keeps ordinary tool calls unchanged (AC-87)", () => {
     />,
   );
   expect(container.textContent).not.toMatch(/memory\.step\./);
-  expect(screen.getByText("com_tools_state_tool_done")).toBeInTheDocument();
+  expect(screen.getByText("shared:run_steps.state_tool_done")).toBeInTheDocument();
 });

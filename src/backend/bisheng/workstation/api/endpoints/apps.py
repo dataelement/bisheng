@@ -4,13 +4,12 @@ from fastapi import APIRouter, Body
 from sqlmodel import select
 
 from bisheng.api.services.workflow import CHAT_ENTRY_EXCLUDED_FLOW_TYPES, WorkFlowService
-from bisheng.api.v1.schemas import ChatList, FrequentlyUsedChat, UnifiedResponseModel, UsedAppPin, resp_200
+from bisheng.api.v1.schemas import ChatList, UnifiedResponseModel, UsedAppPin, resp_200
 from bisheng.chat_session.domain.session_subject import SessionSubject
 from bisheng.common.errcode.http_error import UnAuthorizedError
-from bisheng.common.errcode.workstation import AgentAlreadyExistsError, UsedAppNotFoundError, UsedAppNotOnlineError
+from bisheng.common.errcode.workstation import UsedAppNotFoundError, UsedAppNotOnlineError
 from bisheng.core.context.tenant import strict_tenant_filter
 from bisheng.database.models.flow import FlowDao, FlowStatus, FlowType
-from bisheng.database.models.message import ChatMessageDao
 from bisheng.database.models.session import MessageSession, MessageSessionDao
 from bisheng.database.models.tag import TagDao
 from bisheng.database.models.user_link import UserLinkDao
@@ -62,35 +61,6 @@ async def get_recommended_apps(login_user=LoginUserDep):
     data = WorkFlowService.add_extra_field(login_user, data, writeable_ids=writeable_ids)
     data = await WorkFlowService.aenrich_apps_can_share(login_user, data)
     return resp_200(data=data)
-
-
-@router.get("/app/frequently_used")
-async def get_frequently_used_chat(
-    login_user=LoginUserDep,
-    user_link_type: str | None = "app",
-    page: int | None = 1,
-    limit: int | None = 8,
-):
-    data, _ = await WorkFlowService.get_frequently_used_flows(login_user, user_link_type, page, limit)
-    return resp_200(data=data)
-
-
-@router.post("/app/frequently_used")
-def add_frequently_used_chat(login_user=LoginUserDep, data: FrequentlyUsedChat = Body(...)):
-    is_new = WorkFlowService.add_frequently_used_flows(login_user, data.user_link_type, data.type_detail)
-    if is_new:
-        return resp_200(message="Added")
-    return AgentAlreadyExistsError.return_resp()
-
-
-@router.delete("/app/frequently_used")
-def delete_frequently_used_chat(
-    login_user=LoginUserDep,
-    user_link_type: str | None = None,
-    type_detail: str | None = None,
-):
-    WorkFlowService.delete_frequently_used_flows(login_user, user_link_type, type_detail)
-    return resp_200(message="Delete successful")
 
 
 @router.get("/app/uncategorized")
@@ -311,9 +281,6 @@ async def get_app_conversations(flow_id: str, page: int = 1, limit: int = 10, lo
         return resp_200(data={"list": [], "total": 0})
 
     total = await MessageSessionDao.get_statement_count(statement)
-    chat_ids = [one.chat_id for one in sessions]
-    latest_messages = ChatMessageDao.get_latest_message_by_chat_ids(chat_ids)
-    latest_messages = {one.chat_id: one for one in latest_messages}
     result = [
         ChatList(
             name=one.name,
@@ -322,7 +289,6 @@ async def get_app_conversations(flow_id: str, page: int = 1, limit: int = 10, lo
             flow_name=one.flow_name,
             flow_type=one.flow_type,
             logo=WorkFlowService.get_logo_share_link(one.flow_logo) if one.flow_logo else "",
-            latest_message=latest_messages.get(one.chat_id, None),
             create_time=one.create_time,
             update_time=one.update_time,
         )

@@ -919,3 +919,41 @@ async def test_run_that_starts_after_its_lease_lapsed_reports_the_failure(make_e
     assert env.model.calls == 0
     assert await env.types() == ["run_started", "run_failed"]
     assert (await env.state()).status == rl.STATUS_IDLE
+
+
+# ---- F021: what the user picked travels with each message (AC-11, AC-12, AC-14)
+
+
+async def test_default_input_adds_the_note_of_the_first_message(make_env, monkeypatch: pytest.MonkeyPatch):
+    env = make_env([AIMessage(content="好")])
+    monkeypatch.setattr(linsight_utils, "build_prior_conversation_summary", AsyncMock(return_value=""))
+    ctx = await env.submit("年假几天")
+    ctx.selection_note = "NOTE-1"
+    await env.run(DirectRunContext.from_dict(ctx.to_dict()), runner=env.make_runner(build_input=None))
+    [question] = [m.content for m in env.model.inputs[0] if m.type == "human"]
+    assert question.endswith("# 用户问题\n年假几天\n\nNOTE-1")
+
+
+async def test_relay_messages_keep_their_own_notes(make_env, monkeypatch: pytest.MonkeyPatch):
+    async def interjected(messages):
+        await env.dispatch.submit(CID, {**env.message("问题一"), "selection_note": "NOTE-1"})
+        await env.dispatch.submit(CID, env.message("问题二"))
+        return AIMessage(content="第一条的回答")
+
+    env = make_env([interjected, AIMessage(content="接力的回答")])
+    await env.run(await env.submit("第一条"))
+    monkeypatch.setattr(linsight_utils, "build_prior_conversation_summary", AsyncMock(return_value=""))
+    await env.run(dict(env.relays[0]), runner=env.make_runner(build_input=None))
+    first, second = [m.content for m in env.model.inputs[-1] if m.type == "human"][-2:]
+    assert first.endswith("问题一\n\nNOTE-1") and second == "问题二"
+
+
+async def test_note_of_an_answer_follows_the_tool_result(make_env):
+    env = make_env([ASK, AIMessage(content="好的，用蓝色")])
+    await env.run(await env.submit("帮我选颜色"))
+    second = await env.submit("蓝色")
+    second.selection_note = "NOTE-A"
+    await env.run(second, runner=env.make_runner())
+    assert [m.content for m in env.model.inputs[-1][-2:]] == ["蓝色", "NOTE-A"]
+    # Neither the answer the user sees nor the tool step contains the note.
+    assert "NOTE-A" not in json.dumps(await env.events(), ensure_ascii=False)

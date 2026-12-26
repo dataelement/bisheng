@@ -10,7 +10,8 @@ in the root tenant, and the ``bisheng-pptx`` skill row of the root tenant. The
 fixture snapshots both and writes them back, also on failure.
 
 F006 moved the tool usage mode from the workbench config onto the tool group
-(``PATCH /tool/{id}/usage-mode``); the user-list checks are now in
+(``PATCH /tool/{id}/usage-mode``) and replaced the skill switches with
+``PATCH /linsight/skill/{name}/usage-mode``; the user-list checks are now in
 ``test_e2e_f006_capability_usage_modes.py``.
 """
 
@@ -67,9 +68,9 @@ class Env:
         )
         return _skill_row(rows)
 
-    async def set_skill(self, auto: bool) -> None:
+    async def set_skill(self, mode: str) -> None:
         resp = await self.client.patch(
-            f"{API_BASE}/linsight/skill/{SKILL}/auto-enabled", headers=self.admin, json={"auto_enabled": auto}
+            f"{API_BASE}/linsight/skill/{SKILL}/usage-mode", headers=self.admin, json={"usage_mode": mode}
         )
         assert_resp_200(resp)
 
@@ -101,7 +102,15 @@ async def env():
             yield state
         finally:
             await state.set_tool_mode(tool_mode_before)
-            await state.set_skill(bool(skill_before.get("auto_enabled")))
+            # A disabled skill rejects a usage-mode change, so enable it first.
+            await state.set_skill_enabled(True)
+            await state.set_skill(
+                "auto"
+                if skill_before.get("auto_enabled")
+                else "default"
+                if skill_before.get("default_checked")
+                else "optional"
+            )
             await state.set_skill_enabled(bool(skill_before.get("enabled")))
 
 
@@ -120,7 +129,7 @@ async def test_ac01_ac02_tool_usage_is_saved_and_exclusive(env):
 
 async def test_ac06_skill_auto_enabled_is_listed(env):
     """AC-06: the management list shows the skill as auto-enabled."""
-    await env.set_skill(True)
+    await env.set_skill("auto")
 
     assert (await env.skill())["auto_enabled"] is True
 
@@ -129,7 +138,9 @@ async def test_ac06_non_admin_cannot_switch_a_skill(env):
     """AC-06 (deny pair): the switch is a tenant-admin action; the stored value is unchanged."""
     before = (await env.skill())["auto_enabled"]
     resp = await env.client.patch(
-        f"{API_BASE}/linsight/skill/{SKILL}/auto-enabled", headers=env.user, json={"auto_enabled": not before}
+        f"{API_BASE}/linsight/skill/{SKILL}/usage-mode",
+        headers=env.user,
+        json={"usage_mode": "optional" if before else "auto"},
     )
 
     # get_tenant_admin_user answers every non-admin with 19801 (one code for both denials).
@@ -162,23 +173,23 @@ async def test_ac10_ac11_ac13_hidden_while_auto_enabled_and_back_after(env):
     The runtime catalog is not a picker and keeps the skill (design 决策 6).
     """
     await env.set_tool_mode("default")
-    await env.set_skill(False)
+    await env.set_skill("optional")
     shown = await _user_lists(env)
     assert shown == dict.fromkeys(shown, True)
 
     await env.set_tool_mode("auto")
-    await env.set_skill(True)
+    await env.set_skill("auto")
     hidden = await _user_lists(env)
     assert hidden == {**dict.fromkeys(hidden, False), "runtime": True}
 
     await env.set_tool_mode("default")
-    await env.set_skill(False)
+    await env.set_skill("optional")
     assert await _user_lists(env) == shown
 
 
 async def test_ac07_a_disabled_skill_does_not_reach_the_user(env):
     """AC-07: disabled wins over auto-enabled."""
-    await env.set_skill(True)
+    await env.set_skill("auto")
     await env.set_skill_enabled(False)
 
     assert SKILL not in json.dumps(await env.user_get("/linsight/skill/runtime/catalog"))

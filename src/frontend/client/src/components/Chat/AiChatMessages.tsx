@@ -1,7 +1,6 @@
 /**
  * Message list for the AI assistant panel.
- * Renders messages as a tree structure with sibling paging.
- * Each node with multiple children shows SiblingSwitch for navigation.
+ * Renders messages as a flat list.
  */
 import { LoadingIcon } from "~/components/ui/icon/Loading";
 import { ArrowDownIcon, CornerDownRightIcon } from "lucide-react";
@@ -16,17 +15,16 @@ import AiMessageBubble from "./AiMessageBubble";
 import { SelectionMessagesProvider, SelectAllBelowBanner } from "./MessageSelection";
 import { useMessageSelection } from "~/hooks/useMessageSelection";
 import type { ChatMessage } from "~/api/chatApi";
-import { buildMessageTree } from "~/api/chatApi";
 import { useLocalize, usePrefersMobileLayout, useScrollRevealRef } from "~/hooks";
 import { ArticleQAIllustration } from "~/components/illustrations";
 import store from "~/store";
 import HeaderTitle from "./HeaderTitle";
 import { QueryKeys } from "~/types/chat";
 import type { ConversationData } from "~/types/chat/queries";
-import { useScrollOnUserMessage } from "~/hooks/useScrollOnUserMessage";
 
 interface AiChatMessagesProps {
     messages: ChatMessage[];
+    historyView?: ReactNode;
     conversationId?: string;
     title?: string;
     isLoading?: boolean;
@@ -37,11 +35,8 @@ interface AiChatMessagesProps {
     hideShare?: boolean;
     /** When true, hides the sticky header title bar */
     hideHeaderTitle?: boolean;
-    /** When true, renders messages as a flat list without tree/sibling navigation */
-    flatMode?: boolean;
-    /** Use the input box's attachment cards in the flat workbench history. */
+    /** Use the input box's attachment cards in the workbench history. */
     showComposerAttachments?: boolean;
-    scrollOnUserMessage?: boolean;
     /** Knowledge space AI panel: full-width column, 14px body, gray user / borderless assistant */
     knowledgeChatLayout?: boolean;
     /** Show the export-session entry under assistant messages. The full homepage/task
@@ -53,8 +48,6 @@ interface AiChatMessagesProps {
         Only the daily chat (and its share view) opts in; knowledge / channel
         docks never produce handles and keep their copy text as is. */
     stripCitationHandlesOnCopy?: boolean;
-    /** Overrides empty-state line under the illustration (e.g. knowledge folder QA hint from parent) */
-    emptyStateHint?: string;
     /** Overrides the empty-state illustration (defaults to the AI-home image).
         Subscription / knowledge AI docks pass the brand-themed ArticleQA SVG. */
     emptyStateIllustration?: ReactNode;
@@ -80,107 +73,8 @@ interface AiChatMessagesProps {
     onPreviewFile?: (file: ArtifactFile) => void;
 }
 
-/**
- * Recursively render a message tree node.
- * Each level picks one sibling (via siblingIdx state) and renders its children below.
- */
-function MessageTreeNode({
-    siblings,
-    isStreaming,
-    totalMessages,
-    currentIndex,
-    onRegenerate,
-    knowledgeChatLayout,
-    allowExport,
-    stripCitationHandlesOnCopy,
-    allowFeedback,
-    onOpenCitationPanel,
-    activeCitationMessageId,
-    onPreviewFile,
-}: {
-    siblings: ChatMessage[];
-    isStreaming?: boolean;
-    totalMessages: number;
-    currentIndex: number;
-    onRegenerate?: (parentMessageId: string) => void;
-    onPreviewFile?: (file: ArtifactFile) => void;
-    knowledgeChatLayout?: boolean;
-    allowExport?: boolean;
-    stripCitationHandlesOnCopy?: boolean;
-    allowFeedback?: boolean;
-    onOpenCitationPanel?: (payload: CitationReferencesDesktopPayload) => void;
-    activeCitationMessageId?: string | null;
-}) {
-    // Local sibling index for this group of siblings
-    const [siblingIdx, setSiblingIdx] = useState(0);
-
-    // Reset siblingIdx when siblings change (new message added)
-    useEffect(() => {
-        if (siblings.length > 0 && siblingIdx >= siblings.length) {
-            setSiblingIdx(siblings.length - 1);
-        }
-    }, [siblings.length, siblingIdx]);
-
-    // When a new sibling is added (regenerate), show the latest one
-    useEffect(() => {
-        if (siblings.length > 1) {
-            setSiblingIdx(siblings.length - 1);
-        }
-    }, [siblings.length]);
-
-    if (!siblings || siblings.length === 0) return null;
-
-    const message = siblings[siblingIdx] ?? siblings[siblings.length - 1];
-    if (!message) return null;
-
-    const children = message.children ?? [];
-    const isLastInChain = children.length === 0;
-    const isLastMessage = isLastInChain && !message.isCreatedByUser;
-
-    return (
-        <>
-            <AiMessageBubble
-                message={message}
-                isLatest={isLastMessage}
-                isStreaming={isStreaming && isLastMessage}
-                onRegenerate={
-                    !message.isCreatedByUser && !isStreaming
-                        ? () => onRegenerate?.(message.parentMessageId)
-                        : undefined
-                }
-                siblingIdx={siblingIdx}
-                siblingCount={siblings.length}
-                setSiblingIdx={setSiblingIdx}
-                knowledgeChatLayout={knowledgeChatLayout}
-                allowExport={allowExport}
-                stripCitationHandlesOnCopy={stripCitationHandlesOnCopy}
-                allowFeedback={allowFeedback}
-                onOpenCitationPanel={onOpenCitationPanel}
-                activeCitationMessageId={activeCitationMessageId}
-                onPreviewFile={onPreviewFile}
-            />
-            {/* Recursively render children */}
-            {children.length > 0 && (
-                <MessageTreeNode
-                    siblings={children}
-                    isStreaming={isStreaming}
-                    totalMessages={totalMessages}
-                    currentIndex={currentIndex + 1}
-                    onRegenerate={onRegenerate}
-                    knowledgeChatLayout={knowledgeChatLayout}
-                    allowExport={allowExport}
-                    stripCitationHandlesOnCopy={stripCitationHandlesOnCopy}
-                    allowFeedback={allowFeedback}
-                    onOpenCitationPanel={onOpenCitationPanel}
-                    activeCitationMessageId={activeCitationMessageId}
-                    onPreviewFile={onPreviewFile}
-                />
-            )}
-        </>
-    );
-}
-
 export default function AiChatMessages({
+    historyView,
     messages,
     conversationId = "",
     title = "",
@@ -190,13 +84,10 @@ export default function AiChatMessages({
     shareToken = '',
     hideShare = false,
     hideHeaderTitle = false,
-    flatMode = false,
     showComposerAttachments,
-    scrollOnUserMessage = false,
     knowledgeChatLayout = false,
     allowExport = false,
     stripCitationHandlesOnCopy,
-    emptyStateHint,
     emptyStateIllustration,
     contentWidthClassName,
     onPresetClick,
@@ -221,8 +112,6 @@ export default function AiChatMessages({
     // Track whether user has manually scrolled up
     const isUserScrolledUp = useRef(false);
 
-    // Build message tree from flat array (skipped in flat mode)
-    const tree = useMemo(() => (flatMode ? [] : buildMessageTree(messages)), [messages, flatMode]);
     const cachedConversationTitle = useMemo(() => {
         if (!conversationId || conversationId === "new") return "";
         const convoData = queryClient.getQueryData<ConversationData>([QueryKeys.allConversations]);
@@ -233,10 +122,10 @@ export default function AiChatMessages({
     }, [queryClient, conversationId, messages.length]);
 
     const headerTitleText = useMemo(() => {
-        const raw = tree[0]?.flow_name || title || cachedConversationTitle;
+        const raw = title || cachedConversationTitle;
         if (raw != null && String(raw).trim() !== "") return String(raw).trim();
         return localize("com_ui_new_chat");
-    }, [tree, title, cachedConversationTitle, localize]);
+    }, [title, cachedConversationTitle, localize]);
     useEffect(() => {
         if (hideHeaderTitle) {
             setChatMobileHeader(null);
@@ -298,13 +187,6 @@ export default function AiChatMessages({
         checkNearBottom();
     };
 
-    useScrollOnUserMessage(messages, conversationId, scrollOnUserMessage, () => {
-        isUserScrolledUp.current = false;
-        setShowScrollBtn(false);
-        const container = scrollRef.current;
-        container?.scrollTo({ top: container.scrollHeight, behavior: 'auto' });
-    });
-
     const hasMessages = messages.length > 0;
 
     // 点赞/点踩 is offered on every real chat surface; the read-only anonymous
@@ -332,7 +214,7 @@ export default function AiChatMessages({
                         <ArticleQAIllustration grey className="size-[80px] mx-auto block" />
                     )}
                     <p className="mt-4 text-center text-[14px] font-normal text-text-3">
-                        {emptyStateHint ?? localize("com_knowledge.qa_current_article")}
+                        {localize("com_knowledge.qa_current_article")}
                     </p>
                     {presetQuestions.length > 0 && (
                         <div className="w-full flex flex-col gap-3 pt-[22px]">
@@ -370,7 +252,7 @@ export default function AiChatMessages({
         );
     }
 
-    // --- Messages (tree rendering) ---
+    // --- Messages ---
     return (
         <div className="relative flex h-full min-h-0 flex-1 flex-col overflow-hidden">
             {!hideHeaderTitle && (
@@ -384,6 +266,7 @@ export default function AiChatMessages({
                 />
             )}
             <div className="relative flex min-h-0 flex-1 flex-col">
+            {historyView}
             {/* Soft top fade: content dissolves into the page as it scrolls under the
                 top edge instead of a hard cut. Sits ABOVE normal scroll content
                 (z-10) so it fades, but BELOW pinned sticky headers (z-20) — the
@@ -391,6 +274,7 @@ export default function AiChatMessages({
                 bubbles up to outrank this overlay and stays crisp. */}
             <div className="dsh-chat-scroll-fade pointer-events-none absolute inset-x-0 top-0 z-10 h-10 bg-gradient-to-b from-white to-transparent" />
             <div
+                data-live-history=""
                 ref={(el) => {
                     scrollRef.current = el;
                     messagesScrollRevealRef(el);
@@ -432,43 +316,22 @@ export default function AiChatMessages({
                     {isActiveForChat(conversationId) && messages.length > 0 && (
                         <SelectAllBelowBanner scrollRef={scrollRef} />
                     )}
-                    {flatMode ? (
-                        /* Flat mode: render messages as a simple list */
-                        messages.map((message, idx) => {
-                            const isLast = idx === messages.length - 1;
-                            const isLastBot = isLast && !message.isCreatedByUser;
-                            return (
-                                <AiMessageBubble
-                                    key={message.messageId}
-                                    message={message}
-                                    isLatest={isLastBot}
-                                    isStreaming={isStreaming && isLastBot}
-                                    onRegenerate={
-                                        !message.isCreatedByUser && isLastBot && !isStreaming
-                                            ? () => onRegenerate?.(message.parentMessageId)
-                                            : undefined
-                                    }
-                                    knowledgeChatLayout={knowledgeChatLayout}
-                                    showComposerAttachments={showComposerAttachments}
-                                    allowExport={allowExport}
-                                    stripCitationHandlesOnCopy={stripCitationHandlesOnCopy}
-                                    allowFeedback={allowFeedback}
-                                    onOpenCitationPanel={onOpenCitationPanel}
-                                    activeCitationMessageId={activeCitationMessageId}
-                                    onPreviewFile={onPreviewFile}
-                                />
-                            );
-                        })
-                    ) : (
-                        /* Tree mode: render messages as tree with sibling navigation */
-                        tree.length > 0 && (
-                            <MessageTreeNode
-                                siblings={tree}
-                                isStreaming={isStreaming}
-                                totalMessages={messages.length}
-                                currentIndex={0}
-                                onRegenerate={onRegenerate}
+                    {messages.map((message, idx) => {
+                        const isLast = idx === messages.length - 1;
+                        const isLastBot = isLast && !message.isCreatedByUser;
+                        return (
+                            <AiMessageBubble
+                                key={message.messageId}
+                                message={message}
+                                isLatest={isLastBot}
+                                isStreaming={isStreaming && isLastBot}
+                                onRegenerate={
+                                    !message.isCreatedByUser && isLastBot && !isStreaming
+                                        ? () => onRegenerate?.(message.parentMessageId)
+                                        : undefined
+                                }
                                 knowledgeChatLayout={knowledgeChatLayout}
+                                showComposerAttachments={showComposerAttachments}
                                 allowExport={allowExport}
                                 stripCitationHandlesOnCopy={stripCitationHandlesOnCopy}
                                 allowFeedback={allowFeedback}
@@ -476,8 +339,8 @@ export default function AiChatMessages({
                                 activeCitationMessageId={activeCitationMessageId}
                                 onPreviewFile={onPreviewFile}
                             />
-                        )
-                    )}
+                        );
+                    })}
                     </SelectionMessagesProvider>
                 </div>
             </div>

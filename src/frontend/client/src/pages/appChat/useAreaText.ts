@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRecoilState, useRecoilValue } from "recoil";
 import { FLOW_TYPES } from ".";
 import { SkillMethod } from "./appUtils/skillMethod";
-import { chatFileState, chatIdState, currentChatState, runningState, submitDataState, tabsState, bishengConfState } from "./store/atoms";
+import { chatFileState, chatIdState, currentChatState, runningState, submitDataState, bishengConfState } from "./store/atoms";
 import { ActionType } from "./useWebsocket";
 import { fileAcceptToInputAccept, normalizeFileAccept } from "./fileAcceptUtils";
 import { showApiError } from '~/api/request';
@@ -22,13 +22,6 @@ export const enum EVENT_TYPE {
     RE_ENTER = 're_enter'
 }
 
-export const FileTypes = {
-    ALL: ['.PNG', '.JPEG', '.JPG', '.BMP', '.PDF', '.OFD', '.TXT', '.MD', '.HTML', '.XLS', '.XLSX', '.CSV', '.DOC', '.DOCX', '.PPT', '.PPTX'],
-    IMAGE: ['.PNG', '.JPEG', '.JPG', '.BMP'],
-    FILE: ['.PDF', '.OFD', '.TXT', '.MD', '.HTML', '.XLS', '.XLSX', '.CSV', '.DOC', '.DOCX', '.PPT', '.PPTX'],
-    MEDIA: ['.MP3', '.WAV', '.M4A', '.AAC', '.FLAC', '.OGG', '.MP4', '.MOV', '.AVI', '.MKV', '.WEBM'],
-}
-
 export const useAreaText = (getAssistantContext?: () => Promise<RuntimeContextReceipt | undefined>) => {
     const textareaRef = useRef<HTMLTextAreaElement>(null)
     const [_, setSubmitDataState] = useRecoilState(submitDataState)
@@ -36,7 +29,6 @@ export const useAreaText = (getAssistantContext?: () => Promise<RuntimeContextRe
     const [chatFile, setChatFileState] = useRecoilState(chatFileState)
     const chatState = useRecoilValue(currentChatState)
     const [chatId] = useRecoilState(chatIdState)
-    const [tabs] = useRecoilState(tabsState)
     const bishengConfig = useRecoilValue(bishengConfState)
 
     const [accepts, setAccepts] = useState('')
@@ -79,7 +71,7 @@ export const useAreaText = (getAssistantContext?: () => Promise<RuntimeContextRe
                 files: chatFile,
             })
         } else {
-            const data = SkillMethod.getSendParam({ tabs, flow: chatState.flow, chatId, message })
+            const data = SkillMethod.getSendParam({ flow: chatState.flow, chatId, message })
             if (chatState.flow.flow_type === FLOW_TYPES.ASSISTANT) {
                 data.inputs.files = chatFile.map(file => ({ ...file, file_url: file.file_url ?? file.filepath, file_name: file.file_name ?? file.name }));
                 data.inputs.context_id = context?.context_id ?? chatFile[0]?.context_id;
@@ -129,26 +121,15 @@ export const useAreaText = (getAssistantContext?: () => Promise<RuntimeContextRe
     }
 
     // 表单输入
-    const handleFormSubmit = ({ message, nodeId, data, skill }: { message: string; nodeId: string; data: any, skill?: boolean }) => {
-        if (skill) {
-            const _data = SkillMethod.getSendParam({ tabs, flow: chatState.flow, chatId, message })
-            _data.inputs.data = data;
-
-            setSubmitDataState({
-                input: message,
-                action: ActionType.SKILL_FORM_SUBMIT,
-                data: _data
-            })
-        } else {
-            setSubmitDataState({
-                input: message,
-                action: ActionType.FORM_SUBMIT,
-                data,
-                nodeId,
-                chatId,
-                flowId: chatState.flow.id,
-            })
-        }
+    const handleFormSubmit = ({ message, nodeId, data }: { message: string; nodeId: string; data: any }) => {
+        setSubmitDataState({
+            input: message,
+            action: ActionType.FORM_SUBMIT,
+            data,
+            nodeId,
+            chatId,
+            flowId: chatState.flow.id,
+        })
 
         setRunningState((prev) => ({
             ...prev,

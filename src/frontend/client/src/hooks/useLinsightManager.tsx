@@ -1,14 +1,8 @@
 // @ts-strict-ignore
-import { useCallback, useRef } from 'react';
-import {
-    useRecoilCallback,
-    useRecoilState,
-    useRecoilValue,
-    useSetRecoilState
-} from 'recoil';
-import { continueLinsight, getLinsightSessionVersionList, getLinsightTaskList } from '~/api/linsight';
-import store from '~/store';
-import { activeSessionIdState, LinsightInfo, linsightMapState, SopStatus } from '~/store/linsight';
+import { useCallback } from 'react';
+import { useRecoilCallback, useRecoilState } from 'recoil';
+import { getLinsightSessionVersionList, getLinsightTaskList } from '~/api/linsight';
+import { LinsightInfo, linsightMapState, SopStatus } from '~/store/linsight';
 import { taskErrorInfoFromOutput } from '~/hooks/linsightErrorInfo';
 /**
  * Backend SessionVersionStatusEnum values a run can no longer leave, i.e. the
@@ -25,8 +19,6 @@ const TERMINAL_SESSION_STATUSES = new Set([
 ]);
 export const useLinsightManager = () => {
     const [linsightMap, setLinsightMap] = useRecoilState(linsightMapState);
-    const setActiveSessionId = useSetRecoilState(activeSessionIdState);
-    const continuingVersions = useRef(new Set<string>());
     // 创建新会话信息
     const createLinsight = useCallback((versionId: string, initialData: Omit<LinsightInfo, 'id'>) => {
         const newLinsight: LinsightInfo = {
@@ -38,9 +30,8 @@ export const useLinsightManager = () => {
             newMap.set(versionId, newLinsight);
             return newMap;
         });
-        setActiveSessionId(versionId);
         return versionId;
-    }, [setLinsightMap, setActiveSessionId]);
+    }, [setLinsightMap]);
     // 更新会话信息
     const updateLinsight = useCallback((versionId: string, update: Partial<LinsightInfo> | ((current: LinsightInfo) => Partial<LinsightInfo>)) => {
         setLinsightMap(prevMap => {
@@ -66,7 +57,7 @@ export const useLinsightManager = () => {
         return linsightMap.get(versionId) || null;
     };
 
-    /** Repair missed terminal events, without replacing a later conversation round. */
+    /** Repair missed terminal events from the stored state of the version. */
     const reconcileLinsightFromServer = useRecoilCallback(({ snapshot }) => async (versionId: string) => {
         const map = await snapshot.getPromise(linsightMapState);
         const current = map.get(versionId);
@@ -80,94 +71,26 @@ export const useLinsightManager = () => {
         // Same shape the reload path builds (switchAndUpdateLinsight), so a
         // reconciled panel is indistinguishable from a freshly loaded one.
         const tasks = await getLinsightTaskList(versionId, item, '');
-        let adopted = false;
-        updateLinsight(versionId, (latest) => {
-            // Continuing appends a new history array, retiring reads from the old round.
-            if (latest.history !== current.history) return {};
-            adopted = true;
-            return {
-                status: mapSessionVersionStatus(item.status, item.execute_feedback),
-                output_result: item.output_result,
-                execute_feedback: item.execute_feedback,
-                tasks: buildTaskTree(tasks),
-                file_list: item.output_result?.final_files || [],
-                taskError: 'failed' === item.status ? item.output_result?.error_message : '',
-                taskErrorInfo: taskErrorInfoFromOutput(item.status, item.output_result),
-                // Carry the persisted task ChatMessage id + verdict, exactly as the
-                // live final_result handler does, so like/dislike targets the right
-                // row instead of a streaming placeholder.
-                ...(item.message_id != null ? { message_id: item.message_id, liked: item.liked } : {}),
-                queueCount: 0,
-            };
+        updateLinsight(versionId, {
+            status: mapSessionVersionStatus(item.status, item.execute_feedback),
+            output_result: item.output_result,
+            execute_feedback: item.execute_feedback,
+            tasks: buildTaskTree(tasks),
+            file_list: item.output_result?.final_files || [],
+            taskError: 'failed' === item.status ? item.output_result?.error_message : '',
+            taskErrorInfo: taskErrorInfoFromOutput(item.status, item.output_result),
+            // Carry the persisted task ChatMessage id + verdict, exactly as the
+            // live final_result handler does, so like/dislike targets the right
+            // row instead of a streaming placeholder.
+            ...(item.message_id != null ? { message_id: item.message_id, liked: item.liked } : {}),
+            queueCount: 0,
         });
-        return adopted;
+        return true;
     }, [updateLinsight]);
-
-    // F035 多轮对话：在已完成的同一会话里追加新一轮。
-    // 复用同一 session_version (versionId) + 同一 agent thread，后端保留全部上下文；
-    // 前端把当前轮快照进 history，再清空顶层字段开新轮，WS 事件继续更新顶层（=当前轮）。
-    const continueConversation = useCallback(async (versionId: string, question: string, model?: string) => {
-        if (continuingVersions.current.has(versionId)) return;
-        continuingVersions.current.add(versionId);
-        try {
-            // Accept the new round before Running opens a socket and reconciles server state.
-            await continueLinsight(versionId, question, model);
-            updateLinsight(versionId, (prev) => ({
-                history: [
-                    ...(prev.history || []),
-                    {
-                        // Stable id for React keys: position-derived but never reused
-                        // (history is append-only, so the length is monotonic).
-                        roundId: `${versionId}_round_${(prev.history || []).length}`,
-                        question: prev.question,
-                        tasks: prev.tasks || [],
-                        sessionSteps: prev.sessionSteps || [],
-                        output_result: prev.output_result,
-                        file_list: prev.file_list || [],
-                        // Carry the finished round's terminal state so ConversationRound
-                        // can render its own stopped/error banner in history.
-                        status: prev.status,
-                        taskError: prev.taskError,
-                        taskErrorInfo: prev.taskErrorInfo,
-                    },
-                ],
-                question,
-                tasks: [],
-                sessionSteps: [],
-                output_result: null,
-                file_list: [],
-                taskError: '',
-                taskErrorInfo: undefined,
-                execute_feedback: null,
-                queueCount: 0,
-                status: SopStatus.Running,
-            }));
-        } catch (e) {
-            console.error('continueLinsight failed :>> ', e);
-            updateLinsight(versionId, (prev) => ({
-                status: SopStatus.Stoped, taskError: String(e), taskErrorInfo: undefined,
-                output_result: prev.output_result?.error_message ? null : prev.output_result,
-            }));
-        } finally {
-            continuingVersions.current.delete(versionId);
-        }
-    }, [updateLinsight]);
-
-    const retryConversation = useRecoilCallback(({ snapshot }) => async (versionId: string, question: string) => {
-        // Read at click time: the selector may have changed since this task failed.
-        const selectedModel = await snapshot.getPromise(store.chatModel);
-        await continueConversation(versionId, question, selectedModel.id > 0 ? String(selectedModel.id) : undefined);
-    }, [continueConversation]);
-
-    // 切换当前会话
-    const switchSession = useCallback((versionId: string) => {
-        setActiveSessionId(versionId);
-    }, [setActiveSessionId]);
 
     // 切换会话，更新会话信息
-    const switchAndUpdateLinsight = useCallback((versionId: string, update: any, customTask?: boolean) => {
-        const linsight = getLinsight(versionId)
-        if (linsight) return updateLinsight(versionId, { inputSop: false }); // 恢复用户未输入状态
+    const switchAndUpdateLinsight = useCallback((versionId: string, update: any) => {
+        if (getLinsight(versionId)) return;
 
         const { status, sop, execute_feedback, output_result, tasks, files, ...params } = update
         const newStatus = mapSessionVersionStatus(status, execute_feedback);
@@ -178,12 +101,11 @@ export const useLinsightManager = () => {
             // summary: output_result?.answer,
             status: newStatus,
             files: files?.map(file => ({ ...file, file_name: decodeURIComponent(file.original_filename) })) || [],
-            tasks: customTask ? tasks : buildTaskTree(tasks),
+            tasks: buildTaskTree(tasks),
             taskError: 'failed' === status ? output_result?.error_message : '',
             taskErrorInfo: taskErrorInfoFromOutput(status, output_result),
             file_list: output_result?.final_files || [],
             sop: 'sop_generation_failed' === status ? '' : sop,
-            sopError: 'sop_generation_failed' === status ? sop : '',
             queueCount: 0
         }
 
@@ -194,23 +116,10 @@ export const useLinsightManager = () => {
         createLinsight,
         updateLinsight,
         getLinsight,
-        switchSession,
         switchAndUpdateLinsight,
-        continueConversation,
-        retryConversation,
         reconcileLinsightFromServer,
         linsightMap
     };
-};
-
-// 获取当前活动会话的Hook
-export const useActiveLinsight = () => {
-    const activeSessionId = useRecoilValue(activeSessionIdState);
-    const linsightMap = useRecoilValue(linsightMapState);
-
-    return activeSessionId
-        ? linsightMap.get(activeSessionId) || null
-        : null;
 };
 
 /**

@@ -101,16 +101,8 @@ class SkillStatusUpdate(BaseModel):
     enabled: bool
 
 
-class SkillDefaultCheckedUpdate(BaseModel):
-    default_checked: bool
-
-
 class SkillRecommendationUpdate(BaseModel):
     recommended: bool
-
-
-class SkillAutoEnabledUpdate(BaseModel):
-    auto_enabled: bool
 
 
 class SkillUsageModeUpdate(BaseModel):

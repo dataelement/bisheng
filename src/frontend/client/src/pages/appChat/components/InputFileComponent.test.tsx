@@ -5,11 +5,10 @@ import { InputForm } from './InputForm';
 import InputFileComponent from './InputFileComponent';
 
 const mockShowToast = jest.fn();
-jest.mock('~/api/apps', () => ({ uploadFile: jest.fn(), uploadFileWithProgress: jest.fn() }));
+jest.mock('~/api/apps', () => ({ uploadFileWithProgress: jest.fn() }));
 jest.mock('recoil', () => ({ useRecoilValue: () => ({}), useRecoilState: () => [{}] }));
 jest.mock('../store/atoms', () => ({ bishengConfState: {} }));
 jest.mock('~/Providers', () => ({ useToastContext: () => ({ showToast: mockShowToast }) }));
-jest.mock('~/components', () => ({ Button: () => null }));
 jest.mock('~/hooks', () => ({ useLocalize: () => (key: string) => key }));
 jest.mock('~/hooks/useLocalize', () => ({ __esModule: true, default: () => (key: string) => key }));
 jest.mock('../useAreaText', () => ({ emitAreaTextEvent: jest.fn(), EVENT_TYPE: {} }));
@@ -31,7 +30,7 @@ it.each([{ fileType: 'image' }, { fileType: ['image'] }])('maps image field conf
 });
 it.each([false, true])('rejects a non-image with multiple=%p and retains the existing value', multiple => {
     const onFileChange = jest.fn();
-    const { container } = render(<InputFileComponent isSSO multiple={multiple} suffixes={extensions} value="previous.png" onChange={jest.fn()} onFileChange={onFileChange} />);
+    const { container } = render(<InputFileComponent renderControl={({ value }) => value} multiple={multiple} suffixes={extensions} value="previous.png" onChange={jest.fn()} onFileChange={onFileChange} />);
     pick(container, [new File(['pdf'], 'document.pdf', { type: 'application/pdf' })]);
     expect(uploadFileWithProgress).not.toHaveBeenCalled();
     expect(onFileChange).not.toHaveBeenCalled();
@@ -41,7 +40,7 @@ it.each([false, true])('rejects a non-image with multiple=%p and retains the exi
 it('accepts image extensions regardless of letter case', async () => {
     jest.mocked(uploadFileWithProgress).mockResolvedValue({ file_path: '/photo' });
     const onFileChange = jest.fn();
-    const { container } = render(<InputFileComponent isSSO suffixes={extensions} onChange={jest.fn()} onFileChange={onFileChange} />);
+    const { container } = render(<InputFileComponent renderControl={({ value }) => value} suffixes={extensions} onChange={jest.fn()} onFileChange={onFileChange} />);
     const file = new File(['image'], 'Photo.jPg', { type: 'image/jpeg' });
     pick(container, [file]);
     await waitFor(() => expect(onFileChange).toHaveBeenCalledWith('/photo'));
@@ -50,7 +49,7 @@ it('accepts image extensions regardless of letter case', async () => {
 it('uploads only valid images from a mixed multiple selection', async () => {
     jest.mocked(uploadFileWithProgress).mockResolvedValue({ file_path: '/photo' });
     const onFileChange = jest.fn();
-    const { container } = render(<InputFileComponent isSSO multiple suffixes={extensions.join(',')} onChange={jest.fn()} onFileChange={onFileChange} />);
+    const { container } = render(<InputFileComponent renderControl={({ value }) => value} multiple suffixes={extensions.join(',')} onChange={jest.fn()} onFileChange={onFileChange} />);
     const image = new File(['image'], 'photo.PNG', { type: 'image/png' });
     pick(container, [new File(['text'], 'notes.txt', { type: 'text/plain' }), image]);
     await waitFor(() => expect(onFileChange).toHaveBeenCalledWith(['/photo']));

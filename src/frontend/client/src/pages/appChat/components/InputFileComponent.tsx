@@ -2,42 +2,32 @@
 import type { WorkflowFileFieldProps } from '@bisheng/chat';
 import type { ReactNode } from 'react';
 
-import { FileSearch2, Loader2 } from "lucide-react";
 import { useContext, useEffect, useRef, useState } from "react";
 import { bishengConfState } from "../store/atoms";
 import { useRecoilState } from "recoil";
 import { useToastContext } from "~/Providers";
-import { Button } from "~/components";
-import { uploadFile, uploadFileWithProgress } from "~/api/apps";
+import { uploadFileWithProgress } from "~/api/apps";
 import useLocalize from "~/hooks/useLocalize";
 import { normalizeSuffixList } from "../fileAcceptUtils";
 
 interface InputFileComponentProps {
-    renderControl?: (props: WorkflowFileFieldProps) => ReactNode;
+    renderControl: (props: WorkflowFileFieldProps) => ReactNode;
     value?: string;
     onChange: (name: string) => void;
     disabled?: boolean;
     suffixes?: string | readonly string[];
-    fileTypes?: unknown;
     placeholder?: string;
     onFileChange: (value: unknown) => void;
-    editNode?: boolean;
-    isSSO?: boolean;
     multiple?: boolean;
-    flow?: unknown;
 }
 export default function InputFileComponent({
     value,
     onChange,
     disabled,
     suffixes = [],
-    fileTypes,
     placeholder = 'The current file is empty',
     onFileChange,
-    editNode = false,
-    isSSO = false,
     multiple = false,
-    flow,
     renderControl,
 }: InputFileComponentProps) {
     const t = useLocalize()
@@ -51,12 +41,9 @@ export default function InputFileComponent({
         }
     }, [disabled, onChange]);
 
-    // Two callers, two shapes. The skill form passes an array of extensions off
-    // the node template; the workflow form passes the already-joined accept
-    // string from fileAcceptToInputAccept(). The component used to call
-    // suffixes.join(",") unconditionally, which threw `join is not a function`
-    // on the workflow form — that, not the picker mechanics, is why its upload
-    // field did nothing. Normalize once so neither consumer has to care.
+    // The workflow form passes the already-joined accept string from
+    // fileAcceptToInputAccept(); calling suffixes.join(",") on it throws and
+    // leaves the upload field inert, so normalize once here.
     const suffixList = normalizeSuffixList(suffixes);
     const acceptAttr = suffixList.join(",");
 
@@ -105,7 +92,7 @@ export default function InputFileComponent({
                 return setLoading(false);
             }
             // Types are validated by the picker handler before an upload starts.
-            isSSO ? uploadFileWithProgress(file, (progress) => { }).then(res => {
+            uploadFileWithProgress(file, (progress) => { }).then(res => {
                 setLoading(false);
                 
                 if (typeof res === 'string') return showToast({ message: res, status: 'warning' });
@@ -114,24 +101,7 @@ export default function InputFileComponent({
                 onChange(file.name);
                 // sets the value that goes to the backend
                 onFileChange(file_path);
-            }) : uploadFile(file, flow.id)
-                .then((data) => {
-                    console.log("File uploaded successfully");
-                    // Get the file name from the response
-                    const { file_path } = data.data;
-
-                    // Update the state and callback with the name of the file
-                    // sets the value to the user
-                    setMyValue(file.name);
-                    onChange(file.name);
-                    // sets the value that goes to the backend
-                    onFileChange(file_path);
-                    setLoading(false);
-                })
-                .catch(() => {
-                    console.error("Error occurred while uploading file");
-                    setLoading(false);
-                });
+            });
         }
     };
 
@@ -163,8 +133,7 @@ export default function InputFileComponent({
 
                 // Perform the upload for each file
                 const uploadPromises = Array.from(files).map(file => {
-                    return isSSO
-                        ? uploadFileWithProgress(file, (progress) => { }) // Adjust upload method if needed
+                    return uploadFileWithProgress(file, (progress) => { }) // Adjust upload method if needed
                             .then(res => {
                                 if (typeof res === 'string') {
                                     // setErrorData({ title: "Error", list: [res] });
@@ -174,11 +143,7 @@ export default function InputFileComponent({
                                     throw new Error(res); // Exit the upload if error occurs
                                 }
                                 return res.file_path
-                            })
-                        : uploadFile(file, flow.id).then((data) => {
-                            console.log("File uploaded successfully");
-                            return data.data.file_path
-                        });
+                            });
                 });
 
                 // Wait for all file uploads to finish
@@ -220,49 +185,9 @@ export default function InputFileComponent({
         }
     };
 
-    if (renderControl) return <>
+    return <>
         <input ref={inputRef} type="file" className="hidden" accept={acceptAttr} multiple={multiple}
             disabled={disabled || loading} onChange={handleFilesPicked} />
         {renderControl({ value: myValue, placeholder, disabled, loading, onClick: handleButtonClick })}
     </>;
-
-    return (
-        <div className={disabled ? "input-component-div" : "w-full"}>
-            <input
-                ref={inputRef}
-                type="file"
-                className="hidden"
-                accept={acceptAttr}
-                multiple={multiple}
-                disabled={disabled}
-                onChange={handleFilesPicked}
-            />
-            <div className="input-file-component flex items-center gap-2 border bg-search-input rounded-md px-2 justify-between">
-                <span
-                    onClick={handleButtonClick}
-                    className={
-                        editNode
-                            ? "input-edit-node input-dialog text-muted-foreground"
-                            : disabled
-                                ? "input-disable input-dialog input-primary"
-                                : "w-full input-dialog input-primary text-muted-foreground cursor-pointer"
-                    }
-                >
-                    {myValue !== "" ? myValue : placeholder}
-                </span>
-                <Button size="icon" variant="ghost" onClick={handleButtonClick}>
-                    {!editNode && !loading && (
-                        <FileSearch2
-                            strokeWidth={1.5}
-                            size={18}
-                            className={
-                                (disabled ? " text-ring " : " hover:text-accent-foreground")
-                            }
-                        />
-                    )}
-                    {!editNode && loading && (<Loader2 className="text-primary animate-spin duration-300 pointer-events-none" />)}
-                </Button>
-            </div>
-        </div>
-    );
 }

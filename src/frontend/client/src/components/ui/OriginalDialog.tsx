@@ -31,11 +31,7 @@ const Dialog = React.forwardRef<HTMLDivElement, OGDialogProps>(
   },
 );
 
-const DialogTrigger = DialogPrimitive.Trigger;
-
 const DialogPortal = DialogPrimitive.Portal;
-
-const DialogClose = DialogPrimitive.Close;
 
 const DialogOverlay = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Overlay>,
@@ -126,15 +122,4 @@ const DialogDescription = React.forwardRef<
 ));
 DialogDescription.displayName = DialogPrimitive.Description.displayName;
 
-export {
-  Dialog as OGDialog,
-  DialogPortal as OGDialogPortal,
-  DialogOverlay as OGDialogOverlay,
-  DialogClose as OGDialogClose,
-  DialogTrigger as OGDialogTrigger,
-  DialogContent as OGDialogContent,
-  DialogHeader as OGDialogHeader,
-  DialogFooter as OGDialogFooter,
-  DialogTitle as OGDialogTitle,
-  DialogDescription as OGDialogDescription,
-};
+export { Dialog as OGDialog, DialogPortal as OGDialogPortal, DialogOverlay as OGDialogOverlay, DialogContent as OGDialogContent, DialogHeader as OGDialogHeader, DialogFooter as OGDialogFooter, DialogTitle as OGDialogTitle, DialogDescription as OGDialogDescription };

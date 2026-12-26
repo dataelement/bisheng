@@ -332,7 +332,6 @@ export function PreviewBody({ file, versionId, fileList, onArtifactPreview, cita
                 <div ref={markdownRef} className="bs-mkdown p-8">
                     <ClientChatMarkdown
                         content={markdownText}
-                        readOnly={false}
                         citations={citations}
                         messageId={messageId}
                         renderImage={renderImage}

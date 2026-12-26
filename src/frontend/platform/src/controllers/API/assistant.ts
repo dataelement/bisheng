@@ -1,27 +1,6 @@
 import { AssistantDetail } from '@/types/assistant';
 import axios from "../request";
 
-export interface AssistantItemDB {
-    create_time: string;
-    desc: string;
-    id: string;
-    logo?: string;
-    name: string;
-    update_time: string;
-    user_id: number;
-    user_name: string;
-    status: number;
-}
-// 获取助手列表
-export const getAssistantsApi = async (page, limit, name, tag_id): Promise<AssistantItemDB[]> => {
-    return await axios.get(`/api/v1/assistant`, {
-        params: {
-            page, limit, name,
-            tag_id: tag_id === -1 ? null : tag_id
-        }
-    });
-};
-
 // 创建助手
 export const createAssistantsApi = async (
     name: string,
@@ -38,11 +17,6 @@ export const createAssistantsApi = async (
 // 获取助手详情
 export const getAssistantDetailApi = async (id, version): Promise<AssistantDetail> => {
     return await axios.get(`/api/${version}/assistant/info/${id}`)
-};
-
-// 获取助手系统模型
-export const getAssistantModelsApi = async (): Promise<any> => {
-    return await axios.get(`/api/v1/assistant/models`)
 };
 
 // 上下线助手

@@ -1,8 +1,5 @@
 // @ts-strict-ignore
-import { useRef, useEffect, useCallback, useMemo, useContext, useState } from "react";
-import { copyText } from "../utils";
-import { alertContext } from "../contexts/alertContext";
-import { useTranslation } from "react-i18next";
+import { useRef, useEffect, useCallback, useState } from "react";
 import cloneDeep from "lodash-es/cloneDeep";
 import { useReactFlow } from "@xyflow/react";
 
@@ -189,30 +186,6 @@ export function useDebounce(func: any, wait: number, immediate: boolean, callbac
     return useCallback(debounced, [wait, immediate, timerCancel, func]);
 }
 
-export function useHasForm(flow) {
-    return useMemo(() => {
-        // 如果有 VariableNode  inputnode 就属于
-        return !!flow?.data?.nodes.find(node => ["VariableNode", "InputFileNode"].includes(node.data.type))
-    }, [flow])
-}
-
-export function useHasReport(flow) {
-    return useMemo(() =>
-        !!flow?.data?.nodes.find(node => "Report" === node.data.type)
-        , [flow])
-}
-
-// 复制文案
-export function useCopyText() {
-    const { t } = useTranslation()
-    const { setSuccessData } = useContext(alertContext);
-    return (url) => {
-        copyText(url).then(() =>
-            setSuccessData({ title: t('chat.copyTip') })
-        )
-    }
-}
-
 // 表格通用逻辑（分页展示、表格数据、关键词检索）
 export function useTable<T extends object>(param, apiFun) {
     const unInitDataRef = useRef(!!param.unInitData);
@@ -304,58 +277,6 @@ export function useTable<T extends object>(param, apiFun) {
             setLoaded(false)
         }
     }
-}
-
-/**
- * 复制粘贴
- * @param dom 事件绑定 dom
- * @param lastSelection 被复制对象
- * @param paste 粘贴时间回调，参数（克隆的lastSelection，鼠标当前坐标）
- * @param deps 依赖
- */
-export function useCopyPaste(dom, lastSelection, paste, deps) {
-    const position = useRef({ x: 0, y: 0 });
-    const [lastCopiedSelection, setLastCopiedSelection] = useState(null);
-
-    useEffect(() => {
-        if (!dom) return
-        const onKeyDown = (event: KeyboardEvent) => {
-            if (event.target.tagName === 'INPUT') return // 排除输入框内复制粘贴
-
-            if (
-                (event.ctrlKey || event.metaKey) &&
-                event.key === "c" &&
-                lastSelection
-            ) {
-                event.preventDefault();
-                setLastCopiedSelection(cloneDeep(lastSelection));
-            } else if (
-                (event.ctrlKey || event.metaKey) &&
-                event.key === "v" &&
-                lastCopiedSelection
-            ) {
-                event.preventDefault();
-                paste(lastCopiedSelection, position.current)
-            } else if (
-                (event.ctrlKey || event.metaKey) &&
-                event.key === "g" &&
-                lastSelection
-            ) {
-                event.preventDefault();
-            }
-        };
-        const handleMouseMove = (event) => {
-            position.current = { x: event.clientX, y: event.clientY };
-        };
-
-        dom.addEventListener("keydown", onKeyDown);
-        dom.addEventListener("mousemove", handleMouseMove);
-
-        return () => {
-            dom?.removeEventListener("keydown", onKeyDown);
-            dom?.removeEventListener("mousemove", handleMouseMove);
-        };
-    }, [dom, lastSelection, lastCopiedSelection, ...deps]);
 }
 
 // undo redo

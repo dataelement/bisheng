@@ -1,9 +1,7 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { StrictMode } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import { Dialog } from '@/components/bs-ui/dialog';
-import VarDialog from '@/components/VariablesComponent/VarDialog';
 import OrgKbConfig from '@/pages/BuildPage/bench/OrgKbConfig';
 import RecommendedAppsConfig from '@/pages/BuildPage/bench/RecommendedAppsConfig';
 import FileUploadSplitStrategy from '@/pages/KnowledgePage/components/FileUploadSplitStrategy';
@@ -91,18 +89,6 @@ it('does not persist a recommended app order when dropped in place', async () =>
   await screen.findByText('App One');
   await keyboardDrag(0, false, false);
   expect(onChange).not.toHaveBeenCalled();
-});
-
-it('keeps variable edits local until explicit save and preserves option keys', async () => {
-  const onSave = vi.fn();
-  render(<StrictMode><Dialog open><VarDialog
-    data={{ type: 'select', name: 'Variable', options: [{ key: 'a', value: 'First' }, { key: 'b', value: 'Second' }] }}
-    onSave={onSave} onClose={vi.fn()}
-  /></Dialog></StrictMode>);
-  await keyboardDrag();
-  expect(onSave).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole('button', { name: 'save' }));
-  expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ options: [{ key: 'b', value: 'Second' }, { key: 'a', value: 'First' }] }));
 });
 
 it('persists only the moved template using the existing order-number protocol', async () => {

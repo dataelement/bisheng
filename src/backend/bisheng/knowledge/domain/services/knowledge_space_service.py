@@ -510,18 +510,6 @@ class KnowledgeSpaceService(KnowledgeUtils):
         result.is_followed = subscription_status == SpaceSubscriptionStatusEnum.SUBSCRIBED
         result.is_pending = subscription_status == SpaceSubscriptionStatusEnum.PENDING
 
-    @staticmethod
-    def _permission_level_to_space_user_role(
-        permission_level: str | None,
-    ) -> UserRoleEnum | None:
-        if permission_level in ("owner", "can_manage"):
-            # The UI only knows creator/admin/member. A direct owner grant must
-            # preserve manage semantics without masquerading as the creator.
-            return UserRoleEnum.ADMIN
-        if permission_level in ("can_edit", "can_read"):
-            return UserRoleEnum.MEMBER
-        return None
-
     async def _decorate_department_metadata(
         self,
         spaces: list[KnowledgeSpaceInfoResp],
@@ -711,25 +699,12 @@ class KnowledgeSpaceService(KnowledgeUtils):
         await self._populate_root_file_counts(ordered)
         return await self._decorate_department_metadata(ordered)
 
-    async def _require_write_permission(self, space_id: int) -> None:
-        await self._require_action("knowledge_space", space_id, "edit")
-
     async def _require_manage_permission(self, space_id: int) -> None:
         await self._require_action(
             "knowledge_space",
             space_id,
             "manage_permission",
         )
-
-    async def _require_delete_permission(self, space_id: int) -> Knowledge:
-        """
-        Verify that the current user has can_delete permission on the space.
-        """
-        space = await KnowledgeDao.aquery_by_id(space_id)
-        if not space or space.type != KnowledgeTypeEnum.SPACE.value:
-            raise SpaceNotFoundError()
-        await self._require_action("knowledge_space", space_id, "delete")
-        return space
 
     async def _require_resource_action(
         self,
@@ -769,34 +744,6 @@ class KnowledgeSpaceService(KnowledgeUtils):
             )
             return 0
 
-    async def _normalize_batch_delete_inputs(
-        self,
-        space_id: int,
-        file_ids: list[int],
-        folder_ids: list[int],
-    ) -> tuple[list[int], list[int]]:
-        """Remove duplicate descendants covered by a selected ancestor folder."""
-        normalized_file_ids = self._dedupe_ids(file_ids)
-        normalized_folder_ids = self._dedupe_ids(folder_ids)
-        records = await KnowledgeFileDao.aget_file_by_ids(normalized_folder_ids + normalized_file_ids)
-        records_by_id = {record.id: record for record in records if record.knowledge_id == space_id}
-        selected_folders = set(normalized_folder_ids)
-
-        def covered_by_selected_ancestor(resource_id: int) -> bool:
-            record = records_by_id.get(resource_id)
-            if record is None:
-                return False
-            ancestor_ids = {int(segment) for segment in (record.file_level_path or "").split("/") if segment}
-            return bool(ancestor_ids & selected_folders)
-
-        normalized_folder_ids = [
-            resource_id for resource_id in normalized_folder_ids if not covered_by_selected_ancestor(resource_id)
-        ]
-        normalized_file_ids = [
-            resource_id for resource_id in normalized_file_ids if not covered_by_selected_ancestor(resource_id)
-        ]
-        return normalized_file_ids, normalized_folder_ids
-
     @staticmethod
     def _ensure_space_folder(folder: KnowledgeFile | None, space_id: int) -> KnowledgeFile:
         if not folder or folder.file_type != FileType.DIR.value or folder.knowledge_id != space_id:
@@ -815,17 +762,6 @@ class KnowledgeSpaceService(KnowledgeUtils):
         if not allow_folder and file_record.file_type != FileType.FILE.value:
             raise SpaceFileNotFoundError()
         return file_record
-
-    async def _get_space_files_or_raise(self, space_id: int, file_ids: list[int]) -> list[KnowledgeFile]:
-        unique_file_ids = self._dedupe_ids(file_ids)
-        if not unique_file_ids:
-            return []
-        file_records = await KnowledgeFileDao.aget_file_by_ids(unique_file_ids)
-        if len(file_records) != len(unique_file_ids):
-            raise SpaceFileNotFoundError()
-        for file_record in file_records:
-            self._ensure_space_file(file_record, space_id)
-        return file_records
 
     async def _require_folder_action(
         self,
@@ -895,35 +831,6 @@ class KnowledgeSpaceService(KnowledgeUtils):
             space_id=space_id,
         )
 
-    async def _get_active_space_membership(self, space_id: int) -> SpaceChannelMember | None:
-        cache = self.__dict__.setdefault("_active_membership_cache", {})
-        if space_id in cache:
-            return cache[space_id]
-        member = await SpaceChannelMemberDao.async_find_member(space_id, self.login_user.user_id)
-        cache[space_id] = member if (member and member.is_active) else None
-        return cache[space_id]
-
-    @staticmethod
-    def _build_item_lineage(item: KnowledgeFile, space_id: int) -> list[tuple[str, int]]:
-        object_type = "folder" if item.file_type == FileType.DIR.value else "knowledge_file"
-        ancestor_ids = [int(part) for part in (item.file_level_path or "").split("/") if part]
-        return (
-            [(object_type, item.id)]
-            + [("folder", fid) for fid in reversed(ancestor_ids)]
-            + [
-                ("knowledge_space", space_id),
-            ]
-        )
-
-    async def _space_id_for_resource(self, object_type: str, object_id: int) -> int | None:
-        if object_type == "knowledge_space":
-            return int(object_id)
-        if object_type in {"folder", "knowledge_file"}:
-            resource = await KnowledgeFileDao.query_by_id(object_id)
-            if resource:
-                return resource.knowledge_id
-        return None
-
     @staticmethod
     def _new_file_permission_record(
         *,
@@ -949,22 +856,6 @@ class KnowledgeSpaceService(KnowledgeUtils):
             ancestor_ids=ancestors,
         )
 
-    async def _load_resource_permission_records(
-        self,
-        resources: list[tuple[str, int]],
-    ) -> list[KnowledgeFilePermissionRecord]:
-        records: list[KnowledgeFilePermissionRecord] = []
-        for resource_type, resource_id in resources:
-            adapter = await self._resource_adapter(resource_type)
-            record = await adapter.load_permission_record(
-                resource_type=resource_type,
-                resource_id=str(resource_id),
-            )
-            if record is None:
-                raise SpaceFileNotFoundError()
-            records.append(record)
-        return records
-
     async def _initialize_child_resource_permissions(
         self,
         object_type: str,
@@ -986,25 +877,6 @@ class KnowledgeSpaceService(KnowledgeUtils):
             record=record,
             actor=await self._permission_actor(),
         )
-
-    async def _project_resource_deletes(
-        self,
-        records: list[KnowledgeFilePermissionRecord],
-    ) -> None:
-        actor = await self._permission_actor()
-        for record in records:
-            adapter = await self._resource_adapter(record.resource_type)
-            await adapter.project_delete(
-                record=record,
-                actor=actor,
-            )
-
-    async def _cleanup_resource_tuples(
-        self,
-        resources: list[tuple[str, int]],
-    ) -> None:
-        records = await self._load_resource_permission_records(resources)
-        await self._project_resource_deletes(records)
 
     @classmethod
     async def sync_direct_space_user_permissions(
@@ -1138,49 +1010,6 @@ class KnowledgeSpaceService(KnowledgeUtils):
             "space_id": space_id,
             "permissions": {},
         }
-
-    async def _get_child_item_effective_actions(
-        self,
-        item: KnowledgeFile,
-        *,
-        space_id: int,
-        context: dict,
-    ) -> set[str]:
-        del space_id
-        object_type = "folder" if item.file_type == FileType.DIR.value else "knowledge_file"
-        key = (object_type, str(item.id))
-        permissions = context.setdefault("permissions", {})
-        if key not in permissions:
-            permissions[key] = await self._get_effective_actions(
-                object_type,
-                item.id,
-            )
-        return set(permissions[key])
-
-    async def _chain_effective_actions(
-        self,
-        ancestor_ids: list[int],
-        *,
-        space_id: int,
-        context: dict,
-    ) -> set[str]:
-        del context
-        if ancestor_ids:
-            return await self._get_effective_actions(
-                "folder",
-                ancestor_ids[-1],
-            )
-        return await self._get_effective_actions(
-            "knowledge_space",
-            space_id,
-        )
-
-    async def _public_space_viewer_actions(
-        self,
-        lineage: list[tuple[str, int]],
-    ) -> set[str]:
-        del lineage
-        return set()
 
     async def require_upload_container(self, space_id: int, parent_id: int | None = None) -> Knowledge:
         """Read upload rules with the same target action as the actual upload."""
@@ -3329,19 +3158,6 @@ class KnowledgeSpaceService(KnowledgeUtils):
 
         return result
 
-    async def _filter_visible_child_items_reference(
-        self,
-        items: list[KnowledgeFile],
-        *,
-        space_id: int,
-        context: dict | None = None,
-    ) -> list[KnowledgeFile]:
-        return await self._filter_visible_child_items(
-            items,
-            space_id=space_id,
-            context=context,
-        )
-
     async def _filter_visible_child_items(
         self,
         items: list[KnowledgeFile],
@@ -4461,36 +4277,6 @@ class KnowledgeSpaceService(KnowledgeUtils):
         await KnowledgeDao.async_update_knowledge_update_time_by_id(updated_file.knowledge_id)
         return updated_file
 
-    async def _rollback_uploaded_files(
-        self,
-        files: list[KnowledgeFile],
-        *,
-        parent_type: str,
-        parent_id: int,
-    ) -> None:
-        errors = []
-        for row in files:
-            try:
-                # Creation records do not require an existing permission mirror:
-                # the failed file and subsequent files may never have had one.
-                record = self._new_file_permission_record(
-                    row=row, resource_type="knowledge_file", parent_type=parent_type, parent_id=parent_id
-                )
-                adapter = await self._resource_adapter("knowledge_file")
-                await adapter.rollback_created(record=record, actor=await self._permission_actor())
-                if row.object_name:
-                    storage = get_minio_storage_sync()
-                    storage.remove_object_sync(bucket_name=storage.bucket, object_name=row.object_name)
-                expanded_ids = await self._cascade_version_links_on_delete([row.id])
-                await KnowledgeFileDao.adelete_batch(expanded_ids)
-            except Exception as exc:
-                # Keep this business row if compensation is uncertain, but do
-                # not let it prevent cleanup of the other files in the batch.
-                logger.exception("Failed to roll back uploaded knowledge file {}", row.id)
-                errors.append(exc)
-        if errors:
-            raise ExceptionGroup("Knowledge space upload compensation failed", errors)
-
     async def add_file(
         self,
         knowledge_id: int,
@@ -5067,49 +4853,6 @@ class KnowledgeSpaceService(KnowledgeUtils):
             actor=await self._permission_actor(),
         )
 
-    async def _dispatch_cross_space_migration(self, file_id: int, source_space_id: int) -> None:
-        """Hand a file's retrieval-data migration to the async worker (T007).
-
-        ``source_space_id`` is where the chunks currently live (the file's
-        knowledge_id was already flipped to the target); the worker reads source
-        and re-embeds into the file's current (target) space.
-        """
-        from bisheng.worker.knowledge.move_worker import migrate_file_vectors
-
-        migrate_file_vectors.delay(file_id=file_id, source_space_id=source_space_id)
-
-    async def _collect_version_chain_file_ids(self, session, file_ids: list[int]) -> tuple[set[int], set[int]]:
-        """Expand the given primary/leaf file ids to their full version chains.
-
-        Returns ``(all_knowledge_file_ids, all_document_ids)`` so cross-space move
-        can relocate the primary **and** every historical version together with the
-        document anchor (design 决策 4). Files without a version row map to
-        themselves only. Direct session queries keep it inside the move txn.
-        """
-        from sqlmodel import select
-
-        from bisheng.knowledge.domain.models.knowledge_document_version import KnowledgeDocumentVersion
-
-        all_files: set[int] = set(file_ids)
-        all_docs: set[int] = set()
-        doc_ids: set[int] = set()
-        for fid in file_ids:
-            v = (
-                await session.exec(
-                    select(KnowledgeDocumentVersion).where(KnowledgeDocumentVersion.knowledge_file_id == fid)
-                )
-            ).first()
-            if v is not None:
-                doc_ids.add(v.document_id)
-        for did in doc_ids:
-            all_docs.add(did)
-            versions = (
-                await session.exec(select(KnowledgeDocumentVersion).where(KnowledgeDocumentVersion.document_id == did))
-            ).all()
-            for v in versions:
-                all_files.add(v.knowledge_file_id)
-        return all_files, all_docs
-
     async def aprecheck_move(self, space_id, request):
         if not callable(getattr(self, "move_application_factory", None)):
             from bisheng.common.errcode.knowledge import KnowledgeOperationPlanConflictError
@@ -5166,62 +4909,6 @@ class KnowledgeSpaceService(KnowledgeUtils):
         file_record.updater_id = self.login_user.user_id
         file_record.updater_name = self.login_user.user_name
         return await KnowledgeFileDao.async_update(file_record)
-
-    async def _cascade_version_links_on_delete(self, file_ids: list[int]) -> list[int]:
-        """Resolve version-chain cleanup before hard-deleting KnowledgeFile rows.
-
-        Product spec (2026-05-23):
-          • non-primary version in a multi-version chain → drop only that row
-          • primary version OR sole V1 → drop the whole chain (every version,
-            every sibling file, and the document anchor)
-          • file with no version row (legacy / pre-version-mgmt) → untouched
-
-        Returns the union of input file_ids and any sibling file_ids picked up
-        via primary-of-multi-version expansion, so the caller can run the same
-        tuple / index / minio cleanup against them in one shot.
-
-        No-op (returns input as-is) when the repos are not injected — keeps the
-        flow safe for any code path that constructs the service without the
-        version DI wiring.
-        """
-        if not self.version_repo or not self.doc_repo or not file_ids:
-            return list(file_ids)
-
-        pending_per_doc: dict[int, list] = {}
-        for fid in file_ids:
-            v = await self.version_repo.find_by_knowledge_file_id(fid)
-            if v is None:
-                continue
-            pending_per_doc.setdefault(v.document_id, []).append(v)
-
-        expanded: set[int] = set(file_ids)
-        versions_to_delete: list[int] = []
-        documents_to_delete: list[int] = []
-
-        for doc_id, pending_versions in pending_per_doc.items():
-            chain = await self.version_repo.find_by_document_id(doc_id)
-            pending_ids = {v.id for v in pending_versions}
-            primary_in_pending = any(v.is_primary for v in pending_versions)
-            all_in_chain_pending = len(chain) == len(pending_ids)
-
-            if primary_in_pending or all_in_chain_pending:
-                for v in chain:
-                    versions_to_delete.append(v.id)
-                    expanded.add(v.knowledge_file_id)
-                documents_to_delete.append(doc_id)
-            else:
-                for v in pending_versions:
-                    versions_to_delete.append(v.id)
-
-        for vid in versions_to_delete:
-            await self.version_repo.delete(vid)
-        for did in documents_to_delete:
-            # Clear the pointer before deleting the anchor — defensive against
-            # any future FK constraint that might be added to primary_version_id.
-            await self.doc_repo.update_primary_version_id(did, None)
-            await self.doc_repo.delete(did)
-
-        return list(expanded)
 
     async def delete_file(self, file_id: int, *, space_id: int | None = None):
         file_record = await self._get_file_for_action(file_id, space_id=space_id)

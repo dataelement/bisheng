@@ -215,16 +215,6 @@ class LinsightWorkbenchImpl:
 
         pass
 
-    class SearchSOPError(Exception):
-        """SOPRetrieve Error"""
-
-        def __init__(self, error_class: BaseErrorCode):
-            super().__init__(error_class.Msg)
-            self.error_class = error_class
-
-    class ToolsInitializationError(Exception):
-        """Tool initialization error"""
-
     class BishengLLMError(Exception):
         """Bisheng LLMRelated Errors"""
 

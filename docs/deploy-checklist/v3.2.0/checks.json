@@ -3787,7 +3787,7 @@
       "est_seconds": 60,
       "ops_key": null,
       "fix_hint": "重新处理一直不完成时，请运维确认处理「知识库处理」任务的后台进程在运行。",
-      "check": "在 KB-010 空间（已有解析成功的文件）：POST /processing-jobs/precheck → POST /processing-jobs 发起重新处理 → 轮询 GET /processing-jobs/{job_id} 直到完成且失败项为 0。待核实：创建作业的请求体结构（参考 client/src/api/knowledgeProcessing.ts）。",
+      "check": "在 KB-010 空间（已有解析成功的文件）：POST /processing-jobs/precheck → POST /processing-jobs 发起重新处理 → 轮询 GET /processing-jobs/{job_id} 直到完成且失败项为 0。创建作业的请求体结构见 src/backend/bisheng/knowledge/domain/schemas/processing_job.py 的 ProcessingCreateRequest。",
       "writes": "1 个处理作业记录，并重写临时文件的切片；随空间删除清理。待核实：作业记录是否随空间删除级联清理。",
       "reason": "",
       "code_refs": [
@@ -5573,12 +5573,12 @@
       "est_seconds": 11,
       "ops_key": null,
       "fix_hint": "应用广场看不到应用时，到管理端确认应用已上线，并在权限里授权给了对应用户或部门。",
-      "check": "基础判定：以自检账号调 GET /api/v1/chat/app/list、/api/v1/workstation/app/recommended、/app/frequently_used、/app/used，全部 200。完整判定：自检执行人建一个 __selfcheck__ 助手，上线并授权给自检账号，再确认它出现在自检账号的列表里，结束后下线并删除。待核实：开启『应用发布审批』时上线会生成审批单和站内信，此时只做基础判定。",
+      "check": "基础判定：以自检账号调 GET /api/v1/chat/app/list、/api/v1/workstation/app/recommended、/app/used，全部 200。完整判定：自检执行人建一个 __selfcheck__ 助手，上线并授权给自检账号，再确认它出现在自检账号的列表里，结束后下线并删除。待核实：开启『应用发布审批』时上线会生成审批单和站内信，此时只做基础判定。",
       "writes": "完整判定会创建 1 个助手、授权关系（OpenFGA），可能写审计日志。清理：下线并删除助手（删除会清理授权关系，待核实）。",
       "reason": "",
       "code_refs": [
         "src/backend/bisheng/chat_session/api/endpoints/chat.py:25",
-        "src/backend/bisheng/workstation/api/endpoints/apps.py:26-259"
+        "src/backend/bisheng/workstation/api/endpoints/apps.py:28-268"
       ]
     },
     {

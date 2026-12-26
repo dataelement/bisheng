@@ -101,10 +101,10 @@
   - B 的两次调用不在一个事务里。`LinsightSkillDao.set_default_checked` 不检查 `auto_enabled`（`linsight_skill.py:335-349`），中途失败会留下两个标记同时为真的行。
   - C 会越权。API 工具和 MCP 工具的创建者通常拥有自己工具组的 `edit`。使用方式是租户级策略：设为自动启用后，每个有使用权限的用户每次发送都会挂载它并产生计费。旧「可用工具」也只有租户管理员能写（`workstation/api/endpoints/config.py:131-140` 依赖 `get_tenant_admin_user`）。
   - D 依赖前端知道「当前租户」。`User` 同时有 `tenant_id` 和 `leaf_tenant_id`（`platform:types/api/user.ts:31,40`），前端推算会和后端检查分叉。前端只在字段缺失时按只读处理。
-  - 技能接口在 `update_switches`（`linsight_skill.py:290-353`）里实现：增加 `default_checked` 参数并强制互斥；技能停用（AC-05）或为个人技能时抛 `SkillValidationError`；设为自动启用时清除「推荐」（AC-06）。旧的两个 PATCH 保留，内部改走 `update_switches`，因为 F005 的 e2e 仍在用 `/auto-enabled`（`src/backend/test/e2e/test_e2e_f005_auto_enabled_capabilities.py:71,130`）。
+  - 技能接口在 `update_switches`（`linsight_skill.py:290-353`）里实现：增加 `default_checked` 参数并强制互斥；技能停用（AC-05）或为个人技能时抛 `SkillValidationError`；设为自动启用时清除「推荐」（AC-06）。旧的两个 PATCH 起初为 F005 的 e2e 保留；e2e 改用 `usage-mode` 后，两个接口已在 v3.2.0-beta2 删除。
   - 工具接口拒绝专用入口工具（知识库检索）。
   - 根租户（tenant 1）下 `get_tenant_admin_user` 只放行全局超管（`user_deps.py:68-75`），与技能管理接口口径一致（§5 坑 #7）。
-  - **空窗期保护（AC-14）**：本租户迁移标记不存在，或 `phase` 还没到 `modes` 时，工具和技能的 `usage-mode` PATCH、以及保留的 `/default-checked`、`/auto-enabled` 都返回 `ToolUsageModeMigratingError`（15042，「升级迁移进行中，请稍后再试」）。否则管理员在阶段 A 提交前设的值会被阶段 A 覆盖。阶段 A 是一个短事务，空窗通常只有启动后的几秒到几分钟。
+  - **空窗期保护（AC-14）**：本租户迁移标记不存在，或 `phase` 还没到 `modes` 时，工具和技能的 `usage-mode` PATCH 都返回 `ToolUsageModeMigratingError`（15042，「升级迁移进行中，请稍后再试」）。否则管理员在阶段 A 提交前设的值会被阶段 A 覆盖。阶段 A 是一个短事务，空窗通常只有启动后的几秒到几分钟。
 - **何时该重新考虑**：产品要求部门管理员或工具组 owner 也能设置使用方式。
 
 #### 决策 3：「已开启」由一个纯函数判定；显式记录优先，缺省看使用方式
@@ -864,7 +864,7 @@ sequenceDiagram
 |---|---|---|---|---|
 | `PATCH /api/v1/tool/{tool_type_id}/usage-mode` | HTTP，新增 | 请求 `{usage_mode}`，响应 `{tool_type_id, usage_mode, default_checked, auto_enabled}`；租户管理员且行属于当前租户；拒绝专用入口工具；本租户迁移阶段 A 未完成时返回 15042；写审计 | platform 工具页 | 01/03/04/14 |
 | `PATCH /api/v1/linsight/skill/{name}/usage-mode` | HTTP，新增 | 请求 `{usage_mode}`，响应 `{ok, usage_mode, default_checked, auto_enabled, recommendation_cleared}`；技能停用或为个人技能时返回 `SkillValidationError`；阶段 A 未完成时返回 15042 | platform 技能表 | 02/03/05/06/14 |
-| `PATCH /api/v1/linsight/skill/{name}/default-checked`、`/auto-enabled` | HTTP，保留 | 内部改走 `update_switches`，设一列为真时清另一列；管理端不再调用 | F005 e2e、脚本 | 02 |
+| `PATCH /api/v1/linsight/skill/{name}/default-checked`、`/auto-enabled` | HTTP，已删除 | v3.2.0-beta2 删除，由 `usage-mode` 替代 | 无 | 02 |
 | `GET /api/v1/tool` | HTTP | 每行多 `default_checked`、`auto_enabled`、`usage_mode`、`usage_mode_editable` | platform | 01/04 |
 | `POST /api/v1/tool`、`PUT /api/v1/tool` | HTTP | 忽略请求体里的使用方式字段 | platform、外部脚本 | 04 |
 | `GET /api/v1/workstation/config` 的 `tools` | HTTP | 只含已开启、非自动启用、非专用入口的工具组；`children` 只含已开启工具；`children[].enabled` 恒为 true 以兼容；组上 `default_checked = (usage_mode=="default")`，新增 `usage_mode`；没有已开启工具的组不返回 | client 输入框、桌面端「对话」 | 27/29/30 |

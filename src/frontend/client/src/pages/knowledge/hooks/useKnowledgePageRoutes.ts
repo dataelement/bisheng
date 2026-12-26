@@ -23,7 +23,6 @@ export function useKnowledgePageRoutes({
   detailSpaceId,
   setPreviewDrawerOpen,
   setSquarePreviewSpaceId,
-  setSquarePreviewSpace,
   setSquarePreviewDrawerOpen,
   previewQueryCleanupTimerRef,
   knowledgeTabActivateEpoch,
@@ -37,18 +36,14 @@ export function useKnowledgePageRoutes({
   | "showToastRef"
   | "navigateRef"
   | "location"
-  | "spaceId"
-  | "path"
   | "previewSpaceId"
   | "detailSpaceId"
   | "setPreviewDrawerOpen"
   | "setSquarePreviewSpaceId"
-  | "setSquarePreviewSpace"
   | "setSquarePreviewDrawerOpen"
   | "previewQueryCleanupTimerRef"
   | "knowledgeTabActivateEpoch"
   | "knowledgePluginGate"
-  | "mineSpaces"
 >) {
   const [failedDetailId, setFailedDetailId] = useState<string>();
   // Share route: close drawer when leaving /knowledge/share/:spaceId
@@ -171,35 +166,6 @@ export function useKnowledgePageRoutes({
     previewQueryCleanupTimerRef,
     setShowKnowledgeSquare,
     setSquarePreviewDrawerOpen,
-    setSquarePreviewSpaceId,
-  ]);
-
-  // Fallback for consecutive notification clicks in the same tab/session:
-  // update square preview drawer immediately even when route diff is swallowed.
-  useEffect(() => {
-    const onPreviewFromNotification = (evt: Event) => {
-      const customEvt = evt as CustomEvent<{ spaceId?: string }>;
-      const sid = customEvt?.detail?.spaceId;
-      if (!sid) return;
-      setShowKnowledgeSquare(true);
-      setSquarePreviewSpaceId(String(sid));
-      setSquarePreviewSpace(null);
-      setSquarePreviewDrawerOpen(true);
-    };
-    window.addEventListener(
-      "knowledge-square-preview",
-      onPreviewFromNotification as EventListener,
-    );
-    return () => {
-      window.removeEventListener(
-        "knowledge-square-preview",
-        onPreviewFromNotification as EventListener,
-      );
-    };
-  }, [
-    setShowKnowledgeSquare,
-    setSquarePreviewDrawerOpen,
-    setSquarePreviewSpace,
     setSquarePreviewSpaceId,
   ]);
 

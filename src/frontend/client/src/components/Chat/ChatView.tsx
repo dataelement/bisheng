@@ -117,7 +117,7 @@ function useChatView(
     },
   );
 
-  // Core chat state — replaces old ChatContext + useSSE + useChatHelpers
+  // Core chat state
   const {
     selectedOrgKbs,
     knowledgeAccessMessage,
@@ -129,7 +129,6 @@ function useChatView(
     title: chatTitle,
     isLoading,
     historyError,
-    isClearing,
     retryHistory,
     isStreaming,
     isParsingMedia,
@@ -537,7 +536,6 @@ function useChatView(
     chatTitle,
     isLoading,
     historyError,
-    isClearing,
     retryHistory,
     isStreaming,
     isParsingMedia,
@@ -586,20 +584,7 @@ function useChatView(
     reportTaskTurnLoadFailed,
     taskWorkspaceLoadState,
     handleRetryTaskTurn,
-    id,
     shareToken,
-    taskVersionIds,
-    user,
-    setChatModel,
-    modelMode,
-    adminDefaultModelId,
-    taskConversationModelId,
-    location,
-    setTaskMode,
-    keepTaskModeOnRewriteRef,
-    userToggledRef,
-    lastConversationIdRef,
-    isTaskConversation,
   };
 }
 

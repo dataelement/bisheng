@@ -10,11 +10,6 @@ import React,{ useEffect,useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import InputItem from './InputItem';
 
-interface RerankModel {
-    value: string;
-    label: string;
-}
-
 /**
  * 检索配置组件
  * 包含权限校验、开关控制、权重调整和结果设置

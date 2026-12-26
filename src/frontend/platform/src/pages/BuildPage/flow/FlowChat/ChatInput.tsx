@@ -20,12 +20,6 @@ import ChatFiles from "./ChatFiles";
 import DragDropOverlay from "./DragDropOverlay";
 import { useMessageStore } from "./messageStore";
 import { useFileDropAndPaste } from "./useFileDropAndPaste";
-export const FileTypes = {
-    ALL: ['.PNG', '.JPEG', '.JPG', '.BMP', '.PDF', '.OFD', '.TXT', '.MD', '.HTML', '.XLS', '.XLSX', '.CSV', '.DOC', '.DOCX', '.PPT', '.PPTX'],
-    IMAGE: ['.PNG', '.JPEG', '.JPG', '.BMP'],
-    FILE: ['.PDF', '.OFD', '.TXT', '.MD', '.HTML', '.XLS', '.XLSX', '.CSV', '.DOC', '.DOCX', '.PPT', '.PPTX'],
-    MEDIA: ['.MP3', '.WAV', '.M4A', '.AAC', '.FLAC', '.OGG', '.MP4', '.MOV', '.AVI', '.MKV', '.WEBM'],
-}
 export default function ChatInput({ autoRun, wsUrl, onBeforSend, onLoad }) {
 
     const eventTarget = useMessageStore(state => state.eventTarget)

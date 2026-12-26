@@ -42,7 +42,6 @@ jest.mock('~/Providers', () => ({ useToastContext: () => ({ showToast: jest.fn()
 jest.mock('~/common', () => ({ NotificationSeverity: { WARNING: 'warning', INFO: 'info' } }));
 jest.mock('~/components/CopyShareLinkButton', () => ({ buildClientShareUrl: (path: string) => path }));
 jest.mock('~/hooks/useEffectiveQuota', () => ({ useEffectiveQuota: () => ({ isOverQuota: () => false }) }));
-jest.mock('~/store/subscriptionLayout', () => ({ subscriptionMobileChannelDropdownOpenState: 'dropdown' }));
 jest.mock('~/api/channels', () => ({
   SortType: { RECENT_UPDATE: 'recent_update' }, ChannelRole: { MEMBER: 'member' },
   getChannelsApi: async ({ type }: { type: string }) => type === 'created' ? [{ id: 'one', name: 'one' }, { id: 'two', name: 'two' }] : [],
@@ -52,10 +51,7 @@ jest.mock('~/pages/ChannelSquare', () => ({ __esModule: true, default: () => <h1
 jest.mock('~/pages/Subscription/ChannelLayout', () => ({ ChannelLayout: ({ channel }: { channel: { name: string } }) => <h1>{channel.name}</h1> }));
 jest.mock('~/pages/Subscription/ChannelHomePage', () => ({ ChannelHomePage: ({ onChannelSelect }: { onChannelSelect: (channel: { id: string; name: string }) => void }) => <section><h1>Channel home</h1><button onClick={() => onChannelSelect({ id: 'one', name: 'one' })}>Open one</button></section> }));
 jest.mock('~/pages/Subscription/ChannelDiscoveryHome', () => ({ ChannelDiscoveryHome: () => <h1>Discovery</h1> }));
-jest.mock('~/pages/Subscription/ChannelSquareTabs', () => ({ ChannelSquareTabs: () => null }));
 jest.mock('~/pages/Subscription/ChannelPreviewDrawer', () => ({ ChannelPreviewDrawer: () => null }));
-jest.mock('~/pages/Subscription/Article/FullScreenArticle', () => ({ __esModule: true, default: () => null }));
-jest.mock('~/pages/Subscription/Sidebar/ChannelSidebar', () => ({ ChannelSidebar: () => null }));
 jest.mock('@bisheng/ui', () => ({ Button: () => null, Tooltip: () => null }));
 
 function Controls() {

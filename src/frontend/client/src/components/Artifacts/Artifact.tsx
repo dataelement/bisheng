@@ -1,29 +1,11 @@
 import React, { useEffect, useCallback, useRef, useState } from 'react';
 import throttle from 'lodash/throttle';
-import { visit } from 'unist-util-visit';
 import { useSetRecoilState } from 'recoil';
-import type { Pluggable } from 'unified';
 import type { Artifact } from '~/common';
 import { useMessageContext, useArtifactContext } from '~/Providers';
 import { artifactsState } from '~/store/artifacts';
 import { logger, extractContent } from '~/utils';
 import ArtifactButton from './ArtifactButton';
-
-export const artifactPlugin: Pluggable = () => {
-  return (tree) => {
-    visit(tree, ['textDirective', 'leafDirective', 'containerDirective'], (node) => {
-      if (node.name !== 'artifact') {
-        return;
-      }
-      node.data = {
-        hName: node.name,
-        hProperties: node.attributes,
-        ...node.data,
-      };
-      return node;
-    });
-  };
-};
 
 export function Artifact({
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -39,6 +21,7 @@ export function Artifact({
 
   const setArtifacts = useSetRecoilState(artifactsState);
   const [artifact, setArtifact] = useState<Artifact | null>(null);
+  const writtenKeyRef = useRef<string | null>(null);
 
   const throttledUpdateRef = useRef(
     throttle((updateFn: () => void) => {
@@ -71,6 +54,8 @@ export function Artifact({
         lastUpdateTime: now,
       };
 
+      const previousKey = writtenKeyRef.current;
+      writtenKeyRef.current = artifactKey;
       setArtifacts((prevArtifacts) => {
         if (
           prevArtifacts?.[artifactKey] != null &&
@@ -79,10 +64,9 @@ export function Artifact({
           return prevArtifacts;
         }
 
-        return {
-          ...prevArtifacts,
-          [artifactKey]: currentArtifact,
-        };
+        const next = { ...prevArtifacts, [artifactKey]: currentArtifact };
+        if (previousKey != null && previousKey !== artifactKey) delete next[previousKey];
+        return next;
       });
 
       setArtifact(currentArtifact);
@@ -101,6 +85,23 @@ export function Artifact({
     resetCounter();
     updateArtifact();
   }, [updateArtifact, resetCounter]);
+
+  // The panel lists what is on screen: leaving the conversation drops its artifacts.
+  // Tracked in a ref because a mount can end before the artifact state commits.
+  useEffect(() => {
+    const throttledUpdate = throttledUpdateRef.current;
+    return () => {
+      throttledUpdate.cancel();
+      const writtenKey = writtenKeyRef.current;
+      if (writtenKey == null) return;
+      setArtifacts((prev) => {
+        if (prev?.[writtenKey] == null) return prev;
+        const next = { ...prev };
+        delete next[writtenKey];
+        return next;
+      });
+    };
+  }, [setArtifacts]);
 
   return <ArtifactButton artifact={artifact} />;
 }

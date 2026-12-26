@@ -72,6 +72,8 @@ export interface AgentToolCall {
     tool_name: string;
     display_name?: string;
     tool_type?: AgentToolType;
+    /** Complete step wording from the host (e.g. a deleted tool); replaces the generated label. */
+    title?: string;
     args?: Record<string, any>;
     results?: any;
     error?: string | null;
@@ -137,9 +139,6 @@ export interface ChatMessage {
     unfinished?: boolean;
     isCreatedByUser?: boolean;
     createdAt?: string;
-    children?: ChatMessage[];
-    depth?: number;
-    siblingIndex?: number;
     flow_name?: string;
     // Web search results
     searchResult?: SearchWebItem[];
@@ -219,23 +218,6 @@ export interface BsConfig {
     fileUpload: { enabled: boolean; prompt: string };
     inputPlaceholder?: string;
     [key: string]: any;
-}
-
-// --- API Functions ---
-
-/** Fetch messages for a conversation. When rendered from /share/:token the
- *  caller must pass shareToken so the backend auth middleware lets the
- *  anonymous request through. */
-export async function getMessages(
-    conversationId: string,
-    shareToken?: string
-): Promise<ChatMessage[]> {
-    if (!conversationId || conversationId === "new") {
-        return [];
-    }
-    const headers = shareToken ? { 'share-token': shareToken } : undefined;
-    const res = await http.get(API.messages(conversationId), headers ? { headers } : undefined);
-    return res?.data ?? res ?? [];
 }
 
 /**
@@ -514,44 +496,6 @@ export function getChannelSSEUrl(): string {
     return `${base}/api/v1/channel/chat/completions`;
 }
 
-/** Fetch platform config (models, features, etc.) */
-export async function getBsConfig(): Promise<BsConfig> {
-    const res = await http.get(API.bsConfig());
-    return res?.data ?? res;
-}
-
-/** Build a message tree from a flat message array */
-export function buildMessageTree(messages: ChatMessage[]): ChatMessage[] {
-    if (!messages || messages.length === 0) return [];
-
-    const map: Record<string, ChatMessage & { children: ChatMessage[] }> = {};
-    const roots: ChatMessage[] = [];
-    const childrenCount: Record<string, number> = {};
-
-    messages.forEach((msg) => {
-        const parentId = msg.parentMessageId ?? "";
-        childrenCount[parentId] = (childrenCount[parentId] || 0) + 1;
-
-        const extended = {
-            ...msg,
-            children: [],
-            depth: 0,
-            siblingIndex: childrenCount[parentId] - 1,
-        };
-        map[msg.messageId] = extended;
-
-        const parent = map[parentId];
-        if (parent) {
-            parent.children.push(extended);
-            extended.depth = parent.depth! + 1;
-        } else {
-            roots.push(extended);
-        }
-    });
-
-    return roots;
-}
-
 // --- Channel Article Chat API Functions ---
 
 /** Fetch channel article chat history (returns ChatMessage-compatible objects) */
@@ -676,108 +620,6 @@ export async function clearFileChatHistory(
     await http.delete(
         `/api/v1/knowledge/space/${spaceId}/chat/file/${fileId}/history`
     );
-}
-
-// =====================================================================
-// Knowledge Space — Folder / Space Chat
-// =====================================================================
-
-/** Folder session record returned by the sessions API */
-export interface FolderSession {
-    chat_id: string;
-    flow_id: string;
-    flow_name: string;
-    /** User-visible title; may be empty until renamed or title generation */
-    name?: string | null;
-    create_time: string;
-    update_time: string;
-    [key: string]: any;
-}
-
-/** Get the SSE URL for folder/space chat */
-export function getFolderChatSSEUrl(spaceId: string | number): string {
-    const base = import.meta.env.BASE_URL?.replace(/\/$/, "") || "";
-    return `${base}/api/v1/knowledge/space/${spaceId}/chat/folder`;
-}
-
-/** Fetch folder/space session list */
-export async function getFolderSessions(
-    spaceId: string | number,
-    folderId?: string | number
-): Promise<FolderSession[]> {
-    const params: Record<string, unknown> = {};
-    if (folderId != null && folderId !== "") params.folder_id = folderId;
-    const res = await http.get(
-        `/api/v1/knowledge/space/${spaceId}/chat/folder/session`,
-        { params }
-    );
-    // The response interceptor returns (does not throw) on a status_code===500
-    // envelope, so res.data can be a non-array error object. Coerce to an array
-    // so consumers that render sessions.map() never crash.
-    return Array.isArray(res?.data) ? res.data : [];
-}
-
-/** Create a new folder/space chat session, returns session data (contains chat_id) */
-export async function createFolderSession(
-    spaceId: string | number,
-    folderId?: number
-): Promise<FolderSession> {
-    const body: Record<string, unknown> = {};
-    if (folderId != null) body.folder_id = folderId;
-    const res = await http.post(
-        `/api/v1/knowledge/space/${spaceId}/chat/folder/session`,
-        body
-    );
-    return res?.data;
-}
-
-/** Delete a folder/space chat session */
-export async function deleteFolderSession(
-    spaceId: string | number,
-    chatId: string,
-    folderId?: number
-): Promise<void> {
-    const body: Record<string, unknown> = { chat_id: chatId };
-    if (folderId != null) body.folder_id = folderId;
-    await http.deleteWithOptions(
-        `/api/v1/knowledge/space/${spaceId}/chat/folder/session`,
-        { data: body }
-    );
-}
-
-/** Rename a chat session (POST /api/v1/chat/conversation/rename) */
-export async function renameConversation(
-    chatId: string,
-    name: string
-): Promise<void> {
-    await http.post(`/api/v1/chat/conversation/rename`, {
-        conversationId: chatId,
-        name: name.trim(),
-    });
-}
-
-/** Fetch folder/space chat history for a specific session */
-export async function getFolderChatHistory(
-    spaceId: string | number,
-    params: {
-        folderId?: string | number;
-        chatId?: string;
-        pageSize?: number;
-    }
-): Promise<ChatMessage[]> {
-    const queryParams: Record<string, unknown> = {};
-    if (params.folderId != null && params.folderId !== "")
-        queryParams.folder_id = params.folderId;
-    if (params.chatId) queryParams.chat_id = params.chatId;
-    if (params.pageSize) queryParams.page_size = params.pageSize;
-
-    const res = await http.get(
-        `/api/v1/knowledge/space/${spaceId}/chat/folder/history`,
-        { params: queryParams }
-    );
-    const items: StreamHistoryItem[] = Array.isArray(res?.data) ? res.data : [];
-    // Backend returns newest-first; reverse for chronological order
-    return hydrateStreamChatCitations(items.reverse().map(parseStreamHistoryItem), resolveCitationDetails);
 }
 
 /**

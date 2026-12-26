@@ -10,7 +10,7 @@ from bisheng.common.models.base import SQLModelSerializable
 from bisheng.common.services.failure_context import FailureContextAdapter
 from bisheng.common.services.llm_error_classifier import recover_model_transport_failure
 from bisheng.core.database import get_async_db_session
-from bisheng.core.database.dialect_helpers import UPDATE_TIME_SERVER_DEFAULT, JsonType, json_search_exists
+from bisheng.core.database.dialect_helpers import UPDATE_TIME_SERVER_DEFAULT, JsonType
 from bisheng.database.base import uuid_hex
 
 logger = logging.getLogger(__name__)
@@ -72,6 +72,14 @@ class SessionVersionStatusEnum(str, Enum):
     # mistake a legitimately parked task for a crashed one. Resume flips it back
     # to IN_PROGRESS.
     WAITING_FOR_USER_INPUT = "waiting_for_user_input"
+
+
+def public_output_result(output_result: dict | None) -> dict:
+    """``output_result`` without ``all_from_session_files``, which no client reads.
+
+    Rows written before skill files were excluded can hold megabytes there.
+    """
+    return {key: value for key, value in (output_result or {}).items() if key != "all_from_session_files"}
 
 
 class LinsightSessionVersionBase(SQLModelSerializable):
@@ -232,7 +240,7 @@ class LinsightSessionVersion(LinsightSessionVersionBase, table=True):
         if isinstance(data.get("output_result"), dict):
             if self.status == SessionVersionStatusEnum.FAILED:
                 data["output_result"] = recover_model_transport_failure(data["output_result"])
-            data["output_result"] = FailureContextAdapter.public_payload(data["output_result"])
+            data["output_result"] = FailureContextAdapter.public_payload(public_output_result(data["output_result"]))
         if isinstance(data.get("files"), list):
             data["files"] = [
                 FailureContextAdapter.public_payload(item) if isinstance(item, dict) else item for item in data["files"]
@@ -299,21 +307,6 @@ class LinsightSessionVersionDao:
             ).all()
             by_id = {row.id: row for row in rows}
             return [by_id[version_id] for version_id in ordered_ids if version_id in by_id]
-
-    @staticmethod
-    async def get_session_version_by_file_id(file_id: str) -> LinsightSessionVersion | None:
-        """
-        According to DOCUMENTIDGet Ideas Conversation Version
-        :param file_id: Doc.ID
-        :return: Inspiration Conversation Version Object
-        """
-        async with get_async_db_session() as session:
-            dialect = session.get_bind().dialect.name
-            statement = select(LinsightSessionVersion).where(
-                json_search_exists(LinsightSessionVersion.files, file_id, dialect)
-            )
-            result = await session.exec(statement)
-            return result.first()
 
     # Get a list of Ideas session versions based on task status
     @staticmethod

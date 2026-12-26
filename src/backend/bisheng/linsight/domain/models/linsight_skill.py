@@ -172,7 +172,7 @@ class LinsightSkillDao:
     leak Root skills into a child's list. So every SELECT here runs inside
     ``strict_tenant_filter()`` to collapse that IN-list to ``tenant_id = current``.
 
-    Bulk ``UPDATE`` statements (``set_default_checked``) are *not* rewritten by the
+    Bulk ``UPDATE`` statements are *not* rewritten by the
     do_orm_execute listener — it only touches SELECTs — so they carry an
     explicit ``WHERE tenant_id = current AND owner_user_id = owner``. The
     default owner is 0, the tenant skill the management pages still edit.
@@ -348,27 +348,6 @@ class LinsightSkillDao:
                 skill.update_time = datetime.now()
                 await session.commit()
                 return cleared
-
-    @classmethod
-    async def set_default_checked(cls, name: str, default_checked: bool, *, owner_user_id: int = 0) -> bool:
-        # Same explicit tenant scoping (and update_time bump) as set_enabled;
-        # MySQL's ON UPDATE would bump update_time anyway.
-        tid = get_current_tenant_id() or DEFAULT_TENANT_ID
-        async with get_async_db_session() as session:
-            statement = (
-                update(LinsightSkill)
-                .where(col(LinsightSkill.name) == name)
-                .where(col(LinsightSkill.tenant_id) == tid)
-                .where(col(LinsightSkill.owner_user_id) == owner_user_id)
-                .values(default_checked=default_checked, update_time=datetime.now())
-            )
-            result = await session.exec(statement)
-            await session.commit()
-            return result.rowcount > 0
-
-    @classmethod
-    async def set_auto_enabled(cls, name: str, auto_enabled: bool) -> bool:
-        return await cls.update_switches(name, auto_enabled=auto_enabled) is not None
 
     @staticmethod
     async def aclear_default_checked_for_tenant(session) -> list[int]:

@@ -10,7 +10,6 @@ from bisheng.api.services.audit_log import AuditLogService
 from bisheng.api.services.workflow import WorkFlowService
 from bisheng.api.v1.schema.base_schema import PageList
 from bisheng.api.v1.schema.chat_schema import AppChatList
-from bisheng.api.v1.schema.workflow import WorkflowEventType
 from bisheng.api.v1.schemas import ChatList
 from bisheng.chat_session.domain.repositories.workflow_file_repository import WorkflowFileRepository
 from bisheng.chat_session.domain.services.chat_message_service import _resolve_leaf_tenant_id
@@ -582,24 +581,21 @@ class ChatSessionService:
         subject: SessionSubject,
         page: int = 1,
         limit: int = 10,
+        *,
+        workbench: bool = False,
     ) -> list[ChatList]:
         """List daily chat and linsight sessions for a user, sorted by update_time descending."""
         allowed_flow_types = [FlowType.WORKSTATION.value, FlowType.LINSIGHT.value]
+        if workbench:
+            allowed_flow_types.extend([FlowType.ASSISTANT.value, FlowType.WORKFLOW.value])
         statement = subject.filter_statement(select(MessageSession)).where(
             col(MessageSession.flow_type).in_(allowed_flow_types)
         )
-        statement = statement.order_by(col(MessageSession.update_time).desc())
+        statement = statement.order_by(col(MessageSession.update_time).desc(), col(MessageSession.chat_id).desc())
         res = MessageSessionDao.get_statement_results_sync(statement, page=page, limit=limit)
 
         if not res:
             return []
-
-        chat_ids = [one.chat_id for one in res]
-        latest_messages = ChatMessageDao.get_latest_message_by_chat_ids(
-            chat_ids,
-            exclude_category=WorkflowEventType.UserInput.value,
-        )
-        latest_messages = {one.chat_id: one for one in latest_messages}
 
         return [
             ChatList(
@@ -609,7 +605,6 @@ class ChatSessionService:
                 flow_type=one.flow_type,
                 name=one.name,
                 logo=BaseService.get_logo_share_link(one.flow_logo) if one.flow_logo else "",
-                latest_message=latest_messages.get(one.chat_id, None),
                 create_time=one.create_time,
                 update_time=one.update_time,
             )
@@ -626,7 +621,7 @@ class ChatSessionService:
             tenant_id=_resolve_leaf_tenant_id(login_user),
             user_id=login_user.user_id,
         )
-        return ChatSessionService.get_subject_session_list(subject, page, limit)
+        return ChatSessionService.get_subject_session_list(subject, page, limit, workbench=True)
 
     @staticmethod
     def get_or_create_session(

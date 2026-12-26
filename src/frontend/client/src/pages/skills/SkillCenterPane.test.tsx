@@ -12,7 +12,6 @@ jest.mock('remark-gfm', () => ({ __esModule: true, default: jest.fn() }));
 
 jest.mock('~/api/request', () => ({ __esModule: true, default: { get: jest.fn(), put: jest.fn() } }));
 jest.mock('~/Providers', () => ({ useToastContext: () => ({ showToast: jest.fn() }) }));
-jest.mock('~/components/Skills/skillPreviewStore', () => ({ listPersonalSkills: async () => [] }));
 jest.mock('~/hooks', () => ({
   useAuthContext: () => ({ user: { id: '12' } }),
   useLocalize: () => jest.requireActual('react-i18next').useTranslation().t,

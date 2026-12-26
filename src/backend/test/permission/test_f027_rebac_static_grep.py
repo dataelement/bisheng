@@ -37,22 +37,6 @@ def _grep_count(pattern: str, *paths: str, extra_args: list[str] | None = None) 
 
 
 # ---------------------------------------------------------------------------
-# AC-11: `acount_user_knowledge(` no longer called from any service / endpoint
-# ---------------------------------------------------------------------------
-
-
-def test_no_callers_of_acount_user_knowledge():
-    # The DAO method definition itself is allowed; only call sites are forbidden.
-    proc = subprocess.run(
-        ["grep", "-rnE", r"acount_user_knowledge\(", str(_BISHENG)],
-        capture_output=True,
-        text=True,
-    )
-    hits = [line for line in proc.stdout.splitlines() if "def acount_user_knowledge" not in line]
-    assert hits == [], f"acount_user_knowledge still has callers: {hits}"
-
-
-# ---------------------------------------------------------------------------
 # AC-11: aget_all_apps no longer uses count_statement / count over sub_query
 # ---------------------------------------------------------------------------
 

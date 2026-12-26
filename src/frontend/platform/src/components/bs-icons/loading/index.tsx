@@ -1,17 +1,8 @@
 // @ts-strict-ignore
 import React, { forwardRef } from "react";
-import Load from "./Load.svg?react";
 import { cname } from "../../bs-ui/utils";
 import { withBrandBaseUrl } from "@/utils/brand";
 import { BrandTickSpinner } from "./BrandTickSpinner";
-
-export const LoadIcon = forwardRef<
-    SVGSVGElement & { className: any },
-    React.PropsWithChildren<{ className?: string }>
->(({ className, ...props }, ref) => {
-    return <Load ref={ref} {...props} className={cname('text-gray-50 animate-spin', className)} />;
-});
-
 
 export const LOADING_PRESET = "/assets/bisheng/loading.svg";
 

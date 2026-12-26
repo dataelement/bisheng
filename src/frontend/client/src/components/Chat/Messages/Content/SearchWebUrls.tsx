@@ -1,6 +1,5 @@
 import { Atom, ChevronRight } from "lucide-react";
 import { useMemo, useState } from "react";
-import { ThinkingButton } from "~/components/Artifacts/Thinking";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "~/components/ui";
 import useLocalize from "~/hooks/useLocalize";
 

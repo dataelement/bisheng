@@ -5,9 +5,6 @@ import { generateUUID } from "@/components/bs-ui/utils";
 import { ChartType, Dashboard, DashboardComponent, LayoutItem, TimeRangeMode, TimeRangeType } from "@/pages/Dashboard/types/dataConfig";
 import axios from "../request";
 
-// Simulate API delay
-const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
-
 export async function getDashboards(): Promise<Dashboard[]> {
     return await axios.get(`/api/v1/telemetry/dashboard`).then(res => res.data);
 }
@@ -58,12 +55,6 @@ export async function updateDashboard(id: string, data: Partial<Dashboard>): Pro
 
 export async function deleteDashboard(id: string): Promise<void> {
     return await axios.delete(`/api/v1/telemetry/dashboard/${id}`)
-}
-
-
-export async function getShareLink(id: string): Promise<string> {
-    await delay(300)
-    return `${window.location.origin}/share/${id}`
 }
 
 export async function publishDashboard(id: string, status: any): Promise<Dashboard> {

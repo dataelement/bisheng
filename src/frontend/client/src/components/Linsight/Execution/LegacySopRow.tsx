@@ -22,7 +22,7 @@ export function LegacySopRow({ sop }: { sop?: string | null }) {
             titleClassName="text-gray-500"
         >
             <div className="bs-mkdown rounded-xl border border-gray-100 bg-white p-4 text-sm leading-6 text-gray-700">
-                <ClientChatMarkdown content={content} readOnly={false} />
+                <ClientChatMarkdown content={content} />
             </div>
         </StepRow>
     );

@@ -10,7 +10,6 @@ from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, field_validator,
 from bisheng.citation.domain.schemas.citation_schema import CitationRegistryItemSchema
 from bisheng.database.models.assistant import AssistantBase
 from bisheng.database.models.flow import FlowCreate, FlowRead, FlowType
-from bisheng.database.models.message import ChatMessageRead
 from bisheng.database.models.tag import Tag
 from bisheng.knowledge.domain.models.knowledge import KnowledgeRead
 from bisheng.knowledge.domain.schemas.knowledge_rag_schema import Metadata
@@ -123,7 +122,7 @@ class AddChatMessages(BaseModel):
 
 
 class ChatList(BaseModel):
-    """Chat message list."""
+    """One conversation row. Message bodies stay out: a single one can reach hundreds of KB."""
 
     name: str = None
     flow_name: str = None
@@ -133,7 +132,6 @@ class ChatList(BaseModel):
     create_time: datetime = None
     update_time: datetime = None
     flow_type: int = None
-    latest_message: ChatMessageRead | None = None
     logo: str | None = None
 
 
@@ -790,11 +788,6 @@ class KnowledgeFileReProcess(FileProcessBase):
     excel_rule: ExcelRule | None = Field(default=None, description="Excel rules")
     callback_url: str | None = Field(default=None, description="Asynchronous Task Callback Address")
     extra: dict | None = Field(default=None, description="Additional Information")
-
-
-class FrequentlyUsedChat(BaseModel):
-    user_link_type: str = Field(..., description="User-associatedtype")
-    type_detail: str = Field(..., description="User-associatedtype_id")
 
 
 class UsedAppPin(BaseModel):

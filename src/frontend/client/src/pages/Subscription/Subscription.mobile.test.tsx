@@ -40,7 +40,6 @@ jest.mock('react-activation', () => ({ useActivate: noop, useUnactivate: noop })
 jest.mock('p-limit', () => () => (work: () => Promise<unknown>) => work());
 jest.mock('recoil', () => ({ useSetRecoilState: () => mockMenuOpen, useRecoilValue: () => false }));
 jest.mock('~/store', () => ({ __esModule: true, default: { mobileSystemMenuOpenState: 'menu' } }));
-jest.mock('~/store/subscriptionLayout', () => ({ subscriptionMobileChannelDropdownOpenState: 'dropdown' }));
 jest.mock('./hooks/useChannelLists', () => ({
   useChannelLists: () => ({
     created: { data: mockEmpty ? [] : [channel], isFetched: !mockLoading },
@@ -76,13 +75,10 @@ jest.mock('@bisheng/ui', () => ({
 }));
 jest.mock('./ChannelLayout', () => ({ ChannelLayout: ({ channel: selected, onChannelSelect }: { channel: typeof channel; onChannelSelect: (value: null) => void }) => <div><h1>{selected.name} articles</h1><button onClick={() => onChannelSelect(null)}>Home</button></div> }));
 jest.mock('../ChannelSquare', () => ({ __esModule: true, default: () => <h1>Channel square</h1> }));
-jest.mock('./ChannelSquareTabs', () => ({ ChannelSquareTabs: ({ onChannelClick, onSquareClick }: { onChannelClick: () => void; onSquareClick: () => void }) => <nav><button onClick={onChannelClick}>Channels</button><button onClick={onSquareClick}>Square</button></nav> }));
 jest.mock('./ChannelPreviewDrawer', () => ({
   ChannelPreviewDrawer: ({ open, channelId, onOpenChange }: { open: boolean; channelId: string; onOpenChange: (open: boolean) => void }) =>
     open ? <div role="dialog">{channelId}<button onClick={() => onOpenChange(false)}>Close preview</button></div> : null,
 }));
-jest.mock('./Article/FullScreenArticle', () => ({ __esModule: true, default: () => null }));
-jest.mock('./Sidebar/ChannelSidebar', () => ({ ChannelSidebar: () => null }));
 
 function Harness() {
   const location = useLocation();

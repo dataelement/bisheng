@@ -45,10 +45,6 @@ function nanoid() {
     return generateUUID(8);
 }
 
-export function countTotalConditions(groups: FilterGroup[]): number {
-    return groups.reduce((s, g) => s + g.conditions.length, 0);
-}
-
 export function validateFilterGroups(groups: FilterGroup[], localize: (key: string) => string): string | null {
     for (const g of groups) {
         for (const c of g.conditions) {

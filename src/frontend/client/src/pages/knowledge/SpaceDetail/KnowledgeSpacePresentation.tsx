@@ -38,16 +38,13 @@ export function KnowledgeSpacePresentation({ model }: KnowledgeSpacePresentation
     contextMenuPosition,
     cardGridRef,
     cardCols,
-    isAdmin,
     editEntryIds,
     versionManagementEnabled,
     setVersionMgmtFile,
     setVersionHistoryFile,
     canCreateFolder,
     canUploadFile,
-    canMoveFile,
     moveEntryIds,
-    canMoveFolder,
     isSearching,
     permissionEntryIds,
     renameEntryIds,
@@ -282,15 +279,12 @@ export function KnowledgeSpacePresentation({ model }: KnowledgeSpacePresentation
                 bottomSpacing={112}
                 selectedFiles={selectedFiles}
                 handleSelectFile={handleSelectFile}
-                isAdmin={isAdmin}
                 currentUserRole={space.role}
                 onDownload={(id) => handleSingleDownload(id)}
                 onEditTags={(id) => handleOpenEditTags(id)}
                 onRename={(id, newName) => onRenameFile(id, newName)}
                 onMove={(file) => openMove([file])}
-                canMoveFile={canMoveFile}
                 moveEntryIds={moveEntryIds}
-                canMoveFolder={canMoveFolder}
                 onMoveToFolder={(folderId, items, folderName) =>
                   dropMoveToFolder(items, folderId, folderName)
                 }

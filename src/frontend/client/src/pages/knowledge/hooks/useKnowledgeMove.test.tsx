@@ -39,7 +39,6 @@ jest.mock("~/api/knowledgeProcessing", () => ({
     total_count: 1,
   })),
   listProcessingItems: jest.fn(async () => ({ data: [], total: 0 })),
-  listProcessingJobs: jest.fn(async () => ({ data: [], total: 0 })),
   retryProcessingJob: jest.fn(),
 }));
 const precheck = jest.mocked(precheckMoveFilesApi);

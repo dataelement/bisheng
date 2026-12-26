@@ -9,8 +9,6 @@ import { SopStatus } from "~/store/linsight";
 import { useToastContext } from "~/Providers";
 import { toggleNav } from "~/utils";
 import { useLinsightManager } from "../useLinsightManager";
-import { MockWebSocket } from "./mock";
-const MOCK = false
 
 // 每个会话单独分配一个 WebSocket实例
 const connections: Record<string, WebSocket> = {};
@@ -19,7 +17,7 @@ export const useLinsightWebSocket = (versionId) => {
     const { getLinsight, updateLinsight, reconcileLinsightFromServer } = useLinsightManager()
     const { showToast } = useToastContext();
     const maxRetryCountRef = useRef(5);
-    const ownedSocketRef = useRef<WebSocket | MockWebSocket | null>(null);
+    const ownedSocketRef = useRef<WebSocket | null>(null);
     const [transportFailure, setTransportFailure] = useState<{ versionId: string; info: FailureInfo }>();
     const reportDisconnect = useCallback((id: string) => {
         setTransportFailure((previous) => previous?.versionId === id
@@ -87,8 +85,7 @@ export const useLinsightWebSocket = (versionId) => {
             return `${url}${normalizedPath}`;
         }
 
-        const websocket = MOCK ? new MockWebSocket(`xx`)
-            : new WebSocket(managementStreamUrl(getWebSocketUrl(`${__APP_ENV__.BASE_URL}/api/v1/linsight/workbench/task-message-stream?session_version_id=${id}`)));
+        const websocket = new WebSocket(managementStreamUrl(getWebSocketUrl(`${__APP_ENV__.BASE_URL}/api/v1/linsight/workbench/task-message-stream?session_version_id=${id}`)));
         connections[id] = websocket;
         ownedSocketRef.current = websocket;
 
@@ -478,74 +475,60 @@ export const useLinsightWebSocket = (versionId) => {
     }, [task, connect, reportDisconnect])
 
     const stop = useCallback(() => {
-        if (MOCK) {
-            const ws = connections[versionId];
-            if (ws && ws.readyState === WebSocket.OPEN) {
-                ws.send(JSON.stringify({ action: 'stop' }));
-            }
-        } else {
-            userStopLinsightEvent(versionId)
-            updateLinsight(versionId, (prev) => ({
-                ...prev,
-                status: SopStatus.Stoped,
-                tasks: prev.tasks.map(task => ({
-                    ...task,
-                    status: task.status === "in_progress" ? "terminated" : task.status,
-                    children: task.children
-                        ? task.children.map(child => ({
-                            ...child,
-                            status: child.status === "in_progress" ? "terminated" : child.status,
-                        }))
-                        : [],
-                })),
-            }));
-        }
+        userStopLinsightEvent(versionId)
+        updateLinsight(versionId, (prev) => ({
+            ...prev,
+            status: SopStatus.Stoped,
+            tasks: prev.tasks.map(task => ({
+                ...task,
+                status: task.status === "in_progress" ? "terminated" : task.status,
+                children: task.children
+                    ? task.children.map(child => ({
+                        ...child,
+                        status: child.status === "in_progress" ? "terminated" : child.status,
+                    }))
+                    : [],
+            })),
+        }));
         toggleNav(true)
     }, [versionId])
 
     const sendInput = useCallback(({ task_id, user_input, files }) => {
-        if (MOCK) {
-            const ws = connections[versionId];
-            if (ws && ws.readyState === WebSocket.OPEN) {
-                ws.send(JSON.stringify({ user_input }));
-            }
-        } else {
-            userInputLinsightEvent(versionId, task_id, user_input, files.map((file) => file.result))
-            // update is_completed user_input files
-            // @ts-ignore
-            updateLinsight(versionId, (prev) => ({
-                ...prev,
-                // F035 Track H: optimistic stamp for session-level clarify entries too
-                sessionSteps: (prev.sessionSteps || []).map((s: any) =>
-                    s?.step_type === 'call_user_input' && !s.is_completed
-                        ? { ...s, is_completed: true, user_input: s.user_input || user_input, files: s.files || files }
-                        : s
-                ),
-                // Only stamp the answered task's OPEN clarify entry — mirrors the
-                // WS `user_input_completed` handler. The previous version blanket-
-                // marked every history entry of every task is_completed AND forced
-                // the answered task to "success", but answering a clarify RESUMES
-                // execution (≠ completion) and must not touch sibling tasks / steps.
-                // Status is left to the WS stream.
-                tasks: prev.tasks.map(task => {
-                    const stampOpenClarify = (h: any) =>
-                        h?.step_type === 'call_user_input' && !h.is_completed
-                            ? { ...h, is_completed: true, user_input: h.user_input || user_input, files: h.files || files }
-                            : h;
-                    if (task.id === task_id) {
-                        return { ...task, history: task.history?.map(stampOpenClarify) };
-                    }
-                    return {
-                        ...task,
-                        children: (task.children || []).map(child =>
-                            child.id === task_id
-                                ? { ...child, history: child.history?.map(stampOpenClarify) }
-                                : child
-                        ),
-                    };
-                }),
-            }));
-        }
+        userInputLinsightEvent(versionId, task_id, user_input, files.map((file) => file.result))
+        // update is_completed user_input files
+        // @ts-ignore
+        updateLinsight(versionId, (prev) => ({
+            ...prev,
+            // F035 Track H: optimistic stamp for session-level clarify entries too
+            sessionSteps: (prev.sessionSteps || []).map((s: any) =>
+                s?.step_type === 'call_user_input' && !s.is_completed
+                    ? { ...s, is_completed: true, user_input: s.user_input || user_input, files: s.files || files }
+                    : s
+            ),
+            // Only stamp the answered task's OPEN clarify entry — mirrors the
+            // WS `user_input_completed` handler. The previous version blanket-
+            // marked every history entry of every task is_completed AND forced
+            // the answered task to "success", but answering a clarify RESUMES
+            // execution (≠ completion) and must not touch sibling tasks / steps.
+            // Status is left to the WS stream.
+            tasks: prev.tasks.map(task => {
+                const stampOpenClarify = (h: any) =>
+                    h?.step_type === 'call_user_input' && !h.is_completed
+                        ? { ...h, is_completed: true, user_input: h.user_input || user_input, files: h.files || files }
+                        : h;
+                if (task.id === task_id) {
+                    return { ...task, history: task.history?.map(stampOpenClarify) };
+                }
+                return {
+                    ...task,
+                    children: (task.children || []).map(child =>
+                        child.id === task_id
+                            ? { ...child, history: child.history?.map(stampOpenClarify) }
+                            : child
+                    ),
+                };
+            }),
+        }));
     }, [versionId]);
 
     return {

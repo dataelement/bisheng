@@ -1,12 +1,11 @@
 // @ts-strict-ignore
+import { SearchHistory } from "~/components/Conversations/SearchHistory";
 import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { useActivate } from 'react-activation';
 import { getCaseDetail, getLinsightSessionVersionList, getLinsightTaskList } from '~/api/linsight';
-import { useGetLinsightToolList } from '~/hooks/queries/data-provider';
 import { useLinsightManager } from '~/hooks/useLinsightManager';
 import { useOpenDeepResearchChat } from '~/components/Nav/NewChat';
-import { formatTime } from '~/utils';
 import { ExecutionFlow } from '~/components/Linsight/Execution/ExecutionFlow';
 import { useArtifactsPanel } from '~/components/Linsight/Artifacts/useArtifactsPanel';
 import { PageLoading } from "~/components/ui/icon/Loading/PageLoading";
@@ -20,7 +19,7 @@ export default function SopPage({ id = '', vid = '', shareToken = '' }) {
     // 兼容历史链接 case开头
     const sopId = conversationId ? (conversationId.match(/case(\d+)/)?.[1] || '') : sid; // Compatible with historical cases 
 
-    const { loading, versionId, switchVersion, versions } = useLinsightData({ conversationId, sopId, vid, shareToken });
+    const { loading, versionId } = useLinsightData({ conversationId, sopId, vid, shareToken });
     const artifactsPanel = useArtifactsPanel(versionId);
     // F004 (decision 11): this page only shows stored tasks. A new task starts
     // on the conversation page with deep research turned on.
@@ -43,15 +42,13 @@ export default function SopPage({ id = '', vid = '', shareToken = '' }) {
                 </div>
             }
             <Header
-                chatId={conversationId}
-                setVersionId={switchVersion}
                 versionId={versionId}
                 isSharePage={isSharePage || sid} // when case sharebutton is hide
-                versions={versions}
                 onOpenWorkspace={artifactsPanel.openWorkspace}
             />
 
-            <div className='w-full h-[calc(100vh-68px)]'>
+            <div className='relative w-full h-[calc(100vh-68px)]'>
+                {!isSharePage && !sopId && <SearchHistory chatId={conversationId} />}
                 <ExecutionFlow
                     versionId={versionId}
                     isSharePage={!!(isSharePage || sopId)}
@@ -66,37 +63,25 @@ export default function SopPage({ id = '', vid = '', shareToken = '' }) {
 // injection it relied on no longer exists in the de-SOP pipeline.
 
 
-export const useLinsightData = ({ vid, sopId, conversationId, shareToken }
+const useLinsightData = ({ vid, sopId, conversationId, shareToken }
     : { conversationId: string | undefined, sopId?: string, vid?: string, shareToken?: string }) => {
-    // 获取工具列表
-    const { data: linsightTools } = useGetLinsightToolList();
-
     const [loading, setLoading] = useState(false);
 
     // 状态管理
-    const [versions, setVersions] = useState<{ id: string, name: string }[]>([]);
     const [versionId, setVersionId] = useState('new')
-    const { getLinsight, switchAndUpdateLinsight } = useLinsightManager();
+    const { switchAndUpdateLinsight } = useLinsightManager();
     // Queue-status polling now lives inside ExecutionFlow via
     // useLinsightQueuePolling (shared with the F035 daily-chat TaskTurnPanel),
     // so the page-level hook is no longer needed here.
 
-    const loadSessionVersionsAndTasks = async (_conversationId: string, versionId?: string) => {
+    const loadSessionVersionsAndTasks = async (_conversationId: string) => {
         setLoading(true);
         try {
             // 1. 获取会话版本列表
             const data = await getLinsightSessionVersionList(_conversationId, shareToken);
-            if (!versionId) {
-                const formattedVersions = data.map((item) => ({
-                    id: item.id,
-                    name: formatTime(item.version, true)
-                }));
-                setVersions(formattedVersions);
-            }
 
             // 2. 默认选中第一个版本，并加载其任务
-            const _versionId = vid || versionId;
-            const firstVersion = _versionId ? data.find(el => el.id === (_versionId)) : data[0];
+            const firstVersion = vid ? data.find(el => el.id === vid) : data[0];
             if (firstVersion) {
                 const taskRes = await getLinsightTaskList(firstVersion.id, firstVersion, shareToken);
                 setVersionId(vid || firstVersion.id);
@@ -112,12 +97,12 @@ export const useLinsightData = ({ vid, sopId, conversationId, shareToken }
 
     // 加载会话版本和任务
     useEffect(() => {
-        if (!conversationId || conversationId === 'new' || !linsightTools) {
+        if (!conversationId || conversationId === 'new') {
             return;
         }
 
         loadSessionVersionsAndTasks(conversationId);
-    }, [conversationId, linsightTools]);
+    }, [conversationId]);
 
     // Get details using sop ID
     useEffect(() => {
@@ -125,7 +110,6 @@ export const useLinsightData = ({ vid, sopId, conversationId, shareToken }
             setLoading(true);
             getCaseDetail(sopId).then(res => {
                 const { version_info, execute_tasks } = res.data
-                setVersions([])
                 setVersionId(version_info.id);
                 switchAndUpdateLinsight(version_info.id, { ...version_info, tasks: execute_tasks });
                 setLoading(false);
@@ -133,20 +117,8 @@ export const useLinsightData = ({ vid, sopId, conversationId, shareToken }
         }
     }, [sopId])
 
-    const switchVersion = async (versionId: string) => {
-        const linsight = getLinsight(versionId)
-        if (linsight) return setVersionId(versionId);
-        // 缓存无信息从接口读取
-        loadSessionVersionsAndTasks(conversationId!, versionId);
-    }
-
     return {
         loading,
-        linsightTools,
-        versions,
         versionId,
-        setVersionId,
-        switchVersion,
-        setVersions,
     };
 };

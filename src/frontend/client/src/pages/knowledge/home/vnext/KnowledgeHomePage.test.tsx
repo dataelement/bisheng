@@ -9,7 +9,6 @@ import type { TUser } from '~/types/chat';
 import translation from '~/locales/en/translation.json';
 import { KnowledgeHomePage } from '../../KnowledgeHomePage';
 
-jest.mock('./componentMode', () => ({ USE_PRODUCT_COMPONENTS: false }));
 jest.mock('@bisheng/ui', () => ({
   ...jest.requireActual('../../../../../../packages/ui/src/components/Skeleton'),
   ...jest.requireActual('../../../../../../packages/ui/src/components/Avatar'),
@@ -30,7 +29,6 @@ const mockExitStatus = jest.fn();
 jest.mock('~/api/knowledgeSpaceExit', () => ({ resolveSpaceExitScope: async () => '42', getSpaceExitStatus: (...args: unknown[]) => mockExitStatus(...args) }));
 const mockPin = jest.fn();
 const mockDelete = jest.fn();
-const mockUpdate = jest.fn();
 const mockLeave = jest.fn();
 const mockConfirm = jest.fn();
 const mockEnsurePermissions = jest.fn();
@@ -67,7 +65,7 @@ jest.mock('../../hooks/useKnowledgeSpacePermissions', () => ({ useKnowledgeSpace
   isSpaceActionsPending: () => mockPermissionLoading,
 }) }));
 jest.mock('../../hooks/useSpaceActions', () => ({ useSpaceActions: () => ({
-  handleUpdateSpace: mockUpdate, handlePinSpace: mockPin, handleDeleteSpace: mockDelete, handleLeaveSpace: mockLeave,
+  handlePinSpace: mockPin, handleDeleteSpace: mockDelete, handleLeaveSpace: mockLeave,
   deletion: { view: null },
 }) }));
 
@@ -100,7 +98,7 @@ beforeEach(() => {
   mockCreatorInfo.mockReset();
   mockPermissions = {}; mockLoading = false; mockError = null; mockPermissionLoading = false;
   mockLeave.mockReset(); mockLeave.mockResolvedValue(undefined); mockConfirm.mockReset();
-  mockUpdate.mockReset(); mockUpdate.mockResolvedValue(undefined); mockPin.mockResolvedValue(undefined); mockConfirm.mockResolvedValue(true);
+  mockPin.mockResolvedValue(undefined); mockConfirm.mockResolvedValue(true);
 });
 
 it('binds real counts, category filtering, merged sorting and navigation callbacks', async () => {
@@ -501,7 +499,6 @@ it('opens existing space settings instead of renaming inline', async () => {
   expect(callbacks.onSpaceSettings).toHaveBeenCalledWith(mockData.mine[0]);
   expect(callbacks.onSpaceSelect).not.toHaveBeenCalled();
   expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
-  expect(mockUpdate).not.toHaveBeenCalled();
 });
 
 

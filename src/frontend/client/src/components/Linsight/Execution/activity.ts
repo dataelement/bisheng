@@ -46,6 +46,8 @@ function classifyActivity(name: string): ActivityCategory | null {
     // 20 minutes of file parsing billed to the model's thinking. It renders as its
     // own phase row (IngestPhaseRow) and is deliberately absent from the tally.
     if (n === INGEST_STEP_NAME) return null;
+    // Looking up which knowledge bases exist is not a retrieval (F021).
+    if (n === 'list_knowledge_bases') return 'other';
     // knowledge before web_search: search_knowledge_base must not match web_search
     if (n.includes('knowledge') || n.includes('search_knowledge')) return 'knowledge';
     if (n.includes('web_search') || n.includes('search')) return 'web_search';

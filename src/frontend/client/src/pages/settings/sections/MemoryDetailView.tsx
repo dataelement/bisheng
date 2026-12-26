@@ -148,7 +148,7 @@ export function MemoryDetailView({
       // Body text under the heading; markdown lists and paragraphs keep their structure.
       <div className="break-words text-body leading-7 text-text-1 [&_li]:my-1 [&_ol]:list-decimal [&_ol]:pl-5 [&_p:last-child]:mb-0 [&_ul]:list-disc [&_ul]:pl-5">
         <Suspense fallback={<p className="whitespace-pre-wrap">{detailQuery.data ?? ""}</p>}>
-          <MarkdownLite content={detailQuery.data ?? ""} codeExecution={false} />
+          <MarkdownLite content={detailQuery.data ?? ""} />
         </Suspense>
       </div>
     );

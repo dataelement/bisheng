@@ -26,7 +26,6 @@ const loginContext: TAuthContext = {
   isAuthenticated: true,
   isUserLoading: false,
   error: undefined,
-  login: jest.fn(),
   logout: jest.fn(),
   setError: jest.fn(),
 };

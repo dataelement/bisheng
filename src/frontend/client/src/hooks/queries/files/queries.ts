@@ -1,39 +1,9 @@
 // @ts-strict-ignore
-import { useRecoilValue } from 'recoil';
 import { QueryKeys, dataService } from '~/types/chat';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import type { QueryObserverResult, UseQueryOptions } from '@tanstack/react-query';
+import type { QueryObserverResult } from '@tanstack/react-query';
 import type * as t from '~/types/chat';
 import { addFileToCache } from '~/utils';
-import store from '~/store';
-
-export const useGetFiles = <TData = t.TFile[] | boolean>(
-  config?: UseQueryOptions<t.TFile[], unknown, TData>,
-): QueryObserverResult<TData, unknown> => {
-  const queriesEnabled = useRecoilValue<boolean>(store.queriesEnabled);
-  return useQuery<t.TFile[], unknown, TData>([QueryKeys.files], () => dataService.getFiles(), {
-    refetchOnWindowFocus: false,
-    refetchOnReconnect: false,
-    refetchOnMount: false,
-    ...config,
-    enabled: (config?.enabled ?? true) === true && queriesEnabled,
-  });
-};
-
-export const useGetFileConfig = <TData = t.FileConfig>(
-  config?: UseQueryOptions<t.FileConfig, unknown, TData>,
-): QueryObserverResult<TData, unknown> => {
-  return useQuery<t.FileConfig, unknown, TData>(
-    [QueryKeys.fileConfig],
-    () => dataService.getFileConfig(),
-    {
-      refetchOnWindowFocus: false,
-      refetchOnReconnect: false,
-      refetchOnMount: false,
-      ...config,
-    },
-  );
-};
 
 export const useFileDownload = (userId?: string, file_id?: string): QueryObserverResult<string> => {
   const queryClient = useQueryClient();
@@ -66,43 +36,4 @@ export const useFileDownload = (userId?: string, file_id?: string): QueryObserve
       retry: false,
     },
   );
-};
-
-export const useCodeOutputDownload = (url = ''): QueryObserverResult<string> => {
-  return useQuery(
-    [QueryKeys.fileDownload, url],
-    async () => {
-      if (!url) {
-        console.warn('No user ID provided for file download');
-        return;
-      }
-      const response = await dataService.getCodeOutputDownload(url);
-      const blob = response.data;
-      const downloadURL = window.URL.createObjectURL(blob);
-      return downloadURL;
-    },
-    {
-      enabled: false,
-      retry: false,
-    },
-  );
-};
-
-export const useGetKnowledgeFiles = <TData = t.TFile[] | boolean>(
-  queryKey: any[],
-  config?: UseQueryOptions<t.TFile[], unknown, TData>,
-): QueryObserverResult<TData, unknown> => {
-  const queriesEnabled = useRecoilValue<boolean>(store.queriesEnabled);
-  return useQuery<t.TFile[], unknown, TData>(['knowledgeFile', ...queryKey], () => dataService.queryKnowledge({ keyword: queryKey[1], page: queryKey[0], size: 20 }), {
-    refetchOnWindowFocus: false,
-    refetchOnReconnect: false,
-    refetchOnMount: false,
-    ...config,
-    enabled: (config?.enabled ?? true) === true && queriesEnabled,
-  });
-};
-
-// 获取下载链接
-export const useGetDownloadUrl = (object_id: string) => {
-  return dataService.getFilePathApi(object_id);
 };

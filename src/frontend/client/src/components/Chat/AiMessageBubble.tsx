@@ -4,8 +4,6 @@
 import { DataAnswer, toDataCall } from "./DataAnswer";
 import {
     BotIcon,
-    ChevronLeftIcon,
-    ChevronRightIcon,
 } from "lucide-react";
 import { memo, useCallback, useMemo, type ReactNode } from "react";
 import { MessageTime } from "./MessageTime";
@@ -36,7 +34,6 @@ import { queueIdOf } from "~/hooks/unifiedRun";
 import { selectIsMessageQueued, useRunStore } from "~/store/runStore";
 import { MessageQueuedNote, RunStoppedNote } from "./RunMessageNotes";
 import { InsertedUserMessage } from "./Messages/InsertedUserMessage";
-import { useRunPage } from "~/components/Chat/runPageContext";
 import {
     ExportSelectionButton,
     MessageCheckbox,
@@ -106,10 +103,6 @@ interface AiMessageBubbleProps {
     isLatest?: boolean;
     isStreaming?: boolean;
     onRegenerate?: () => void;
-    // Sibling paging
-    siblingIdx?: number;
-    siblingCount?: number;
-    setSiblingIdx?: (idx: number) => void;
     /** Knowledge space AI: gray user bubble, borderless assistant, 14px body, full width */
     knowledgeChatLayout?: boolean;
     showComposerAttachments?: boolean;
@@ -129,40 +122,6 @@ interface AiMessageBubbleProps {
     /** F035: preview a task-turn document in the inline workspace panel (ChatView
         owns it) — a conversation doc link opens the file directly, no drawer. */
     onPreviewFile?: (file: ArtifactFile) => void;
-}
-
-// --- Sibling Switch (prev / next paging) ---
-function SiblingSwitch({
-    siblingIdx,
-    siblingCount,
-    setSiblingIdx,
-}: {
-    siblingIdx: number;
-    siblingCount: number;
-    setSiblingIdx: (idx: number) => void;
-}) {
-    if (siblingCount <= 1) return null;
-    return (
-        <div className="flex items-center gap-1 text-xs text-gray-400">
-            <button
-                type="button"
-                className="p-0.5 rounded hover:bg-gray-100 disabled:opacity-30"
-                onClick={() => setSiblingIdx(siblingIdx - 1)}
-                disabled={siblingIdx === 0}
-            >
-                <ChevronLeftIcon size={14} />
-            </button>
-            <span className="tabular-nums text-[11px]">{siblingIdx + 1} / {siblingCount}</span>
-            <button
-                type="button"
-                className="p-0.5 rounded hover:bg-gray-100 disabled:opacity-30"
-                onClick={() => setSiblingIdx(siblingIdx + 1)}
-                disabled={siblingIdx === siblingCount - 1}
-            >
-                <ChevronRightIcon size={14} />
-            </button>
-        </div>
-    );
 }
 
 /**
@@ -275,7 +234,6 @@ function AgentTimeline({
                             content={block.content}
                             webContent={[]}
                             messageId={`${messageId}-intermediate-${i}`}
-                            readOnly={false}
                             renderImage={compactImages ? renderCompactImage : undefined}
                         />
                     );
@@ -304,9 +262,6 @@ const AiMessageBubble = memo(
         isLatest,
         isStreaming,
         onRegenerate,
-        siblingIdx,
-        siblingCount,
-        setSiblingIdx,
         knowledgeChatLayout,
         showComposerAttachments,
         allowExport,
@@ -322,9 +277,6 @@ const AiMessageBubble = memo(
             return (
                 <UserBubble
                     message={message}
-                    siblingIdx={siblingIdx}
-                    siblingCount={siblingCount}
-                    setSiblingIdx={setSiblingIdx}
                     knowledgeChatLayout={knowledgeChatLayout}
                     showComposerAttachments={showComposerAttachments}
                     onPreviewFile={onPreviewFile}
@@ -337,9 +289,6 @@ const AiMessageBubble = memo(
                 isLatest={isLatest}
                 isStreaming={isStreaming}
                 onRegenerate={onRegenerate}
-                siblingIdx={siblingIdx}
-                siblingCount={siblingCount}
-                setSiblingIdx={setSiblingIdx}
                 knowledgeChatLayout={knowledgeChatLayout}
                 allowExport={allowExport}
                 stripCitationHandlesOnCopy={stripCitationHandlesOnCopy}
@@ -357,17 +306,11 @@ AiMessageBubble.displayName = "AiMessageBubble";
 // ==================== User Bubble ====================
 function UserBubble({
     message,
-    siblingIdx,
-    siblingCount,
-    setSiblingIdx,
     knowledgeChatLayout,
     showComposerAttachments,
     onPreviewFile,
 }: {
     message: ChatMessage;
-    siblingIdx?: number;
-    siblingCount?: number;
-    setSiblingIdx?: (idx: number) => void;
     knowledgeChatLayout?: boolean;
     showComposerAttachments?: boolean;
     onPreviewFile?: (file: ArtifactFile) => void;
@@ -448,9 +391,6 @@ function UserBubble({
                 <div className="dsh-message-actions flex items-center justify-end gap-1 mt-1.5">
                     <MessageTime message={message} />
                     <CopyButton text={tag ? `#${tag.name} ${bodyText}` : message.text} />
-                    {siblingIdx !== undefined && siblingCount !== undefined && setSiblingIdx && (
-                        <SiblingSwitch siblingIdx={siblingIdx} siblingCount={siblingCount} setSiblingIdx={setSiblingIdx} />
-                    )}
                 </div>
             </div>
         </div>
@@ -463,9 +403,6 @@ function AssistantBubble({
     isLatest: isLatestProp,
     isStreaming: isStreamingProp,
     onRegenerate,
-    siblingIdx,
-    siblingCount,
-    setSiblingIdx,
     knowledgeChatLayout,
     allowExport,
     stripCitationHandlesOnCopy,
@@ -478,9 +415,6 @@ function AssistantBubble({
     isLatest?: boolean;
     isStreaming?: boolean;
     onRegenerate?: () => void;
-    siblingIdx?: number;
-    siblingCount?: number;
-    setSiblingIdx?: (idx: number) => void;
     knowledgeChatLayout?: boolean;
     allowExport?: boolean;
     stripCitationHandlesOnCopy?: boolean;
@@ -498,7 +432,6 @@ function AssistantBubble({
     const isStreaming = isLiveRun || isStreamingProp;
     // F004 (T061): on a page that follows run events a stored deep-research turn
     // is review only; the turn in progress is this same row fed by the run store.
-    const runPage = useRunPage();
     const isLiveTaskRow = isLiveRun && message.category === "task";
     // AC-36: a deep-research run that has produced nothing yet may still wait in
     // the worker queue; its position is asked for until work starts.
@@ -665,7 +598,6 @@ function AssistantBubble({
                         conversationId={message.conversationId}
                         answer={message.text}
                         onPreviewFile={onPreviewFile}
-                        liveChannel={!runPage}
                     />
                 </div>
             </div>
@@ -755,7 +687,6 @@ function AssistantBubble({
                                         citations={message.citations}
                                         messageId={message.messageId}
                                         onOpenCitationPanel={onOpenCitationPanel}
-                                        readOnly={false}
                                         renderImage={knowledgeChatLayout ? renderCompactImage : undefined}
                                         renderLink={renderFileLink}
                                         {...extras}
@@ -880,10 +811,6 @@ function AssistantBubble({
                                 </>
                             }
                         />
-                        {/* Sibling paging */}
-                        {siblingIdx !== undefined && siblingCount !== undefined && setSiblingIdx && (
-                            <SiblingSwitch siblingIdx={siblingIdx} siblingCount={siblingCount} setSiblingIdx={setSiblingIdx} />
-                        )}
                         <MessageTime message={message} />
                     </div>
                 )}

@@ -5,7 +5,6 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { normalizeApiError } from "@bisheng/api-client";
 import {
   addSpaceTagApi,
-  batchUpdateTagsApi,
   deleteSpaceTagApi,
   getSpaceTagsApi,
   updateFileTagsApi,
@@ -13,6 +12,7 @@ import {
 import { EditTagsModal } from "./EditTagsModal";
 
 const mockNotify = jest.fn();
+const mockBatchTags = jest.fn();
 // Keep the existing form error controls; the signed review phases have their own tests.
 jest.mock("../hooks/useKnowledgeBatch", () => ({
   useKnowledgeBatch: () => ({
@@ -23,8 +23,7 @@ jest.mock("../hooks/useKnowledgeBatch", () => ({
       items: { id: number; type: string }[];
       tag_ids: number[];
     }) => {
-      const api = jest.requireMock("~/api/knowledge");
-      await api.batchUpdateTagsApi(String(command.spaceId), {
+      await mockBatchTags(String(command.spaceId), {
         file_ids: command.items.map((item) => item.id),
         tag_ids: command.tag_ids,
       });
@@ -36,7 +35,6 @@ jest.mock("~/api/knowledge", () => ({
   getSpaceTagsApi: jest.fn(),
   addSpaceTagApi: jest.fn(),
   updateFileTagsApi: jest.fn(),
-  batchUpdateTagsApi: jest.fn(),
   deleteSpaceTagApi: jest.fn(),
 }));
 jest.mock("~/hooks", () => ({ useLocalize: () => (key: string) => key }));
@@ -96,7 +94,7 @@ it("preserves the reason when loading available tags fails", async () => {
 it.each([false, true])(
   "preserves the reason when tag saving fails (batch=%s) and allows retry",
   async (batch) => {
-    const save = jest.mocked(batch ? batchUpdateTagsApi : updateFileTagsApi);
+    const save = batch ? mockBatchTags : jest.mocked(updateFileTagsApi);
     save.mockRejectedValueOnce(failure());
     mount(batch);
     await screen.findByText("Report");

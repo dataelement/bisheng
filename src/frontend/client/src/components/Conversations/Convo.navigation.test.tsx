@@ -14,10 +14,10 @@ jest.mock('~/store/linsight', () => ({ conversationTaskRunningState: () => 'runn
 jest.mock('~/hooks', () => ({
   useLocalize: () => (key: string) => key,
   usePrefersMobileLayout: () => mockSmallScreen,
-  useNavigateToConvo: () => ({ navigateWithLastTools: mockNavigate }),
+  useNavigateToConvo: () => ({ navigateToConvo: mockNavigate }),
 }));
 jest.mock('~/hooks/queries/data-provider', () => ({
-  useUpdateConversationMutation: () => ({ mutate: noop }), useGetEndpointsQuery: () => ({ data: {} }),
+  useUpdateConversationMutation: () => ({ mutate: noop }),
 }));
 jest.mock('~/Providers', () => ({ useToastContext: () => ({ showToast: noop }) }));
 jest.mock('./useTitleReveal', () => ({ useTitleReveal: () => ({ ref: noop, reveal: noop, reset: noop }) }));
@@ -49,7 +49,7 @@ it('closes navigation and opens a different conversation', () => {
   open('/c/other');
   fireEvent.click(screen.getByRole('link', { name: 'First chat' }));
   expect(mockToggle).toHaveBeenCalledTimes(1);
-  expect(mockNavigate).toHaveBeenCalledWith(conversation, false);
+  expect(mockNavigate).toHaveBeenCalledWith(conversation);
 });
 
 it('does not close navigation while the row owns its options menu', () => {

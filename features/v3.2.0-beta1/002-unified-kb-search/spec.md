@@ -52,7 +52,9 @@
 
 - **AC-01** — THE SYSTEM SHALL 让日常模式和深度研究的 agent 使用同一种知识库检索。在相同的知识库、查询、标签和条数下，两种模式返回的结果相同。
 - **AC-02** — WHEN 用户在深度研究里选了知识库后发送消息, THE SYSTEM SHALL 只允许 agent 检索这些知识库，并且只返回该用户有权查看的文件内容。
+  > v3.2.0-beta2 起，工作台改按 [F021](../../v3.2.0-beta2/021-knowledge-discovery/spec.md) AC-06 至 AC-08（可检索范围） 执行；开放 API 仍按本条执行。
 - **AC-03** — IF agent 在任一模式下检索用户本轮没有选择的知识库, THEN THE SYSTEM SHALL 拒绝这次检索并告知 agent 原因，任务继续执行。
+  > v3.2.0-beta2 起，工作台改按 [F021](../../v3.2.0-beta2/021-knowledge-discovery/spec.md) AC-06 至 AC-08 执行；开放 API 仍按本条执行。
 - **AC-04** — WHEN 深度研究任务暂停等待用户回答后恢复，或者用户在同一任务上继续提问, THE SYSTEM SHALL 沿用相同的可检索知识库范围和选定标签。
 - **AC-05** — THE SYSTEM SHALL 在两种模式下都为检索结果显示引用角标，点击角标可以看到来源；同一会话里两种模式的角标编号不重复。
 - **AC-06** — WHEN 检索结果里包含图片且模型支持读图, THE SYSTEM SHALL 让两种模式的 agent 都能读取这些图片；勾选了代码执行时，代码也能打开这些图片。
@@ -71,8 +73,10 @@
 - **AC-13** — WHEN agent 选择「全部匹配」, THE SYSTEM SHALL 只在同时带有全部指定标签的文件里检索。
 - **AC-14** — WHEN 按标签检索, THE SYSTEM SHALL 让标签范围内的每个文件都参与召回。命中的段落不因同一知识库里标签范围外的文件得分更高而被挤掉。
 - **AC-15** — WHERE 用户为某个知识空间指定了选定标签, THE SYSTEM SHALL 在两种模式下都只在带该标签的文件里检索；agent 指定的标签只能在此基础上进一步缩小范围，不能扩大或替换。
+  > v3.2.0-beta2 起，工作台改按 [F021](../../v3.2.0-beta2/021-knowledge-discovery/spec.md) AC-09 执行；开放 API 仍按本条执行。
 - **AC-16** — IF 指定的标签在该知识库里没有对应的文件，或者标签不存在, THEN THE SYSTEM SHALL 在检索结果里告知 agent「该标签下没有可检索的文件」，不静默返回空结果，任务继续执行。
 - **AC-17** — THE SYSTEM SHALL 告诉 agent 每个可检索知识库里有哪些标签可用。列出的标签取自该知识库全部文件，而不是部分文件的抽样；标签数量超过展示上限时，告知 agent 还有多少个标签未列出。
+  > v3.2.0-beta2 起，工作台改按 [F021](../../v3.2.0-beta2/021-knowledge-discovery/spec.md) AC-10 执行；开放 API 仍按本条执行。
 
 ### 2.4 rerank
 
@@ -88,6 +92,7 @@
 
 - **AC-24** — WHERE agent 可以检索知识库, THE SYSTEM SHALL 在两种模式主 agent 和研究子代理的提示词里写明检索策略：先宽后窄地改写查询；把问题拆成多个关键词分别检索；问题点名的范围有对应标签时使用标签；结果提示还有更多命中但证据不足时，增加条数或换查询再检索。
 - **AC-25** — WHERE agent 不能检索知识库（用户没选知识库）, THE SYSTEM SHALL 不在提示词里出现任何知识库检索的说明。
+  > v3.2.0-beta2 起，工作台改按 [F021](../../v3.2.0-beta2/021-knowledge-discovery/spec.md) AC-04、AC-05 执行；开放 API 仍按本条执行。
 
 ---
 

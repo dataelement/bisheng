@@ -9,14 +9,11 @@ import {
   KnowledgeSpace,
   createFolderApi,
   renameFolderApi,
-  deleteFolderApi,
   uploadFileToServerApi,
   uploadFolderApi,
   addFilesApi,
   type FolderUploadItemPayload,
   renameFileApi,
-  deleteFileApi,
-  batchDeleteApi,
   retryDuplicateFilesApi,
   listKnowledgeFolders,
   type RawSpaceChild,
@@ -272,18 +269,15 @@ export function extractDuplicateFileEntries(registeredFiles: KnowledgeFile[]): D
 export function mergeVisibleRegisteredFiles(
   existingFiles: KnowledgeFile[],
   registeredFiles: KnowledgeFile[],
-): { files: KnowledgeFile[]; addedCount: number } {
+): KnowledgeFile[] {
   if (registeredFiles.length === 0) {
-    return { files: existingFiles, addedCount: 0 };
+    return existingFiles;
   }
 
   const existingIds = new Set(existingFiles.map((file) => file.id));
   const uniqueRegisteredFiles = registeredFiles.filter((file) => !existingIds.has(file.id));
 
-  return {
-    files: [...uniqueRegisteredFiles, ...existingFiles],
-    addedCount: uniqueRegisteredFiles.length,
-  };
+  return [...uniqueRegisteredFiles, ...existingFiles];
 }
 
 interface UseFileUploadOptions {
@@ -292,11 +286,7 @@ interface UseFileUploadOptions {
   currentPath: Array<{ id?: string; name: string }>;
   files: KnowledgeFile[];
   setFiles: React.Dispatch<React.SetStateAction<KnowledgeFile[]>>;
-  setTotal: React.Dispatch<React.SetStateAction<number>>;
   loadFiles: (page?: number) => Promise<void>;
-  currentPage: number;
-  markPendingDeletion: (ids: Array<string | number>) => void;
-  clearPendingDeletion: (ids: Array<string | number>) => void;
 }
 
 /**
@@ -309,11 +299,7 @@ export function useFileUpload({
   currentPath,
   files,
   setFiles,
-  setTotal,
   loadFiles,
-  currentPage,
-  markPendingDeletion,
-  clearPendingDeletion,
 }: UseFileUploadOptions) {
   const localize = useLocalize();
   const [uploadingFiles, setUploadingFiles] = useState<KnowledgeFile[]>([]);
@@ -404,13 +390,8 @@ export function useFileUpload({
 
         const duplicateIds = new Set(dupes.map((file) => file.fileId));
         const visibleRegisteredFiles = registeredFiles.filter((file) => !duplicateIds.has(file.id));
-        const { files: mergedFiles, addedCount } = mergeVisibleRegisteredFiles(files, visibleRegisteredFiles);
-
         if (visibleRegisteredFiles.length > 0) {
-          setFiles(mergedFiles);
-          if (addedCount > 0) {
-            setTotal((prev) => prev + addedCount);
-          }
+          setFiles(mergeVisibleRegisteredFiles(files, visibleRegisteredFiles));
         }
 
         const hasPendingRegisteredFiles = visibleRegisteredFiles.some(
@@ -436,14 +417,12 @@ export function useFileUpload({
     [
       activeSpace,
       currentFolderId,
-      currentPage,
       files,
       isStorageBlocked,
       loadFiles,
       localize,
       refreshQuota,
       setFiles,
-      setTotal,
       showToast,
     ],
   );
@@ -467,7 +446,7 @@ export function useFileUpload({
     } finally {
       setDuplicateFiles([]);
     }
-  }, [activeSpace, duplicateFiles, currentPage, isStorageBlocked, loadFiles, refreshQuota, showToast]);
+  }, [activeSpace, duplicateFiles, isStorageBlocked, loadFiles, refreshQuota, showToast]);
 
   /** User chose NOT to overwrite — just discard duplicates */
   const handleDuplicateSkip = useCallback(() => {
@@ -657,7 +636,6 @@ export function useFileUpload({
     [
       activeSpace,
       currentFolderId,
-      currentPage,
       isStorageBlocked,
       loadFiles,
       localize,
@@ -716,7 +694,6 @@ export function useFileUpload({
             parent_id: currentFolderId || null,
           });
           setFiles((prev) => [created, ...prev]);
-          setTotal((prev) => prev + 1);
           setCreatingFolder(null);
           // Keep the left-side folder tree in sync.
           dispatchKnowledgeSpaceFilesRefresh(activeSpace.id);
@@ -761,134 +738,6 @@ export function useFileUpload({
     [activeSpace, creatingFolder, currentFolderId, files, setFiles, showToast],
   );
 
-  // ─── Delete file/folder ──────────────────────────────────────────────
-  // Optimistic: drop the row from UI immediately, fire the backend API in
-  // the background, and surface success after the server confirms. Folders with
-  // many files can take a long time on the server — there's no reason to
-  // freeze the UI while that runs. On failure we roll back by re-fetching.
-  const handleDeleteFile = useCallback(
-    async (fileId: string) => {
-      if (!activeSpace) return;
-
-      // Empty fileId is used as a "refresh" signal. Under cursor-based
-      // infinite scroll, loadFiles(page>1) APPENDS the next page rather
-      // than refreshing in place, so after the user has paged down a
-      // "refresh" must reset to page 1 — otherwise just-deleted rows on
-      // page 1 are never dropped and a stale next page gets appended.
-      if (!fileId) {
-        loadFiles(1);
-        return;
-      }
-
-      const target = files.find((f) => f.id === fileId);
-      if (!target) return;
-
-      const isFolder = target.type === FileType.FOLDER;
-
-      // 1) Optimistically remove from UI + mark so the poll won't revive it.
-      markPendingDeletion([fileId]);
-      setFiles((prev) => prev.filter((f) => f.id !== fileId));
-      setTotal((prev) => Math.max(0, prev - 1));
-
-      // 2) Fire the backend API; on failure roll back via a reload.
-      try {
-        if (isFolder) {
-          await deleteFolderApi(activeSpace.id, fileId);
-        } else {
-          await deleteFileApi(activeSpace.id, fileId);
-        }
-      } catch (error) {
-        if (isApiError(error)) showApiError(error);
-        else
-          showToast({
-            message: localize("com_knowledge.delete_failed"),
-            severity: NotificationSeverity.WARNING,
-          });
-        clearPendingDeletion([fileId]);
-        loadFiles(1); // roll back to a fresh first page (cursor mode: page>1 = append)
-        return;
-      }
-      showToast({ message: localize("com_knowledge.deleted"), severity: NotificationSeverity.SUCCESS });
-      // Sync the sidebar tree only AFTER the folder delete has committed —
-      // dispatching before the await fires loadFiles(1) while the DELETE is
-      // still in flight, which re-fetches the not-yet-deleted folder.
-      if (isFolder) {
-        dispatchKnowledgeSpaceFilesRefresh(activeSpace.id);
-      }
-      clearPendingDeletion([fileId]);
-      void refreshQuota();
-    },
-    [
-      activeSpace,
-      files,
-      setFiles,
-      loadFiles,
-      showToast,
-      setTotal,
-      markPendingDeletion,
-      clearPendingDeletion,
-      localize,
-      refreshQuota,
-    ],
-  );
-
-  // ─── Batch delete file/folders ───────────────────────────────────────
-  // Optimistic, same contract as handleDeleteFile: drop the selected rows
-  // from the accumulated list immediately and mark them pending so neither
-  // the 5s poll nor a concurrent load revives them. This keeps the user's
-  // scroll position (no reset to page 1) and works no matter which page the
-  // rows were loaded from. On API failure we roll back via a fresh reload.
-  // Returns true on success so the caller can clear its selection / toast.
-  const handleBatchDelete = useCallback(
-    async (ids: Array<string | number>): Promise<boolean> => {
-      if (!activeSpace || ids.length === 0) return false;
-
-      const strIds = ids.map(String);
-      const targets = files.filter((f) => strIds.includes(String(f.id)));
-      const fileIds = targets.filter((f) => f.type !== FileType.FOLDER).map((f) => Number(f.id));
-      const folderIds = targets.filter((f) => f.type === FileType.FOLDER).map((f) => Number(f.id));
-      const hasFolder = folderIds.length > 0;
-
-      // 1) Optimistically remove the rows + mark so neither the 5s poll
-      //    nor an in-flight reload revives them while the API is running.
-      markPendingDeletion(strIds);
-      setFiles((prev) => prev.filter((f) => !strIds.includes(String(f.id))));
-      setTotal((prev) => Math.max(0, prev - strIds.length));
-
-      // 2) Fire the backend API; on failure roll back via a fresh reload.
-      try {
-        await batchDeleteApi(activeSpace.id, {
-          file_ids: fileIds.length ? fileIds : undefined,
-          folder_ids: folderIds.length ? folderIds : undefined,
-        });
-      } catch {
-        clearPendingDeletion(strIds);
-        loadFiles(1); // roll back to a fresh first page
-        return false;
-      }
-
-      // 3) Only AFTER the delete has committed do we sync the sidebar tree
-      //    for folder removals. Dispatching earlier would fire loadFiles(1)
-      //    while the DELETE is still in flight — that GET races ahead of the
-      //    commit, re-fetches the not-yet-deleted folders, and (once the
-      //    pending-deletion mark is cleared below) re-adds them to the list.
-      if (hasFolder) dispatchKnowledgeSpaceFilesRefresh(activeSpace.id);
-      clearPendingDeletion(strIds);
-      void refreshQuota();
-      return true;
-    },
-    [
-      activeSpace,
-      files,
-      setFiles,
-      setTotal,
-      loadFiles,
-      markPendingDeletion,
-      clearPendingDeletion,
-      refreshQuota,
-    ],
-  );
-
   const handleEditTags = useCallback(
     (_fileId: string) => {
       loadFiles(1); // refresh from page 1 (cursor mode: page>1 = append, not refresh)
@@ -906,8 +755,6 @@ export function useFileUpload({
     handleCreateFolder,
     handleCancelCreateFolder,
     handleRenameFile,
-    handleDeleteFile,
-    handleBatchDelete,
     handleEditTags,
     handleDuplicateOverwrite,
     handleDuplicateSkip,

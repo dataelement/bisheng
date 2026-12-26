@@ -1,3 +1,4 @@
+import { SearchHistory } from "~/components/Conversations/SearchHistory";
 import { PageLoading } from "~/components/ui/icon/Loading/PageLoading";
 import { TaskWorkspacePresentation } from "./TaskWorkspacePresentation";
 import { ApiRequestFailure } from "~/components/ApiRequestFailure";
@@ -12,7 +13,7 @@ import { composerPlaceholder, useRunStopped } from "./hooks/runComposerState";
 import { WorkspacePanel } from "~/components/Linsight/Artifacts/WorkspacePanel";
 import { TaskTurnLoadContext } from "~/components/Linsight/Execution/taskTurnLoad";
 import { PendingSteerMessages } from "./PendingSteerMessages";
-import { RunPageContext, TaskTurnRetryContext } from "~/components/Chat/runPageContext";
+import { TaskTurnRetryContext } from "~/components/Chat/runPageContext";
 import { cn } from "~/utils";
 import { ChatLanding } from "./ChatLanding";
 import Presentation from "./Presentation";
@@ -57,7 +58,6 @@ export function ChatSurfacePresentation({
     chatTitle,
     isLoading,
     historyError,
-    isClearing,
     retryHistory,
     isStreaming,
     isParsingMedia,
@@ -115,9 +115,8 @@ export function ChatSurfacePresentation({
   );
   return (
     <TaskTurnLoadContext.Provider value={reportTaskTurnLoadFailed}>
-      <RunPageContext.Provider value={!shareToken}>
       <TaskTurnRetryContext.Provider value={shareToken ? null : handleRetryTaskTurn}>
-      <Presentation isLingsi={false}>
+      <Presentation>
         {inviteQuotaDialog}
         <div className="dsh-chat-surface" data-testid="dsh-chat-surface">
           <div
@@ -195,6 +194,7 @@ export function ChatSurfacePresentation({
                             />
                           )}
                           <AiChatMessages
+                            historyView={!shareToken && <SearchHistory chatId={activeConvoId} />}
                             messages={listMessages}
                             conversationId={activeConvoId}
                             title={chatTitle}
@@ -229,7 +229,6 @@ export function ChatSurfacePresentation({
                               taskArtifacts.openPreview(file);
                             }}
                             hideEmptyState
-                            flatMode
                           />
                           {/* Soft translucent fade so the scrolling step flow
                             dissolves into the pinned task panel / input instead of
@@ -278,7 +277,6 @@ export function ChatSurfacePresentation({
                                 disabled={
                                   Boolean(historyError) ||
                                   isLoading ||
-                                  isClearing ||
                                   !bsConfig?.models?.length ||
                                   !!shareToken
                                 }
@@ -295,12 +293,15 @@ export function ChatSurfacePresentation({
                                   taskPlaceholder: (bsConfig as { linsightConfig?: { input_placeholder?: string } } | undefined)
                                     ?.linsightConfig?.input_placeholder,
                                 })}
-                                onScrollToBottom={() => {}}
                                 modelOptions={bsConfig?.models}
                                 modelValue={chatModel.id}
                                 onModelChange={handleModelChange}
                                 onModelAutoChange={handleModelAutoChange}
-                                onSend={handleSend}
+                                onSend={async (...args) => {
+                                  const accepted = await handleSend(...args);
+                                  if (accepted) window.dispatchEvent(new CustomEvent('workbench:message-sent', {detail: activeConvoId}));
+                                  return accepted;
+                                }}
                                 onStop={stopGenerating}
                                 value={inputText}
                                 onChange={setInputText}
@@ -515,7 +516,6 @@ export function ChatSurfacePresentation({
         </div>
       </Presentation>
       </TaskTurnRetryContext.Provider>
-      </RunPageContext.Provider>
     </TaskTurnLoadContext.Provider>
   );
 }

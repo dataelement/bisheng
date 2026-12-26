@@ -49,44 +49,6 @@ export async function updatePasswordApi(data: {
 }
 
 /**
- * 获取当前用户信息
- */
-export async function getCurrentUserApi(): Promise<any> {
-  return await request.get(`/api/v1/user/current`);
-}
-
-/**
- * 上传头像（唯一的头像接口）
- * 复用后端已有的 /api/v1/upload/icon
- */
-export async function uploadAvatarApi(
-  file: File,
-): Promise<{ file_path?: string; relative_path?: string }> {
-  const formData = new FormData();
-  formData.append("file", file);
-
-  const resp: any = await request.post(`/api/v1/user/avatar`, formData, {
-    headers: {
-      "Content-Type": "multipart/form-data",
-    },
-  });
-
-  const data = resp?.data ?? resp ?? {};
-  return {
-    file_path: data.file_path,
-    relative_path: data.relative_path,
-  };
-}
-
-/**
- * 上传用户头像（唯一的头像接口）
- * 复用后端已有的 /api/v1/upload/icon
- */
-export async function saveAvatarUrlApi(avatar: string): Promise<any> {
-  return await request.post(`/api/v1/user/avatar`, { avatar });
-}
-
-/**
  * 上传用户头像文件，并由后端生成可访问的 MinIO 预签名 URL
  * POST /api/v1/user/avatar (multipart/form-data)
  */

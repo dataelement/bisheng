@@ -128,8 +128,6 @@ export interface KnowledgeSpace {
     // Used only by the "square explore" UI
     creatorAvatar?: string;
     isFollowed?: boolean;
-    /** Effective permission ids the current user holds on the space (from /info). */
-    permissionIds?: string[];
     isPending?: boolean;
     // join | joined | pending | rejected (square list & preview)
     squareStatus?: "join" | "joined" | "pending" | "rejected";
@@ -141,8 +139,6 @@ export interface KnowledgeSpace {
     spaceKind?: "normal" | "department";
     departmentId?: number;
     departmentName?: string;
-    approvalEnabled?: boolean;
-    sensitiveCheckEnabled?: boolean;
     actions?: string[];
     initialPermissionResult?: InitialPermissionResult;
 }
@@ -167,16 +163,6 @@ export interface FileTag {
     name: string;
 }
 
-export interface SensitiveWordHit {
-    word: string;
-    count: number;
-}
-
-export interface KnowledgeFileSensitiveCheck {
-    autoReply?: string;
-    hits: SensitiveWordHit[];
-}
-
 export interface KnowledgeFile {
     id: string;
     name: string;
@@ -191,7 +177,6 @@ export interface KnowledgeFile {
     updatedAt: string;           // mapped from update_time
     thumbnail?: string;
     errorMessage?: string;
-    sensitiveCheck?: KnowledgeFileSensitiveCheck;
     /** Whether the folder contains at least one abnormal descendant (folders only) — drives batch retry */
     hasFailedFiles?: boolean;
     /** Creator-only signal that the folder contains an abnormal descendant */
@@ -202,11 +187,9 @@ export interface KnowledgeFile {
     fileSource?: string;
     /** Path of the existing duplicate file (when status is DUPLICATE) */
     oldFileLevelPath?: string;
-    approvalRequestId?: number;
     approvalStatus?: string;
     approvalReason?: string;
     fileEncoding?: string | null;        // mapped from file_encoding
-    isPendingApproval?: boolean;
     version_no?: number;          // primary version number; absent for folders / legacy files
     is_multi_version?: boolean;   // true when the document has >=2 versions
     has_similar?: boolean;        // true when similar_status === 1 (pending review)
@@ -256,7 +239,6 @@ export interface RawKnowledgeSpace {
     auto_tag_custom_tags?: string[] | null;
     is_pending?: boolean;
     is_followed?: boolean;
-    permission_ids?: string[];
     subscription_status?: string;
     initial_permission_result?: RawInitialPermissionResult | null;
     actions?: string[];
@@ -298,30 +280,6 @@ export interface RawSpaceChild {
     approval_status?: string;
     approval_reason?: string;
     is_pending_approval?: boolean;
-}
-
-/** Raw file record returned by addFiles / knowledge file APIs */
-interface RawKnowledgeFile {
-    id: number;
-    knowledge_id: number;
-    file_name: string;
-    /** Numeric file type from backend (e.g. 1 = docx, etc.) */
-    file_type: number;
-    /** Numeric status: 1 = processing, 2 = failed, 3 = success */
-    status: number;
-    file_size?: number;
-    object_name?: string;
-    file_path?: string;
-    file_level_path?: string;
-    level?: number;
-    user_name?: string;
-    user_id?: number;
-    create_time?: string;
-    update_time?: string;
-    remark?: string;
-    thumbnails?: string | null;
-    file_num?: number;
-    tags?: Array<{ id: number; name: string }>;
 }
 
 /** Upload API response */
@@ -380,7 +338,6 @@ export function mapSpace(raw: RawKnowledgeSpace): KnowledgeSpace {
             : null,
         isPending: raw.is_pending ?? false,
         isFollowed: raw.is_followed ?? false,
-        permissionIds: Array.isArray(raw.permission_ids) ? raw.permission_ids : undefined,
         // Some detail endpoints may carry subscription_status; keep it if present.
         subscriptionStatus:
             (raw as any).subscription_status ??
@@ -389,14 +346,6 @@ export function mapSpace(raw: RawKnowledgeSpace): KnowledgeSpace {
         spaceKind: (raw as any).space_kind || "normal",
         departmentId: (raw as any).department_id ?? undefined,
         departmentName: (raw as any).department_name ?? undefined,
-        approvalEnabled:
-            (raw as any).approval_enabled !== undefined
-                ? Boolean((raw as any).approval_enabled)
-                : undefined,
-        sensitiveCheckEnabled:
-            (raw as any).sensitive_check_enabled !== undefined
-                ? Boolean((raw as any).sensitive_check_enabled)
-                : undefined,
         actions: Array.isArray(raw.actions) ? raw.actions : [],
     };
 }
@@ -544,33 +493,6 @@ export function extractKnowledgeFileError(raw: any): string | undefined {
     }
 }
 
-export function extractKnowledgeFileSensitiveCheck(raw: any): KnowledgeFileSensitiveCheck | undefined {
-    const remark = raw?.remark;
-    if (typeof remark !== "string" || !remark.trim()) {
-        return undefined;
-    }
-    try {
-        const parsed = JSON.parse(remark.trim());
-        if (parsed?.reason !== "sensitive_check") {
-            return undefined;
-        }
-        const hits = Array.isArray(parsed?.hits)
-            ? parsed.hits
-                .map((item: any) => ({
-                    word: String(item?.word ?? ""),
-                    count: Number(item?.count ?? 0),
-                }))
-                .filter((item: SensitiveWordHit) => item.word && item.count > 0)
-            : [];
-        return {
-            autoReply: typeof parsed?.auto_reply === "string" ? parsed.auto_reply : undefined,
-            hits,
-        };
-    } catch {
-        return undefined;
-    }
-}
-
 /** Display title for imported web links. */
 function ensureWebLinkHtmlName(name: string): string {
     const trimmed = name.trim().replace(/\.md$/i, "").trim();
@@ -586,15 +508,6 @@ export function resolveWebLinkDisplayName(
     if (stem) return stem;
     const webTitle = typeof userMetadata?.web_title === "string" ? userMetadata.web_title.trim() : "";
     return ensureWebLinkHtmlName(webTitle) || "web-link.html";
-}
-
-/** Normalize user-entered web link display name to persisted file_name. */
-export function toWebLinkFileName(displayName: string): string {
-    return ensureWebLinkHtmlName(displayName);
-}
-
-export function isWebLinkKnowledgeFile(file: Pick<KnowledgeFile, "fileSource" | "type">): boolean {
-    return file.fileSource === "web_link" || file.type === FileType.WEB;
 }
 
 /** Map a raw space child (file/folder) to the frontend KnowledgeFile model */
@@ -645,56 +558,19 @@ function mapChild(raw: any, spaceId: string): KnowledgeFile {
         thumbnail: raw?.thumbnail ?? raw?.thumbnails,
         errorMessage: extractKnowledgeFileError(raw),
         failureEvidence: extractFileFailureEvidence(raw),
-        sensitiveCheck: extractKnowledgeFileSensitiveCheck(raw),
         hasFailedFiles: raw?.has_failed_files !== undefined ? Boolean(raw.has_failed_files) : undefined,
         hasAbnormalFiles: raw?.has_abnormal_files !== undefined ? Boolean(raw.has_abnormal_files) : undefined,
         hasProcessingFiles: raw?.has_processing_files !== undefined ? Boolean(raw.has_processing_files) : undefined,
         fileSource: raw?.file_source,
         oldFileLevelPath: raw?.old_file_level_path,
-        approvalRequestId: raw?.approval_request_id !== undefined ? Number(raw.approval_request_id) : undefined,
         approvalStatus: raw?.approval_status ?? undefined,
         approvalReason: raw?.approval_reason ?? undefined,
-        isPendingApproval: Boolean(raw?.is_pending_approval),
         fileEncoding: raw?.file_encoding ?? null,
         version_no: raw?.version_no !== undefined && raw?.version_no !== null ? Number(raw.version_no) : undefined,
         is_multi_version: Boolean(raw?.is_multi_version),
         has_similar: Boolean(raw?.has_similar),
         user_name: raw?.user_name ?? undefined,
     };
-}
-
-/** Derive FileType from file extension in file_name */
-function deriveFileTypeFromName(fileName: string): FileType {
-    const ext = fileName.split('.').pop()?.toLowerCase() || "";
-    switch (ext) {
-        case "pdf": return FileType.PDF;
-        case "doc": return FileType.DOC;
-        case "docx": return FileType.DOCX;
-        case "xls": return FileType.XLS;
-        case "xlsx": return FileType.XLSX;
-        case "ppt": return FileType.PPT;
-        case "pptx": return FileType.PPTX;
-        case "jpg": return FileType.JPG;
-        case "jpeg": return FileType.JPEG;
-        case "png": return FileType.PNG;
-        case "mp3":
-        case "wav":
-        case "m4a":
-        case "aac":
-        case "flac":
-        case "ogg":
-            return FileType.AUDIO;
-        case "mp4":
-        case "mov":
-        case "avi":
-        case "mkv":
-        case "webm":
-            return FileType.VIDEO;
-        case "wps": return FileType.WPS;
-        case "dps": return FileType.DPS;
-        case "et": return FileType.ET;
-        default: return FileType.OTHER;
-    }
 }
 
 /** Map numeric status to FileStatus enum */
@@ -728,28 +604,6 @@ export function fileStatusToNumber(status: FileStatus): number {
 /** Backend `/children` filter: SUCCESS (2) only. Used for 广场预览 when user is not an active space member. */
 export const SPACE_CHILDREN_STATUS_SUCCESS_ONLY: number[] = [2];
 export const SPACE_CHILDREN_DEFAULT_PAGE_SIZE = 40;
-
-/** Map a raw knowledge file record to the frontend KnowledgeFile model */
-function mapRawFile(raw: RawKnowledgeFile): KnowledgeFile {
-    const isFolder = raw.file_type === 0;
-    return {
-        id: String(raw.id),
-        name: raw.file_name,
-        type: isFolder ? FileType.FOLDER : deriveFileTypeFromName(raw.file_name),
-        size: raw.file_size,
-        status: isFolder ? undefined : mapFileStatus(raw.status),
-        tags: isFolder ? [] : asArray<FileTag>(raw.tags),
-        path: raw.object_name || raw.file_name,
-        parentId: undefined,
-        spaceId: String(raw.knowledge_id),
-        createdAt: raw.create_time || "",
-        updatedAt: raw.update_time || "",
-        thumbnail: raw.thumbnails || undefined,
-        errorMessage: extractKnowledgeFileError(raw),
-        failureEvidence: extractFileFailureEvidence(raw),
-        sensitiveCheck: extractKnowledgeFileSensitiveCheck(raw),
-    };
-}
 
 // ─────────────────────────────────────────────
 // API functions — Space management
@@ -866,23 +720,6 @@ export async function getManagedSpacesApi(params?: {
         },
     });
     return extractKnowledgeSpaceList(res).map(mapSpace);
-}
-
-/**
- * Get department knowledge spaces the current user belongs to
- */
-export async function getDepartmentSpacesApi(params?: {
-    order_by?: string;
-}): Promise<KnowledgeSpace[]> {
-    const res = await request.get<ApiResponse<RawKnowledgeSpace[]>>(`/api/v1/knowledge/space/department`, {
-        params: {
-            order_by: params?.order_by,
-        },
-    });
-    return extractKnowledgeSpaceList(res).map((raw) => ({
-        ...mapSpace(raw),
-        spaceKind: "department",
-    }));
 }
 
 /**
@@ -1213,17 +1050,6 @@ export async function updateFileTagsApi(space_id: string, file_id: string, tag_i
 }
 
 /**
- * Batch add tags for files.
- * Backend: POST /api/v1/knowledge/space/{space_id}/files/batch-tag
- */
-export async function batchUpdateTagsApi(
-    space_id: string,
-    data: { file_ids: number[]; tag_ids: number[] }
-): Promise<void> {
-    await request.post(`/api/v1/knowledge/space/${space_id}/files/batch-tag`, data);
-}
-
-/**
  * Subscribe to a space
  * POST /api/v1/knowledge/space/{space_id}/subscribe
  */
@@ -1258,14 +1084,6 @@ export async function subscribeSpaceApi(space_id: string): Promise<SubscribeSpac
  */
 export async function unsubscribeSpaceApi(space_id: string): Promise<any> {
     return await request.post(`/api/v1/knowledge/space/${space_id}/unsubscribe`);
-}
-
-/**
- * Delete a space
- * DELETE /api/v1/knowledge/space/{space_id}
- */
-export async function deleteSpaceApi(space_id: string): Promise<void> {
-    await request.delete(`/api/v1/knowledge/space/${space_id}`);
 }
 
 /**
@@ -1509,18 +1327,6 @@ export async function renameFolderApi(
     }
 }
 
-/**
- * Delete a folder (recursively deletes all children)
- */
-export async function deleteFolderApi(space_id: string, folder_id: string): Promise<void> {
-    const res = await request.delete(
-        `/api/v1/knowledge/space/${space_id}/folders/${folder_id}`
-    ) as ApiResponse<null> & { message?: string; msg?: string };
-    if (res?.status_code !== undefined && res.status_code !== 200) {
-        throw new Error(res.status_message || res.message || res.msg || "delete folder failed");
-    }
-}
-
 // ─────────────────────────────────────────────
 // API functions — File management
 // ─────────────────────────────────────────────
@@ -1648,13 +1454,6 @@ export async function renameFileApi(
     return request.put(`/api/v1/knowledge/space/${space_id}/files/${file_id}`, { name });
 }
 
-/**
- * Delete a single file
- */
-export async function deleteFileApi(space_id: string, file_id: string): Promise<void> {
-    return request.delete(`/api/v1/knowledge/space/${space_id}/files/${file_id}`);
-}
-
 // ─────────────────────────────────────────────
 // API functions — Move (F034)
 // ─────────────────────────────────────────────
@@ -1689,79 +1488,21 @@ export interface InvalidEntry {
     reason: MoveInvalidReason;
 }
 
+/** target_space_id === the source space ⇒ same-space move; otherwise cross-space. */
+export interface MoveFilesParams {
+    items: MoveItemInput[];
+    target_space_id: string;
+    target_folder_id?: string | null;
+}
+
 export interface MoveResult {
     moved: MovedEntry[];
     invalid: InvalidEntry[];
 }
 
-/**
- * Move files/folders within a space or across spaces.
- * target_space_id === space_id ⇒ same-space move; otherwise cross-space.
- * Business errors (18033/18040/18041) reject with `.status_code` for branching.
- */
-export async function moveFilesApi(
-    space_id: string,
-    params: {
-        items: MoveItemInput[];
-        target_space_id: string;
-        target_folder_id?: string | null;
-        skip_invalid?: boolean;
-    }
-): Promise<MoveResult> {
-    const res = (await request.post(`/api/v1/knowledge/space/${space_id}/files/move`, {
-        items: params.items.map((i) => ({ id: Number(i.id), type: i.type })),
-        target_space_id: Number(params.target_space_id),
-        target_folder_id:
-            params.target_folder_id != null ? Number(params.target_folder_id) : null,
-        skip_invalid: params.skip_invalid ?? false,
-    })) as ApiResponse<MoveResult> & { message?: string; msg?: string };
-    if (res?.status_code !== undefined && res.status_code !== 200) {
-        const err = new Error(
-            res.status_message || res.message || res.msg || "move failed"
-        ) as Error & { status_code?: number };
-        err.status_code = res.status_code;
-        throw err;
-    }
-    return res.data;
-}
-
 // ─────────────────────────────────────────────
 // API functions — Batch operations
 // ─────────────────────────────────────────────
-
-/**
- * Batch delete files and/or folders
- */
-export async function batchDeleteApi(
-    space_id: string,
-    data: { file_ids?: number[]; folder_ids?: number[] }
-): Promise<void> {
-    const res = await request.post(
-        `/api/v1/knowledge/space/${space_id}/files/batch-delete`,
-        data
-    ) as ApiResponse<null> & { message?: string; msg?: string };
-    if (res?.status_code !== undefined && res.status_code !== 200) {
-        throw new Error(res.status_message || res.message || res.msg || "batch delete failed");
-    }
-}
-
-/**
- * Batch download files and/or folders (returns a download URL or triggers download)
- */
-export async function batchDownloadApi(
-    space_id: string,
-    data: { file_ids?: number[]; folder_ids?: number[] }
-): Promise<string> {
-    const res: any = await request.post(
-        `/api/v1/knowledge/space/${space_id}/files/batch-download`,
-        data
-    );
-    if (res?.status_code !== undefined && res.status_code !== 200) {
-        throw new Error(res.status_message || res.message || res.msg || "batch download failed");
-    }
-    // Response: { status_code, data: { url: "/tmp-dir/..." } }
-    return res?.data?.url ?? res?.url ?? "";
-}
 
 /**
  * Retry duplicate files (replace existing)
@@ -1773,17 +1514,6 @@ export async function retryDuplicateFilesApi(
     file_objs: any[]
 ): Promise<void> {
     await request.post(`/api/v1/knowledge/space/${space_id}/files/retry`, { file_objs });
-}
-
-/**
- * Batch retry failed files/folders
- * POST /api/v1/knowledge/space/{space_id}/files/batch-retry
- */
-export async function batchRetryApi(
-    space_id: string,
-    file_ids: number[]
-): Promise<void> {
-    await request.post(`/api/v1/knowledge/space/${space_id}/files/batch-retry`, { file_ids });
 }
 
 // ─────────────────────────────────────────────
@@ -2131,7 +1861,7 @@ export interface MoveReview extends MoveConfirmation {
 
 export async function precheckMoveFilesApi(
   spaceId: string,
-  params: Parameters<typeof moveFilesApi>[1],
+  params: MoveFilesParams,
 ): Promise<MoveReview> {
   const tenant = await getMoveManagementTenant(spaceId);
   const result = await request.post(`/api/v1/knowledge/space/${spaceId}/files/move/precheck`, {

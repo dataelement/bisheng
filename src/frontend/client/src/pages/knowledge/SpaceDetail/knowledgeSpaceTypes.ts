@@ -13,28 +13,6 @@ import {
 } from "~/api/knowledge";
 import { type UploadSizeLimits } from "../knowledgeUtils";
 import { SearchParams } from "./CompoundSearchInput";
-import type {
-  OperationPrecheck,
-  PageData,
-  ProcessingIdentityScope,
-  ProcessingItemRead,
-  ProcessingJobRead,
-} from "~/api/knowledgeProcessing";
-
-/** Display data remains distinct from an executable confirmation plan. */
-export interface KnowledgeProcessingState {
-  jobs: PageData<ProcessingJobRead> | null;
-  selectedJob: ProcessingJobRead | null;
-  items: PageData<ProcessingItemRead> | null;
-  loading: boolean;
-  error: unknown;
-}
-
-/** A later mutation must compare this issuing scope with the current identity. */
-export interface KnowledgeProcessingConfirmation {
-  scope: Readonly<ProcessingIdentityScope>;
-  precheck: OperationPrecheck;
-}
 
 export interface KnowledgeSpaceContentProps {
   space: KnowledgeSpace;
@@ -42,7 +20,6 @@ export interface KnowledgeSpaceContentProps {
   /** Preserve response-page boundaries for independent asynchronous download checks. */
   downloadPages?: readonly (readonly string[])[];
   downloadEpoch?: number;
-  total: number;
   /** Infinite scroll: load the next page (appends). */
   onLoadMore: () => void;
   /** Whether more pages remain to load. */
@@ -67,13 +44,10 @@ export interface KnowledgeSpaceContentProps {
     },
   ) => void;
   onCreateFolder: () => void;
-  onDownloadFile: (fileId: string) => void;
   onRenameFile: (fileId: string, newName: string) => void | Promise<void>;
-  onDeleteFile: (fileId: string) => void;
-  /** Optimistic batch delete: removes the given ids in place. Resolves true on success. */
-  onBatchDeleteFiles: (ids: Array<string | number>) => Promise<boolean>;
+  /** Reload the file list from its first page. A later page would be appended instead. */
+  onRefreshFiles: () => void;
   onEditTags: (fileId: string) => void;
-  onRetryFile: (fileId: string) => void;
   currentPath: Array<{ id?: string; name: string }>;
   currentFolderId?: string;
   onDragStateChange?: (isDragging: boolean, error?: string | null) => void;
@@ -82,8 +56,6 @@ export interface KnowledgeSpaceContentProps {
   /** Placeholder folder card shown while a dragged/picked folder batch uploads. */
   uploadingFolder?: KnowledgeFile | null;
   onCancelCreateFolder?: () => void;
-  onCreateSpace?: () => void;
-  onGoKnowledgeSquare?: () => void;
   /** Mobile top bar — provided by the Knowledge page (index.tsx). */
   onOpenSystemMenu?: () => void;
   onToggleSpaceList?: () => void;
@@ -127,10 +99,9 @@ export interface UseKnowledgeCardColumnsOptions {
 }
 
 export interface UseKnowledgeSpaceHeaderOptions {
-  selectedFiles: Set<string>;
   space: KnowledgeSpaceContentProps["space"];
   currentFolderId?: KnowledgeSpaceContentProps["currentFolderId"];
-  onDeleteFile: KnowledgeSpaceContentProps["onDeleteFile"];
+  onRefreshFiles: KnowledgeSpaceContentProps["onRefreshFiles"];
   localize: KnowledgeUiPorts["localize"];
   showToast: KnowledgeUiPorts["showToast"];
 }
@@ -153,7 +124,7 @@ export interface UseKnowledgeUploadsOptions {
   space: KnowledgeSpaceContentProps["space"];
   onUploadFile: KnowledgeSpaceContentProps["onUploadFile"];
   onUploadFolder: KnowledgeSpaceContentProps["onUploadFolder"];
-  onDeleteFile: KnowledgeSpaceContentProps["onDeleteFile"];
+  onRefreshFiles: KnowledgeSpaceContentProps["onRefreshFiles"];
   currentFolderId: KnowledgeSpaceContentProps["currentFolderId"];
   onDragStateChange: KnowledgeSpaceContentProps["onDragStateChange"];
 }
@@ -167,7 +138,6 @@ export interface UseKnowledgeFileActionsOptions {
   setEditingTagsFileId: KnowledgeStateSetter<string | null>;
   setIsBatchTagging: KnowledgeStateSetter<boolean>;
   queryClient: QueryClient;
-  canMoveFile: boolean;
   deleteEntryIds: Set<string>;
   downloadEntryIds: Set<string>;
   showToast: KnowledgeUiPorts["showToast"];
@@ -176,8 +146,7 @@ export interface UseKnowledgeFileActionsOptions {
   canBatchDelete: boolean;
   deletionScopeKey: string;
   space: KnowledgeSpaceContentProps["space"];
-  onDeleteFile: KnowledgeSpaceContentProps["onDeleteFile"];
-  onBatchDeleteFiles: KnowledgeSpaceContentProps["onBatchDeleteFiles"];
+  onRefreshFiles: KnowledgeSpaceContentProps["onRefreshFiles"];
   onEditTags: KnowledgeSpaceContentProps["onEditTags"];
 }
 
@@ -201,13 +170,9 @@ export interface UseKnowledgeSelectionActionsOptions {
 
 export interface GetKnowledgeBatchActionsOptions {
   selectedFiles: Set<string>;
-  isAdmin: boolean;
-  canEditSpace: boolean;
   versionManagementEnabled: boolean;
   handleProcessSimilar: () => void;
   handleManagePermission: (fileId: string) => void;
-  hasFailedFiles: boolean;
-  hasFoldersSelected: boolean;
   canBatchMove: boolean;
   canBatchDelete: boolean;
   canBatchDownload: boolean;

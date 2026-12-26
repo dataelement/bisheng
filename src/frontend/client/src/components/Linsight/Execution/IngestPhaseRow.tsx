@@ -77,5 +77,3 @@ export const IngestPhaseRow: FC<IngestPhaseRowProps> = ({ step }) => {
 };
 
 IngestPhaseRow.displayName = 'IngestPhaseRow';
-
-export default IngestPhaseRow;

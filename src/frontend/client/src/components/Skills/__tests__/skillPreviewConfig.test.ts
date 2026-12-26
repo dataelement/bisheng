@@ -12,9 +12,6 @@ it('does not read the retired skill center preview flag', () => {
     'components/Skills/types.ts',
     'layouts/MainLayout.tsx',
     'routes/index.tsx',
-    'components/Chat/Input/ChatKnowledge.tsx',
-    'components/Linsight/Input/PlusMenu.tsx',
-    'components/Skills/SkillMenuEntries.tsx',
   ];
   for (const file of files) {
     expect(source(file)).not.toContain('skillCenterPreviewEnabled');

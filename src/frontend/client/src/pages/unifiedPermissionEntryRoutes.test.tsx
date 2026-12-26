@@ -31,33 +31,25 @@ describe("F050 unified permission entry structure", () => {
 
   it("uses one settings callback and retains unrelated channel actions", () => {
     const articleMenu = source("pages/Subscription/ArticleList/ChannelActionsMenu.tsx");
-    const sidebarItem = source("pages/Subscription/Sidebar/ChannelItem.tsx");
-
-    for (const menu of [articleMenu, sidebarItem]) {
-      expect(menu).toContain("onChannelSettings");
-      expect(menu).not.toContain("onManageMembers");
-      expect(menu).not.toContain("ChannelPermissionDialog");
-      expect(menu).not.toContain("ChannelShareDialog");
-    }
+    expect(articleMenu).toContain("onChannelSettings");
+    expect(articleMenu).not.toContain("onManageMembers");
+    expect(articleMenu).not.toContain("ChannelPermissionDialog");
+    expect(articleMenu).not.toContain("ChannelShareDialog");
     expect(articleMenu).toContain("handleDeleteChannel");
     expect(articleMenu).toContain("handleUnsubscribeChannel");
     expect(articleMenu).toContain("onShare");
-    expect(sidebarItem).toContain("onPin");
   });
 
   it("uses one space settings callback and retains pin, leave, and delete actions", () => {
-    const listItem = source("pages/knowledge/sidebar/KnowledgeSpaceItem.tsx");
     const cardItem = source("pages/knowledge/sidebar/KnowledgeSpaceCardItem.tsx");
     const detail = source("pages/knowledge/SpaceDetail/index.tsx");
     const sidebar = source("pages/knowledge/sidebar/KnowledgeSpaceSidebar.tsx");
 
-    for (const item of [listItem, cardItem]) {
-      expect(item).toContain("onSettings");
-      expect(item).not.toContain("onManageMembers");
-    }
-    expect(listItem).toContain("onPin");
-    expect(listItem).toContain("onLeave");
-    expect(listItem).toContain("onDelete");
+    expect(cardItem).toContain("onSettings");
+    expect(cardItem).not.toContain("onManageMembers");
+    expect(cardItem).toContain("onPin");
+    expect(cardItem).toContain("onLeave");
+    expect(cardItem).toContain("onDelete");
     expect(detail).not.toContain('type: "folder" | "knowledge_file" | "knowledge_space"');
     expect(detail).not.toContain("const canManageMembers = isAdmin ||");
     expect(detail).not.toContain("const canEditSpace = isAdmin ||");

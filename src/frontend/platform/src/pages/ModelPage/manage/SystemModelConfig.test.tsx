@@ -20,7 +20,6 @@ vi.mock('@/hooks/useAdminScope', () => ({ useAdminScope: readScope }))
 vi.mock('@/controllers/API/tenant', () => ({ getTenantsApi: getTenants }))
 vi.mock('./tabs/WorkbenchModel', () => ({ default: () => <div>workbench settings</div> }))
 vi.mock('./tabs/KnowledgeModel', () => ({ KnowledgeModel: () => <div>knowledge settings</div> }))
-vi.mock('./tabs/AssisModel', () => ({ default: () => <div>assistant settings</div> }))
 vi.mock('./tabs/EvaluationModel', () => ({ default: () => <div>evaluation settings</div> }))
 vi.mock('./tabs/WorkflowModel', () => ({ default: () => <div>workflow settings</div> }))
 vi.mock('./SystemModelDiagnostics', () => ({ SystemModelDiagnostics: () => null }))
@@ -48,7 +47,6 @@ describe('system model settings navigation', () => {
     it('opens the workbench settings for the retired assistant tab URL', () => {
         render(<SystemModelConfig data={[]} defaultTab="assis" onBack={vi.fn()} />)
         expect(screen.getByText('workbench settings')).toBeVisible()
-        expect(screen.queryByText('assistant settings')).not.toBeInTheDocument()
     })
     it('does not issue super-admin requests for a child admin and keeps the back action', () => {
         const onBack = vi.fn()

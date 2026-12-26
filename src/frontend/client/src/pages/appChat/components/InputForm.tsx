@@ -24,7 +24,7 @@ export function InputForm({ data, flow, logo }: InputFormProps) {
             onInvalid={errors => showToast({ message: errors.join('\n'), status: 'warning' })}
             onSubmit={(values, message) => emitAreaTextEvent({ action: EVENT_TYPE.FORM_SUBMIT, data: values, nodeId: data.node_id, message })}
             renderField={({ id, field, value, disabled, onChange, onFileNameChange }) => {
-                if (field.type === 'file') return <InputFileComponent isSSO disabled={disabled}
+                if (field.type === 'file') return <InputFileComponent disabled={disabled}
                     renderControl={props => <WorkflowFileField {...props} id={id} />}
                     placeholder={localize('com_file_current_empty')} value="" multiple={field.multiple}
                     onChange={onFileNameChange}

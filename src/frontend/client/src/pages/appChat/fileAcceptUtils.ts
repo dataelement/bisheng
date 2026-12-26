@@ -12,10 +12,6 @@ export const MEDIA_SUFFIXES = [
     '.MP4', '.MOV', '.AVI', '.MKV', '.WEBM',
 ];
 
-const MEDIA_EXTENSIONS = new Set(
-    MEDIA_SUFFIXES.map((s) => s.slice(1).toLowerCase()),
-);
-
 export function normalizeFileAccept(
     value: unknown,
     options?: { mediaEnabled?: boolean },
@@ -49,25 +45,13 @@ export function fileAcceptToInputAccept(kinds: UploadFileKind[]): string {
     return parts.join(',');
 }
 
-export function getFileKindByExt(ext: string): UploadFileKind {
-    const normalized = ext.replace(/^\./, '').toLowerCase();
-    if (MEDIA_EXTENSIONS.has(normalized)) return 'media';
-    if (['png', 'jpg', 'jpeg', 'bmp'].includes(normalized)) return 'image';
-    return 'file';
-}
-
-export function isMediaFileName(name: string): boolean {
-    const ext = name.split('.').pop()?.toLowerCase() ?? '';
-    return MEDIA_EXTENSIONS.has(ext);
-}
-
 export const MAX_MEDIA_FILES = 5;
 
 /**
  * Accept both shapes callers use for a file field's allowed extensions.
  *
- * The skill form reads an array straight off a node template; the workflow form
- * passes the joined string this module's `fileAcceptToInputAccept` produces.
+ * The workflow form passes the joined string this module's
+ * `fileAcceptToInputAccept` produces.
  * A consumer that assumes one shape throws on the other — `suffixes.join(',')`
  * against the string form is what left the workflow upload field inert.
  */

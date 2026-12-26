@@ -80,8 +80,9 @@ async def consumer(business, monkeypatch):
         model.__table__.create(business.sync)
     monkeypatch.setattr(module, "get_async_db_session", business.sessions)
     monkeypatch.setattr(KnowledgeService, "create_knowledge_base", Mock(side_effect=AssertionError("old library path")))
-    for name in ("async_delete_knowledge", "aquery_by_id"):
-        monkeypatch.setattr(module.KnowledgeDao, name, AsyncMock(side_effect=AssertionError("separate DAO Session")))
+    monkeypatch.setattr(
+        module.KnowledgeDao, "aquery_by_id", AsyncMock(side_effect=AssertionError("separate DAO Session"))
+    )
     monkeypatch.setattr(
         module.SpaceChannelMemberDao,
         "async_insert_member",
@@ -114,8 +115,6 @@ async def consumer(business, monkeypatch):
     service._is_auto_tag_feature_visible = AsyncMock(return_value=False)
     service._require_action = AsyncMock()
     service._list_space_child_resources = AsyncMock(return_value=[])
-    service._load_resource_permission_records = AsyncMock(return_value=[])
-    service._project_resource_deletes = AsyncMock()
     service._authorized_space_user_ids = AsyncMock(return_value=[])
     service._send_space_event_notification = AsyncMock()
     service._dispatch_knowledge_chat_rehome = Mock()

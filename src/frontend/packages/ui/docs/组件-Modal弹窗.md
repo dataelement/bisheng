@@ -243,7 +243,6 @@ BISHENG client 有两套弹窗，都包着同一个 Radix `@radix-ui/react-dialo
 ## 代码锚点
 
 - A 套原语：`src/frontend/client/src/components/ui/Dialog.tsx`
-- A 套模板：`src/frontend/client/src/components/ui/DialogTemplate.tsx`
 - B 套原语：`src/frontend/client/src/components/ui/OriginalDialog.tsx`
 - B 套模板：`src/frontend/client/src/components/ui/OGDialogTemplate.tsx`
 - 反馈共享壳：`src/frontend/client/src/components/ui/CommentDialog.tsx`

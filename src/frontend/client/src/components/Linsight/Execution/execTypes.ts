@@ -243,14 +243,12 @@ export interface UserMessageNode {
  * layer explodes it into per-subagent segments — see explodeSubagentGroup); a
  * `deep_step_group` wraps a run
  * of consecutive top-level steps; an `intent` node is an inline answered clarify
- * (see IntentNode). The `step` member is kept in the union for
- * type-compat / defensive callers, but buildTimelineGroups never emits a bare
- * `step` — every top-level step is wrapped in a deep_step_group for uniform
- * rendering (decision pinned in stepUtils.test.ts).
+ * (see IntentNode). buildTimelineGroups never emits a bare `step` — every
+ * top-level step is wrapped in a deep_step_group for uniform rendering
+ * (decision pinned in stepUtils.test.ts).
  */
 export type TimelineNode =
     | DeepStepGroup
     | SubagentGroup
     | IntentNode
-    | UserMessageNode
-    | { kind: 'step'; step: MergedStep };
+    | UserMessageNode;

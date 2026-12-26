@@ -7,35 +7,6 @@ export const enum OnlineState {
   OnLine = 2
 }
 
-/** 流程 */
-export type FlowState = {
-  edges: {
-    source: string;
-    target: string;
-    /** 来源节点内部的唯一ID，目前只有condition节点需要 */
-    source_internal_id
-  }[];
-  views: FlowNode[];
-  viewport: any;
-}
-
-/** 流程节点 */
-interface FlowNode {
-  id: string;
-  name: string;
-  type: string;
-  inputVariable: { [key: string]: any };
-  outputVariable: { [key: string]: any };
-  data?: {
-    edges: {
-      source: string;
-      target: string;
-    }[];
-    nodes: any[];
-    viewport: any;
-  }
-}
-
 
 export type FlowType = {
   name: string;
@@ -84,22 +55,6 @@ export type TweaksType = Array<
     };
   } & FlowStyleType
 >;
-
-// right side
-export type sourceHandleType = {
-  dataType: string;
-  id: string;
-  baseClasses: string[];
-};
-//left side
-export type targetHandleType = {
-  inputTypes?: string[];
-  type: string;
-  fieldName: string;
-  id: string;
-  proxy?: { field: string; id: string };
-};
-
 
 export type FlowVersionItem = {
   create_time: string;

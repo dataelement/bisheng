@@ -304,38 +304,6 @@ class MessageSessionDao(MessageSessionBase):
             return result.first()
 
     @classmethod
-    async def filter_session_count(
-        cls,
-        chat_ids: list[str] = None,
-        sensitive_status: list[SensitiveStatus] = None,
-        flow_ids: list[str] = None,
-        user_ids: list[int] = None,
-        feedback: str = None,
-        start_date: datetime = None,
-        end_date: datetime = None,
-        include_delete: bool = True,
-        exclude_chats: list[str] = None,
-        flow_type: list[int] = None,
-    ) -> int:
-        statement = select(func.count(MessageSession.chat_id))
-        statement = cls.generate_filter_session_statement(
-            statement,
-            chat_ids,
-            sensitive_status,
-            flow_ids,
-            user_ids,
-            feedback,
-            start_date,
-            end_date,
-            include_delete,
-            exclude_chats,
-            flow_type=flow_type,
-        )
-        async with get_async_db_session() as session:
-            result = await session.exec(statement)
-            return result.first()
-
-    @classmethod
     def update_sensitive_status(cls, chat_id: str, sensitive_status: SensitiveStatus):
         statement = (
             apply_strict_tenant_filter(update(MessageSession), MessageSession.tenant_id)

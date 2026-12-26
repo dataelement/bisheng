@@ -49,7 +49,6 @@ jest.mock('~/pages/appChat/components/AppSwitcherDropdown', () => ({ AppSwitcher
 jest.mock('~/pages/appChat/components/AppSidebarConvoItem', () => ({ AppSidebarConvoItem: () => null }));
 jest.mock('~/pages/appChat/components/ChatEmptyState', () => ({ ChatEmptyState: () => null }));
 jest.mock('~/components/Avator', () => ({ __esModule: true, default: () => null }));
-jest.mock('~/components/Banners', () => ({ Banner: () => null }));
 jest.mock('~/components/Nav', () => ({ MobileNav: ({ appSurfaceBackAction }: { appSurfaceBackAction: () => void }) => <button onClick={appSurfaceBackAction}>Mobile back</button> }));
 jest.mock('~/components/Nav/MobileSidebarHeaderTabs', () => ({ MobileSidebarHeader: () => null }));
 jest.mock('~/components/Nav/MobileAppHistoryDropdown', () => ({ MobileAppHistoryDropdown: () => null }));
@@ -157,4 +156,11 @@ it('keeps the mobile explore return target', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Mobile back' }));
   await waitFor(() => expect(screen.getByTestId('address')).toHaveTextContent(/^\/apps\/explore$/));
   await screen.findByRole('button', { name: 'Category' });
+});
+
+it('starts a fresh web conversation even when the assistant has history', async () => {
+  mockMobile = true;
+  mockHistory = [{ chat_id: 'previous' }];
+  open('/app/assistant/5');
+  expect(await screen.findByTestId('chat-address')).toHaveTextContent('/app/fresh-chat/assistant/5');
 });

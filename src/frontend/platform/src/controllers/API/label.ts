@@ -47,15 +47,3 @@ export async function deleteLinkApi(tag_id:number, resource_id:string, resource_
         }
     })
 }
-
-// 获取首页展示的标签列表
-export async function getHomeLabelApi() {
-    return await axios.get('/api/v1/tag/home')
-}
-
-// 更新首页展示的标签列表
-export async function updateHomeLabelApi(tag_ids) {
-    return await axios.post('/api/v1/tag/home', {
-        tag_ids
-    })
-}

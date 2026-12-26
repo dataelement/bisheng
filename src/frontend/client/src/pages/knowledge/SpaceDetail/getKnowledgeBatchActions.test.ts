@@ -7,13 +7,9 @@ it.each([true, false])("uses file edit eligibility for mobile batch similar docu
   const handleProcessSimilar = jest.fn();
   const options: GetKnowledgeBatchActionsOptions = {
     selectedFiles: new Set(["11"]),
-    isAdmin: false,
-    canEditSpace,
     versionManagementEnabled: true,
     handleProcessSimilar,
     handleManagePermission: jest.fn(),
-    hasFailedFiles: false,
-    hasFoldersSelected: false,
     canBatchMove: false,
     canBatchDelete: false,
     canBatchDownload: false,

@@ -62,22 +62,7 @@ function mergeChannelsById(
 }
 
 interface ChannelSquareProps {
-  onBack?: () => void;
-  title?: string;
-  subtitle?: string;
-  searchPlaceholder?: string;
-  emptyText?: string;
-  joinToastPrefix?: string;
   onPreviewChannel?: (id: string) => void;
-  /** Override the list-fetch API (default: getChannelSquareApi) */
-  fetchApi?: (params: {
-    keyword?: string;
-    page: number;
-    page_size: number;
-  }) => Promise<any>; // eslint-disable-line @typescript-eslint/no-explicit-any -- Legacy override accepts multiple response envelopes.
-  /** Override the subscribe API (default: subscribeManagerChannelApi) */
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  subscribeApi?: (id: string) => Promise<any>;
   /** Bump to force a full reload of the square list (e.g. after subscribe in preview drawer). */
   refreshKey?: number;
 
@@ -87,14 +72,7 @@ interface ChannelSquareProps {
 }
 
 function ChannelSquare({
-  title,
-  subtitle,
-  searchPlaceholder,
-  emptyText,
-  joinToastPrefix,
   onPreviewChannel,
-  fetchApi,
-  subscribeApi,
   refreshKey = 0,
   isH5 = false,
   onOpenMobileNav,
@@ -121,14 +99,6 @@ function ChannelSquare({
   const hostOwnsHeader = capabilities?.hasHostChatHeader === true;
   const [joiningId, setJoiningId] = useState<string | null>(null);
 
-  const tTitle = title || localize("com_subscription.explore_channel_plaza");
-  const tSubtitle =
-    subtitle || localize("com_subscription.explore_more_channel");
-  const tSearchPlaceholder =
-    searchPlaceholder || localize("com_subscription.enter_channel_search");
-  const tEmptyText = emptyText || localize("com_list_no_results");
-  const tJoinPrefix = joinToastPrefix || localize("applied_join_channel");
-
   const updateAllChannels = useCallback(
     (updater: (prev: SquareChannel[]) => SquareChannel[]) => {
       setAllChannels((prev) => {
@@ -147,9 +117,7 @@ function ChannelSquare({
     (async () => {
       try {
         setJoiningId(channelId);
-        const res: any = subscribeApi
-          ? await subscribeApi(channelId)
-          : await subscribeManagerChannelApi({ channel_id: channelId });
+        const res: any = await subscribeManagerChannelApi({ channel_id: channelId });
         const root = res;
         const statusCode = root?.status_code ?? root?.code;
         if (statusCode && statusCode !== 200) {
@@ -217,7 +185,7 @@ function ChannelSquare({
 
       try {
         const fetchPage = (pageNumber: number) =>
-          (fetchApi ?? getChannelSquareApi)({
+          getChannelSquareApi({
             keyword: searchQuery.trim() || undefined,
             page: pageNumber,
             page_size: CHANNEL_PAGE_SIZE,
@@ -329,7 +297,7 @@ function ChannelSquare({
           setInitialLoading(false);
       }
     },
-    [fetchApi, searchQuery],
+    [searchQuery],
   );
 
   useEffect(() => {
@@ -418,14 +386,14 @@ function ChannelSquare({
           </div>
         </div>
       ) : null}
-      <SquareBanner title={tTitle} description={tSubtitle} artwork="channel" />
+      <SquareBanner title={localize("com_subscription.explore_channel_plaza")} description={localize("com_subscription.explore_more_channel")} artwork="channel" />
 
       <div className={MODULE_SQUARE_TOOLBAR}>
         <div className="mx-auto w-full max-w-[480px]">
           {/* Spec search field (@bisheng/ui): magnifier prefix, Enter is a no-op
               here because the filter is realtime via onChange. */}
           <SearchInput
-            placeholder={tSearchPlaceholder}
+            placeholder={localize("com_subscription.enter_channel_search")}
             value={searchQuery}
             onChange={handleSearch}
             clearLabel={localize("com_ui_clear")}
@@ -446,7 +414,7 @@ function ChannelSquare({
             <div className="flex-1 flex flex-col items-center justify-center text-text-3">
               <EmptyStateIllustration className="size-[120px] mb-4" />
               <p className="text-[14px] font-normal text-text-3">
-                {tEmptyText}
+                {localize("com_list_no_results")}
               </p>
             </div>
           ) : (

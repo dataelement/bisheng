@@ -6,7 +6,7 @@ import { DailyFeaturedApps } from './DailyFeaturedApps';
 import { getRecommendedAppsApi } from '~/api/apps';
 import { useWorkbenchNavLinks } from '~/layouts/useWorkbenchNavLinks';
 import { QueryKeys } from '~/types/chat';
-import { readAppChatOrigin, readAppChatReturnTo } from '~/pages/appChat/appChatOrigin';
+import { readAppChatReturnTo } from '~/pages/appChat/appChatOrigin';
 
 let mockFlowType = 5;
 let mockLegacyFormat = false;
@@ -82,7 +82,6 @@ it.each([[1, false], [5, false], [10, false], [10, true]] as const)(
   await waitFor(() => expect(screen.getByTestId('active-menu')).toHaveTextContent(/^apps$/));
   expect(client.getQueryData([QueryKeys.allConversations])).toEqual(dailyConversations);
   expect(mockSetConversation).not.toHaveBeenCalled();
-  expect(readAppChatOrigin('app-chat')).toBe('center');
   expect(readAppChatReturnTo('app-chat')).toBe('/apps');
   expect(screen.getByTestId('address')).toHaveTextContent(`/app/app-chat/assistant/${flowType}`);
 });

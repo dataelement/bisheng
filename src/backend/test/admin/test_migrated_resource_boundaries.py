@@ -380,7 +380,6 @@ async def test_bulk_message_and_session_writes_preserve_foreign_rows(migrated, t
             chat = f"chat-{foreign}"
             ChatMessageDao.update_message(foreign, OWNER, "stolen")
             ChatMessageDao.update_message_copied(foreign, 1)
-            ChatMessageDao.update_message_mark(chat, 9)
             ChatMessageDao.delete_by_user_chat_id(OWNER, chat)
             await ChatMessageDao.adelete_by_user_chat_id(OWNER, chat)
             MessageSessionDao.update_sensitive_status(chat, SensitiveStatus.VIOLATIONS)
@@ -410,13 +409,10 @@ async def test_bulk_file_and_qa_writes_preserve_foreign_rows(migrated, tenant):
     foreign = list(set(TENANTS) - {tenant})
     with tenant_execution_scope(tenant), wide_visibility():
         KnowledgeFileDao.update_file_status(foreign, KnowledgeFileStatus.FAILED)
-        await KnowledgeFileDao.aupdate_file_status(foreign, KnowledgeFileStatus.FAILED)
         KnowledgeFileDao.update_status_bulk(foreign, KnowledgeFileStatus.FAILED)
         KnowledgeFileDao.delete_batch(foreign)
         await KnowledgeFileDao.adelete_batch(foreign)
         QAKnoweldgeDao.batch_update_status_by_ids(foreign, QAStatus.FAILED)
-        for owner in foreign:
-            QAKnoweldgeDao.update_status_by_knowledge_id(owner, QAStatus.FAILED)
         QAKnoweldgeDao.delete_batch(foreign)
     with bypass_tenant_filter(), migrated.db() as db:
         for owner in foreign:

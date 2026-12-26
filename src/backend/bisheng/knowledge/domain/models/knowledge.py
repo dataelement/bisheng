@@ -305,22 +305,6 @@ class KnowledgeDao(KnowledgeBase):
             return data
 
     @classmethod
-    async def async_update_state(cls, knowledge_id: int, state: KnowledgeState, update_time: datetime | None = None):
-        async with get_async_db_session() as session:
-            statement = update(Knowledge).where(col(Knowledge.id) == knowledge_id)
-            statement = statement.values(state=state.value, update_time=update_time or datetime.now())
-            await session.exec(statement)
-            await session.commit()
-
-    @classmethod
-    def update_state(cls, knowledge_id: int, state: KnowledgeState, update_time: datetime | None = None):
-        with get_sync_db_session() as session:
-            statement = update(Knowledge).where(col(Knowledge.id) == knowledge_id)
-            statement = statement.values(state=state.value, update_time=update_time or datetime.now())
-            session.exec(statement)
-            session.commit()
-
-    @classmethod
     def update_knowledge_update_time(cls, knowledge: Knowledge):
         statement = update(Knowledge).where(Knowledge.id == knowledge.id).values(update_time=text("NOW()"))
         with get_sync_db_session() as session:
@@ -436,33 +420,6 @@ class KnowledgeDao(KnowledgeBase):
         return statement
 
     @classmethod
-    def get_user_knowledge(
-        cls,
-        user_id: int,
-        knowledge_id_extra: list[int] = None,
-        knowledge_type: KnowledgeTypeEnum = None,
-        name: str = None,
-        page: int = 0,
-        limit: int = 10,
-        filter_knowledge: list[int] = None,
-    ) -> list[Knowledge]:
-        statement = select(Knowledge).where(
-            or_(
-                Knowledge.copy_source_id.is_(None),
-                Knowledge.state == KnowledgeState.PUBLISHED.value,
-                Knowledge.copy_target_id.is_not(None),
-            )
-        )
-
-        statement = cls._user_knowledge_filters(
-            statement, user_id, knowledge_id_extra, knowledge_type, name, page, limit, filter_knowledge
-        )
-
-        statement = statement.order_by(Knowledge.update_time.desc())
-        with get_sync_db_session() as session:
-            return session.exec(statement).all()
-
-    @classmethod
     async def aget_user_knowledge(
         cls,
         user_id: int,
@@ -543,87 +500,6 @@ class KnowledgeDao(KnowledgeBase):
             # have routed this to the offset path. Defensive no-op.
             return statement
         return statement.where(build_keyset_where(sort_cols, tuple(cursor), descending=True))
-
-    @classmethod
-    def count_user_knowledge(
-        cls,
-        user_id: int,
-        knowledge_id_extra: list[int] = None,
-        knowledge_type: KnowledgeTypeEnum = None,
-        name: str = None,
-    ) -> int:
-        statement = select(func.count(Knowledge.id)).where(
-            or_(
-                Knowledge.copy_source_id.is_(None),
-                Knowledge.state == KnowledgeState.PUBLISHED.value,
-                Knowledge.copy_target_id.is_not(None),
-            )
-        )
-        statement = cls._user_knowledge_filters(statement, user_id, knowledge_id_extra, knowledge_type, name)
-        with get_sync_db_session() as session:
-            return session.scalar(statement)
-
-    @classmethod
-    async def acount_user_knowledge(
-        cls,
-        user_id: int,
-        knowledge_id_extra: list[int] = None,
-        knowledge_type: KnowledgeTypeEnum = None,
-        name: str = None,
-    ) -> int:
-        statement = select(func.count(Knowledge.id)).where(
-            or_(
-                Knowledge.copy_source_id.is_(None),
-                Knowledge.state == KnowledgeState.PUBLISHED.value,
-                Knowledge.copy_target_id.is_not(None),
-            )
-        )
-        statement = cls._user_knowledge_filters(statement, user_id, knowledge_id_extra, knowledge_type, name)
-        async with get_async_db_session() as session:
-            return await session.scalar(statement)
-
-    @classmethod
-    def count_by_filter(cls, filters: list[Any]) -> int:
-        with get_sync_db_session() as session:
-            return session.scalar(select(Knowledge.id).where(*filters))
-
-    @classmethod
-    def filter_knowledge_by_ids(
-        cls, knowledge_ids: list[int], keyword: str = None, page: int = 0, limit: int = 0
-    ) -> (list[Knowledge], int):
-        """
-        Based on keywords and knowledge baseidFilter out the corresponding knowledge base
-
-        """
-        statement = select(Knowledge).where(
-            or_(
-                Knowledge.copy_source_id.is_(None),
-                Knowledge.state == KnowledgeState.PUBLISHED.value,
-                Knowledge.copy_target_id.is_not(None),
-            )
-        )
-        count_statement = select(func.count(Knowledge.id)).where(
-            or_(
-                Knowledge.copy_source_id.is_(None),
-                Knowledge.state == KnowledgeState.PUBLISHED.value,
-                Knowledge.copy_target_id.is_not(None),
-            )
-        )
-        if knowledge_ids:
-            statement = statement.where(Knowledge.id.in_(knowledge_ids))
-            count_statement = count_statement.where(Knowledge.id.in_(knowledge_ids))
-        if keyword:
-            statement = statement.where(
-                or_(Knowledge.name.like("%" + keyword + "%"), Knowledge.description.like("%" + keyword + "%"))
-            )
-            count_statement = count_statement.where(
-                or_(Knowledge.name.like("%" + keyword + "%"), Knowledge.description.like("%" + keyword + "%"))
-            )
-        if page and limit:
-            statement = statement.offset((page - 1) * limit).limit(limit)
-        statement = statement.order_by(Knowledge.update_time.desc())
-        with get_sync_db_session() as session:
-            return session.exec(statement).all(), session.scalar(count_statement)
 
     @classmethod
     def generate_all_knowledge_filter(
@@ -752,32 +628,6 @@ class KnowledgeDao(KnowledgeBase):
             return (await session.exec(statement)).all()
 
     @classmethod
-    def count_all_knowledge(cls, name: str = None, knowledge_type: KnowledgeTypeEnum = None) -> int:
-        statement = select(func.count(Knowledge.id)).where(
-            or_(
-                Knowledge.copy_source_id.is_(None),
-                Knowledge.state == KnowledgeState.PUBLISHED.value,
-                Knowledge.copy_target_id.is_not(None),
-            )
-        )
-        statement = cls.generate_all_knowledge_filter(statement, name=name, knowledge_type=knowledge_type)
-        with get_sync_db_session() as session:
-            return session.scalar(statement)
-
-    @classmethod
-    async def acount_all_knowledge(cls, name: str = None, knowledge_type: KnowledgeTypeEnum = None) -> int:
-        statement = select(func.count(Knowledge.id)).where(
-            or_(
-                Knowledge.copy_source_id.is_(None),
-                Knowledge.state == KnowledgeState.PUBLISHED.value,
-                Knowledge.copy_target_id.is_not(None),
-            )
-        )
-        statement = cls.generate_all_knowledge_filter(statement, name=name, knowledge_type=knowledge_type)
-        async with get_async_db_session() as session:
-            return await session.scalar(statement)
-
-    @classmethod
     def update_knowledge_list(cls, knowledge_list: list[Knowledge]):
         with get_sync_db_session() as session:
             for knowledge in knowledge_list:
@@ -852,14 +702,6 @@ class KnowledgeDao(KnowledgeBase):
             session.commit()
 
     @classmethod
-    async def async_delete_knowledge(cls, knowledge_id: int, only_clear: bool = False):
-        async with get_async_db_session() as session:
-            await session.exec(delete(KnowledgeFile).where(col(KnowledgeFile.knowledge_id) == knowledge_id))
-            if not only_clear:
-                await session.exec(delete(Knowledge).where(col(Knowledge.id) == knowledge_id))
-            await session.commit()
-
-    @classmethod
     def get_knowledge_by_time_range(
         cls, start_time: datetime, end_time: datetime, page: int = 0, page_size: int = 0
     ) -> list[Knowledge]:
@@ -908,60 +750,6 @@ class KnowledgeDao(KnowledgeBase):
         return statement.where(~col(Knowledge.id).in_(select(DepartmentKnowledgeSpace.space_id)))
 
     @classmethod
-    def count_spaces_by_user(cls, user_id: int, exclude_department_spaces: bool = False) -> int:
-        """Count how many Knowledge Spaces a user has created"""
-        statement = select(func.count(Knowledge.id)).where(
-            Knowledge.user_id == user_id,
-            Knowledge.type == KnowledgeTypeEnum.SPACE.value,
-            _personal_space_quota_count_predicate(),
-            or_(
-                Knowledge.copy_source_id.is_(None),
-                Knowledge.state == KnowledgeState.PUBLISHED.value,
-                Knowledge.copy_target_id.is_not(None),
-            ),
-        )
-        if exclude_department_spaces:
-            statement = cls._exclude_department_spaces(statement)
-        with get_sync_db_session() as session:
-            return session.scalar(statement)
-
-    @classmethod
-    async def async_count_spaces_by_user(cls, user_id: int, exclude_department_spaces: bool = False) -> int:
-        """Async: Count how many Knowledge Spaces a user has created"""
-        statement = select(func.count(Knowledge.id)).where(
-            Knowledge.user_id == user_id,
-            Knowledge.type == KnowledgeTypeEnum.SPACE.value,
-            _personal_space_quota_count_predicate(),
-            or_(
-                Knowledge.copy_source_id.is_(None),
-                Knowledge.state == KnowledgeState.PUBLISHED.value,
-                Knowledge.copy_target_id.is_not(None),
-            ),
-        )
-        if exclude_department_spaces:
-            statement = cls._exclude_department_spaces(statement)
-        async with get_async_db_session() as session:
-            return await session.scalar(statement)
-
-    @classmethod
-    def get_spaces_by_user(cls, user_id: int, order_by: str = "update_time") -> list[Knowledge]:
-        """Get all Knowledge Spaces created by a user"""
-        statement = (
-            select(Knowledge)
-            .where(
-                or_(
-                    Knowledge.copy_source_id.is_(None),
-                    Knowledge.state == KnowledgeState.PUBLISHED.value,
-                    Knowledge.copy_target_id.is_not(None),
-                )
-            )
-            .where(Knowledge.user_id == user_id, Knowledge.type == KnowledgeTypeEnum.SPACE.value)
-        )
-        statement = cls._apply_space_order(statement, order_by)
-        with get_sync_db_session() as session:
-            return session.exec(statement).all()
-
-    @classmethod
     async def async_get_spaces_by_user(cls, user_id: int, order_by: str = "update_time") -> list[Knowledge]:
         """Async: Get all Knowledge Spaces created by a user"""
         statement = (
@@ -979,26 +767,6 @@ class KnowledgeDao(KnowledgeBase):
         async with get_async_db_session() as session:
             result = await session.exec(statement)
             return result.all()
-
-    @classmethod
-    def get_spaces_by_ids(cls, space_ids: list[int], order_by: str = "update_time") -> list[Knowledge]:
-        """Get Knowledge Spaces by a list of IDs"""
-        if not space_ids:
-            return []
-        statement = (
-            select(Knowledge)
-            .where(
-                or_(
-                    Knowledge.copy_source_id.is_(None),
-                    Knowledge.state == KnowledgeState.PUBLISHED.value,
-                    Knowledge.copy_target_id.is_not(None),
-                )
-            )
-            .where(Knowledge.id.in_(space_ids), Knowledge.type == KnowledgeTypeEnum.SPACE.value)
-        )
-        statement = cls._apply_space_order(statement, order_by)
-        with get_sync_db_session() as session:
-            return session.exec(statement).all()
 
     @classmethod
     async def async_get_spaces_by_ids(cls, space_ids: list[int], order_by: str = "update_time") -> list[Knowledge]:
@@ -1056,54 +824,6 @@ class KnowledgeDao(KnowledgeBase):
         if exclude_creator_id is not None:
             statement = statement.where(Knowledge.user_id != exclude_creator_id)
         statement = cls._exclude_department_spaces(statement)
-        statement = cls._apply_space_order(statement, order_by)
-        async with get_async_db_session() as session:
-            result = await session.exec(statement)
-            return result.all()
-
-    @classmethod
-    def get_public_spaces(cls, order_by: str = "update_time") -> list[Knowledge]:
-        """Get all PUBLIC and APPROVAL Knowledge Spaces (Knowledge Square)"""
-        statement = (
-            select(Knowledge)
-            .where(
-                or_(
-                    Knowledge.copy_source_id.is_(None),
-                    Knowledge.state == KnowledgeState.PUBLISHED.value,
-                    Knowledge.copy_target_id.is_not(None),
-                )
-            )
-            .where(
-                Knowledge.type == KnowledgeTypeEnum.SPACE.value,
-                Knowledge.auth_type.in_([AuthTypeEnum.PUBLIC.value, AuthTypeEnum.APPROVAL.value]),
-            )
-        )
-        statement = cls._apply_space_order(statement, order_by)
-        with get_sync_db_session() as session:
-            return session.exec(statement).all()
-
-    @classmethod
-    async def async_get_public_spaces(cls, keyword: str = None, order_by: str = "update_time") -> list[Knowledge]:
-        """Async: Get all PUBLIC and APPROVAL Knowledge Spaces (Knowledge Square)"""
-        statement = (
-            select(Knowledge)
-            .where(
-                or_(
-                    Knowledge.copy_source_id.is_(None),
-                    Knowledge.state == KnowledgeState.PUBLISHED.value,
-                    Knowledge.copy_target_id.is_not(None),
-                )
-            )
-            .where(
-                Knowledge.type == KnowledgeTypeEnum.SPACE.value,
-                Knowledge.is_released == True,  # noqa: E712 — `IS 1` is rejected by DM8; `= 1` works on both MySQL and DM8
-                Knowledge.auth_type.in_([AuthTypeEnum.PUBLIC.value, AuthTypeEnum.APPROVAL.value]),
-            )
-        )
-        if keyword:
-            statement = statement.where(
-                or_(Knowledge.name.like(f"%{keyword}%"), Knowledge.description.like(f"%{keyword}%"))
-            )
         statement = cls._apply_space_order(statement, order_by)
         async with get_async_db_session() as session:
             result = await session.exec(statement)

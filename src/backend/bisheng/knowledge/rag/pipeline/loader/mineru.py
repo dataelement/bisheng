@@ -179,20 +179,6 @@ class MineruLoader(BaseBishengLoader):
                 return found
         return None
 
-    def _replace_image_links_in_markdown(self, markdown_content: str, image_path_mapping: dict[str, str]) -> str:
-        """Substitute relative `images/{name}` references with the final image URL.
-
-        Applied per-block during merge_* so metadata.indexes reflect the final text.
-        """
-        if not image_path_mapping or not markdown_content:
-            return markdown_content
-
-        for image_name, image_url in image_path_mapping.items():
-            relative_pattern = f"images/{image_name}"
-            markdown_content = markdown_content.replace(relative_pattern, image_url)
-
-        return markdown_content
-
     def load(self) -> list[Document]:
         with open(self.file_path, "rb") as f:
             files = [("files", f)]
