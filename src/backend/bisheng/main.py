@@ -186,6 +186,9 @@ async def lifespan(app: FastAPI):
         await stack.enter_async_context(app.state.open_mcp_runtime.lifespan())
         await stack.enter_async_context(app.state.work_mcp_runtime.run())
         await initialize_app_context(config=settings)
+        from bisheng.chat_session.domain.services.search_events import register_search_events
+
+        register_search_events()
         _register_permission_runtime_contexts()
         await _prepare_native_reference_permissions()
         _register_app_publish_composition()

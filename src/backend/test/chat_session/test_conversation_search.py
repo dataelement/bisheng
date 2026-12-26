@@ -1,8 +1,11 @@
 from datetime import datetime
 
+from sqlalchemy import delete, event, update
 from sqlmodel import Session, create_engine
 
 from bisheng.chat_session.domain.repositories import search as repo
+from bisheng.chat_session.domain.repositories import search_index as index
+from bisheng.chat_session.domain.services import search_events as events
 from bisheng.chat_session.domain.services.search_text import visible_text
 from bisheng.chat_session.domain.session_subject import SessionSubject
 
@@ -18,6 +21,7 @@ def test_window(monkeypatch):
     for model in [repo.Chat, repo.Message, repo.Text, repo.Version, repo.Project, repo.Membership]:
         model.__table__.create(engine)
     monkeypatch.setattr(repo, "get_sync_db_session", lambda: Session(engine))
+    monkeypatch.setattr(index, "get_sync_db_session", lambda: Session(engine))
     now = datetime(2025, 2, 2)
     user = SessionSubject.natural_person(tenant_id=1, user_id=1)
     with Session(engine) as db:
@@ -53,7 +57,16 @@ def test_window(monkeypatch):
                 )
             )
         db.commit()
-    assert not repo.refresh(user)
+    seen = []
+    event.listen(engine, "before_cursor_execute", lambda conn, cur, sql, *args: seen.append(sql.lower()))
+    assert len(repo.search(user, "", 0)["items"]) == 4
+    assert repo.search(user, "work", 0)["items"][0]["target"] is None
+    assert not any("chatmessage" in sql or "linsight_session_version" in sql or "max(" in sql for sql in seen)
+    assert index.reconcile_batch(1, limit=2) == "2"
+    assert index.reconcile_batch(1, "2") is None
+    seen.clear()
+    assert index.reconcile_batch(1) is None
+    assert not any(sql.startswith(("insert", "delete", "update")) for sql in seen)
     assert len(repo.search(user, "", 0)["items"]) == 4
     hits = repo.search(user, "WORK", 0)["items"]
     assert [h["chat_id"] for h in hits] == ["1", "2"]
@@ -83,8 +96,9 @@ def test_window(monkeypatch):
             )
         )
         db.commit()
-    assert repo.search(user, "work", 0)["indexing"]
-    repo.refresh(user)
+    index.update_messages(2, "2", ["105"])
+    assert repo.search(user, "work", 0)["items"][1]["target"] == "50"
+    index.update_messages(1, "2", ["105"])
     assert repo.search(user, "work", 0)["items"][1]["target"] == "105"
     with Session(engine) as db:
         db.delete(db.get(repo.Message, 105))
@@ -106,6 +120,7 @@ def test_http_search_and_history(monkeypatch):
     for model in [repo.Chat, repo.Message, repo.Text, repo.Version, repo.Project, repo.Membership]:
         model.__table__.create(engine)
     monkeypatch.setattr(repo, "get_sync_db_session", lambda: Session(engine))
+    monkeypatch.setattr(index, "get_sync_db_session", lambda: Session(engine))
     monkeypatch.setattr(service, "_resolve_leaf_tenant_id", lambda user: user.tenant_id)
     app = FastAPI()
     app.include_router(router)
@@ -126,6 +141,10 @@ def test_http_search_and_history(monkeypatch):
             )
         )
         db.commit()
+    assert index.reconcile_batch(1) is None
+    monkeypatch.setattr(
+        service, "get_redis_client_sync", lambda: SimpleNamespace(connection=SimpleNamespace(exists=lambda key: 0))
+    )
     recent = client.post("/chat/search", json={}).json()["data"]
     assert len(recent["items"]) == 10
     assert len(client.post("/chat/search", json={"keyword": "budget", "offset": 20}).json()["data"]["items"]) == 1
@@ -138,19 +157,173 @@ def test_http_search_and_history(monkeypatch):
     assert client.post("/chat/search", json={"keyword": "budget"}).json()["data"]["items"] == []
 
 
-def test_polling_does_not_start_overlapping_backfills(monkeypatch):
-    from bisheng.chat_session.domain.services import conversation_search as service
+def test_commit_hooks(monkeypatch):
+    class Writer(Session):
+        pass
 
-    subject = service.SessionSubject.natural_person(tenant_id=11, user_id=7)
+    events.register_search_events(Writer)
+    events.register_search_events(Writer)
+    engine = create_engine("sqlite://")
+    for model in [repo.Chat, repo.Message, repo.Text, repo.Version]:
+        model.__table__.create(engine)
+    monkeypatch.setattr(index, "get_sync_db_session", lambda: Session(engine))
     calls = []
+    monkeypatch.setattr(events, "_submit", lambda *args: calls.append(args))
 
-    def refresh(owner, limit):
-        calls.append(owner)
-        if len(calls) == 1:
-            service.backfill(owner)
-        return False
+    def message(i):
+        return repo.Message(
+            id=i,
+            tenant_id=1,
+            user_id=1,
+            chat_id="a",
+            flow_id="f",
+            category="answer",
+            type="end",
+            message="before",
+            is_bot=True,
+        )
 
-    monkeypatch.setattr(service.search, "refresh", refresh)
-    service.backfill(subject)
-    service.backfill(subject)
-    assert calls == [subject, subject]
+    with Writer(engine) as db:
+        db.add(repo.Chat(chat_id="a", tenant_id=1, user_id=1, flow_type=15))
+        db.add(message(1))
+        db.flush()
+        db.rollback()
+        assert not calls
+        db.add(repo.Chat(chat_id="a", tenant_id=1, user_id=1, flow_type=15))
+        db.add(message(2))
+        db.flush()
+        savepoint = db.begin_nested()
+        db.add(message(3))
+        db.flush()
+        savepoint.rollback()
+        with db.begin_nested():
+            db.add(message(4))
+        assert not calls
+        db.commit()
+        assert calls == [(1, "a", ["2", "4"])]
+        index.update_messages(*calls.pop())
+        db.exec(update(repo.Message).where(repo.Message.id == 2).values(message="after"))
+        db.commit()
+        assert calls == [(1, "a", ["2"])]
+        index.update_messages(*calls.pop())
+        assert db.get(repo.Text, (1, 1, "a", "2")).body == "after"
+        assert db.get(repo.Text, (1, 1, "a", "4")).body == "before"
+        db.exec(delete(repo.Message).where(repo.Message.id == 2))
+        db.commit()
+        index.update_messages(*calls.pop())
+        assert db.get(repo.Text, (1, 1, "a", "2")) is None
+        db.add(repo.Version(id="v", session_id="b", tenant_id=1, user_id=1, question="hello"))
+        db.commit()
+        assert calls == [(1, "b", [])]
+
+
+async def test_async_commit_indexing(tmp_path, monkeypatch):
+    from threading import Event
+
+    from sqlalchemy.ext.asyncio import create_async_engine
+    from sqlmodel.ext.asyncio.session import AsyncSession
+
+    from bisheng.core.context.tenant import get_current_tenant_id
+
+    class Writer(Session):
+        pass
+
+    events.register_search_events(Writer)
+    path = tmp_path / "index.db"
+    engine = create_engine(f"sqlite:///{path}")
+    async_engine = create_async_engine(f"sqlite+aiosqlite:///{path}")
+    for model in [repo.Chat, repo.Message, repo.Text, repo.Version, repo.Project, repo.Membership]:
+        model.__table__.create(engine)
+    monkeypatch.setattr(index, "get_sync_db_session", lambda: Session(engine))
+    monkeypatch.setattr(repo, "get_sync_db_session", lambda: Session(engine))
+    done = Event()
+    contexts = []
+
+    def update_index(*args):
+        contexts.append(get_current_tenant_id())
+        index.update_messages(*args)
+        done.set()
+
+    monkeypatch.setattr(events, "update_messages", update_index)
+    async with AsyncSession(async_engine, sync_session_class=Writer) as db:
+        db.add(repo.Chat(chat_id="ask", tenant_id=7, user_id=3, flow_type=5))
+        db.add(
+            repo.Message(
+                tenant_id=7,
+                user_id=3,
+                chat_id="ask",
+                flow_id="f",
+                category="agent_answer",
+                type="end",
+                message='{"msg":"hello"}',
+                is_bot=True,
+            )
+        )
+        await db.flush()
+        assert not done.is_set()
+        await db.commit()
+    assert done.wait(5)
+    assert contexts == [7]
+    user = SessionSubject.natural_person(tenant_id=7, user_id=3)
+    assert repo.search(user, "hello", 0)["items"][0]["target"] == "1"
+    await async_engine.dispose()
+    engine.dispose()
+
+
+def test_cursor_retry_and_complete(monkeypatch):
+    from unittest.mock import MagicMock
+
+    import pytest
+
+    from bisheng.worker import conversation_search as worker
+
+    redis = MagicMock()
+    store = {}
+    redis.get.side_effect = store.get
+    redis.set.side_effect = lambda key, value, **kw: store.update({key: value})
+    redis.exists.side_effect = lambda key: key in store
+    redis.delete.side_effect = lambda key: store.pop(key, None)
+    responses = iter(["a", RuntimeError("failed"), "b", None])
+    seen = []
+
+    def refresh(tenant, cursor):
+        seen.append((tenant, cursor))
+        result = next(responses)
+        if isinstance(result, Exception):
+            raise result
+        return result
+
+    monkeypatch.setattr(worker, "reconcile_batch", refresh)
+    with pytest.raises(RuntimeError):
+        worker.advance(redis, 7)
+    assert store["chat:index:7:backfill"] == 1
+    worker.advance(redis, 7)
+    worker.advance(redis, 7)
+    assert seen == [(7, None), (7, "a"), (7, "a"), (7, "b")]
+    assert store == {"chat:index:7:complete": 1, "chat:index:7:pause": 1}
+
+
+def test_history_job_isolates_tenants(monkeypatch):
+    from unittest.mock import Mock
+
+    import pytest
+    from sqlalchemy.exc import SQLAlchemyError
+
+    from bisheng.core.context.tenant import get_current_tenant_id
+    from bisheng.worker import conversation_search as worker
+    from bisheng.worker.config import beat_schedule
+
+    visited = []
+
+    def advance(redis, tenant):
+        visited.append((tenant, get_current_tenant_id()))
+        if tenant == 1:
+            raise SQLAlchemyError("failed")
+
+    monkeypatch.setattr(worker, "get_redis_client_sync", Mock())
+    monkeypatch.setattr(worker, "run_async_task", lambda fn: [1, 2])
+    monkeypatch.setattr(worker, "advance", advance)
+    assert beat_schedule["chat-index-history"]["task"] == "chat.index_history"
+    with pytest.raises(ExceptionGroup):
+        worker.index_history.run()
+    assert visited == [(1, 1), (2, 2)]

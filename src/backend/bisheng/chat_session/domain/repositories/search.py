@@ -22,10 +22,6 @@ def owned(subject, stmt):
     return subject.filter_statement(stmt).where(col(Chat.flow_type).in_(TYPES))
 
 
-def link(model):
-    return and_(model.tenant_id == Chat.tenant_id, model.user_id == Chat.user_id, model.chat_id == Chat.chat_id)
-
-
 def scope(subject, model):
     return and_(model.tenant_id == subject.tenant_id, model.user_id == subject.subject_id)
 
@@ -34,7 +30,9 @@ def snapshot(db, subject, ids, keys=None):
     """Read a bounded group of source sessions. Versions may predate task messages."""
     tasks = {}
     result = {}
-    query = select(Message).where(
+    query = select(
+        Message.id, Message.chat_id, Message.category, Message.message, Message.extra, Message.create_time
+    ).where(
         Message.tenant_id == subject.tenant_id,
         col(Message.chat_id).in_(ids),
         col(Message.category).in_((*CATEGORIES, "task")),
@@ -48,16 +46,20 @@ def snapshot(db, subject, ids, keys=None):
                 version = json.loads(m.extra or "{}").get("linsight_session_version_id")
             except (ValueError, AttributeError):
                 continue
-            tasks[m.chat_id, version] = m
+            if isinstance(version, str) and version:
+                tasks[m.chat_id, version] = m
             continue
         value = visible_text(m.category, m.message)
         if value.strip():
             result[m.chat_id, str(m.id)] = (m.create_time, m.id, m.category == "question", value)
-    versions = select(Version).where(scope(subject, Version), col(Version.session_id).in_(ids))
+    versions = select(
+        Version.id, Version.session_id, Version.question, Version.output_result, Version.create_time
+    ).where(scope(subject, Version), col(Version.session_id).in_(ids))
     if keys is not None:
-        versions = versions.where(
-            col(Version.id).in_([v for _, v in tasks] + [k[2:] for k in keys if k.startswith("v:")])
-        )
+        version_ids = [v for _, v in tasks] + [k[2:] for k in keys if k.startswith("v:")]
+        if not version_ids:
+            return result
+        versions = versions.where(col(Version.id).in_(version_ids))
     for v in db.exec(versions):
         m = tasks.get((v.session_id, v.id))
         answer = (v.output_result or {}).get("answer") if isinstance(v.output_result, dict) else None
@@ -72,70 +74,6 @@ def snapshot(db, subject, ids, keys=None):
                 body,
             )
     return result
-
-
-def dirty(subject, limit):
-    # A final reply can arrive after the session timestamp was last touched.
-    # Include the last stored message even for same-second writes.
-    last_id = (
-        select(func.coalesce(func.max(Message.id), 0))
-        .where(Message.tenant_id == subject.tenant_id, Message.chat_id == Chat.chat_id)
-        .correlate(Chat)
-        .scalar_subquery()
-    )
-    latest_version = (
-        select(func.max(Version.update_time))
-        .where(scope(subject, Version), Version.session_id == Chat.chat_id)
-        .correlate(Chat)
-        .scalar_subquery()
-    )
-    stamp = case((latest_version > Chat.update_time, latest_version), else_=Chat.update_time)
-    return (
-        owned(
-            subject,
-            select(Chat.chat_id, stamp.label("stamp"), last_id.label("last_id")).outerjoin(
-                Text, and_(link(Text), Text.source_id == MARKER)
-            ),
-        )
-        .where(or_(col(Text.created).is_(None), Text.created < stamp, Text.sequence != last_id))
-        .order_by(col(Chat.update_time).desc(), col(Chat.chat_id).desc())
-        .limit(limit)
-    )
-
-
-def refresh(subject, limit=40):
-    """One batch per transaction. Use a session marker to track the indexed source revision."""
-    with get_sync_db_session() as db:
-        query = dirty(subject, limit)
-        pending = db.exec(query).all()
-        if not pending:
-            return False
-        ids = [key for key, _, _ in pending]
-        rows = snapshot(db, subject, ids)
-        previous = db.exec(select(Text).where(scope(subject, Text), col(Text.chat_id).in_(ids))).all()
-        for old in previous:
-            db.delete(old)
-        db.flush()
-
-        def add(chat, key, created, sequence, value):
-            db.add(
-                Text(
-                    tenant_id=subject.tenant_id,
-                    user_id=subject.subject_id,
-                    chat_id=chat,
-                    source_id=key,
-                    created=created,
-                    sequence=sequence,
-                    body=value.lower(),
-                )
-            )
-
-        for (chat, key), (created, sequence, _, body) in rows.items():
-            add(chat, key, created, sequence, body)
-        for key, stamp, last_id in pending:
-            add(key, MARKER, stamp, last_id, " ")
-        db.commit()
-        return len(ids) == limit
 
 
 def search(subject, keyword, offset):
@@ -192,7 +130,7 @@ def search(subject, keyword, offset):
                 .subquery()
             )
             keys = set(db.exec(select(ranked.c.source_id).where(ranked.c.position == 1)).all())
-            for (chat, key), (created, seq, _, body) in snapshot(db, subject, ids, keys).items():
+            for (chat, key), (created, seq, _, body) in (snapshot(db, subject, ids, keys) if keys else {}).items():
                 snippet = fragment(body, keyword)
                 if snippet and (chat not in matches or (created, seq, key) > matches[chat][:3]):
                     matches[chat] = (created, seq, key, snippet)
@@ -216,7 +154,7 @@ def search(subject, keyword, offset):
                 }
             )
         return {
-            "indexing": db.exec(dirty(subject, 1)).first() is not None,
+            "indexing": False,
             "items": items,
             "total": total,
             "next": offset + 20 if offset + 20 < total else None,

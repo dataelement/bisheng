@@ -122,6 +122,9 @@ def on_worker_init(*args, **kwargs):
     register_telemetry()
     get_worker_loop()  # start the persistent loop thread before any task arrives
     run_async_task(lambda: initialize_app_context(settings, instance_role="celery"))
+    from bisheng.chat_session.domain.services.search_events import register_search_events
+
+    register_search_events()
     _register_worker_permission_contexts()
     _prepare_native_reference_permissions()
     _register_app_publish_composition()

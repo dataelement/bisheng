@@ -28,6 +28,9 @@ redis_backend_health_check_interval = 5
 
 beat_schedule = dict(settings.celery_task.beat_schedule)
 beat_schedule.setdefault(
+    "chat-index-history", {"task": "chat.index_history", "schedule": 10.0, "options": {"expires": 10}}
+)
+beat_schedule.setdefault(
     "assistant-workspace-cleanup", {"task": "assistant.workspace.dispatch_cleanup", "schedule": 60.0}
 )
 beat_schedule.setdefault(

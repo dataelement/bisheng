@@ -4,6 +4,7 @@ from bisheng.worker.app_publish.tasks import run_publish_pipeline
 from bisheng.worker.approval.tasks import execute_approval_outbox, retry_approval_outbox
 from bisheng.worker.assistant.workspace_cleanup import cleanup_workspace_tenant, dispatch_workspace_cleanup
 from bisheng.worker.commercial_license.tasks import refresh_etl_license
+from bisheng.worker.conversation_search import index_history
 
 # DSH tasks register without performing network IO; startup owns approved runtimes.
 from bisheng.worker.dsh.registry import register_dsh_tasks
