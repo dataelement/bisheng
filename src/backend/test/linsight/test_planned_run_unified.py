@@ -994,6 +994,9 @@ async def test_planned_relay_creates_a_run_from_the_unread_messages(monkeypatch:
     worker = _make_worker(fake_redis)
     planned = AsyncMock()
     monkeypatch.setattr(worker_mod.LinsightWorkflowTask, "async_run", planned)
+    from bisheng.knowledge.domain.knowledge_rag import KnowledgeRag
+
+    monkeypatch.setattr(KnowledgeRag, "afilter_usable_knowledge_ids", AsyncMock(side_effect=lambda user, ids: set(ids)))
 
     await worker.semaphore.acquire()
     assert await worker.process_one_item() is True
@@ -1005,10 +1008,9 @@ async def test_planned_relay_creates_a_run_from_the_unread_messages(monkeypatch:
     assert login_user is world.login_user
     assert data.conversationId == CHAT and data.task_mode is True and data.model == "model-7"
     assert data.text == "改成深度研究\n\n再加一节竞品"
-    # Settings of the first unread message.
+    # Tools of the first unread message; knowledge and skills of all of them (F021).
     assert [(tool.id, tool.tool_key) for tool in data.tools] == [(5, "web_search")]
     assert data.skills == ["html-report"]
-    assert data.use_knowledge_base.personal_knowledge_enabled is True
     assert data.use_knowledge_base.knowledge_space_ids == [9]
     # Queued under the run id the conversation is reserved for; no second question row.
     assert kwargs == {"run_id": finished.run_id, "persist_user_turn": False}
@@ -1142,6 +1144,29 @@ async def test_start_planned_relay_goes_through_the_send_path(monkeypatch: pytes
     assert await run_message_persist.take_relay_messages(redis, CHAT, "run-relay") == ["m-1"]
     # Taken once; another run id never sees it.
     assert await run_message_persist.take_relay_messages(redis, CHAT, "run-relay") == []
+
+
+async def test_planned_relay_takes_the_picks_of_every_message(monkeypatch: pytest.MonkeyPatch):
+    """F021 AC-14: union of both message shapes; a base whose grant is gone does not fail the turn."""
+    from bisheng.knowledge.domain.knowledge_rag import KnowledgeRag
+
+    submit = AsyncMock(return_value=(None, "version"))
+    monkeypatch.setattr(run_send, "_submit_task_turn", submit)
+    monkeypatch.setattr(run_send.UserPayload, "init_login_user", AsyncMock(return_value=SimpleNamespace(user_id=1)))
+    monkeypatch.setattr(run_send, "_relay_model", AsyncMock(return_value=""))
+    monkeypatch.setattr(
+        KnowledgeRag, "afilter_usable_knowledge_ids", AsyncMock(side_effect=lambda user, ids: set(ids) - {9})
+    )
+    messages = [
+        {"message_id": "m-1", "text": "一", "knowledge": [{"id": 5, "selected_tag_id": 3}, {"id": 9}], "skills": ["a"]},
+        {"message_id": "m-2", "text": "二", "knowledge": {"knowledge_space_ids": [6]}, "skills": ["b", "a"]},
+    ]
+    item = {"conversation_id": CHAT, "run_id": "run-relay", "tenant_id": TENANT, "user_id": 1}
+    await run_send.start_planned_relay(item, messages, redis=fakeredis.aioredis.FakeRedis())
+    data = submit.await_args.args[0]
+    assert data.use_knowledge_base.knowledge_space_ids == [5, 6]
+    assert data.use_knowledge_base.knowledge_space_tag_filters == {5: 3}
+    assert data.skills == ["a", "b"]
 
 
 # ---------------------------------------------------------------------------

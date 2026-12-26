@@ -411,6 +411,7 @@
   "com_tools_web_fetch": "ウェブ読み取り",
   "com_tools_state_knowledge_running": "ナレッジを検索中",
   "com_tools_state_knowledge_failed": "ナレッジの検索に失敗しました",
+  "com_tools_state_knowledge_list_done": "ナレッジベースを探しました",
   "com_tools_state_knowledge_done": "ナレッジを検索しました",
   "com_tools_state_web_search_running": "ウェブを検索中",
   "com_tools_state_web_search_failed": "ウェブ検索に失敗しました",
@@ -2246,6 +2247,7 @@
   "com_notifications_action_request_market_import": "「{{target}}」の企業プラグイン / ワークベンチのインポート申請を提出しました",
   "com_skill_recommended_enabled": "「{{0}}」をチャットで選択できるようにしました",
   "com_skill_recommended_enable_failed": "このスキルをオンにできませんでした。もう一度お試しください。",
+  "com_tools_knowledge_list": "ナレッジベースを探す",
   "com_tools_search_tools": "ツールを検索",
   "dataAnswer": {
     "share": "割合",

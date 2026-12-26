@@ -414,6 +414,7 @@
   "com_tools_web_fetch": "网页读取",
   "com_tools_state_knowledge_running": "正在检索知识",
   "com_tools_state_knowledge_failed": "检索知识失败",
+  "com_tools_state_knowledge_list_done": "已查找知识库",
   "com_tools_state_knowledge_done": "已检索知识",
   "com_tools_state_web_search_running": "正在联网搜索",
   "com_tools_state_web_search_failed": "联网搜索失败",
@@ -2251,6 +2252,7 @@
   "com_notifications_action_request_market_import": "提交了「{{target}}」的企业插件 / 工作台导入申请",
   "com_skill_recommended_enabled": "已允许在对话中选用「{{0}}」",
   "com_skill_recommended_enable_failed": "没能打开这个技能，请重试",
+  "com_tools_knowledge_list": "查找知识库",
   "com_tools_search_tools": "查找工具",
   "dataAnswer": {
     "share": "占比",

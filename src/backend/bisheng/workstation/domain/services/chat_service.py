@@ -715,10 +715,16 @@ async def _build_knowledge_search_tool(
     citation_scope: DailyCitationScope | None = None,
     kb_image_stage: KbImageStage | None = None,
     app_type: ApplicationTypeEnum = ApplicationTypeEnum.DAILY_CHAT,
+    allow_discovery: bool = False,
 ) -> StructuredTool | None:
     """The one knowledge search tool of the workstation agent, daily and deep research (F002).
 
-    ``knowledge_bases_info`` is the user's selection for this turn
+    ``allow_discovery`` (F021, the workbench): any knowledge base the user can view
+    may be searched, each id is checked per call, and ``knowledge_bases_info`` must be
+    empty. The tool text is then the same for every run; what the user picked reaches
+    the model with the message (``knowledge_selection``).
+
+    Otherwise (Open API) ``knowledge_bases_info`` is the caller's selection
     (``_knowledge_bases_info``): ``{id, name, description, source, selected_tag_id?}``.
     The selection is the whitelist; per-file permission is checked in
     ``WorkStationService.queryChunksFromDB``.
@@ -727,7 +733,7 @@ async def _build_knowledge_search_tool(
     ``{"retrieval_summary": {...}}``, then per-KB ``<retrieval_error>`` items, then
     the chunks ("{<ref>..</ref><knowledge_base_id>..<file_title>..<paragraph_content>..}").
     """
-    if not knowledge_bases_info:
+    if not knowledge_bases_info and not allow_discovery:
         return None
     from bisheng.knowledge.domain.services.knowledge_space_tag_filter_service import KnowledgeSpaceTagFilterService
     from bisheng.linsight.domain.services.tool_assembly import KNOWLEDGE_SEARCH_TOOL_NAME
@@ -760,6 +766,20 @@ async def _build_knowledge_search_tool(
         f"{search_conf.max_top_k}); the first result item reports how many chunks matched.\n"
         "Available knowledge bases (with file-level tags you may filter by):\n" + "\n".join(desc_lines)
     )
+    ids_description = (
+        "Subset of knowledge base IDs (as strings) to search; defaults "
+        "to all available. Must be a subset of the advertised IDs."
+    )
+    if allow_discovery:
+        description = (
+            "Search content in knowledge bases the user can view (keyword + semantic hybrid search). "
+            "Pass the ids given in <user_selection> or returned by list_knowledge_bases. "
+            "Optional per-KB tag filtering (tag_match_mode=ANY|ALL) limits the search to the tagged files; "
+            "use tag names given in <user_selection> or by the user. "
+            f"Returns the best top_k chunks (default {search_conf.default_top_k}, at most "
+            f"{search_conf.max_top_k}); the first result item reports how many chunks matched."
+        )
+        ids_description = "IDs (as strings) of the knowledge bases to search. Required."
 
     class _KbFilter(PydanticBaseModel):
         knowledge_base_id: str = PydanticField(
@@ -815,10 +835,7 @@ async def _build_knowledge_search_tool(
     class _SearchKbArgs(PydanticBaseModel):
         knowledge_base_ids: list[str] = PydanticField(
             default_factory=lambda: list(kb_id_whitelist),
-            description=(
-                "Subset of knowledge base IDs (as strings) to search; defaults "
-                "to all available. Must be a subset of the advertised IDs."
-            ),
+            description=ids_description,
         )
         query: str = PydanticField(
             description="Search query in natural language — typically derived from the user question.",
@@ -906,9 +923,29 @@ async def _build_knowledge_search_tool(
         limit = min(top_k or search_conf.default_top_k, search_conf.max_top_k)
         notes: list[str] = []
         requested = list(dict.fromkeys(str(kid) for kid in knowledge_base_ids or []))
-        rejected = [kid for kid in requested if kid not in kb_id_whitelist]
-        kb_ids_int = [int(kid) for kid in requested if kid in kb_id_whitelist]
-        if rejected:
+        space_ids = space_id_set
+        if allow_discovery:
+            try:
+                found = await _viewable_knowledge_bases(login_user, requested)
+            except Exception as exc:
+                logger.exception(f"[search_kb] knowledge base permission check failed: {exc}")
+                error = _handle_agent_tool_error(exc)
+                return error, error
+            kb_ids_int = [kb["id"] for kb in found]
+            space_ids = {kb["id"] for kb in found if kb["source"] == "space"}
+            kb_name_by_id.update({str(kb["id"]): kb["name"] or "" for kb in found})
+            rejected = [kid for kid in requested if kid not in {str(i) for i in kb_ids_int}]
+            if not requested:
+                notes.append(
+                    "knowledge_base_ids is required: pass ids from <user_selection> or call list_knowledge_bases first."
+                )
+        else:
+            rejected = [kid for kid in requested if kid not in kb_id_whitelist]
+            kb_ids_int = [int(kid) for kid in requested if kid in kb_id_whitelist]
+        if rejected and allow_discovery:
+            # One sentence for "no permission", "other tenant" and "does not exist" (F021 AC-08).
+            notes.append(f"Knowledge base ids {rejected} do not exist or the user cannot view them; not searched.")
+        elif rejected:
             # AC-03: refuse ids outside this turn's selection, never swap in other bases.
             notes.append(
                 f"Knowledge base ids {rejected} are not available in this conversation; "
@@ -953,8 +990,8 @@ async def _build_knowledge_search_tool(
                 _formatted, finally_docs, failures = await WorkStationService.queryChunksFromDB(
                     question=query,
                     use_knowledge_param=UseKnowledgeBaseParam(
-                        knowledge_space_ids=[i for i in search_ids if i in space_id_set],
-                        organization_knowledge_ids=[i for i in search_ids if i not in space_id_set],
+                        knowledge_space_ids=[i for i in search_ids if i in space_ids],
+                        organization_knowledge_ids=[i for i in search_ids if i not in space_ids],
                     ),
                     # No character cap: an oversized result is offloaded to the
                     # workspace by ToolResultBudgetMiddleware instead (F028).
@@ -1042,6 +1079,96 @@ async def _build_knowledge_search_tool(
         description=description,
         args_schema=_SearchKbArgs,
         response_format="content_and_artifact",
+    )
+
+
+async def _viewable_knowledge_bases(login_user: UserPayload, requested: list[str]) -> list[dict]:
+    """The requested knowledge bases this user can view, in request order (F021)."""
+    from bisheng.knowledge.domain.knowledge_rag import KnowledgeRag
+
+    # Longer digit strings cannot be a database id; they are rejected like any unknown id.
+    ids = [int(kid) for kid in requested if kid.isascii() and kid.isdigit() and len(kid) <= 18]
+    if not ids:
+        return []
+    rows = _knowledge_bases_info(await KnowledgeDao.aget_list_by_ids(ids) or [], None)
+    allowed = await KnowledgeRag.afilter_usable_knowledge_ids(login_user, [kb["id"] for kb in rows])
+    by_id = {kb["id"]: kb for kb in rows if kb["id"] in allowed}
+    return [by_id[i] for i in dict.fromkeys(ids) if i in by_id]
+
+
+_KNOWLEDGE_LIST_PAGE_SIZE = 20
+_KNOWLEDGE_LIST_DESCRIPTION_CHARS = 200
+
+
+def _build_knowledge_list_tool(login_user: UserPayload) -> StructuredTool:
+    """``list_knowledge_bases``: the knowledge spaces the user can view, by page (F021).
+
+    The same query as the workbench picker, so the model finds what the user could pick.
+    """
+    from bisheng.linsight.domain.services.tool_assembly import KNOWLEDGE_LIST_TOOL_NAME
+
+    class _ListKbArgs(PydanticBaseModel):
+        keyword: str | None = PydanticField(
+            default=None,
+            description="Only list knowledge bases whose name contains this text. Omit it to list all.",
+        )
+        cursor: str | None = PydanticField(
+            default=None, description="next_cursor of the previous page (same keyword). Omit it for the first page."
+        )
+
+        @PydanticFieldValidator("keyword", "cursor", mode="before")
+        @classmethod
+        def _coerce_text(cls, value):
+            return str(value).strip() or None if value is not None else None
+
+    async def _list(keyword: str | None = None, cursor: str | None = None) -> str:
+        from bisheng.common.errcode.knowledge_space import KnowledgeSpaceInvalidCursorError
+        from bisheng.knowledge.domain.services.knowledge_space_service import KnowledgeSpaceService
+
+        try:
+            page = await KnowledgeSpaceService(request=None, login_user=login_user).list_visible_spaces(
+                keyword=keyword, cursor=cursor, page_size=_KNOWLEDGE_LIST_PAGE_SIZE, name_only=True
+            )
+        except KnowledgeSpaceInvalidCursorError:
+            return json.dumps({"error": "The cursor does not match this keyword. Call again without cursor."})
+        except Exception as exc:
+            # An empty list would tell the model that nothing exists.
+            logger.exception(f"[list_kb] listing failed user={login_user.user_id}: {exc}")
+            return _handle_agent_tool_error(exc)
+        rows = [
+            {
+                "id": str(space.id),
+                "name": space.name,
+                "description": (space.description or "")[:_KNOWLEDGE_LIST_DESCRIPTION_CHARS],
+            }
+            for space in page.data
+        ]
+        logger.info(
+            "[list_kb] user={} keyword={!r} returned={} has_more={}",
+            login_user.user_id,
+            keyword,
+            len(rows),
+            page.has_more,
+        )
+        result: dict[str, Any] = {
+            "knowledge_bases": rows,
+            "has_more": page.has_more,
+            "next_cursor": page.next_cursor,
+        }
+        if page.has_more and not rows:
+            result["note"] = "No match in the part checked so far. Continue with next_cursor or use another keyword."
+        return json.dumps(result, ensure_ascii=False)
+
+    return StructuredTool.from_function(
+        func=None,
+        coroutine=_list,
+        name=KNOWLEDGE_LIST_TOOL_NAME,
+        description=(
+            "List the knowledge bases the user can view (id, name, description), 20 per page. It returns no document "
+            "content; search the ids with search_knowledge_bases. keyword matches the name only, not the topic: list "
+            "without it first, and use it when has_more is true or the name is known."
+        ),
+        args_schema=_ListKbArgs,
     )
 
 

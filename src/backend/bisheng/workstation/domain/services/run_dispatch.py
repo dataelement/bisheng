@@ -119,6 +119,8 @@ INBOX_FIELDS = (
     "tools",
     "skills",
     "knowledge",
+    # F021: what the user picked, written for the model. Absent in messages queued before F021.
+    "selection_note",
     "data_source_id",
     "files",
     "user_id",
@@ -313,6 +315,7 @@ class RunDispatchService:
             "tools": message.get("tools") or [],
             "skills": message.get("skills") or [],
             "knowledge": message.get("knowledge") or [],
+            "selection_note": message.get("selection_note") or "",
             "data_source_id": message.get("data_source_id"),
             "files": message.get("files") or [],
             "user_id": message["user_id"],

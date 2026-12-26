@@ -104,6 +104,11 @@ class InboxMiddleware(AgentMiddleware):
     ``clock``            epoch seconds; must be the clock ``submit`` stamps ``ts`` with.
     ``record_wait``      ``(wait_ms) -> None``; default ``run_metrics.record_steer_wait``.
     ``on_read``          ``async (message_id, text) -> None``; called after the ``steer_read``.
+    ``answer_note``      what the user picked together with the answer this execution resumes
+                         with (F021). Injected once, before the first model call: the answer
+                         itself is the tool result of ``ask_user`` and is shown to the user.
+
+    A message's ``selection_note`` is added to what the model reads and to nothing else.
     """
 
     def __init__(
@@ -116,6 +121,7 @@ class InboxMiddleware(AgentMiddleware):
         clock: Callable[[], float] = time.time,
         record_wait: Callable[[float], None] | None = None,
         on_read: OnRead | None = None,
+        answer_note: str | None = None,
     ) -> None:
         super().__init__()
         if not conversation_id:
@@ -127,6 +133,7 @@ class InboxMiddleware(AgentMiddleware):
         self._clock = clock
         self._record_wait = record_wait or run_metrics.record_steer_wait
         self._on_read = on_read
+        self._answer_note = answer_note or ""
 
     def before_model(self, state: Any, runtime: Any) -> dict[str, Any] | None:
         # The inbox is read through an async Redis client; a sync run cannot read it.
@@ -134,17 +141,23 @@ class InboxMiddleware(AgentMiddleware):
 
     async def abefore_model(self, state: Any, runtime: Any) -> dict[str, Any] | None:
         drained = await self._drain(self.conversation_id)
-        if not drained:
-            return None
-        now_ms = self._clock() * 1000
+        # Imported here: the workstation package imports this one.
+        from bisheng.workstation.domain.services.knowledge_selection import with_note
+
         injected: list[HumanMessage] = []
+        if self._answer_note:
+            injected.append(HumanMessage(content=self._answer_note, additional_kwargs={"source": INBOX_SOURCE}))
+            self._answer_note = ""
+        if not drained:
+            return {"messages": injected} if injected else None
+        now_ms = self._clock() * 1000
         for message in drained:
             message_id = str(message.get("message_id") or "")
             text = message.get("text")
             if isinstance(text, str) and text.strip():
                 injected.append(
                     HumanMessage(
-                        content=text,
+                        content=with_note(text, message.get("selection_note")),
                         id=f"{STEER_MESSAGE_ID_PREFIX}{message_id}" if message_id else None,
                         additional_kwargs={"source": INBOX_SOURCE, "message_id": message_id},
                     )

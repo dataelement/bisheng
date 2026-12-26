@@ -416,6 +416,7 @@
   "com_tools_web_fetch": "Web Fetch",
   "com_tools_state_knowledge_running": "Searching knowledge",
   "com_tools_state_knowledge_failed": "Knowledge search failed",
+  "com_tools_state_knowledge_list_done": "Looked up knowledge bases",
   "com_tools_state_knowledge_done": "Searched knowledge",
   "com_tools_state_web_search_running": "Searching the web",
   "com_tools_state_web_search_failed": "Web search failed",
@@ -2252,6 +2253,7 @@
   "com_notifications_action_request_market_import": "submitted an import request for '{{target}}' (enterprise plugin / workbench)",
   "com_skill_recommended_enabled": "\"{{0}}\" is now allowed in chat",
   "com_skill_recommended_enable_failed": "Could not turn on this skill. Try again.",
+  "com_tools_knowledge_list": "Find knowledge bases",
   "com_tools_search_tools": "Find tools",
   "dataAnswer": {
     "share": "Share",

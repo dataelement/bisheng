@@ -38,6 +38,8 @@ from bisheng.tool.domain.services.executor import ToolExecutor
 CODE_INTERPRETER_TOOL_KEY = "bisheng_code_interpreter"
 WEB_SEARCH_TOOL_KEY = "web_search"
 KNOWLEDGE_SEARCH_TOOL_NAME = "search_knowledge_bases"
+# F021: bound next to the search tool in every workbench run, never for an Open API run.
+KNOWLEDGE_LIST_TOOL_NAME = "list_knowledge_bases"
 # Dedicated entry (knowledge retrieval): picked by knowledge space, never mounted as a tool row.
 KNOWLEDGE_SEARCH_TOOL_KEY = "bisheng_knowledge_search"
 # Fixed-wired tools: they have their own wiring (citations, workspace), so they
@@ -78,6 +80,10 @@ class ToolAssemblyRequest:
     ``plan`` set (F006) replaces both selection shapes: the plan's ``pinned``
     tools are bound, each with its own ``require_personal_switch``. ``channel``
     ``open_api`` binds every tool without the personal switch (AC-46).
+
+    ``knowledge_discovery`` (F021) binds both knowledge tools with the same text
+    whatever the user picked; ``knowledge_bases_info`` is then not read. Deep
+    research leaves both unset: ``task_exec`` builds its knowledge tools itself.
     """
 
     user_id: int
@@ -85,6 +91,7 @@ class ToolAssemblyRequest:
     tool_payloads: list = field(default_factory=list)
     tool_tree: list = field(default_factory=list)
     knowledge_bases_info: list[dict] | None = None
+    knowledge_discovery: bool = False
     citation_collector: Any = None
     image_registry: Any = None
     citation_scope: Any = None
@@ -437,7 +444,8 @@ async def assemble_tools(request: ToolAssemblyRequest) -> ToolAssembly:
             return [], [_failure_entry(CODE_INTERPRETER_TOOL_KEY, None, err)]
 
     async def _knowledge_tool() -> tuple[list[BaseTool], list[dict]]:
-        if not request.knowledge_bases_info:
+        discovery = request.knowledge_discovery
+        if not discovery and not request.knowledge_bases_info:
             return [], []
         try:
             collector = request.citation_collector
@@ -446,16 +454,18 @@ async def assemble_tools(request: ToolAssemblyRequest) -> ToolAssembly:
 
                 collector = CitationRegistryCollector()
             tool = await cs._build_knowledge_search_tool(
-                knowledge_bases_info=request.knowledge_bases_info,
-                # Permission scope travels in the tool's closure: the selected
-                # bases are the whitelist, and retrieval checks this user.
+                knowledge_bases_info=[] if discovery else request.knowledge_bases_info,
+                # Permission scope travels in the tool's closure: retrieval checks
+                # this user, and for the Open API the selected bases are the whitelist.
                 login_user=request.login_user,
                 citation_collector=collector,
                 image_registry=request.image_registry,
                 citation_scope=request.citation_scope,
                 kb_image_stage=request.kb_image_stage,
+                allow_discovery=discovery,
             )
-            return ([tool] if tool is not None else []), []
+            listing = [cs._build_knowledge_list_tool(request.login_user)] if discovery else []
+            return [*listing, *([tool] if tool is not None else [])], []
         except Exception as exc:
             logger.opt(exception=True).warning("Failed to build the knowledge search tool")
             err = cs._handle_agent_tool_error(exc)

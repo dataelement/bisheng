@@ -43,6 +43,7 @@ const TOOL_VERB_I18N: Record<string, string> = {
     web_fetch: 'com_tools_state_web_fetch_done',
     search_knowledge_base: 'com_tools_state_knowledge_done',
     search_knowledge_bases: 'com_tools_state_knowledge_done',
+    list_knowledge_bases: 'com_tools_state_knowledge_list_done',
     write_file: 'com_tools_state_write_file_done',
     write_todos: 'com_tools_state_write_todos_done',
 };

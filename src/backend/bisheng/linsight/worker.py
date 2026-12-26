@@ -60,6 +60,7 @@ def encode_queue_item(
     continue_question: str | None = None,
     tenant_id: int | None = None,
     run_id: str | None = None,
+    selection_note: str | None = None,
 ) -> dict:
     """Build a Linsight queue item.
 
@@ -85,6 +86,9 @@ def encode_queue_item(
         # F004: the run id the send entry (``run_dispatch.submit``) gave this run.
         # Without it the executor uses the session version id as the run id.
         item["run_id"] = run_id
+    if selection_note is not None:
+        # F021: what the user picked together with ``user_input``, written for the model.
+        item["selection_note"] = selection_note
     return item
 
 
@@ -102,6 +106,7 @@ def parse_queue_item(raw: Any) -> dict:
             "continue_question": raw.get("continue_question"),
             "tenant_id": raw.get("tenant_id"),
             "run_id": raw.get("run_id"),
+            "selection_note": raw.get("selection_note"),
         }
     # Legacy bare-string item == new task.
     return {
@@ -111,6 +116,7 @@ def parse_queue_item(raw: Any) -> dict:
         "continue_question": None,
         "tenant_id": None,
         "run_id": None,
+        "selection_note": None,
     }
 
 
@@ -526,6 +532,7 @@ class ScheduleCenterProcess(Process):
                 exec_task.async_resume(
                     session_version_id,
                     user_input=item["user_input"],
+                    **({"selection_note": item["selection_note"]} if item.get("selection_note") else {}),
                     **tenant_kwargs,
                 )
             )
