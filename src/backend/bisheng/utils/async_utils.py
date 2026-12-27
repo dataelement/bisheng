@@ -85,6 +85,13 @@ _background_loop = _BackgroundLoop()
 _preferred_loop: asyncio.AbstractEventLoop | None = None
 
 
+def reset_bridge_after_fork() -> None:
+    """Discard inherited loop references and locks without touching parent transports."""
+    global _background_loop, _preferred_loop
+    _background_loop = _BackgroundLoop()
+    _preferred_loop = None
+
+
 def set_preferred_bridge_loop(loop: asyncio.AbstractEventLoop | None) -> None:
     """Register a process-wide loop for ``run_async_safe`` to submit onto.
 

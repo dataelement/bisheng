@@ -47,6 +47,17 @@ _lock = threading.Lock()
 _POLL_INTERVAL = 1.0  # seconds between liveness checks while blocking
 
 
+def reset_worker_loop_after_fork() -> None:
+    """Only a newly forked child may discard the parent's thread and lock."""
+    from bisheng.utils.async_utils import reset_bridge_after_fork
+
+    global _loop, _loop_thread, _lock
+    _loop = None
+    _loop_thread = None
+    _lock = threading.Lock()
+    reset_bridge_after_fork()
+
+
 def get_worker_loop() -> asyncio.AbstractEventLoop:
     """Return the persistent per-process async event loop, creating it once."""
     global _loop, _loop_thread
