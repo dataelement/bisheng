@@ -935,7 +935,7 @@ async def get_export_url():
     file_name = "qa_export_template.xlsx"
     bio.seek(0)
     file = UploadFile(filename=file_name, file=bio)
-    file_path = await save_uploaded_file(file, "bisheng", file_name)
+    file_path = await save_uploaded_file(file, "bisheng", file_name, clear_host=True)
     await file.close()
     return resp_200({"url": file_path})
 
@@ -954,19 +954,17 @@ async def get_qa_export_url(
     # Query the current knowledge base, whether there are write permissions
     db_knowledge = await KnowledgeService.ajudge_qa_knowledge_write(login_user, qa_knowledge_id)
 
-    if keyword:
-        question = keyword
-    has_filter = any(value is not None and value != "" for value in (question, answer, status))
+    has_filter = any(value is not None and value != "" for value in (question, answer, keyword, status))
 
     page_num = 1
     total_num = 0
-    page_size = max_lines
+    page_size = max_lines if max_lines and max_lines > 0 else 10000
     file_list = []
-    file_pr = datetime.now().strftime("%Y%m%d%H%M%S")
+    file_pr = generate_uuid()
     file_index = 1
     while True:
         qa_list, total_count = await knowledge_imp.list_qa_by_knowledge_id(
-            qa_knowledge_id, page_size, page_num, question, answer, status
+            qa_knowledge_id, page_size, page_num, question, answer, keyword=keyword, status=status
         )
 
         data = [jsonable_encoder(qa) for qa in qa_list]
@@ -974,13 +972,13 @@ async def get_qa_export_url(
         all_title = ["Question", "Answer"]
         for qa in data:
             qa_dict_list.append({"Question": qa["questions"][0], "Answer": json.loads(qa["answers"])[0]})
-            for index, question in enumerate(qa["questions"]):
+            for index, similar_question in enumerate(qa["questions"]):
                 if index == 0:
                     continue
                 key = f"Similar question {index}"
                 if key not in all_title:
                     all_title.append(key)
-                qa_dict_list[-1][key] = question
+                qa_dict_list[-1][key] = similar_question
         if len(qa_dict_list) != 0:
             df = pd.DataFrame(qa_dict_list)
         else:
@@ -993,12 +991,13 @@ async def get_qa_export_url(
         file_index = file_index + 1
         bio.seek(0)
         file_io = UploadFile(filename=file_name, file=bio)
-        file_path = await save_uploaded_file(file_io, "bisheng", file_name)
+        file_path = await save_uploaded_file(file_io, "bisheng", file_name, clear_host=True)
         await file_io.close()
         file_list.append(file_path)
         total_num += len(qa_list)
         if len(qa_list) < page_size or total_num >= total_count:
             break
+        page_num += 1
 
     filtered = "有" if has_filter else "无"
     _audit_qa(

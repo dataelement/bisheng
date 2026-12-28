@@ -529,7 +529,7 @@ async def list_qa_by_knowledge_id(
     count_sql = select(func.count(QAKnowledge.id)).where(QAKnowledge.knowledge_id == knowledge_id)
     list_sql = select(QAKnowledge).where(QAKnowledge.knowledge_id == knowledge_id)
 
-    if status:
+    if status is not None:
         count_sql = count_sql.where(QAKnowledge.status == status)
         list_sql = list_sql.where(QAKnowledge.status == status)
 
@@ -555,7 +555,11 @@ async def list_qa_by_knowledge_id(
             )
         )
 
-    list_sql = list_sql.order_by(QAKnowledge.update_time.desc()).limit(page_size).offset((page_num - 1) * page_size)
+    list_sql = (
+        list_sql.order_by(QAKnowledge.update_time.desc(), QAKnowledge.id.desc())
+        .limit(page_size)
+        .offset((page_num - 1) * page_size)
+    )
     count = await QAKnoweldgeDao.total_count(count_sql)
     list_qa = await QAKnoweldgeDao.query_by_condition(list_sql)
 
