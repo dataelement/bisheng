@@ -261,7 +261,9 @@ async def save_file_to_folder(file: UploadFile, folder_name: str, file_name: str
 
 
 @create_cache_folder
-async def save_uploaded_file(file: UploadFile, folder_name, file_name, bucket_name: str | None = None):
+async def save_uploaded_file(
+    file: UploadFile, folder_name, file_name, bucket_name: str | None = None, *, clear_host: bool = False
+):
     """
     Store an upload under a validated, server-selected object key.
 
@@ -327,7 +329,7 @@ async def save_uploaded_file(file: UploadFile, folder_name, file_name, bucket_na
         if is_converted_text and file_data_to_upload:
             file_data_to_upload.close()
 
-    file_path = await minio_client.get_share_link(file_name, bucket_name, clear_host=False)
+    file_path = await minio_client.get_share_link(file_name, bucket_name, clear_host=clear_host)
     return file_path
 
 

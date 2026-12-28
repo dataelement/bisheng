@@ -177,6 +177,27 @@ it("packetizes 44.1 kHz chunks without discarding boundaries or final samples", 
   expect(pcm.flush()).toBeUndefined();
 });
 
+it("waits for microphone frames before starting the provider on slow devices", async () => {
+  vi.useFakeTimers();
+  const cb = callbacks();
+  const original = FakeSocket.latest;
+  const session = new VoiceSession(
+    { realtime: true, modelId: "17372", websocketUrl: "ws://localhost", transcribe: vi.fn() },
+    cb,
+  );
+  await session.start();
+  vi.advanceTimersByTime(6500);
+  expect(FakeSocket.latest).toBe(original);
+  capture.emit(new ArrayBuffer(3200));
+  const socket = FakeSocket.latest;
+  expect(socket).not.toBe(original);
+  socket.onopen?.();
+  socket.message({ type: "ready" });
+  expect(socket.send).toHaveBeenCalledTimes(2);
+  expect(cb.onError).not.toHaveBeenCalled();
+  session.cancel();
+});
+
 it("pauses immediately, flushes audio before stop, and accepts the late final", async () => {
   const cb = callbacks();
   const session = new VoiceSession(
@@ -189,9 +210,13 @@ it("pauses immediately, flushes audio before stop, and accepts the late final", 
     cb,
   );
   await session.start();
+  const first = new ArrayBuffer(3200);
+  capture.emit(first);
   const socket = FakeSocket.latest;
   socket.onopen?.();
+  expect(socket.send).toHaveBeenCalledTimes(1);
   socket.message({ type: "ready" });
+  expect(socket.send).toHaveBeenLastCalledWith(first);
   socket.message({
     type: "partial",
     segment_id: "a",

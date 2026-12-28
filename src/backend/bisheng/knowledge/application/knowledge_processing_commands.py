@@ -55,6 +55,36 @@ class KnowledgeProcessingCommands:
                 raise KnowledgeOperationPlanChangedError()
             return {"revision": root.metadata_schema_revision, "fields": deepcopy(root.metadata_fields or [])}
 
+    async def afile_preview_rule(self, space_id, file_id, reference, *, identity):
+        from bisheng.knowledge.application.file_processing_adapter import legacy_rule_from_snapshot
+
+        await self.service._authorize(identity, space_id)
+        actor = await capture_processing_actor(identity, space_id=space_id, required_action="edit", entry_kind="web")
+        async with self.sessions() as session:
+            plan = await self.service.plans.aget_for_execution(
+                session,
+                reference.confirmation_id,
+                space_id=space_id,
+                operation="file_reprocess",
+                actor_reference=actor.reference,
+                plan_digest=reference.plan_digest,
+            )
+            if plan.operation_id or len(plan.target_manifest) != 1 or plan.target_manifest[0]["file_id"] != file_id:
+                raise KnowledgeOperationPlanChangedError()
+            preview = await self.service.owner.apreview_file_processing(
+                session,
+                space_id,
+                identity=identity,
+                kind=plan.operation,
+                targets=plan.target_manifest,
+                overrides=plan.parameters["overrides"],
+            )
+            if not preview.executable or preview.source_revisions != plan.source_revisions:
+                raise KnowledgeOperationPlanChangedError()
+            return legacy_rule_from_snapshot(
+                preview.items[0].processing_snapshot["effective_processing"], space_id=space_id
+            )
+
     async def aread_target(self, space_id, file_id, *, identity):
         from bisheng.core.context.tenant import get_current_tenant_id
         from bisheng.knowledge.domain.repositories.knowledge_version_read_repository import (

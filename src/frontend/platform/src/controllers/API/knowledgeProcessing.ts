@@ -10,10 +10,17 @@ import type {
   PageData,
 } from "./knowledgeSpace";
 
-export interface ProcessingCreateRequest {
-  idempotency_key: string;
+export interface ProcessingPlanReference {
   confirmation_id: string;
   plan_digest: string;
+}
+export interface FilePreviewChanges {
+  preview_id: string;
+  changes: { chunk_index: number; text: string | null }[];
+}
+export interface ProcessingCreateRequest extends ProcessingPlanReference {
+  idempotency_key: string;
+  file_preview?: FilePreviewChanges;
 }
 export interface ProcessingRetryRequest {
   idempotency_key: string;

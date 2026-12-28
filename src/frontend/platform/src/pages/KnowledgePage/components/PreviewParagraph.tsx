@@ -129,13 +129,13 @@ const VditorEditor = forwardRef(({ defalutValue, hidden, onBlur, onChange }, ref
                 const value = vditorRef.current?.getValue()
                 blurRef.current(
                     value,
-                    () => {
-                        // 还原
-                        const processedMarkdown = defalutValue.replace(/^( {4,})/gm, '   ')
+                    (previousText: string) => {
+                        const processedMarkdown = previousText.replace(/^( {4,})/gm, '   ')
                         vditorRef.current?.setValue(processedMarkdown);
                     }
                 );
-                onChange(value);
+                // An empty blur just restored the last valid draft.
+                if (value?.trim()) onChange(value);
             },
         });
 
@@ -190,7 +190,7 @@ const EditMarkdown = ({ data, active, oneLeft, fileSuffix, edit = false, canDele
         const _newValue = newValue.trim()
         if (!_value || _newValue === '') {
             setValue(data.text)
-            restore?.()
+            restore?.(data.text)
             return notification.open({ type: 'error', title: String(t('operationFailed') ?? ''), description: String(t('chunkContentCannotBeEmpty') ?? '') })
         }
         if (!edit) return
