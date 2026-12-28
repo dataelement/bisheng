@@ -10,9 +10,13 @@ import { InputField } from "./InputField";
 // Engine defaults; an empty base_url falls back to the backend's endpoint.
 const ENGINE_DEFAULT_BASE_URL: Record<string, string> = {
     deepseek: "https://api.deepseek.com/v1/tools/fetch",
+    xiaosu: "https://usearch.xiaosuai.com/api/search/read",
 };
 const DEFAULT_ENGINE = "deepseek";
-const ENGINE_OPTIONS = [{ value: "deepseek", labelKey: "webFetchEngineDeepseek" }];
+const ENGINE_OPTIONS = [
+    { value: "deepseek", labelKey: "webFetchEngineDeepseek" },
+    { value: "xiaosu", labelKey: "webFetchEngineXiaosu" },
+];
 const DEFAULT_MAX_CHARS = 20000;
 const MIN_MAX_CHARS = 1000;
 const MAX_MAX_CHARS = 200000;

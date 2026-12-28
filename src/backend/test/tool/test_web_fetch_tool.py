@@ -15,10 +15,12 @@ from bisheng_langchain.gpts.tools.web_fetch.tool import (
     DEFAULT_MAX_CHARS,
     DeepSeekFetch,
     WebFetchTool,
+    XiaosuFetch,
     unescape_markdown,
 )
 
 DEEPSEEK_URL = "https://api.deepseek.com/v1/tools/fetch"
+XIAOSU_URL = "https://usearch.xiaosuai.com/api/search/read"
 
 
 def _response(status_code: int, payload: dict):
@@ -181,3 +183,54 @@ def test_unconfigured_tool_still_builds_and_reports():
             output = tool.invoke({"url": "https://example.com/a"})
         call.assert_not_called()
         assert output.startswith("网页读取尚未配置")
+
+
+def test_xiaosu_engine_uses_read_endpoint_raw_key_and_maps_response():
+    tool = _build({"type": "xiaosu", "config": {"xiaosu": {"api_key": "xs-key", "base_url": ""}}})
+    payload = {
+        "requestId": "req-1",
+        "site_name": "Example",
+        "text": "Body text",
+        "metadata": {"title": "Page Title", "description": "desc", "keywords": []},
+    }
+
+    output, call = _fetch(tool, "https://example.com/a", payload)
+
+    assert isinstance(tool.api_wrapper, XiaosuFetch)
+    assert call.call_args.args[0] == XIAOSU_URL
+    assert call.call_args.kwargs["headers"] == {
+        "Authorization": "xs-key",
+        "Content-Type": "application/json",
+    }
+    assert call.call_args.kwargs["json"] == {
+        "url": "https://example.com/a",
+        "formats": ["TEXT"],
+        "mode": "fast",
+        "timeout": 30000,
+    }
+    assert call.call_args.kwargs["timeout"] == (10, 60)
+    page = json.loads(output)
+    assert page["title"] == "Page Title"
+    assert page["content"] == "Body text"
+    assert page["source"] == "example.com"
+
+
+def test_xiaosu_engine_honours_base_url_and_reports_errors():
+    tool = _build(
+        {"type": "xiaosu", "config": {"xiaosu": {"api_key": "k", "base_url": "https://proxy.example.com/read"}}}
+    )
+
+    _, call = _fetch(tool, "https://example.com/a", {"text": "Body", "metadata": {"title": "T"}})
+    assert call.call_args.args[0] == "https://proxy.example.com/read"
+
+    output, _ = _fetch(tool, "https://example.com/a", {"message": "quota exceeded"}, status_code=429)
+    assert output.startswith("网页读取失败")
+    assert "quota exceeded" in output
+
+
+def test_xiaosu_engine_missing_metadata_and_empty_text():
+    tool = _build({"type": "xiaosu", "config": {"xiaosu": {"api_key": "k"}}})
+
+    output, _ = _fetch(tool, "https://example.com/empty", {"text": "  "})
+
+    assert output == "该网页没有可读正文。"

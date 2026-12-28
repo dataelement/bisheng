@@ -31,7 +31,7 @@ def _search_list_extra(value):
     }
     if isinstance(data.get("config"), dict):
         providers = {}
-        for name in ("bing", "bocha", "jina", "serp", "tavily", "cloudsway", "searXNG", "deepseek"):
+        for name in ("bing", "bocha", "jina", "serp", "tavily", "cloudsway", "searXNG", "deepseek", "xiaosu"):
             provider = data["config"].get(name)
             if not isinstance(provider, dict):
                 continue

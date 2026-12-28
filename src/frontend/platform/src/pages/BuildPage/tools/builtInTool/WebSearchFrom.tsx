@@ -41,6 +41,9 @@ const defaultToolParams = {
         endpoint: '',
         base_url: ''
     },
+    xiaosu: {
+        api_key: ''
+    },
     searXNG: {
         server_url: ''
     },
@@ -136,6 +139,9 @@ const WebSearchForm = ({ isApi = false, toolId, onSaved, onSavingChange }: WebSe
         cloudsway: {
             api_key: (value) => !value && 'AccessKey ' + t('chatConfig.errors.required'),
             endpoint: (value) => !value && 'Endpoint ' + t('chatConfig.errors.required')
+        },
+        xiaosu: {
+            api_key: (value) => !value && 'API Key ' + t('chatConfig.errors.required')
         },
         searXNG: {
             server_url: (value) => !(value || allToolsConfig.searXNG?.base_url) && 'The server address cannot be empty'
@@ -388,6 +394,20 @@ const WebSearchForm = ({ isApi = false, toolId, onSaved, onSavingChange }: WebSe
                         />
                     </>
                 );
+            case 'xiaosu':
+                return (
+                    <InputField
+                        required
+                        label="API Key"
+                        type="password"
+                        name="api_key"
+                        value={currentToolMap['api_key'] || ''}
+                        onChange={handleParamChange}
+                        error={(formErrors as Record<string, string>).api_key}
+                        id="xiaosu-api-key"
+                        tooltip={t('chatConfig.webSearch.xiaosuApiKeyTip')}
+                    />
+                );
             case 'searXNG':
                 return (
                     <InputField
@@ -434,6 +454,7 @@ const WebSearchForm = ({ isApi = false, toolId, onSaved, onSavingChange }: WebSe
                         { value: 'tavily', label: t('chatConfig.webSearch.tavily') },
                         { value: 'searXNG', label: t('chatConfig.webSearch.searXNG') },
                         { value: 'cloudsway', label: t('chatConfig.webSearch.cloudsway') },
+                        { value: 'xiaosu', label: t('chatConfig.webSearch.xiaosu') },
                         { value: 'deepseek', label: t('chatConfig.webSearch.deepseek') },
                         { value: 'custom', label: t('chatConfig.webSearch.custom') },
                     ]}

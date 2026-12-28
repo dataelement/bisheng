@@ -248,6 +248,46 @@ async def test_settings_filters_and_preserves_unknown_data(store):
     assert exc.value.status_code == 422
 
 
+async def test_xiaosu_provider_settings_save_and_mask(store):
+    first = await search_service.get_settings(16)
+    req = search_service.SettingsWrite(
+        revision=first["revision"],
+        enabled=True,
+        type="xiaosu",
+        prompt="",
+        providers={"xiaosu": {"api_key": "xiaosu-secret"}},
+        custom_secret={"action": "keep"},
+    )
+    saved = await search_service.put_settings(16, req, 42)
+    assert saved["type"] == "xiaosu"
+    assert saved["providers"] == {"xiaosu": {"api_key": "********"}}
+    async with store() as db:
+        category = (await db.exec(search_service.select(GptsToolsType))).one()
+        assert json.loads(category.extra)["config"]["xiaosu"]["api_key"] == "xiaosu-secret"
+
+    keep = search_service.SettingsWrite(
+        revision=saved["revision"],
+        enabled=True,
+        type="xiaosu",
+        prompt="",
+        providers=saved["providers"],
+        custom_secret={"action": "keep"},
+    )
+    kept = await search_service.put_settings(16, keep, 42)
+    assert kept["providers"] == {"xiaosu": {"api_key": "********"}}
+    async with store() as db:
+        category = (await db.exec(search_service.select(GptsToolsType))).one()
+        assert json.loads(category.extra)["config"]["xiaosu"]["api_key"] == "xiaosu-secret"
+
+
+def test_generic_search_view_masks_xiaosu_api_key():
+    from bisheng.tool.domain.models.gpts_tools import _search_list_extra
+
+    raw = json.dumps({"type": "xiaosu", "config": {"xiaosu": {"api_key": "secret", "base_path": "old"}}})
+    parsed = json.loads(_search_list_extra(raw))
+    assert parsed["config"] == {"xiaosu": {"api_key": "********"}}
+
+
 async def test_rejects_child_override_and_cross_tenant(store, monkeypatch):
     first = await search_service.get_settings(16)
     async with store() as db:

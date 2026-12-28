@@ -333,6 +333,7 @@
   "sandboxTestOk": "接続できます",
   "sandboxTestEmpty": "テストできるアドレスがありません。サンドボックスのアドレスを入力するか、空のままにしてデプロイ設定のアドレスを使ってください。",
   "webFetchEngineDeepseek": "DeepSeek ウェブ読み取り",
+  "webFetchEngineXiaosu": "XiaoSu ウェブ読み取り",
   "sandboxSourceDefault": "既定値",
   "refresh": "更新",
   "pleaseSelect": "選択してください",

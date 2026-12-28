@@ -38,7 +38,7 @@ async def _rows(session):
 
 
 async def test_inserts_type_and_tool_matching_the_seed(session):
-    inserted = await init_data._ensure_web_fetch_tool(session)
+    inserted = await init_data._ensure_preset_tool(session, init_data.WEB_FETCH_TOOL_KEY)
 
     types, tools = await _rows(session)
     assert inserted is True
@@ -59,20 +59,36 @@ async def test_inserts_type_and_tool_matching_the_seed(session):
 
 
 async def test_second_run_does_not_insert_again(session):
-    await init_data._ensure_web_fetch_tool(session)
+    await init_data._ensure_preset_tool(session, init_data.WEB_FETCH_TOOL_KEY)
 
-    inserted = await init_data._ensure_web_fetch_tool(session)
+    inserted = await init_data._ensure_preset_tool(session, init_data.WEB_FETCH_TOOL_KEY)
 
     types, tools = await _rows(session)
     assert inserted is False
     assert len(types) == 1 and len(tools) == 1
 
 
+async def test_ensures_missing_web_search_on_upgrade(session):
+    session.add(GptsToolsType(name="联网搜索", is_preset=1, extra='{"type": "xiaosu"}', tenant_id=1))
+    await session.commit()
+
+    inserted = await init_data._ensure_preset_tool(session, init_data.WEB_SEARCH_TOOL_KEY)
+
+    types, tools = await _rows(session)
+    assert inserted is True
+    assert [row.name for row in types] == ["联网搜索"]
+    assert len(tools) == 1
+    assert tools[0].tool_key == "web_search"
+    assert tools[0].type == types[0].id
+    assert json.loads(types[0].extra) == {"type": "xiaosu"}
+    assert await init_data._ensure_preset_tool(session, init_data.WEB_SEARCH_TOOL_KEY) is False
+
+
 async def test_config_is_separate_from_web_search(session):
     session.add(GptsToolsType(name="联网搜索", is_preset=1, extra='{"type": "bing"}', tenant_id=1))
     await session.commit()
 
-    await init_data._ensure_web_fetch_tool(session)
+    await init_data._ensure_preset_tool(session, init_data.WEB_FETCH_TOOL_KEY)
 
     types, _ = await _rows(session)
     by_name = {row.name: row for row in types}
@@ -96,11 +112,11 @@ async def test_sync_copies_missing_tenants_in_their_tenant_context_then_projects
     project = AsyncMock()
     with (
         patch.object(init_data, "settings", _settings(openfga=True, multi_tenant=True)),
-        patch.object(init_data, "_project_web_fetch_tool_types", project),
-        patch.object(init_data, "_tenants_missing_web_fetch_tool", AsyncMock(return_value=[3, 5])),
+        patch.object(init_data, "_project_builtin_tool_types", project),
+        patch.object(init_data, "_tenants_missing_builtin_tools", AsyncMock(return_value=[3, 5])),
         patch("bisheng.workstation.domain.services.WorkStationService.acopy_root_builtin_tools_to_tenant", copy),
     ):
-        await init_data._sync_web_fetch_tool()
+        await init_data._sync_builtin_tools()
 
     assert seen_tenants == [(3, 3), (5, 5)]
     assert get_current_tenant_id() is None
@@ -112,10 +128,10 @@ async def test_sync_skips_projection_and_copy_when_disabled():
     missing = AsyncMock(return_value=[3])
     with (
         patch.object(init_data, "settings", _settings(openfga=False, multi_tenant=False)),
-        patch.object(init_data, "_project_web_fetch_tool_types", project),
-        patch.object(init_data, "_tenants_missing_web_fetch_tool", missing),
+        patch.object(init_data, "_project_builtin_tool_types", project),
+        patch.object(init_data, "_tenants_missing_builtin_tools", missing),
     ):
-        await init_data._sync_web_fetch_tool()
+        await init_data._sync_builtin_tools()
 
     project.assert_not_awaited()
     missing.assert_not_awaited()
@@ -125,11 +141,11 @@ async def test_sync_failure_does_not_break_startup():
     copy = AsyncMock(side_effect=[RuntimeError("tenant 3 broken"), None])
     with (
         patch.object(init_data, "settings", _settings(openfga=True, multi_tenant=True)),
-        patch.object(init_data, "_project_web_fetch_tool_types", AsyncMock(side_effect=RuntimeError("fga down"))),
-        patch.object(init_data, "_tenants_missing_web_fetch_tool", AsyncMock(return_value=[3, 5])),
+        patch.object(init_data, "_project_builtin_tool_types", AsyncMock(side_effect=RuntimeError("fga down"))),
+        patch.object(init_data, "_tenants_missing_builtin_tools", AsyncMock(return_value=[3, 5])),
         patch("bisheng.workstation.domain.services.WorkStationService.acopy_root_builtin_tools_to_tenant", copy),
     ):
-        await init_data._sync_web_fetch_tool()
+        await init_data._sync_builtin_tools()
 
     assert copy.await_count == 2
 
@@ -146,7 +162,7 @@ def _spec(tenant_id: int, type_id: int) -> SystemOwnedResourceSpec:
 
 async def test_projection_writes_only_missing_types_each_in_its_tenant_context():
     # Tenant 1 is projected; tenants 3 and 5 have rows but no projection (a failed copy).
-    inventory = SimpleNamespace(resources=(_spec(1, 18), _spec(3, 30), _spec(5, 50), _spec(5, 51)))
+    inventory = SimpleNamespace(resources=(_spec(1, 18), _spec(3, 30), _spec(3, 38), _spec(5, 50), _spec(5, 51)))
     states = [
         SimpleNamespace(resource=_spec(1, 18), state="CURRENT"),
         SimpleNamespace(resource=_spec(3, 30), state="MISSING"),
@@ -162,7 +178,9 @@ async def test_projection_writes_only_missing_types_each_in_its_tenant_context()
     components = SimpleNamespace(facade=object(), marker=SimpleNamespace(wait_until_ready=AsyncMock()))
     with (
         patch.object(init_data, "settings", _settings(openfga=True, multi_tenant=True)),
-        patch.object(init_data, "_web_fetch_tool_types_by_tenant", AsyncMock(return_value={1: 18, 3: 30, 5: 50})),
+        patch.object(
+            init_data, "_builtin_tool_types_by_tenant", AsyncMock(return_value={1: {18}, 3: {30, 38}, 5: {50}})
+        ),
         patch(
             "bisheng.api.services.f048_system_resource_bootstrap.load_system_owned_resource_inventory",
             AsyncMock(return_value=inventory),
@@ -177,10 +195,10 @@ async def test_projection_writes_only_missing_types_each_in_its_tenant_context()
         ),
         patch("bisheng.permission.application.system_resource_reconcile.reconcile_system_owned_resources", reconcile),
     ):
-        await init_data._project_web_fetch_tool_types()
+        await init_data._project_builtin_tool_types()
 
-    # Tenant 5's other preset type (51) is not a web fetch type and is not inspected.
-    assert {spec.resource_id for spec in inspect.await_args.args[0]} == {"18", "30", "50"}
+    # Tenant 5's other preset type (51) is not a built-in type and is not inspected.
+    assert {spec.resource_id for spec in inspect.await_args.args[0]} == {"18", "30", "38", "50"}
     assert written == [(3, 3), (5, 5)]
     assert get_current_tenant_id() is None
 
@@ -189,7 +207,7 @@ async def test_projection_writes_nothing_when_all_current():
     inventory = SimpleNamespace(resources=(_spec(1, 18),))
     runtime = AsyncMock()
     with (
-        patch.object(init_data, "_web_fetch_tool_types_by_tenant", AsyncMock(return_value={1: 18})),
+        patch.object(init_data, "_builtin_tool_types_by_tenant", AsyncMock(return_value={1: {18}})),
         patch(
             "bisheng.api.services.f048_system_resource_bootstrap.load_system_owned_resource_inventory",
             AsyncMock(return_value=inventory),
@@ -200,6 +218,6 @@ async def test_projection_writes_nothing_when_all_current():
         ),
         patch("bisheng.permission.application.process_runtime.get_f048_process_runtime", runtime),
     ):
-        await init_data._project_web_fetch_tool_types()
+        await init_data._project_builtin_tool_types()
 
     runtime.assert_not_awaited()

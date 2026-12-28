@@ -333,6 +333,7 @@
   "sandboxTestOk": "可连接",
   "sandboxTestEmpty": "没有可测试的地址。请填写沙箱服务地址；留空时使用部署配置中的地址。",
   "webFetchEngineDeepseek": "DeepSeek 网页读取",
+  "webFetchEngineXiaosu": "XiaoSu网页读取",
   "sandboxSourceDefault": "默认值",
   "refresh": "刷新",
   "pleaseSelect": "请选择",
