@@ -5,6 +5,7 @@ from pydantic import BaseModel, ConfigDict
 
 from bisheng.mcp_manage.async_runner import run_mcp_async_task
 from bisheng.mcp_manage.clients.base import BaseMcpClient
+from bisheng.mcp_manage.langchain.knowledge_upload import preflight_knowledge_upload
 from bisheng_langchain.utils.openapi import convert_openapi_field_value
 
 
@@ -32,6 +33,9 @@ class McpTool(BaseModel):
     async def arun(self, *args, **kwargs: Any) -> Any:
         """Use the tool asynchronously."""
         kwargs = self.parse_kwargs_schema(kwargs)
+        observation = await preflight_knowledge_upload(self.mcp_client, self.mcp_tool_name, kwargs)
+        if observation is not None:
+            return observation
         resp = await self.mcp_client.call_tool(self.mcp_tool_name, kwargs)
         return resp
 

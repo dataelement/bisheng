@@ -20,6 +20,7 @@ from bisheng.assistant.domain.schemas.execution import (
     AssistantExecutionContext,
     AssistantMessageContent,
 )
+from bisheng.bootstrap.assistant_knowledge import build_assistant_space_tools
 from bisheng.citation.domain.schemas.citation_schema import CitationRegistryItemSchema
 from bisheng.citation.domain.services.citation_prompt_helper import (
     CitationRegistryCollector,
@@ -207,11 +208,14 @@ class AssistantAgent(AssistantUtils):
     - When there is time information involved in a question, such as recently6Months, yesterday, last year, etc., you need to use the time tool to query the time information.
     """
 
-    def __init__(self, assistant_info: Assistant, chat_id: str, invoke_user_id: int):
+    def __init__(self, assistant_info: Assistant, chat_id: str, invoke_user_id: int, *, allow_knowledge_management: bool = False):
         self.assistant = assistant_info
 
         # To record the data tracking points
         self.invoke_user_id = invoke_user_id
+        # Only the authenticated private chat adapter enables this flag.
+        # Public/Open API and robot invocations must not gain new write tools.
+        self.allow_knowledge_management = allow_knowledge_management
 
         self.chat_id = chat_id
         self.tools: list[BaseTool] = []
@@ -441,6 +445,10 @@ class AssistantAgent(AssistantUtils):
                     access_scope="per_user" if self.assistant.knowledge_auth else "shared",
                 )
             )
+        if space_ids and not is_eplus and getattr(self, "allow_knowledge_management", False):
+            tools.extend(await build_assistant_space_tools(
+                user_id=self.invoke_user_id, tenant_id=self.assistant.tenant_id, space_ids=space_ids,
+            ))
         self.tools = [self.wrap_citation_tool(tool) for tool in tools]
         kb_name_by_id = self._resolve_kb_name_by_id(kb_ids + space_ids)
         for tool in self.tools:
