@@ -2,7 +2,6 @@
 
 import io
 import zipfile
-from unittest.mock import AsyncMock
 
 import pytest
 
@@ -11,35 +10,30 @@ from test.linsight.test_skill_api import BASE, _md_bytes, _zip_bytes
 pytest_plugins = ("test.linsight.test_skill_api",)
 
 
-@pytest.fixture(autouse=True)
-def runtime_permission_scope(monkeypatch):
-    from bisheng.core.context.tenant import current_tenant_id, set_current_tenant_id
-    from bisheng.linsight.domain.models.linsight_skill import LinsightSkillDao
-    from bisheng.linsight.domain.services.user_skills import SkillAvailabilityRepository
-    from test.linsight.test_skill_service import FakeSkillDao
+def test_auto_enabled_skill_is_identified_and_loadable_only_in_runtime(client, migrated_switches):
+    client.post(BASE, files={"file": ("demo.md", _md_bytes(), "text/markdown")})
+    mode_url = f"{BASE}/demo-skill/usage-mode"
+    assert client.patch(mode_url, json={"usage_mode": "auto"}).json()["status_code"] == 200
+    assert client.get(BASE + "/selectable").json()["data"] == []
+    (row,) = client.get(BASE + "/runtime/catalog").json()["data"]
+    assert row["auto_enabled"] is True
+    bundle = client.get(f"{BASE}/runtime/{row['id']}/bundle", params={"version": row["content_hash"]})
+    with zipfile.ZipFile(io.BytesIO(bundle.content)) as archive:
+        assert archive.read("SKILL.md") == _md_bytes()
 
-    async def enabled(*, owner_user_id=0):
-        return [row for row in await FakeSkillDao.list_enabled() if getattr(row, "owner_user_id", 0) == owner_user_id]
-
-    monkeypatch.setattr(LinsightSkillDao, "list_enabled", enabled)
-    monkeypatch.setattr(SkillAvailabilityRepository, "explicit_states", AsyncMock(return_value={}))
-    monkeypatch.setattr("bisheng.utils.http_middleware._check_is_global_super", AsyncMock(return_value=False))
-    allowed = {"enabled": True}
-
-    # Grant whichever actions the caller checks; the catalog now asks for "visible".
-    async def decisions(user, *, resource_type, resource_ids, actions):
-        return {str(i): set(actions) for i in resource_ids} if allowed["enabled"] else {}
-
-    monkeypatch.setattr("bisheng.permission.application.business_authorization.batch_check_business_actions", decisions)
-    token = set_current_tenant_id(1)
-    yield allowed
-    current_tenant_id.reset(token)
+    assert client.patch(mode_url, json={"usage_mode": "default"}).json()["status_code"] == 200
+    (updated,) = client.get(BASE + "/runtime/catalog").json()["data"]
+    assert updated["auto_enabled"] is False and updated["default_checked"] is True
+    assert [skill["id"] for skill in client.get(BASE + "/selectable").json()["data"]] == [row["id"]]
+    migrated_switches[row["id"]] = False
+    assert client.get(BASE + "/runtime/catalog").json()["data"] == []
 
 
 def test_runtime_revocation_hides_catalog_and_blocks_direct_bundle(client, runtime_permission_scope):
     client.post(BASE, files={"file": ("demo.md", _md_bytes(), "text/markdown")})
     row = client.get(BASE + "/runtime/catalog").json()["data"][0]
     runtime_permission_scope["enabled"] = False
+    assert client.get(BASE + "/selectable").json()["data"] == []
     assert client.get(BASE + "/runtime/catalog").json()["data"] == []
     response = client.get(f"{BASE}/runtime/{row['id']}/bundle", params={"version": row["content_hash"]})
     assert response.json()["status_code"] != 200
@@ -101,6 +95,7 @@ def test_runtime_catalog_tells_personal_uploads_from_tenant_skills(client):
     tenant = next(iter(FakeSkillDao.rows.values()))
     # The signed-in end user (MockEndUser.user_id) uploaded this one for themselves.
     personal = LinsightSkill(**{**tenant.model_dump(), "id": tenant.id + 1, "name": "my-notes", "owner_user_id": 99})
+    personal.display_name = "My notes"  # Same-label personal skills shadow the tenant skill.
     FakeSkillDao.rows[personal.name] = personal
     rows = {row["name"]: row["source"] for row in client.get(BASE + "/runtime/catalog").json()["data"]}
     assert rows == {tenant.name: "platform", "my-notes": "personal"}

@@ -21,9 +21,8 @@ from bisheng.common.errcode.base import BaseErrorCode
 from bisheng.linsight.api.endpoints import skill as skill_endpoints
 from bisheng.linsight.domain.services import skill_service as service_module
 from bisheng.linsight.domain.services.skill_service import SkillService
-from test.linsight.fixtures.fake_minio import FakeMinioStorage
-
 from bisheng.linsight.domain.services.skill_store import SkillStore
+from test.linsight.fixtures.fake_minio import FakeMinioStorage
 from test.linsight.test_skill_service import FakeSkillDao
 
 BASE = "/api/v1/linsight/skill"
@@ -40,7 +39,43 @@ class MockEndUser:
 
 
 @pytest.fixture
-def client(tmp_path, monkeypatch):
+def runtime_permission_scope(monkeypatch):
+    from bisheng.core.context.tenant import current_tenant_id, set_current_tenant_id
+    from bisheng.linsight.domain.models.linsight_skill import LinsightSkillDao
+    from bisheng.linsight.domain.services.user_skills import SkillAvailabilityRepository
+    from bisheng.tool.domain.services import user_availability
+
+    async def enabled(*, owner_user_id=0):
+        return [row for row in await FakeSkillDao.list_enabled() if getattr(row, "owner_user_id", 0) == owner_user_id]
+
+    monkeypatch.setattr(LinsightSkillDao, "list_enabled", enabled)
+    allowed = {"enabled": True, "switches": {}}
+    monkeypatch.setattr(user_availability, "_MIGRATED_TENANTS", set())
+    monkeypatch.setattr(SkillAvailabilityRepository, "explicit_states", AsyncMock(return_value=allowed["switches"]))
+    monkeypatch.setattr("bisheng.utils.http_middleware._check_is_global_super", AsyncMock(return_value=False))
+
+    # Exercise the real user filter, granting only skill visibility.
+    async def decisions(user, *, resource_type, resource_ids, actions):
+        assert user.user_id == MockEndUser.user_id and resource_type == "linsight_skill"
+        assert set(actions) == {"visible"}
+        return {str(i): {"visible"} for i in resource_ids} if allowed["enabled"] else {}
+
+    monkeypatch.setattr("bisheng.permission.application.business_authorization.batch_check_business_actions", decisions)
+    token = set_current_tenant_id(1)
+    yield allowed
+    current_tenant_id.reset(token)
+
+
+@pytest.fixture
+def migrated_switches(runtime_permission_scope):
+    from bisheng.tool.domain.services import user_availability
+
+    user_availability._MIGRATED_TENANTS.add(1)
+    return runtime_permission_scope["switches"]
+
+
+@pytest.fixture
+def client(tmp_path, monkeypatch, runtime_permission_scope):
     FakeSkillDao.reset()
     monkeypatch.setattr(service_module, "LinsightSkillDao", FakeSkillDao)
     owner_projection = SimpleNamespace(authorize_created=AsyncMock())
@@ -149,11 +184,13 @@ class TestCrudFlow:
         )
         assert resp.json()["data"]["display_name"] == "季度财报分析v2"
 
-    def test_status_toggle_affects_selectable(self, client):
-        _create_form(client)
+    def test_status_toggle_affects_selectable(self, client, migrated_switches):
+        skill_id = _create_form(client)["data"]["id"]
+        assert client.get(f"{BASE}/selectable").json()["data"] == []
+        migrated_switches[skill_id] = True
         assert len(client.get(f"{BASE}/selectable").json()["data"]) == 1
         resp = client.patch(f"{BASE}/ji-du-cai-bao-fen-xi/status", json={"enabled": False})
-        assert resp.json()["data"] == {"ok": True}
+        assert resp.json()["data"] == {"ok": True, "recommendation_cleared": False}
         assert client.get(f"{BASE}/selectable").json()["data"] == []
 
     def test_delete(self, client):
@@ -161,18 +198,29 @@ class TestCrudFlow:
         assert client.delete(f"{BASE}/ji-du-cai-bao-fen-xi").json()["data"] == {"ok": True}
         assert client.get(f"{BASE}/ji-du-cai-bao-fen-xi").json()["status_code"] == 11053
 
-    def test_selectable_shape(self, client):
-        _create_form(client)
-        item = client.get(f"{BASE}/selectable").json()["data"][0]
-        assert set(item) == {"name", "display_name", "description", "default_checked"}
-        assert item["default_checked"] is False
+    def test_selectable_shape(self, client, migrated_switches):
+        skill = _create_form(client)["data"]
+        migrated_switches[skill["id"]] = True
+        (item,) = client.get(f"{BASE}/selectable").json()["data"]
+        assert item == {
+            "id": skill["id"],
+            "name": skill["name"],
+            "display_name": skill["display_name"],
+            "description": skill["description"],
+            "default_checked": False,
+            "recommended": False,
+            "enabled": True,
+        }
 
-    def test_default_checked_toggle(self, client):
-        _create_form(client)
+    def test_default_checked_toggle(self, client, migrated_switches):
+        skill_id = _create_form(client)["data"]["id"]
+        assert client.get(f"{BASE}/selectable").json()["data"] == []
         resp = client.patch(f"{BASE}/ji-du-cai-bao-fen-xi/default-checked", json={"default_checked": True})
         assert resp.json()["data"] == {"ok": True}
         assert client.get(f"{BASE}/selectable").json()["data"][0]["default_checked"] is True
         assert client.get(BASE).json()["data"]["data"][0]["default_checked"] is True
+        migrated_switches[skill_id] = False
+        assert client.get(f"{BASE}/selectable").json()["data"] == []
 
 
 class TestErrorCodes:
