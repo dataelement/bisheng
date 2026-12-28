@@ -448,6 +448,25 @@ def test_xlsx_recalc_degrades_without_libreoffice(samples, no_soffice_path):
     assert PASS not in out, out
 
 
+def test_xlsx_recalc_bounds_retries_when_libreoffice_crashes(samples, tmp_path):
+    """An open-ended "retry" sent a model into hundreds of hand-written conversions."""
+    fake = tmp_path / "bin" / "soffice"
+    fake.parent.mkdir()
+    fake.write_text(
+        "#!/bin/sh\n"
+        'for a in "$@"; do case "$a" in -env:UserInstallation=file://*) p="${a#-env:UserInstallation=file://}";; esac; done\n'
+        '/bin/mkdir -p "$p/user/basic/Standard"\n'
+        'case "$*" in *terminate_after_init*) exit 0;; esac\n'
+        "echo 'Fatal exception: Signal 11' >&2\n"
+        "exit 134\n"
+    )
+    fake.chmod(0o755)
+    out = run_script("bisheng-xlsx", "recalc_check.py", samples["cjk.xlsx"], path_env=str(fake.parent)).stdout
+
+    assert_mentions(out, "退出码 134", "最多再运行一次本脚本", "第二次仍失败就停止重算", "降级方案")
+    assert "加大 --timeout 重试" not in out, out
+
+
 # --------------------------------------------------------------------------- #
 # docx
 # --------------------------------------------------------------------------- #

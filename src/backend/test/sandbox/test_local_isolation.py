@@ -132,6 +132,7 @@ def test_child_env_is_an_allowlist(monkeypatch: pytest.MonkeyPatch, tmp_path) ->
         "USER",
         "LOGNAME",
         "TZ",
+        *local_isolation.THREAD_LIMIT_ENV,
     }
     assert env["HOME"] == str(tmp_path)
     assert env["TMPDIR"] == os.path.join(str(tmp_path), ".tmp")

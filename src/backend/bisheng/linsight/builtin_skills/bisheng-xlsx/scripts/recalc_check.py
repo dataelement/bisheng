@@ -60,6 +60,14 @@ MACRO = """<?xml version="1.0" encoding="UTF-8"?>
 ERROR_LITERALS = ["#VALUE!", "#DIV/0!", "#REF!", "#NAME?", "#NULL!", "#NUM!", "#N/A"]
 MAX_LOCATIONS = 50
 
+# A model follows this text literally. "Raise --timeout and retry" had no end
+# condition, and a model that ran out of retries hand-wrote soffice conversions
+# and looped on those instead.
+RETRY_ONCE = (
+    "最多再运行一次本脚本（可加 --timeout 120）。第二次仍失败就停止重算，改用降级方案；"
+    "不要继续加大超时，也不要自己写 soffice 命令代替本脚本。"
+)
+
 # '[1]Sheet'!$B$2 — an index into the workbook's external-reference list, i.e. a
 # separate file on disk. openpyxl drops the cached value on save; LibreOffice
 # then cannot resolve the link and bakes in #NAME?, destroying the data.
@@ -222,7 +230,7 @@ def recalc(path: str, timeout: int, force: bool) -> dict:
         try:
             proc = subprocess.run(cmd, capture_output=True, text=True, timeout=remaining + 15)
         except subprocess.TimeoutExpired:
-            return {"error": f"LibreOffice 重算超时（{remaining}s）。加大 --timeout 重试。{calc_hint}"}
+            return {"error": f"LibreOffice 重算超时（{remaining}s）。{RETRY_ONCE}{calc_hint}"}
 
         # The file is the only evidence that counts. soffice exits 0 after doing
         # nothing at all, and it exits non-zero on shutdown noise (macOS prints
@@ -242,7 +250,7 @@ def recalc(path: str, timeout: int, force: bool) -> dict:
             "error": (
                 f"LibreOffice 退出码 {proc.returncode} 但文件没被重写，等于什么都没算{hint}。"
                 f"soffice 输出：{detail[:400] or '（空）'}。"
-                f"重试一次；仍失败就把文件另存一个新名字再试。{calc_hint}"
+                f"{RETRY_ONCE}{calc_hint}"
             )
         }
 
@@ -261,7 +269,7 @@ def report(result: dict) -> None:
         print(f"[未重算] {result['error']}")
         print()
         print("重算未通过 —— 公式没有缓存值，交付出去用户和 pandas 读到的都是空。")
-        print("降级方案：如果这台机器确实没有 Calc，就不要用公式，直接在 Python 里算好写入数值，")
+        print("降级方案：如果没有 LibreOffice / Calc，或重试一次后仍失败，就不要用公式，直接在 Python 里算好写入数值，")
         print("并在表里用一列文字说明计算口径（否则用户改了输入也不会重算）。")
         print()
         print("JSON: " + json.dumps(result, ensure_ascii=False))
