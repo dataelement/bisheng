@@ -1,3 +1,4 @@
+import asyncio
 import json
 from typing import TYPE_CHECKING
 
@@ -111,6 +112,24 @@ class ChatSessionService:
         subject: SessionSubject,
     ) -> MessageSession:
         return await MessageSessionDao.async_insert_one(subject.stamp(session))
+
+    @staticmethod
+    async def create_owned_project_session(session, login_user, project_id):
+        """Insert a new natural-person session and its project membership atomically."""
+        from bisheng.chat_session.domain.repositories.project_session_repository import ProjectSessionRepository
+        from bisheng.chat_session.domain.schemas.projects import ProjectActor
+        from bisheng.common.errcode.chat import ProjectInputError
+
+        actor = ProjectActor(tenant_id=login_user.tenant_id, user_id=login_user.user_id)
+        if session.api_subject_type is not None:
+            raise ProjectInputError()
+        session = SessionSubject.natural_person(tenant_id=actor.tenant_id, user_id=actor.user_id).stamp(session)
+        # Preserve the preparation otherwise done by async_insert_one before
+        # entering the atomic project/session transaction.
+        if not session.group_ids:
+            session.group_ids = [group.group_id for group in await UserGroupDao.aget_user_group(actor.user_id)]
+        await asyncio.to_thread(ProjectSessionRepository.create, actor, session, str(project_id))
+        return session
 
     @staticmethod
     async def rename_session(conversation_id: str, name: str) -> None:

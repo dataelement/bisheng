@@ -48,6 +48,7 @@ from bisheng.citation.domain.services.daily_citation_scope import DailyCitationS
 from bisheng.common.constants.enums.telemetry import ApplicationTypeEnum, BaseTelemetryTypeEnum
 from bisheng.common.dependencies.user_deps import UserPayload
 from bisheng.common.errcode import BaseErrorCode
+from bisheng.common.errcode.chat import ProjectInputError, ProjectUnavailableError
 from bisheng.common.errcode.http_error import ServerError
 from bisheng.common.errcode.knowledge import (
     KnowledgeMediaNoRecognizableAudioError,
@@ -183,14 +184,16 @@ async def initialize_chat(data: APIChatCompletion, login_user: UserPayload):
     if not conversation_id:
         is_new_conversation = True
         conversation_id = uuid4().hex
-        await MessageSessionDao.async_insert_one(
-            MessageSession(
-                chat_id=conversation_id,
-                name="New Chat",
-                flow_type=FlowType.WORKSTATION.value,
-                user_id=login_user.user_id,
-            )
+        new_session = MessageSession(
+            chat_id=conversation_id,
+            name="New Chat",
+            flow_type=FlowType.WORKSTATION.value,
+            user_id=login_user.user_id,
         )
+        if data.project_id is not None:
+            await ChatSessionService.create_owned_project_session(new_session, login_user, data.project_id)
+        else:
+            await MessageSessionDao.async_insert_one(new_session)
         await telemetry_service.log_event(
             user_id=login_user.user_id,
             event_type=BaseTelemetryTypeEnum.NEW_MESSAGE_SESSION,
@@ -1427,7 +1430,12 @@ async def _agent_initialize_chat(
         )
         if session_subject is not None:
             new_session = session_subject.stamp(new_session)
-        await MessageSessionDao.async_insert_one(new_session)
+        if data.project_id is not None:
+            if session_subject is not None:
+                raise ProjectInputError()
+            await ChatSessionService.create_owned_project_session(new_session, login_user, data.project_id)
+        else:
+            await MessageSessionDao.async_insert_one(new_session)
         await telemetry_service.log_event(
             user_id=login_user.user_id,
             event_type=BaseTelemetryTypeEnum.NEW_MESSAGE_SESSION,
@@ -2696,7 +2704,14 @@ async def _task_mode_stream_completion(request: Request, data: APIChatCompletion
     # failures stay best-effort here: the client's start-execute is the fallback.
     from bisheng.workstation.domain.services.task_submit_service import submit_task_turn
 
-    _session, session_version = await submit_task_turn(data, login_user)
+    try:
+        _session, session_version = await submit_task_turn(data, login_user)
+    except ProjectUnavailableError as exc:
+        # The project was deleted elsewhere while this draft was open.
+        return StreamingResponse(
+            iter([exc.to_sse_event_instance_str()]),
+            media_type="text/event-stream",
+        )
 
     # Generate the conversation title straight from the user's question (task
     # mode has no "round complete" moment to hang it on). Reuse the daily-mode

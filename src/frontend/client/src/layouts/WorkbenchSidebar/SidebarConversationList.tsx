@@ -6,7 +6,7 @@ import { useAuthContext, useLocalize, useNavScrolling, useScrollRevealRef } from
 import { useConversationsInfiniteQuery } from '~/hooks/queries/data-provider';
 import type { ConversationListResponse } from '~/types/chat';
 import { cn } from '~/utils';
-import { useMockProjectChats } from './projectsStore';
+import { useProjectMemberships } from './projectsStore';
 import { SidebarSectionLabel } from './SidebarSectionLabel';
 
 const noop = () => undefined;
@@ -45,9 +45,9 @@ export function SidebarConversationList({ leading }: SidebarConversationListProp
     scrollRevealRef(node);
   }, [containerRef, scrollRevealRef]);
 
-  // MOCK: a conversation moved into a project leaves the flat list and shows up
+  // A conversation moved into a project leaves the flat list and shows up
   // under its folder above (see projectsStore).
-  const projectChats = useMockProjectChats();
+  const projectChats = useProjectMemberships();
   const conversations = useMemo(
     () =>
       (data?.pages.flatMap((page) => page.conversations).filter((convo) => convo != null) ?? []).filter(

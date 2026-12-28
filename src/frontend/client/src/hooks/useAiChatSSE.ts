@@ -21,7 +21,7 @@ import { SSE } from "sse.js";
 import type { AgentEvent, ChatMessage, ContentPart } from "~/api/chatApi";
 import { getSSEUrl } from "~/api/chatApi";
 import { translateApiErrorMessage } from "~/api/request";
-import { captureProjectChatCreation } from "~/layouts/WorkbenchSidebar/projectChatCreation";
+import { bindProjectChatCreation, captureProjectChatDraft, type ProjectChatDraft } from "~/layouts/WorkbenchSidebar/projectChatCreation";
 
 /**
  * Structured update emitted as agent SSE events stream in. Consumers merge
@@ -41,6 +41,8 @@ export interface AgentPatch {
 
 export interface SSESubmission {
     payload: Record<string, any>;
+    /** Captured at send time; null explicitly marks a draft outside any project. */
+    projectDraft?: ProjectChatDraft | null;
     userMessage: ChatMessage;
     /** Optional SSE endpoint URL override. Defaults to workstation SSE URL. */
     sseUrl?: string;
@@ -111,7 +113,10 @@ export function openChatStream(
         onTaskHandoff,
         onQuestionFilesUpdate,
     } = submission;
-    const assignProject = captureProjectChatCreation(payload.conversationId, submission.sseUrl);
+    const projectDraft = submission.projectDraft === undefined
+        ? captureProjectChatDraft(payload.conversationId, submission.sseUrl)
+        : submission.projectDraft;
+    const projectIntent = bindProjectChatCreation(projectDraft ?? undefined);
 
     // ---- Agent-mode accumulators ---------------------------------------
     const events: AgentEvent[] = [];
@@ -146,7 +151,7 @@ export function openChatStream(
 
     const sseUrl = submission.sseUrl || getSSEUrl();
     const sse = new SSE(sseUrl, {
-        payload: JSON.stringify(payload),
+        payload: JSON.stringify({ ...payload, ...projectIntent }),
         headers: { "Content-Type": "application/json" },
     });
 
@@ -178,7 +183,6 @@ export function openChatStream(
             // watchdog fire onEnd when the stream drops.
             if (data.event === "linsight_task_handoff") {
                 const handoff = data.data || {};
-                assignProject(String(handoff.chat_id ?? ""));
                 onTaskHandoff?.({
                     session_version_id: String(handoff.session_version_id ?? ""),
                     chat_id: String(handoff.chat_id ?? ""),
@@ -196,7 +200,6 @@ export function openChatStream(
             // --- created: conversation init ---
             if (data.created != null) {
                 const mergedUser = { ...userMessage, ...data.message };
-                assignProject(data.message?.conversationId || userMessage.conversationId);
                 onCreated(
                     data.message?.conversationId || userMessage.conversationId,
                     mergedUser,

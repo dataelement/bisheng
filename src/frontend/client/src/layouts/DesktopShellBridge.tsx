@@ -10,9 +10,11 @@ import { useWorkbenchNavLinks } from './useWorkbenchNavLinks';
 import { splitSidebarEntries, useSidebarEntries } from './WorkbenchSidebar/useSidebarEntries';
 import { usePersonalTokenEnabled } from '~/hooks/useVersionManagementEnabled';
 import { useDesktopLocale } from './useDesktopLocale';
+import { useProjectMigration } from '~/hooks/useProjectMigration';
 
 /** The web app owns grants, labels and ordering; the host owns desktop navigation chrome. */
 export function DesktopShellBridge() {
+  useProjectMigration();
   useDesktopNavigation();
   useDesktopAppearance();
   useDesktopLocale();

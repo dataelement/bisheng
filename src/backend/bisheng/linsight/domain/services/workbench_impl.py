@@ -273,6 +273,7 @@ class LinsightWorkbenchImpl:
         api_meta: dict | None = None,
         telemetry_source: str = "platform",
         session_name: str = "New Chat",
+        project_intent: dict | None = None,
     ) -> tuple[MessageSession, LinsightSessionVersion]:
         """
         Submit user issue and create session
@@ -301,6 +302,7 @@ class LinsightWorkbenchImpl:
             telemetry_source: ``source`` on the NEW_MESSAGE_SESSION event
                 ("api" for Open API submissions).
             session_name: Initial conversation name.
+            project_intent: Project that owns the new session; workbench only.
 
         Returns:
             tuple: (Message Session Model, Inspiration Conversation Version Model)
@@ -358,7 +360,17 @@ class LinsightWorkbenchImpl:
                 if session_subject is not None:
                     message_session = session_subject.stamp(message_session)
 
-                message_session = await MessageSessionDao.async_insert_one(message_session)
+                if project_intent is not None:
+                    from bisheng.chat_session.domain.chat import ChatSessionService
+                    from bisheng.common.errcode.chat import ProjectInputError
+
+                    if session_subject is not None or api_meta is not None:
+                        raise ProjectInputError()
+                    message_session = await ChatSessionService.create_owned_project_session(
+                        message_session, login_user, project_intent["project_id"]
+                    )
+                else:
+                    message_session = await MessageSessionDao.async_insert_one(message_session)
 
                 # RecordTelemetryJournal
                 await telemetry_service.log_event(

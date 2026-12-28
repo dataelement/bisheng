@@ -9,6 +9,8 @@ import { v4 } from "uuid";
 import type { ConversationData, TConversation } from "~/types/chat";
 import { QueryKeys, dataService } from "~/types/chat";
 import { addConversation, updateConvoFields } from "~/utils";
+import { captureProjectChatDraft } from "~/layouts/WorkbenchSidebar/projectChatCreation";
+import { useProjectConversationCache } from "./useChatProjects";
 import store from "~/store";
 import type { SelectedOrgKb } from "~/store/modeltype";
 import { useAuthContext } from "~/hooks/AuthContext";
@@ -230,6 +232,7 @@ export default function useAiChat(initialConversationId: string = "new", isLings
         useKnowledgeSpaceAccess(savedKnowledge, `${draftScope}:${conversationId}`, !shareToken);
 
     const queryClient = useQueryClient();
+    const { created: cacheProjectCreated, titleChanged: cacheProjectTitle } = useProjectConversationCache();
 
     // F035 Track J (TJ-6): task-mode turns reuse the linsight execution machinery
     // (createLinsight seeds the per-SV store, startLinsight kicks off the run, the
@@ -510,6 +513,7 @@ export default function useAiChat(initialConversationId: string = "new", isLings
     const sendMessage = useCallback(
         (text: string, files?: any[] | null, opts?: { taskMode?: boolean }) => {
             if ((!text.trim() && !(files?.length)) || isStreaming) return false;
+            const projectDraft = captureProjectChatDraft(conversationId === "new" ? null : conversationId);
             if (knowledgeAccessBlocked) {
                 showToast({ message: knowledgeAccessMessage, status: "warning" });
                 return false;
@@ -669,6 +673,7 @@ export default function useAiChat(initialConversationId: string = "new", isLings
             // Create SSE submission
             const submission: SSESubmission = {
                 payload,
+                projectDraft: projectDraft ?? null,
                 userMessage,
                 onStart: () => {
                     console.log('[AiChat] SSE stream started');
@@ -703,7 +708,8 @@ export default function useAiChat(initialConversationId: string = "new", isLings
                                 tags: [],
                             } as unknown as TConversation;
 
-                            queryClient.setQueryData<ConversationData>(
+                            cacheProjectCreated(projectDraft, placeholderConvo);
+                            if (!projectDraft) queryClient.setQueryData<ConversationData>(
                                 [QueryKeys.allConversations],
                                 (convoData) => {
                                     if (!convoData) return convoData;
@@ -768,7 +774,8 @@ export default function useAiChat(initialConversationId: string = "new", isLings
                                 isArchived: false,
                                 tags: [],
                             } as unknown as TConversation;
-                            queryClient.setQueryData<ConversationData>(
+                            cacheProjectCreated(projectDraft, placeholderConvo);
+                            if (!projectDraft) queryClient.setQueryData<ConversationData>(
                                 [QueryKeys.allConversations],
                                 (convoData) =>
                                     convoData ? addConversation(convoData, placeholderConvo) : convoData,
@@ -916,6 +923,7 @@ export default function useAiChat(initialConversationId: string = "new", isLings
                             .then((res: { title?: string }) => {
                                 if (!res?.title) return;
                                 setTitle(res.title);
+                                cacheProjectTitle(chat_id, res.title);
                                 queryClient.setQueryData<ConversationData>(
                                     [QueryKeys.allConversations],
                                     (convoData) =>
@@ -1048,6 +1056,7 @@ export default function useAiChat(initialConversationId: string = "new", isLings
                             .then((res: { title?: string }) => {
                                 if (!res?.title) return;
                                 setTitle(res.title);
+                                cacheProjectTitle(finalConvoId, res.title);
                                 queryClient.setQueryData<ConversationData>(
                                     [QueryKeys.allConversations],
                                     (convoData) => {
@@ -1067,6 +1076,7 @@ export default function useAiChat(initialConversationId: string = "new", isLings
                         const sseTitle = data.conversation?.title || data.conversation?.flow_name;
                         if (sseTitle && finalConvoId && finalConvoId !== 'new') {
                             setTitle(sseTitle);
+                            cacheProjectTitle(finalConvoId, sseTitle);
                             queryClient.setQueryData<ConversationData>(
                                 [QueryKeys.allConversations],
                                 (convoData) => {
@@ -1113,7 +1123,7 @@ export default function useAiChat(initialConversationId: string = "new", isLings
             beginStream(turn.cid, submission);
             return true;
         },
-        [knowledgeAccessBlocked, knowledgeAccessMessage, conversationId, isStreaming, chatModel, selectedOrgKbs, setSelectedOrgKbs, bsConfig, adoptConversationId, searchType, selectedAgentTools, dailyTaskSkills, isLingsi, createLinsight, updateLinsight, localize, showToast, queryClient, finishMediaParsing]
+        [knowledgeAccessBlocked, knowledgeAccessMessage, conversationId, isStreaming, chatModel, selectedOrgKbs, setSelectedOrgKbs, bsConfig, adoptConversationId, searchType, selectedAgentTools, dailyTaskSkills, isLingsi, createLinsight, updateLinsight, localize, showToast, queryClient, cacheProjectCreated, cacheProjectTitle, finishMediaParsing]
     );
 
     // --- Stop generating ---
@@ -1138,6 +1148,7 @@ export default function useAiChat(initialConversationId: string = "new", isLings
     const regenerate = useCallback(
         (parentMessageId: string) => {
             if (isStreaming) return;
+            const projectDraft = captureProjectChatDraft(conversationId === "new" ? null : conversationId);
             if (knowledgeAccessBlocked) {
                 showToast({ message: knowledgeAccessMessage, status: "warning" });
                 return;
@@ -1223,6 +1234,7 @@ export default function useAiChat(initialConversationId: string = "new", isLings
 
             const submission: SSESubmission = {
                 payload,
+                projectDraft: projectDraft ?? null,
                 userMessage: parentMsg,
                 onStart: () => {
                     console.log("[AiChat] Regenerate SSE started");

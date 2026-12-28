@@ -104,6 +104,7 @@ export const useUpdateConversationMutation = (
           }
           return updateConversation(convoData, convo);
         });
+        void queryClient.invalidateQueries({ queryKey: ['chat-projects-conversations'] });
       },
     },
   );
@@ -590,6 +591,8 @@ export const useDeleteConversationMutation = (
         );
         const current = queryClient.getQueryData<t.ConversationData>([QueryKeys.allConversations]);
         refetch({ refetchPage: (page, index) => index === (current?.pages.length ?? 1) - 1 });
+        void queryClient.invalidateQueries({ queryKey: ['chat-projects'] });
+        void queryClient.invalidateQueries({ queryKey: ['chat-projects-conversations'] });
         onSuccess?.(_data, vars, context);
       },
       ..._options,
