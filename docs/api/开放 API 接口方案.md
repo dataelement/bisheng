@@ -113,25 +113,25 @@ Authorization: Bearer <API_KEY>
 
 ### 2.3 身份模式
 
-调用时需明确"这次操作以谁的身份执行"。身份模式**只有两种**，通过是否携带 `X-Bisheng-On-Behalf-Of` 请求头选择：
+调用时需明确"这次操作以谁的身份执行"。身份模式**只有两种**，通过是否携带 `X-On-Behalf-Of` 请求头选择：
 
 | 模式 | 请求头 | 数据可见范围 | 资源归属 |
 |---|---|---|---|
 | **服务账号**（默认） | 不传 | 服务账号被授权的范围 | 服务账号 |
-| **代表平台用户** | `X-Bisheng-On-Behalf-Of` | **该用户在 BiSheng 中的权限范围** | 被代表用户 |
+| **代表平台用户** | `X-On-Behalf-Of` | **该用户在 BiSheng 中的权限范围** | 被代表用户 |
 
-此外还有一个可选的 `X-Bisheng-End-User` 头（§2.3.3），用于按你自己的终端用户分区会话。**它不是第三种身份模式**——传与不传，数据可见范围完全相同。
+此外还有一个可选的 `X-End-User` 头（§2.3.3），用于按你自己的终端用户分区会话。**它不是第三种身份模式**——传与不传，数据可见范围完全相同。
 
 两个身份头**互斥**，同时传入返回 `26010`。
 
 #### 2.3.1 服务账号模式
 
-不传 `X-Bisheng-On-Behalf-Of`。所有操作以密钥主体身份执行，数据范围即该服务账号被授权的范围。
+不传 `X-On-Behalf-Of`。所有操作以密钥主体身份执行，数据范围即该服务账号被授权的范围。
 
 适用于两类情况：
 
 - **系统集成**——后台任务、数据管道，本来就没有"终端用户"的概念
-- **对外应用**——你的使用者与 BiSheng 无账号关系，不应受平台用户权限体系约束。此时请配合 §2.3.3 的 `X-Bisheng-End-User` 头做会话分区
+- **对外应用**——你的使用者与 BiSheng 无账号关系，不应受平台用户权限体系约束。此时请配合 §2.3.3 的 `X-End-User` 头做会话分区
 
 两类情况的接口行为完全一致，差别在于**如何设定服务账号的授权范围**：
 
@@ -140,7 +140,7 @@ Authorization: Bearer <API_KEY>
 #### 2.3.2 代表平台用户模式
 
 ```
-X-Bisheng-On-Behalf-Of: 10086
+X-On-Behalf-Of: 10086
 ```
 
 取值为平台用户 ID 或用户名，**每次调用指定一个用户**。适用于你的应用使用者就是 BiSheng 平台用户的情况——检索结果、资源列表会与该用户在 BiSheng 中看到的一致；创建的资源归属该用户，他在 BiSheng 中可以直接看到并管理。
@@ -165,7 +165,7 @@ X-Bisheng-On-Behalf-Of: 10086
 
 #### 具备委托能力的密钥必须每次声明被代表用户
 
-密钥一旦被授予委托能力，它的**每一次**调用都必须携带 `X-Bisheng-On-Behalf-Of`，漏传返回 `26016`（HTTP 400）。没有"可代表也可不代表"的混用密钥——一把密钥的身份模式在签发时就已确定。
+密钥一旦被授予委托能力，它的**每一次**调用都必须携带 `X-On-Behalf-Of`，漏传返回 `26016`（HTTP 400）。没有"可代表也可不代表"的混用密钥——一把密钥的身份模式在签发时就已确定。
 
 > **漏传身份头不会降级执行**——不会返回全量数据，不会返回某个"安全的"公开子集，也不会静默改以服务账号身份执行。这是刻意的设计：静默降级会让你以为拿到的是该用户的数据，而实际上给多了是越权、给少了是功能缺失，且从响应上完全无从察觉。报错能让问题在联调阶段就暴露。
 
@@ -174,18 +174,18 @@ X-Bisheng-On-Behalf-Of: 10086
 #### 2.3.3 外部用户标识（可选）
 
 ```
-X-Bisheng-End-User: crm-user-88f3a2
+X-End-User: crm-user-88f3a2
 ```
 
 取值为你自己的用户标识，格式与含义完全由你定义。
 
-> **`X-Bisheng-End-User` 仅用于会话隔离与审计留痕，不参与任何权限判定。** 平台不认识、不校验、不解析该标识。传与不传，数据可见范围完全相同，**均等于密钥主体（服务账号）的权限边界**。
+> **`X-End-User` 仅用于会话隔离与审计留痕，不参与任何权限判定。** 平台不认识、不校验、不解析该标识。传与不传，数据可见范围完全相同，**均等于密钥主体（服务账号）的权限边界**。
 
 因此，对外应用能访问的数据边界，请通过**给服务账号授予恰当的资源范围**来界定，而不是依赖这个头。
 
 对于工作流、助手这类有会话语义的接口，**建议始终传入该头**。会话本身按接口返回的 `session_id` / `chat_id` 隔离，不传该头不会导致终端用户之间读到彼此的对话；但所有会话会统一归属服务账号，你将无法按终端用户维度做问题追溯。
 
-与 `X-Bisheng-On-Behalf-Of` 同时传入将返回 `26010`——代表平台用户时，会话已归属该用户，无需再做外部分区。
+与 `X-On-Behalf-Of` 同时传入将返回 `26010`——代表平台用户时，会话已归属该用户，无需再做外部分区。
 
 ### 2.4 通用响应结构
 
@@ -227,7 +227,7 @@ X-Bisheng-End-User: crm-user-88f3a2
 | `26006` | 403 | 该接口不支持代表模式 | 改用服务账号模式 |
 | `26007` | 403 | 不允许代表超级管理员或租户管理员 | 改用普通用户身份 |
 | `26010` | 400 | 身份头冲突（两个身份头同时传入） | 只保留一个身份头 |
-| `26016` | 400 | 密钥具备委托能力，但未传 `X-Bisheng-On-Behalf-Of` | 补上身份头；该密钥不允许以服务账号身份调用，需要服务账号模式请另签一把不带委托能力的密钥 |
+| `26016` | 400 | 密钥具备委托能力，但未传 `X-On-Behalf-Of` | 补上身份头；该密钥不允许以服务账号身份调用，需要服务账号模式请另签一把不带委托能力的密钥 |
 
 除上述之外，**资源权限不足**会返回各业务模块自身的错误码（而非 `26003`）——这是刻意区分的，见 §2.2「两层授权」。
 
@@ -982,7 +982,7 @@ X-Bisheng-End-User: crm-user-88f3a2
 | `workflow_id` | string | 是 | 无 | 工作流 ID（UUID）。 |
 | `stream` | boolean | 否 | `true` | `true` 以 SSE 流式返回；`false` 等待执行结束后一次性返回全部事件。 |
 | `session_id` | string | 否 | 无 | 会话 ID。首次调用不传，由服务端生成并在响应中返回；续跑时必须原样回传。 |
-| `input` | object | 否 | 无 | 用户输入内容。仅在工作流处于等待输入状态时需要。 |
+| `input` | object | 否 | 无 | 用户输入内容，按节点 ID 分组，格式见 4.1.3。仅在工作流处于等待输入状态时需要。 |
 | `message_id` | integer | 否 | 无 | 消息 ID。提交用户输入时必填，取自 `input` 事件返回的 `message_id`。 |
 | `override` | object | 否 | 无 | 节点参数覆盖，用于在本次执行中临时调整工作流节点配置。 |
 
@@ -1022,14 +1022,14 @@ data: {"session_id":"<会话ID>","data":{"event":"stream_msg","status":"start", 
 | `data.output_schema.message` | any | 输出的消息内容。 |
 | `data.output_schema.reasoning_content` | string | 推理过程内容。 |
 | `data.output_schema.files` | array | 输出的文件列表。 |
-| `data.input_schema.input_type` | string | 输入形态：`dialog` 对话框输入，`form` 表单输入。 |
+| `data.input_schema.input_type` | string | 输入形态：`dialog_input` 对话框输入，`form_input` 表单输入，`message_inline_input` 输出后输入，`message_inline_option` 输出后选择。 |
 | `data.input_schema.value` | array | 需要用户填写的输入项定义。 |
 
 **输入项定义**（`input_schema.value[]`）
 
 | 字段 | 类型 | 说明 |
 |---|---|---|
-| `key` | string | 输入项标识，提交时作为 `input` 的 key。 |
+| `key` | string | 输入项标识，提交时作为 `input` 内层的 key（见 4.1.3）。 |
 | `type` | string | 输入类型：`dialog` 文本、`select` 选择、`file` 文件。 |
 | `label` | string | 输入项显示名称。 |
 | `value` | any | 默认值。 |
@@ -1059,12 +1059,14 @@ data: {"session_id":"<会话ID>","data":{"event":"stream_msg","status":"start", 
 
 工作流中途需要用户输入时，流程如下：
 
-1. 首次调用不传 `session_id`，从响应中取得 `session_id`。
-2. 收到 `input`（或 `output_with_input_msg` / `output_with_choose_msg`）事件时，记录事件中的 `message_id` 与 `input_schema`。
-3. 携带同一个 `session_id`、上一步的 `message_id`，以及按 `input_schema` 组装的 `input` 对象再次调用本接口，工作流从中断处继续执行。
+1. 首次调用只传 `workflow_id`，从响应中取得 `session_id`。首次调用时传入的 `input` 会被忽略。
+2. 收到 `input`（或 `output_with_input_msg` / `output_with_choose_msg`）事件时，记录事件中的 `message_id`、`node_id` 与 `input_schema`。
+3. 携带同一个 `session_id`、上一步的 `message_id`，以及按 `node_id` 和 `input_schema` 组装的 `input` 对象再次调用本接口，工作流从中断处继续执行。
 4. 重复步骤 2–3 直至收到 `close` 事件。
 
-`input` 对象的 key 取自 `input_schema.value[].key`：
+`input` 对象分两层：外层的 key 是事件中的 `node_id`，内层的 key 取自 `input_schema.value[].key`。缺少 `node_id` 这一层时，接口返回 10543。
+
+对话框输入（`input_type` 为 `dialog_input`）提交文本，内层的 key 通常是 `user_input`：
 
 ```json
 {
@@ -1072,8 +1074,25 @@ data: {"session_id":"<会话ID>","data":{"event":"stream_msg","status":"start", 
   "session_id": "a1b2c3d4_async_task_id",
   "message_id": 12345,
   "input": {
-    "user_choice": "同意",
-    "remark": "已核对无误"
+    "input_a1b2c": {
+      "user_input": "帮我查一下订单状态"
+    }
+  }
+}
+```
+
+表单输入（`input_type` 为 `form_input`）必须包含 `input_schema.value[]` 中的全部 key，不能多也不能少：
+
+```json
+{
+  "workflow_id": "……",
+  "session_id": "a1b2c3d4_async_task_id",
+  "message_id": 12345,
+  "input": {
+    "input_a1b2c": {
+      "user_choice": "同意",
+      "remark": "已核对无误"
+    }
   }
 }
 ```
@@ -1427,7 +1446,7 @@ curl -X POST 'https://<你的部署域名>/api/v2/filelib/retrieve' \
 ```bash
 curl -X POST 'https://<你的部署域名>/api/v2/filelib/retrieve' \
   -H 'Authorization: Bearer bs-sak-xxxxxxxxxxxx' \
-  -H 'X-Bisheng-On-Behalf-Of: 10086' \
+  -H 'X-On-Behalf-Of: 10086' \
   -H 'Content-Type: application/json' \
   -d '{
     "query": "差旅费报销标准",
@@ -1438,17 +1457,30 @@ curl -X POST 'https://<你的部署域名>/api/v2/filelib/retrieve' \
 
 ### 7.3 服务账号模式 + 外部用户标识：调用工作流
 
-对外应用场景。身份仍是服务账号（权限范围不因这个头而改变），额外传入 `X-Bisheng-End-User` 以隔离各终端用户的会话。
+对外应用场景。身份仍是服务账号（权限范围不因这个头而改变），额外传入 `X-End-User` 以隔离各终端用户的会话。
 
 ```bash
+# 第一次调用：启动工作流
 curl -X POST 'https://<你的部署域名>/api/v2/workflow/invoke' \
   -H 'Authorization: Bearer bs-sak-xxxxxxxxxxxx' \
-  -H 'X-Bisheng-End-User: crm-user-88f3a2' \
+  -H 'X-End-User: crm-user-88f3a2' \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "workflow_id": "3fa85f6457174562b3fc2c963f66afa6",
+    "stream": false
+  }'
+
+# 第二次调用：提交用户输入。session_id、message_id 和 node_id 取自第一次调用返回的 input 事件
+curl -X POST 'https://<你的部署域名>/api/v2/workflow/invoke' \
+  -H 'Authorization: Bearer bs-sak-xxxxxxxxxxxx' \
+  -H 'X-End-User: crm-user-88f3a2' \
   -H 'Content-Type: application/json' \
   -d '{
     "workflow_id": "3fa85f6457174562b3fc2c963f66afa6",
     "stream": false,
-    "input": {"question": "帮我查一下订单状态"}
+    "session_id": "<session_id>",
+    "message_id": <message_id>,
+    "input": {"<node_id>": {"user_input": "帮我查一下订单状态"}}
   }'
 ```
 
@@ -1466,9 +1498,9 @@ def build_headers(on_behalf_of: int | None = None,
     """构造请求头。on_behalf_of 与 end_user 互斥，最多传一个。"""
     headers = {"Authorization": f"Bearer {API_KEY}"}
     if on_behalf_of is not None:
-        headers["X-Bisheng-On-Behalf-Of"] = str(on_behalf_of)
+        headers["X-On-Behalf-Of"] = str(on_behalf_of)
     elif end_user is not None:
-        headers["X-Bisheng-End-User"] = end_user
+        headers["X-End-User"] = end_user
     return headers
 
 
@@ -1484,16 +1516,32 @@ def retrieve(query: str, kb_ids: list[int], user_id: int | None = None) -> list[
     return resp.json()["data"]["chunks"]
 
 
-def invoke_workflow(workflow_id: str, user_input: dict, end_user: str) -> dict:
-    """同步调用工作流，按外部用户标识隔离会话。"""
+def invoke_workflow(workflow_id: str, end_user: str, **resume) -> dict:
+    """同步调用工作流，按外部用户标识隔离会话。续跑时传入 session_id、message_id 和 input。"""
     resp = httpx.post(
         f"{BASE_URL}/workflow/invoke",
         headers=build_headers(end_user=end_user),
-        json={"workflow_id": workflow_id, "stream": False, "input": user_input},
+        json={"workflow_id": workflow_id, "stream": False, **resume},
         timeout=120,
     )
     resp.raise_for_status()
-    return resp.json()["data"]
+    body = resp.json()
+    if body["status_code"] != 200:
+        raise RuntimeError(f"{body['status_code']}: {body['status_message']}")
+    return body["data"]
+
+
+def ask_workflow(workflow_id: str, question: str, end_user: str) -> dict:
+    """启动工作流，并把问题提交给对话框输入节点。"""
+    started = invoke_workflow(workflow_id, end_user)
+    waiting = next(e for e in started["events"] if e["event"] == "input")
+    return invoke_workflow(
+        workflow_id,
+        end_user,
+        session_id=started["session_id"],
+        message_id=waiting["message_id"],
+        input={waiting["node_id"]: {"user_input": question}},
+    )
 
 
 def fetch_history(chat_id: str, flow_id: str, page_size: int = 20) -> list[dict]:
@@ -1510,31 +1558,48 @@ def fetch_history(chat_id: str, flow_id: str, page_size: int = 20) -> list[dict]
 
 ### 7.5 流式调用工作流
 
+启动和续跑使用同一个函数。收到 `input` 事件后，携带用户输入再次调用。
+
 ```python
 import json
 import httpx
 
-with httpx.stream(
-    "POST",
-    f"{BASE_URL}/workflow/invoke",
-    headers=build_headers(end_user="crm-user-88f3a2"),
-    json={"workflow_id": workflow_id, "stream": True, "input": {"question": "..."}},
-    timeout=120,
-) as resp:
+
+def stream_workflow(workflow_id: str, end_user: str, **resume) -> tuple[str | None, dict | None]:
+    """打印流式输出。返回会话 ID 和等待输入的事件；工作流已结束时，事件为 None。"""
     session_id = None
-    for line in resp.iter_lines():
-        if not line.startswith("data: "):
-            continue
-        event = json.loads(line[6:])
-        session_id = event["session_id"]
-        data = event["data"]
-        if data["event"] == "stream_msg":
-            print(data["output_schema"]["message"], end="", flush=True)
-        elif data["event"] == "input":
-            # 工作流等待输入：记录 message_id 与 input_schema，续跑时回传
-            break
-        elif data["event"] == "close":
-            break
+    with httpx.stream(
+        "POST",
+        f"{BASE_URL}/workflow/invoke",
+        headers=build_headers(end_user=end_user),
+        json={"workflow_id": workflow_id, "stream": True, **resume},
+        timeout=120,
+    ) as resp:
+        resp.raise_for_status()
+        for line in resp.iter_lines():
+            if not line.startswith("data: "):
+                continue
+            event = json.loads(line[6:])
+            session_id = event["session_id"]
+            data = event["data"]
+            if data["event"] in ("stream_msg", "output_msg"):
+                print(data["output_schema"]["message"], end="", flush=True)
+            elif data["event"] == "input":
+                return session_id, data
+            elif data["event"] == "close":
+                break
+    return session_id, None
+
+
+session_id, waiting = stream_workflow(workflow_id, "crm-user-88f3a2")
+if waiting:
+    stream_workflow(
+        workflow_id,
+        "crm-user-88f3a2",
+        session_id=session_id,
+        message_id=waiting["message_id"],
+        input={waiting["node_id"]: {"user_input": "帮我查一下订单状态"}},
+    )
 ```
 
 ### 7.6 错误处理
@@ -1581,14 +1646,14 @@ def call_api(path: str, **kwargs) -> dict:
 |---|---|
 | 1 | 在平台创建服务账号，按最小必要授予其所需的知识资源、工作流、助手 |
 | 2 | 为该服务账号签发密钥，按需勾选权限位；若集成需要代表平台用户执行，另配可代表范围 |
-| 3 | 改造调用方代码：加 `Authorization: Bearer` 请求头；原先在请求参数里传 `user_id` 的调用改为 `X-Bisheng-On-Behalf-Of` 请求头 |
+| 3 | 改造调用方代码：加 `Authorization: Bearer` 请求头；原先在请求参数里传 `user_id` 的调用改为 `X-On-Behalf-Of` 请求头 |
 
 ### 8.3 变更清单
 
 | 变更 | 影响 | 应对 |
 |---|---|---|
 | **全部端点要求密钥** | 无密钥调用返回 401 | 所有请求补 `Authorization` 头 |
-| **请求参数中的裸 `user_id` 移除** | 原先在请求体或查询参数里传 `user_id` 指定执行身份的调用会返回参数错误 | 改用 `X-Bisheng-On-Behalf-Of` 请求头，并确保密钥已被授予 `delegate` 权限位与可代表范围 |
+| **请求参数中的裸 `user_id` 移除** | 原先在请求体或查询参数里传 `user_id` 指定执行身份的调用会返回参数错误 | 改用 `X-On-Behalf-Of` 请求头，并确保密钥已被授予 `delegate` 权限位与可代表范围 |
 | **工作流上线状态校验** | 原先可调用草稿态工作流，现在会被拒绝 | 先在平台上线目标工作流 |
 | **停止工作流校验会话归属** | 原先可停止任意会话，现在只能停自己的 | 无需改造，除非你的集成依赖了这个行为 |
 | **原「默认操作员」不再作为兜底身份** | 原先所有调用共用一个数据库配置的固定用户，其权限即全部调用的权限边界 | 该用户会被转为服务账号并降权，名下已有资源的归属与可见性不变 |
