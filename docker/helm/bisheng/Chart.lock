@@ -1,9 +1,9 @@
 dependencies:
 - name: bisheng-app-runtime
   repository: file://../../../deploy/kubernetes/app-runtime
-  version: 0.2.1
+  version: 0.2.2
 - name: bisheng-sandbox
   repository: file://../bisheng-sandbox
-  version: 0.2.1
-digest: sha256:d4da78d9af197ceaa54ca716c7d7bec47b428f8ada27cbc1040bf40dec1abf50
-generated: "2026-12-18T15:49:44.59883+08:00"
+  version: 0.2.2
+digest: sha256:ef65c22011dd7285d5d1e27c5a7e0d35cebd5f6a3a5f82f7c860240e82ed5d59
+generated: "2026-12-28T19:41:43.598287+08:00"
