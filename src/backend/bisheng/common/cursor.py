@@ -99,6 +99,8 @@ def decode_cursor(
     except Exception as exc:
         raise CursorDecodeError(f"cursor decode failed: {exc}") from exc
 
+    if not isinstance(payload, dict):
+        raise CursorDecodeError(f"cursor payload is not an object: {type(payload).__name__}")
     if payload.get("v") != CURSOR_SCHEMA_VERSION:
         raise CursorDecodeError(f"unsupported cursor version: {payload.get('v')}")
     if payload.get("s") != expected_context:
