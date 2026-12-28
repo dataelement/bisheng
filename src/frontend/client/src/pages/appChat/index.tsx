@@ -21,7 +21,7 @@ import {
   runningState,
 } from "./store/atoms";
 import { showApiError } from "~/api/request";
-import { Button } from "@bisheng/ui";
+import { Button, StateView, SystemMaintenanceIllustration } from "@bisheng/ui";
 import { createAssistantRuntimeContext } from '~/api/assistantRuntime';
 
 const API_VERSION = "v1";
@@ -257,15 +257,21 @@ export default function AppChat({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- Reload only when the request scope changes, not when cache or localization callbacks render.
   }, [cid, fid, type, effectiveApiVersion, shareToken, isGuestMode]);
 
-  if (loadError)
+  if (loadError) {
+    const serverError = isApiError(loadError) && [loadError.httpStatus, loadError.status_code].some(
+      (status) => status != null && status >= 500 && status < 600,
+    );
     return (
-      <div role="alert">
-        <p>{loadError instanceof Error ? loadError.message : localize("com_ui_error")}</p>
-        <Button variant="outlined" onClick={handleInit}>
-          {localize("com_ui_retry")}
-        </Button>
+      <div role="alert" className="h-full w-full overflow-auto">
+        <StateView
+          image={<SystemMaintenanceIllustration />}
+          title={serverError ? localize("com_app.service_maintenance_title") : localize("com_list_load_failed")}
+          description={serverError || !(loadError instanceof Error) ? localize("com_app.service_maintenance") : loadError.message}
+          action={<Button type="button" onClick={handleInit}>{localize("com_ui_retry")}</Button>}
+        />
       </div>
     );
+  }
 
   if (!cid || readyChatId !== cid || !chatState?.flow) return null;
 

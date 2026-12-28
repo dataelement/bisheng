@@ -3,7 +3,6 @@ import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-rou
 // eslint-disable-next-line no-restricted-imports -- Verify cleanup of the existing conversation stores.
 import { RecoilRoot, useRecoilValue } from 'recoil';
 import { normalizeApiError } from '@bisheng/api-client';
-import type { ComponentProps } from 'react';
 import type { Chat } from '~/@types/chat';
 import { getChatHistoryApi } from '~/api/apps';
 import { showApiError } from '~/api/request';
@@ -23,7 +22,6 @@ jest.mock('~/api/request', () => ({ showApiError: jest.fn() }));
 jest.mock('~/Providers', () => ({ useToastContext: () => ({ showToast: mockToast }) }));
 jest.mock('~/hooks', () => ({ useLocalize: () => (key: string) => key }));
 jest.mock('~/store', () => ({ __esModule: true, default: jest.requireActual('~/store/misc').default }));
-jest.mock('@bisheng/ui', () => ({ Button: ({ children, onClick }: ComponentProps<'button'>) => <button onClick={onClick}>{children}</button> }));
 jest.mock('./ChatView', () => ({ __esModule: true, default: () => <div data-testid="chat-ready" /> }));
 jest.mock('./useWebsocket', () => ({ closeAppChatWebSocket: jest.fn() }));
 
@@ -81,11 +79,26 @@ it('keeps a valid empty history available for a new draft', async () => {
   expect(mockToast).not.toHaveBeenCalled();
 });
 
+it.each([{ status_code: 500 }, { response: { status: 503 } }])('shows the illustrated service state for %j and retries in place', async cause => {
+  const error = normalizeApiError(cause, { message: 'Server error' });
+  jest.mocked(getChatHistoryApi).mockRejectedValueOnce(error);
+  setup();
+  const alert = await screen.findByRole('alert');
+  expect(alert.querySelector('svg')).not.toBeNull();
+  expect(alert.textContent).toContain('com_app.service_maintenance_title');
+  expect(screen.getByText('com_app.service_maintenance')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'com_ui_retry' }));
+  await screen.findByTestId('chat-ready');
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(state().path).toBe('/app/deleted/app/5?origin=apps');
+});
+
 it('keeps ordinary errors retryable', async () => {
   const error = new Error('Network unavailable');
   jest.mocked(getChatHistoryApi).mockRejectedValueOnce(error);
   setup();
   await screen.findByRole('alert');
+  expect(screen.getByText(error.message)).toBeTruthy();
   expect(showApiError).toHaveBeenCalledWith(error);
   fireEvent.click(screen.getByRole('button', { name: 'com_ui_retry' }));
   await screen.findByTestId('chat-ready');
