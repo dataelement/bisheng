@@ -245,8 +245,7 @@ async def test_force_prepares_owner_and_keeps_eligibility_until_business_cleanup
 
 async def test_native_force_child_owner_menu_gate_does_not_inherit_creation(monkeypatch):
     from bisheng.approval.domain.services.user_menu_access_service import UserMenuAccessService
-    from bisheng.database.models.role_access import RoleAccessDao
-    from bisheng.user.domain.models.user_role import UserRoleDao
+    from bisheng.role.application.effective_roles import EffectiveRoles
 
     owner = UserPayload(user_id=131, user_name="unit-owner", user_role=[2], tenant_id=31)
     role_menus = ["workstation", "home"]
@@ -257,20 +256,20 @@ async def test_native_force_child_owner_menu_gate_does_not_inherit_creation(monk
     async def admin_departments(*_args):
         return [SimpleNamespace(id=41)]
 
-    async def roles(*_args):
-        return [SimpleNamespace(role_id=2)]
+    async def policy(*_args, **_kwargs):
+        return EffectiveRoles(131, 31, (2,), (), frozenset(role_menus), False)
 
-    async def menus(*_args):
-        return [SimpleNamespace(third_id=key) for key in role_menus]
+    async def not_tenant_admin(*_args, **_kwargs):
+        return False
 
     async def personal(*_args):
         return []
 
+    monkeypatch.setattr("bisheng.role.application.effective_roles.load_effective_roles", policy)
+    monkeypatch.setattr(LoginUser, "is_home_tenant_admin", not_tenant_admin)
     monkeypatch.setattr(LoginUser, "get_login_user", current_user)
     monkeypatch.setattr(UserDao, "aget_user", current_user)
     monkeypatch.setattr(DepartmentDao, "aget_user_admin_departments", admin_departments)
-    monkeypatch.setattr(UserRoleDao, "aget_user_roles", roles)
-    monkeypatch.setattr(RoleAccessDao, "aget_role_access", menus)
     monkeypatch.setattr(UserMenuAccessService, "list_effective_menu_grants", personal)
     _, actual = await LoginUser.get_roles_web_menu(owner, is_department_admin=True)
     assert {"admin", "system_config", "sys"} <= set(actual) and "create_app" not in actual

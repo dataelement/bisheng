@@ -14,7 +14,7 @@ from bisheng.open_api.api.exception_handlers import open_api_http_status, regist
 from bisheng.open_endpoints.api.endpoints import filelib
 from bisheng.open_endpoints.domain.schemas.filelib import APIAddQAParam, APIAppendQAParam, QueryQAParam
 
-USER = SimpleNamespace(user_id=7)
+USER = SimpleNamespace(user_id=7, user_name="qa-user")
 
 
 # --- query_qa -------------------------------------------------------------

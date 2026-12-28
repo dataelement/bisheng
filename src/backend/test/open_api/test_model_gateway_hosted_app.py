@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import json
 import time
+from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import jwt
@@ -34,7 +35,7 @@ from langchain_core.messages import AIMessage
 
 from bisheng.common.services.config_service import settings
 from bisheng.open_api.domain.models.model_call_record import SUBJECT_KIND_APP_SELF, SUBJECT_KIND_USER
-from bisheng.open_api.domain.services import model_range_policy
+from bisheng.open_api.domain.services import model_range_policy, preview_context
 from bisheng.open_api.domain.services.model_range_policy import (
     ACCESS_TOKEN_HEADER,
     register_access_subject_verifier,
@@ -67,6 +68,12 @@ BODY = {"model": "gpt-4o", "messages": [{"role": "user", "content": "hi"}]}
 
 
 @pytest.fixture(autouse=True)
+def _no_preview_session(monkeypatch):
+    """These credentials belong to published applications, not to a preview."""
+    monkeypatch.setattr(preview_context, "_provider", SimpleNamespace(resolve=AsyncMock(return_value=None)))
+
+
+@pytest.fixture(autouse=True)
 def _restore_ports():
     """Both ports are process-wide; put back whatever was installed.
 
@@ -87,9 +94,11 @@ def _restore_ports():
 def declaration(monkeypatch):
     """Register F055's real adapter over a scripted effective declaration.
 
-    ``load_effective_declaration`` is the only thing stubbed — everything the
-    adapter does with its answer (the tenant comparison, ``model_names``, the
-    ``None`` passthrough) is the shipped code.
+    ``load_effective_declaration`` is stubbed; everything the adapter does with
+    its answer (the tenant comparison, ``model_names``, the ``None`` passthrough)
+    is the shipped code. ``assert_model_binding`` reads the application's saved
+    bindings from the database and is covered by
+    ``knowledge_unification/test_app_model_binding.py``.
     """
     from bisheng.app_publish.domain.services import capability_bus_service
     from bisheng.app_publish.domain.services.capability_bus_service import (
@@ -98,7 +107,8 @@ def declaration(monkeypatch):
     )
 
     def _install(models: tuple[str, ...] | None, *, tenant_id: int = TENANT_ID):
-        async def _load(app_id: str):
+        async def _load(app_id: str, *, purpose: str):
+            assert purpose == "inspect"
             if models is None:
                 # What the adapter is handed for an application that is not
                 # online, was deleted, or has no current version.
@@ -112,6 +122,7 @@ def declaration(monkeypatch):
             )
 
         monkeypatch.setattr(capability_bus_service, "load_effective_declaration", _load)
+        monkeypatch.setattr(HostedAppDeclarationAdapter, "assert_model_binding", AsyncMock(return_value=None))
         register_hosted_app_declaration_port(HostedAppDeclarationAdapter())
 
     return _install

@@ -22,7 +22,7 @@ async def test_ranked_visible_sql_keeps_tenant_state_types_and_cursor(monkeypatc
     fields = {
         Flow: "id name description flow_type logo user_id status create_time update_time is_delete creation_state tenant_id",
         Assistant: "id name desc logo user_id status create_time update_time is_delete tenant_id",
-        App: "id name description logo owner_user_id state create_time update_time tenant_id",
+        App: "id kind name description logo owner_user_id state create_time update_time tenant_id",
         MessageSession: "flow_id flow_type create_time user_id is_delete tenant_id",
     }
     tables = {
@@ -73,6 +73,7 @@ async def test_ranked_visible_sql_keeps_tenant_state_types_and_cursor(monkeypatc
         {
             "id": rid,
             "name": rid,
+            "kind": "app",
             "owner_user_id": 7,
             "tenant_id": 3,
             "state": state,

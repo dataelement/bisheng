@@ -77,7 +77,11 @@ async def test_only_admitted_graph_is_queued_and_override_is_not_applied_twice(p
     gate = AsyncMock(return_value=SimpleNamespace(graph=graph))
     monkeypatch.setattr(module, "prepare_saved", gate, raising=False)
     published.kwargs["override"] = {"node": {"prompt": "safe"}}
+    authorize = AsyncMock()
+    monkeypatch.setattr(module, "require_business_action", authorize)
     await module.PublishedWorkflowService.prepare_invocation(**published.kwargs)
+    # An override edits the graph, so it needs the edit permission, not only invoke.
+    assert authorize.await_args.kwargs == {"resource_type": "workflow", "resource_id": "wf", "action": "edit"}
     gate.assert_awaited_once_with(published.user, "wf", override=published.kwargs["override"])
     published.callback.set_workflow_data.assert_called_once_with(graph)
     published.queue.apply_async.assert_called_once()

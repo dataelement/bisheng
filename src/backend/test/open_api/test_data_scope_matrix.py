@@ -102,7 +102,7 @@ def build_app() -> FastAPI:
             resource_version=0,
             context_version="ctx",
         )
-        allowed = await service(fga).check_action(actor, target, "use")
+        allowed = await service(fga).check_action(actor, target, "visible")
         return {"allowed": allowed, "data_scope": actor.data_scope, "super_admin": actor.super_admin}
 
     app.include_router(router)

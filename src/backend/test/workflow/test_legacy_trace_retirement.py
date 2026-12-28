@@ -50,6 +50,8 @@ def output(monkeypatch):
         ],
         citation_registry_items=items,
         files=[],
+        runtime_warnings=[],
+        node_id="output_1",
         msg="Answer with registered citation",
     )
     data.dict = lambda **kwargs: {"msg": data.msg}

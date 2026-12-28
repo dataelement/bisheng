@@ -11,15 +11,24 @@ inside ``get_open_api_operator`` itself (the MCP face and any other non-APIRoute
 entrance never reaches the marker).
 """
 
+from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
+import pytest
 from fastapi import APIRouter, Depends, FastAPI
 from httpx import ASGITransport, AsyncClient
 
 from bisheng.open_api.api.dependencies import verify_open_api_access
 from bisheng.open_api.api.exception_handlers import register_open_api_exception_handlers
 from bisheng.open_api.domain.scopes import open_api_scope
+from bisheng.open_api.domain.services import preview_context
 from test.open_api.model_gateway_fixtures import hosted_app_principal, service_account_principal
+
+
+@pytest.fixture(autouse=True)
+def _no_preview_session(monkeypatch):
+    """These credentials belong to published applications, not to a preview."""
+    monkeypatch.setattr(preview_context, "_provider", SimpleNamespace(resolve=AsyncMock(return_value=None)))
 
 
 def _app() -> FastAPI:

@@ -5,16 +5,21 @@ from bisheng.open_api.domain.schemas.workstation import OpenDailyChatCompletionR
 from bisheng.workstation.domain.schemas.chat import APIChatCompletion
 
 
-def test_daily_schema_is_internal_schema_minus_exactly_two_fields():
+def test_daily_schema_is_internal_schema_minus_workbench_only_fields():
     assert set(APIChatCompletion.model_fields) - set(OpenDailyChatCompletionReq.model_fields) == {
         "task_mode",
         "use_knowledge_base",
+        # Workbench-only selectors: the Open API does not accept them.
+        "composer_references",
+        "data_source_id",
+        "project_id",
+        "skill_ids",
     }
     assert "files" in OpenDailyChatCompletionReq.model_fields
     assert OpenDailyChatCompletionReq.model_fields["clientTimestamp"].is_required()
 
 
-@pytest.mark.parametrize("field", ["task_mode", "use_knowledge_base", "execution", "turn_id"])
+@pytest.mark.parametrize("field", ["task_mode", "use_knowledge_base", "data_source_id", "execution", "turn_id"])
 def test_daily_schema_forbids_removed_and_unknown_fields(field):
     payload = {"clientTimestamp": "1", "model": "m", field: False}
     with pytest.raises(ValidationError):

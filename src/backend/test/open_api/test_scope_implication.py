@@ -99,6 +99,11 @@ def test_metadata_read_endpoints_require_knowledge_read(endpoint, method, path):
 async def test_metadata_read_endpoints_keep_personal_token_data_scope(monkeypatch):
     denied = AsyncMock(side_effect=PersonalTokenDataScopeError())
     monkeypatch.setattr(knowledge_permission_service, "check_business_action", denied)
+    monkeypatch.setattr(
+        knowledge_permission_service.KnowledgeCompatibilityRepository,
+        "aresource_types",
+        AsyncMock(return_value={23: "knowledge_library"}),
+    )
     knowledge = SimpleNamespace(id=23, user_id=99, metadata_fields=[])
     knowledge_repo = SimpleNamespace(find_by_id=AsyncMock(return_value=knowledge))
     file_repo = SimpleNamespace(get_user_metadata_by_knowledge_file_ids=AsyncMock())

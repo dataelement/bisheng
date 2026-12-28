@@ -284,11 +284,9 @@ async def test_endpoint_duplicate_file_keeps_the_200_status_3_contract(api, monk
     ingest.assert_not_awaited()
 
 
-@pytest.mark.parametrize("knowledge_type", [1, 3])
-async def test_endpoint_rejects_non_document_knowledge(api, monkeypatch, knowledge_type):
-    monkeypatch.setattr(
-        filelib.KnowledgeDao, "aquery_by_id", AsyncMock(return_value=SimpleNamespace(type=knowledge_type))
-    )
+async def test_endpoint_rejects_qa_knowledge(api, monkeypatch):
+    """Knowledge spaces are accepted: see knowledge_unification/test_legacy_space_chunks.py."""
+    monkeypatch.setattr(filelib.KnowledgeDao, "aquery_by_id", AsyncMock(return_value=SimpleNamespace(type=1)))
 
     response = await api.client.post("/api/v2/filelib/chunks_string", json=_BODY, headers=AUTH)
 

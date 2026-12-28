@@ -17,8 +17,9 @@ BACKEND_ROOT = Path(__file__).resolve().parents[2]
 
 # file (relative to src/backend) -> exact number of "is_global_super" tokens.
 AUDITED_ADMIN_READS = {
-    # 2x system_scope (both guarded by _f066_data_scope_narrowed) + one helper.
-    "bisheng/knowledge/domain/services/knowledge_space_service.py": 3,
+    # 3x system_scope (all guarded by _f066_data_scope_narrowed) + the actor handed to
+    # the download check, which runs on the web path only.
+    "bisheng/knowledge/domain/services/knowledge_space_service.py": 4,
     # init_login_user real-role resolution feeding the v2 operator facade.
     "bisheng/open_endpoints/domain/utils.py": 2,
 }
@@ -44,11 +45,17 @@ def test_open_endpoints_grow_no_new_admin_identity_reads():
     assert hits == [("bisheng/open_endpoints/domain/utils.py", 2)], hits
 
 
-def test_narrowed_guard_is_wired_to_both_system_scope_reads():
+def test_narrowed_guard_is_wired_to_every_system_scope_read():
     text = (BACKEND_ROOT / "bisheng" / "knowledge" / "domain" / "services" / "knowledge_space_service.py").read_text(
         encoding="utf-8"
     )
-    assert text.count("bool(self.login_user.is_global_super) and not _f066_data_scope_narrowed()") == 2, (
+    reads = [
+        line.strip()
+        for line in text.splitlines()
+        if line.strip().startswith("system_scope = ") and "is_global_super" in line
+    ]
+    assert len(reads) == 3
+    assert all(line.endswith("and not _f066_data_scope_narrowed()") for line in reads), (
         "a system_scope read lost its F066 guard"
     )
 

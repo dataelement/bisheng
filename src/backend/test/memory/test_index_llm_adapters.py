@@ -240,7 +240,8 @@ def test_memory_calls_not_governed_by_personal_credits(monkeypatch):
     from bisheng.dsh.domain.services import chat_credits
 
     monkeypatch.setattr(
-        "bisheng.common.services.config_service.settings", SimpleNamespace(dsh=SimpleNamespace(enabled=True))
+        "bisheng.common.services.config_service.settings",
+        SimpleNamespace(credit_billing=SimpleNamespace(enabled=True)),
     )
     assert chat_credits.governed(SimpleNamespace(app_type=ApplicationTypeEnum.MEMORY.value)) is False
     assert chat_credits.governed(SimpleNamespace(app_type="daily_chat")) is True
