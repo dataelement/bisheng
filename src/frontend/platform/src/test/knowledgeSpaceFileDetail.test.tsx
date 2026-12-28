@@ -1,8 +1,11 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import useKnowledgeStore from "@/pages/KnowledgePage/useKnowledgeStore";
 import { SpaceFileDetail } from "@/pages/KnowledgePage/components/SpaceFileDetail";
+import { SpaceUploadPreview } from "@/pages/KnowledgePage/components/SpaceUploadPreview";
+import { initialWizardStrategy, wizardOverrides } from "@/pages/KnowledgePage/components/uploadWizardRules";
+import { uploadDefaults } from "./uploadWizardFixtures";
 import type { FileMetadata } from "@/controllers/API/knowledgeIndex";
 
 const mock = vi.hoisted(() => ({
@@ -17,7 +20,7 @@ const mock = vi.hoisted(() => ({
   remove: vi.fn(),
   metadata: vi.fn(),
   schema: vi.fn(),
-  confirm: vi.fn(),
+  removePreview: vi.fn(),
   error: vi.fn(),
   callbacks: [] as ((index: number, text: string) => unknown)[],
 }));
@@ -38,11 +41,8 @@ vi.mock("@/controllers/API/knowledgeProcessing", () => ({
   readProcessingTarget: mock.target,
   readMetadataSchema: mock.schema,
 }));
-vi.mock("@/components/bs-ui/alertDialog/useConfirm", () => ({
-  bsConfirm: (options: { onOk: () => unknown }) => {
-    mock.confirm(options);
-    return options.onOk();
-  },
+vi.mock("@/controllers/API/knowledgeUploadPreview", () => ({
+  knowledgeUploadPreviewApi: { delete: mock.removePreview },
 }));
 vi.mock("@/pages/KnowledgePage/components/SpaceProcessingProgress", () => ({
   SpaceProcessingProgress: () => null,
@@ -122,7 +122,7 @@ function setup() {
       />
     </QueryClientProvider>
   );
-  return { draw, back, process };
+  return { draw, back, process, client };
 }
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -202,8 +202,11 @@ it("searches chunks at the first page and preserves the file target for deletion
   });
   await waitFor(() => expect(mock.chunks).toHaveBeenCalledWith(7, 89, 1, "pump"));
   fireEvent.click(await screen.findByRole("button", { name: "delete-0" }));
+  const dialog = await screen.findByRole("alertdialog");
+  expect(mock.remove).not.toHaveBeenCalled();
+  fireEvent.click(within(dialog).getAllByRole("button")[1]);
   await waitFor(() => expect(mock.remove).toHaveBeenCalledWith(7, 89, chunk));
-  expect(mock.confirm).toHaveBeenCalledOnce();
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
   fireEvent.click(await screen.findByRole("button", { name: "segment.adjustStrategy" }));
   expect(f.process).toHaveBeenCalledOnce();
 });
@@ -373,4 +376,90 @@ it("clears the previous chunk's selected boxes before editing a different chunk"
   act(() => useKnowledgeStore.getState().setSelectedBbox([{ page: 2, bbox: [2, 3, 4, 5] }]));
   await act(async () => { await mock.callbacks[mock.callbacks.length - 1](0, "Delayed first edit"); });
   expect(mock.save).toHaveBeenCalledWith(7, 89, chunk, "Delayed first edit");
+});
+
+function renderDeletion(entry: "detail" | "upload") {
+  const { draw, client } = setup();
+  const other = { text: "Second", metadata: { chunk_index: 1 } };
+  const chunks = [chunk, other];
+  if (entry === "detail") {
+    mock.chunks.mockResolvedValueOnce({ data: chunks, total: 2 })
+      .mockResolvedValue({ data: [other], total: 1 });
+    const { unmount } = render(draw());
+    return { remove: mock.remove, result: {}, unmount };
+  }
+  const file = {
+    id: "a".repeat(32), fileName: "Manual.pdf", file_path: "tmp/manual",
+    suffix: "pdf", fileType: "file" as const, split_rule: {},
+  };
+  const strategy = initialWizardStrategy(uploadDefaults, 7, [file]);
+  const value = {
+    preview_id: "preview", revision: 4, status: "completed" as const,
+    data: { chunks, parse_type: "pdf", file_url: "/Manual.pdf", partitions: {} },
+  };
+  const record = { value, fingerprint: JSON.stringify(wizardOverrides(strategy, file.file_path)) };
+  const { unmount } = render(
+    <QueryClientProvider client={client}>
+      <SpaceUploadPreview scope={scope} spaceId={7} strategy={strategy} editable
+        book={{ [file.id]: record }} onBusy={vi.fn()} onPreview={vi.fn()} />
+    </QueryClientProvider>,
+  );
+  const result = { ...value, revision: 5, data: { ...value.data, chunks: [other] } };
+  return { remove: mock.removePreview, result, unmount };
+}
+
+it.each(["detail", "upload"] as const)("closes %s deletion only after success and blocks duplicate submits", async (entry) => {
+  const { remove, result } = renderDeletion(entry);
+  const pending = deferred<unknown>();
+  remove.mockReturnValueOnce(pending.promise);
+  fireEvent.click(await screen.findByRole("button", { name: "delete-0" }));
+  const dialog = await screen.findByRole("alertdialog");
+  const confirm = within(dialog).getAllByRole("button")[1];
+  fireEvent.click(confirm);
+  expect(confirm).toBeDisabled();
+  fireEvent.click(confirm);
+  await waitFor(() => expect(remove).toHaveBeenCalledOnce());
+  if (entry === "upload") {
+    expect(remove).toHaveBeenCalledWith(7, "a".repeat(32), "preview", 0, 4, expect.any(AbortSignal));
+  }
+  await act(async () => pending.resolve(result));
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+  expect(await screen.findByRole("textbox", { name: "chunk-1" })).toBeVisible();
+  expect(screen.queryByRole("textbox", { name: "chunk-0" })).toBeNull();
+  expect(remove).toHaveBeenCalledOnce();
+});
+
+it.each(["detail", "upload"] as const)("keeps %s deletion retryable in the same dialog on failure", async (entry) => {
+  const { remove, result } = renderDeletion(entry);
+  const failure = new Error("Delete failed");
+  remove.mockRejectedValueOnce(failure).mockResolvedValueOnce(result);
+  fireEvent.click(await screen.findByRole("button", { name: "delete-0" }));
+  const dialog = await screen.findByRole("alertdialog");
+  const confirm = within(dialog).getAllByRole("button")[1];
+  fireEvent.click(confirm);
+  await waitFor(() => expect(mock.error).toHaveBeenCalledWith(failure));
+  expect(dialog).toBeVisible();
+  expect(confirm).toBeEnabled();
+  fireEvent.click(confirm);
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+  expect(remove).toHaveBeenCalledTimes(2);
+  expect(remove.mock.calls[1]).toEqual(remove.mock.calls[0]);
+});
+
+it.each(["detail", "upload"] as const)("cancels a failed %s delete without leaving a pending write", async (entry) => {
+  const { remove, unmount } = renderDeletion(entry);
+  remove.mockRejectedValueOnce(new Error("Delete failed"));
+  fireEvent.click(await screen.findByRole("button", { name: "delete-0" }));
+  const dialog = await screen.findByRole("alertdialog");
+  const [cancel, confirm] = within(dialog).getAllByRole("button");
+  fireEvent.click(confirm);
+  await waitFor(() => expect(mock.error).toHaveBeenCalledOnce());
+  fireEvent.click(cancel);
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+  expect(screen.queryByText("detail.save_failed")).toBeNull();
+  fireEvent.click(await screen.findByRole("button", { name: "delete-0" }));
+  await screen.findByRole("alertdialog");
+  unmount();
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+  expect(remove).toHaveBeenCalledOnce();
 });

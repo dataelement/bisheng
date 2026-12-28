@@ -91,7 +91,8 @@ export function SpaceFileDetail({ scope, spaceId, fileId, initialFile, onBack, o
     bsConfirm({
       title: t("f118.index_delete_chunk"),
       desc: t("f118.index_delete_chunk"),
-      onOk: () => model.handleDelete(index),
+      signal: model.lifetime.current?.signal,
+      onOk: (close) => model.handleDelete(index, close),
     });
   return (
     <section

@@ -243,7 +243,7 @@ function PreviewPane({
       })),
     [data, drafts],
   );
-  const write = async (operation: () => Promise<UploadPreview>) => {
+  const write = async (operation: () => Promise<UploadPreview>, onDeleted?: () => void) => {
     if (!alive.current || locked.current || !editable) return;
     locked.current = true;
     setSaving(true);
@@ -254,8 +254,10 @@ function PreviewPane({
       setEdited(next);
       setDrafts({});
       setFailed(null);
+      onDeleted?.();
     } catch (error) {
       if (alive.current) {
+        if (onDeleted) throw error;
         setFailed({ run: operation });
         showApiError(error);
       }
@@ -385,16 +387,18 @@ function PreviewPane({
               bsConfirm({
                 desc: t("f118.index_delete_chunk"),
                 signal: writeController.current?.signal,
-                onOk: () =>
-                  write(() =>
-                    knowledgeUploadPreviewApi.delete(
-                      spaceId,
-                      file.id,
-                      value.preview_id,
-                      index,
-                      value.revision,
-                      writeController.current?.signal,
-                    ),
+                onOk: (close) =>
+                  write(
+                    () =>
+                      knowledgeUploadPreviewApi.delete(
+                        spaceId,
+                        file.id,
+                        value.preview_id,
+                        index,
+                        value.revision,
+                        writeController.current?.signal,
+                      ),
+                    close,
                   ),
               })
             }
