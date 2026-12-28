@@ -18,7 +18,7 @@ from test.open_api.task_mode_support import CONFIG, LOGIN_USER, delegated_princi
 @pytest.fixture
 def workbench(monkeypatch):
     monkeypatch.setattr(
-        "bisheng.llm.domain.services.LLMService.get_workbench_llm",
+        "bisheng.llm.domain.services.LLMService.get_workbench_llm_candidates",
         AsyncMock(return_value=SimpleNamespace(linsight_default_model_id="7")),
     )
 
@@ -34,7 +34,7 @@ async def test_task_config_lists_models_default_tools_and_skills(task_mode_seams
 
 async def test_default_model_outside_the_list_is_not_advertised(task_mode_seams, monkeypatch):
     monkeypatch.setattr(
-        "bisheng.llm.domain.services.LLMService.get_workbench_llm",
+        "bisheng.llm.domain.services.LLMService.get_workbench_llm_candidates",
         AsyncMock(return_value=SimpleNamespace(linsight_default_model_id="99")),
     )
     config = await OpenTaskModeService.task_config(sa_principal(), LOGIN_USER)

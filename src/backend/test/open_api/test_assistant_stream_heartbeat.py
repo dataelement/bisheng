@@ -11,14 +11,17 @@ class ConnectedRequest:
 
 
 async def test_stream_with_heartbeat_emits_ping_while_source_is_idle():
+    ready = asyncio.Event()
+
     async def source():
-        await asyncio.sleep(0.03)
+        await ready.wait()
         yield "data: chunk\n\n"
 
-    stream = stream_with_heartbeat(ConnectedRequest(), source(), heartbeat_seconds=0.01)
+    stream = stream_with_heartbeat(ConnectedRequest(), source(), heartbeat_seconds=0.05)
 
     assert await anext(stream) == ": ping\n\n"
     assert await anext(stream) == ": ping\n\n"
+    ready.set()
     assert await anext(stream) == "data: chunk\n\n"
 
 

@@ -13,6 +13,8 @@ from bisheng.memory.domain.services.audit import ACTIONS, MemoryAudit
 from bisheng.memory.domain.services.metrics import MemoryMetrics
 from test.memory.conftest import TENANT_A, TENANT_B, USER_1
 
+DAY = "2026-11-13"
+
 
 class FakeAuditWriter:
     def __init__(self):
@@ -62,7 +64,8 @@ def _item(ctx, **kw):
     )
 
 
-async def test_ac102_counters_increment_and_flush_split_by_tenant_scene_app(memory_db, kv, make_ctx):
+async def test_ac102_counters_increment_and_flush_split_by_tenant_scene_app(memory_db, kv, make_ctx, monkeypatch):
+    monkeypatch.setattr(m, "_today", lambda: DAY)
     metrics = MemoryMetrics(kv)
     a = make_ctx(scene="assistant", app_id="asst-1")
     b = make_ctx(tenant_id=TENANT_B, scene="daily")
@@ -70,7 +73,7 @@ async def test_ac102_counters_increment_and_flush_split_by_tenant_scene_app(memo
         await metrics.incr(a, name)
     await metrics.incr(a, m.ADDED_EXPLICIT, 2)
     await metrics.incr(b, m.ADDED_AUTO)
-    await metrics.flush(day="2026-11-13")
+    await metrics.flush(day=DAY)
     async with _db.async_session() as s:
         rows = (await s.exec(select(MemoryMetricDaily))).all()
     by_key = {(r.tenant_id, r.scene, r.app_id, r.metric): r.value for r in rows}
@@ -79,7 +82,7 @@ async def test_ac102_counters_increment_and_flush_split_by_tenant_scene_app(memo
     assert {r.metric for r in rows if r.tenant_id == TENANT_A} == set(m.ALL_COUNTERS)
     # flushing twice in a day accumulates, Redis was drained
     await metrics.incr(a, m.ADDED_EXPLICIT)
-    await metrics.flush(day="2026-11-13")
+    await metrics.flush(day=DAY)
     async with _db.async_session() as s:
         row = (
             await s.exec(
@@ -91,7 +94,8 @@ async def test_ac102_counters_increment_and_flush_split_by_tenant_scene_app(memo
     assert row.value == 4
 
 
-async def test_ac102_read_sets_update_item_columns(memory_db, kv, make_ctx):
+async def test_ac102_read_sets_update_item_columns(memory_db, kv, make_ctx, monkeypatch):
+    monkeypatch.setattr(m, "_today", lambda: DAY)
     metrics = MemoryMetrics(kv)
     ctx = make_ctx()
     items = [_item(ctx, detail_object_key=f"k{i}") for i in range(4)]
@@ -101,7 +105,7 @@ async def test_ac102_read_sets_update_item_columns(memory_db, kv, make_ctx):
         await s.commit()
     await metrics.mark_read(ctx, [items[0].id, items[1].id])
     await metrics.mark_detail_read(ctx, [items[0].id])
-    await metrics.flush(day="2026-11-13")
+    await metrics.flush(day=DAY)
     assert await metrics.count_never_read(TENANT_A) == 2
     assert await metrics.detail_read_ratio(TENANT_A) == 0.25
 

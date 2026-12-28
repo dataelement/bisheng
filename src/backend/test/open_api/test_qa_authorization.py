@@ -1,5 +1,5 @@
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 from fastapi import HTTPException
@@ -192,6 +192,7 @@ async def test_batch_permission_isolates_invalid_legacy_resource(monkeypatch):
     monkeypatch.setattr(business_authorization, "resolve_permission_actor", resolve_actor)
     monkeypatch.setattr(business_authorization, "get_f048_resource_registry", get_registry)
     monkeypatch.setattr(business_authorization, "get_f048_runtime", get_runtime)
+    monkeypatch.setattr(business_authorization, "_require_creation_ready", AsyncMock())
 
     action_map = await business_authorization.batch_check_business_actions(
         object(),

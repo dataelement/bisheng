@@ -28,12 +28,8 @@ async def test_creation_audit_reads_committed_workflow(managed_db, monkeypatch, 
     monkeypatch.setattr(audit_log, "get_sync_db_session", managed_db.sync_sessions)
     monkeypatch.setattr("bisheng.api.services.audit_log.UserGroupDao.get_user_group", Mock(return_value=[]))
     monkeypatch.setattr(org_snapshot, "resolve_user_dept", Mock(return_value=(-1, None)))
-    prepared = SimpleNamespace(verified=SimpleNamespace(references=()))
-    runtime = SimpleNamespace(
-        aprepare_source_bindings=AsyncMock(return_value=prepared),
-        aapply_source_bindings=AsyncMock(),
-    )
-    monkeypatch.setattr(service, "get_reference_binding_runtime", AsyncMock(return_value=runtime))
+    monkeypatch.setattr(service, "sync_workflow_usage", AsyncMock())
+    monkeypatch.setattr(service, "notify_reference_sync", AsyncMock())
     monkeypatch.setattr(
         service, "get_f048_resource_adapter", AsyncMock(return_value=SimpleNamespace(authorize_created=AsyncMock()))
     )

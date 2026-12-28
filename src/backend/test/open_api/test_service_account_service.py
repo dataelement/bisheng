@@ -9,6 +9,7 @@ from bisheng.common.errcode.open_api import (
     ServiceAccountNotFoundError,
     ServiceAccountOwnerInvalidError,
 )
+from bisheng.common.services.config_service import settings
 from bisheng.core.context.tenant import current_tenant_id
 from bisheng.database.models.tenant import UserTenant
 from bisheng.open_api.domain.models.api_credential import SUBJECT_KIND_SERVICE_ACCOUNT, ApiCredential
@@ -59,7 +60,8 @@ async def test_owner_must_be_active_and_in_same_tenant(open_api_db, fake_redis, 
         )
 
 
-async def test_global_super_without_scope_cannot_create_from_owner(open_api_db, fake_redis, audit_events):
+async def test_global_super_without_scope_cannot_create_from_owner(open_api_db, fake_redis, audit_events, monkeypatch):
+    monkeypatch.setattr(settings.multi_tenant, "enabled", True)
     await seed_user(open_api_db, 10, 2)
     token = current_tenant_id.set(None)
     try:
@@ -174,7 +176,8 @@ async def test_a_taken_name_is_a_business_error_not_a_500(open_api_db, fake_redi
     assert kept.name == "sync" and kept.description == "same name"
 
 
-async def test_the_same_name_is_free_in_another_tenant(open_api_db, fake_redis, audit_events):
+async def test_the_same_name_is_free_in_another_tenant(open_api_db, fake_redis, audit_events, monkeypatch):
+    monkeypatch.setattr(settings.multi_tenant, "enabled", True)
     await seed_user(open_api_db, 10, 1)
     await seed_user(open_api_db, 20, 2)
     await ServiceAccountService.create(actor(), ServiceAccountCreate(name="sync", resource_owner_user_id=10))

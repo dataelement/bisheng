@@ -15,10 +15,12 @@ from types import SimpleNamespace
 import pytest
 
 from bisheng.common.errcode.open_api import ServiceAccountNotFoundError
+from bisheng.common.services.config_service import settings
 from bisheng.core.context.tenant import (
     bypass_tenant_filter,
     current_tenant_id,
     set_admin_scope_tenant_id,
+    set_is_management_api,
 )
 from bisheng.database.models.tenant import UserTenant
 from bisheng.open_api.api.endpoints import service_account as account_endpoints
@@ -35,6 +37,12 @@ from bisheng.user.domain.models.user import User
 
 ROOT_TENANT = 1
 CHILD_TENANT = 5
+
+
+@pytest.fixture(autouse=True)
+def _multi_tenant(monkeypatch):
+    """With multi-tenancy off every account is created in the default tenant."""
+    monkeypatch.setattr(settings.multi_tenant, "enabled", True)
 
 
 def actor(user_id=2, tenant_id=ROOT_TENANT, *, is_global_super=False):
@@ -207,6 +215,8 @@ async def test_global_super_admin_follows_the_active_admin_scope(open_api_db, tw
         with pytest.raises(ServiceAccountNotFoundError):
             await ServiceAccountService.get_row(child.id)
 
+        # The scope only applies to management endpoints, which the middleware marks.
+        management_token = set_is_management_api(True)
         set_admin_scope_tenant_id(CHILD_TENANT)
         try:
             assert (await ServiceAccountService.get_row(child.id)).id == child.id
@@ -217,6 +227,7 @@ async def test_global_super_admin_follows_the_active_admin_scope(open_api_db, tw
             assert [item.id for item in page.data] == [child.id]
         finally:
             set_admin_scope_tenant_id(None)
+            management_token.var.reset(management_token)
     finally:
         current_tenant_id.reset(token)
 

@@ -94,6 +94,7 @@ def test_qa_retriever_stringifies_non_string_question():
 def test_knowledge_retriever_skips_retriever_setup_for_empty_questions():
     node = object.__new__(KnowledgeRetriever)
     node.id = "knowledge_retriever_test"
+    node._knowledge_type = "knowledge"
     node._output_keys = ["retrieved_result"]
     node.init_user_question = MagicMock(return_value=[""])
     node.init_user_info = MagicMock()
@@ -124,6 +125,7 @@ def test_knowledge_retriever_skips_retriever_setup_for_empty_questions():
 def test_rag_node_skips_retrieval_for_empty_questions():
     node = object.__new__(RagNode)
     node.id = "rag_test"
+    node._knowledge_type = "knowledge"
     node.name = "RAG"
     node._llm = MagicMock()
     node._qa_prompt = MagicMock(input_variables=[])

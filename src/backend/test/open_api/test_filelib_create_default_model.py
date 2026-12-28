@@ -15,6 +15,7 @@ from fastapi import HTTPException
 import bisheng.llm.domain.share_fallback as share_fallback
 import bisheng.open_endpoints.api.endpoints.filelib as filelib
 from bisheng.common.errcode.knowledge import KnowledgeNoEmbeddingError
+from bisheng.knowledge.application.legacy_documents import LegacyDocumentsApplication
 from bisheng.knowledge.domain.models.knowledge import KnowledgeCreate, KnowledgeTypeEnum
 from bisheng.knowledge.domain.services import knowledge_service as ks_module
 from bisheng.knowledge.domain.services.knowledge_service import KnowledgeService
@@ -47,19 +48,18 @@ def env(monkeypatch):
     return SimpleNamespace(knowledge_llm=knowledge_llm, lookup=lookup, created=created)
 
 
-@pytest.mark.parametrize("ktype", [KnowledgeTypeEnum.NORMAL.value, KnowledgeTypeEnum.QA.value])
 @pytest.mark.parametrize("model", [None, "", "  "])
-async def test_omitted_model_uses_tenant_default(env, ktype, model):
-    req = KnowledgeCreate(name="kb", type=ktype, model=model)
+async def test_omitted_model_uses_tenant_default(env, model):
+    req = KnowledgeCreate(name="kb", type=KnowledgeTypeEnum.QA.value, model=model)
     resp = await filelib.create(request=None, knowledge=req, version_repo=None, doc_repo=None)
 
-    assert resp.data == {"model": "42", "type": ktype}
-    env.knowledge_llm.assert_awaited_once_with(tenant_id=TENANT_ID)
+    assert resp.data == {"model": "42", "type": KnowledgeTypeEnum.QA.value}
+    env.knowledge_llm.assert_awaited_once_with(tenant_id=TENANT_ID, slots=("embedding_model_id",))
     env.lookup.assert_awaited_once_with(42)
 
 
 async def test_explicit_model_is_kept_and_default_not_read(env):
-    req = KnowledgeCreate(name="kb", type=0, model=12)
+    req = KnowledgeCreate(name="kb", type=KnowledgeTypeEnum.QA.value, model=12)
     resp = await filelib.create(request=None, knowledge=req, version_repo=None, doc_repo=None)
 
     assert resp.data["model"] == "12"
@@ -69,7 +69,7 @@ async def test_explicit_model_is_kept_and_default_not_read(env):
 
 async def test_no_tenant_default_still_raises_10901(env):
     env.knowledge_llm.return_value = KnowledgeLLMConfig(embedding_model_id=None)
-    req = KnowledgeCreate(name="kb", type=0)
+    req = KnowledgeCreate(name="kb", type=KnowledgeTypeEnum.QA.value)
 
     with pytest.raises(HTTPException) as caught:
         await filelib.create(request=None, knowledge=req, version_repo=None, doc_repo=None)
@@ -80,13 +80,29 @@ async def test_no_tenant_default_still_raises_10901(env):
 
 async def test_default_model_that_is_not_embedding_raises_10901(env):
     env.lookup.side_effect = lambda model_id: SimpleNamespace(id=model_id, model_type="llm")
-    req = KnowledgeCreate(name="kb", type=0)
+    req = KnowledgeCreate(name="kb", type=KnowledgeTypeEnum.QA.value)
 
     with pytest.raises(HTTPException) as caught:
         await filelib.create(request=None, knowledge=req, version_repo=None, doc_repo=None)
 
     assert caught.value.status_code == 10901
     env.created.assert_not_awaited()
+
+
+@pytest.mark.parametrize(("model", "passed"), [(None, None), ("  ", None), (12, 12)])
+async def test_document_library_leaves_the_default_to_the_space_service(env, monkeypatch, model, passed):
+    """Type 0 is created as a knowledge space; without a model the space service applies the default."""
+    create = AsyncMock(return_value=SimpleNamespace(model=str(passed or 42), type=KnowledgeTypeEnum.SPACE.value))
+    monkeypatch.setattr(KnowledgeSpaceService, "create_knowledge_space", create)
+    monkeypatch.setattr(LegacyDocumentsApplication, "view", staticmethod(lambda row, legacy: (row, legacy)))
+
+    req = KnowledgeCreate(name="kb", type=KnowledgeTypeEnum.NORMAL.value, model=model)
+    resp = await filelib.create(request=None, knowledge=req, version_repo=None, doc_repo=None)
+
+    assert create.await_args.kwargs["embedding_model_id"] == passed
+    assert create.await_args.kwargs["entry_kind"] == "open_api"
+    assert resp.data[1] is True  # answered in the document library format
+    env.knowledge_llm.assert_not_awaited()
 
 
 async def test_space_does_not_read_knowledge_default(env, monkeypatch):

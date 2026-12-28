@@ -152,9 +152,11 @@ async def test_assistant_keeps_authorization_error_before_stream_start(monkeypat
 
 async def test_child_tenant_key_is_not_mistaken_for_missing_account(open_api_db, fake_redis, monkeypatch):
     from bisheng.core.context.tenant import current_tenant_id
+    from bisheng.database.models.tenant import UserTenant
     from bisheng.open_api.domain.models.service_account import ServiceAccount
     from bisheng.open_api.domain.schemas.credential import KeyIssueRequest
     from bisheng.open_api.domain.services.credential_service import CredentialService
+    from bisheng.user.domain.models.user import User
 
     # The account belongs to tenant 9 and the tenant filter only shows a session
     # its own tenant's rows, so the setup has to run as tenant 9. Without this the
@@ -166,6 +168,8 @@ async def test_child_tenant_key_is_not_mistaken_for_missing_account(open_api_db,
         async with open_api_db() as session:
             account = ServiceAccount(tenant_id=9, name="child-account", resource_owner_user_id=12)
             session.add(account)
+            session.add(User(user_id=12, user_name="owner", password="x", delete=0))
+            session.add(UserTenant(user_id=12, tenant_id=9, status="active", is_active=1))
             await session.commit()
             await session.refresh(account)
         issued = await CredentialService.issue(

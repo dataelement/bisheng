@@ -28,7 +28,9 @@ CHOOSE_MESSAGE = {"node_id": "output_1", "key": "output_result"}
 
 
 def _message(category: str, body: dict, chat_id: str = CHAT_ID):
-    return SimpleNamespace(id=5, chat_id=chat_id, category=category, message=json.dumps(body))
+    return SimpleNamespace(
+        id=5, chat_id=chat_id, flow_id=WORKFLOW_ID, user_id=12, category=category, message=json.dumps(body)
+    )
 
 
 class _Callback:
@@ -40,7 +42,7 @@ class _Callback:
 
     def __call__(self, unique_id, workflow_id, chat_id, user_id, source):
         real = RedisCallback.__new__(RedisCallback)
-        real.chat_id = chat_id
+        real.chat_id, real.workflow_id, real.user_id, real.source = chat_id, workflow_id, user_id, source
         pending_message = json.loads(self.message_db.message) if self.message_db else FORM_MESSAGE
         real.redis_client = SimpleNamespace(
             aset=AsyncMock(), aget=AsyncMock(return_value={"message": pending_message, "message_id": 5})

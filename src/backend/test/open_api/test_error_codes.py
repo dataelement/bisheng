@@ -47,6 +47,11 @@ EXPECTED_CODES = {
     26067,
     26068,
     26070,
+    # Service account tenancy: owner in another tenant, owner tenant unknown,
+    # management tenant changed while the page was open.
+    26071,
+    26072,
+    26073,
 }
 
 

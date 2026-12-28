@@ -81,7 +81,7 @@ async def skills(monkeypatch):
     with bypass_tenant_filter():
         await LinsightSkillDao.create(_row("pdf", 0, display="企业报告"))
         await LinsightSkillDao.create(_row("he-tong", 0, display="合同审阅"))
-        await LinsightSkillDao.create(_row("pdf", USER, display="个人报告"))
+        await LinsightSkillDao.create(_row("pdf", USER, display="企业报告"))
         await LinsightSkillDao.create(_row("ting", USER, enabled=False, display="停用技能"))
         await LinsightSkillDao.create(_row("secret", OTHER, display="别人的技能"))
     yield
@@ -96,7 +96,7 @@ class TestTaskModePersonalSkills:
         by_name = {row.name: row for row in rows}
         assert set(by_name) == {"pdf", "he-tong"}
         assert by_name["pdf"].owner_user_id == USER
-        assert by_name["pdf"].display_name == "个人报告"
+        assert len(rows) == 2  # the personal skill hides the enterprise skill with the same label
 
         await OpenTaskModeService.check_skills(["pdf", "he-tong"], SimpleNamespace(user_id=USER))
         with pytest.raises(OpenApiTaskSkillUnavailableError) as caught:

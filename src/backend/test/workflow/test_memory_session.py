@@ -127,6 +127,12 @@ def _client(monkeypatch, register):
     monkeypatch.setattr(wc, "get_request_ip", Mock(return_value="127.0.0.1"))
     monkeypatch.setattr(wc, "RedisCallback", Mock())
     monkeypatch.setattr(wc.WorkflowClient, "ensure_workflow_available", AsyncMock(return_value=False))
+    monkeypatch.setattr(wc, "require_business_action", AsyncMock())
+    monkeypatch.setattr(
+        wc.ChatSessionService,
+        "get_subject_session_if_exists",
+        AsyncMock(return_value=SimpleNamespace(flow_id="wf-1")),
+    )
     client = wc.WorkflowClient(Mock(), "key", "wf-1", "", USER_1, _login(), WorkType.WORKFLOW, Mock())
     client.memory_register = register
     return client
