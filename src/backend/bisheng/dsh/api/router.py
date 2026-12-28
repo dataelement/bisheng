@@ -32,6 +32,8 @@ from bisheng.dsh.api.endpoints.workbench_cloud import router as workbench_cloud_
 scope_overrides(unified_policy_router, S.IDENTITY, "personal_credits")
 # Desktop login discovers launch/download settings before any session exists.
 scope_overrides(settings_router, S.PUBLIC, "browser_config")
+# Changing a tenant's model-audit capture mode requires global instance authority.
+scope_overrides(model_audit_router, S.PLATFORM, "change_mode")
 router = APIRouter()
 router.include_router(skill_center_router, request_scope=S.CREDENTIAL)
 router.include_router(local_auth_router, request_scope=S.CREDENTIAL)
