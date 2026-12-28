@@ -16,6 +16,8 @@ from __future__ import annotations
 
 import asyncio
 
+from elasticsearch import NotFoundError
+
 from bisheng.common.constants.enums.telemetry import ApplicationTypeEnum
 from bisheng.llm.domain.services.llm import LLMService
 from bisheng.memory.domain.ports import IndexHit, MemoryContext, VectorUnconfigured, build_scope_filter
@@ -131,6 +133,8 @@ class PlatformMemoryIndex:
                 }
             },
             conflicts="proceed",
+            # The first write creates the index; before that there is nothing to delete.
+            ignore_unavailable=True,
         )
         model_id, embedding = await self._embedding_loader(ctx)
         if model_id:
@@ -147,9 +151,15 @@ class PlatformMemoryIndex:
             {"term": {"metadata.tenant_id": scope["tenant_id"]}},
             {"term": {"metadata.user_id": scope["user_id"]}},
         ]
-        results = await self._get_es().asimilarity_search_with_score(
-            query, k=limit, filter=flt, custom_query=phrase_query(terms)
-        )
+        try:
+            results = await self._get_es().asimilarity_search_with_score(
+                query, k=limit, filter=flt, custom_query=phrase_query(terms)
+            )
+        except NotFoundError as exc:
+            # The first write creates the index; before that there is nothing to find.
+            if exc.error != "index_not_found_exception":
+                raise
+            return []
         return [IndexHit(item_id=doc.metadata["item_id"], score=float(score)) for doc, score in results]
 
     async def vector_search(self, ctx: MemoryContext, scope: dict, query: str, limit: int) -> list[IndexHit]:
