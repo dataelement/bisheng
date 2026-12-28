@@ -200,6 +200,7 @@ class SkillService:
                 display_name=skill.display_name or skill.name,
                 description=skill.description,
                 default_checked=bool(skill.default_checked),
+                auto_enabled=bool(skill.auto_enabled),
                 content_hash=skill.content_hash,
                 source=skill_provider(skill),
             )
