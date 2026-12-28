@@ -220,3 +220,17 @@ it('exports the comment of a disliked answer and leaves out withdrawn dislikes a
     expect(lines.map((line: string[]) => line[column])).toEqual(["'=Wrong figure", '', ''])
     expect(lines.every((line: string[]) => line.length === header.length)).toBe(true)
 })
+
+it('exports daily questions from query without disclosing attachment metadata', async () => {
+    const daily = mock.rows[1]
+    mock.exportApi.mockResolvedValueOnce({ data: [{ ...daily, messages: [
+        { message: JSON.stringify({ query: '=1+1 [S1]', files: [{ name: 'private.pdf' }] }), category: 'question', create_time: daily.create_time },
+        { message: JSON.stringify({ msg: 'Answer' }), category: 'agent_answer', create_time: daily.create_time },
+    ] }] })
+    render(<MemoryRouter><AppUseLog /></MemoryRouter>)
+    fireEvent.click(screen.getByRole('button', { name: 'log.exportButton' }))
+    await waitFor(() => expect(mock.csv).toHaveBeenCalled())
+    const [, question, answer] = mock.csv.mock.calls[0][0]
+    expect(question[9]).toBe("'=1+1 [S1]")
+    expect(answer[9]).toBe('Answer')
+})
