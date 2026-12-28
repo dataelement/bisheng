@@ -4,6 +4,7 @@ import { useDshBrowserConfig } from "@/hooks/useDshBrowserConfig";
 // @ts-strict-ignore
 import { shouldRetryApiError } from "@bisheng/api-client";
 import { Button, Cascader, toast } from "@bisheng/ui";
+import { Outlined } from "bisheng-icons";
 
 
 import { Label } from "@/components/bs-ui/label";
@@ -18,15 +19,19 @@ import {
 import { ModelFieldHint } from "../ModelFieldHint";
 import { getLinsightModelEnvelope, updateLinsightModelConfig } from "@/controllers/API/finetune";
 import { showApiError } from "@/controllers/request";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { managementRequestScope } from '@/controllers/managementScope';
 import { getModelVisibility } from "@/controllers/API/dshUnified";
 import { useModel } from "..";
 import { UserSelectableModels } from "../UserSelectableModels";
 import { updateModelMetadata } from "../userModelMetadata";
+import { PromptDialog } from "./PromptDialog";
 import { SharedToolSettings } from "./SharedToolSettings";
+
+const MEMORY_PROMPT_MAX_LENGTH = 10000;
+type LinsightEnvelope = Awaited<ReturnType<typeof getLinsightModelEnvelope>>;
 
 export const ModelSelect = ({
   required = false,
@@ -39,6 +44,7 @@ export const ModelSelect = ({
   placeholder = "",
   disabled = false,
   testId = undefined,
+  action = null,
 }) => {
   const { t } = useTranslation();
   const selectLabels = useSelectLabels();
@@ -47,11 +53,14 @@ export const ModelSelect = ({
 
   return (
     <div className="min-w-0" data-testid={testId}>
-      <Label className="bisheng-label inline-flex items-center">
-        <span>{label}</span>
-        {required && <span className="text-red-500 text-xs">*</span>}
-        {tooltipText && <ModelFieldHint className="ml-1" content={tooltipText}></ModelFieldHint>}
-      </Label>
+      <div className="flex items-center justify-between gap-4">
+        <Label className="bisheng-label inline-flex items-center">
+          <span>{label}</span>
+          {required && <span className="text-red-500 text-xs">*</span>}
+          {tooltipText && <ModelFieldHint className="ml-1" content={tooltipText}></ModelFieldHint>}
+        </Label>
+        {action}
+      </div>
       <Cascader
         {...selectLabels}
         className="w-full"
@@ -114,6 +123,8 @@ export default function WorkbenchModel({ data, onBack }) {
   const [saveload, setSaveLoad] = useState(false);
 
   const { data: linsightConfig, isLoading: loading, refetch: refetchConfig, error } = useLinsightConfig();
+  const queryClient = useQueryClient();
+  const hydratedConfig = useRef<string | null>(null);
 
   const unavailableConfiguredModels = useMemo(() => {
     const available = new Set(data.flatMap((server) => server.models
@@ -172,6 +183,8 @@ export default function WorkbenchModel({ data, onBack }) {
         chat_title_llm: chatTitleLlmId ? { id: String(chatTitleLlmId) } : null, // Accept an empty value.
         // Model that consolidates long-term memory; empty falls back to the first daily-chat model.
         memory_llm: memoryLlmId ? { id: String(memoryLlmId) } : null,
+        // Edited in its own dialog; sent unchanged so this save does not clear it.
+        memory_prompt: linsightConfig?.memory_prompt ?? null,
         image_read_model: imageReadModelId ? { id: String(imageReadModelId) } : null,
         ...(assistantOptimizationModelId &&
           String(assistantOptimizationModelId) !== String(linsightConfig?.assistant_optimization_model_id)
@@ -212,6 +225,17 @@ export default function WorkbenchModel({ data, onBack }) {
     }
   };
 
+  // Saves the prompt alone, on top of the stored settings: unsaved edits on this page are neither sent nor lost.
+  const handleSaveMemoryPrompt = async (prompt: string) => {
+    const saved = { ...linsightConfig, memory_prompt: prompt };
+    delete saved.assistant_optimization_model_id;
+    delete saved.default_memory_prompt;
+    await updateLinsightModelConfig(saved);
+    queryClient.setQueryData<LinsightEnvelope>(linsightConfigKey(), (env) =>
+      env && { ...env, data: { ...env.data, memory_prompt: prompt } });
+    toast.show({ type: "success", message: String(t("model.promptSaved") ?? "") });
+  };
+
   const handleSave = () => {
     if (form.models.some((model) => String(model.description ?? "").length > 50)) return;
     const errors = [];
@@ -239,6 +263,10 @@ export default function WorkbenchModel({ data, onBack }) {
 
     // Update the form and cache once the configuration is ready.
     if (linsightConfig) {
+      // The prompt is not part of this form: when only it changed, keep the unsaved edits.
+      const fields = JSON.stringify({ ...linsightConfig, memory_prompt: undefined });
+      if (hydratedConfig.current === fields) return;
+      hydratedConfig.current = fields;
       setForm({
         linsightDefaultModelId: linsightConfig.linsight_default_model_id || null,
         chatDefaultModelId: linsightConfig.chat_default_model_id || null,
@@ -346,6 +374,22 @@ export default function WorkbenchModel({ data, onBack }) {
             value={form.memoryLlmId}
             options={llmOptions}
             onChange={(val) => setForm({ ...form, memoryLlmId: val })}
+            action={
+              <PromptDialog
+                value={linsightConfig?.memory_prompt?.trim() ? linsightConfig.memory_prompt : linsightConfig?.default_memory_prompt ?? ""}
+                defaultValue={linsightConfig?.default_memory_prompt}
+                label={t("model.memoryPrompt")}
+                description={t("model.memoryPromptHint")}
+                maxLength={MEMORY_PROMPT_MAX_LENGTH}
+                onSave={handleSaveMemoryPrompt}
+                asChild
+              >
+                <Button variant="link" size="small" className="h-auto px-0" disabled={saveload || !linsightConfig}>
+                  <Outlined.Setting size={14} className="mr-1" />
+                  {t("model.editPromptButton")}
+                </Button>
+              </PromptDialog>
+            }
           />
           <ModelSelect
             close
@@ -376,9 +420,11 @@ export default function WorkbenchModel({ data, onBack }) {
   );
 }
 
+const linsightConfigKey = () => ["linsightModelEnvelope", managementRequestScope()];
+
 export function useLinsightConfig() {
   return useQuery({
-    queryKey: ["linsightModelEnvelope", managementRequestScope()],
+    queryKey: linsightConfigKey(),
     queryFn: () => getLinsightModelEnvelope({ showError: false }),
     onError: showApiError,
     select: (env) => {

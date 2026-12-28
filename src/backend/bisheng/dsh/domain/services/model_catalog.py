@@ -99,6 +99,8 @@ async def project_workbench_config(config, user_id: int, *, operator=None):
     from bisheng.llm.domain.schemas import WorkbenchModelConfig
 
     config = config.model_copy(deep=True) if config else WorkbenchModelConfig()
+    # Administrators read the prompt through /llm/workbench/settings; it is not for every user.
+    config.memory_prompt = None
     config.models = (
         await workbench_models_for_display(operator, config)
         if operator is not None

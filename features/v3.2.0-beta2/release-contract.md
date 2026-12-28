@@ -15,6 +15,7 @@
 | 助手配置页的布局和交互 | F018-assistant-editor-ui | [需求规格](018-assistant-editor-ui/spec.md)。只改管理端界面，保存接口、字段和权限判断不变。 |
 | 前台助手对话页的布局和交互 | F020-assistant-chat-ui | [需求规格](020-assistant-chat-ui/spec.md)。只改前台界面，工作流同步外观；接口、消息存储和权限判断不变。 |
 | 工作台 agent 的知识库查找与检索范围 | F021-knowledge-discovery | [需求规格](021-knowledge-discovery/spec.md)。检索方式、标签和 rerank 仍归 v3.2.0-beta1 F002，查看权限的判断仍归 F048。 |
+| 记忆整理提示词 | F023-memory-prompt-setting | [需求规格](023-memory-prompt-setting/spec.md)。只扩展系统模型设置；记忆的读写规则仍归 v3.0.0 F132。 |
 
 ## 表 2：跨 Feature 不变量（INV-N）
 
@@ -41,6 +42,7 @@
 | F018-assistant-editor-ui | F017、v3.0.0 F132 | 设置列沿用 F017 的数据源选择和 F132 的助手记忆规则。 |
 | F020-assistant-chat-ui | F017 | 回答中的数据表格和图表沿用 F017 的展示组件。 |
 | F021-knowledge-discovery | v3.2.0-beta1 F002、v3.1.0-beta2 F004 | 调整 F002 的 AC-02、AC-03、AC-15、AC-17、AC-25 在工作台中的规则，开放 API 不变。 |
+| F023-memory-prompt-setting | v3.0.0 F132 | 扩展 F132 AC-106 的模型配置，内置提示词不变。 |
 
 ## 已分配模块编码（MMMEE）
 
@@ -59,3 +61,4 @@ F017 使用模块编码 283。F010 沿用权限模块的错误码。
 | 2026-12-24 | 登记 F018 助手配置页改版 | 管理端助手编辑页 |
 | 2026-12-25 | 登记 F020 前台助手对话页改版 | 前台应用对话页 |
 | 2026-12-25 | 登记 F021 工作台 agent 自行查找知识库及 INV-KB-01 | 日常模式、深度研究 |
+| 2026-12-28 | 登记 F023 记忆整理提示词配置 | 系统模型设置、长期记忆整理 |

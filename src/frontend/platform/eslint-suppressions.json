@@ -1653,9 +1653,6 @@
   "src/pages/ModelPage/manage/tabs/KnowledgeModel.tsx": {
     "@typescript-eslint/no-explicit-any": {
       "count": 1
-    },
-    "@typescript-eslint/no-unused-expressions": {
-      "count": 1
     }
   },
   "src/pages/ModelPage/manage/tabs/WorkbenchModel.tsx": {

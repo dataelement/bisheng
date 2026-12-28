@@ -1,9 +1,10 @@
-"""Which model consolidates memory for the current tenant (design decisions 17, 18; AC-106)."""
+"""Which model and prompt consolidate memory for the current tenant (design decisions 17, 18; AC-106)."""
 
 from __future__ import annotations
 
 from bisheng.common.errcode.memory import MemoryNoModelError
 from bisheng.llm.domain.services.llm import LLMService
+from bisheng.memory.domain.services.consolidation_prompt import custom_instructions
 
 
 async def resolve_memory_model_id() -> int:
@@ -23,3 +24,9 @@ async def resolve_memory_model_id() -> int:
         if model_id not in (None, ""):
             return int(model_id)
     raise MemoryNoModelError()
+
+
+async def resolve_memory_prompt() -> str | None:
+    """The admin-edited conversation prompt, or None for the built-in one; inherited like the model."""
+    config = await LLMService.get_workbench_llm()
+    return custom_instructions(getattr(config, "memory_prompt", None))
