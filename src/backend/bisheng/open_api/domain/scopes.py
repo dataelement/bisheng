@@ -41,6 +41,7 @@ OPEN_API_SCOPES: tuple[OpenApiScope, ...] = (
         (
             ("POST", f"{_V2}/workflow/invoke"),
             ("POST", f"{_V2}/workflow/stop"),
+            ("GET", f"{_V2}/workflow/{{workflow_id}}/files/{{file_id}}"),
         ),
         "app",
         "openApiManagement.scopes.workflow_invoke.label",

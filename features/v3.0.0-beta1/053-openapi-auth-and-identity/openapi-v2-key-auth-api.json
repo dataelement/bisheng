@@ -976,6 +976,7 @@
             "required": false,
             "schema": {
               "type": "integer",
+              "minimum": 1,
               "default": 10,
               "title": "Page Size"
             }
@@ -1077,7 +1078,7 @@
           "Knowledge"
         ],
         "summary": "Post String Chunks",
-        "description": "Get knowledge base file information.",
+        "description": "Write caller-prepared text into a document knowledge base as one file.",
         "operationId": "post_string_chunks_api_v2_filelib_chunks_string_post",
         "requestBody": {
           "content": {
@@ -1089,52 +1090,6 @@
           },
           "required": true
         },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "OpenApiBearer": []
-          }
-        ]
-      }
-    },
-    "/api/v2/filelib/download_statistic": {
-      "get": {
-        "tags": [
-          "OpenAPI",
-          "Knowledge"
-        ],
-        "summary": "Download Statistic File",
-        "operationId": "download_statistic_file_api_v2_filelib_download_statistic_get",
-        "parameters": [
-          {
-            "name": "file_path",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "File Path"
-            }
-          }
-        ],
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -1415,7 +1370,7 @@
           "Knowledge"
         ],
         "summary": "Retrieve Chunks",
-        "description": "Retrieve top-k chunks across one or more knowledge bases (no LLM generation).\n\nDesigned for external retrieval-tool integrations. Delegation is supplied\nonly through ``X-On-Behalf-Of``.",
+        "description": "Retrieve top-k chunks across one or more knowledge bases (no LLM generation).\n\nDesigned for external retrieval-tool integrations. Delegation is supplied\nonly through ``X-On-Behalf-Of``.\n\nF052: this runs on ``RetrievalFacadeService`` — the same code the MCP search\ntool, the hosted runtime and the SDK use — so \"what this credential can\nretrieve\" has one answer regardless of which door it came through. The\nrequest and response shapes are unchanged; the errors are not. A knowledge\nbase that is missing, ungranted or of an unsupported type now answers with\none 26321 instead of three distinguishable refusals, and a permission\noutage surfaces as itself (503 / 25021) rather than being relabelled as a\ncredential-validation outage.\n\nF055: a **hosted application** does not reach the facade directly. Its\ncredential authorises the application, not a person, so the call is routed\nthrough the capability bus, which supplies the declared whitelist and the\nidentity of the visitor named by ``X-BiSheng-Access-Token``. Without that\nheader there is no access user and the retrieval is refused outright\n(AC-52) — there is no owner to fall back to.",
         "operationId": "retrieve_chunks_api_v2_filelib_retrieve_post",
         "requestBody": {
           "content": {
@@ -1680,6 +1635,62 @@
               "title": "Status"
             },
             "description": "Online status"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "OpenApiBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v2/workflow/{workflow_id}/files/{file_id}": {
+      "get": {
+        "tags": [
+          "OpenAPI",
+          "Workflow"
+        ],
+        "summary": "Download Assistant Node File",
+        "operationId": "download_assistant_node_file_api_v2_workflow__workflow_id__files__file_id__get",
+        "parameters": [
+          {
+            "name": "workflow_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workflow Id"
+            }
+          },
+          {
+            "name": "file_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "File Id"
+            }
           }
         ],
         "responses": {
@@ -1993,6 +2004,7 @@
           "WorkStation"
         ],
         "summary": "Get Workstation Config",
+        "description": "Workbench configuration for the calling account. `tools` lists every tool group the account has use permission for (knowledge retrieval excluded); each group carries its `usage_mode` (`optional`, `default` or `auto`) and `children` holds all its tools. The account's personal switches in Tools & skills do not apply to the Open API. With `run_mode=task`, `skills` lists every skill the account has use permission for.",
         "operationId": "get_workstation_config_api_v2_workstation_config_get",
         "parameters": [
           {
@@ -2148,7 +2160,7 @@
           "WorkStation"
         ],
         "summary": "Chat Completions",
-        "description": "Daily mode streams (unchanged); ``run_mode=\"task\"`` queues a task and returns JSON.\n\nThe body is taken raw so one endpoint can serve both run modes (PRD D11 /\nD12); each branch validates it against its own model with FastAPI's error\nshape. The documented request schema is injected in ``openapi_schema``.",
+        "description": "Daily mode (``run_mode`` omitted or ``\"daily\"``) streams; ``run_mode=\"task\"`` queues a task.\n\nThe body is taken raw so one endpoint can serve both run modes (PRD D11 /\nD12); each branch validates it against its own model with FastAPI's error\nshape. The documented request schema is injected in ``openapi_schema``.",
         "operationId": "chat_completions_api_v2_workstation_chat_completions_post",
         "requestBody": {
           "required": true,
@@ -2972,6 +2984,17 @@
             "type": "boolean",
             "title": "Confirm Schema Change",
             "default": false
+          },
+          "release_notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Release Notes"
           }
         },
         "type": "object",
@@ -3131,13 +3154,16 @@
           "hierarchy_level": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "integer",
+                "maximum": 6.0,
+                "minimum": 1.0
               },
               {
                 "type": "null"
               }
             ],
             "title": "Hierarchy Level",
+            "description": "Max heading level to keep: 1-6",
             "default": 3
           },
           "append_title": {
@@ -3155,13 +3181,15 @@
           "max_chunk_size": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "integer",
+                "minimum": 1.0
               },
               {
                 "type": "null"
               }
             ],
             "title": "Max Chunk Size",
+            "description": "Max chunk length in hierarchical mode",
             "default": 1000
           },
           "file": {
@@ -3342,13 +3370,16 @@
           "hierarchy_level": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "integer",
+                "maximum": 6.0,
+                "minimum": 1.0
               },
               {
                 "type": "null"
               }
             ],
             "title": "Hierarchy Level",
+            "description": "Max heading level to keep: 1-6",
             "default": 3
           },
           "append_title": {
@@ -3366,13 +3397,15 @@
           "max_chunk_size": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "integer",
+                "minimum": 1.0
               },
               {
                 "type": "null"
               }
             ],
             "title": "Max Chunk Size",
+            "description": "Max chunk length in hierarchical mode",
             "default": 1000
           },
           "callback_url": {
@@ -3841,6 +3874,7 @@
               "$ref": "#/components/schemas/Document"
             },
             "type": "array",
+            "minItems": 1,
             "title": "Documents"
           }
         },
@@ -4109,7 +4143,8 @@
                 "type": "null"
               }
             ],
-            "title": "Model"
+            "title": "Model",
+            "description": "Embedding model ID for types 0/1; ignored for type 3. POST /api/v2/filelib/ accepts an omitted value and then uses the default knowledge-base embedding model of the tenant."
           },
           "collection_name": {
             "anyOf": [
@@ -4512,6 +4547,13 @@
         "additionalProperties": false,
         "description": "Current APIChatCompletion minus task and knowledge-base selectors.",
         "properties": {
+          "run_mode": {
+            "const": "daily",
+            "default": "daily",
+            "description": "Run mode. Omit it or send \"daily\" for daily chat; send \"task\" for the task-mode body.",
+            "title": "Run Mode",
+            "type": "string"
+          },
           "clientTimestamp": {
             "title": "Clienttimestamp",
             "type": "string"
@@ -4605,6 +4647,7 @@
               }
             ],
             "default": null,
+            "description": "Tools for this run. Each must appear in `tools[].children` of GET /api/v2/workstation/config. Only these tools are mounted: auto-enabled tools are not added and there is no tool search. Personal switches do not apply.",
             "title": "Tools"
           },
           "skills": {
@@ -4620,6 +4663,7 @@
               }
             ],
             "default": null,
+            "description": "Ignored. Daily chat does not use skills; send skills with run_mode=task.",
             "title": "Skills"
           },
           "files": {
@@ -4636,6 +4680,7 @@
               }
             ],
             "default": null,
+            "description": "Attachments. Each item carries the uploaded file URL in filepath; file_path is accepted as an alias (the name used by task mode and the upload response). If both are sent, they must be equal.",
             "title": "Files"
           },
           "search_enabled": {
@@ -4764,7 +4809,7 @@
             "type": "string"
           },
           "text": {
-            "maxLength": 20000,
+            "maxLength": 100000,
             "minLength": 1,
             "title": "Text",
             "type": "string"
@@ -4801,6 +4846,7 @@
               }
             ],
             "default": null,
+            "description": "Skill names from `skills` of GET /api/v2/workstation/config?run_mode=task. Only these skills are loaded; personal switches do not apply.",
             "title": "Skills"
           },
           "tools": {
@@ -4816,6 +4862,7 @@
               }
             ],
             "default": null,
+            "description": "Tools for this run. Each must appear in `tools[].children` of GET /api/v2/workstation/config. Only these tools are mounted: auto-enabled tools are not added and there is no tool search. Personal switches do not apply.",
             "title": "Tools"
           },
           "knowledge_ids": {
@@ -4963,6 +5010,7 @@
               "type": "string"
             },
             "type": "array",
+            "minItems": 2,
             "title": "Timerange"
           }
         },
@@ -5022,9 +5070,10 @@
           },
           "max_content": {
             "type": "integer",
+            "maximum": 60000.0,
             "minimum": 1.0,
             "title": "Max Content",
-            "description": "Per-knowledge-base content length cap during merge",
+            "description": "Per-knowledge-base content length cap during merge (max 60000)",
             "default": 15000
           }
         },
@@ -5235,6 +5284,17 @@
               }
             ],
             "title": "Relative Path"
+          },
+          "preview_upload_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preview Upload Ref"
           },
           "file_name": {
             "anyOf": [
@@ -5513,18 +5573,6 @@
     }
   },
   "x-websocket-endpoints": [
-    {
-      "url": "/api/v2/workflow/chat/{workflow_id}",
-      "authorization": "Bearer API Key",
-      "headers": [
-        "Authorization",
-        "X-End-User",
-        "X-On-Behalf-Of"
-      ],
-      "query": [
-        "chat_id"
-      ]
-    },
     {
       "url": "/api/v2/assistant/chat/{assistant_id}",
       "authorization": "Bearer API Key",

@@ -131,8 +131,13 @@ async def open_api_access_context(
             )
             # Invalid signed identity is never downgraded to app_self.
             if token and verified is None:
+                from bisheng.common.errcode.model_face import ModelFaceAccessTokenRefusedError
                 from bisheng.common.errcode.open_api import OpenApiCredentialInvalidError
 
+                # The model face documents its own code (F051 AC-22): 26002 would
+                # tell the application that its API key is the invalid part.
+                if marker.scope == "model:invoke":
+                    raise ModelFaceAccessTokenRefusedError()
                 raise OpenApiCredentialInvalidError()
             principal = await bind_preview_principal(principal, verified)
         if connection_scope is not None:
