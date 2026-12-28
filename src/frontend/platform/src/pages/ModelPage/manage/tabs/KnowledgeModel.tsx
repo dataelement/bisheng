@@ -1,11 +1,7 @@
 // @ts-strict-ignore
 import { LoadingState } from "@/components/bs-icons/loading/LoadingState";
-import { Alert, Button, Cascader, Textarea, toast } from '@bisheng/ui';
+import { Alert, Button, Cascader, toast } from '@bisheng/ui';
 import { Outlined } from "bisheng-icons";
-
-import { bsConfirm } from "@/components/bs-ui/alertDialog/useConfirm";
-
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/bs-ui/dialog";
 
 import { Label } from "@/components/bs-ui/label";
 import { useSelectLabels } from "@/components/bs-comp/formFields/useSelectLabels";
@@ -25,6 +21,7 @@ import { showApiError } from "@/controllers/request";
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { PromptDialog } from "./PromptDialog";
 import { defalutPrompt } from "./WorkbenchModel";
 import { useSystemConfigEnvelope } from "../useSystemConfigEnvelope";
 import {
@@ -62,76 +59,6 @@ export const ModelSelect = ({ required = false, close = false, label, tooltipTex
     );
 };
 
-
-export const PromptDialog = ({ value, onChange, onSave, label, children }) => {
-    const { t } = useTranslation('model')
-    const [open, setOpen] = useState(false)
-    const [saving, setSaving] = useState(false)
-    const savingRef = useRef(false)
-    const modifyNotSavedRef = useRef(false)
-    const [textValue, setTextValue] = useState(value)
-    useEffect(() => {
-        open && setTextValue(value)
-    }, [value, open])
-
-    const handleCancel = () => {
-        if (modifyNotSavedRef.current) {
-            return bsConfirm({
-                title: t('model.cancelEdit'),
-                desc: t('model.confirmCancelEdit'),
-                onOk: (next) => {
-                    next();
-                    setOpen(false);
-                    // onRestore()
-                    modifyNotSavedRef.current = false
-                }
-            })
-        }
-        setOpen(false);
-    }
-
-
-    const handleSave = async () => {
-        if (savingRef.current) return;
-        savingRef.current = true;
-        setSaving(true);
-        try {
-            await onSave(textValue);
-            modifyNotSavedRef.current = false;
-            onChange(textValue);
-            setOpen(false);
-        } catch (error) {
-            showApiError(error);
-        } finally {
-            savingRef.current = false;
-            setSaving(false);
-        }
-    };
-
-    return <Dialog open={open} onOpenChange={(next) => { if (!savingRef.current) setOpen(next); }}>
-        <DialogTrigger>
-            {children}
-        </DialogTrigger>
-        <DialogContent  className="sm:max-w-[625px] bg-background-login">
-            <DialogHeader>
-                <DialogTitle>{t('model.editPrompt')}</DialogTitle>
-            </DialogHeader>
-            <div>
-                <Label className="bisheng-label">{label || t('model.docKnowledgeAbstractPrompt')}</Label>
-                <Textarea value={textValue} onChange={(e) => {
-                        setTextValue(e.target.value)
-                        modifyNotSavedRef.current = true;
-                    }} rows={16} textareaClassName={"mt-1"} />
-            </div>
-            <DialogFooter>
-                <Button disabled={saving} variant="outlined" type="button" onClick={handleCancel} color="default">{t('model.cancel')}</Button>
-                <Button disabled={saving} type="submit" onClick={() => { void handleSave(); }}>
-                    {t('model.save')}
-                </Button>
-            </DialogFooter>
-        </DialogContent>
-    </Dialog>
-}
 
 interface KnowledgeModelProps {
     llmOptions: ModelProviderNode[];
@@ -318,7 +245,6 @@ export function KnowledgeModel({ llmOptions, embeddings, asrModel = [], rerankMo
                             label={t('model.docKnowledgeAbstractPrompt')}
                             onChange={value => setFormDraft({ ...form, abstractPrompt: value })}
                             onSave={(prompt) => handleSavePrompt({ abstract_prompt: prompt ?? form.abstractPrompt })}
-                            onRestore={() => setFormDraft({ ...form, abstractPrompt: lastSaveFormDataRef.current.abstract_prompt })}
                         >
                             <Tip content={t('model.docKnowledgeAbstractPromptTooltip')} side="top">
                                 <Button variant="link" size="small" className="h-auto px-0">
@@ -341,7 +267,6 @@ export function KnowledgeModel({ llmOptions, embeddings, asrModel = [], rerankMo
                             label={t('model.autoTagPrompt')}
                             onChange={value => setFormDraft({ ...form, autoTagPrompt: value })}
                             onSave={(prompt) => handleSavePrompt({ auto_tag_prompt: prompt ?? form.autoTagPrompt })}
-                            onRestore={() => setFormDraft({ ...form, autoTagPrompt: lastSaveFormDataRef.current.auto_tag_prompt })}
                         >
                             <Tip content={t('model.autoTagPromptTooltip')} side="top">
                                 <Button variant="link" size="small" className="h-auto px-0">

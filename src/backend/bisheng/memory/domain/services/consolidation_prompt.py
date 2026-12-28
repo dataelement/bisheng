@@ -35,6 +35,15 @@ CHAT_INSTRUCTIONS = """你负责把用户与系统的对话整理成用户的长
 - 经验的步骤、口径写进 detail；经验类条目不会每轮带入，pinned 一律填 false。
 """
 
+# Appended to an admin-edited prompt: the code drops candidates that break these rules.
+CUSTOM_PROMPT_RULES = """固定要求（与上文冲突时以此为准）：
+- type 只能取 fact（事实）、preference（偏好）、experience（经验）之一；
+- content 只写一句结论，200 字以内，脱离原对话也能读懂；需要保留的具体内容写进 detail，没有就填空字符串；
+- 有具体时间的事写明具体日期（YYYY-MM-DD），并填 event_time；content 和 detail 都不要写"明天""下周"这类相对时间；
+- 经验类条目的 pinned 一律填 false；
+- 不要记录密码、密钥、令牌、证件号、银行卡号。
+"""
+
 LINSIGHT_INSTRUCTIONS = """你负责把一次深度研究任务整理成用户的长期记忆条目，重点是可以用在下一次任务上的经验。
 
 优先记录：
@@ -61,6 +70,12 @@ OUTPUT_FORMAT = """输出一个 JSON 对象，不要输出其它文字：
 - 没有值得记录的内容时输出 {"candidates": [], "pin_changes": []}。"""
 
 
+def custom_instructions(text: str | None) -> str | None:
+    """The admin-edited prompt, or None when it is blank or equals the built-in one."""
+    text = (text or "").replace("\r\n", "\n").strip()
+    return text if text and text != CHAT_INSTRUCTIONS.strip() else None
+
+
 def build_prompt(
     today: str,
     messages: list[tuple[str, str]],
@@ -68,12 +83,22 @@ def build_prompt(
     max_items: int,
     mode: str = "chat",
     pinned_count: int | None = None,
+    instructions: str | None = None,
 ) -> str:
-    """``pinned_count``: resident items the user has now (defaults to those in ``existing``)."""
+    """``pinned_count``: resident items the user has now (defaults to those in ``existing``).
+
+    ``instructions``: admin-edited prompt that replaces ``CHAT_INSTRUCTIONS``; deep research ignores it.
+    """
     if pinned_count is None:
         pinned_count = sum(1 for item in existing if item["pinned"])
+    if mode == "linsight":
+        head = LINSIGHT_INSTRUCTIONS
+    elif instructions:
+        head = f"{instructions}\n\n{CUSTOM_PROMPT_RULES}"
+    else:
+        head = CHAT_INSTRUCTIONS
     lines = [
-        LINSIGHT_INSTRUCTIONS if mode == "linsight" else CHAT_INSTRUCTIONS,
+        head,
         f"用户时区下今天是 {today}。",
         "",
         "## 已有的有效条目",

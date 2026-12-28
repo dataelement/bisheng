@@ -141,10 +141,14 @@ def map_candidates(data: dict, existing_ids: set[str]) -> list[dict]:
 
 
 class ConsolidationContent:
-    """Callable used as ``Consolidator.content_fn``."""
+    """Callable used as ``Consolidator.content_fn``.
 
-    def __init__(self, llm):
+    ``prompt_loader``: async callable returning the admin-edited conversation prompt, or None for the built-in one.
+    """
+
+    def __init__(self, llm, prompt_loader=None):
         self.llm = llm
+        self.prompt_loader = prompt_loader
 
     async def __call__(self, ctx: MemoryContext, cursor, end_id: int):
         """Operations for the new messages, and the last message id they cover."""
@@ -164,11 +168,32 @@ class ConsolidationContent:
         existing_view = [{"id": i.id, "type": i.type, "content": i.content, "pinned": i.pinned} for i in existing]
         today = local_today(ctx.timezone, config.default_timezone).strftime("%Y-%m-%d")
         mode = "linsight" if ctx.scene == SCENE_LINSIGHT else "chat"
+        instructions = await self.prompt_loader() if mode == "chat" and self.prompt_loader else None
         prompt = build_prompt(
-            today, messages, existing_view, config.resident_max_items, mode=mode, pinned_count=pinned_count
+            today,
+            messages,
+            existing_view,
+            config.resident_max_items,
+            mode=mode,
+            pinned_count=pinned_count,
+            instructions=instructions,
         )
-        answer = await self.llm.consolidate(ctx, prompt)
-        return map_candidates(parse_candidates(answer), {i["id"] for i in existing_view})
+        data = parse_candidates(await self.llm.consolidate(ctx, prompt))
+        ops = map_candidates(data, {i["id"] for i in existing_view})
+        # Counts only: tells "the model found nothing" apart from "the candidates were dropped".
+        user_count = sum(1 for role, _ in messages if role == "用户")
+        logger.info(
+            "memory consolidation chat={} scene={} user_messages={} system_messages={} candidates={} ops={} "
+            "custom_prompt={}",
+            ctx.chat_id,
+            ctx.scene,
+            user_count,
+            len(messages) - user_count,
+            len(data.get("candidates") or []),
+            len(ops),
+            instructions is not None,
+        )
+        return ops
 
 
 REWRITE_PROMPT = """下面这些记忆条目描述的事件日期已经过去（用户时区下今天是 {today}）。

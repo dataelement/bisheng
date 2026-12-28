@@ -20,6 +20,7 @@ from bisheng.llm.domain.repositories.privacy_audit import list_privacy_audit
 from bisheng.llm.domain.services.default_reference_extractor import MODEL_DEFAULT_SCHEMAS
 from bisheng.llm.domain.services.privacy_redaction import TurnRedaction
 from bisheng.llm.domain.services.privacy_settings import PrivacySettings, is_pro, read_settings, save_settings
+from bisheng.memory.domain.services.consolidation_prompt import CHAT_INSTRUCTIONS, custom_instructions
 from bisheng.utils.http_middleware import _check_is_global_super
 from bisheng.utils.mask_data import JsonFieldMasker
 
@@ -343,6 +344,7 @@ async def get_workbench_settings(login_user: UserPayload = Depends(UserPayload.g
     data = _envelope(cfg, inherited, blocked)
     auto_llm = assistant.auto_llm
     data["data"]["assistant_optimization_model_id"] = auto_llm.model_id if auto_llm else None
+    data["data"]["default_memory_prompt"] = CHAT_INSTRUCTIONS
     return resp_200(data=data)
 
 
@@ -361,6 +363,7 @@ async def update_workbench_llm(
     await _assert_can_write_system_config(login_user, target)
     before = await _read_before_snapshot(target, ConfigKeyEnum.LINSIGHT_LLM.value)
     config = WorkbenchModelConfig.model_validate(config_obj.model_dump(exclude={"assistant_optimization_model_id"}))
+    config.memory_prompt = custom_instructions(config.memory_prompt)
     optimization_id = config_obj.assistant_optimization_model_id
     if optimization_id is None:
         ret = await LLMService.update_workbench_llm(

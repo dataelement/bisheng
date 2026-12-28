@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@/test/test-utils'
+import { fireEvent, render, screen, waitFor, within } from '@/test/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import en from '../../../../../public/locales/en-US/model.json'
 import ja from '../../../../../public/locales/ja/model.json'
@@ -87,4 +87,62 @@ it('saves the assistant optimizer together with another workbench setting', asyn
         assistant_optimization_model_id: 7, memory_llm: { id: '7' },
     })))
     expect(mocks.save).toHaveBeenCalledTimes(1)
+})
+
+describe('memory consolidation prompt (v3.2.0-beta2 F023)', () => {
+    const stored = { ...config, memory_llm: { id: '7' }, assistant_optimization_model_id: 42, default_memory_prompt: 'built-in' }
+    const openDialog = async () => {
+        await screen.findByRole('button', { name: 'model.save' })
+        fireEvent.click(screen.getByText('model.otherModelSettings'))
+        fireEvent.click(screen.getByRole('button', { name: 'model.editPromptButton' }))
+        const dialog = await screen.findByRole('dialog')
+        return { dialog, editor: within(dialog).getByRole('textbox') }
+    }
+
+    it('shows the built-in prompt, and saves only the prompt on top of the stored settings', async () => {
+        mocks.get.mockResolvedValue({ data: stored })
+        render(<WorkbenchModel data={data} onBack={vi.fn()} />)
+        await screen.findByRole('button', { name: 'model.save' })
+        fireEvent.click(screen.getByText('model.otherModelSettings'))
+        // An unsaved edit elsewhere on the page.
+        fireEvent.click(screen.getByRole('combobox', { name: 'model.sessionTitleGenerationModel' }))
+        fireEvent.click((await screen.findAllByText('Provider')).at(-1)!)
+        fireEvent.click((await screen.findAllByText('Memory model')).at(-1)!)
+
+        fireEvent.click(screen.getByRole('button', { name: 'model.editPromptButton' }))
+        const dialog = await screen.findByRole('dialog')
+        const editor = within(dialog).getByRole('textbox')
+        expect(editor).toHaveValue('built-in')
+        fireEvent.change(editor, { target: { value: 'record business terms' } })
+        fireEvent.click(within(dialog).getByRole('button', { name: 'model.save' }))
+        await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+        const sent = mocks.save.mock.calls[0][0]
+        expect(sent).toMatchObject({ memory_prompt: 'record business terms', memory_llm: { id: '7' }, models: config.models })
+        expect(sent.chat_title_llm).toBeUndefined()
+        expect(sent).not.toHaveProperty('assistant_optimization_model_id')
+        expect(sent).not.toHaveProperty('default_memory_prompt')
+
+        // The page save keeps both the saved prompt and the earlier unsaved edit.
+        fireEvent.click(screen.getByRole('button', { name: 'model.save' }))
+        await waitFor(() => expect(mocks.save).toHaveBeenCalledTimes(2))
+        expect(mocks.save.mock.calls[1][0]).toMatchObject({ memory_prompt: 'record business terms', chat_title_llm: { id: '7' } })
+    })
+
+    it('restores the built-in prompt into the editor and saves it only on confirmation', async () => {
+        mocks.get.mockResolvedValue({ data: { ...stored, memory_prompt: 'custom' } })
+        render(<WorkbenchModel data={data} onBack={vi.fn()} />)
+        const { dialog, editor } = await openDialog()
+        expect(editor).toHaveValue('custom')
+        fireEvent.click(within(dialog).getByRole('button', { name: 'model.restoreDefaultPrompt' }))
+        expect(editor).toHaveValue('built-in')
+        expect(mocks.save).not.toHaveBeenCalled()
+        fireEvent.click(within(dialog).getByRole('button', { name: 'model.save' }))
+        await waitFor(() => expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ memory_prompt: 'built-in' })))
+    })
+
+    it('ships the prompt copy in three languages', () => {
+        for (const { model } of [zh, en, ja]) {
+            for (const text of [model.memoryPrompt, model.memoryPromptHint, model.restoreDefaultPrompt]) expect(text.length).toBeGreaterThan(0)
+        }
+    })
 })
