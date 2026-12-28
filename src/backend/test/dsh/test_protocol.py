@@ -4,6 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 from langchain_core.messages import AIMessage, AIMessageChunk
+from loguru import logger
 from pydantic import ValidationError
 
 from bisheng.common.errcode.dsh import DshUnsupportedParameterError
@@ -129,3 +130,41 @@ async def test_incomplete_tool_arguments_never_become_success():
     call = DshChatAdapter().prepare(body, Incomplete(), ChatCapabilities())
     with pytest.raises(DshUpstreamErrorError):
         _chunks = [chunk async for chunk in call.stream()]
+
+
+@pytest.mark.parametrize(
+    ("name", "arguments", "logged_name"), [("f", "{}", "f"), ("private-name", '{"key":"private-value"}', "<unknown>")]
+)
+async def test_invalid_tool_json_logs_only_validation_metadata(name, arguments, logged_name):
+    from bisheng.common.errcode.dsh import DshUpstreamErrorError
+
+    class InvalidArguments(FakeLLM):
+        async def astream(self, messages, **kwargs):
+            yield AIMessageChunk(
+                content="", tool_call_chunks=[{"index": 0, "id": "private-id", "name": name, "args": ""}]
+            )
+            for fragment in (arguments, '""'):
+                yield AIMessageChunk(
+                    content="", tool_call_chunks=[{"index": 0, "id": None, "name": None, "args": fragment}]
+                )
+            yield AIMessageChunk(content="", response_metadata={"finish_reason": "tool_calls"})
+
+    body = request(stream=True, tools=[{"type": "function", "function": {"name": "f", "parameters": {}}}])
+    call = DshChatAdapter().prepare(body, InvalidArguments(), ChatCapabilities())
+    records = []
+    sink = logger.add(
+        lambda message: records.append(message.record["message"]),
+        level="WARNING",
+        filter="bisheng.dsh.infrastructure.chat_adapter",
+    )
+    try:
+        with pytest.raises(DshUpstreamErrorError):
+            _chunks = [chunk async for chunk in call.stream()]
+    finally:
+        logger.remove(sink)
+
+    length = len(arguments) + 2
+    assert records == [
+        f"DSH tool call validation failed tool={logged_name} finish_reason=tool_calls "
+        f"arguments_length={length} valid_json=false"
+    ]
