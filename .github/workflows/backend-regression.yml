@@ -1,0 +1,66 @@
+name: Backend Regression
+
+# Runs the memory, workflow and Open API test groups. No other workflow runs them.
+#
+# No path filter on pull_request: this is meant to become a required check, and a
+# required check that is skipped by a filter stays pending. Require the job
+# "backend-regression", not the matrix jobs, so that groups can change freely.
+
+on:
+  pull_request:
+  push:
+    branches: ['feat/**']
+    paths:
+      - 'src/backend/**'
+      - '.github/workflows/backend-regression.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    # Without a limit a hung test holds the runner for 6 hours.
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: memory, dir: test/memory, shard: 0, shards: 1 }
+          - { name: workflow, dir: test/workflow, shard: 0, shards: 1 }
+          - { name: open-api-1, dir: test/open_api, shard: 0, shards: 2 }
+          - { name: open-api-2, dir: test/open_api, shard: 1, shards: 2 }
+    defaults:
+      run:
+        working-directory: src/backend
+    env:
+      PYTHONPATH: .
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: '3.11'
+          enable-cache: true
+      - name: Sync dependencies
+        run: uv sync --frozen --extra test
+      - name: Run the test group
+        # --no-sync keeps the test extra installed.
+        run: |
+          find ${{ matrix.dir }} -name 'test_*.py' | sort \
+            | awk 'NR % ${{ matrix.shards }} == ${{ matrix.shard }}' > "$RUNNER_TEMP/files"
+          test -s "$RUNNER_TEMP/files"
+          xargs uv run --no-sync pytest -q -o faulthandler_timeout=60 < "$RUNNER_TEMP/files"
+
+  backend-regression:
+    if: always()
+    needs: tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every group passed
+        run: test "${{ needs.tests.result }}" = success
