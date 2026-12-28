@@ -6,6 +6,7 @@
 ## [Unreleased]
 
 ### Added（新增）
+- 集成候选（Issue 152）：统一服务端与助手类型预检的原始来源取名，修复 URL 尾斜杠误报能力不可用；原始空白后缀保持拒绝。组合回归 573 项及客户端生产构建通过，既有 10 项类型诊断和审查/105 未完成状态见 [助手接入说明](docs/suite-assistant-integration.md)。
 - 候选（Issue 152）：内部助手的已选知识空间接入文件及文件夹重命名、文件定位和上传能力查询；上传沿用既有 MCP 入口并增加同连接类型预检。身份、空间及版本边界见 [助手接入说明](docs/suite-assistant-integration.md)。尚未完成双轮审查及 105 验收。
 - 专家套件文件/文件夹共用 MCP 重命名能力 `bisheng_knowledge_file_rename`（ref #150，源码基线 `b6a1f06e`）：以可信调用员工与当前租户接入 GUI 相同服务，校验确认快照，区分直接完成、待审批及结果不明；不新增数据库操作、锁、HTTP endpoint 或撤销流程。契约、验证及未验证项见 [实现说明](docs/suite-resource-rename.md) 与 [PROJECTWIKI](PROJECTWIKI.md)。原生助手、双轮独立审查及合并后 105 验收由主线程统一完成。
 - 中粮专家套件：新增只读 `bisheng_knowledge_upload_capabilities` 及对应 HTTP 查询；统一 GUI/正式上传的类型来源，在内联、直接上传、上传凭证、目录注册、审批正式建档和替换路径按当前规则校验。未知配置返回明确错误，有效零支持保留独立语义；不支持项不创建正式文件或解析任务。仅本地候选，独立审查及 105 验收待主线程完成，见 [实现说明](docs/suite-upload-types-151.md)（Issue 151）。
