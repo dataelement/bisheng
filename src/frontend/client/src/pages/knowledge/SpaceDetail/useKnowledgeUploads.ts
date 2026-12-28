@@ -30,7 +30,7 @@ export function useKnowledgeUploads({
   refreshQuota,
   uploadSizeLimits,
   maxFileSizeMB,
-  enableEtl4lm,
+  allowedMimeTypes,
   allowedExtensions,
   space,
   onUploadFile,
@@ -243,7 +243,8 @@ export function useKnowledgeUploads({
       onUploadFolder: canUploadFile ? onUploadFolder : undefined,
       maxFileSizeMB,
       uploadSizeLimits,
-      enableEtl4lm,
+      allowedExtensions,
+      allowedMimeTypes,
     });
 
   return {

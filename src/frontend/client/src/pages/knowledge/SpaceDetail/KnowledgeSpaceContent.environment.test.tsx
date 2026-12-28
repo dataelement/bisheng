@@ -11,7 +11,7 @@ const mockQueryClient = { invalidateQueries: jest.fn() };
 const mockPermissions = jest.fn(async () => ({ actions: ["upload_file"] }));
 jest.mock("recoil", () => ({
   useRecoilState: () => jest.requireActual("react").useState(new Set<string>()),
-  useRecoilValue: () => ({}),
+  useRecoilValue: () => ({ enable_media_upload: true }),
 }));
 jest.mock("../selectionStore", () => ({ knowledgeSelectedFilesState: {} }));
 jest.mock("~/pages/appChat/store/atoms", () => ({ bishengConfState: {} }));
@@ -54,13 +54,11 @@ jest.mock("../hooks/useKnowledgeSpacePermissions", () => ({
   hasKnowledgeSpaceAction: () => false,
 }));
 jest.mock("../knowledgeUtils", () => ({
-  getAllowedExtensions: () => [],
-  getFileInputAccept: () => "",
-  resolveUploadSizeLimits: () => ({ defaultMaxMB: 200 }),
+  ...jest.requireActual("../knowledgeUtils"),
+  resolveUploadSizeLimits: () => ({ defaultMaxMB: 200, mediaMaxMB: 1024 }),
   isKnowledgeItemRetryable: () => false,
   isKnowledgeItemUploading: () => false,
 }));
-jest.mock("../hooks/useFileDragDrop", () => ({ useFileDragDrop: () => ({}) }));
 jest.mock("../hooks/useKnowledgeMoveDrag", () => ({
   useKnowledgeMoveDrag: () => ({}),
 }));
@@ -79,7 +77,8 @@ jest.mock("~/utils", () => ({
 jest.mock("./LoadMore", () => ({ LoadMore: () => null }));
 jest.mock("./KnowledgeSpacePresentation", () => ({
   KnowledgeSpacePresentation: ({ model }: { model: KnowledgeSpaceModel }) => (
-    <div>
+    <div onDragEnter={model.handleDragEnter} onDrop={model.handleDrop}>
+      <input type="file" aria-label="Upload" accept={model.fileInputAccept} onChange={model.handleFileChange} />
       <input
         aria-label="Search"
         value={model.searchQuery}
@@ -101,8 +100,8 @@ jest.mock("./KnowledgeSpacePresentation", () => ({
   ),
 }));
 
-it("preserves search and selection through narrow/wide layout without rechecking grants", async () => {
-  const props: KnowledgeSpaceContentProps = {
+function makeProps(): KnowledgeSpaceContentProps {
+  return {
     space: { id: "10", name: "Space" } as never,
     files: [{ id: "1", name: "File", type: "file" }] as never,
     hasMore: false,
@@ -113,13 +112,33 @@ it("preserves search and selection through narrow/wide layout without rechecking
     onFilterStatus: mockNoop,
     onSort: mockNoop,
     onNavigateFolder: mockNoop,
-    onUploadFile: mockNoop,
+    onUploadFile: jest.fn(),
     onUploadFolder: mockNoop,
     onCreateFolder: mockNoop,
     onRenameFile: mockNoop,
     onRefreshFiles: mockNoop,
     onEditTags: mockNoop,
   };
+}
+
+it("accepts MP3 from the picker and drag-and-drop when media uploads are enabled", () => {
+  const props = makeProps();
+  const onDragStateChange = jest.fn();
+  render(<KnowledgeSpaceContent {...props} onDragStateChange={onDragStateChange} />);
+  const picker = screen.getByLabelText("Upload");
+  expect(picker.getAttribute("accept")?.split(",")).toContain(".mp3");
+  const audio = new File(["sample"], "voice.MP3", { type: "audio/mpeg" });
+  fireEvent.change(picker, { target: { files: [audio] } });
+  expect(props.onUploadFile).toHaveBeenCalledWith([audio]);
+  const dataTransfer = { types: ["Files"], files: [audio], items: [{ kind: "file", type: audio.type }] };
+  fireEvent.dragEnter(picker, { dataTransfer });
+  expect(onDragStateChange).toHaveBeenCalledWith(true, null);
+  fireEvent.drop(picker, { dataTransfer });
+  expect(props.onUploadFile).toHaveBeenCalledTimes(2);
+});
+
+it("preserves search and selection through narrow/wide layout without rechecking grants", async () => {
+  const props = makeProps();
   const view = render(<KnowledgeSpaceContent {...props} />);
   await act(async () => {});
   fireEvent.change(screen.getByRole("textbox"), {

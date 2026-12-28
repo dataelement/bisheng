@@ -10,6 +10,7 @@ import { useConfirm, useToastContext } from "~/Providers";
 import { useKnowledgeMoveDrag } from "../hooks/useKnowledgeMoveDrag";
 import {
   getAllowedExtensions,
+  getAllowedMimeTypes,
   getFileInputAccept,
   isKnowledgeItemRetryable,
   isKnowledgeItemUploading,
@@ -228,8 +229,9 @@ function useKnowledgeSpaceDetail(
   const uploadSizeLimits = resolveUploadSizeLimits(bishengConfig);
   const maxFileSizeMB = uploadSizeLimits.defaultMaxMB;
   const enableEtl4lm = bishengConfig?.enable_etl4lm ?? false;
-  const allowedExtensions = getAllowedExtensions(enableEtl4lm);
-  const fileInputAccept = getFileInputAccept(enableEtl4lm);
+  const mediaEnabled = bishengConfig?.enable_media_upload ?? false;
+  const allowedExtensions = getAllowedExtensions(enableEtl4lm, mediaEnabled);
+  const fileInputAccept = getFileInputAccept(enableEtl4lm, mediaEnabled);
 
   // ─── File Upload Trigger ─────────────────────────────────────────────
   const uploadActions = useKnowledgeUploads({
@@ -245,7 +247,7 @@ function useKnowledgeSpaceDetail(
     refreshQuota,
     uploadSizeLimits,
     maxFileSizeMB,
-    enableEtl4lm,
+    allowedMimeTypes: getAllowedMimeTypes(enableEtl4lm, mediaEnabled),
     allowedExtensions,
     space,
     onUploadFile,

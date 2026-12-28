@@ -119,7 +119,7 @@ export interface UseKnowledgeUploadsOptions {
   refreshQuota: ReturnType<typeof useRefreshEffectiveQuota>;
   uploadSizeLimits: UploadSizeLimits;
   maxFileSizeMB: number;
-  enableEtl4lm: boolean;
+  allowedMimeTypes: readonly string[];
   allowedExtensions: readonly string[];
   space: KnowledgeSpaceContentProps["space"];
   onUploadFile: KnowledgeSpaceContentProps["onUploadFile"];
