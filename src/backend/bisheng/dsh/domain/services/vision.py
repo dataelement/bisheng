@@ -53,7 +53,7 @@ async def _read_local_visuals(tenant_id: int) -> dict[str, bool]:
     payload = json.loads(own.payload_json) if own is not None else {}
     # Duplicate historical entries must not widen capability either.
     result = {}
-    for item in payload.get("models", []):
+    for item in payload.get("models") or []:
         value = item.get("visual")
         if type(value) is bool:
             model_id = str(item.get("id"))
