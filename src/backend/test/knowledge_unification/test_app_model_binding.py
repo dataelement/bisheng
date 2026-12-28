@@ -349,6 +349,7 @@ async def test_actual_preview_gateway_binds_pending_version_and_current_preview_
     )
     from bisheng.resource_reference.domain.models.business_reference_set import BusinessReferenceSet
     from bisheng.resource_reference.domain.models.business_resource_reference import BusinessResourceReference
+    from bisheng.role.application.effective_roles import EffectiveRoles
     from bisheng.user.domain.models.user import User
 
     metadata = sa.MetaData()
@@ -526,6 +527,12 @@ async def test_actual_preview_gateway_binds_pending_version_and_current_preview_
     )
     verified = entry.verify_obo_claims(obo, app_id="actual-app", tenant_id=101)
     original = native_gateway.identity.model_copy(update={"credential_id": 19})
+
+    # Role policy resolution has its own suite; the previewing people hold no roles.
+    async def no_roles(user_id, *, expected_home_tenant_id=None):
+        return EffectiveRoles(user_id, expected_home_tenant_id or 101, (), (), frozenset(), False)
+
+    monkeypatch.setattr("bisheng.role.application.effective_roles.load_effective_roles", no_roles)
     preview = await bind_preview_principal(original, verified)
     assert (preview.preview_version_id, preview.preview_viewer_user_id, preview.preview_capability_user_id) == (
         preview_version,

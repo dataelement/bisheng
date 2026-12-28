@@ -5,9 +5,9 @@ else's must be **one** response carrying nothing but the ``app_id``. Anything
 that distinguishes them — a different code, a different reason, the owner's
 name — turns a developer key into a way to enumerate the tenant's applications.
 
-The owner rule itself is not implemented in these tools. Status and logs pass
-``entry="mcp"`` into the same services the CLI door uses; the data tools pass
-nothing, because ``AppDataService`` builds owner-only in unconditionally. Two
+The permission rule itself is not implemented in these tools. They pass the
+authenticated subject into the same services the web and CLI doors use, and
+those check its permission action on the application (F114 AC-43, AC-45). Two
 places deciding "may this caller see it" is two places to drift.
 """
 
@@ -33,6 +33,7 @@ from bisheng.open_api.domain.context import OpenApiPrincipal
 from bisheng.open_mcp import registry
 from bisheng.open_mcp.result import error_result_from_exception
 from bisheng.open_mcp.tools import execute_tool
+from bisheng.permission.domain.services.permission_action_service import PermissionActor
 
 APP_ID = "app-owned-by-the-key"
 APP_TOOLS = {
@@ -62,14 +63,19 @@ def principal(*, scopes=frozenset({"app:manage"}), owner=12, actor_kind="service
 
 @pytest.fixture
 def as_principal(monkeypatch):
-    """Answer ``get_current_open_api_principal`` with the principal you hand it.
+    """Install the permission actor that authentication derives from this principal.
 
     Patched rather than set on the ContextVar: an async test runs in its own
     context, so a token from a sync fixture cannot be reset there.
     """
 
-    def install(value: OpenApiPrincipal) -> None:
-        monkeypatch.setattr("bisheng.open_mcp.tools.apps.get_current_open_api_principal", lambda: value)
+    def install(value: OpenApiPrincipal | None) -> None:
+        actor = value and PermissionActor(
+            subject_type=value.authorization_subject_type,
+            subject_id=value.authorization_subject_id,
+            tenant_id=value.tenant_id,
+        )
+        monkeypatch.setattr("bisheng.permission.application.identity.get_current_permission_actor", lambda: actor)
 
     return install
 
@@ -144,14 +150,15 @@ async def test_status_and_logs_go_through_the_credential_door(as_principal, serv
     assert entries["get_logs"] == "mcp"
 
 
-async def test_the_actor_is_the_keys_resource_owner_and_carries_no_privilege(as_principal, services):
+async def test_the_actor_is_the_service_account_and_carries_no_privilege(as_principal, services):
     as_principal(principal())
     await execute_tool("bisheng_app_status", {"app_id": APP_ID})
 
     actor = dict(services.calls)["get_instance"]["kwargs"]["actor"]
-    assert actor.user_id == 12  # resource_owner_user_id, not the service account id
-    assert actor.user_role == []
-    assert actor.is_global_super is False
+    # The service account itself (31), never its resource owner (12).
+    assert (actor.subject_type, actor.subject_id, actor.tenant_id) == ("service_account", 31, 9)
+    assert actor.super_admin is False
+    assert actor.tenant_admin_tenant_ids == frozenset()
 
 
 async def test_logs_carry_the_two_fields_that_explain_an_empty_answer(as_principal, services):
@@ -219,15 +226,15 @@ async def test_the_data_tools_pass_straight_through_to_the_data_service(as_princ
     assert updated.result == services.responses["update_row"]
 
 
-async def test_the_data_tools_add_no_second_owner_check_and_no_entry(as_principal, services):
-    """``AppDataService`` builds owner-only in; a tool-level copy would drift."""
+async def test_the_data_tools_add_no_second_permission_check_and_no_entry(as_principal, services):
+    """``AppDataService`` checks the permission action; a tool-level copy would drift."""
 
     as_principal(principal())
     await execute_tool("bisheng_app_db_tables", {"app_id": APP_ID})
 
     kwargs = dict(services.calls)["list_tables"]["kwargs"]
     assert "entry" not in kwargs
-    assert kwargs["actor"].user_id == 12
+    assert (kwargs["actor"].subject_type, kwargs["actor"].subject_id) == ("service_account", 31)
 
 
 async def test_an_application_with_no_database_yet_is_not_called_somebody_elses(as_principal, services):
@@ -252,21 +259,22 @@ async def test_a_data_permission_refusal_is_the_same_not_yours_answer(as_princip
     assert refused.value.kwargs == {"app_id": APP_ID}
 
 
-async def test_a_key_with_no_resource_owner_gets_the_same_one_answer(as_principal, services):
-    """``resource_owner_of`` raises 16205 before any service is reached.
+async def test_a_call_without_an_authenticated_actor_gets_the_same_one_answer(as_principal, services):
+    """The refusal happens before any service is reached.
 
     That is still "no application you can reach": folding it keeps the payload a
-    bare ``app_id`` instead of leaking the error's own ``details`` / ``hints``.
+    bare ``app_id`` instead of leaking the error's own reason.
     """
 
-    as_principal(principal(owner=None))
+    as_principal(None)
     with pytest.raises(McpAppNotOwnedError) as status:
         await execute_tool("bisheng_app_status", {"app_id": APP_ID})
     with pytest.raises(McpAppNotOwnedError) as logs:
         await execute_tool("bisheng_app_logs", {"app_id": APP_ID})
 
     assert status.value.to_dict() == logs.value.to_dict()
-    assert "resource_owner_missing" not in json.dumps(status.value.to_dict(), ensure_ascii=False)
+    assert "authenticated_actor_unavailable" not in json.dumps(status.value.to_dict(), ensure_ascii=False)
+    assert services.calls == []
 
 
 # --- registry: who may see these tools ---------------------------------------

@@ -1,15 +1,10 @@
 """Hosted-application data, state and log MCP tool handlers (`app:manage`).
 
-Everything here is bounded by **the credential's resource owner**, evaluated at
-call time so a change of owner takes effect on the next call rather than being
-frozen into the key (AC-36). The owner rule is *not* implemented here:
-
-* ⑥ passes ``entry="mcp"`` and lets ``AppQueryService`` / ``PublishStatusService``
-  apply it, the same code the CLI door uses;
-* ⑤ passes nothing at all — ``AppDataService`` builds owner-only in
-  unconditionally (its ``_require_owner`` deliberately ignores ``is_global_super``
-  and the tenant-admin check), so a second comparison here would only be a second
-  thing to drift.
+Everything here runs as **the authenticated subject itself**, never as the
+credential's resource owner (F114 AC-43, AC-45). The permission rule is *not*
+implemented here: every tool passes the actor on, and ``AppQueryService``,
+``PublishStatusService`` and ``AppDataService`` check its permission action on
+the application, the same code the web and CLI doors use.
 
 Every refusal — absent, another tenant's, someone else's — collapses into one
 26305 whose payload carries nothing but the ``app_id``. Naming the owner, or
@@ -93,9 +88,9 @@ async def app_status(arguments: AppIdInput) -> AppStatusResult:
     _require_runtime()
     app_id = arguments.app_id
     try:
-        # ``_actor()`` is inside the guard on purpose: a key with no resource
-        # owner raises 16205 from here, and that is one more spelling of "not an
-        # application you can reach".
+        # ``_actor()`` is inside the guard on purpose: a call with no
+        # authenticated actor is refused here, and that is one more spelling of
+        # "not an application you can reach".
         actor = _actor()
         instance = await AppQueryService.get_instance(app_id, actor=actor, entry=LOG_ENTRY_MCP)
         publish = await PublishStatusService.get_publish_status(app_id, actor=actor, entry=LOG_ENTRY_MCP)

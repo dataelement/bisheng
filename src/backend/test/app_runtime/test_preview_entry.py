@@ -41,6 +41,7 @@ async def _runtime_layer_on(monkeypatch, app_db):
     from bisheng.app_publish.domain.repositories import preview_runtime_repository
     from bisheng.common.services.config_service import settings
     from bisheng.database.models.user_role import UserRole
+    from bisheng.role.application.effective_roles import EffectiveRoles
     from bisheng.user.domain.models import user_role
     from bisheng.user.domain.repositories import runtime_identity
 
@@ -50,6 +51,12 @@ async def _runtime_layer_on(monkeypatch, app_db):
     monkeypatch.setattr(preview_runtime_repository, "get_async_db_session", app_db)
     monkeypatch.setattr(runtime_identity, "get_async_db_session", app_db)
     monkeypatch.setattr(user_role, "get_async_db_session", app_db)
+
+    # Role policy resolution has its own suite; these people hold no roles.
+    async def no_roles(user_id, *, expected_home_tenant_id=None):
+        return EffectiveRoles(user_id, expected_home_tenant_id or ROOT_TENANT_ID, (), (), frozenset(), False)
+
+    monkeypatch.setattr("bisheng.role.application.effective_roles.load_effective_roles", no_roles)
     metadata = sa.MetaData()
     sa.Table(
         UserRole.__tablename__,
