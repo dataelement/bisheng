@@ -2,6 +2,17 @@
 @import './composer-menu.css';
 @import './chat-controls.css';
 
+/* Keep the hint inside the same 24px gap as the daily composer (20px seat + 4px shell). */
+.app-chat-composer .dsh-chat-composer-seat > p {
+  height:24px; padding-block:0; line-height:24px;
+  overflow:hidden; white-space:nowrap; text-overflow:ellipsis;
+}
+@media (max-width:767px) {
+  .dsh-chat-column > .dsh-chat-composer-seat:has(> .dsh-chat-input-shell) {
+    padding-bottom:max(20px,env(safe-area-inset-bottom));
+  }
+}
+
 /* Work's blank header occupies 40px above its centered hero. */
 .dsh-chat-landing {
   --dsh-hero-controls-height:32px;

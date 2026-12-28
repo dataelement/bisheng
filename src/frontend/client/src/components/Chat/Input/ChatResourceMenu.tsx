@@ -94,9 +94,7 @@ export function ChatResourceMenu({ disabled, showKnowledgeSelection, showFileUpl
           title={localize('dshChat.addContext')} aria-label={localize('dshChat.addContext')}
           onPointerDown={() => { pointerOpened.current = true; }}
           onKeyDown={() => { pointerOpened.current = false; }}>
-          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true" strokeWidth="1.3">
-            <path d="M8 2V14M2 8H14" stroke="currentColor" />
-          </svg>
+          <Outlined.Plus size={14} aria-hidden />
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent side="top" align="start" alignOffset={anchor.alignOffset}
