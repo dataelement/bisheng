@@ -1313,6 +1313,7 @@
     "assistantMemory": "アシスタントメモリ",
     "assistantMemoryDesc": "オンにすると、このアシスタントでの会話の要点が利用者自身のメモリに整理されます。アシスタントは回答時に現在の利用者のメモリを参照するため、その内容が回答に表示されることがあります。メモリは利用者ごとに分かれており、ほかの利用者からは見えません。",
     "assistantTools": "ツール",
+    "modelSettings": "モデル設定",
     "modelParameters": "パラメータ",
     "knowledgeAndData": "ナレッジとデータ",
     "conversation": "会話",

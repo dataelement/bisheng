@@ -41,6 +41,8 @@ interface BaseProps<T> {
     disabled?: boolean;
     className?: string;
     contentClassName?: string;
+    /** Truncates the label of a selected item beyond this width, in px. */
+    tagMaxWidth?: number;
     options: Option[];
     children?: React.ReactNode;
     placeholder?: string;
@@ -78,6 +80,7 @@ const MultiSelect = ({
     multiple = false,
     className,
     contentClassName,
+    tagMaxWidth,
     value = [],
     scroll = false,
     close = false,
@@ -235,6 +238,7 @@ const MultiSelect = ({
                                 <span onKeyDown={(event) => event.stopPropagation()} onPointerDown={(event) => event.stopPropagation()} key={item.value}>
                                     <Tag
                                         className="m-[2px]"
+                                        maxWidth={tagMaxWidth}
                                         disabled={props.disabled}
                                         color={errorKeys.includes(item.value) ? 'danger' : 'default'}
                                         closable={!lockedValues.includes(item.value)}
@@ -253,6 +257,7 @@ const MultiSelect = ({
                                 <span onKeyDown={(event) => event.stopPropagation()} onPointerDown={(event) => event.stopPropagation()} key={option.value}>
                                     <Tag
                                         className="m-[2px]"
+                                        maxWidth={tagMaxWidth}
                                         disabled={props.disabled}
                                         color={errorKeys.includes(option.value) ? 'danger' : 'default'}
                                         closable={!lockedValues.includes(option.value)}

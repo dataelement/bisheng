@@ -1,6 +1,6 @@
 import { DataSourceField } from '@/components/bs-comp/dataSource/DataSourceField';
 import { AssistantSkillSelect } from '@/components/bs-comp/formFields/AssistantSkillSelect';
-import { SettingGroup, SettingRow, settingRowId } from '@/components/bs-comp/settingRow/SettingRow';
+import { SettingGroup, SettingRow, settingRowId, SettingSwitchRow } from '@/components/bs-comp/settingRow/SettingRow';
 import { Accordion } from '@/components/bs-ui/accordion';
 import AssistantSetting from '@/components/Pro/security/AssistantSetting';
 import { locationContext } from '@/contexts/locationContext';
@@ -44,7 +44,7 @@ export default function Setting({ invalid = NO_INVALID }: SettingProps) {
 
     return <Accordion type="multiple" value={openRows} onValueChange={setOpenRows} className="space-y-6">
         <div id={settingRowId('model')}>
-            <SettingGroup title={t('build.model')}>
+            <SettingGroup title={t('build.modelSettings')}>
                 <ModelField invalid={invalid.includes('model')} />
                 <SettingRow value="parameters" label={t('build.modelParameters')} summary={summarizeParameters(assistantState, t)}>
                     <ModelParameters />
@@ -80,14 +80,10 @@ export default function Setting({ invalid = NO_INVALID }: SettingProps) {
             </SettingRow>
             {appConfig.isPro && <AssistantSetting id={assistantState.id} type={3} variant="row" />}
             {/* F132: off by default (AC-69); the explanation is always visible (AC-75). */}
-            <div className="py-2.5 pl-8 pr-2">
-                <div className="flex items-center justify-between gap-2">
-                    <label htmlFor="assistant-memory-enabled" className="text-body font-medium text-text-1">{t('build.assistantMemory')}</label>
-                    <Switch id="assistant-memory-enabled" checked={!!assistantState.memory_enabled}
-                        onCheckedChange={memory_enabled => dispatchAssistant('setting', { memory_enabled })} />
-                </div>
-                <p className="mt-1 text-caption text-text-2">{t('build.assistantMemoryDesc')}</p>
-            </div>
+            <SettingSwitchRow label={t('build.assistantMemory')} htmlFor="assistant-memory-enabled" description={t('build.assistantMemoryDesc')}>
+                <Switch id="assistant-memory-enabled" checked={!!assistantState.memory_enabled}
+                    onCheckedChange={memory_enabled => dispatchAssistant('setting', { memory_enabled })} />
+            </SettingSwitchRow>
         </SettingGroup>
     </Accordion>;
 }

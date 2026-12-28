@@ -17,15 +17,18 @@ export function ModelField({ invalid }: ModelFieldProps) {
     const { assistantState, dispatchAssistant } = useAssistantStore();
     const missing = !!invalid && !assistantState.model_name;
     // The self-check opens this section by `data-state`; it is always open.
-    return <div className="px-2 pb-1" data-testid="assistant-model-section" data-state="open">
-        <ModelSelect
-            assistantId={String(assistantState.id)}
-            value={assistantState.model_name}
-            invalid={missing}
-            onChange={model_name => dispatchAssistant('setting', { model_name: model_name ?? undefined })}
-        />
-        {missing && <p className="mt-1 text-caption text-danger">{t('build.modelRequired')}</p>}
-        <ReferenceStateHint states={assistantState.reference_states?.filter(row => row.target_type === 'model' && row.target_id === String(assistantState.model_name))} />
+    return <div className="flex items-start gap-4 px-4 py-2" data-testid="assistant-model-section" data-state="open">
+        <span aria-hidden className="shrink-0 py-[5px] text-body font-medium text-text-1">{t('build.model')}</span>
+        <div className="ml-auto min-w-0 max-w-[320px] flex-1">
+            <ModelSelect
+                assistantId={String(assistantState.id)}
+                value={assistantState.model_name}
+                invalid={missing}
+                onChange={model_name => dispatchAssistant('setting', { model_name: model_name ?? undefined })}
+            />
+            {missing && <p className="mt-1 text-caption text-danger">{t('build.modelRequired')}</p>}
+            <ReferenceStateHint states={assistantState.reference_states?.filter(row => row.target_type === 'model' && row.target_id === String(assistantState.model_name))} />
+        </div>
     </div>;
 }
 

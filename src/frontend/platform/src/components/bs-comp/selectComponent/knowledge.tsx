@@ -17,12 +17,14 @@ interface KnowledgeSelectProps {
     disabled?: boolean;
     enableSpace?: boolean;
     errorKeys?: string[];
+    /** Truncates the name of a selected item beyond this width, in px. */
+    tagMaxWidth?: number;
     onChange: (value: KnowledgeOption[]) => void;
     children?: (refresh: () => void) => React.ReactNode;
 }
 
 export default function KnowledgeSelect({ type = 'all', multiple = false, className = '', value,
-    disabled = false, enableSpace = false, errorKeys = [], onChange, children }: KnowledgeSelectProps) {
+    disabled = false, enableSpace = false, errorKeys = [], tagMaxWidth, onChange, children }: KnowledgeSelectProps) {
     const { t } = useTranslation();
     const [tab, setTab] = useState<'space' | 'qa'>(type === 'qa' ? 'qa' : 'space');
     const candidates = useKnowledgeCandidates(tab);
@@ -36,7 +38,7 @@ export default function KnowledgeSelect({ type = 'all', multiple = false, classN
         tabs={type === 'all' && !enableSpace ? <Tabs activeKey={tab} onChange={next => setTab(next as 'space' | 'qa')}
             items={[{ key: 'space', label: t('build.knowledgeSpace') }, { key: 'qa', label: t('lib.qaData') }]} /> : null}
         multiple={multiple} className={className} value={value.map(item => ({ ...item, value: String(item.value) }))} disabled={disabled}
-        errorKeys={errorKeys} options={options} placeholder={t('build.selectKnowledgeBase')}
+        errorKeys={errorKeys} tagMaxWidth={tagMaxWidth} options={options} placeholder={t('build.selectKnowledgeBase')}
         searchPlaceholder={t('build.searchBaseName')} onChange={handleChange}
         onLoad={candidates.refresh} onSearch={candidates.search} onScrollLoad={candidates.loadMore}
     >{children?.(candidates.refresh)}</MultiSelect>

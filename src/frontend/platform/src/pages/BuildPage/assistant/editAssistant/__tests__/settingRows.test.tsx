@@ -61,6 +61,12 @@ describe('setting rows', () => {
         expect(section).not.toHaveTextContent('Calculator');
     });
 
+    it('AC-11: the add button beside a row does not expand it', () => {
+        show();
+        fireEvent.click(screen.getByTestId('assistant-tool-add'));
+        expect(screen.getByTestId('assistant-tool-section')).toHaveAttribute('data-state', 'closed');
+    });
+
     it('keeps the model section open for the self-check, which only clicks closed sections', () => {
         show();
         expect(screen.getByTestId('assistant-model-section')).toHaveAttribute('data-state', 'open');
