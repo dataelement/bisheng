@@ -71,5 +71,9 @@ def test_pat_only_discovers_the_three_read_tools():
 
 def test_service_account_discovery_obeys_scope():
     tools = list_tools_for(_principal(scopes=frozenset({"knowledge:write"})))
-    assert len(tools) == 7
-    assert all(TOOL_REGISTRY[tool.name].scope == "knowledge:write" for tool in tools)
+    # knowledge:write includes knowledge:read, so the three read tools are listed too.
+    scopes = [TOOL_REGISTRY[tool.name].scope for tool in tools]
+    assert sorted(scopes) == ["knowledge:read"] * 3 + ["knowledge:write"] * 7
+
+    read_only = list_tools_for(_principal(scopes=frozenset({"knowledge:read"})))
+    assert {TOOL_REGISTRY[tool.name].scope for tool in read_only} == {"knowledge:read"}
