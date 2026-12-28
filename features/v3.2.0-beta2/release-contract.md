@@ -16,6 +16,7 @@
 | 前台助手对话页的布局和交互 | F020-assistant-chat-ui | [需求规格](020-assistant-chat-ui/spec.md)。只改前台界面，工作流同步外观；接口、消息存储和权限判断不变。 |
 | 工作台 agent 的知识库查找与检索范围 | F021-knowledge-discovery | [需求规格](021-knowledge-discovery/spec.md)。检索方式、标签和 rerank 仍归 v3.2.0-beta1 F002，查看权限的判断仍归 F048。 |
 | 记忆整理提示词 | F023-memory-prompt-setting | [需求规格](023-memory-prompt-setting/spec.md)。只扩展系统模型设置；记忆的读写规则仍归 v3.0.0 F132。 |
+| 工作流开放 API 的记忆资格 | F024-workflow-api-memory | [需求规格](024-workflow-api-memory/spec.md)。只放开代表平台用户的调用；记忆条目和整理仍归 v3.0.0 F132，调用身份仍归开放 API 鉴权。 |
 
 ## 表 2：跨 Feature 不变量（INV-N）
 
@@ -43,6 +44,7 @@
 | F020-assistant-chat-ui | F017 | 回答中的数据表格和图表沿用 F017 的展示组件。 |
 | F021-knowledge-discovery | v3.2.0-beta1 F002、v3.1.0-beta2 F004 | 调整 F002 的 AC-02、AC-03、AC-15、AC-17、AC-25 在工作台中的规则，开放 API 不变。 |
 | F023-memory-prompt-setting | v3.0.0 F132 | 扩展 F132 AC-106 的模型配置，内置提示词不变。 |
+| F024-workflow-api-memory | v3.0.0 F132 | 修订 F132 AC-10 和 INV-44，见[升级说明](../../docs/upgrades/v3.2.0-beta2.md)。 |
 
 ## 已分配模块编码（MMMEE）
 
@@ -62,3 +64,4 @@ F017 使用模块编码 283。F010 沿用权限模块的错误码。
 | 2026-12-25 | 登记 F020 前台助手对话页改版 | 前台应用对话页 |
 | 2026-12-25 | 登记 F021 工作台 agent 自行查找知识库及 INV-KB-01 | 日常模式、深度研究 |
 | 2026-12-28 | 登记 F023 记忆整理提示词配置 | 系统模型设置、长期记忆整理 |
+| 2026-12-28 | 登记 F024 工作流开放 API 使用记忆，修订 v3.0.0 INV-44 | 工作流开放 API、长期记忆 |

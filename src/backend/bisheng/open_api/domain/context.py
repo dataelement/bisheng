@@ -74,6 +74,19 @@ class OpenApiExecutionSnapshot(BaseModel):
     super_admin: bool = False
     tenant_admin_tenant_ids: frozenset[int] = frozenset()
 
+    @property
+    def acts_as_platform_user(self) -> bool:
+        """The call runs as one known platform user: a PAT holder or an X-On-Behalf-Of target.
+
+        ``effective_user_id`` alone is not enough: a public v3 (guest link) snapshot
+        also carries it, but there it names the link's default operator, not the visitor.
+        """
+        return (
+            self.channel == "open_api_v2"
+            and self.actor_kind in ("natural_person", "service_account")
+            and self.effective_user_id is not None
+        )
+
     @classmethod
     def from_principal(cls, principal: OpenApiPrincipal, *, trace_id: str) -> OpenApiExecutionSnapshot:
         return cls(

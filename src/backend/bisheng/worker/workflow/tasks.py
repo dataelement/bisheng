@@ -17,6 +17,7 @@ from bisheng.memory.domain.ports import SCENE_WORKFLOW
 from bisheng.memory.domain.services.activity import MemoryActivity
 from bisheng.memory.domain.services.app_switch import start_node_memory_enabled, workflow_memory_enabled_sync
 from bisheng.memory.domain.services.gate import MemoryGate
+from bisheng.open_api.domain.context import OpenApiExecutionSnapshot
 from bisheng.open_api.domain.services.execution_context import restore_execution_context
 from bisheng.permission.application.business_authorization import require_business_action
 from bisheng.permission.application.identity import get_current_permission_actor
@@ -63,17 +64,23 @@ def _judge_workflow_status(redis_callback: RedisCallback, workflow: Workflow):
     _clear_workflow_obj(redis_callback.unique_id)
 
 
-def _memory_chat_id(chat_id: str, source: str) -> str:
-    """F132 AC-10: only platform (logged-in) runs may use memory; open-API runs never do,
-    even when they reuse a chat_id that a logged-in connection registered."""
-    return chat_id if source == "platform" else ""
+def _memory_chat_id(chat_id: str, source: str, snapshot: OpenApiExecutionSnapshot | None = None) -> str:
+    """The chat_id a run may use for memory, or "" when it may not use memory.
+
+    Platform (logged-in) runs may. Open-API runs may only when they act as a platform
+    user; other open-API and guest-link runs never do, even when they reuse a chat_id
+    that a logged-in connection registered.
+    """
+    if source == "platform" or (snapshot is not None and snapshot.acts_as_platform_user):
+        return chat_id
+    return ""
 
 
 def _online_memory_switch(workflow_id: str, chat_id: str) -> bool:
     """F132 R5: the workflow memory switch of the ONLINE version in the database.
 
     Read once per run at execution start, never from the graph the client sent.
-    Runs without a session (evaluation, canvas debug, open API) skip the lookup.
+    Runs without a session (evaluation, canvas debug, open API without a platform user) skip the lookup.
     A lookup failure counts as off and never fails the run.
     """
     if not chat_id:
@@ -111,6 +118,7 @@ def _execute_workflow(
     memory_debug: bool = False,
     assistant_allow_public: bool = False,
     assistant_context_ids: dict[str, str] | None = None,
+    snapshot: OpenApiExecutionSnapshot | None = None,
 ):
     # F022 INV-T18: resolve Flow.tenant_id once; reuse for both Workflow
     # node tenant threading and RedisCallback's sync workbench reads.
@@ -126,7 +134,7 @@ def _execute_workflow(
     # the runtime user who triggered the run).
     flow_user_id = getattr(workflow_info, "user_id", None)
     redis_callback = RedisCallback(unique_id, workflow_id, chat_id, user_id, source=source, tenant_id=flow_tenant_id)
-    memory_chat_id = _memory_chat_id(chat_id, source)
+    memory_chat_id = _memory_chat_id(chat_id, source, snapshot)
     memory_enabled = _online_memory_switch(workflow_id, memory_chat_id)
     try:
         # update workflow status
@@ -258,15 +266,23 @@ def execute_workflow(
                     memory_debug,
                     assistant_allow_public=getattr(snapshot, "channel", None) == "public_v3",
                     assistant_context_ids=assistant_context_ids,
+                    snapshot=snapshot,
                 )
     finally:
         _log_workflow_telemetry(workflow_id, chat_id, user_id, start_time)
 
 
-def _continue_workflow(unique_id: str, workflow_id: str, chat_id: str, user_id: int, source: str = "platform"):
+def _continue_workflow(
+    unique_id: str,
+    workflow_id: str,
+    chat_id: str,
+    user_id: int,
+    source: str = "platform",
+    snapshot: OpenApiExecutionSnapshot | None = None,
+):
     """Resumeworkflow"""
     redis_callback = RedisCallback(unique_id, workflow_id, chat_id, user_id, source=source)
-    memory_chat_id = _memory_chat_id(chat_id, source)
+    memory_chat_id = _memory_chat_id(chat_id, source, snapshot)
     memory_enabled = None
     try:
         workflow = _global_workflow.get(redis_callback.unique_id, None)
@@ -319,7 +335,7 @@ def continue_workflow(
                 if get_current_tenant_id() != expected_tenant:
                     raise PermissionTaskTenantContextError("execution snapshot disagrees with workflow target")
                 _authorize_workflow_use(snapshot, user_id, workflow_id, chat_id)
-                _continue_workflow(unique_id, workflow_id, chat_id, user_id, source)
+                _continue_workflow(unique_id, workflow_id, chat_id, user_id, source, snapshot=snapshot)
     finally:
         _log_workflow_telemetry(workflow_id, chat_id, user_id, start_time)
 

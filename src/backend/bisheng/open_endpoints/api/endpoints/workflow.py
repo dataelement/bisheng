@@ -19,6 +19,7 @@ from bisheng.common.schemas.telemetry.event_data_schema import ApplicationAliveE
 from bisheng.common.services import telemetry_service
 from bisheng.core.logger import trace_id_var
 from bisheng.department.domain.services.department_flow_service import DepartmentFlowService, SlotOutcome
+from bisheng.memory.domain.services.gate import MemoryGate
 from bisheng.open_api.domain.context import OpenApiExecutionSnapshot, get_current_open_api_principal
 from bisheng.open_api.domain.scopes import open_api_scope
 from bisheng.open_api.domain.services.session_subject_service import session_subject_from_principal
@@ -83,6 +84,10 @@ async def invoke_workflow(body: OpenWorkflowInvokeRequest):
         principal,
         trace_id=str(trace_id_var.get() or uuid.uuid4().hex),
     )
+
+    async def register_memory_session(chat_id: str) -> None:
+        await MemoryGate.open(chat_id, login_user)
+
     # Department concurrency: the open API has no page lease, so this call holds
     # one execution lease from enqueue until the last event has been delivered.
     flow_outcome, flow_lease = await DepartmentFlowService.ensure_lease(login_user)
@@ -101,6 +106,7 @@ async def invoke_workflow(body: OpenWorkflowInvokeRequest):
             override=body.override,
             user_input=body.input,
             message_id=body.message_id,
+            memory_register=register_memory_session,
         )
     except BaseException:
         # The event generator below never runs when preparation fails; releasing
