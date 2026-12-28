@@ -7,7 +7,7 @@ import MainLayout from '~/layouts/MainLayout';
 import { AliveScope } from 'react-activation';
 import { KnowledgeSpaceHeader as MockKnowledgeSpaceHeader } from './SpaceDetail/KnowledgeSpaceHeader';
 import { SpaceRole, VisibilityType, type KnowledgeSpace } from '~/api/knowledge';
-import { unsubscribeSpaceApi } from '~/api/knowledge';
+import { getSpaceInfoApi, unsubscribeSpaceApi } from '~/api/knowledge';
 const mockSpaceActionConfirm = jest.fn().mockResolvedValue(true);
 
 jest.mock('~/api/knowledgeSpaceExit', () => ({
@@ -82,6 +82,7 @@ function setup(path = '/knowledge', queryClient = new QueryClient({ defaultOptio
     { path: '/before', element: <div>Previous page</div> },
     { path: '/knowledge', element: <Knowledge /> },
     { path: '/knowledge/space/:spaceId', element: <Knowledge /> },
+    { path: '/knowledge/share/:spaceId', element: <div>Space introduction</div> },
     { path: '/knowledge/space/:spaceId/folder/:folderId', element: <Knowledge /> },
   ] }] }], { initialEntries: ['/before', path], initialIndex: 1 });
   render(<QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider>);
@@ -196,4 +197,19 @@ it('refreshes shared exit eligibility after detail execution is denied by a new 
   await waitFor(() => expect(client.getQueryState(affected)?.isInvalidated).toBe(true));
   expect(client.getQueryState(unrelated)?.isInvalidated).toBe(false);
   expect(router.state.location.pathname).toBe('/knowledge/space/joined');
+});
+
+it.each([false, true])('checks visibility before opening a rejected approval space (visible=%s)', async (visible) => {
+  jest.mocked(getSpaceInfoApi).mockResolvedValueOnce({
+    ...mockSpaces[2], visibility: VisibilityType.APPROVAL, subscriptionStatus: 'rejected',
+    actions: visible ? ['visible'] : [],
+  });
+  const router = setup('/knowledge/space/joined');
+  if (visible) {
+    expect(await screen.findByText('Leave joined space')).toBeVisible();
+  } else {
+    expect(await screen.findByText('Space introduction')).toBeVisible();
+    expect(router.state.location.pathname).toBe('/knowledge/share/joined');
+    expect(screen.queryByText('Leave joined space')).toBeNull();
+  }
 });

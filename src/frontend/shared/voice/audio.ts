@@ -66,7 +66,8 @@ export class PcmCapture {
     private stream: MediaStream,
     private emit: (pcm: ArrayBuffer) => void,
   ) {
-    this.context = new AudioContext({ sampleRate: 16000 });
+    // Keep the device rate here. PcmPacketizer converts to 16 kHz on the wire.
+    this.context = new AudioContext();
     this.packetizer = new PcmPacketizer(this.context.sampleRate);
     this.source = this.context.createMediaStreamSource(stream);
     this.mute = this.context.createGain();

@@ -3,6 +3,7 @@ import { FileIcon } from "@/components/bs-icons/file";
 import { useSelectLabels } from "@/components/bs-comp/formFields/useSelectLabels";
 import { Select } from "@bisheng/ui";
 import { delChunkInPreviewApi,previewFileSplitApi,updatePreviewChunkApi } from "@/controllers/API";
+import type { FilePreviewChanges, ProcessingPlanReference } from "@/controllers/API/knowledgeProcessing";
 import { handleUiRequest } from "@/controllers/request";
 import { cn } from "@/util/utils";
 import { useEffect,useMemo,useRef,useState } from "react";
@@ -14,7 +15,13 @@ import PreviewFile from "./PreviewFile";
 import PreviewParagraph from "./PreviewParagraph";
 import { buildMediaUploadPreviewData,isMediaUploadSuffix,type RichPreviewData } from "./RichPreviewFile";
 
+export interface ProcessingPreview {
+  reference: ProcessingPlanReference;
+  onChange: (draft: FilePreviewChanges | undefined) => void;
+}
+
 interface IProps {
+  processing?: ProcessingPreview;
   editable?: boolean;
   rules: any;
   step: number;
@@ -38,7 +45,7 @@ function previewCachePath(file, showPreview: boolean) {
 }
 
 export default function PreviewResult({
-  editable = true, showPreview, previewCount, rules, resultFiles, step, applyEachCell, cellGeneralConfig, kId, handlePreviewResult, onDeleteFile, onFileTypeChange
+  processing, editable = true, showPreview, previewCount, rules, resultFiles, step, applyEachCell, cellGeneralConfig, kId, handlePreviewResult, onDeleteFile, onFileTypeChange
 }: IProps) {
   const { id } = useParams()
   const { t } = useTranslation(['knowledge', 'bs']);
@@ -62,14 +69,14 @@ export default function PreviewResult({
   const [fileViewUrl, setFileViewUrl] = useState<{ load: boolean; url: string }>({ load: true, url: '' }) // 当前选择文件预览url
 
   const [loading, setLoading] = useState(false)
+  const draft = useRef<FilePreviewChanges | null>(null)
   const prevPreviewCountMapRef = useRef({})
   useEffect(() => {
     if (!selectId) return;
 
-    // 初始化状态（与原逻辑一致）
-    setTimeout(() => {
-      setLoading(true);
-    }, 0);
+    draft.current = null;
+    processing?.onChange(undefined);
+    setLoading(true);
     setFileViewUrl({ load: true, url: '' });
     setChunks([]);
     setMediaPreviewData(null);
@@ -90,6 +97,7 @@ export default function PreviewResult({
     // 调用 SSE 版本的接口
     cancelFn = previewFileSplitApi(
       {
+        ...(processing && { processing_plan: processing.reference }),
         cache: prevPreviewCountMapRef.current[currentFile.id] === previewCount,
         knowledge_id: id || kId,
         file_list: [{
@@ -112,6 +120,14 @@ export default function PreviewResult({
         max_chunk_size: Number(maxChunkSize)
       },
       (eventType, data) => {
+        if (processing && eventType === 'completed') {
+          if (!data.preview_id || !data.chunks?.length) {
+            eventType = 'error';
+            data = { code: 10952 };
+          } else {
+            draft.current = { preview_id: data.preview_id, changes: [] };
+          }
+        }
         switch (eventType) {
           case 'processing':
             break;
@@ -178,6 +194,18 @@ export default function PreviewResult({
 
   }, [selectId, previewCount]);
 
+  // Blur can precede Confirm in the same interaction. Record the edit synchronously.
+  const changeDraft = (index: number, text: string | null) => {
+    if (!draft.current || !processing) return;
+    const changes = draft.current.changes.filter(change => change.chunk_index !== index);
+    changes.push({ chunk_index: index, text });
+    draft.current = { ...draft.current, changes };
+    processing.onChange(draft.current);
+    setChunks(current => text === null
+      ? current.filter(chunk => chunk.chunkIndex !== index)
+      : current.map(chunk => chunk.chunkIndex === index ? { ...chunk, text } : chunk));
+  };
+
   const handleDelete = async (chunkIndex: number, text: string) => {
     const filePath = previewCachePath(currentFile, !!showPreview)
     await delChunkInPreviewApi({
@@ -193,6 +221,7 @@ export default function PreviewResult({
   // 更新分段
   const selectedBbox = useKnowledgeStore((state) => state.selectedBbox);
   const handleChunkChange = (chunkIndex, text) => {
+    if (processing) return changeDraft(chunkIndex, text);
 
     const existingBbox = chunks[chunkIndex]?.bbox ? JSON.parse(chunks[chunkIndex].bbox) : { chunk_bboxes: [] };
     const targetChunkBboxes = selectedBbox && selectedBbox.length > 0
@@ -254,10 +283,12 @@ export default function PreviewResult({
           fileSuffix={currentFile?.suffix}
           previewCount={previewCount}
           className="flex-1 min-h-0"
+          immediateSave={Boolean(processing)}
+          canDelete={Boolean(processing) && editable}
           edit={editable && (step === 3 || (step === 2 && !showPreview))}
           loading={loading}
           chunks={chunks}
-          onDel={handleUiRequest(handleDelete)}
+          onDel={processing ? (index: number) => changeDraft(index, null) : handleUiRequest(handleDelete)}
           onChange={handleChunkChange}
         />
       )}

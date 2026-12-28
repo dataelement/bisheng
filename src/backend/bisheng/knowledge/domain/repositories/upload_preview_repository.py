@@ -15,6 +15,11 @@ FROZEN_TTL = 7 * RECEIPT_TTL
 FROZEN_PREFIX = "space_upload_frozen:"
 
 
+def queue_frozen_preview(pipe, cache_key, chunks):
+    pipe.hset(cache_key, mapping={str(c["metadata"]["chunk_index"]): json.dumps(c) for c in chunks})
+    pipe.expire(cache_key, FROZEN_TTL)
+
+
 class UploadPreviewRepository:
     @staticmethod
     def key(upload_id: str) -> str:
@@ -50,8 +55,7 @@ class UploadPreviewRepository:
                     pipe.multi()
                     if frozen:
                         cache_key, chunks = frozen
-                        pipe.hset(cache_key, mapping={str(c["metadata"]["chunk_index"]): json.dumps(c) for c in chunks})
-                        pipe.expire(cache_key, FROZEN_TTL)
+                        queue_frozen_preview(pipe, cache_key, chunks)
                     pipe.set(key, json.dumps(value), ex=RECEIPT_TTL)
                     await pipe.execute()
                     return value

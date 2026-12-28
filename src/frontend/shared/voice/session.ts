@@ -124,6 +124,36 @@ export class VoiceSession {
   }
 
   private async startRealtime(stream: MediaStream) {
+    // A provider starts its idle timer at START. Wait for actual microphone
+    // samples before opening the session, including on slow worklet startup.
+    this.timeout = setTimeout(
+      () => this.fail(new Error("Audio capture timed out")),
+      SESSION_TIMEOUT_MS,
+    );
+    this.capture = new PcmCapture(stream, (pcm) => {
+      if (this.ended || !pcm.byteLength) return;
+      if (!this.socket) {
+        try {
+          this.openSocket();
+        } catch (error) {
+          this.fail(error);
+          return;
+        }
+      }
+      this.buffer.push(pcm);
+      this.bufferBytes += pcm.byteLength;
+      if (
+        this.bufferBytes > BUFFER_LIMIT ||
+        (this.socket?.bufferedAmount ?? 0) > BUFFER_LIMIT
+      ) {
+        this.fail(new Error("Audio connection is too slow"));
+      } else this.flush();
+    });
+    await this.capture.start(this.abort.signal);
+  }
+
+  private openSocket() {
+    clearTimeout(this.timeout);
     const socket = new WebSocket(this.options.websocketUrl);
     this.socket = socket;
     this.timeout = setTimeout(
@@ -167,18 +197,6 @@ export class VoiceSession {
     socket.onclose = () => {
       if (!this.ended) this.fail(new Error("ASR connection closed"));
     };
-    this.capture = new PcmCapture(stream, (pcm) => {
-      if (this.ended) return;
-      this.buffer.push(pcm);
-      this.bufferBytes += pcm.byteLength;
-      if (
-        this.bufferBytes > BUFFER_LIMIT ||
-        socket.bufferedAmount > BUFFER_LIMIT
-      ) {
-        this.fail(new Error("Audio connection is too slow"));
-      } else this.flush();
-    });
-    await this.capture.start(this.abort.signal);
   }
 
   private flush() {
@@ -210,6 +228,10 @@ export class VoiceSession {
       void this.capture
         .stop()
         .then(() => {
+          if (!this.socket) {
+            this.complete();
+            return;
+          }
           this.audioEnded = true;
           this.flush();
         })

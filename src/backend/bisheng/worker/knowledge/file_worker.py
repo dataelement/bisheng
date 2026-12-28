@@ -1,4 +1,5 @@
 import json
+import re
 from copy import deepcopy
 
 from langchain_elasticsearch import ElasticsearchStore
@@ -18,6 +19,7 @@ from bisheng.common.errcode.knowledge import (
     KnowledgeFileEmptyError,
     KnowledgeFileFailedError,
     KnowledgeOperationPlanConflictError,
+    KnowledgePreviewError,
     KnowledgeUnificationError,
     ResourceReferenceInvalidError,
 )
@@ -33,6 +35,7 @@ from bisheng.knowledge.domain.models.knowledge_file import (
     KnowledgeFileStatus,
 )
 from bisheng.knowledge.domain.repositories.processing_fence_repository import ProcessingCancelled
+from bisheng.knowledge.domain.repositories.upload_preview_repository import FROZEN_PREFIX
 from bisheng.knowledge.domain.schemas.processing_settings import EffectiveProcessingSnapshot
 from bisheng.knowledge.domain.services.processing_write_guard import ProcessingWriteGuard, guarded_processing
 from bisheng.knowledge.rag.knowledge_file_pipeline import (
@@ -84,13 +87,28 @@ def prepare_processing_file(
     expected_index_generation,
 ) -> PreparedFileProcessing:
     _processing_model(space_id, expected_model_config_revision, expected_index_generation)
+    version = processing_snapshot.get("schema_version")
+    fields = {"schema_version", "mode", "original_status", "effective_processing", "source_revision"}
+    cache_key = None
+    if version == 2:
+        fields.update({"frozen_preview_id", "chunk_count"})
+        preview_id = processing_snapshot.get("frozen_preview_id")
+        count = processing_snapshot.get("chunk_count")
+        if (
+            kind != "file_reprocess"
+            or not isinstance(preview_id, str)
+            or not re.fullmatch(r"[0-9a-f]{32}", preview_id)
+            or type(count) is not int
+            or count < 1
+        ):
+            raise KnowledgeOperationPlanConflictError(reason="processing_file_snapshot_invalid")
+        cache_key = FROZEN_PREFIX + preview_id
     if (
         kind not in {"file_reprocess", "file_resplit"}
         or processing_snapshot.get("mode") != kind
-        or type(processing_snapshot.get("schema_version")) is not int
-        or processing_snapshot.get("schema_version") != 1
-        or set(processing_snapshot)
-        != {"schema_version", "mode", "original_status", "effective_processing", "source_revision"}
+        or type(version) is not int
+        or version not in (1, 2)
+        or set(processing_snapshot) != fields
     ):
         raise KnowledgeOperationPlanConflictError(reason="processing_file_snapshot_invalid")
     effective = EffectiveProcessingSnapshot.model_validate(processing_snapshot["effective_processing"])
@@ -104,12 +122,19 @@ def prepare_processing_file(
         invoke_user_id=invoke_user_id,
         db_file=detached,
         effective_processing=effective,
+        preview_cache_key=cache_key,
         need_thumbnail=True,
         processing_guard=ProcessingWriteGuard(space_id, file_id),
     )
     try:
         result = pipeline.run(PipelineConfig(stop_at=PipelineStage.TRANSFORMER))
         documents = tuple(result.documents or ())
+        if cache_key:
+            if len(documents) != processing_snapshot["chunk_count"]:
+                raise KnowledgePreviewError()
+            # The normal safety pass runs before the splitter replaces the text.
+            for check in pipeline._init_content_safety_transformers():
+                check.transform_documents(documents)
         if not documents:
             raise KnowledgeFileEmptyError()
     except (KnowledgeUnificationError, ProcessingCancelled):

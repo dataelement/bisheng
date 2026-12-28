@@ -76,12 +76,13 @@ export function useKnowledgePageRoutes({
       try {
         const detail = await getSpaceInfoApi(detailSpaceId);
         if (cancelled) return;
-        // No membership redirect here, deliberately. The space page is itself the
-
-        // list), and the desktop sidebar auto-selects the first department space
-        // whenever nothing is active. Diverting a non-follower to the share
-        // preview therefore looped: close the preview -> /knowledge -> auto-select
-        // the same department space -> redirect -> preview again, with no way out.
+        // An approval space may expose its introduction without granting file access.
+        // Keep independent grants (e.g. department visibility) usable after rejection.
+        if (detail.visibility === VisibilityType.APPROVAL && !canOpenSharedSpace(detail)) {
+          setActiveSpace(null);
+          navigateRef.current(`/knowledge/share/${detailSpaceId}`, { replace: true });
+          return;
+        }
         setActiveSpace({ ...detail, id: detailSpaceId });
       } catch (error) {
         if (cancelled) return;

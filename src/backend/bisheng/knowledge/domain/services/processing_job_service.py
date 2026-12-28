@@ -4,8 +4,9 @@ Assembly supplies executable kinds. An empty assembly refuses submissions.
 The caller commits a retry's durable error outcome before raising that error.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import timedelta
+from hashlib import sha256
 
 from bisheng.common.errcode import BaseErrorCode
 from bisheng.common.errcode.knowledge import (
@@ -22,6 +23,7 @@ from bisheng.knowledge.application.processing_identity import capture_processing
 from bisheng.knowledge.domain.repositories.operation_plan_repository import OperationPlanRepository
 from bisheng.knowledge.domain.repositories.processing_job_repository import NewProcessingItem, ProcessingConfiguration
 from bisheng.knowledge.domain.repositories.processing_owner_repository import ProcessingOwnerRepository
+from bisheng.knowledge.domain.repositories.processing_preview_repository import freeze_file_preview
 from bisheng.knowledge.domain.repositories.processing_settings_repository import ProcessingSettingsRepository
 from bisheng.knowledge.domain.schemas.processing_diagnostics import file_processing_conflict, safe_failure_reason
 from bisheng.knowledge.domain.schemas.processing_job import (
@@ -216,6 +218,10 @@ class ProcessingJobService:
             actor_reference=actor.reference,
             plan_digest=request.plan_digest,
         )
+        if request.file_preview and (
+            entry_kind != "web" or plan.operation != "file_reprocess" or len(plan.target_manifest) != 1
+        ):
+            raise KnowledgeOperationPlanChangedError()
         existing = await self.jobs.aget_by_request_key(session, plan.operation, request.idempotency_key)
         if existing is not None:
             if (
@@ -223,6 +229,7 @@ class ProcessingJobService:
                 or existing.actor_reference != actor.reference
                 or existing.parameters.get("confirmation_id") != plan.id
                 or existing.parameters.get("plan_digest") != plan.plan_digest
+                or existing.parameters.get("preview_digest") != self._preview_digest(request)
                 or plan.operation_id != existing.id
             ):
                 raise KnowledgeIdempotencyConflictError()
@@ -325,6 +332,12 @@ class ProcessingJobService:
         await self.plans.aconsume(session, plan.id, operation_id=result.job.id, expected_digest=plan.plan_digest)
         return self._accepted(result)
 
+    @staticmethod
+    def _preview_digest(request):
+        if request.file_preview is None:
+            return None
+        return sha256(request.file_preview.model_dump_json().encode()).hexdigest()
+
     async def _acreate_file(self, session, space_id, request, plan, identity, actor):
         expected = ProcessingConfiguration(
             plan.source_revisions["model_config_revision"], plan.source_revisions["index_generation"]
@@ -343,6 +356,13 @@ class ProcessingJobService:
             )
         except KnowledgeOperationPlanConflictError as error:
             raise KnowledgeOperationPlanChangedError() from error
+        if request.file_preview:
+            (item,) = items
+            frozen = await freeze_file_preview(
+                request.file_preview,
+                scope=[actor.tenant_id, actor.actor_user_id, space_id, item.target.file_id, plan.id],
+            )
+            items = (replace(item, processing_snapshot={**item.processing_snapshot, **frozen}),)
         result = await self.jobs.acreate(
             session,
             space_id=space_id,
@@ -355,6 +375,7 @@ class ProcessingJobService:
                 "confirmation_id": plan.id,
                 "plan_digest": plan.plan_digest,
                 "request_parameters": plan.parameters,
+                **({"preview_digest": self._preview_digest(request)} if request.file_preview else {}),
             },
             configuration=expected,
             space_config_version=plan.source_revisions["processing_config_version"],

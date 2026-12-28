@@ -33,10 +33,14 @@ vi.mock("@/controllers/API/knowledgeIndex", () => ({
 }));
 vi.mock("@/pages/KnowledgePage/components/FileProcessingPreview", () => ({
   FileProcessingPreview: ({
-    onReady,
+    onReady, processing,
   }: {
     onReady: (ready: boolean) => void;
-  }) => <button onClick={() => onReady(true)}>preview-complete</button>,
+    processing: { onChange: (changes: api.FilePreviewChanges) => void };
+  }) => <button onClick={() => {
+    processing.onChange({ preview_id: "a".repeat(32), changes: [{ chunk_index: 2, text: "Edited" }] });
+    onReady(true);
+  }}>preview-complete</button>,
 }));
 vi.mock("@/controllers/API/finetune", () => ({ getModelListApi: vi.fn() }));
 vi.mock("@/pages/KnowledgePage/components/KnowledgeLibraryDialog", () => ({
@@ -304,8 +308,10 @@ it("file processing resolves the selected physical history version and confirms 
   const precheck = vi
     .spyOn(knowledgeSpaceApi, "precheckProcessing")
     .mockResolvedValue(plan);
+  let rejectJob!: (reason: Error) => void;
   const create = vi
     .spyOn(knowledgeSpaceApi, "createProcessingJob")
+    .mockReturnValueOnce(new Promise((_, reject) => { rejectJob = reject; }))
     .mockResolvedValue({
       completed: true,
       operation: "embedding_rebuild",
@@ -331,16 +337,24 @@ it("file processing resolves the selected physical history version and confirms 
   expect(screen.getByText("f118.processing_replace_chunks")).toBeDisabled();
   fireEvent.click(await screen.findByText("preview-complete"));
   expect(screen.queryByText("f118.processing_review")).not.toBeInTheDocument();
+  const preview = screen.getByText("preview-complete");
   fireEvent.click(screen.getByText("f118.processing_replace_chunks"));
+  expect(preview.closest("[inert]")).not.toBeNull();
   await waitFor(() =>
     expect(create).toHaveBeenCalledWith(
       40,
       expect.objectContaining({
         confirmation_id: plan.confirmation_id,
+        file_preview: { preview_id: "a".repeat(32), changes: [{ chunk_index: 2, text: "Edited" }] },
         plan_digest: plan.plan_digest,
       }),
     ),
   );
+  await act(async () => rejectJob(new Error("request failed")));
+  await waitFor(() => expect(preview.closest("[inert]")).toBeNull());
+  fireEvent.click(screen.getByText("f118.processing_replace_chunks"));
+  await waitFor(() => expect(create).toHaveBeenCalledTimes(2));
+  expect(create.mock.calls[1]).toEqual(create.mock.calls[0]);
 });
 
 it("fetches and retries move tasks using their job kind", async () => {

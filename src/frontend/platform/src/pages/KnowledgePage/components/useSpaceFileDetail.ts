@@ -24,7 +24,7 @@ export function useSpaceFileDetail(scope: KnowledgeQueryScope, spaceId: number, 
   const [drafts, setDrafts] = useState<Record<number, string>>({});
   const [failedWrite, setFailedWrite] = useState<{ run: () => Promise<unknown>; message: string } | null>(null);
   const locked = useRef(false);
-  const alive = useRef(true);
+  const lifetime = useRef<AbortController | null>(null);
   const selectedChunkIndex = useKnowledgeStore((state) => state.selectedChunkIndex);
   useEffect(() => { useKnowledgeStore.getState().setSelectedBbox([]); }, [selectedChunkIndex]);
   const preview = useQuery({
@@ -89,13 +89,15 @@ export function useSpaceFileDetail(scope: KnowledgeQueryScope, spaceId: number, 
   const canProcess = hasEdit && targetValid;
   const canEdit = canProcess && retrievable;
   useEffect(() => {
-    alive.current = true;
+    const controller = new AbortController();
+    lifetime.current = controller;
     const store = useKnowledgeStore.getState();
     store.setSelectedChunkIndex(-1);
     store.setSelectedBbox([]);
     store.setNeedCoverData({ index: -1, txt: "" });
     return () => {
-      alive.current = false;
+      lifetime.current = null;
+      controller.abort();
       const current = useKnowledgeStore.getState();
       current.setSelectedChunkIndex(-1);
       current.setSelectedBbox([]);
@@ -107,30 +109,33 @@ export function useSpaceFileDetail(scope: KnowledgeQueryScope, spaceId: number, 
   useEffect(() => {
     if (error) showApiError(error);
   }, [error]);
-  const handleWrite = async (operation: () => Promise<unknown>) => {
-    if (!alive.current || locked.current || !canEdit) return;
+  const handleWrite = async (operation: () => Promise<unknown>, onDeleted?: () => void) => {
+    if (!lifetime.current || locked.current || !canEdit) return;
     locked.current = true;
     setBusy(true);
     try {
       await operation();
-      if (!alive.current) return;
+      if (!lifetime.current) return;
+      onDeleted?.();
       setFailedWrite(null);
       const result = await chunks.refetch();
-      if (alive.current && page > 1 && result.data && !result.data.data.length)
+      if (lifetime.current && page > 1 && result.data && !result.data.data.length)
         setPage((value) => Math.max(1, value - 1));
     } catch (failure) {
-      if (alive.current) {
+      if (lifetime.current) {
+        // The confirmation owns retries for deletes. A cancelled delete must not leave a retry action.
+        if (onDeleted) throw failure;
         const error = showApiError(failure);
         setFailedWrite({ run: operation, message: error.message });
       }
     } finally {
       locked.current = false;
-      if (alive.current) setBusy(false);
+      if (lifetime.current) setBusy(false);
     }
   };
   const handleChange = (index: number, text: string) => {
     const chunk = chunks.data?.data.find((row) => row.metadata.chunk_index === index);
-    if (!chunk || !text.trim() || !canEdit || locked.current || !alive.current) return;
+    if (!chunk || !text.trim() || !canEdit || locked.current || !lifetime.current) return;
     setDrafts((value) => ({ ...value, [index]: text }));
     const selection = useKnowledgeStore.getState();
     const selected = selection.selectedChunkIndex === index ? selection.selectedBbox : [];
@@ -139,9 +144,9 @@ export function useSpaceFileDetail(scope: KnowledgeQueryScope, spaceId: number, 
       : chunk;
     return handleWrite(() => updateVersionChunk(spaceId, fileId, updated, text));
   };
-  const handleDelete = (index: number) => {
+  const handleDelete = (index: number, onDeleted: () => void) => {
     const chunk = chunks.data?.data.find((row) => row.metadata.chunk_index === index);
-    if (chunk && canEdit) return handleWrite(() => deleteVersionChunk(spaceId, fileId, chunk));
+    if (chunk && canEdit) return handleWrite(() => deleteVersionChunk(spaceId, fileId, chunk), onDeleted);
   };
   return {
     preview,
@@ -165,5 +170,6 @@ export function useSpaceFileDetail(scope: KnowledgeQueryScope, spaceId: number, 
     },
     handleChange,
     handleDelete,
+    lifetime,
   };
 }
