@@ -11,6 +11,8 @@ from bisheng.open_api.domain.context import OpenApiPrincipal
 from bisheng.open_endpoints.api.endpoints import filelib
 from test.open_api.test_file_upload_validation import assert_no_file_side_effects, upload, upload_api  # noqa: F401
 
+pytestmark = pytest.mark.usefixtures("configured_upload_type_source")
+
 
 def _principal(actor_kind):
     person = actor_kind == "natural_person"

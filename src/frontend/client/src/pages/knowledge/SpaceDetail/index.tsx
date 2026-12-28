@@ -641,8 +641,8 @@ export function KnowledgeSpaceContent({
     const uploadSizeLimits = resolveUploadSizeLimits(bishengConfig);
     const maxFileSizeMB = uploadSizeLimits.defaultMaxMB;
     const enableEtl4lm = bishengConfig?.enable_etl4lm ?? false;
-    const allowedExtensions = getAllowedExtensions(enableEtl4lm);
-    const fileInputAccept = getFileInputAccept(enableEtl4lm);
+    const allowedExtensions = getAllowedExtensions(enableEtl4lm, bishengConfig?.enable_media_upload, bishengConfig?.uns_support);
+    const fileInputAccept = getFileInputAccept(enableEtl4lm, bishengConfig?.enable_media_upload, bishengConfig?.uns_support);
 
     // ─── File Upload Trigger ─────────────────────────────────────────────
     const fileInputRef = useRef<HTMLInputElement>(null);
@@ -808,6 +808,8 @@ export function KnowledgeSpaceContent({
         maxFileSizeMB,
         uploadSizeLimits,
         enableEtl4lm,
+        mediaEnabled: bishengConfig?.enable_media_upload,
+        supportedExtensions: bishengConfig?.uns_support,
     });
 
     const handleSearch = (params: SearchParams) => {

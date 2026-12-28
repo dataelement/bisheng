@@ -13,6 +13,8 @@ from bisheng.open_api.api.exception_handlers import register_open_api_exception_
 from bisheng.open_endpoints.api.endpoints import filelib
 from test.open_api.test_dependencies import service_account_principal
 
+pytestmark = pytest.mark.usefixtures("configured_upload_type_source")
+
 FLAGS = ("retain_images", "force_ocr", "enable_formula", "filter_page_header_footer")
 
 
@@ -28,7 +30,7 @@ async def upload_api(monkeypatch):
     monkeypatch.setattr(dependencies, "validate_bearer", validate)
     operator = AsyncMock(return_value=SimpleNamespace(user_id=12, tenant_id=9))
     monkeypatch.setattr(filelib, "get_open_api_operator_async", operator)
-    lookup = AsyncMock(return_value=SimpleNamespace(type=0))
+    lookup = AsyncMock(return_value=SimpleNamespace(id=7, type=0, user_id=12, tenant_id=9))
     monkeypatch.setattr(filelib.KnowledgeDao, "aquery_by_id", lookup)
     save = Mock(return_value="/tmp/upload-validation.txt")
     download = AsyncMock(return_value=("/tmp/upload-validation.txt", "upload-validation.txt"))
@@ -37,7 +39,13 @@ async def upload_api(monkeypatch):
     process = AsyncMock(return_value=[{"id": 1421}])
     add_file = AsyncMock(return_value=[{"id": 1421}])
     monkeypatch.setattr(filelib.KnowledgeService, "aprocess_knowledge_file", process)
-    monkeypatch.setattr(filelib, "_build_space_service", Mock(return_value=SimpleNamespace(add_file=add_file)))
+    monkeypatch.setattr(
+        filelib,
+        "_build_space_service",
+        Mock(return_value=SimpleNamespace(add_file=add_file, authorize_upload_stage=AsyncMock())),
+    )
+    monkeypatch.setattr(filelib.KnowledgeService.permission_service, "ensure_knowledge_write_async", AsyncMock())
+    monkeypatch.setattr(filelib.KnowledgeService, "ensure_knowledge_upload_tenant_consistency", Mock())
     monkeypatch.setattr(filelib.QuotaService, "get_knowledge_space_upload_limit_bytes", AsyncMock(return_value=1024))
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
@@ -100,7 +108,7 @@ async def test_all_reported_invalid_options_are_returned_together(upload_api):
 @pytest.mark.parametrize("knowledge_type", [0, 1, 3])
 @pytest.mark.parametrize("value", [0, 1])
 async def test_valid_multipart_options_preserve_upload_and_ingestion_values(upload_api, knowledge_type, value):
-    upload_api.lookup.return_value = SimpleNamespace(type=knowledge_type)
+    upload_api.lookup.return_value = SimpleNamespace(id=7, user_id=12, tenant_id=9, type=knowledge_type)
     response = await upload(
         upload_api,
         {

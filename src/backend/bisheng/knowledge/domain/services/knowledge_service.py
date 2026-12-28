@@ -85,6 +85,7 @@ from bisheng.knowledge.domain.services.knowledge_permission_service import (
     KnowledgeFilePermissionRecord,
     KnowledgePermissionService,
 )
+from bisheng.knowledge.domain.services.upload_type_policy import require_upload_type
 from bisheng.llm.domain.const import LLMModelType
 from bisheng.permission.application.access import (
     get_f048_resource_adapter,
@@ -1153,6 +1154,25 @@ class KnowledgeService(KnowledgeUtils):
         return original_file_name
 
     @classmethod
+    def validate_upload_file_types(cls, file_paths: list[str]) -> None:
+        """Validate staged display names after the caller authorizes the target."""
+        for path in file_paths:
+            staged_name = os.path.basename(urlparse(path).path.replace("\\", "/"))
+            require_upload_type(cls.get_upload_file_original_name(staged_name))
+
+    @classmethod
+    def validate_replacement_file_types(cls, db_files, id2input: dict) -> None:
+        """Revalidate temporary replacement bytes, without restricting reparses."""
+        for file in db_files:
+            payload = id2input[file.id]
+            object_name = payload.get("object_name") or ""
+            if not object_name.startswith("tmp"):
+                continue
+            remark = json.loads(payload.get("remark") or "{}")
+            require_upload_type(remark.get("new_name") or payload.get("file_name") or file.file_name)
+            require_upload_type(object_name)
+
+    @classmethod
     async def save_upload_file_original_name(cls, original_file_name: str) -> str:
         """
         Save the original name of the uploaded file toredisGenerate oneuuidFile name
@@ -1358,6 +1378,8 @@ class KnowledgeService(KnowledgeUtils):
         except UnAuthorizedError:
             raise UnAuthorizedError.http_exception()
         cls.ensure_knowledge_upload_tenant_consistency(login_user, knowledge)
+        if knowledge.type in (0, 1, 3):
+            cls.validate_upload_file_types([item.file_path for item in req_data.file_list])
         failed_files = []
         # Process each file
         process_files = []
@@ -1426,6 +1448,9 @@ class KnowledgeService(KnowledgeUtils):
         except UnAuthorizedError:
             raise UnAuthorizedError.http_exception()
         cls.ensure_knowledge_upload_tenant_consistency(login_user, knowledge)
+
+        if knowledge.type in (0, 1, 3):
+            cls.validate_upload_file_types([item.file_path for item in req_data.file_list])
 
         failed_files = []
         process_files = []
@@ -1610,6 +1635,10 @@ class KnowledgeService(KnowledgeUtils):
 
         req_data["knowledge_id"] = knowledge.id
 
+        if knowledge.type in (0, 1, 3):
+            cls.ensure_knowledge_upload_tenant_consistency(login_user, knowledge)
+            cls.validate_replacement_file_types(db_files, id2input)
+
         tmp, file_level_path = await cls.process_retry_files(db_files, id2input, login_user)
 
         cls.upload_knowledge_file_hook(request, login_user, knowledge, tmp)
@@ -1654,6 +1683,8 @@ class KnowledgeService(KnowledgeUtils):
 
         file_extension_name = file_name.split(".")[-1]
         original_file_name = cls.get_upload_file_original_name(file_name)
+        if knowledge.type in (0, 1, 3):
+            require_upload_type(original_file_name)
         # Does it contain duplicate files?
         repeat_files = KnowledgeFileDao.get_file_by_condition(
             knowledge_id=knowledge.id,
@@ -2294,7 +2325,9 @@ class KnowledgeService(KnowledgeUtils):
         from bisheng.knowledge.domain.services.knowledge_space_recycle_index import protected_index_file
 
         with protected_index_file(db_knowledge, file_id):
-            logger.info(f"act=update_vector knowledge_id={knowledge_id} document_id={file_id} chunk_index={chunk_index}")
+            logger.info(
+                f"act=update_vector knowledge_id={knowledge_id} document_id={file_id} chunk_index={chunk_index}"
+            )
             vector_client = KnowledgeRag.init_knowledge_milvus_vectorstore_sync(login_user.user_id, db_knowledge)
             # search metadata
             output_fields = [s.name for s in vector_client.col.schema.fields if s.name != "vector"]
@@ -2365,7 +2398,9 @@ class KnowledgeService(KnowledgeUtils):
         from bisheng.knowledge.domain.services.knowledge_space_recycle_index import protected_index_file
 
         with protected_index_file(db_knowledge, file_id):
-            logger.info(f"act=delete_vector knowledge_id={knowledge_id} document_id={file_id} chunk_index={chunk_index}")
+            logger.info(
+                f"act=delete_vector knowledge_id={knowledge_id} document_id={file_id} chunk_index={chunk_index}"
+            )
             vector_client = KnowledgeRag.init_knowledge_milvus_vectorstore_sync(login_user.user_id, db_knowledge)
             res = vector_client.col.delete(
                 expr=f"document_id == {file_id} && chunk_index == {chunk_index}",
@@ -2716,7 +2751,9 @@ class KnowledgeService(KnowledgeUtils):
         if any("download" not in action_map.get(str(file.id), frozenset()) for file in db_files):
             raise UnAuthorizedError()
         if knowledge.type == KnowledgeTypeEnum.SPACE.value:
-            await cls._require_recycle_original_available(knowledge.tenant_id, knowledge_id, [file.id for file in db_files])
+            await cls._require_recycle_original_available(
+                knowledge.tenant_id, knowledge_id, [file.id for file in db_files]
+            )
 
         minio_client = get_minio_storage_sync()
 

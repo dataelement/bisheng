@@ -129,6 +129,7 @@ from bisheng.knowledge.domain.services.knowledge_space_tag_library_service impor
     KnowledgeSpaceTagLibraryService,
 )
 from bisheng.knowledge.domain.services.knowledge_utils import KnowledgeUtils
+from bisheng.knowledge.domain.services.upload_type_policy import require_upload_type
 from bisheng.knowledge.domain.services.web_link_import_service import (
     KnowledgeWebLinkImportService,
     is_web_link_non_dedup_markdown,
@@ -1149,7 +1150,11 @@ class KnowledgeSpaceService(KnowledgeUtils):
         return space
 
     async def _require_recycle_open_space(
-        self, space_id: int, parent_id: int | None = None, *, listing: bool = False,
+        self,
+        space_id: int,
+        parent_id: int | None = None,
+        *,
+        listing: bool = False,
     ) -> None:
         from bisheng.knowledge.domain.repositories import knowledge_space_recycle_repository as recycle
 
@@ -2569,7 +2574,11 @@ class KnowledgeSpaceService(KnowledgeUtils):
         return spaces[:limit]
 
     async def list_open_uploadable_spaces(
-        self, *, name: str | None, page_size: int, cursor: str | None,
+        self,
+        *,
+        name: str | None,
+        page_size: int,
+        cursor: str | None,
     ) -> "PageInfiniteCursorData":
         from bisheng.common.cursor import CursorDecodeError, decode_cursor, encode_cursor
         from bisheng.common.schemas.api import PageInfiniteCursorData
@@ -2583,12 +2592,17 @@ class KnowledgeSpaceService(KnowledgeUtils):
         next_cursor = None
         while True:
             rows = await KnowledgeDao.aget_all_knowledge(
-                name=name, knowledge_type=KnowledgeTypeEnum.SPACE, limit=100, cursor=after,
+                name=name,
+                knowledge_type=KnowledgeTypeEnum.SPACE,
+                limit=100,
+                cursor=after,
             )
             if not rows:
                 break
             actions = await self._batch_actions(
-                "knowledge_space", [row.id for row in rows], ("visible", "upload_file"),
+                "knowledge_space",
+                [row.id for row in rows],
+                ("visible", "upload_file"),
             )
             for row in rows:
                 if {"visible", "upload_file"} <= set(actions.get(str(row.id), ())):
@@ -2600,7 +2614,10 @@ class KnowledgeSpaceService(KnowledgeUtils):
             if next_cursor is not None or len(rows) < 100:
                 break
         return PageInfiniteCursorData(
-            data=visible, page_size=page_size, has_more=next_cursor is not None, next_cursor=next_cursor,
+            data=visible,
+            page_size=page_size,
+            has_more=next_cursor is not None,
+            next_cursor=next_cursor,
         )
 
     async def list_open_space_items(
@@ -2643,7 +2660,10 @@ class KnowledgeSpaceService(KnowledgeUtils):
         next_cursor = None
         while True:
             candidates = await repo.list_open_space_items(
-                space.id, after_id=last_id, limit=100, prefix=prefix,
+                space.id,
+                after_id=last_id,
+                limit=100,
+                prefix=prefix,
                 file_ids=identifiers if file_ids is not None else None,
                 file_status=statuses,
             )
@@ -2665,12 +2685,12 @@ class KnowledgeSpaceService(KnowledgeUtils):
             if next_cursor is not None or len(candidates) < 100:
                 break
 
-        ancestors = sorted({
-            int(part) for row in results for part in (row.file_level_path or "").split("/") if part.isdecimal()
-        })
+        ancestors = sorted(
+            {int(part) for row in results for part in (row.file_level_path or "").split("/") if part.isdecimal()}
+        )
         parent_names = {}
         for batch in range(0, len(ancestors), 100):
-            ancestor_ids = ancestors[batch:batch + 100]
+            ancestor_ids = ancestors[batch : batch + 100]
             ancestor_rows = await repo.find_by_ids(ancestor_ids)
             visible_ancestors = await self._filter_visible_child_items(
                 [row for row in ancestor_rows if row.knowledge_id == space_id and row.file_type == FileType.DIR.value],
@@ -2690,12 +2710,17 @@ class KnowledgeSpaceService(KnowledgeUtils):
                 if item_id not in parent_names:
                     break
                 known.append(parent_names[item_id])
-            item.update({
-                "parent_id": path[-1] if path and path[-1] in parent_names else None,
-                "parent_path": "/".join(reversed(known)) or None,
-            })
+            item.update(
+                {
+                    "parent_id": path[-1] if path and path[-1] in parent_names else None,
+                    "parent_path": "/".join(reversed(known)) or None,
+                }
+            )
         return PageInfiniteCursorData(
-            data=data, page_size=page_size, has_more=next_cursor is not None, next_cursor=next_cursor,
+            data=data,
+            page_size=page_size,
+            has_more=next_cursor is not None,
+            next_cursor=next_cursor,
         )
 
     async def pin_space(self, space_id: int, is_pinned: bool = True) -> bool:
@@ -2974,7 +2999,8 @@ class KnowledgeSpaceService(KnowledgeUtils):
 
     async def _recycle_deleting_ids(self, rows: list[KnowledgeFile]) -> set[int]:
         from bisheng.knowledge.domain.models.knowledge_space_recycle import (
-            KnowledgeSpaceRecycleMember, RecycleState,
+            KnowledgeSpaceRecycleMember,
+            RecycleState,
         )
         from bisheng.knowledge.domain.repositories.knowledge_space_recycle_repository import member_query
 
@@ -3350,11 +3376,7 @@ class KnowledgeSpaceService(KnowledgeUtils):
         """A published directory can list only resources inheriting from its verified parent."""
         candidates = {}
         for item in items:
-            if (
-                item.id is None
-                or item.knowledge_id != space.id
-                or item.tenant_id != space.tenant_id
-            ):
+            if item.id is None or item.knowledge_id != space.id or item.tenant_id != space.tenant_id:
                 continue
             if item.file_type == FileType.DIR.value and item.status == FolderStatus.NORMAL:
                 resource_type = "folder"
@@ -3417,12 +3439,16 @@ class KnowledgeSpaceService(KnowledgeUtils):
             ancestor_rows = await KnowledgeFileDao.aget_file_by_ids(list(chain_ids[:-1])) if ancestors else []
             chain = {row.id: row for row in (*ancestor_rows, parent)}
             excluded_ids = await self._get_file_change_excluded_ids(space_id=space_id)
-            if len(chain) != len(chain_ids) or chain.keys() != set(chain_ids) or any(
-                folder_id in excluded_ids
-                or chain[folder_id].file_type != FileType.DIR.value
-                or tuple(part for part in (chain[folder_id].file_level_path or "").split("/") if part)
-                != ancestors[:index]
-                for index, folder_id in enumerate(chain_ids)
+            if (
+                len(chain) != len(chain_ids)
+                or chain.keys() != set(chain_ids)
+                or any(
+                    folder_id in excluded_ids
+                    or chain[folder_id].file_type != FileType.DIR.value
+                    or tuple(part for part in (chain[folder_id].file_level_path or "").split("/") if part)
+                    != ancestors[:index]
+                    for index, folder_id in enumerate(chain_ids)
+                )
             ):
                 raise SpacePermissionDeniedError()
             if len(await self._filter_public_preview_items(list(chain.values()), space=space)) != len(chain_ids):
@@ -4324,6 +4350,8 @@ class KnowledgeSpaceService(KnowledgeUtils):
             parent_type = "folder"
             parent_resource_id = parent_id
 
+        KnowledgeService.validate_upload_file_types(file_path)
+
         # User-role cap (multi-role max GB; admin returns None = unlimited).
         role_user_limit_bytes = await QuotaService.get_knowledge_space_upload_limit_bytes(self.login_user)
         logger.debug(f"space_file_upload_limit_bytes={role_user_limit_bytes} user_id={self.login_user.user_id}")
@@ -4527,6 +4555,11 @@ class KnowledgeSpaceService(KnowledgeUtils):
         # Parse relative paths into (dir chain, file path); collect every
         # directory that needs creating. "." / ".." / empty segments are
         # dropped so a crafted path cannot escape the drop point.
+        # Reject before creating any directories; clients can submit only the
+        # supported subset. An invalid direct request retains atomic preflight.
+        for item in items:
+            require_upload_type(item.relative_path.replace("\\", "/").rsplit("/", 1)[-1])
+        KnowledgeService.validate_upload_file_types([item.file_path for item in items])
         parsed: list[tuple[tuple[str, ...], str]] = []
         dir_set: set[tuple[str, ...]] = set()
         for item in items:
@@ -4776,9 +4809,16 @@ class KnowledgeSpaceService(KnowledgeUtils):
         max_folder_level = MAX_FOLDER_LEVEL
 
         async with get_async_db_session() as session:
-            spaces = (await session.exec(select(Knowledge).where(
-                col(Knowledge.id).in_([space_id, target_space_id]),
-            ).order_by(col(Knowledge.id)).with_for_update())).all()
+            spaces = (
+                await session.exec(
+                    select(Knowledge)
+                    .where(
+                        col(Knowledge.id).in_([space_id, target_space_id]),
+                    )
+                    .order_by(col(Knowledge.id))
+                    .with_for_update()
+                )
+            ).all()
             spaces_by_id = {space.id: space for space in spaces}
             source_space = spaces_by_id.get(space_id)
             target_space = spaces_by_id.get(target_space_id)
@@ -5189,7 +5229,11 @@ class KnowledgeSpaceService(KnowledgeUtils):
         )
 
     async def update_file_tags(
-        self, space_id: int, file_id: int, tag_ids: list[int], *,
+        self,
+        space_id: int,
+        file_id: int,
+        tag_ids: list[int],
+        *,
         expected_tag_ids: list[int] | None = None,
         open_api: bool = False,
     ) -> list[int] | None:
@@ -5202,11 +5246,16 @@ class KnowledgeSpaceService(KnowledgeUtils):
             if file_record.status != KnowledgeFileStatus.SUCCESS.value:
                 raise SpaceFileChangeInvalidStateError(msg="File must finish parsing before tagging")
             await self._file_change_visibility_service().require_file_change_visible(
-                space_id=space_id, resource_id=file_id,
+                space_id=space_id,
+                resource_id=file_id,
             )
         updated = await KnowledgeSpaceTagRepository.update_file(
-            space_id, file_id, tag_ids, self.login_user.user_id,
-            expected_tag_ids=expected_tag_ids, validate_space=open_api,
+            space_id,
+            file_id,
+            tag_ids,
+            self.login_user.user_id,
+            expected_tag_ids=expected_tag_ids,
+            validate_space=open_api,
         )
         await KnowledgeDao.async_update_knowledge_update_time_by_id(space_id)
         return updated if open_api else None
@@ -5222,7 +5271,11 @@ class KnowledgeSpaceService(KnowledgeUtils):
         for file_record in files:
             await self._require_action("knowledge_file", file_record.id, "rename")
             await KnowledgeSpaceTagRepository.update_file(
-                space_id, file_record.id, tag_ids, self.login_user.user_id, append=True,
+                space_id,
+                file_record.id,
+                tag_ids,
+                self.login_user.user_id,
+                append=True,
             )
         await KnowledgeDao.async_update_knowledge_update_time_by_id(space_id)
 
@@ -5311,6 +5364,8 @@ class KnowledgeSpaceService(KnowledgeUtils):
                 "knowledge_file",
                 db_file.id,
             )
+
+        KnowledgeService.validate_replacement_file_types(db_files, id2input)
 
         same_folder = []
         folder_paths = set()
@@ -6053,6 +6108,7 @@ class KnowledgeSpaceService(KnowledgeUtils):
             return
         if command.action == "upload":
             await self.authorize_upload_stage(command.space_id, command.source_parent_id)
+            require_upload_type(getattr(command, "file_name", None) or command.resource_name)
             return
 
         is_folder = command.resource_type == "folder"
@@ -6348,14 +6404,16 @@ class KnowledgeSpaceService(KnowledgeUtils):
             from bisheng.knowledge.domain.services.knowledge_space_recycle_service import KnowledgeSpaceRecycleService
 
             recycle = KnowledgeSpaceRecycleService(
-                self, operation_source=command.action_snapshot.get("recycle_source"),
+                self,
+                operation_source=command.action_snapshot.get("recycle_source"),
                 audit_identity=command.action_snapshot.get("recycle_audit_identity"),
             )
             if mode == RESTORE_EXECUTION_MODE:
                 result = await recycle.restore(command.space_id, [command.resource_id])
             else:
                 result = await recycle.trash(
-                    command.space_id, [command.resource_id],
+                    command.space_id,
+                    [command.resource_id],
                     expected_path=command.action_snapshot.get("recycle_expected_path"),
                 )
             return result["items"][0]
@@ -6466,7 +6524,9 @@ class KnowledgeSpaceService(KnowledgeUtils):
             child_path = f"{folder.file_level_path or ''}/{int(folder.id)}"
         try:
             resources = await self.add_file(
-                command.space_id, [source_url], parent_id=parent_id,
+                command.space_id,
+                [source_url],
+                parent_id=parent_id,
                 open_api_upload=command.action_snapshot.get(OPEN_API_UPLOAD_KEY) is True,
             )
         finally:
@@ -6546,6 +6606,10 @@ class KnowledgeSpaceService(KnowledgeUtils):
         }:
             raise ValueError(f"upload stage cannot become formal from state={stage.state}")
 
+        # Approval can outlive a capability change. Recheck before the first
+        # formal row or relative directory is created in the transaction.
+        require_upload_type(stage.file_name)
+
         repository = mutation_repository or KnowledgeSpaceMutationRepository(session)
         duplicate = await repository.find_duplicate_file(
             tenant_id=int(request.tenant_id),
@@ -6569,7 +6633,11 @@ class KnowledgeSpaceService(KnowledgeUtils):
                 for_update=True,
             )
             if parent is None or await recycle.folder_is_unavailable(
-                session, int(request.tenant_id), int(request.space_id), int(parent.id), listing=False,
+                session,
+                int(request.tenant_id),
+                int(request.space_id),
+                int(parent.id),
+                listing=False,
             ):
                 raise SpaceFolderNotFoundError()
             level = int(parent.level or 0) + 1
@@ -6611,7 +6679,11 @@ class KnowledgeSpaceService(KnowledgeUtils):
                 await repository.add_folder(folder)
                 created_folders.append(folder)
             elif await recycle.folder_is_unavailable(
-                session, int(request.tenant_id), int(request.space_id), int(folder.id), listing=False,
+                session,
+                int(request.tenant_id),
+                int(request.space_id),
+                int(folder.id),
+                listing=False,
             ):
                 raise SpaceFolderNotFoundError()
             level = int(folder.level or 0) + 1

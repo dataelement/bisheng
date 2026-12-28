@@ -52,6 +52,7 @@ async def test_list_tools_returns_only_principal_visible_tools():
         "bisheng_knowledge_file_list",
         "bisheng_knowledge_recycle_list",
         "bisheng_knowledge_tag_list",
+        "bisheng_knowledge_upload_capabilities",
     }
 
 
@@ -245,4 +246,4 @@ async def test_real_streamable_http_initialize_then_stateless_list(monkeypatch):
     assert initialized.status_code == 200
     assert initialized.json()["result"]["protocolVersion"] == "2025-11-25"
     assert listed.status_code == 200
-    assert len(listed.json()["result"]["tools"]) == 20
+    assert len(listed.json()["result"]["tools"]) == 21

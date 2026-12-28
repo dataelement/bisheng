@@ -78,6 +78,31 @@ class KnowledgeIdInput(McpContract):
     knowledge_id: int = Field(gt=0)
 
 
+class UploadCapabilitiesInput(McpContract):
+    knowledge_id: int = Field(gt=0, strict=True, description="Target knowledge resource ID.")
+    parent_id: int | None = Field(default=None, gt=0, strict=True, description="Target folder; null means root.")
+
+
+class UploadCapabilitiesData(McpContract):
+    schema_version: Literal[1] = Field(default=1, description="Capability declaration schema version.")
+    status: Literal["known"] = Field(
+        default="known", description="Known rules; errors never produce a successful empty declaration."
+    )
+    knowledge_id: int = Field(description="Read-authorized target resource ID.")
+    parent_id: int | None = Field(description="Read-authorized target folder; null means root.")
+    resource_type: Literal[0, 1, 3] = Field(description="Target type: document library, QA library or knowledge space.")
+    supported_extensions: list[str] = Field(
+        description="Lowercase suffixes without dots. An empty list means known zero support."
+    )
+    filename_rule: Literal["last_suffix_case_insensitive"] = Field(
+        default="last_suffix_case_insensitive",
+        description="Compare the last suffix case-insensitively; never guess MIME or convert a format.",
+    )
+    rule_version: str = Field(
+        description="Opaque rule revision; never a write authorization or reusable upload approval."
+    )
+
+
 class KnowledgeBaseFilter(McpContract):
     knowledge_base_id: int = Field(gt=0)
     tags: list[str] = Field(default_factory=list)
@@ -583,6 +608,7 @@ class FileMoveData(McpContract):
 
 MCP_INPUT_MODELS = {
     "bisheng_knowledge_file_rename": KnowledgeFileRenameInput,
+    "bisheng_knowledge_upload_capabilities": UploadCapabilitiesInput,
     "bisheng_knowledge_list": KnowledgeListInput,
     "bisheng_knowledge_create": KnowledgeCreateInput,
     "bisheng_knowledge_update": KnowledgeUpdateInput,

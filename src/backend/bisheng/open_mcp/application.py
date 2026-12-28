@@ -271,6 +271,20 @@ async def retrieve_knowledge(*, request: Request, command, version_repo) -> Retr
     return RetrieveResp(chunks=chunks, total=len(chunks))
 
 
+async def get_upload_capabilities(*, request: Request, command, version_repo, doc_repo, file_repo):
+    from bisheng.knowledge.domain.services.knowledge_upload_capability_service import get_target_upload_capabilities
+    from bisheng.open_mcp.contracts import UploadCapabilitiesData
+
+    login_user = await get_open_api_operator_async()
+    answer = await get_target_upload_capabilities(
+        login_user=login_user,
+        knowledge_id=command.knowledge_id,
+        parent_id=command.parent_id,
+        space_service_factory=lambda: _space_service(request, login_user, version_repo, doc_repo, file_repo),
+    )
+    return UploadCapabilitiesData.model_validate(answer)
+
+
 async def ensure_upload_allowed(*, request: Request, command, version_repo, doc_repo, file_repo) -> None:
     """Reject inaccessible upload targets before decoding or downloading file bytes."""
     login_user = await get_open_api_operator_async()
