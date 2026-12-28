@@ -2,6 +2,7 @@
 
 PRESETS = {
     "zhipu": {
+        "catalog_date": "2026-10-21",
         "hosts": {"open.bigmodel.cn"},
         # The official live list omits some models, so an automatic listing adds these to it.
         "supplements_live": True,
@@ -14,16 +15,19 @@ PRESETS = {
         },
     },
     "spark": {
+        "catalog_date": "2026-10-21",
         "hosts": {"spark-api-open.xf-yun.com"},
         "docs": "https://www.xfyun.cn/doc/spark/HTTP调用文档.html",
         "models": {"llm": ["4.0Ultra", "generalv3.5", "max-32k", "generalv3", "pro-128k", "lite"]},
     },
     "minimax": {
+        "catalog_date": "2026-12-10",
         "hosts": {"api.minimax.cn", "api.minimax.io", "api.minimax.chat"},
         "docs": "https://platform.minimax.io/docs/api-reference/text-openai-api",
-        "models": {"llm": ["MiniMax-M3.1-Flash", "MiniMax-M3"]},
+        "models": {"llm": ["MiniMax-M4", "MiniMax-M3.1-Flash", "MiniMax-M3"]},
     },
     "tencent": {
+        "catalog_date": "2026-10-21",
         "hosts": {
             "api.hunyuan.cloud.tencent.com",
             "tokenhub.tencentmaas.com",
