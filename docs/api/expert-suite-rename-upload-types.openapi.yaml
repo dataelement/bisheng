@@ -1,0 +1,1320 @@
+openapi: 3.0.3
+info:
+  title: 专家套件：重命名与上传类型能力
+  version: 0.1.0
+  description: 仅包含本轮新增 HTTP 上传能力查询和两个 MCP 工具文档页。能力契约取自 e5805768cb，rename 契约取自 7d793d973a；所有页面为 developing。本文是待主线程集成的本地
+    OpenAPI 源码，不代表已部署、已验收、已导入或已发布；不重复纳入未变接口。
+servers:
+- url: https://gateway.example.invalid
+  description: 占位网关域名；调用前由部署方替换，不含实际地址或凭据。
+x-source-revisions:
+  upload_capabilities: e5805768cb0e8c478d974b2f9066c635860268de
+  rename: 7d793d973a38422ad3063320ed884eff09ec0438
+tags:
+- name: 开发者文档/专家套件/上传能力
+  description: 本轮新增的只读 HTTP 能力查询。
+- name: 开发者文档/专家套件/MCP 工具
+  description: 通过既有 MCP 入口调用的两个新增工具；tool 查询参数仅区分文档页。
+paths:
+  /api/v2/filelib/upload_capabilities:
+    get:
+      summary: 查询目标上传类型能力
+      operationId: getKnowledgeUploadCapabilities
+      deprecated: false
+      description: |-
+        查询当前身份可读目标的当前上传支持后缀，不上传文件、不签发凭证。
+        - 要求 knowledge:read；服务账号 S/D 模式与已启用的员工个人凭据均可进入，仍受当前租户、数据范围、目标可见性和目录归属/回收状态检查。
+        - 目标类型为 0/1 的既有文件解析入口或 3 知识空间。普通库不接受 parent_id；根目录省略该查询参数，不传字符串 null。
+        - 与 GUI /env.uns_support 使用同一规则来源：图片由 image_parser_enabled 决定，音视频由 env.enable_media_upload 决定；不返回完整配置或内部解析服务地址。
+        - known 与空 supported_extensions 是有效零支持。查询失败不能被归类为全部不支持；规则不可读的业务码 10031 当前映射为 HTTP 400，而不是 503。
+        - 能力查询不授予 upload_file。后续正式建档与替换仍按当前身份、目标和规则重新验证；rule_version 不是授权或上传凭证。
+        - 查询参数类型在 HTTP 层由 FastAPI 解析，和 MCP JSON 参数的严格整数校验不同。
+      tags:
+      - 开发者文档/专家套件/上传能力
+      x-apifox-folder: 开发者文档/专家套件/上传能力
+      x-apifox-status: developing
+      x-source-revision: e5805768cb0e8c478d974b2f9066c635860268de
+      parameters:
+      - name: knowledge_id
+        in: query
+        required: true
+        description: 目标知识资源 ID，必须大于 0。
+        example: 7
+        schema:
+          type: integer
+          minimum: 0
+          exclusiveMinimum: true
+      - name: parent_id
+        in: query
+        required: false
+        description: 知识空间内的目标文件夹 ID，必须大于 0；省略表示根目录。普通库不接受；不要传字符串 null 或空字符串。
+        example: 25
+        schema:
+          type: integer
+          minimum: 0
+          exclusiveMinimum: true
+          nullable: true
+          default: null
+      - name: X-On-Behalf-Of
+        in: header
+        required: false
+        description: 仅服务账号的代用户模式使用：填写目标自然人用户的十进制正整数 ID 字符串，去除前导零后不得超过有符号 BIGINT。凭据带 delegate 时必传，并须在当前租户和代用户授权范围内；不得与
+          X-End-User 同传。
+        example: '42'
+        schema:
+          type: string
+          pattern: ^[0-9]+$
+      - name: X-End-User
+        in: header
+        required: false
+        description: 可选的审计来源标识，1～128 个可打印 ASCII 字符，不改变业务授权身份，不得与 X-On-Behalf-Of 同传。
+        example: client-session-demo
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: ^[ -~]+$
+      responses:
+        '200':
+          description: HTTP 200，业务 status_code=200，status_message=SUCCESS；data 为有效能力声明。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UploadCapabilitiesHttpResponse'
+              example:
+                status_code: 200
+                status_message: SUCCESS
+                data:
+                  schema_version: 1
+                  status: known
+                  knowledge_id: 7
+                  parent_id: null
+                  resource_type: 3
+                  supported_extensions:
+                  - doc
+                  - docx
+                  - ppt
+                  - pptx
+                  - xls
+                  - xlsx
+                  - txt
+                  - md
+                  - html
+                  - pdf
+                  - csv
+                  - wps
+                  - dps
+                  - et
+                  - ofd
+                  filename_rule: last_suffix_case_insensitive
+                  rule_version: c873e01ad9dacbf8e91316448bfa2c8f48647e314a035044c944eecdb0f20a2e
+        '400':
+          description: HTTP 400：参数校验失败时业务码 400、status_message 为明细数组；文档库传目录时业务码 400；不支持资源类型为 10962；配置规则不可读为 10031。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HttpErrorResponse'
+              examples:
+                rules_unavailable:
+                  summary: 无法读取规则，不是有效零支持
+                  value:
+                    status_code: 10031
+                    status_message: Upload type rules are unavailable; no upload was performed. Retry capability
+                      discovery later.
+                    data:
+                      exception: Upload type rules are unavailable; no upload was performed. Retry capability discovery
+                        later.
+                library_folder_not_allowed:
+                  summary: 文档库不能指定文件夹
+                  value:
+                    status_code: 400
+                    status_message: Document libraries do not accept a target folder
+                invalid_query:
+                  summary: knowledge_id 不大于零
+                  value:
+                    status_code: 400
+                    status_message:
+                    - type: greater_than
+                      loc:
+                      - query
+                      - knowledge_id
+                      msg: Input should be greater than 0
+                      input: '0'
+                      ctx:
+                        gt: 0
+        '401':
+          description: HTTP 401：凭据缺失/格式错误为 26001，无效、撤销或过期为 26002；不是登录 Cookie 接口。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HttpErrorResponse'
+              example:
+                status_code: 26001
+                status_message: Missing or malformed API credential
+                data:
+                  exception: Missing or malformed API credential
+        '403':
+          description: HTTP 403：缺 knowledge:read 为 26003；目标权限拒绝也可能返回既有 403、18040 或 19000；不公开受限目标配置。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HttpErrorResponse'
+              example:
+                status_code: 26003
+                status_message: API credential lacks the required scope
+                data:
+                  exception: API credential lacks the required scope
+                  required: knowledge:read
+        '404':
+          description: HTTP 404：目标不存在、租户不一致或当前操作者不可解析；目标/空间缺失采用既有 404/18000，不将查不到解释为全类型不支持。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HttpErrorResponse'
+              example:
+                status_code: 404
+                status_message: This resource does not exist
+        '503':
+          description: HTTP 503：已确认的授权服务不可用示例业务码 19002；与规则配置不可读的 HTTP 400/10031 不同。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HttpErrorResponse'
+              example:
+                status_code: 19002
+                status_message: Authorization service unavailable
+                data:
+                  exception: Authorization service unavailable
+      security:
+      - ServiceAccountBearer: []
+      - PersonalTokenBearer: []
+  /api/v2/mcp?tool=bisheng_knowledge_upload_capabilities:
+    post:
+      summary: 工具：查询上传类型能力
+      operationId: call_bisheng_knowledge_upload_capabilities
+      deprecated: false
+      description: |-
+        查询当前身份可读目标的上传类型规则，用于客户端预检，不获得上传权限。
+        - 要求 knowledge:read；能力、目标归属与身份检查与新增 HTTP 查询复用同一领域服务。
+        - arguments.knowledge_id 为严格正整数；parent_id 可省略或传 JSON null，非空时为严格正整数；额外字段被拒绝。
+        - 成功结构包含 schema_version/status/knowledge_id/parent_id/resource_type/supported_extensions/filename_rule/rule_version。有效空列表只表示已知零支持；错误、缺字段或未知版本都不能当作空列表。
+        - 规则源、当前图片/音视频开关与 GUI 同源；切换身份、租户、环境或目标后重新查询，服务端正式上传和替换继续按当前规则兜底。
+        - 业务码 10031 表示规则不可读，10962 表示不支持的资源类型；参数验证使用 INVALID_ARGUMENT，目标 HTTPException 404 映射 NOT_FOUND，既有领域错误保留数字码。
+        - 文档路径中的 ?tool=... 仅用于在 Apifox 区分文档页。实际请求是 POST /api/v2/mcp，不携带该查询参数；工具名填写 params.name。
+        - 按既有 MCP 协议先初始化，再发送 tools/call。服务器使用无状态 JSON 响应模式；不伪造会话 ID 或主体上下文。
+        - 已进入工具执行的预期失败通过 HTTP 200 的 result.isError=true 返回，错误 JSON 位于 content[0].text 中，通常没有 structuredContent；不是 HTTP 统一信封。
+        - 协议/未知工具/内部错误使用 JSON-RPC error；鉴权准入失败发生在协议外层，HTTP 401/403 返回统一业务错误信封。
+      tags:
+      - 开发者文档/专家套件/MCP 工具
+      x-apifox-folder: 开发者文档/专家套件/MCP 工具
+      x-apifox-status: developing
+      x-actual-path: /api/v2/mcp
+      parameters:
+      - name: tool
+        in: query
+        required: false
+        description: 仅区分 Apifox 文档页；真实调用不发送此参数，用请求体 params.name 选择工具。
+        example: bisheng_knowledge_upload_capabilities
+        schema:
+          type: string
+          enum:
+          - bisheng_knowledge_upload_capabilities
+      - name: Accept
+        in: header
+        required: true
+        description: Streamable HTTP 调用须接受 application/json 与 text/event-stream；当前服务器使用 JSON 响应模式。
+        example: application/json, text/event-stream
+        schema:
+          type: string
+      - name: MCP-Protocol-Version
+        in: header
+        required: false
+        description: 初始化协商后的 MCP 协议版本；使用当前连接协商值，示例不是固定版本枚举。本文件不新增初始化接口文档页。
+        example: '2025-11-25'
+        schema:
+          type: string
+      - name: X-On-Behalf-Of
+        in: header
+        required: false
+        description: 仅服务账号的代用户模式使用：填写目标自然人用户的十进制正整数 ID 字符串，去除前导零后不得超过有符号 BIGINT。凭据带 delegate 时必传，并须在当前租户和代用户授权范围内；不得与
+          X-End-User 同传。
+        example: '42'
+        schema:
+          type: string
+          pattern: ^[0-9]+$
+      - name: X-End-User
+        in: header
+        required: false
+        description: 可选的审计来源标识，1～128 个可打印 ASCII 字符，不改变业务授权身份，不得与 X-On-Behalf-Of 同传。
+        example: client-session-demo
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: ^[ -~]+$
+      requestBody:
+        required: true
+        description: JSON-RPC tools/call 请求；身份不在业务 arguments 中传入。
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UploadCapabilitiesCallRequest'
+            examples:
+              root:
+                summary: 查询知识空间根目录
+                value:
+                  jsonrpc: '2.0'
+                  id: 1
+                  method: tools/call
+                  params:
+                    name: bisheng_knowledge_upload_capabilities
+                    arguments:
+                      knowledge_id: 7
+              folder:
+                summary: 查询明确的文件夹目标
+                value:
+                  jsonrpc: '2.0'
+                  id: 1
+                  method: tools/call
+                  params:
+                    name: bisheng_knowledge_upload_capabilities
+                    arguments:
+                      knowledge_id: 7
+                      parent_id: 25
+      responses:
+        '200':
+          description: 有效 JSON-RPC 工具响应：检查 result.isError，再检查结构化业务状态；协议错误不带 result。
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - $ref: '#/components/schemas/UploadCapabilitiesCallResponse'
+                - $ref: '#/components/schemas/McpToolErrorResponse'
+                - $ref: '#/components/schemas/JsonRpcErrorResponse'
+              examples:
+                known:
+                  summary: 有效能力声明（示例为图片及音视频关闭）
+                  value:
+                    jsonrpc: '2.0'
+                    id: 1
+                    result:
+                      content:
+                      - type: text
+                        text: '{"schema_version":1,"status":"known","knowledge_id":7,"parent_id":null,"resource_type":3,"supported_extensions":["doc","docx","ppt","pptx","xls","xlsx","txt","md","html","pdf","csv","wps","dps","et","ofd"],"filename_rule":"last_suffix_case_insensitive","rule_version":"c873e01ad9dacbf8e91316448bfa2c8f48647e314a035044c944eecdb0f20a2e"}'
+                      structuredContent:
+                        schema_version: 1
+                        status: known
+                        knowledge_id: 7
+                        parent_id: null
+                        resource_type: 3
+                        supported_extensions:
+                        - doc
+                        - docx
+                        - ppt
+                        - pptx
+                        - xls
+                        - xlsx
+                        - txt
+                        - md
+                        - html
+                        - pdf
+                        - csv
+                        - wps
+                        - dps
+                        - et
+                        - ofd
+                        filename_rule: last_suffix_case_insensitive
+                        rule_version: c873e01ad9dacbf8e91316448bfa2c8f48647e314a035044c944eecdb0f20a2e
+                      isError: false
+                unavailable:
+                  summary: 规则不可读，保持错误而非零支持
+                  value:
+                    jsonrpc: '2.0'
+                    id: 1
+                    result:
+                      content:
+                      - type: text
+                        text: '{"error":{"code":10031,"message":"Upload type rules are unavailable; no upload was
+                          performed. Retry capability discovery later."}}'
+                      isError: true
+                scope_denied:
+                  summary: 工具缺少读取 scope
+                  value:
+                    jsonrpc: '2.0'
+                    id: 1
+                    result:
+                      content:
+                      - type: text
+                        text: '{"error":{"code":"PERMISSION_DENIED","message":"Credential is not allowed to call
+                          this tool"}}'
+                      isError: true
+                invalid_argument:
+                  summary: 严格参数校验失败
+                  value:
+                    jsonrpc: '2.0'
+                    id: 1
+                    result:
+                      content:
+                      - type: text
+                        text: '{"error":{"code":"INVALID_ARGUMENT","message":"knowledge_id: Input should be greater
+                          than 0"}}'
+                      isError: true
+        '400':
+          description: 协议外层请求错误：身份头冲突可返回 HTTP 400/26010；Content-Length 非法返回 {error:{code:INVALID_REQUEST,message}}。SDK
+            的其他解析失败按其 JSON-RPC 错误结构处理。
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - $ref: '#/components/schemas/HttpErrorResponse'
+                - $ref: '#/components/schemas/TransportErrorResponse'
+                - $ref: '#/components/schemas/JsonRpcErrorResponse'
+              example:
+                error:
+                  code: INVALID_REQUEST
+                  message: Invalid Content-Length header
+        '401':
+          description: 凭据校验在 MCP 协议之前失败；HTTP 401，使用统一业务错误信封（26001/26002），无 jsonrpc/id/result。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HttpErrorResponse'
+              example:
+                status_code: 26001
+                status_message: Missing or malformed API credential
+                data:
+                  exception: Missing or malformed API credential
+        '403':
+          description: 准入层身份/代用户授权失败可返回 HTTP 403；示例 26004。单个工具 scope 不足通常进入 HTTP 200 result.isError，而不是此响应。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HttpErrorResponse'
+              example:
+                status_code: 26004
+                status_message: Delegation is not enabled or the target is outside the allowed scope
+                data:
+                  exception: Delegation is not enabled or the target is outside the allowed scope
+        '413':
+          description: 请求体超过现有运行配置上限；HTTP 413，不创建工具业务调用，不带 JSON-RPC 信封。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TransportErrorResponse'
+              example:
+                error:
+                  code: REQUEST_TOO_LARGE
+                  message: MCP request body exceeds configured limit
+      security:
+      - ServiceAccountBearer: []
+      - PersonalTokenBearer: []
+      x-source-revision: e5805768cb0e8c478d974b2f9066c635860268de
+  /api/v2/mcp?tool=bisheng_knowledge_file_rename:
+    post:
+      summary: 工具：重命名空间文件或文件夹
+      operationId: call_bisheng_knowledge_file_rename
+      deprecated: false
+      description: |-
+        使用 GUI 共享权限、校验、审批和执行服务重命名已确认的知识空间文件或文件夹，不新增 HTTP 重命名接口。
+        - 要求 knowledge:write、工具可见性及当前对象 rename 权限，仅支持知识空间 type=3。服务账号 S 模式遇必须代用户审批的场景会被共享服务拒绝；不能绕过审批。
+        - knowledge_id/resource_id/resource_type/name/expected_name/expected_parent_id 均必填。expected_parent_id 虽可为 null 但不可省略；根目录必须显式传 null。
+        - name 在长度校验前去除首尾空白，schema 限制 1～500 字符；仍须通过共享 GUI 业务校验，不代表任意 500 字符都合法。文件与文件夹规则不同，普通文件保留原后缀及其大小写。
+        - confirmed 为严格 JSON 布尔值，默认 false。false 只返回 not_submitted；true 时复核用户确认的原名称与父目录，变化则返回既有 18077，不自动覆盖或重试。
+        - 六种有效状态：not_submitted、unchanged、completed、pending、queued、unknown。仅 completed 可认定本次调用已改名；unchanged 表示没有提交新操作；pending/queued/unknown 不得报告已完成。
+        - 超时或 unknown 不自动重发，也不凭当前名称相等推断本次成功；聊天取消不撤回后台审批，不自动反向改名。使用既有 GUI 资源/审批入口核实。
+        - 返回的 old_name/current_name/审批关联字段允许 null；requested_name 只是规范化后的请求名。不会额外枚举不可见后代。
+        - 已确认的工具错误包括参数 INVALID_ARGUMENT、工具范围不足 PERMISSION_DENIED、确认冲突 18077、修改后缀 18022、当前状态不允许 18074；其他共享服务领域错误按既有数字码透传。
+        - 本页面基于独立 rename 提交 7d793，当前上传分支单独部署不保证具备该工具，须经主线程集成、审查、部署后再验收。
+        - 文档路径中的 ?tool=... 仅用于在 Apifox 区分文档页。实际请求是 POST /api/v2/mcp，不携带该查询参数；工具名填写 params.name。
+        - 按既有 MCP 协议先初始化，再发送 tools/call。服务器使用无状态 JSON 响应模式；不伪造会话 ID 或主体上下文。
+        - 已进入工具执行的预期失败通过 HTTP 200 的 result.isError=true 返回，错误 JSON 位于 content[0].text 中，通常没有 structuredContent；不是 HTTP 统一信封。
+        - 协议/未知工具/内部错误使用 JSON-RPC error；鉴权准入失败发生在协议外层，HTTP 401/403 返回统一业务错误信封。
+      tags:
+      - 开发者文档/专家套件/MCP 工具
+      x-apifox-folder: 开发者文档/专家套件/MCP 工具
+      x-apifox-status: developing
+      x-actual-path: /api/v2/mcp
+      parameters:
+      - name: tool
+        in: query
+        required: false
+        description: 仅区分 Apifox 文档页；真实调用不发送此参数，用请求体 params.name 选择工具。
+        example: bisheng_knowledge_file_rename
+        schema:
+          type: string
+          enum:
+          - bisheng_knowledge_file_rename
+      - name: Accept
+        in: header
+        required: true
+        description: Streamable HTTP 调用须接受 application/json 与 text/event-stream；当前服务器使用 JSON 响应模式。
+        example: application/json, text/event-stream
+        schema:
+          type: string
+      - name: MCP-Protocol-Version
+        in: header
+        required: false
+        description: 初始化协商后的 MCP 协议版本；使用当前连接协商值，示例不是固定版本枚举。本文件不新增初始化接口文档页。
+        example: '2025-11-25'
+        schema:
+          type: string
+      - name: X-On-Behalf-Of
+        in: header
+        required: false
+        description: 仅服务账号的代用户模式使用：填写目标自然人用户的十进制正整数 ID 字符串，去除前导零后不得超过有符号 BIGINT。凭据带 delegate 时必传，并须在当前租户和代用户授权范围内；不得与
+          X-End-User 同传。
+        example: '42'
+        schema:
+          type: string
+          pattern: ^[0-9]+$
+      - name: X-End-User
+        in: header
+        required: false
+        description: 可选的审计来源标识，1～128 个可打印 ASCII 字符，不改变业务授权身份，不得与 X-On-Behalf-Of 同传。
+        example: client-session-demo
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: ^[ -~]+$
+      requestBody:
+        required: true
+        description: JSON-RPC tools/call 请求；身份不在业务 arguments 中传入。
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RenameCallRequest'
+            examples:
+              confirmed_file:
+                summary: 确认后修改文件名，保留原后缀
+                value:
+                  jsonrpc: '2.0'
+                  id: 1
+                  method: tools/call
+                  params:
+                    name: bisheng_knowledge_file_rename
+                    arguments:
+                      knowledge_id: 7
+                      resource_id: 301
+                      resource_type: file
+                      name: 合同归档.pdf
+                      expected_name: 合同初稿.pdf
+                      expected_parent_id: 25
+                      confirmed: true
+              confirmed_root_folder:
+                summary: 根目录文件夹带点名称，显式父目录 null
+                value:
+                  jsonrpc: '2.0'
+                  id: 1
+                  method: tools/call
+                  params:
+                    name: bisheng_knowledge_file_rename
+                    arguments:
+                      knowledge_id: 7
+                      resource_id: 302
+                      resource_type: folder
+                      name: 归档.v2
+                      expected_name: 归档
+                      expected_parent_id: null
+                      confirmed: true
+              not_confirmed:
+                summary: 未确认，不提交操作
+                value:
+                  jsonrpc: '2.0'
+                  id: 1
+                  method: tools/call
+                  params:
+                    name: bisheng_knowledge_file_rename
+                    arguments:
+                      knowledge_id: 7
+                      resource_id: 301
+                      resource_type: file
+                      name: 合同归档.pdf
+                      expected_name: 合同初稿.pdf
+                      expected_parent_id: 25
+                      confirmed: false
+      responses:
+        '200':
+          description: 有效 JSON-RPC 工具响应：检查 result.isError，再检查结构化业务状态；协议错误不带 result。
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - $ref: '#/components/schemas/RenameCallResponse'
+                - $ref: '#/components/schemas/McpToolErrorResponse'
+                - $ref: '#/components/schemas/JsonRpcErrorResponse'
+              examples:
+                not_submitted:
+                  summary: not_submitted：按业务状态处理
+                  value:
+                    jsonrpc: '2.0'
+                    id: 1
+                    result:
+                      content:
+                      - type: text
+                        text: '{"knowledge_id":7,"resource_id":301,"resource_type":"file","status":"not_submitted","old_name":null,"requested_name":"合同归档.pdf","current_name":null,"approval_instance_id":null,"change_request_id":null,"approval_status":null,"message":"No
+                          rename was submitted. Confirm the object, location and complete new name before calling
+                          again."}'
+                      structuredContent:
+                        knowledge_id: 7
+                        resource_id: 301
+                        resource_type: file
+                        status: not_submitted
+                        old_name: null
+                        requested_name: 合同归档.pdf
+                        current_name: null
+                        approval_instance_id: null
+                        change_request_id: null
+                        approval_status: null
+                        message: No rename was submitted. Confirm the object, location and complete new name before
+                          calling again.
+                      isError: false
+                unchanged:
+                  summary: unchanged：按业务状态处理
+                  value:
+                    jsonrpc: '2.0'
+                    id: 1
+                    result:
+                      content:
+                      - type: text
+                        text: '{"knowledge_id":7,"resource_id":301,"resource_type":"file","status":"unchanged","old_name":"合同归档.pdf","requested_name":"合同归档.pdf","current_name":"合同归档.pdf","approval_instance_id":null,"change_request_id":null,"approval_status":null,"message":"The
+                          normalized name is unchanged; no rename or approval was submitted."}'
+                      structuredContent:
+                        knowledge_id: 7
+                        resource_id: 301
+                        resource_type: file
+                        status: unchanged
+                        old_name: 合同归档.pdf
+                        requested_name: 合同归档.pdf
+                        current_name: 合同归档.pdf
+                        approval_instance_id: null
+                        change_request_id: null
+                        approval_status: null
+                        message: The normalized name is unchanged; no rename or approval was submitted.
+                      isError: false
+                completed:
+                  summary: completed：按业务状态处理
+                  value:
+                    jsonrpc: '2.0'
+                    id: 1
+                    result:
+                      content:
+                      - type: text
+                        text: '{"knowledge_id":7,"resource_id":301,"resource_type":"file","status":"completed","old_name":"合同初稿.pdf","requested_name":"合同归档.pdf","current_name":"合同归档.pdf","approval_instance_id":null,"change_request_id":null,"approval_status":null,"message":"The
+                          shared service completed this rename. Existing resource identity and parent relationships
+                          are retained."}'
+                      structuredContent:
+                        knowledge_id: 7
+                        resource_id: 301
+                        resource_type: file
+                        status: completed
+                        old_name: 合同初稿.pdf
+                        requested_name: 合同归档.pdf
+                        current_name: 合同归档.pdf
+                        approval_instance_id: null
+                        change_request_id: null
+                        approval_status: null
+                        message: The shared service completed this rename. Existing resource identity and parent
+                          relationships are retained.
+                      isError: false
+                pending:
+                  summary: pending：按业务状态处理
+                  value:
+                    jsonrpc: '2.0'
+                    id: 1
+                    result:
+                      content:
+                      - type: text
+                        text: '{"knowledge_id":7,"resource_id":301,"resource_type":"file","status":"pending","old_name":"合同初稿.pdf","requested_name":"合同归档.pdf","current_name":null,"approval_instance_id":901,"change_request_id":801,"approval_status":"pending","message":"The
+                          rename request is awaiting approval or processing; the name is not confirmed changed.
+                          Follow the existing GUI approval entry for status or withdrawal; chat cancellation does
+                          not withdraw it."}'
+                      structuredContent:
+                        knowledge_id: 7
+                        resource_id: 301
+                        resource_type: file
+                        status: pending
+                        old_name: 合同初稿.pdf
+                        requested_name: 合同归档.pdf
+                        current_name: null
+                        approval_instance_id: 901
+                        change_request_id: 801
+                        approval_status: pending
+                        message: The rename request is awaiting approval or processing; the name is not confirmed
+                          changed. Follow the existing GUI approval entry for status or withdrawal; chat cancellation
+                          does not withdraw it.
+                      isError: false
+                queued:
+                  summary: queued：按业务状态处理
+                  value:
+                    jsonrpc: '2.0'
+                    id: 1
+                    result:
+                      content:
+                      - type: text
+                        text: '{"knowledge_id":7,"resource_id":301,"resource_type":"file","status":"queued","old_name":"合同初稿.pdf","requested_name":"合同归档.pdf","current_name":null,"approval_instance_id":null,"change_request_id":801,"approval_status":null,"message":"The
+                          rename request is awaiting approval or processing; the name is not confirmed changed.
+                          Follow the existing GUI approval entry for status or withdrawal; chat cancellation does
+                          not withdraw it."}'
+                      structuredContent:
+                        knowledge_id: 7
+                        resource_id: 301
+                        resource_type: file
+                        status: queued
+                        old_name: 合同初稿.pdf
+                        requested_name: 合同归档.pdf
+                        current_name: null
+                        approval_instance_id: null
+                        change_request_id: 801
+                        approval_status: null
+                        message: The rename request is awaiting approval or processing; the name is not confirmed
+                          changed. Follow the existing GUI approval entry for status or withdrawal; chat cancellation
+                          does not withdraw it.
+                      isError: false
+                unknown:
+                  summary: unknown：按业务状态处理
+                  value:
+                    jsonrpc: '2.0'
+                    id: 1
+                    result:
+                      content:
+                      - type: text
+                        text: '{"knowledge_id":7,"resource_id":301,"resource_type":"file","status":"unknown","old_name":"合同初稿.pdf","requested_name":"合同归档.pdf","current_name":null,"approval_instance_id":null,"change_request_id":null,"approval_status":null,"message":"The
+                          result is unknown. Do not resubmit automatically or infer this request succeeded from
+                          a matching name. Check the existing GUI resource/approval entry; if this request cannot
+                          be correlated, keep it unverified. Chat cancellation cannot undo a submitted operation."}'
+                      structuredContent:
+                        knowledge_id: 7
+                        resource_id: 301
+                        resource_type: file
+                        status: unknown
+                        old_name: 合同初稿.pdf
+                        requested_name: 合同归档.pdf
+                        current_name: null
+                        approval_instance_id: null
+                        change_request_id: null
+                        approval_status: null
+                        message: The result is unknown. Do not resubmit automatically or infer this request succeeded
+                          from a matching name. Check the existing GUI resource/approval entry; if this request
+                          cannot be correlated, keep it unverified. Chat cancellation cannot undo a submitted operation.
+                      isError: false
+                conflict:
+                  summary: 确认后对象已变化，不自动重发
+                  value:
+                    jsonrpc: '2.0'
+                    id: 1
+                    result:
+                      content:
+                      - type: text
+                        text: '{"error":{"code":18077,"message":"The target changed after confirmation. Locate and
+                          confirm it again."}}'
+                      isError: true
+                suffix_rejected:
+                  summary: 共享服务禁止改普通文件后缀
+                  value:
+                    jsonrpc: '2.0'
+                    id: 1
+                    result:
+                      content:
+                      - type: text
+                        text: '{"error":{"code":18022,"message":"File extension cannot be changed during rename"}}'
+                      isError: true
+                not_integrated:
+                  summary: 后端尚未集成新工具，停止调用
+                  value:
+                    jsonrpc: '2.0'
+                    id: 1
+                    error:
+                      code: -32602
+                      message: Unknown tool
+        '400':
+          description: 协议外层请求错误：身份头冲突可返回 HTTP 400/26010；Content-Length 非法返回 {error:{code:INVALID_REQUEST,message}}。SDK
+            的其他解析失败按其 JSON-RPC 错误结构处理。
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - $ref: '#/components/schemas/HttpErrorResponse'
+                - $ref: '#/components/schemas/TransportErrorResponse'
+                - $ref: '#/components/schemas/JsonRpcErrorResponse'
+              example:
+                error:
+                  code: INVALID_REQUEST
+                  message: Invalid Content-Length header
+        '401':
+          description: 凭据校验在 MCP 协议之前失败；HTTP 401，使用统一业务错误信封（26001/26002），无 jsonrpc/id/result。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HttpErrorResponse'
+              example:
+                status_code: 26001
+                status_message: Missing or malformed API credential
+                data:
+                  exception: Missing or malformed API credential
+        '403':
+          description: 准入层身份/代用户授权失败可返回 HTTP 403；示例 26004。单个工具 scope 不足通常进入 HTTP 200 result.isError，而不是此响应。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HttpErrorResponse'
+              example:
+                status_code: 26004
+                status_message: Delegation is not enabled or the target is outside the allowed scope
+                data:
+                  exception: Delegation is not enabled or the target is outside the allowed scope
+        '413':
+          description: 请求体超过现有运行配置上限；HTTP 413，不创建工具业务调用，不带 JSON-RPC 信封。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TransportErrorResponse'
+              example:
+                error:
+                  code: REQUEST_TOO_LARGE
+                  message: MCP request body exceeds configured limit
+      security:
+      - ServiceAccountBearer: []
+      - PersonalTokenBearer: []
+      x-source-revision: 7d793d973a38422ad3063320ed884eff09ec0438
+components:
+  schemas:
+    UploadCapabilitiesInput:
+      additionalProperties: false
+      properties:
+        knowledge_id:
+          description: 目标知识资源 ID，严格正整数；支持既有文档解析入口类型 0/1 和知识空间类型 3。JSON 工具参数不接受字符串或布尔值代替整数。
+          type: integer
+          minimum: 0
+          exclusiveMinimum: true
+        parent_id:
+          type: integer
+          minimum: 0
+          exclusiveMinimum: true
+          default: null
+          description: 目标文件夹 ID，严格正整数或 JSON null；省略时为 null，表示根目录。普通文档库不支持文件夹目标。
+          nullable: true
+      required:
+      - knowledge_id
+      type: object
+      x-source-revision: e5805768cb0e8c478d974b2f9066c635860268de
+      x-source-model: UploadCapabilitiesInput
+    UploadCapabilitiesData:
+      additionalProperties: false
+      properties:
+        schema_version:
+          default: 1
+          description: 能力声明版本，当前固定为 1。
+          type: integer
+          enum:
+          - 1
+        status:
+          default: known
+          description: 有效声明固定为 known；无法取得规则时返回错误，不会用空列表冒充有效声明。
+          type: string
+          enum:
+          - known
+        knowledge_id:
+          description: 本次已通过读取授权的目标知识资源 ID。
+          type: integer
+        parent_id:
+          type: integer
+          description: 本次已通过读取授权的目标文件夹 ID；根目录为 null。
+          nullable: true
+        resource_type:
+          description: 目标类型：0 文档知识库，1 问答知识库的既有文件解析入口，3 知识空间；不改变独立结构化问答导入规则。
+          enum:
+          - 0
+          - 1
+          - 3
+          type: integer
+        supported_extensions:
+          description: 小写、不带点的支持后缀列表。known 与空列表组合表示有效零支持，不代表查询失败；本字段不是 MIME 清单。
+          items:
+            type: string
+          type: array
+        filename_rule:
+          default: last_suffix_case_insensitive
+          description: 固定为 last_suffix_case_insensitive：仅比较文件名最后一段后缀，忽略大小写；不猜测 MIME、不自动转换格式。
+          type: string
+          enum:
+          - last_suffix_case_insensitive
+        rule_version:
+          description: 不透明的当前规则摘要，不是上传授权、上传凭证或请求幂等键；身份、租户、环境或目标变化后重新查询。
+          type: string
+      required:
+      - knowledge_id
+      - parent_id
+      - resource_type
+      - supported_extensions
+      - rule_version
+      type: object
+      x-source-revision: e5805768cb0e8c478d974b2f9066c635860268de
+      x-source-model: UploadCapabilitiesData
+    KnowledgeSpaceRenameInput:
+      additionalProperties: false
+      properties:
+        knowledge_id:
+          description: 目标知识空间 ID，仅 type=3；严格正整数，不能以文档库或空间根对象代替文件夹。
+          type: integer
+          minimum: 0
+          exclusiveMinimum: true
+        resource_id:
+          description: 用户已确认的原文件或文件夹 ID；严格正整数，改名不创建替代资源。
+          type: integer
+          minimum: 0
+          exclusiveMinimum: true
+        resource_type:
+          description: 显式选择 file 或 folder；文件夹名可以带点，不能按有无后缀推断资源种类。
+          enum:
+          - file
+          - folder
+          type: string
+        name:
+          description: 用户确认的完整新名称。先去除首尾空白，再按 1～500 字符校验；最终合法性仍由 GUI 共享业务服务检查。普通文件保留原后缀，包括后缀大小写，不自动补后缀。
+          maxLength: 500
+          minLength: 1
+          type: string
+        expected_name:
+          description: 确认时展示的原完整名称，必填；共享服务比较当前名称，不将名称相等当作本次请求已经完成。
+          type: string
+        expected_parent_id:
+          type: integer
+          minimum: 0
+          exclusiveMinimum: true
+          description: 确认时的原父文件夹 ID。此字段必填；根目录必须显式传 JSON null，非空时为严格正整数。
+          nullable: true
+        confirmed:
+          default: false
+          description: 仅用户明确确认对象、位置及完整新名后传 true。必须为 JSON 布尔值，默认 false；false 返回 not_submitted，不提交改名或审批，但仍做输入和租户上下文检查。
+          type: boolean
+      required:
+      - knowledge_id
+      - resource_id
+      - resource_type
+      - name
+      - expected_name
+      - expected_parent_id
+      type: object
+      x-source-revision: 7d793d973a38422ad3063320ed884eff09ec0438
+      x-source-model: KnowledgeSpaceRenameInput
+    KnowledgeSpaceRenameData:
+      additionalProperties: false
+      properties:
+        knowledge_id:
+          description: 本次目标知识空间 ID。
+          type: integer
+        resource_id:
+          description: 原资源 ID，改名不创建新的文件或文件夹。
+          type: integer
+        resource_type:
+          description: 本次已确认的资源类型。
+          enum:
+          - file
+          - folder
+          type: string
+        status:
+          description: not_submitted 未提交；unchanged 规范化名称未变且未提交；completed 本次调用已得到直接完成证据；pending 待审批；queued 处理中；unknown
+            结果无法确认。仅 completed 可报告本次已完成改名。
+          enum:
+          - not_submitted
+          - unchanged
+          - completed
+          - pending
+          - queued
+          - unknown
+          type: string
+        old_name:
+          type: string
+          default: null
+          description: 已获授权读取的原完整名称；未提交时为 null。
+          nullable: true
+        requested_name:
+          description: 去除首尾空白后的目标完整名称，不是当前名称或完成证明。
+          type: string
+        current_name:
+          type: string
+          default: null
+          description: 直接执行或 unchanged 返回的当前名称；尚不能证明时为 null。
+          nullable: true
+        approval_instance_id:
+          type: integer
+          default: null
+          description: 已有审批系统返回的审批实例 ID，无则为 null。
+          nullable: true
+        change_request_id:
+          type: integer
+          default: null
+          description: 已有文件变更申请 ID，无则为 null，可用于已有 GUI 跟进。
+          nullable: true
+        approval_status:
+          type: string
+          default: null
+          description: 共享服务原样返回的审批状态；不是固定枚举，也不是改名完成证明，无则为 null。
+          nullable: true
+        message:
+          description: 本次结果和后续操作提示；聊天取消不会被视为后台撤回，也不会自动反向改名。
+          type: string
+      required:
+      - knowledge_id
+      - resource_id
+      - resource_type
+      - status
+      - requested_name
+      - message
+      type: object
+      x-source-revision: 7d793d973a38422ad3063320ed884eff09ec0438
+      x-source-model: KnowledgeSpaceRenameData
+    JsonRpcId:
+      description: JSON-RPC 请求关联 ID，使用整数或字符串。
+      oneOf:
+      - type: integer
+      - type: string
+    McpTextContent:
+      type: object
+      required:
+      - type
+      - text
+      properties:
+        type:
+          type: string
+          enum:
+          - text
+          description: 内容块类型，当前业务工具返回 text。
+        text:
+          type: string
+          description: 序列化的 JSON 文本；成功时与 structuredContent 表达相同业务数据。
+    McpToolErrorPayload:
+      type: object
+      required:
+      - error
+      properties:
+        error:
+          type: object
+          required:
+          - code
+          - message
+          properties:
+            code:
+              description: 工具业务错误码或稳定错误标识；可为整数或字符串。
+              oneOf:
+              - type: integer
+              - type: string
+            message:
+              type: string
+              description: 可向调用者展示的错误说明。
+          description: 文本解码后的错误对象。
+    McpErrorTextContent:
+      type: object
+      required:
+      - type
+      - text
+      properties:
+        type:
+          type: string
+          enum:
+          - text
+          description: 错误内容块类型。
+        text:
+          type: string
+          description: JSON 字符串，解码后为 {error:{code,message}}；不是 structuredContent 或 HTTP 统一信封。
+          x-serialized-json-schema:
+            $ref: '#/components/schemas/McpToolErrorPayload'
+    McpToolErrorResult:
+      type: object
+      required:
+      - isError
+      - content
+      properties:
+        isError:
+          type: boolean
+          enum:
+          - true
+          description: 预期的工具业务失败；不等同传输层 HTTP 失败。
+        content:
+          type: array
+          minItems: 1
+          maxItems: 1
+          description: 单个错误文本块，需解析其 JSON 字符串读取错误码。
+          items:
+            $ref: '#/components/schemas/McpErrorTextContent'
+    McpToolErrorResponse:
+      type: object
+      required:
+      - jsonrpc
+      - id
+      - result
+      properties:
+        jsonrpc:
+          type: string
+          enum:
+          - '2.0'
+          description: JSON-RPC 版本。
+        id:
+          description: 回显请求关联 ID。
+          allOf:
+          - $ref: '#/components/schemas/JsonRpcId'
+        result:
+          description: 工具调用失败结果；错误路径不生成 structuredContent。
+          allOf:
+          - $ref: '#/components/schemas/McpToolErrorResult'
+    JsonRpcErrorResponse:
+      type: object
+      required:
+      - jsonrpc
+      - id
+      - error
+      properties:
+        jsonrpc:
+          type: string
+          enum:
+          - '2.0'
+          description: JSON-RPC 版本。
+        id:
+          description: 请求关联 ID；无法识别时可为 null。
+          anyOf:
+          - type: integer
+            nullable: true
+          - type: string
+        error:
+          type: object
+          required:
+          - code
+          - message
+          properties:
+            code:
+              type: integer
+              description: JSON-RPC 错误码；源码确认未知工具为 -32602，内部未预期错误为 -32603。
+            message:
+              type: string
+              description: 协议或内部错误说明。
+          description: 协议错误，与 result.isError 的业务错误不同。
+    HttpErrorResponse:
+      type: object
+      required:
+      - status_code
+      - status_message
+      properties:
+        status_code:
+          type: integer
+          description: 业务错误码，不一定等于 HTTP 状态码。
+        status_message:
+          description: 错误说明；查询参数校验失败时为框架返回的错误明细数组。
+          oneOf:
+          - type: string
+          - type: array
+            items:
+              type: object
+              description: 参数错误位置、类型、输入及上下文，具体字段由 FastAPI/Pydantic 返回。
+              additionalProperties: true
+        data:
+          type: object
+          nullable: true
+          description: 业务错误可携带 exception/required 等附加信息；HTTPException 或参数校验错误可不返回此字段。
+          additionalProperties: true
+    TransportErrorResponse:
+      type: object
+      required:
+      - error
+      properties:
+        error:
+          type: object
+          required:
+          - code
+          - message
+          properties:
+            code:
+              type: string
+              description: MCP 传输层错误标识，如 REQUEST_TOO_LARGE 或 INVALID_REQUEST。
+            message:
+              type: string
+              description: 传输层错误说明。
+          description: 不带 JSON-RPC id/result 的传输错误对象。
+    UploadCapabilitiesHttpResponse:
+      type: object
+      required:
+      - status_code
+      - status_message
+      - data
+      properties:
+        status_code:
+          type: integer
+          enum:
+          - 200
+          description: 成功业务状态码固定为 200。
+        status_message:
+          type: string
+          enum:
+          - SUCCESS
+          description: 成功业务说明固定为 SUCCESS。
+        data:
+          description: 当前目标的有效能力声明；查询能力不授予上传权限。
+          allOf:
+          - $ref: '#/components/schemas/UploadCapabilitiesData'
+    UploadCapabilitiesCallRequest:
+      type: object
+      required:
+      - jsonrpc
+      - id
+      - method
+      - params
+      properties:
+        jsonrpc:
+          type: string
+          enum:
+          - '2.0'
+          description: JSON-RPC 版本。
+        id:
+          description: 本次请求关联 ID。
+          allOf:
+          - $ref: '#/components/schemas/JsonRpcId'
+        method:
+          type: string
+          enum:
+          - tools/call
+          description: 调用 MCP 工具，固定为 tools/call。
+        params:
+          type: object
+          required:
+          - name
+          - arguments
+          properties:
+            name:
+              type: string
+              enum:
+              - bisheng_knowledge_upload_capabilities
+              description: 后端实际工具名；文档用 tool 查询参数不参与真实调用。
+            arguments:
+              description: 本工具业务参数；不接受 user_id/tenant_id 或其他额外业务字段。
+              allOf:
+              - $ref: '#/components/schemas/UploadCapabilitiesInput'
+          description: MCP 工具调用参数。
+    RenameCallRequest:
+      type: object
+      required:
+      - jsonrpc
+      - id
+      - method
+      - params
+      properties:
+        jsonrpc:
+          type: string
+          enum:
+          - '2.0'
+          description: JSON-RPC 版本。
+        id:
+          description: 本次请求关联 ID。
+          allOf:
+          - $ref: '#/components/schemas/JsonRpcId'
+        method:
+          type: string
+          enum:
+          - tools/call
+          description: 调用 MCP 工具，固定为 tools/call。
+        params:
+          type: object
+          required:
+          - name
+          - arguments
+          properties:
+            name:
+              type: string
+              enum:
+              - bisheng_knowledge_file_rename
+              description: 后端实际工具名；文档用 tool 查询参数不参与真实调用。
+            arguments:
+              description: 本工具业务参数；不接受 user_id/tenant_id 或其他额外业务字段。
+              allOf:
+              - $ref: '#/components/schemas/KnowledgeSpaceRenameInput'
+          description: MCP 工具调用参数。
+    UploadCapabilitiesCallResponse:
+      type: object
+      required:
+      - jsonrpc
+      - id
+      - result
+      properties:
+        jsonrpc:
+          type: string
+          enum:
+          - '2.0'
+          description: JSON-RPC 版本。
+        id:
+          description: 回显本次请求关联 ID。
+          allOf:
+          - $ref: '#/components/schemas/JsonRpcId'
+        result:
+          type: object
+          required:
+          - content
+          - structuredContent
+          - isError
+          properties:
+            content:
+              type: array
+              minItems: 1
+              maxItems: 1
+              description: 包含与 structuredContent 相同业务对象的单个 JSON 文本块。
+              items:
+                $ref: '#/components/schemas/McpTextContent'
+            structuredContent:
+              description: 结构化业务返回值；读取业务状态必须检查此对象。
+              allOf:
+              - $ref: '#/components/schemas/UploadCapabilitiesData'
+            isError:
+              type: boolean
+              enum:
+              - false
+              description: 工具执行返回有效业务结果；rename 仍需检查 status，false 不表示一定已改名。
+          description: MCP 工具结果，不存在额外 success 字段或 HTTP 统一信封。
+    RenameCallResponse:
+      type: object
+      required:
+      - jsonrpc
+      - id
+      - result
+      properties:
+        jsonrpc:
+          type: string
+          enum:
+          - '2.0'
+          description: JSON-RPC 版本。
+        id:
+          description: 回显本次请求关联 ID。
+          allOf:
+          - $ref: '#/components/schemas/JsonRpcId'
+        result:
+          type: object
+          required:
+          - content
+          - structuredContent
+          - isError
+          properties:
+            content:
+              type: array
+              minItems: 1
+              maxItems: 1
+              description: 包含与 structuredContent 相同业务对象的单个 JSON 文本块。
+              items:
+                $ref: '#/components/schemas/McpTextContent'
+            structuredContent:
+              description: 结构化业务返回值；读取业务状态必须检查此对象。
+              allOf:
+              - $ref: '#/components/schemas/KnowledgeSpaceRenameData'
+            isError:
+              type: boolean
+              enum:
+              - false
+              description: 工具执行返回有效业务结果；rename 仍需检查 status，false 不表示一定已改名。
+          description: MCP 工具结果，不存在额外 success 字段或 HTTP 统一信封。
+  securitySchemes:
+    ServiceAccountBearer:
+      type: http
+      scheme: bearer
+      description: '系统服务账号签发的 API Key，通过 Authorization: Bearer <凭据> 提交。读取要求 knowledge:read，重命名要求 knowledge:write；S/D
+        模式及代用户头由既有认证服务检查。浏览器登录 Cookie 不作为此处凭据。'
+    PersonalTokenBearer:
+      type: http
+      scheme: bearer
+      description: '员工个人凭据，通过 Authorization: Bearer <凭据> 提交；必须在系统和租户启用。读取要求 knowledge:read，重命名还要求有效 knowledge:write
+        和租户写开关；能力查询不授予上传或写权限。'
