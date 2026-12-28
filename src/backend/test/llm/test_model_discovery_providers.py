@@ -134,6 +134,26 @@ def request_text(request) -> str:
     return str(request.url) + str(request.headers) + request.content.decode()
 
 
+async def test_openai_compatible_models_includes_client_version(monkeypatch):
+    requests = []
+
+    def handler(request):
+        requests.append(request)
+        return httpx.Response(
+            200,
+            json={"data": [{"id": "gateway-model"}]},
+        )
+
+    transport(monkeypatch, handler)
+    result = await ModelDiscoveryService.discover(
+        "openai_compatible",
+        {"openai_api_base": "https://gateway.example/v1"},
+    )
+
+    assert result["models"][0]["model_name"] == "gateway-model"
+    assert requests[0].url.params["client_version"] == "1.0.0"
+
+
 async def test_tencent_catalog_uses_saved_speech_credentials(monkeypatch):
     requests = []
 

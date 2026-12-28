@@ -27,7 +27,15 @@ DEFAULT_BASES = {
     "spark": "https://spark-api-open.xf-yun.com/v1",
     "minimax": "https://api.minimax.cn/v1",
 }
-PROVIDERS = set(DEFAULT_BASES) | {"azure_openai", "ollama", "xinference", "vllm", "llamacpp", "MindIE"}
+PROVIDERS = set(DEFAULT_BASES) | {
+    "openai_compatible",
+    "azure_openai",
+    "ollama",
+    "xinference",
+    "vllm",
+    "llamacpp",
+    "MindIE",
+}
 TOKENHUB_HOSTS = {
     "tokenhub.tencentmaas.com",
     "tokenhub.tencentmaas.cn",
@@ -270,6 +278,8 @@ def build_plan(provider: str, config: dict, source: str, options: dict) -> Catal
     plan = CatalogPlan(url, headers)
     if provider == "anthropic":
         plan.params = {"limit": 1000}
+    if provider == "openai_compatible":
+        plan.params = {"client_version": options.get("client_version") or "1.0.0"}
     if provider in {"ollama", "xinference", "llamacpp", "vllm", "MindIE"}:
         plan.scope = "local"
     if provider == "qwen" and source == "auto":
