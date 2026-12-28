@@ -34,6 +34,21 @@ _ENV_ALLOW = (
     "MATPLOTLIBRC",
 )
 
+# Native libraries start one thread per HOST CPU: a cgroup CPU quota does not
+# lower the count they see. On a 56-core host that does not fit under RLIMIT_AS
+# (2 GiB): OpenBLAS fails to import, and LibreOffice hangs or dies on SIGSEGV.
+# User code can still override these.
+# Keep in step with THREAD_LIMIT_ENV in the backend's local_isolation.py.
+_THREAD_LIMIT_ENV = {
+    "OPENBLAS_NUM_THREADS": "1",
+    "OMP_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    # LibreOffice worker pools.
+    "MAX_CONCURRENCY": "4",
+    # glibc reserves address space per arena, and threads get their own arenas.
+    "MALLOC_ARENA_MAX": "2",
+}
+
 # Memory / nproc / CPU seconds — compose mem_limit is asserted separately.
 _RLIMIT_AS = 2 * 1024 * 1024 * 1024
 _RLIMIT_NPROC = 256
@@ -57,6 +72,7 @@ _OOM_EVENT_PATHS = (
 def _child_env(work_dir: str, home_dir: str | None = None) -> dict[str, str]:
     home = home_dir or work_dir
     env = {key: os.environ[key] for key in _ENV_ALLOW if key in os.environ}
+    env.update(_THREAD_LIMIT_ENV)
     env["HOME"] = home
     env["TMPDIR"] = work_dir
     env["TMP"] = work_dir

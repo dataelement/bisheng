@@ -487,3 +487,19 @@ def test_matplotlibrc_absent_is_not_invented(monkeypatch):
     assert "MATPLOTLIBRC" not in env
     assert env["HOME"] == "/w.home"
     assert env["TMPDIR"] == "/w"
+
+
+def test_child_env_caps_native_threads(monkeypatch):
+    """A many-core host must not push OpenBLAS / LibreOffice past RLIMIT_AS."""
+    monkeypatch.setenv("OPENBLAS_NUM_THREADS", "56")
+    env = execute._child_env("/w", "/w.home")
+    assert env["OPENBLAS_NUM_THREADS"] == "1"
+    assert env["MAX_CONCURRENCY"] == "4"
+    assert env["MALLOC_ARENA_MAX"] == "2"
+
+
+def test_thread_limits_match_local_isolation():
+    """The runner cannot import the backend, so the two copies are compared here."""
+    from bisheng_langchain.gpts.tools.code_interpreter import local_isolation
+
+    assert execute._THREAD_LIMIT_ENV == local_isolation.THREAD_LIMIT_ENV
