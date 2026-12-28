@@ -48,7 +48,11 @@ export function useDesktopNavigation() {
         startNewChat(new URLSearchParams(path.split('?')[1] ?? '').get('projectId') ?? undefined);
       } else {
         const current = locationRef.current;
-        if (current.pathname + current.search === path) return;
+        if (current.pathname + current.search === path) {
+          // Reopening a parked settings view must remount the pane and report ready again.
+          if (path.startsWith("/settings/")) navigate(path, { replace: true });
+          return;
+        }
         const previousDraft = draftRef.current;
         if (previousDraft?.path === path) navigate(path, { state: previousDraft.state });
         else navigate(path);

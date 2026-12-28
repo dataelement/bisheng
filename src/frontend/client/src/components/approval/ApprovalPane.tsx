@@ -1,5 +1,5 @@
 import { showApiError } from "~/api/request";
-import { Button, Tabs, Tag } from "@bisheng/ui";
+import { Button, EmptyStateIllustration, StateView, Tabs, Tag } from "@bisheng/ui";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   decideApprovalTaskApi,
@@ -409,7 +409,7 @@ export function ApprovalPane({
               ) : (
                 <div className="scrollbar-os min-h-0 flex-1 overflow-y-auto px-3 pb-3">
                   {(activeTab === "my_tasks" ? filteredTaskItems : filteredRequestItems).length === 0 ? (
-                    <div className="flex h-full items-center justify-center text-[14px] text-text-3">{localize("com_approval_empty_list")}</div>
+                    <StateView size="panel" title={localize("com_approval_empty_list")} />
                   ) : activeTab === "my_tasks"
                     ? filteredTaskItems.map((item) => {
                         const id = getId(item, "task");
@@ -482,7 +482,7 @@ export function ApprovalPane({
                 ) : activeTab === "my_requests" && requestDetail ? (
                   <RequestDetailPanel detail={requestDetail} localize={localize} onBack={() => setCompactView("list")} onOpenReview={setReviewTarget} onRefresh={() => void loadDetail(selectedInstanceId, 'request')} />
                 ) : (
-                  <div className="flex h-full items-center justify-center text-[14px] text-text-3">{localize("com_approval_empty_detail")}</div>
+                  <StateView image={<EmptyStateIllustration />} title={localize("com_approval_empty_detail")} />
                 )}
               </div>
 

@@ -130,8 +130,8 @@ export const ExpandableSearchField = forwardRef<HTMLInputElement, ExpandableSear
             <div
                 data-expandable-search="true"
                 className={cn(
-                    "relative flex items-center h-8 rounded-md border bg-white overflow-hidden shrink-0 select-none",
-                    "transition-[width,border-color,background-color] duration-300 ease-out motion-reduce:transition-none",
+                    "relative flex items-center h-8 rounded-md border bg-bg-page overflow-hidden shrink-0 select-none",
+                    "transition-[width,border-color] duration-300 ease-out motion-reduce:transition-none",
                     expanded
                         ? cn(
                             expandedWidthClassName,

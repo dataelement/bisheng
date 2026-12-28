@@ -34,9 +34,6 @@ export const SUBJECT_TAB_BUTTON_INACTIVE_CLASS = "font-normal text-text-3";
 export const INCLUDE_CHILDREN_LABEL_CLASS =
   "flex shrink-0 cursor-pointer items-center gap-2 text-[14px] leading-[22px] text-text-1";
 
-export const INCLUDE_CHILDREN_CHECKBOX_CLASS =
-  "border-[#D9D9D9] data-[state=checked]:border-primary data-[state=indeterminate]:border-primary";
-
 /**
  * Footer action pair (cancel + confirm). Right-aligned at their natural width on
  * desktop; under 768px — where the dialog becomes a full-screen sheet — the two

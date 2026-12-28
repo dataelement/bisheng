@@ -44,13 +44,30 @@
   filter: blur(2px);
 }
 
-.book {
-  --book-cover-bg: rgb(var(--fill-1));
+.book,
+.flatCard {
+  --channel-card-rest: var(--dsh-dark-card-surface, rgb(var(--fill-1)));
+  --channel-card-interactive: var(--dsh-dark-card-surface-hover, rgb(var(--fill-2)));
+  --channel-card-surface: var(--channel-card-rest);
 }
 
 .cover,
-.book::before {
-  background-color: var(--book-cover-bg);
+.book::before,
+.flatCard {
+  background-color: var(--channel-card-surface);
+}
+
+.sourceAvatar {
+  border-color: var(--channel-card-surface);
+}
+
+:global(html[data-bisheng-surface='desktop']:is(.dark, [data-dsh-host-theme='dark'])) :is(.cover, .flatCard) > p {
+  color: rgb(var(--text-2));
+}
+
+:global(html[data-bisheng-surface='desktop']:is(.dark, [data-dsh-host-theme='dark'])) :is(.cover, .flatCard) > p:global(.text-text-4),
+:global(html[data-bisheng-surface='desktop']:is(.dark, [data-dsh-host-theme='dark'])) .flatCard time {
+  color: rgb(var(--text-2) / 0.88);
 }
 
 /* Sampled from the blue and orange knowledge-space category artwork. */
@@ -96,11 +113,19 @@
 }
 
 @media (hover: hover) {
-  .card:hover .book { --book-cover-bg: rgb(var(--fill-2)); }
+  .card:hover .book { --channel-card-surface: var(--channel-card-interactive); }
 }
 
 @media (hover: none) and (pointer: coarse) {
-  .card:active .book { --book-cover-bg: rgb(var(--fill-2)); }
+  .card:active .book { --channel-card-surface: var(--channel-card-interactive); }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .flatCard:hover { --channel-card-surface: var(--channel-card-interactive); }
+}
+
+@media not ((hover: hover) and (pointer: fine)) {
+  .flatCard:active { --channel-card-surface: var(--channel-card-interactive); }
 }
 
 .leaf { display: none; }
@@ -153,6 +178,11 @@
   :global(.dark) .leaf {
     --leaf-shade: rgb(var(--bg-page));
     --leaf-paper: rgb(var(--fill-1));
+  }
+
+  :global(html[data-bisheng-surface='desktop']:is(.dark, [data-dsh-host-theme='dark'])) .leaf {
+    --leaf-shade: var(--channel-card-rest);
+    --leaf-paper: color-mix(in srgb, var(--leaf-shade), rgb(var(--text-1)) 12%);
   }
 
   /* Start each fade near the edge of the sheet in front of it. */
