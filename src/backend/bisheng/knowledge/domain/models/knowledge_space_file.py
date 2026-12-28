@@ -80,12 +80,15 @@ class SpaceFileDao(KnowledgeFileDao):
     async def count_folder_by_name(
         cls, knowledge_id: int, folder_name: str, file_level_path: str, exclude_id: int | None = None
     ) -> int:
-        """Count folders with the same name in the same directory level"""
+        """Only visible siblings reserve the folder name."""
+        from bisheng.knowledge.domain.repositories.knowledge_space_recycle_repository import hidden_file_predicate
+
         statement = select(func.count(KnowledgeFile.id)).where(
             KnowledgeFile.knowledge_id == knowledge_id,
             KnowledgeFile.file_type == 0,
             KnowledgeFile.file_name == folder_name,
-            KnowledgeFile.file_level_path == file_level_path,
+            ~hidden_file_predicate(),
+            KnowledgeFile.file_level_path == file_level_path if file_level_path else cls._root_path_filter(),
         )
         if exclude_id is not None:
             statement = statement.where(KnowledgeFile.id != exclude_id)

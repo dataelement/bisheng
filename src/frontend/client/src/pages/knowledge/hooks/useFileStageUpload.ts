@@ -71,7 +71,7 @@ export function useFileStageUpload(options: UseFileStageUploadOptions) {
         const placeholderIds = new Map(fileArray.map((file, index) => [file, placeholders[index].id]));
         setUploadingFiles((previous) => [...placeholders, ...previous]);
 
-        const uploadIds: string[] = [];
+        const names = new Map<string, string>();
         const { failures, earlyStop } = await uploadFilesSequential(
             activeSpace.id,
             fileArray,
@@ -79,7 +79,7 @@ export function useFileStageUpload(options: UseFileStageUploadOptions) {
             // resolved response always carries it — the field is optional only
             // because the legacy (pre-stage) response shape shares this type.
             (response, file) => {
-                if (response.upload_id) uploadIds.push(response.upload_id);
+                if (response.upload_id) names.set(response.upload_id, file.name);
                 const pdfParse = observePdfParse(response.pdf_parse);
                 const itemId = placeholderIds.get(file);
                 if (pdfParse && itemId) {
@@ -91,7 +91,7 @@ export function useFileStageUpload(options: UseFileStageUploadOptions) {
         );
         const failureMessage = buildUploadFailureMessage(failures, earlyStop, localize);
         if (failureMessage) showToast({ message: failureMessage, severity: NotificationSeverity.ERROR });
-        if (uploadIds.length === 0) {
+        if (names.size === 0) {
             // Nothing was stored, but a quota rejection means the cached numbers
             // no longer match the server — re-read them.
             refreshQuota();
@@ -105,12 +105,14 @@ export function useFileStageUpload(options: UseFileStageUploadOptions) {
             if (await guardFolder?.(activeSpace.id, currentFolderId)) return;
             const mutationResults = partitionUploadMutationResults(await registerUploadedStagesWithRetry({
                 spaceId: activeSpace.id,
-                uploadIds,
+                uploadIds: [...names.keys()],
                 parentId: currentFolderId ? Number(currentFolderId) : null,
             }));
             const duplicates = extractDuplicateFileEntries(mutationResults.directFiles);
             if (duplicates.length > 0) setDuplicateFiles(duplicates);
-            handleUploadMutationFeedback(activeSpace.id, mutationResults, localize, showToast);
+            const refreshDestination = handleUploadMutationFeedback(
+                activeSpace.id, mutationResults, localize, showToast, names,
+            );
             const duplicateIds = new Set(duplicates.map((file) => file.fileId));
             const visibleDirectFiles = mutationResults.directFiles.filter((file) => !duplicateIds.has(file.id));
             const merged = mergeVisibleRegisteredFiles(files, visibleDirectFiles);
@@ -122,7 +124,7 @@ export function useFileStageUpload(options: UseFileStageUploadOptions) {
                 isKnowledgeItemPending(file)
                 || Boolean(file.status && REGISTERED_PROCESSING_STATUSES.has(file.status)),
             );
-            if (visibleDirectFiles.length > 0 && !isStillProcessing) await loadFiles(1);
+            if (refreshDestination || (visibleDirectFiles.length > 0 && !isStillProcessing)) await loadFiles(1);
         } catch (error) {
             console.error("[useFileUpload] file registration failed:", error);
             showToast({ message: localize("com_knowledge.file_register_failed"), severity: NotificationSeverity.ERROR });

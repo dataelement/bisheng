@@ -153,8 +153,14 @@ export function useFolderStageUpload(options: UseFolderStageUploadOptions) {
             refreshQuota();
             const duplicates = extractDuplicateFileEntries(mutationResults.directFiles);
             if (duplicates.length > 0) setDuplicateFiles(duplicates);
-            handleUploadMutationFeedback(activeSpace.id, mutationResults, localize, showToast);
-            if (mutationResults.directFiles.length === 0) return;
+            const refreshDestination = handleUploadMutationFeedback(
+                activeSpace.id, mutationResults, localize, showToast,
+                new Map(uploadedItems.map(item => [item.upload_id, item.relative_path])),
+            );
+            if (mutationResults.directFiles.length === 0) {
+                if (refreshDestination) await loadFiles(1);
+                return;
+            }
             dispatchKnowledgeSpaceFilesRefresh(activeSpace.id);
             await loadFiles(1);
         } catch {

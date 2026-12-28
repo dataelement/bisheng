@@ -204,6 +204,8 @@ grep -n "messages\[1\]\.id" src/backend/bisheng/knowledge/domain/services/knowle
 
 ### 2.11 知识空间上传和 PDF 解析
 
+合并上传回调时，核对上传凭证到原文件名的映射和解析进度都保留。批量上传中目标目录失效时，应提示对应文件并刷新列表，其他文件仍能显示解析进度。回归用例见 `stageUploadFeedback.test.ts` 和 `test_recycle_upload_destination.py`。
+
 合并上传、审批和重试逻辑时，保留接口上传来源和 PDF 页数两项信息。接口上传经审批后仍须跳过平台自动打标签，网页上传沿用空间配置。同目录和跨目录替换 PDF 都要重新统计页数。回收站恢复原文件时复用原页数。核对 `test_file_change_upload_executor.py`、`test_space_replace_parent.py` 和 `test_space_recycle.py`。
 
 回收站与文件审批共用变更接口。合并时核对恢复申请仍支持同意和拒绝，只有当前审核人且非申请人能看到待审核入口。清理无剩余版本的文档时保留 `synchronize_session=False`，避免达梦批量删除触发多行 `RETURNING INTO`。
