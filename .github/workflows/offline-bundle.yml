@@ -2,6 +2,7 @@ name: Offline bundle
 on:
   push:
     tags:
+      - 'offline-bundle/v3.1.3'
       - 'v*-offline-test-*'
       # Repackage an existing test release without rebuilding its application images.
       - 'offline-bundle/v*-offline-test-*'
