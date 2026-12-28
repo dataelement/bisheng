@@ -48,9 +48,9 @@ export default function AppRoot() {
   const hasHostChatHeader = capabilities?.hasHostChatHeader ?? false;
 
   const isDesktopEmbed = channel === "desktop";
-  // Narrow desktop panes overlay the same app sidebar so the conversation can use the full width.
-  const overlaysDesktopSidebar = isDesktopEmbed && isNarrowViewport;
-  const appSidebarVisible = overlaysDesktopSidebar ? appHistoryOpen : sidebarVisible;
+  // Desktop app conversations use the host workbench sidebar. The app-specific
+  // conversation rail is kept for compact web surfaces only.
+  const appSidebarVisible = sidebarVisible;
   const sidebarWidth = 240;
   const isAppConversationRoute = /^\/app\/[^/]+\/[^/]+\/[^/]+(?:\/|$)/.test(
     location.pathname,
@@ -59,14 +59,15 @@ export default function AppRoot() {
   const isCompactAppSurface =
     !isDesktopEmbed && isCompactViewport && location.pathname.includes("/app/");
   const showCompactAppHeader = isCompactAppSurface && !hasHostChatHeader;
-  const showFloatingBack = !hasHostChatHeader && !appSidebarVisible && !isCompactAppSurface;
+  const showFloatingBack =
+    !hasHostChatHeader &&
+    (isDesktopEmbed || (!appSidebarVisible && !isCompactAppSurface));
   const scrollLockPrevRef = useRef<{ body: string; html: string } | null>(null);
 
   type AppSurfaceLocationState = { appSurfaceReturn?: string };
 
   const toggleSidebar = () => {
-    const setVisible = overlaysDesktopSidebar ? setAppHistoryOpen : setSidebarVisible;
-    setVisible((visible) => !visible);
+    setSidebarVisible((visible) => !visible);
   };
   const closeAppHistory = () => setAppHistoryOpen(false);
   const handleGoBack = () => {
@@ -164,8 +165,8 @@ export default function AppRoot() {
   });
 
   useEffect(() => {
-    if (!showCompactAppHeader && !overlaysDesktopSidebar) setAppHistoryOpen(false);
-  }, [showCompactAppHeader, overlaysDesktopSidebar]);
+    if (!showCompactAppHeader) setAppHistoryOpen(false);
+  }, [showCompactAppHeader]);
 
   if (!isAuthenticated) {
     return null;
@@ -187,19 +188,9 @@ export default function AppRoot() {
             "relative z-0 flex h-full w-full overflow-hidden",
             "bg-white p-0",
           )}
-          onKeyDown={(event) => {
-            if (
-              overlaysDesktopSidebar && appHistoryOpen &&
-              event.key === "Escape" && !event.defaultPrevented
-            ) {
-              event.preventDefault();
-              closeAppHistory();
-              event.currentTarget.querySelector<HTMLElement>("#toggle-left-nav")?.focus();
-            }
-          }}
         >
           {/* Keep the toggle before the sidebar in the keyboard tab order. */}
-          {isDesktopEmbed && !isCompactAppSurface && (
+          {!isDesktopEmbed && !isCompactAppSurface && (
             <NavToggle
               navVisible={appSidebarVisible}
               onToggle={toggleSidebar}
@@ -207,26 +198,22 @@ export default function AppRoot() {
               setIsHovering={setIsHovering}
               className={cn(
                 "absolute top-1/2 z-[50]",
-                overlaysDesktopSidebar && appSidebarVisible
-                  ? "left-[min(235px,calc(100%-32px))]"
-                  : "left-0",
+                "left-0",
               )}
-              translateX={overlaysDesktopSidebar ? undefined : sidebarWidth - 5}
+              translateX={sidebarWidth - 5}
             />
           )}
 
-          {(isDesktopEmbed || isCompactAppSurface) && (!isNarrowViewport || (overlaysDesktopSidebar && appHistoryOpen)) && (
+          {isCompactAppSurface && !isNarrowViewport && (
             <div
               id="chat-history-nav"
               className={cn(
                 "transition-all duration-300 overflow-hidden flex-shrink-0",
-                overlaysDesktopSidebar && "absolute inset-y-0 left-0 z-[45] max-w-[calc(100%-32px)] shadow-md",
                 appSidebarVisible ? "w-[240px]" : "w-0",
               )}
             >
               <SideNav
                 compactHeader={!isDesktopEmbed && isCompactViewport}
-                onOpenConversation={overlaysDesktopSidebar ? closeAppHistory : undefined}
               />
             </div>
           )}
@@ -250,7 +237,7 @@ export default function AppRoot() {
           <div className={cn(
             "relative flex h-full max-w-full min-w-0 flex-1 flex-col overflow-hidden",
             // The title shares its row with the back button above.
-            (showFloatingBack || (isDesktopEmbed && (overlaysDesktopSidebar || !appSidebarVisible))) && "[&_.dsh-chat-header]:!pl-16",
+            showFloatingBack && "[&_.dsh-chat-header]:!pl-16",
           )}>
             {showCompactAppHeader && !mobileNavHidden && (
               <div className="shrink-0 overflow-hidden rounded-t-xl bg-white">

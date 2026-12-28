@@ -202,13 +202,15 @@ it.each([true, false])(
 
 it("keeps the desktop app layout when the embed crosses 1024px", async () => {
   const view = render(<AppRoot />);
-  expect(screen.getByText("App sidebar")).toBeVisible();
+  expect(screen.queryByText("App sidebar")).toBeNull();
+  expect(screen.queryByRole("button", { name: "App history" })).toBeNull();
   expect(view.container.querySelector(".dsh-mobile-chat-header")).toBeNull();
   mockCompact = false;
   await act(async () => {
     view.rerender(<AppRoot />);
   });
-  expect(screen.getByText("App sidebar")).toBeVisible();
+  expect(screen.queryByText("App sidebar")).toBeNull();
+  expect(screen.queryByRole("button", { name: "App history" })).toBeNull();
   expect(view.container.querySelector(".dsh-mobile-chat-header")).toBeNull();
 });
 
@@ -339,52 +341,14 @@ it.each(["/square?type=apps", "/apps", "/apps/explore"])(
   },
 );
 
-it("opens the desktop app sidebar over narrow content and closes it with Escape", () => {
+it("does not render an app-specific sidebar in narrow desktop content", () => {
   mockNarrow = true;
   const view = render(<AppRoot />);
-  const history = screen.getByRole("button", { name: "App history" });
   expect(screen.queryByText("App sidebar")).toBeNull();
-  expect(history).toHaveAttribute("aria-expanded", "false");
-  fireEvent.click(history);
-  expect(screen.getByText("App sidebar").closest("#chat-history-nav")).toHaveClass("absolute");
-  expect(history).toHaveAttribute("aria-expanded", "true");
+  expect(screen.queryByRole("button", { name: "App history" })).toBeNull();
   expect(view.container.querySelector(".dsh-mobile-chat-header")).toBeNull();
-  fireEvent.keyDown(screen.getByRole("button", { name: "Start app chat" }), { key: "Escape" });
-  expect(history).toHaveFocus();
-  expect(screen.queryByText("App sidebar")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "com_ui_go_back" }));
   expect(mockNavigate).toHaveBeenCalledWith("/square?type=apps", { replace: false });
-});
-
-it.each([true, false])(
-  "preserves the docked sidebar choice %s after starting a chat in narrow desktop content",
-  (visible) => {
-    mockSidebarVisible = visible;
-    const view = render(<AppRoot />);
-    mockNarrow = true;
-    view.rerender(<AppRoot />);
-    fireEvent.click(screen.getByRole("button", { name: "App history" }));
-    fireEvent.click(screen.getByRole("button", { name: "Start app chat" }));
-    expect(screen.queryByText("App sidebar")).toBeNull();
-    mockNarrow = false;
-    view.rerender(<AppRoot />);
-    expect(screen.getByText("App sidebar").closest("#chat-history-nav")).toHaveClass(
-      visible ? "w-[240px]" : "w-0",
-    );
-  },
-);
-
-it("closes the desktop overlay on widening and starts closed if narrowed again", () => {
-  mockNarrow = true;
-  const view = render(<AppRoot />);
-  fireEvent.click(screen.getByRole("button", { name: "App history" }));
-  mockNarrow = false;
-  view.rerender(<AppRoot />);
-  expect(screen.getByText("App sidebar").closest("#chat-history-nav")).not.toHaveClass("absolute");
-  mockNarrow = true;
-  view.rerender(<AppRoot />);
-  expect(screen.queryByText("App sidebar")).toBeNull();
-  expect(screen.getByRole("button", { name: "App history" })).toHaveAttribute("aria-expanded", "false");
 });
 
 it("removes the entire chat bar and open history when a mobile App takes over the header", () => {
