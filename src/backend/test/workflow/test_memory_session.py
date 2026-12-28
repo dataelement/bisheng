@@ -332,3 +332,159 @@ async def test_ac42_workflow_session_is_consolidated_after_quiet_period(memory_d
         ("用户的成本中心是 C-100", "workflow", "报销流程")
     ]
     assert _cursor(memory_db).state == "idle"
+
+
+# ---- open API runs (features/v3.2.0-beta2/024-workflow-api-memory) ---------------------------------
+
+
+def _snapshot(channel="open_api_v2", actor_kind="natural_person", effective_user_id=USER_1):
+    from bisheng.open_api.domain.context import OpenApiExecutionSnapshot
+
+    is_user = effective_user_id is not None
+    return OpenApiExecutionSnapshot(
+        tenant_id=TENANT_A,
+        actor_kind=actor_kind,
+        actor_id=7,
+        authorization_subject_type="user" if is_user else "service_account",
+        authorization_subject_id=effective_user_id or 7,
+        resource_owner_user_id=USER_1,
+        effective_user_id=effective_user_id,
+        mode="D" if actor_kind == "service_account" and is_user else "S",
+        credential_id=1,
+        trace_id="t",
+        channel=channel,
+    )
+
+
+NOT_A_PLATFORM_USER = [
+    None,
+    {"actor_kind": "service_account", "effective_user_id": None},
+    {"channel": "public_v3"},
+    {"actor_kind": "hosted_app"},
+]
+
+
+@pytest.mark.parametrize("actor_kind", ["natural_person", "service_account"])
+async def test_api_run_for_a_platform_user_ends_turns_and_is_consolidated(memory_db, worker, service, kv, actor_kind):
+    """API AC-01, AC-02, AC-05: execute and resume each end one turn; the session is then consolidated."""
+    _seed_session(memory_db)
+    snapshot = _snapshot(actor_kind=actor_kind)
+    FakeWorkflow.outcome = WorkflowStatus.INPUT.value
+    await asyncio.to_thread(
+        worker.tasks._execute_workflow, "u-1", "wf-1", CHAT, USER_1, "api", False, snapshot=snapshot
+    )
+    FakeWorkflow.outcome = WorkflowStatus.SUCCESS.value
+    await asyncio.to_thread(worker.tasks._continue_workflow, "u-1", "wf-1", CHAT, USER_1, "api", snapshot=snapshot)
+    assert worker.calls == [(CHAT, True), (CHAT, True)]
+    assert _cursor(memory_db).state == "pending"
+
+    consolidator = Consolidator(service=service, kv=kv, metrics=MemoryMetrics(kv), content_fn=FakeContent())
+    await consolidator.consolidate_user(TENANT_A, USER_1, now=datetime.now() + timedelta(days=1))
+    with memory_db.session() as s:
+        assert [i.user_id for i in s.exec(select(MemoryItem)).all()] == [USER_1]
+
+
+@pytest.mark.parametrize("fields", NOT_A_PLATFORM_USER)
+async def test_api_run_without_a_platform_user_never_touches_memory(memory_db, worker, fields):
+    """API AC-03: even a chat_id that is already registered stays untouched."""
+    _seed_session(memory_db)
+    before = _cursor(memory_db)
+    snapshot = None if fields is None else _snapshot(**fields)
+    await asyncio.to_thread(
+        worker.tasks._execute_workflow, "u-1", "wf-1", CHAT, USER_1, "api", False, snapshot=snapshot
+    )
+    assert worker.calls == []
+    after = _cursor(memory_db)
+    assert (after.state, after.watermark_message_id) == (before.state, before.watermark_message_id)
+
+
+async def test_api_run_follows_the_online_workflow_switch(memory_db, worker):
+    """API AC-06: the switch of the online version is off, so the turn is skipped for good."""
+    ids = _seed_session(memory_db, switch=False)
+    await asyncio.to_thread(
+        worker.tasks._execute_workflow, "u-1", "wf-1", CHAT, USER_1, "api", False, snapshot=_snapshot()
+    )
+    assert worker.calls == [(CHAT, False)]
+    assert _cursor(memory_db).watermark_message_id == ids[-1]
+
+
+async def _retrieved_by_api_run(memory_db, worker, monkeypatch, service, user_id, snapshot):
+    """Run the real engine with a retriever node through the real Celery task body."""
+    from bisheng.memory.domain.ports import MemoryContext
+    from bisheng.workflow.callback.base_callback import BaseCallback
+    from bisheng.workflow.graph.workflow import Workflow
+    from bisheng.workflow.nodes.start import start
+    from test.workflow.memory_fixtures import USER_2, graph, retriever_node
+
+    seed_online_workflow(memory_db, "wf-1", switch=True)
+    register_chat(memory_db, CHAT, user_id=user_id)
+    for owner, text in ((USER_1, "用户喜欢川菜"), (USER_2, "用户喜欢川菜火锅")):
+        seed_user(memory_db, owner)
+        ctx = MemoryContext(tenant_id=TENANT_A, user_id=owner, timezone="Asia/Shanghai", scene="daily", chat_id="x")
+        await service.add_manual(ctx, text, "preference", None)
+
+    # The start node looks up the runner's profile; it is unrelated to memory.
+    monkeypatch.setattr(start.UserDao, "get_user", Mock(return_value=None))
+    monkeypatch.setattr(start.UserGroupDao, "get_user_group", Mock(return_value=[]))
+    monkeypatch.setattr(start.UserRoleDao, "get_user_roles", Mock(return_value=[]))
+    monkeypatch.setattr(start.UserDepartmentDao, "get_user_primary_department", Mock(return_value=None))
+
+    class EngineCallback(BaseCallback, FakeRedisCallback):
+        def __init__(self, *args, **kwargs):
+            FakeRedisCallback.__init__(self, *args, **kwargs)
+
+        def get_workflow_data(self):
+            return graph(retriever_node("mr_1", query="川菜"), memory_enabled=True)
+
+    runs = []
+
+    def _workflow(*args, **kwargs):
+        runs.append(Workflow(*args, **kwargs))
+        return runs[-1]
+
+    monkeypatch.setattr(worker.tasks, "RedisCallback", EngineCallback)
+    monkeypatch.setattr(worker.tasks, "Workflow", _workflow)
+    await asyncio.to_thread(
+        worker.tasks._execute_workflow, "u-1", "wf-1", CHAT, user_id, "api", False, snapshot=snapshot
+    )
+    engine = runs[0].graph_engine
+    assert engine.status == "SUCCESS", engine.reason
+    return [i["text"].split("］", 1)[1] for i in engine.graph_state.get_variable("mr_1", "retrieved_memory")]
+
+
+async def test_api_run_reads_only_the_callers_memory(memory_db, worker, monkeypatch, wired):
+    """API AC-01: the retriever node returns the caller's items and nobody else's."""
+    got = await _retrieved_by_api_run(memory_db, worker, monkeypatch, wired.service, USER_1, _snapshot())
+    assert got == ["用户喜欢川菜"]
+
+
+async def test_api_run_of_a_service_account_reads_nothing(memory_db, worker, monkeypatch, wired):
+    """API AC-03: the retriever node outputs an empty list and the run succeeds."""
+    snapshot = _snapshot(actor_kind="service_account", effective_user_id=None)
+    assert await _retrieved_by_api_run(memory_db, worker, monkeypatch, wired.service, USER_1, snapshot) == []
+
+
+@pytest.mark.parametrize(
+    ("task", "runner"), [("execute_workflow", "_execute_workflow"), ("continue_workflow", "_continue_workflow")]
+)
+def test_task_hands_the_restored_snapshot_to_the_runner(monkeypatch, task, runner):
+    """The identity decision uses the validated snapshot, not the raw message payload."""
+    tasks = import_worker_tasks()
+    restored = _snapshot()
+
+    from contextlib import contextmanager, nullcontext
+
+    @contextmanager
+    def _restore(data):
+        yield restored
+
+    called = Mock()
+    monkeypatch.setattr(tasks, "restore_execution_context", _restore)
+    monkeypatch.setattr(tasks, "_authorize_workflow_use", Mock())
+    monkeypatch.setattr(tasks, "_log_workflow_telemetry", Mock())
+    monkeypatch.setattr(tasks, runner, called)
+    # The tenant check itself is covered by test_workflow_tasks.
+    monkeypatch.setattr(tasks, "durable_workload_scope", lambda *_: nullcontext(TENANT_A))
+    monkeypatch.setattr(tasks, "get_current_tenant_id", lambda: TENANT_A)
+    getattr(tasks, task).run("u-1", "wf-1", CHAT, USER_1, "api", {})
+    assert called.call_args.kwargs["snapshot"] is restored

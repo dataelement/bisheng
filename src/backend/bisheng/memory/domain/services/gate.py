@@ -1,10 +1,11 @@
-"""MemoryGate: eligibility registration at login-state endpoints and per-turn enablement.
+"""MemoryGate: eligibility registration at endpoints and per-turn enablement.
 
-Design decision 6: only logged-in natural-person sessions are eligible. Login
-endpoints call ``open``; everything downstream (services, nodes, callbacks,
-workers) calls ``resolve`` by ``chat_id`` and gets ``None`` when there is no
-registration. Design decision 17: enablement = registered and eligible, user not
-disabled, "my memory" on, and the app switch on.
+Design decision 6: only sessions of a known platform user are eligible: logged-in
+users, and workflow open-API calls made on behalf of one (R13). Their endpoints
+call ``open``; everything downstream (services, nodes, callbacks, workers) calls
+``resolve`` by ``chat_id`` and gets ``None`` when there is no registration.
+Design decision 17: enablement = registered and eligible, user not disabled,
+"my memory" on, and the app switch on.
 """
 
 from __future__ import annotations
@@ -27,7 +28,7 @@ def _new_turn_id() -> str:
 
 
 class MemoryGate:
-    # ---- registration (login-state endpoints only) -----------------------------------
+    # ---- registration (endpoints only) ------------------------------------------------
     @classmethod
     async def open(cls, chat_id: str | None, login_user, timezone: str | None = None) -> None:
         if not chat_id or login_user is None:

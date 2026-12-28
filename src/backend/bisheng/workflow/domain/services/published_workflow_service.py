@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import time
 import uuid
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass
+
+from loguru import logger
 
 from bisheng.chat_session.domain.chat import ChatSessionService
 from bisheng.chat_session.domain.session_subject import SessionSubject
@@ -60,7 +62,10 @@ class PublishedWorkflowService:
         override: dict | None,
         user_input: dict | None,
         message_id: int | None,
+        memory_register: Callable[[str], Awaitable[None]] | None = None,
     ) -> WorkflowInvocation:
+        """``memory_register`` (F132) is called with the chat_id before the task is dispatched,
+        and only when the call runs as a platform user."""
         workflow_info = await cls.get_workflow(workflow_id)
         operator_user_id = operator.user_id
         if override:
@@ -102,6 +107,12 @@ class PublishedWorkflowService:
                 ),
                 session_subject,
             )
+        if memory_register is not None and execution_snapshot.acts_as_platform_user:
+            try:
+                await memory_register(chat_id)
+            except Exception:
+                # Memory is optional for a run: without a registration it reads and writes nothing.
+                logger.exception("memory session registration failed chat_id={}", chat_id)
         worker = await workflow_stateful_worker.find_task_node(chat_id)
         snapshot_data = execution_snapshot.model_dump(mode="json")
         if not status_info:
