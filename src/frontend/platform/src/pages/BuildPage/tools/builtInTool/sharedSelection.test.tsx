@@ -7,11 +7,27 @@ import ImageGeneration from './ImageGeneration'
 afterEach(cleanup)
 it('changes sandbox execution mode without erasing saved provider settings', () => {
     const onSubmit = vi.fn()
-    render(<Dialog open><CodeExecutor formData={{ type: 'e2b', config: { e2b: { type: 'official' }, official: { api_key: 'fixture-key' } } }} onSubmit={onSubmit} /></Dialog>)
+    render(<Dialog open><CodeExecutor formData={{ type: 'e2b', config: { e2b: { type: 'official' }, official: { api_key: 'fixture-key' }, lumicage: { api_key: 'lc-saved', domain: 'custom.lumicage.dev' } } }} onSubmit={onSubmit} /></Dialog>)
     fireEvent.click(screen.getByRole('radio', { name: /executionContainerLabel/ }))
     expect(screen.getByRole('radio', { name: /executionContainerLabel/ })).toHaveAttribute('aria-checked', 'true')
     fireEvent.click(screen.getByRole('button', { name: 'save' }))
-    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ type: 'container', config: expect.objectContaining({ official: { api_key: 'fixture-key' }, container: {} }) }))
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ type: 'container', config: expect.objectContaining({ official: { api_key: 'fixture-key' }, lumicage: { api_key: 'lc-saved', domain: 'custom.lumicage.dev' }, container: {} }) }))
+})
+it('validates and submits LumiCage sandbox configuration', () => {
+    const onSubmit = vi.fn()
+    render(<Dialog open><CodeExecutor formData={{ type: 'local', config: {} }} onSubmit={onSubmit} /></Dialog>)
+    fireEvent.click(screen.getByRole('radio', { name: /executionLumicageLabel/ }))
+    expect(screen.getByRole('radio', { name: /executionLumicageLabel/ })).toHaveAttribute('aria-checked', 'true')
+    fireEvent.click(screen.getByRole('button', { name: 'save' }))
+    expect(onSubmit).not.toHaveBeenCalled()
+    fireEvent.change(screen.getByPlaceholderText('enterApiKeyPlaceholder'), { target: { value: 'lc-api-key' } })
+    fireEvent.click(screen.getByRole('button', { name: 'save' }))
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({
+        type: 'lumicage',
+        config: expect.objectContaining({
+            lumicage: { api_key: 'lc-api-key', domain: '' },
+        }),
+    }))
 })
 it('saves a configurable image model without Azure fields', async () => {
     const onSubmit = vi.fn().mockResolvedValue(undefined)

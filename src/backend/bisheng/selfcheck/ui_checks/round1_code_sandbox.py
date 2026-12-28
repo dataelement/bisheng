@@ -8,9 +8,14 @@ from bisheng.selfcheck.ui_checks import ui_check
 from bisheng.selfcheck.ui_checks.ctx import CaseFailed
 
 CODE_TOOL = "bisheng_code_interpreter"
-MODES = ("local", "container", "e2b")
+MODES = ("local", "container", "e2b", "lumicage")
 TEST_TIMEOUT_MS = 60_000
-MODE_LABELS = {"local": "本地隔离运行", "container": "沙箱运行", "e2b": "E2B沙箱运行"}
+MODE_LABELS = {
+    "local": "本地隔离运行",
+    "container": "沙箱运行",
+    "e2b": "E2B沙箱运行",
+    "lumicage": "LumiCage沙箱运行",
+}
 NO_ENDPOINT = "代码执行方式是「沙箱运行」, 但代码执行器设置和部署配置里都没有填写沙箱服务地址, 无法测试连接"
 
 

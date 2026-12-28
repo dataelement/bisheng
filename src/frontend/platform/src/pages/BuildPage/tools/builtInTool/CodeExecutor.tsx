@@ -33,6 +33,8 @@ const CodeExecutorForm = ({ formData, onSubmit }) => {
         const privateDomain = formData.config?.private?.domain || formData.config?.e2b_private?.domain || '';
         const privateApiKey = formData.config?.private?.api_key || formData.config?.e2b_private?.api_key || '';
         const officialApiKey = formData.config?.official?.api_key || formData.config?.e2b_official?.api_key || '';
+        const lumicageApiKey = formData.config?.lumicage?.api_key || '';
+        const lumicageDomain = formData.config?.lumicage?.domain || '';
 
         return {
             executionMode,
@@ -40,7 +42,9 @@ const CodeExecutorForm = ({ formData, onSubmit }) => {
             serviceProvider,
             privateDomain,
             privateApiKey,
-            officialApiKey
+            officialApiKey,
+            lumicageApiKey,
+            lumicageDomain
         };
     });
 
@@ -131,6 +135,12 @@ const CodeExecutorForm = ({ formData, onSubmit }) => {
                 }
             }
         }
+        if (localFormData.executionMode === 'lumicage') {
+            if (!localFormData.lumicageApiKey) {
+                formErrors.lumicageApiKey = t('apiKeyCannotBeEmpty');
+                isValid = false;
+            }
+        }
         setErrors(formErrors);
         return isValid;
     };
@@ -190,6 +200,10 @@ const CodeExecutorForm = ({ formData, onSubmit }) => {
                 official: {
                     api_key: localFormData.officialApiKey
                 },
+                lumicage: {
+                    api_key: localFormData.lumicageApiKey,
+                    domain: localFormData.lumicageDomain.trim()
+                },
                 // Pool URL / token stay in system config, never extra.
                 container: {}
             }
@@ -241,6 +255,13 @@ const CodeExecutorForm = ({ formData, onSubmit }) => {
                         <RadioGroupItem value="e2b" id="execution-e2b" data-testid="code-exec-mode-e2b" />
                         <Label htmlFor="execution-e2b">
                             {t('executionE2bLabel')}
+                        </Label>
+                    </div>
+                    <div className="flex items-center space-x-2">
+                        <RadioGroupItem value="lumicage" id="execution-lumicage" data-testid="code-exec-mode-lumicage" />
+                        <Label htmlFor="execution-lumicage">
+                            {t('executionLumicageLabel')}{' '}
+                            <AppHint content={t('executionLumicageTooltip')} />
                         </Label>
                     </div>
                 </RadioGroup>
@@ -354,6 +375,36 @@ const CodeExecutorForm = ({ formData, onSubmit }) => {
                         onChange={handleChange}
                         value={localFormData.serviceProvider === 'private' ? localFormData.privateApiKey : localFormData.officialApiKey}
                         error={localFormData.serviceProvider === 'private' ? errors.privateApiKey : errors.officialApiKey}
+                    />
+                </div>
+            )}
+
+            {localFormData.executionMode === 'lumicage' && (
+                <div className="space-y-4">
+                    <PassInput
+                        required
+                        id="lumicage-apikey-input"
+                        label={<Label>API Key</Label>}
+                        placeholder={t('enterApiKeyPlaceholder')}
+                        type='text'
+                        name="lumicageApiKey"
+                        onChange={handleChange}
+                        value={localFormData.lumicageApiKey}
+                        error={errors.lumicageApiKey}
+                    />
+                    <InputField
+                        label={
+                            <Label>
+                                Domain{' '}
+                                <AppHint content={t('lumicageDomainTooltip')} />
+                            </Label>
+                        }
+                        id="lumicage-domain-input"
+                        name="lumicageDomain"
+                        placeholder="lumicage.dev"
+                        value={localFormData.lumicageDomain}
+                        onChange={handleChange}
+                        error={errors.lumicageDomain}
                     />
                 </div>
             )}

@@ -1,4 +1,4 @@
-"""Build a local, container, or e2b code executor.
+"""Build a local, container, e2b, or lumicage code executor.
 
 Callers keep their own result shape. This module only selects the backend.
 """
@@ -29,11 +29,21 @@ _CONTAINER_POOL_KEYS = (
     "sandbox_conf",
 )
 
-_KINDS = ("local", "container", "e2b")
+_KINDS = ("local", "container", "e2b", "lumicage")
+DEFAULT_LUMICAGE_DOMAIN = "lumicage.dev"
+
+
+def _normalize_lumicage_domain(domain: object) -> str:
+    value = str(domain or "").strip()
+    for prefix in ("https://", "http://"):
+        if value.startswith(prefix):
+            value = value[len(prefix) :]
+            break
+    return value.rstrip("/") or DEFAULT_LUMICAGE_DOMAIN
 
 
 def build_code_executor(kind: str, **kwargs) -> BaseExecutor:
-    """kind: local | container | e2b. Unknown kinds raise and do not fall through."""
+    """kind: local | container | e2b | lumicage. Unknown kinds raise and do not fall through."""
     if kind not in _KINDS:
         raise ValueError(f"Unknown code interpreter type: {kind!r}")
     config = kwargs.pop("config", None) or {}
@@ -53,13 +63,16 @@ def build_code_executor(kind: str, **kwargs) -> BaseExecutor:
         return ContainerExecutor(**kwargs)
     if kind == "e2b":
         return E2bCodeExecutor(**kwargs)
+    if kind == "lumicage":
+        kwargs["domain"] = _normalize_lumicage_domain(kwargs.get("domain"))
+        return E2bCodeExecutor(**kwargs)
     return LocalExecutor(**kwargs)
 
 
 def refresh_open_code_executors(tools) -> None:
     """Point open container executors at the current page config, in place.
 
-    Sticky sessions (keep_session) and local / e2b executors are left alone.
+    Sticky sessions (keep_session) and local / e2b / lumicage executors are left alone.
     A live lease is released through ``_release`` before the address changes.
     """
     if not tools:

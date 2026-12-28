@@ -34,6 +34,7 @@ describe("initialMaxStep", () => {
 describe("StepCodeExec currentMode (AC-12)", () => {
     it("reads the stored executor type", () => {
         expect(currentMode('{"type":"e2b"}')).toBe("e2b")
+        expect(currentMode('{"type":"lumicage"}')).toBe("lumicage")
         expect(currentMode('{"type":"container","image":"x"}')).toBe("container")
     })
 
