@@ -21,7 +21,8 @@ NAME="bisheng-offline-${VERSION}-${ARCH}"
 cp "$ROOT/deploy.sh" "$DIR/deploy.sh"
 
 if [[ "$WITH_GATEWAY" == 1 ]]; then
-  temporary="$(mktemp -d "$DIR/.gateway.XXXXXX")"
+  # Compose must see absolute bind paths, even when --dir is relative.
+  temporary="$(mktemp -d "$(cd "$DIR" && pwd -P)/.gateway.XXXXXX")"
   trap 'rm -rf -- "$temporary"' EXIT
   mkdir -p "$temporary/credentials"
   # Image resolution needs structural paths, never a real deployment credential.
