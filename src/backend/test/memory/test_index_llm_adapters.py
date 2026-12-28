@@ -5,6 +5,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
+from elasticsearch import NotFoundError
 
 from bisheng.common.constants.enums.telemetry import ApplicationTypeEnum
 from bisheng.common.errcode.memory import MemoryNoModelError
@@ -116,12 +117,46 @@ async def test_keyword_search_with_only_stopwords_asks_nothing(stubs, make_ctx):
     assert stubs.es.searches == []
 
 
+def _es_not_found(error_type):
+    return NotFoundError(error_type, SimpleNamespace(status=404), {"error": {"type": error_type}})
+
+
+async def test_keyword_search_before_any_memory_exists_is_empty(stubs, make_ctx):
+    """The index is created by the first write; until then there is simply nothing to find."""
+    stubs.es.asimilarity_search_with_score = AsyncMock(side_effect=_es_not_found("index_not_found_exception"))
+    assert await stubs.index.keyword_search(build_scope_filter(make_ctx()), "爬山", 5) == []
+
+
+async def test_keyword_search_other_not_found_still_raises(stubs, make_ctx):
+    stubs.es.asimilarity_search_with_score = AsyncMock(side_effect=_es_not_found("resource_not_found_exception"))
+    with pytest.raises(NotFoundError):
+        await stubs.index.keyword_search(build_scope_filter(make_ctx()), "爬山", 5)
+
+
 async def test_delete_targets_items(stubs, make_ctx):
     ctx = make_ctx()
     await stubs.index.upsert(ctx, "i1", "x")
     await stubs.index.delete(ctx, ["i1"])
     assert stubs.es.deleted[-1] == ["i1"]
     assert 'item_id in ["i1"]' in stubs.milvus.deleted[-1] and f"user_id == {ctx.user_id}" in stubs.milvus.deleted[-1]
+
+
+async def test_delete_user_before_any_memory_exists_succeeds(stubs, make_ctx):
+    """Clearing all memory works before the first write has created the index."""
+
+    async def _delete_by_query(*, ignore_unavailable=False, **kw):
+        if not ignore_unavailable:
+            raise _es_not_found("index_not_found_exception")
+        return {"deleted": 0}
+
+    delete_by_query = AsyncMock(side_effect=_delete_by_query)
+    stubs.es.client = SimpleNamespace(delete_by_query=delete_by_query)
+    ctx = make_ctx()
+    await stubs.index.delete_user(ctx)
+    filters = delete_by_query.await_args.kwargs["query"]["bool"]["filter"]
+    assert {"term": {"metadata.tenant_id": ctx.tenant_id}} in filters
+    assert {"term": {"metadata.user_id": ctx.user_id}} in filters
+    assert stubs.milvus.deleted == [f"tenant_id == {ctx.tenant_id} and user_id == {ctx.user_id}"]
 
 
 async def test_no_embedding_model_is_unconfigured(make_ctx):
