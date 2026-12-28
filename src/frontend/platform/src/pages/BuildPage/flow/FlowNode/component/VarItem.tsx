@@ -7,7 +7,7 @@ import { useEffect,useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useUpdateVariableState } from "../flowNodeStore";
 
-export default function VarItem({ data: paramItem, i18nPrefix }) {
+export default function VarItem({ node, data: paramItem, i18nPrefix }) {
     const [open, setOpen] = useState(true)
     const { t } = useTranslation('flow')
 
@@ -35,7 +35,15 @@ export default function VarItem({ data: paramItem, i18nPrefix }) {
         }
     }, [updateVariable])
 
-    if (Array.isArray(paramItem.value) && paramItem.value.length > 0) return <div className="mb-2">
+    const isAgentOutput = node.type === 'agent' && paramItem.key === 'output'
+    const items = Array.isArray(paramItem.value) && paramItem.value.length
+        ? paramItem.value
+        : isAgentOutput ? [{ key: 'output', label: 'output' }] : []
+    const outputs = isAgentOutput ? items.flatMap(item => [
+        item, { key: item.key + '_deliverables', label: item.label + '_deliverables' },
+    ]) : items
+
+    if (outputs.length) return <div className="mb-2">
         <div className="outputs flex justify-between items-center">
             <Label className="bisheng-label">
                 {t(`${i18nPrefix}label`)}
@@ -45,7 +53,7 @@ export default function VarItem({ data: paramItem, i18nPrefix }) {
         </div>
         <div className={open ? 'block' : 'hidden'}>
             {
-                paramItem.value.map((item, index) =>
+                outputs.map(item =>
                     <Tag size="small" color="brand" key={item.key} className="ml-1 mt-1 max-w-full truncate inline-block">{item.label}</Tag>
                 )
             }

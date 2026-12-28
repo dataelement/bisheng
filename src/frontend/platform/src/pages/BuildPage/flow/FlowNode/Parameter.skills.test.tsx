@@ -31,3 +31,16 @@ it('updates the real node parameter immediately when a skill is selected or remo
     await waitFor(() => expect(option).toHaveAttribute('aria-selected', 'false'));
     expect(item.value).toEqual([]);
 });
+
+it.each([
+    { type: 'agent', value: [], label: 'output', files: true },
+    { type: 'agent', value: [{ key: 'result', label: 'Result' }], label: 'Result', files: true },
+    { type: 'llm', value: [{ key: 'result', label: 'Result' }], label: 'Result', files: false },
+])('shows generated file outputs only for $type ($label)', ({ type, value, label, files }) => {
+    const item = { type: 'var', key: 'output', value };
+    render(<Parameter node={{ id: 'node', type, v: 3 } as never} nodeId="node" item={item as never}
+        onFouceUpdate={vi.fn()} onAddSysPrompt={vi.fn()} onVarEvent={vi.fn()} onStatusChange={vi.fn()} onOutPutChange={vi.fn()} />);
+    expect(screen.getByText(label)).toBeVisible();
+    expect(Boolean(screen.queryByText(label + '_deliverables'))).toBe(files);
+    expect(item.value).toBe(value);
+});

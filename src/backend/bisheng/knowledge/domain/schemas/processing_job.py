@@ -126,10 +126,24 @@ ConfirmationId = Annotated[str, Field(min_length=1, max_length=36)]
 PlanDigest = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
 
 
-class ProcessingCreateRequest(ProcessingSchema):
-    idempotency_key: IdempotencyKey
+class ProcessingPlanReference(ProcessingSchema):
     confirmation_id: ConfirmationId
     plan_digest: PlanDigest
+
+
+class PreviewChunkChange(ProcessingSchema):
+    chunk_index: NonNegativeInteger
+    text: str | None = Field(min_length=1, pattern=r"\S")
+
+
+class FilePreviewChanges(ProcessingSchema):
+    preview_id: str = Field(pattern=r"^[0-9a-f]{32}$")
+    changes: list[PreviewChunkChange] = Field(min_length=1)
+
+
+class ProcessingCreateRequest(ProcessingPlanReference):
+    idempotency_key: IdempotencyKey
+    file_preview: FilePreviewChanges | None = None
 
 
 class ProcessingRetryRequest(ProcessingSchema):

@@ -3,9 +3,10 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import QasPage from './qas';
 
-const mock = vi.hoisted(() => ({ update: vi.fn(), report: vi.fn(), notice: vi.fn(), refresh: vi.fn(), reload: vi.fn(), status: 0 }));
-vi.mock('@/controllers/API', () => ({ updateQaStatus: mock.update, deleteQa: vi.fn(), getQaFile: vi.fn(), getQaList: vi.fn() }));
+const mock = vi.hoisted(() => ({ update: vi.fn(), report: vi.fn(), notice: vi.fn(), refresh: vi.fn(), reload: vi.fn(), status: 0, exportQa: vi.fn(), download: vi.fn() }));
+vi.mock('@/controllers/API', () => ({ updateQaStatus: mock.update, deleteQa: vi.fn(), getQaFile: mock.exportQa, getQaList: vi.fn() }));
 vi.mock('@/controllers/API/permission', () => ({ checkResourceActionApi: vi.fn().mockResolvedValue({ allowed: true }) }));
+vi.mock('@/util/utils', async original => ({ ...await original<typeof import('@/util/utils')>(), downloadFile: mock.download }));
 vi.mock('@/controllers/request', () => ({ showApiError: mock.report }));
 vi.mock('@bisheng/ui', async (original) => ({ ...await original<typeof import('@bisheng/ui')>(), notification: { open: mock.notice } }));
 vi.mock('react-router-dom', async (original) => ({ ...await original<typeof import('react-router-dom')>(), useParams: () => ({ id: '1' }) }));
@@ -45,4 +46,14 @@ it('retains the named batch partial-failure summary', async () => {
     fireEvent.click(await screen.findByRole('button', { name: 'enable' }));
     await waitFor(() => expect(mock.notice).toHaveBeenCalledWith({ type: 'warning', description: 'someItemsFailedToEnable' }));
     expect(mock.reload).toHaveBeenCalled();
+});
+
+it('downloads each workbook on the signed object route with distinct names', async () => {
+    const urls = ['/object/temporary/one.xlsx?signed=yes', '/object/temporary/two.xlsx?signed=yes'];
+    mock.exportQa.mockResolvedValueOnce({ file_list: urls });
+    render(<MemoryRouter><QasPage /></MemoryRouter>);
+    fireEvent.click(await screen.findByRole('button', { name: 'export' }));
+    await waitFor(() => expect(mock.download).toHaveBeenCalledTimes(2));
+    expect(mock.download).toHaveBeenNthCalledWith(1, urls[0], expect.stringMatching(/_1\.xlsx$/), mock.report);
+    expect(mock.download).toHaveBeenNthCalledWith(2, urls[1], expect.stringMatching(/_2\.xlsx$/), mock.report);
 });

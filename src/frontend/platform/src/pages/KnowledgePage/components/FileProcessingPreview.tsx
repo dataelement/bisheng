@@ -11,7 +11,7 @@ import {
   type KnowledgeQueryScope,
 } from "@/controllers/hooks/knowledge";
 import { showApiError } from "@/controllers/request";
-import PreviewResult from "./PreviewResult";
+import PreviewResult, { type ProcessingPreview } from "./PreviewResult";
 import { initialWizardStrategy } from "./uploadWizardRules";
 import { fileRuleScope } from "./fileProcessingRules";
 
@@ -21,6 +21,7 @@ interface FileProcessingPreviewProps {
   fileId: number;
   file: FileMetadata;
   defaults: ProcessingDefaults;
+  processing: ProcessingPreview;
   onReady: (ready: boolean) => void;
 }
 export function FileProcessingPreview({
@@ -29,6 +30,7 @@ export function FileProcessingPreview({
   fileId,
   file,
   defaults,
+  processing,
   onReady,
 }: FileProcessingPreviewProps) {
   const { t } = useTranslation("knowledge");
@@ -95,7 +97,7 @@ export function FileProcessingPreview({
           applyEachCell={false}
           cellGeneralConfig={strategy.cellGeneralConfig}
           kId={spaceId}
-          editable={false}
+          processing={processing}
           handlePreviewResult={handlePreviewResult}
         />
       </div>

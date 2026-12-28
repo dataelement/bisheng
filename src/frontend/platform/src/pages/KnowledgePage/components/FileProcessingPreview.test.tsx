@@ -9,7 +9,11 @@ import {
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { previewFileSplitApi } from "@/controllers/API";
+import {
+  delChunkInPreviewApi,
+  previewFileSplitApi,
+  updatePreviewChunkApi,
+} from "@/controllers/API";
 import { knowledgeFilesApi } from "@/controllers/API/knowledgeFiles";
 import type { ProcessingDefaults } from "@/controllers/API/knowledgeSpace";
 import { FileProcessingPreview } from "./FileProcessingPreview";
@@ -31,12 +35,24 @@ vi.mock("./PreviewParagraph", () => ({
   default: ({
     chunks,
     edit,
+    immediateSave,
+    canDelete,
+    onChange,
+    onDel,
   }: {
     chunks: { text: string }[];
     edit: boolean;
+    immediateSave: boolean;
+    canDelete: boolean;
+    onChange: (index: number, text: string) => void;
+    onDel: (index: number) => void;
   }) => (
     <div data-testid="chunks" data-editable={edit}>
       {chunks.map((chunk) => chunk.text).join("\n")}
+      {immediateSave && (
+        <button onClick={() => onChange(2, "Edited")}>edit</button>
+      )}
+      {canDelete && <button onClick={() => onDel(0)}>delete</button>}
     </div>
   ),
 }));
@@ -86,7 +102,8 @@ afterEach(() => {
   cleanup();
   clients.splice(0).forEach((client) => client.clear());
 });
-function renderPreview() {
+const reference = { confirmation_id: "plan", plan_digest: "a".repeat(64) };
+function renderPreview(onChange = vi.fn()) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
@@ -106,6 +123,7 @@ function renderPreview() {
           fileId={42}
           file={{ file_name: "report.md" }}
           defaults={defaults}
+          processing={{ reference, onChange }}
           onReady={onReady}
         />
       </MemoryRouter>
@@ -114,6 +132,7 @@ function renderPreview() {
   return onReady;
 }
 const completed = {
+  preview_id: "c".repeat(32),
   parse_type: "local",
   file_url: originalUrl,
   chunks: [{ text: "New segment", metadata: { chunk_index: 0, page: 1 } }],
@@ -125,6 +144,7 @@ it("resolves an existing file by its authorized identity and enables confirmatio
   expect(knowledgeFilesApi.getSpaceFilePreview).toHaveBeenCalledWith(7, 42);
   expect(vi.mocked(previewFileSplitApi).mock.calls[0][0]).toMatchObject({
     knowledge_id: 7,
+    processing_plan: reference,
     chunk_size: 1000,
     file_list: [
       {
@@ -140,10 +160,7 @@ it("resolves an existing file by its authorized identity and enables confirmatio
   );
   expect(onReady).toHaveBeenLastCalledWith(true);
   expect(screen.getByTestId("chunks")).toHaveTextContent("New segment");
-  expect(screen.getByTestId("chunks")).toHaveAttribute(
-    "data-editable",
-    "false",
-  );
+  expect(screen.getByTestId("chunks")).toHaveAttribute("data-editable", "true");
 });
 it("shows parse failures beside the original document and retries without allowing a failed preview to confirm", async () => {
   const onReady = renderPreview();
@@ -176,4 +193,43 @@ it("shows parse failures beside the original document and retries without allowi
     vi.mocked(previewFileSplitApi).mock.calls[1][1]("completed", completed),
   );
   expect(onReady).toHaveBeenLastCalledWith(true);
+});
+
+it("keeps edits local and retains original indices after deletion", async () => {
+  const onChange = vi.fn();
+  renderPreview(onChange);
+  await waitFor(() => expect(previewFileSplitApi).toHaveBeenCalledOnce());
+  act(() =>
+    vi.mocked(previewFileSplitApi).mock.calls[0][1]("completed", {
+      ...completed,
+      chunks: [
+        ...completed.chunks,
+        { text: "Other", metadata: { chunk_index: 2 } },
+      ],
+    }),
+  );
+  fireEvent.click(screen.getByText("delete"));
+  fireEvent.click(screen.getByText("edit"));
+  expect(onChange).toHaveBeenLastCalledWith({
+    preview_id: completed.preview_id,
+    changes: [
+      { chunk_index: 0, text: null },
+      { chunk_index: 2, text: "Edited" },
+    ],
+  });
+  expect(screen.getByTestId("chunks")).toHaveTextContent("Edited");
+  expect(updatePreviewChunkApi).not.toHaveBeenCalled();
+  expect(delChunkInPreviewApi).not.toHaveBeenCalled();
+});
+
+it("blocks confirmation if a server returns an unbound preview", async () => {
+  const onReady = renderPreview();
+  await waitFor(() => expect(previewFileSplitApi).toHaveBeenCalledOnce());
+  act(() =>
+    vi
+      .mocked(previewFileSplitApi)
+      .mock.calls[0][1]("completed", { ...completed, preview_id: undefined }),
+  );
+  expect(onReady).toHaveBeenLastCalledWith(false);
+  expect(screen.getByRole("alert")).toBeInTheDocument();
 });

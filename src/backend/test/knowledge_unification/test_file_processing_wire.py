@@ -1,12 +1,13 @@
 """T677: actual ASGI/Service/Owner/SQL -> native loader/split/write path."""
 
+import json
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, Mock
+from unittest.mock import AsyncMock, MagicMock, Mock
 
 import pytest
 from sqlmodel import Session, select
 
-from bisheng.api.v1.schemas import FileProcessBase
+from bisheng.api.v1.schemas import FileChunk, FileProcessBase
 from bisheng.common.errcode.permission import PermissionDeniedError
 from bisheng.knowledge.application import processing_identity
 from bisheng.knowledge.domain.models.knowledge import Knowledge
@@ -278,3 +279,126 @@ async def test_single_file_delete_cancels_only_selected_item_and_other_item_resu
         assert items[0].step == "resource_deleted"
         assert (await session.get(KnowledgeFile, 82)).status == 2
     assert {doc.metadata["document_id"] for doc in wire.files.vector.add_documents.call_args.args[0]} == {82}
+
+
+@pytest.mark.parametrize("scenario", ["ok", "incomplete", "expired", "unsafe"])
+async def test_reprocess_preview_is_bound_to_plan_and_consumed_before_write(wire, monkeypatch, scenario):
+    from httpx import ASGITransport, AsyncClient
+
+    from bisheng.knowledge.api.endpoints import knowledge as preview_api
+    from bisheng.knowledge.application.knowledge_processing_commands import KnowledgeProcessingCommands
+    from bisheng.knowledge.domain.repositories import processing_preview_repository as previews
+
+    app = wire.http.app
+    app.include_router(preview_api.router)
+    commands = KnowledgeProcessingCommands(session_factory=wire.files.context.sessions)
+    monkeypatch.setattr(preview_api, "KnowledgeProcessingCommands", lambda: commands)
+    cache = {}
+    pipe = MagicMock()
+    pipe.__aenter__.return_value = pipe
+    pipe.execute = AsyncMock()
+    redis = SimpleNamespace(
+        aget=AsyncMock(side_effect=cache.get),
+        aset=AsyncMock(side_effect=lambda key, value, **kwargs: cache.update({key: value})),
+        async_connection=SimpleNamespace(pipeline=Mock(return_value=pipe)),
+    )
+    for target in (preview_api, previews):
+        monkeypatch.setattr(target, "get_redis_client", AsyncMock(return_value=redis))
+    parser = AsyncMock(
+        return_value=(
+            "local",
+            "/test",
+            [FileChunk(text=text, metadata={"chunk_index": i}) for i, text in enumerate(["first", "second", "third"])],
+            {},
+        )
+    )
+    monkeypatch.setattr(preview_api.KnowledgeService, "get_preview_file_chunk", parser)
+
+    async def post(path, body):
+        return await http_fixtures.call(
+            wire.http, "POST", "/processing-jobs" + path, payload=body, headers=http_fixtures.HEADERS
+        )
+
+    plan = (
+        await post(
+            "/precheck",
+            {
+                "kind": "file_reprocess",
+                "targets": [{"file_id": 82, "version_id": 182}],
+                "parameters": {"overrides": {"document": {"chunk_size": 222}}},
+            },
+        )
+    )["data"]
+    reference = {name: plan[name] for name in ("confirmation_id", "plan_digest")}
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://offline") as client:
+        request = {
+            "knowledge_id": 40,
+            "processing_plan": reference,
+            "file_list": [{"file_path": "knowledge-preview-file:82:original", "preview_file_id": 82}],
+        }
+        response = (await client.post("/knowledge/preview", json=request)).json()
+        assert response["status_code"] == 200, response
+        uid = response["data"]["preview_file_id"]
+        result = (await client.get("/knowledge/preview/status", params={"preview_file_id": uid})).json()["data"]
+        assert result["data"]["preview_id"] == uid and "processing_scope" not in result
+        assert parser.await_args.args[2].chunk_size == 222 and parser.await_args.kwargs["isolated"]
+
+    changes = [{"chunk_index": 0, "text": None}, {"chunk_index": 2, "text": "manual replacement"}]
+    body = {**reference, "idempotency_key": "preview-wire", "file_preview": {"preview_id": uid, "changes": changes}}
+    receipt = cache.pop("preview_file:" + uid)
+    assert (await post("", body))["status_code"] != 200
+    cache["preview_file:" + uid] = receipt
+    for i in range(5):
+        original = receipt["processing_scope"][i]
+        receipt["processing_scope"][i] = "different"
+        assert (await post("", body))["status_code"] != 200
+        receipt["processing_scope"][i] = original
+    for invalid in (
+        [changes[0]] * 2,
+        [{"chunk_index": 8, "text": "x"}],
+        [{"chunk_index": 0, "text": "  "}],
+        [{"chunk_index": i, "text": None} for i in range(3)],
+    ):
+        assert (await post("", {**body, "file_preview": {"preview_id": uid, "changes": invalid}}))["status_code"] != 200
+    pipe.execute.assert_not_called()
+    accepted = await post("", body)
+    assert accepted["status_code"] == 200, accepted
+    assert (await post("", body))["data"]["reused"]
+    changes[1]["text"] = "conflict"
+    assert (await post("", body))["status_code"] != 200
+    pipe.execute.assert_awaited_once()
+    frozen = {i: json.loads(value) for i, value in pipe.hset.call_args.kwargs["mapping"].items()}
+    assert list(frozen) == ["1", "2"]
+    if scenario == "incomplete":
+        frozen.pop("2")
+    if scenario == "expired":
+        frozen.clear()
+    if scenario == "unsafe":
+        policy = fixtures.pipeline.SensitiveWordPolicyService
+        monkeypatch.setattr(policy, "is_effective", lambda **kwargs: True)
+
+        def check(*, text, **kwargs):
+            hits = [SensitiveWordHit(word="manual", count=1)] if "manual replacement" in text else []
+            return SensitiveWordCheckResult(enabled=True, hits=hits)
+
+        monkeypatch.setattr(policy, "check_text", check)
+    reader = Mock(return_value=frozen)
+    monkeypatch.setattr(native.KnowledgeUtils, "get_preview_cache", reader)
+    assert await worker._dispatch_pending_processing_jobs() == 1
+    outcome = await worker._execute_processing_job(**wire.publish.call_args.kwargs["kwargs"])
+    reader.assert_called_once_with(pipe.hset.call_args.args[0])
+    if scenario != "ok":
+        assert outcome["state"] == "failed"
+        if scenario == "unsafe":
+            async with wire.files.context.sessions() as session:
+                assert (await session.get(KnowledgeFile, 82)).status == 7
+        wire.files.vector.col.delete.assert_not_called()
+        wire.files.es.client.delete_by_query.assert_not_called()
+    else:
+        assert outcome["state"] == "succeeded"
+        for target in (wire.files.vector, wire.files.es):
+            docs = target.add_documents.call_args.args[0]
+            assert [native.KnowledgeUtils.split_chunk_metadata(d.page_content) for d in docs] == [
+                "second",
+                "manual replacement",
+            ]

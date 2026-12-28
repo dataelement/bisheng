@@ -325,10 +325,13 @@ export default function QasPage() {
                             <SearchInput placeholder={t('qaContent')} onChange={(e) => search(e.target.value)}></SearchInput>
                             {canEditKb && <Button variant="outlined" onClick={() => importRef.current.open()} color="default">{t('import')}</Button>}
                             {canEditKb && <Button variant="outlined" onClick={() => {
-                                getQaFile(id).then(res => {
-                                    const fileUrl = res.file_list[0];
-                                    downloadFile(checkSassUrl(fileUrl), `${title} ${formatDate(new Date(), 'yyyy-MM-dd')}.xlsx`);
-                                })
+                                void getQaFile(id).then(res => {
+                                    const name = `${title} ${formatDate(new Date(), 'yyyy-MM-dd')}`;
+                                    res.file_list.forEach((url, index) => {
+                                        const part = res.file_list.length > 1 ? `_${index + 1}` : '';
+                                        downloadFile(checkSassUrl(url), `${name}${part}.xlsx`, showApiError);
+                                    });
+                                }).catch(showApiError)
                             }} color="default">{t('export')}</Button>}
                             {canEditKb && <Button onClick={() => editRef.current.open()}>{t('createQA')}</Button>}
                         </div>

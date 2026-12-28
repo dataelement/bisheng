@@ -3,9 +3,7 @@ import clsx, { ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
 import * as XLSX from 'xlsx';
 
-export function downloadFile(url, label) {
-    console.log('download file :>> ', url);
-
+export function downloadFile(url, label, onError: (error: unknown) => void = console.error) {
     return axios.get(url, { responseType: "blob" }).then((res: any) => {
         const blob = new Blob([res.data]);
         const link = document.createElement("a");
@@ -13,7 +11,7 @@ export function downloadFile(url, label) {
         link.download = label;
         link.click();
         URL.revokeObjectURL(link.href);
-    }).catch(console.error);
+    }).catch(onError);
 }
 
 export function cn(...inputs: ClassValue[]): string {

@@ -238,7 +238,7 @@ export default function AppUseLog() {
                 // output
                 if ('output_with_input_msg' === category) return `${msg.msg} :${msg.hisValue}`
                 if ('output_with_choose_msg' === category) return `${msg.msg} :${msg.options.find(el => el.id === msg.hisValue)?.label}`
-                let newMsg = typeof msg === 'string' ? msg : (msg.input || msg.msg)
+                let newMsg = typeof msg === 'string' ? msg : (msg.input || msg.msg || (category === 'question' ? msg.query : ''))
                 // Answers carry hidden citation spans and [Sn] handles; a user may type [S1] on purpose.
                 if (category !== 'question' && typeof newMsg === 'string') newMsg = stripCitationHandles(stripCitationMarkers(newMsg))
                 return escapeFormula(newMsg)

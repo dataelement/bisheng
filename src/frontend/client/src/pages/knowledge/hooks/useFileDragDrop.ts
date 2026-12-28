@@ -2,8 +2,6 @@ import { useRef, useCallback, useMemo } from "react";
 import {
     MAX_UPLOAD_COUNT,
     DEFAULT_MAX_FILE_SIZE_MB,
-    getAllowedMimeTypes,
-    getAllowedExtensions,
     getMaxFileSizeBytesForFile,
     getMaxFileSizeMBForFile,
     type UploadSizeLimits,
@@ -31,8 +29,8 @@ interface UseFileDragDropOptions {
     /** Maximum single file size in MB (from env config). Falls back to DEFAULT_MAX_FILE_SIZE_MB. */
     maxFileSizeMB?: number;
     uploadSizeLimits?: UploadSizeLimits;
-    /** Whether ETL4LM service is deployed; controls which extensions/MIME types are accepted. */
-    enableEtl4lm?: boolean;
+    allowedExtensions: readonly string[];
+    allowedMimeTypes: readonly string[];
 }
 
 /**
@@ -45,7 +43,8 @@ export function useFileDragDrop({
     onUploadFolder,
     maxFileSizeMB,
     uploadSizeLimits,
-    enableEtl4lm = false,
+    allowedExtensions: allowedExt,
+    allowedMimeTypes: allowedMime,
 }: UseFileDragDropOptions) {
     const localize = useLocalize();
     const dragCounter = useRef(0);
@@ -54,8 +53,6 @@ export function useFileDragDrop({
         () => uploadSizeLimits ?? { defaultMaxMB: limitMB, mediaMaxMB: limitMB },
         [uploadSizeLimits, limitMB],
     );
-    const allowedMime = useMemo(() => getAllowedMimeTypes(enableEtl4lm), [enableEtl4lm]);
-    const allowedExt = useMemo(() => getAllowedExtensions(enableEtl4lm), [enableEtl4lm]);
 
     const validateDragItems = useCallback((items: DataTransferItemList): string | null => {
         if (items.length > MAX_UPLOAD_COUNT) return localize("com_knowledge.max_upload_count", { 0: MAX_UPLOAD_COUNT });
