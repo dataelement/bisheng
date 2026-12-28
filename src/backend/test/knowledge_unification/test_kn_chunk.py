@@ -125,3 +125,41 @@ async def test_hidden_file_is_rejected_before_any_index_write(chunk_entry, actio
         await asyncio.to_thread(invoke, entry, action)
     assert not entry.io
     entry.visible.assert_awaited_once_with(entry.user, resource_type="knowledge_file", resource_id=82, action="visible")
+
+
+@pytest.mark.parametrize("external_conflict", [False, True])
+async def test_delete_refreshes_before_updater_and_preserves_real_conflicts(
+    chunk_entry, monkeypatch, external_conflict
+):
+    from unittest.mock import Mock
+
+    from bisheng.common.errcode.knowledge import KnowledgeFileFailedError
+    from bisheng.knowledge.domain.knowledge_rag import KnowledgeRag
+    from bisheng.knowledge.domain.models.knowledge_file import KnowledgeFileDao
+
+    vector = Mock()
+    vector.col.delete.return_value.delete_count = 1
+    vector.col.schema.fields = []
+    vector.col.query_iterator.return_value.next.return_value = []
+    es = Mock()
+    result = {"total": 1, "noops": 0, "failures": [], "version_conflicts": 0, "timed_out": False}
+    es.client.delete_by_query.return_value = dict(result, deleted=1)
+
+    def update(**kwargs):
+        # A stale search snapshot includes the deleted row, causing a version conflict.
+        if external_conflict or not es.client.delete_by_query.call_args.kwargs.get("refresh"):
+            return {**result, "updated": 0, "version_conflicts": 1}
+        return dict(result, updated=1)
+
+    es.client.update_by_query.side_effect = update
+    monkeypatch.setattr(KnowledgeRag, "init_knowledge_milvus_vectorstore_sync", Mock(return_value=vector))
+    monkeypatch.setattr(KnowledgeRag, "init_knowledge_es_vectorstore_sync", Mock(return_value=es))
+    saved = Mock()
+    monkeypatch.setattr(KnowledgeFileDao, "update_file_updater", saved)
+    if external_conflict:
+        with pytest.raises(KnowledgeFileFailedError):
+            await asyncio.to_thread(invoke, chunk_entry, "delete")
+        saved.assert_not_called()
+    else:
+        assert await asyncio.to_thread(invoke, chunk_entry, "delete")
+        saved.assert_called_once()

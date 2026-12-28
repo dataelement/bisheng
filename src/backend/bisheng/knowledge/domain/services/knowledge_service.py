@@ -2926,6 +2926,7 @@ class KnowledgeService(KnowledgeUtils):
                     "params": {"text": new_text, "bbox": bbox},
                 },
             },
+            refresh=True,
         )
         require_es_write(res, action="updated")
         logger.info(f"act=update_es_chunk_over {res}")
@@ -2981,6 +2982,8 @@ class KnowledgeService(KnowledgeUtils):
                 }
             },
             conflicts="proceed",
+            # The updater query below must not see the just-deleted chunk.
+            refresh=True,
         )
         require_es_write(res, action="deleted")
         logger.info(f"act=delete_es_over {res}")
