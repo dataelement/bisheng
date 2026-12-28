@@ -2,12 +2,10 @@ import { useClientEnvironment } from "~/hooks/useClientEnvironment";
 import { useEffect, useRef, useState } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useRecoilState, useRecoilValue } from "recoil";
-import { ChevronLeft } from "lucide-react";
 import { useUnactivate } from "react-activation";
 import type { ContextType } from "~/common";
 import { MobileNav } from "~/components/Nav";
 import { MobileAppHistoryDropdown } from "~/components/Nav/MobileAppHistoryDropdown";
-import NavToggle from "~/components/Nav/NavToggle";
 import { useAuthContext, useLocalize } from "~/hooks";
 import { SideNav } from "~/pages/appChat/SideNav";
 import {
@@ -30,7 +28,6 @@ export default function AppRoot() {
     const savedNavVisible = localStorage.getItem("navVisible");
     return savedNavVisible !== null ? JSON.parse(savedNavVisible) : true;
   });
-  const [isHovering, setIsHovering] = useState(false);
   // The temporary history panel shares no state with the docked sidebar preference.
   const [appHistoryOpen, setAppHistoryOpen] = useState(false);
 
@@ -50,8 +47,6 @@ export default function AppRoot() {
   const isDesktopEmbed = channel === "desktop";
   // Desktop app conversations use the host workbench sidebar. The app-specific
   // conversation rail is kept for compact web surfaces only.
-  const appSidebarVisible = sidebarVisible;
-  const sidebarWidth = 240;
   const isAppConversationRoute = /^\/app\/[^/]+\/[^/]+\/[^/]+(?:\/|$)/.test(
     location.pathname,
   );
@@ -59,18 +54,10 @@ export default function AppRoot() {
   const isCompactAppSurface =
     !isDesktopEmbed && isCompactViewport && location.pathname.includes("/app/");
   const showCompactAppHeader = isCompactAppSurface && !hasHostChatHeader;
-  const showFloatingBack =
-    !hasHostChatHeader &&
-    !isDesktopEmbed &&
-    !appSidebarVisible &&
-    !isCompactAppSurface;
   const scrollLockPrevRef = useRef<{ body: string; html: string } | null>(null);
 
   type AppSurfaceLocationState = { appSurfaceReturn?: string };
 
-  const toggleSidebar = () => {
-    setSidebarVisible((visible) => !visible);
-  };
   const closeAppHistory = () => setAppHistoryOpen(false);
   const handleGoBack = () => {
     const pathSegments = location.pathname.split("/").filter(Boolean);
@@ -191,21 +178,6 @@ export default function AppRoot() {
             "bg-white p-0",
           )}
         >
-          {/* Keep the toggle before the sidebar in the keyboard tab order. */}
-          {!isDesktopEmbed && !isCompactAppSurface && (
-            <NavToggle
-              navVisible={appSidebarVisible}
-              onToggle={toggleSidebar}
-              isHovering={isHovering}
-              setIsHovering={setIsHovering}
-              className={cn(
-                "absolute top-1/2 z-[50]",
-                "left-0",
-              )}
-              translateX={sidebarWidth - 5}
-            />
-          )}
-
           {isCompactAppSurface && !isNarrowViewport && (
             <div
               id="chat-history-nav"
@@ -220,26 +192,10 @@ export default function AppRoot() {
             </div>
           )}
 
-          {/* Keep the return action available while the app sidebar is hidden. */}
-          {showFloatingBack && (
-            <div className="absolute left-3 top-[9px] z-[40] flex items-center gap-2">
-              <button
-                type="button"
-                onClick={handleGoBack}
-                className="flex size-8 shrink-0 items-center justify-center rounded-lg text-text-1 transition-colors hover:bg-fill-1"
-                aria-label={localize("com_ui_go_back")}
-              >
-                <ChevronLeft size={16} className="text-text-1" />
-              </button>
-              <span aria-hidden="true" className="h-4 w-px shrink-0 bg-fill-3" />
-            </div>
-          )}
-
           {/* Chat panel (routed) */}
           <div className={cn(
             "relative flex h-full max-w-full min-w-0 flex-1 flex-col overflow-hidden",
             // The title shares its row with the back button above.
-            showFloatingBack && "[&_.dsh-chat-header]:!pl-16",
           )}>
             {showCompactAppHeader && !mobileNavHidden && (
               <div className="shrink-0 overflow-hidden rounded-t-xl bg-white">
