@@ -20,11 +20,16 @@ from bisheng.common.errcode.knowledge_space import (
 from bisheng.knowledge.domain.schemas.knowledge_space_schema import FolderUploadItem
 from bisheng.knowledge.domain.services.knowledge_space_service import KnowledgeSpaceService
 
+pytestmark = pytest.mark.usefixtures("configured_upload_type_source")
+
 _SVC = "bisheng.knowledge.domain.services.knowledge_space_service"
 
 
 def _items(*paths, size=10):
-    return [FolderUploadItem(file_path=f"minio://tmp/{i}.bin", relative_path=p, size=size) for i, p in enumerate(paths)]
+    return [
+        FolderUploadItem(file_path=f"minio://tmp/{i}.{p.rsplit(chr(46), 1)[-1]}", relative_path=p, size=size)
+        for i, p in enumerate(paths)
+    ]
 
 
 def _svc():
@@ -72,6 +77,7 @@ def _patch_module(fake_dao):
         patch(f"{_SVC}.QuotaService.get_tenant_storage_remaining_bytes", new=AsyncMock(return_value=None)),
         patch(f"{_SVC}.KnowledgeFileDao.aadd_file", new=fake_dao.aadd_file),
         patch(f"{_SVC}.KnowledgeFileDao.adelete_batch", new=fake_dao.adelete_batch),
+        patch(f"{_SVC}.KnowledgeService.get_upload_file_original_name", side_effect=lambda name: name),
     ):
         yield
 
@@ -95,9 +101,9 @@ async def test_builds_nested_tree_and_groups_files(fake_dao):
 
     # files registered per directory via add_file(knowledge_id, paths, parent_id=...)
     calls = {c.kwargs.get("parent_id") or c.args[2]: c.args[1] for c in svc.add_file.await_args_list}
-    assert calls[root.id] == ["minio://tmp/0.bin"]
-    assert calls[sub.id] == ["minio://tmp/1.bin"]
-    assert calls[deep.id] == ["minio://tmp/2.bin"]
+    assert calls[root.id] == ["minio://tmp/0.pdf"]
+    assert calls[sub.id] == ["minio://tmp/1.pdf"]
+    assert calls[deep.id] == ["minio://tmp/2.pdf"]
 
     # U7: every created folder got its permission tuple initialised, chained to its parent
     perm_calls = {c.args[1]: (c.args[2], c.args[3]) for c in svc._initialize_child_resource_permissions.await_args_list}

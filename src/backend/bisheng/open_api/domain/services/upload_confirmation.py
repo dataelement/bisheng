@@ -8,6 +8,7 @@ from pydantic import BaseModel
 from bisheng.core.cache.redis_manager import get_redis_client
 from bisheng.knowledge.domain.models.knowledge_file import KnowledgeFileDao
 from bisheng.knowledge.domain.repositories.knowledge_space_recycle_repository import is_recycle_locked
+from bisheng.knowledge.domain.services.upload_type_policy import require_upload_type
 from bisheng.open_api.domain.context import get_current_open_api_principal
 from bisheng.open_api.domain.models.api_credential import SUBJECT_KIND_NATURAL_PERSON
 
@@ -21,6 +22,7 @@ class UploadTarget(BaseModel):
 
 def _record(row):
     return row.model_dump(include={"id", "knowledge_id", "file_name", "file_type", "file_level_path", "status"})
+
 
 _TTL = 900
 
@@ -69,10 +71,14 @@ async def request_confirmation(service, command, staged, incoming_name):
     )
     prefix = _prefix(command.knowledge_id, command.parent_id)
     cache = await get_redis_client()
-    await cache.aset(prefix + record["confirmation_token"], {
-        "snapshot": _snapshot(row),
-        "file": staged.model_dump(include={"id", "object_name", "file_level_path", "split_rule", "remark"}),
-    }, expiration=_TTL)
+    await cache.aset(
+        prefix + record["confirmation_token"],
+        {
+            "snapshot": _snapshot(row),
+            "file": staged.model_dump(include={"id", "object_name", "file_level_path", "split_rule", "remark"}),
+        },
+        expiration=_TTL,
+    )
     await cache.aset(prefix + f"move:{row.id}", record["confirmation_token"], expiration=_TTL)
     return record
 
@@ -95,7 +101,14 @@ async def resolve_confirmation(service, command):
     if command.parent_id:
         folder = await service._get_folder_for_action(command.knowledge_id, command.parent_id)
         target = f"{folder.file_level_path or ''}/{folder.id}"
-    if target != staged["file_level_path"] or not await cache.adelete(key):
+    if target != staged["file_level_path"]:
+        raise _expired()
+    if command.decision == "replace":
+        import json
+
+        incoming_name = json.loads(staged.get("remark") or "{}").get("new_name") or staged["file_name"]
+        require_upload_type(incoming_name)
+    if not await cache.adelete(key):
         raise _expired()
     if command.decision == "replace":
         await service.retry_space_files(command.knowledge_id, {"file_objs": [staged]})

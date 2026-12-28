@@ -72,6 +72,31 @@ class KnowledgeIdInput(McpContract):
     knowledge_id: int = Field(gt=0)
 
 
+class UploadCapabilitiesInput(McpContract):
+    knowledge_id: int = Field(gt=0, strict=True, description="Target knowledge resource ID.")
+    parent_id: int | None = Field(default=None, gt=0, strict=True, description="Target folder; null means root.")
+
+
+class UploadCapabilitiesData(McpContract):
+    schema_version: Literal[1] = Field(default=1, description="Capability declaration schema version.")
+    status: Literal["known"] = Field(
+        default="known", description="Known rules; errors never produce a successful empty declaration."
+    )
+    knowledge_id: int = Field(description="Read-authorized target resource ID.")
+    parent_id: int | None = Field(description="Read-authorized target folder; null means root.")
+    resource_type: Literal[0, 1, 3] = Field(description="Target type: document library, QA library or knowledge space.")
+    supported_extensions: list[str] = Field(
+        description="Lowercase suffixes without dots. An empty list means known zero support."
+    )
+    filename_rule: Literal["last_suffix_case_insensitive"] = Field(
+        default="last_suffix_case_insensitive",
+        description="Compare the last suffix case-insensitively; never guess MIME or convert a format.",
+    )
+    rule_version: str = Field(
+        description="Opaque rule revision; never a write authorization or reusable upload approval."
+    )
+
+
 class KnowledgeBaseFilter(McpContract):
     knowledge_base_id: int = Field(gt=0)
     tags: list[str] = Field(default_factory=list)
@@ -91,8 +116,14 @@ class KnowledgeRetrieveInput(McpContract):
 
 
 class KnowledgeFileUploadInput(McpContract):
-    confirmation_token: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$", description="仅在用户明确选择后回传，保留原空间和目标目录，无需重传文件。")
-    decision: Literal["replace", "cancel"] | None = Field(default=None, description="用户明确选择替换或取消后填写，禁止自行决定。")
+    confirmation_token: str | None = Field(
+        default=None,
+        pattern=r"^[0-9a-f]{32}$",
+        description="仅在用户明确选择后回传，保留原空间和目标目录，无需重传文件。",
+    )
+    decision: Literal["replace", "cancel"] | None = Field(
+        default=None, description="用户明确选择替换或取消后填写，禁止自行决定。"
+    )
     knowledge_id: int = Field(gt=0)
     file_name: str | None = Field(default=None, min_length=1, max_length=255)
     mime_type: str | None = None
@@ -380,7 +411,9 @@ class FileRecord(McpContract):
         default=None,
         description="是否存在尚未处理的相似文件候选; 文件夹条目不适用。",
     )
-    confirmation_token: str | None = Field(default=None, description="非空时必须暂停，展示提示并等待用户选择取消或替换。")
+    confirmation_token: str | None = Field(
+        default=None, description="非空时必须暂停，展示提示并等待用户选择取消或替换。"
+    )
     confirmation_prompt: str | None = Field(default=None, description="原样向用户展示，不得自动移动文件。")
     upload_outcome: Literal["confirmation_required", "cancelled", "replaced"] | None = Field(
         default=None, description="重复上传处理结果，分别表示等待用户确认、已取消、已替换。"
@@ -505,7 +538,12 @@ class FolderCreateInput(McpContract):
 class UploadTokenInput(McpContract):
     knowledge_id: int = Field(gt=0, strict=True, description="目标知识空间 ID。")
     parent_id: int | None = Field(default=None, gt=0, strict=True, description="目标文件夹 ID；空间根目录传 null。")
-    file_size: int = Field(ge=1, le=1024 * 1024 * 1024, strict=True, description="要上传的文件大小，单位字节，1 字节到 1024 MB；上传时再按知源网页的限制校验（系统配置，默认普通文件 50 MB、音视频 1024 MB）。")
+    file_size: int = Field(
+        ge=1,
+        le=1024 * 1024 * 1024,
+        strict=True,
+        description="要上传的文件大小，单位字节，1 字节到 1024 MB；上传时再按知源网页的限制校验（系统配置，默认普通文件 50 MB、音视频 1024 MB）。",
+    )
 
 
 class UploadTokenData(McpContract):
@@ -563,6 +601,7 @@ class FileMoveData(McpContract):
 
 
 MCP_INPUT_MODELS = {
+    "bisheng_knowledge_upload_capabilities": UploadCapabilitiesInput,
     "bisheng_knowledge_list": KnowledgeListInput,
     "bisheng_knowledge_create": KnowledgeCreateInput,
     "bisheng_knowledge_update": KnowledgeUpdateInput,

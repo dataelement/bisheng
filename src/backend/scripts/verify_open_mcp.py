@@ -49,6 +49,7 @@ EXPECTED_TOOL_NAMES = frozenset(
         "bisheng_knowledge_folder_create",
         "bisheng_knowledge_file_move",
         "bisheng_knowledge_tag_list",
+        "bisheng_knowledge_upload_capabilities",
         "bisheng_knowledge_tag_create",
         "bisheng_knowledge_file_tags_set",
         "bisheng_knowledge_upload_token",
@@ -61,6 +62,7 @@ READ_ONLY_TOOL_NAMES = frozenset(
         "bisheng_knowledge_file_list",
         "bisheng_knowledge_recycle_list",
         "bisheng_knowledge_tag_list",
+        "bisheng_knowledge_upload_capabilities",
     }
 )
 # 专家套件使用的个人令牌写工具；删除类 4 个仍然不对个人令牌开放。

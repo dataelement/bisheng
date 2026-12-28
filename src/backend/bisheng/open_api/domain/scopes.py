@@ -82,6 +82,7 @@ OPEN_API_SCOPES: tuple[OpenApiScope, ...] = (
         (
             ("GET", f"{_V2}/filelib/"),
             ("GET", f"{_V2}/filelib/file/list"),
+            ("GET", f"{_V2}/filelib/upload_capabilities"),
             ("GET", f"{_V2}/filelib/tag/{{knowledge_id}}"),
             ("GET", f"{_V2}/filelib/recycle_bin"),
             ("POST", f"{_V2}/filelib/retrieve"),
@@ -214,8 +215,11 @@ def open_api_scope(
     if allow_personal_write and scope != "knowledge:write":
         raise ValueError("personal write is only supported for knowledge:write")
     marker = OpenApiScopeMarker(
-        scope=scope, modes=mode_set, session=session,
-        pat_allowed=pat or allow_personal_write, allow_personal_write=allow_personal_write,
+        scope=scope,
+        modes=mode_set,
+        session=session,
+        pat_allowed=pat or allow_personal_write,
+        allow_personal_write=allow_personal_write,
         also_scope=also_scope,
     )
 

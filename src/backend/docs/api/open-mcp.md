@@ -1,6 +1,6 @@
 # Open MCP 接入指南
 
-统一的远程 MCP 服务承载 F067 的 10 个知识资源和知识文件工具，F090 的 3 个回收站工具，以及中粮专家套件使用的 5 个知识空间目录、移动和标签工具。
+统一的远程 MCP 服务承载 F067 的 10 个知识资源和知识文件工具，F090 的 3 个回收站工具，以及中粮专家套件使用的目录、移动、标签、上传凭证和只读上传类型能力工具。
 MCP 的 JSON 合同由 MCP 层适配，操作复用对应的 `/api/v2/filelib/` 业务校验。
 
 ## Endpoint 与协议
@@ -242,3 +242,14 @@ export BISHENG_API_KEY='<full-scope-api-key>'
 
 只读 PAT 使用 `--expected-profile pat`，已启用写入的 PAT 使用 `--expected-profile pat-write`。
 对于有意收窄 scope 的 API Key，可使用 `--expected-profile scope-filtered` 诊断。
+
+
+## 上传类型能力（Issue 151）
+
+`bisheng_knowledge_upload_capabilities` 是只读工具，要求 `knowledge:read`，对当前身份可见的 `knowledge_id` 与可选 `parent_id` 返回 `UploadCapabilitiesData`；同一服务也供 `GET /api/v2/filelib/upload_capabilities` 使用。它不授予目标上传权限，不签发上传凭证。
+
+输入：`knowledge_id` 是正整数；`parent_id` 为正整数或 null。输出字段为 `schema_version: 1`、`status: "known"`、`knowledge_id`、`parent_id`、`resource_type`、`supported_extensions`、`filename_rule: "last_suffix_case_insensitive"`、`rule_version`。扩展名小写且不含点，按文件名最后一段后缀比较，不按 MIME 猜测或转换格式。
+
+有效空列表表示当前规则明确零支持；无法读取配置或声明异常返回已有配置错误码 10031，不能当作空列表或全部支持。类型不支持返回已有业务码 10914。`rule_version` 是规则摘要，不能当作上传授权；身份、租户、环境或目标变化后须重新查询，服务端实际注册及替换时仍检查当前规则。配置沿用原有配置服务缓存与失效机制，不增加独立缓存。
+
+权威列表位于 `bisheng/knowledge/domain/upload_types.json`。图片依赖 `KnowledgeConf.image_parser_enabled`；音视频依赖系统 `env.enable_media_upload`，与 GUI 当前环境声明同源。模型缺失、文件损坏或后续解析失败仍由原管线处理，支持扩展名不代表解析已成功。GUI 回退快照由仓库根目录 `scripts/generate-knowledge-upload-types.py` 生成，使用 `--check` 验证不分叉；运行时优先使用 `/env.uns_support`。
