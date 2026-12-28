@@ -967,9 +967,6 @@
     }
   },
   "src/pages/BuildPage/flow/FlowNode/component/VarItem.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
     "react-hooks/exhaustive-deps": {
       "count": 1
     }
