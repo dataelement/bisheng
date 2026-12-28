@@ -224,7 +224,7 @@ class WorkCapabilitiesService:
             return schema
         return executor.get_input_schema().model_json_schema()
 
-    async def call_tool(self, name: str, arguments: dict[str, Any]):
+    async def call_tool(self, name: str, arguments: dict[str, Any], *, citations=None):
         if (
             len(name) > 50
             or not re.fullmatch(r"[a-z][a-z0-9]*(?:_[a-z0-9]+)*", name)
@@ -249,7 +249,20 @@ class WorkCapabilitiesService:
         )
         try:
             async with asyncio.timeout(60):
-                result = await executor.ainvoke(arguments)
+                tool = allowed_tools[tool_id]
+                key = tool.tool_key if citations and getattr(tool, "is_preset", None) == 1 else None
+                if key == "bisheng_knowledge_search":
+                    from bisheng.citation.domain.services.work_citations import active_search
+
+                    token = active_search.set(citations)
+                    try:
+                        result = await executor.ainvoke(arguments)
+                    finally:
+                        active_search.reset(token)
+                else:
+                    result = await executor.ainvoke(arguments)
+                    if key == "web_search":
+                        result = await citations.web(result)
                 if getattr(allowed_tools[tool_id], "is_preset", None) == 2:
                     payload = result
                     if isinstance(payload, str):

@@ -6,6 +6,7 @@ from starlette.responses import StreamingResponse
 
 from bisheng.admin.application.tenant_scope import require_expected_management_tenant, resolve_management_scope
 from bisheng.api.v1.schemas import KnowledgeFileOne
+from bisheng.citation.domain.services.work_citations import WorkCitations
 from bisheng.common.dependencies.user_deps import UserPayload
 from bisheng.common.errcode import BaseErrorCode
 from bisheng.common.errcode.admin_scope import AdminScopeChangedError
@@ -67,6 +68,7 @@ SPACE_FILE_DOWNLOAD_PERMISSION_ACTION = "download"
 @router.post("/retrieve")
 async def retrieve_workspace_context(
     req: WorkRetrievalRequest,
+    request: Request,
     svc: KnowledgeSpaceChatService = Depends(get_knowledge_space_chat_service),
     version_repo: KnowledgeDocumentVersionRepository = Depends(get_knowledge_document_version_repository),
 ) -> Any:
@@ -75,7 +77,11 @@ async def retrieve_workspace_context(
 
     await WorkCapabilitiesService(svc.login_user).ensure_tool_key_permitted("bisheng_knowledge_search")
     svc.version_repo = version_repo
-    return resp_200(await retrieve_workspace_chunks(svc, req))
+    scope = WorkCitations.from_headers(svc.login_user, request.headers)
+    result = await retrieve_workspace_chunks(svc, req, scope)
+    if scope and scope.manifest:
+        result["workCitations"] = scope.manifest
+    return resp_200(result)
 
 
 # ──────────────────────────── Space CRUD ──────────────────────────────────────

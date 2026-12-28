@@ -2724,6 +2724,12 @@
   "com_citation.source_article": "記事",
   "com_citation.source_temp_kb": "一時ナレッジベース",
   "com_citation.badge_aria": "{{source}}の引用 {{index}}",
+  "work_citation": {
+    "expired": "プレビューの有効期限が切れました。元の回答から開き直してください。",
+    "forbidden": "現在、このソースを閲覧する権限がありません。",
+    "changed": "ファイルが更新されたため、現在のバージョンで元の引用を強調表示できません。",
+    "unknown": "ファイルのバージョンを確認できないため、自動位置指定を停止しました。"
+  },
   "com_citation.no_permission": "このソースを閲覧する権限がありません",
   "com_citation.source_expired": "このソースは無効になりました",
   "com_message_approval_title": "メッセージと承認",

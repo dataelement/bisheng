@@ -2729,6 +2729,12 @@
   "com_citation.source_article": "文章",
   "com_citation.source_temp_kb": "临时知识库",
   "com_citation.badge_aria": "{{source}}引用 {{index}}",
+  "work_citation": {
+    "expired": "预览已过期，请从原回答重新打开。",
+    "forbidden": "当前无权查看该来源",
+    "changed": "原文件已更新，无法在当前版本中标注原引用。",
+    "unknown": "无法确认文件版本，已暂停自动定位。"
+  },
   "com_citation.no_permission": "暂无权限查看该来源",
   "com_citation.source_expired": "来源已失效",
   "com_message_approval_title": "消息与审批",
