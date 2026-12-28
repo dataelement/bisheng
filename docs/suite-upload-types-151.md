@@ -12,6 +12,8 @@
 
 ## 冻结契约
 
+可供 Apifox 使用的字段、请求/响应示例和错误外层以 [本轮 OpenAPI 源码](api/expert-suite-rename-upload-types.openapi.yaml) 为准；其中 rename 页引用独立提交 `7d793d973a`，不表示本上传分支单独具备 rename 工具。当前均为 developing，本轮未导入或发布。
+
 工具：`bisheng_knowledge_upload_capabilities`；HTTP：`GET /api/v2/filelib/upload_capabilities`。
 
 输入类 `UploadCapabilitiesInput`：`knowledge_id` 为严格正整数；`parent_id` 为严格正整数或 null，缺省 null。文档知识库不接受文件夹目标。

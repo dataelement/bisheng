@@ -2,6 +2,8 @@
 
 ## 专家套件上传类型共享规则（Issue 151）
 
+本轮接口文档入口为 [重命名与上传类型能力 OpenAPI 源码](docs/api/expert-suite-rename-upload-types.openapi.yaml)：能力契约核对 `e5805768cb`，rename 契约核对 `7d793d973a`，仅包含 1 个新增 HTTP 查询和 2 个新 MCP 工具页，均标记 developing。此项只完成本地文档和验证，不表示已集成部署、已导入 Apifox 或已发布。
+
 上传支持范围统一由知识领域 `upload_types.json` 与当前图片/音视频配置生成，GUI `/env.uns_support`、生成回退快照、MCP/HTTP 只读能力及正式注册/替换校验使用同源规则。能力只读不授予上传权限；未知规则与有效零支持严格区分。实现路径、冻结 schema、验证层级、回滚和未完成的主线程集成/105 验收见 [专项实现说明](docs/suite-upload-types-151.md)；变更记录见 [CHANGELOG](CHANGELOG.md)。普通聊天附件与个人临时知识库不扩入本次范围。
 
 本文档记录中粮 1125 分支上“知识库检索逐条独立展示”功能的设计和实现，面向后续维护者。范围只限该功能，不覆盖整个毕昇仓库；仓库级文档见 `docs/` 和 `features/`。变更记录见 [CHANGELOG.md](./CHANGELOG.md)。

@@ -1,5 +1,7 @@
 # Open MCP 接入指南
 
+本轮新增能力与重命名工具的可导入接口定义见 [专家套件 OpenAPI 源码](../../../../docs/api/expert-suite-rename-upload-types.openapi.yaml)，仅含本轮 3 个文档页，均为 developing；原有接口未重新打包，未导入或发布 Apifox。
+
 统一的远程 MCP 服务承载 F067 的 10 个知识资源和知识文件工具，F090 的 3 个回收站工具，以及中粮专家套件使用的目录、移动、标签、上传凭证和只读上传类型能力工具。
 MCP 的 JSON 合同由 MCP 层适配，操作复用对应的 `/api/v2/filelib/` 业务校验。
 
