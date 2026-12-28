@@ -90,6 +90,7 @@ def test_write_capable_personal_token_profile_adds_the_suite_write_tools_and_no_
 
     assert script.EXPECTED_PROFILES["pat"] == script.READ_ONLY_TOOL_NAMES
     assert script.EXPECTED_PROFILES["pat-write"] == script.READ_ONLY_TOOL_NAMES | {
+        "bisheng_knowledge_file_rename",
         "bisheng_knowledge_create",
         "bisheng_knowledge_update",
         "bisheng_knowledge_file_upload",

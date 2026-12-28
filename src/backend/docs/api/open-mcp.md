@@ -1,7 +1,11 @@
 # Open MCP 接入指南
 
-统一的远程 MCP 服务承载 F067 的 10 个知识资源和知识文件工具，F090 的 3 个回收站工具，以及中粮专家套件使用的 5 个知识空间目录、移动和标签工具。
+统一的远程 MCP 服务承载 F067 的 10 个知识资源和知识文件工具，F090 的 3 个回收站工具，以及中粮专家套件使用的 5 个知识空间目录、移动和标签工具、一次性上传令牌和共用重命名工具，共 20 项。
 MCP 的 JSON 合同由 MCP 层适配，操作复用对应的 `/api/v2/filelib/` 业务校验。
+
+新增专家套件 `bisheng_knowledge_file_rename`：只在知识空间（type=3）重命名文件或文件夹，复用现有 GUI owner/change service，不新增 v2 endpoint。输入 `knowledge_id/resource_id/resource_type/name/expected_name/expected_parent_id/confirmed`，其中 `resource_type=file|folder`，根目录的 `expected_parent_id` 显式传 null，`confirmed` 默认为 false。先展示对象、空间、目录和完整新名，经员工确认才传 true；普通文件保留原后缀，不自动猜测或追加后缀。身份来自服务端，不接受模型传入员工或租户。
+
+该工具要求 `knowledge:write`；只读身份不能发现或调用，员工 PAT 可以按既有写开关使用。输出 `status` 为 `not_submitted/unchanged/completed/pending/queued/unknown`，只有 `completed` 能说明本次直接执行已完成；`requested_name` 不代表正式名称，`pending/queued` 返回既有审批关联标识而不声称改名成功。结果不明时禁止盲目重试，当前名称相等也不是本次请求成功的证据；提交后的聊天取消不代表撤回。分页定位必须继续游标或明确已查范围，不额外披露未授权后代。输入输出模型、可信助手接入位置及平台并发限制见 [实现说明](../../../../docs/suite-resource-rename.md)。
 
 ## Endpoint 与协议
 
