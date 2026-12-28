@@ -19,6 +19,7 @@ import httpx
 
 from bisheng.common.services.config_service import settings
 from bisheng.knowledge.domain.services.upload_type_policy import require_upload_type
+from bisheng.knowledge.domain.upload_file_name import upload_type_source_name
 from bisheng.knowledge.domain.upload_file_size import get_max_upload_bytes
 from bisheng.open_mcp.contracts import KnowledgeFileUploadInput
 
@@ -273,7 +274,7 @@ def _validate_connected_peer(response: httpx.Response, approved_addresses: set[s
 async def prepared_upload(source: KnowledgeFileUploadInput) -> AsyncIterator[tuple[str, str]]:
     # Validate the original suffix before legacy basename trimming. A trailing
     # space must not silently turn an unsupported suffix into a supported one.
-    original_name = source.file_name or Path(unquote(urlsplit(str(source.file_url)).path).replace("\\", "/")).name
+    original_name = upload_type_source_name(source.file_name, source.file_url)
     require_upload_type(original_name)
     file_name = _safe_file_name(source.file_name) if source.file_name else _file_name_from_url(str(source.file_url))
     with tempfile.TemporaryDirectory(prefix="bisheng-open-mcp-") as directory:

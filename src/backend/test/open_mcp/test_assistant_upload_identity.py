@@ -113,10 +113,32 @@ async def test_confirmation_replace_uses_current_capability_and_leaves_stored_na
     assert len(connection.calls) == 2
 
 
-async def test_url_name_uses_the_same_decoded_last_suffix_as_server():
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://example.invalid/a%2EPDF?download=1",
+        "https://example.invalid/report.PDF/",
+        "https://example.invalid/a%5Creport.PDF",
+    ],
+)
+async def test_url_name_uses_the_same_decoded_last_suffix_as_server(url):
     tool, connection = _tool(_cap(supported_extensions=["pdf"]))
-    await tool.arun(knowledge_id=7, file_url="https://example.invalid/a%2EPDF?download=1")
+    await tool.arun(knowledge_id=7, file_url=url)
     assert len(connection.calls) == 2
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        {"file_name": " report.txt ", "content_base64": "YQ=="},
+        {"file_url": "https://example.invalid/%20report.txt%20"},
+    ],
+)
+async def test_trailing_suffix_space_is_not_silently_normalized_into_a_supported_type(source):
+    tool, connection = _tool(_cap())
+    result = json.loads(await tool.arun(knowledge_id=7, **source))
+    assert result["structuredContent"]["upload_outcome"] == "skipped"
+    assert len(connection.calls) == 1
 
 
 async def test_legacy_text_envelope_works_without_reflecting_upstream_errors(monkeypatch):
@@ -128,7 +150,13 @@ async def test_legacy_text_envelope_works_without_reflecting_upstream_errors(mon
         "call_tool",
         AsyncMock(
             side_effect=[
-                json.dumps({"content": [{"type": "text", "text": json.dumps(_cap())}], "isError": False}),
+                json.dumps(
+                    {
+                        "content": [{"type": "text", "text": json.dumps(_cap())}],
+                        "isError": False,
+                        "structuredContent": None,
+                    }
+                ),
                 "uploaded-result",
             ]
         ),

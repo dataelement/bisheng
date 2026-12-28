@@ -5,9 +5,10 @@ capabilities. The server remains authoritative at registration/confirmation.
 """
 
 import json
-from urllib.parse import unquote, urlsplit
 
 from loguru import logger
+
+from bisheng.knowledge.domain.upload_file_name import upload_type_source_name
 
 _UPLOAD_NAMES = {
     "bisheng_knowledge_file_upload": "bisheng_knowledge_upload_capabilities",
@@ -45,7 +46,7 @@ def _payload(raw):
         raw = json.loads(raw)
     if not isinstance(raw, dict) or raw.get("isError", False) is not False:
         return None
-    if "structuredContent" in raw:
+    if raw.get("structuredContent") is not None:
         return raw["structuredContent"]
     content = raw.get("content")
     if isinstance(content, list) and len(content) == 1 and content[0].get("type") == "text":
@@ -110,10 +111,11 @@ async def preflight_knowledge_upload(client, tool_name, arguments):
             # the existing file's extension; the server rechecks the stored name.
             return None
         file_name = arguments.get("file_name")
-        if file_name is None and isinstance(arguments.get("file_url"), str):
-            file_name = unquote(urlsplit(arguments["file_url"]).path).rsplit("/", 1)[-1]
-        if not isinstance(file_name, str) or not file_name:
+        if file_name is not None and not isinstance(file_name, str):
             return _unavailable()
+        if file_name is None and not arguments.get("file_url"):
+            return _unavailable()
+        file_name = upload_type_source_name(file_name, arguments.get("file_url"))
         extension = file_name.rsplit(".", 1)[-1].lower() if "." in file_name else ""
         if extension not in capability["supported_extensions"]:
             return _result(
