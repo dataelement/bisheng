@@ -322,6 +322,22 @@ def preflight() -> str:
 # --- child environment and launch ----------------------------------------
 
 
+# Native libraries start one thread per HOST CPU: a cgroup CPU quota does not
+# lower the count they see. On a 56-core host that does not fit under RLIMIT_AS
+# (2 GiB): OpenBLAS fails to import, and LibreOffice hangs or dies on SIGSEGV.
+# User code can still override these.
+# Keep in step with _THREAD_LIMIT_ENV in src/sandbox-runner/execute.py.
+THREAD_LIMIT_ENV = {
+    "OPENBLAS_NUM_THREADS": "1",
+    "OMP_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    # LibreOffice worker pools.
+    "MAX_CONCURRENCY": "4",
+    # glibc reserves address space per arena, and threads get their own arenas.
+    "MALLOC_ARENA_MAX": "2",
+}
+
+
 def child_env(run_dir: str) -> dict[str, str]:
     """Allowlisted environment of the child; nothing else is inherited."""
     tmp = os.path.join(run_dir, ".tmp")
@@ -336,6 +352,7 @@ def child_env(run_dir: str) -> dict[str, str]:
         "MPLCONFIGDIR": os.path.join(run_dir, ".mpl"),
         "USER": CHILD_USER,
         "LOGNAME": CHILD_USER,
+        **THREAD_LIMIT_ENV,
     }
     if os.environ.get("TZ"):
         env["TZ"] = os.environ["TZ"]
