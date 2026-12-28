@@ -6,7 +6,7 @@ import { cloneElement, useEffect, useRef, useState } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { SidebarCredits } from '~/components/dsh/SidebarCredits';
 import { useStartNewChat } from '~/components/Nav/NewChat';
-import { useAuthContext, useLocalize } from '~/hooks';
+import { useAuthContext, useClientEnvironment, useLocalize } from '~/hooks';
 import { useConversationsInfiniteQuery, useGetBsConfig } from '~/hooks/queries/data-provider';
 import { cn } from '~/utils';
 import { getPlatformAdminPanelUrl } from '~/utils/platformAdminUrl';
@@ -74,6 +74,7 @@ interface WorkbenchSidebarProps {
 
 export function WorkbenchSidebar({ hidden = false, mobile = false, open = false, onOpenChange = noop, triggerRef: externalTriggerRef }: WorkbenchSidebarProps) {
   const localize = useLocalize();
+  const { channel } = useClientEnvironment();
   const { isAuthenticated, user } = useAuthContext();
   const { pathname } = useLocation();
   const { data: bsConfig } = useGetBsConfig();
@@ -88,7 +89,9 @@ export function WorkbenchSidebar({ hidden = false, mobile = false, open = false,
 
   const homeLink = links.find((link) => link.section === 'home');
   const { shown: entries, more: moreEntries } = splitSidebarEntries(allEntries, homeLink !== undefined);
-  const moreActive = moreEntries.some((entry) => entry.active);
+  // Desktop keeps module context in the host shell; the overflow trigger is
+  // never an active destination there.
+  const moreActive = channel !== 'desktop' && moreEntries.some((entry) => entry.active);
   const brandName = bsConfig?.homeMenuDisplayName?.trim() || localize('bisheng'); // blank = white-label brand name
   const logoSrc = bsConfig?.sidebarIcon?.image ? __APP_ENV__.BASE_URL + bsConfig.sidebarIcon.image : '';
 

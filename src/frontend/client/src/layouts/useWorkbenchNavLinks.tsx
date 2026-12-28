@@ -1,7 +1,7 @@
 import { Filled, Outlined } from 'bisheng-icons';
 import type { ReactNode } from 'react';
 import { useMemo } from 'react';
-import { matchPath, useLocation } from 'react-router-dom';
+import { useLocation } from 'react-router-dom';
 import { skillCenterPath } from '~/components/Skills/types';
 import { useAuthContext, useLocalize, useWorkbenchMenuNames } from '~/hooks';
 import { canOpenWorkbench, canShowPlatformAdminEntry } from '~/utils/platformAccess';
@@ -127,7 +127,6 @@ export function useWorkbenchNavLinks(): { links: WorkbenchNavLink[]; showAdminEn
         activeIcon: <Filled.Application />,
         label: menuNames.apps,
         isActive:
-          matchPath('/app/:id/:fid/:type', pathname) !== null ||
           pathname.startsWith('/apps') ||
           menuUnavailablePlugin === 'apps',
         closeDrawerOnNavigate: true,

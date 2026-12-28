@@ -61,7 +61,9 @@ export default function AppRoot() {
   const showCompactAppHeader = isCompactAppSurface && !hasHostChatHeader;
   const showFloatingBack =
     !hasHostChatHeader &&
-    (isDesktopEmbed || (!appSidebarVisible && !isCompactAppSurface));
+    !isDesktopEmbed &&
+    !appSidebarVisible &&
+    !isCompactAppSurface;
   const scrollLockPrevRef = useRef<{ body: string; html: string } | null>(null);
 
   type AppSurfaceLocationState = { appSurfaceReturn?: string };

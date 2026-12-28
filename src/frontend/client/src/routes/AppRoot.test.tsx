@@ -347,8 +347,7 @@ it("does not render an app-specific sidebar in narrow desktop content", () => {
   expect(screen.queryByText("App sidebar")).toBeNull();
   expect(screen.queryByRole("button", { name: "App history" })).toBeNull();
   expect(view.container.querySelector(".dsh-mobile-chat-header")).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "com_ui_go_back" }));
-  expect(mockNavigate).toHaveBeenCalledWith("/square?type=apps", { replace: false });
+  expect(screen.queryByRole("button", { name: "com_ui_go_back" })).toBeNull();
 });
 
 it("removes the entire chat bar and open history when a mobile App takes over the header", () => {
