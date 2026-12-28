@@ -11,7 +11,8 @@ jest.mock("react", () => ({
     cleanup = effect();
   },
 }));
-jest.mock("react-router-dom", () => ({ useNavigate: () => mockNavigate, useLocation: () => ({ pathname: '/c/existing', search: '', key: 'initial', state: null }) }));
+const mockLocation = { pathname: '/c/existing', search: '', key: 'initial', state: null };
+jest.mock("react-router-dom", () => ({ useNavigate: () => mockNavigate, useLocation: () => mockLocation }));
 jest.mock("~/hooks/useClientEnvironment", () => ({
   useClientEnvironment: () => ({ channel: mockEmbedded ? "desktop" : "web" }),
 }));
@@ -73,6 +74,11 @@ it("handles conversation and explicit module routes in an embedded client and re
     receive?.({ detail: { path: '/c/new?projectId=11111111-1111-4111-8111-111111111111', resetDraft: false }, preventDefault: jest.fn() });
     expect(mockStartNewChat).toHaveBeenCalledTimes(starts);
     expect(mockNavigate).toHaveBeenLastCalledWith('/c/new?projectId=11111111-1111-4111-8111-111111111111');
+    mockLocation.pathname = '/settings/my-tasks';
+    mockLocation.search = '?dshSettings=1';
+    const settings = mockLocation.pathname + mockLocation.search;
+    receive?.({ detail: { path: settings }, preventDefault: jest.fn() });
+    expect(mockNavigate).toHaveBeenLastCalledWith(settings, { replace: true });
     cleanup?.();
     expect(listeners.size).toBe(0);
     mockEmbedded = false;

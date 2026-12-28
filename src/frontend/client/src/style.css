@@ -2,6 +2,7 @@
 @import './desktop-tabs.css';
 @import './desktop-switches.css';
 @import './desktop-cards.css';
+@import './desktop-background.css';
 
 @tailwind base;
 @tailwind components;

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Wait for this test tag's native images, fail early when an upstream build failed.
+# Wait for this tag's native images, fail early when an upstream build failed.
 set -euo pipefail
 python3 - "$@" <<'PY'
 import json
@@ -20,7 +20,7 @@ while True:
         if result.returncode:
             missing.append(image)
     if not missing:
-        print('Native images ready for offline test bundle', flush=True)
+        print('Native images ready for offline bundle', flush=True)
         break
     url = ('https://api.github.com/repos/%s/actions/runs?head_sha=%s&event=push&per_page=100'
            % (os.environ['GITHUB_REPOSITORY'], os.environ.get('OFFLINE_IMAGE_COMMIT', os.environ['GITHUB_SHA'])))

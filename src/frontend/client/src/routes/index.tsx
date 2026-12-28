@@ -1,4 +1,5 @@
 import { ClientEnvironmentSync } from "./ClientEnvironmentSync";
+import { SettingsRoute } from "./SettingsRoute";
 import { ApiErrorWatcher } from "@/components/Auth";
 import { AuthContextProvider } from "@/hooks/AuthContext";
 import { lazy, Suspense, type ReactNode } from "react";
@@ -73,7 +74,6 @@ const StandaloneChatPage = lazy(
   () => import("~/pages/standaloneChat/StandaloneChatPage"),
 );
 const MediaPlaybackPage = lazy(() => import("~/pages/media/MediaPlaybackPage"));
-const SettingsPage = lazy(() => import("~/pages/settings/SettingsPage"));
 const SquarePage = lazy(() =>
   import("~/pages/square/SquarePage").then((module) => ({
     default: module.SquarePage,
@@ -411,7 +411,7 @@ export const router = createBrowserRouter(
 
                 {
                   path: "settings/:section?",
-                  element: suspended(<SettingsPage />),
+                  element: suspended(<SettingsRoute />),
                 },
                 { path: "menu-unavailable", element: <MenuUnavailablePage /> },
               ],

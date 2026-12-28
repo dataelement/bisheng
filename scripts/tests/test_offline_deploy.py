@@ -49,6 +49,9 @@ if a[0] == 'compose':
     if a[-1] == 'version': print('Docker Compose fixture'); raise SystemExit(0)
     env = values(a[a.index('--env-file')+1])
     if '--format' in a:
+        # Relative dist/... sources are treated as named volumes by Compose.
+        for key in ('BISHENG_CREDENTIALS_DIR', 'BISHENG_SECRET_KEYS_FILE'):
+            assert pathlib.Path(os.environ[key]).is_absolute(), key
         compose = pathlib.Path(a[a.index('-f')+1]).read_text()
         block = compose.split('\n  gateway:\n',1)[1].split('\n  mysql:',1)[0]
         image = re.search(r'^    image: (.+)$',block,re.M).group(1)
@@ -264,7 +267,7 @@ class OfflineDeployE2E(unittest.TestCase):
         result = subprocess.run(
             [str(x) for x in command],
             env=env or self.env,
-            cwd=ROOT,
+            cwd=self.root,
             text=True,
             input=input_text,
             errors="replace",
@@ -290,7 +293,7 @@ class OfflineDeployE2E(unittest.TestCase):
             "--docker-dir",
             self.docker,
             "--out",
-            self.dist,
+            self.dist.name,  # Match the workflow's relative --out dist.
             "--split-size",
             "10K" if split else "2G",
         ]
