@@ -88,13 +88,18 @@ async def test_last_used_is_written_before_any_tenant_context_exists(open_api_db
     from bisheng.core.database import tenant_filter
     from bisheng.open_api.domain.repositories.credential_repository import CredentialRepository
 
-    issued = await CredentialService.issue(
-        tenant_id=2,
-        subject_kind=SUBJECT_KIND_SERVICE_ACCOUNT,
-        subject_id=7,
-        request=KeyIssueRequest(name="key", expires_at=datetime.now() + timedelta(days=1)),
-        created_by=3,
-    )
+    # Issue inside the key's own tenant: an earlier test may have left the tenant filter on.
+    token = current_tenant_id.set(2)
+    try:
+        issued = await CredentialService.issue(
+            tenant_id=2,
+            subject_kind=SUBJECT_KIND_SERVICE_ACCOUNT,
+            subject_id=7,
+            request=KeyIssueRequest(name="key", expires_at=datetime.now() + timedelta(days=1)),
+            created_by=3,
+        )
+    finally:
+        current_tenant_id.reset(token)
     monkeypatch.setattr(settings.multi_tenant, "enabled", True)
     monkeypatch.setattr(tenant_filter, "_initialized", False)
     tenant_filter.register_tenant_filter_events()
