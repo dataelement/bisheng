@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { useCitationReferencePanel } from "./useCitationReferencePanel";
 
 const mockViewportWidth = 1200;
+jest.mock("~/hooks/useLocalize", () => () => (key: string) => key);
 jest.mock("~/hooks/useMediaQuery", () => ({
   __esModule: true,
   default: (query: string) => {
@@ -19,12 +20,18 @@ jest.mock("./CitationReferencesDrawer", () => ({
   default: ({
     open,
     onOpenChange,
+    onDesktopViewChange,
   }: {
+    onDesktopViewChange?: (view: "list" | "document-preview") => void;
     open: boolean;
     onOpenChange: (value: boolean) => void;
   }) =>
     open ? (
       <section aria-label="References">
+        <button onClick={() => onDesktopViewChange?.("document-preview")}>
+          Preview
+        </button>
+        <button onClick={() => onDesktopViewChange?.("list")}>Back</button>
         <button onClick={() => onOpenChange(false)}>Close references</button>
       </section>
     ) : null,
@@ -68,4 +75,45 @@ it("undocks for narrow content inside a wide viewport and retains close controls
   expect(screen.queryByRole("region")).toBeNull();
   view.unmount();
   expect(document.querySelector("[data-citation-popover-surface]")).toBeNull();
+});
+
+it("resizes only the docked document, reserving space for chat and restoring the list", () => {
+  const view = render(<Probe width={1200} />);
+  fireEvent.click(screen.getByText("Open references"));
+  expect(screen.queryByRole("separator")).toBeNull();
+  fireEvent.click(screen.getByText("Preview"));
+  const handle = screen.getByRole("separator");
+  const panel = handle.parentElement!;
+  expect(panel.style.width).toBe("480px");
+
+  handle.setPointerCapture = jest.fn();
+  const pointer = (type: string, clientX: number) => {
+    const event = new MouseEvent(type, { bubbles: true, clientX });
+    fireEvent(handle, Object.assign(event, { pointerId: 1, isPrimary: true }));
+  };
+  pointer("pointerdown", 720);
+  expect(handle.setPointerCapture).toHaveBeenCalledWith(1);
+  pointer("pointermove", 600);
+  expect(panel.style.width).toBe("600px");
+  pointer("pointermove", 1190);
+  expect(panel.style.width).toBe("360px");
+  pointer("pointermove", 0);
+  expect(panel.style.width).toBe("800px");
+  pointer("lostpointercapture", 0);
+  pointer("pointermove", 800);
+  expect(panel.style.width).toBe("800px");
+
+  view.rerender(<Probe width={1024} />);
+  expect(panel.style.width).toBe("624px");
+  fireEvent.keyDown(handle, { key: "ArrowRight" });
+  expect(panel.style.width).toBe("608px");
+  fireEvent.click(screen.getByText("Back"));
+  expect(screen.queryByRole("separator")).toBeNull();
+  expect(panel.style.width).toBe("480px");
+  fireEvent.click(screen.getByText("Preview"));
+  expect(panel.style.width).toBe("608px");
+  fireEvent.doubleClick(screen.getByRole("separator"));
+  expect(panel.style.width).toBe("480px");
+  view.rerender(<Probe width={900} />);
+  expect(screen.queryByRole("separator")).toBeNull();
 });

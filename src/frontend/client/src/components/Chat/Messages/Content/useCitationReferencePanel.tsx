@@ -1,5 +1,12 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
 import { createPortal } from "react-dom";
+import useLocalize from "~/hooks/useLocalize";
 import useMediaQuery from "~/hooks/useMediaQuery";
 import usePrefersMobileLayout from "~/hooks/usePrefersMobileLayout";
 import { cn } from "~/utils";
@@ -12,8 +19,104 @@ const CITATION_BROWSER_SMALL_BREAKPOINT = 768;
 
 type UseCitationReferencePanelOptions = {
   hasMessages: boolean;
-  contentWidth?: number;
+  contentWidth: number;
 };
+
+interface DockedCitationPanelProps {
+  open: boolean;
+  previewing: boolean;
+  contentWidth: number;
+  children: ReactNode;
+}
+
+const DEFAULT_WIDTH = 480;
+const MIN_WIDTH = 360;
+
+function DockedCitationPanel({
+  open,
+  previewing,
+  contentWidth,
+  children,
+}: DockedCitationPanelProps) {
+  const localize = useLocalize();
+  const [preferredWidth, setPreferredWidth] = useState(DEFAULT_WIDTH);
+  const [drag, setDrag] = useState<{
+    x: number;
+    width: number;
+    pointerId: number;
+  } | null>(null);
+  const maxWidth = Math.floor(contentWidth) - 400;
+  const clamp = (value: number) =>
+    Math.max(MIN_WIDTH, Math.min(maxWidth, Math.round(value)));
+  const width = previewing ? clamp(preferredWidth) : DEFAULT_WIDTH;
+  const resizable = open && previewing;
+  useEffect(() => {
+    if (!resizable) setDrag(null);
+  }, [resizable]);
+
+  return (
+    <div
+      className={cn(
+        "relative min-h-0 shrink-0 overflow-hidden",
+        !drag &&
+          "transition-[width,opacity,padding] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)]",
+        open ? "p-1 opacity-100" : "pointer-events-none p-0 opacity-0",
+      )}
+      style={{ width: open ? width : 0 }}
+    >
+      {resizable && (
+        <div
+          role="separator"
+          aria-label={localize("com_message.document_preview")}
+          aria-orientation="vertical"
+          aria-valuemin={MIN_WIDTH}
+          aria-valuemax={maxWidth}
+          aria-valuenow={width}
+          tabIndex={0}
+          className="group absolute inset-y-0 left-0 z-10 w-2 cursor-col-resize touch-none select-none outline-none"
+          onPointerDown={(event) => {
+            if (event.button !== 0 || !event.isPrimary) return;
+            event.preventDefault();
+            event.currentTarget.setPointerCapture(event.pointerId);
+            setDrag({ x: event.clientX, width, pointerId: event.pointerId });
+          }}
+          onPointerMove={(event) => {
+            if (drag && drag.pointerId === event.pointerId) {
+              setPreferredWidth(clamp(drag.width + drag.x - event.clientX));
+            }
+          }}
+          onLostPointerCapture={() => setDrag(null)}
+          onDoubleClick={() => setPreferredWidth(DEFAULT_WIDTH)}
+          onKeyDown={(event) => {
+            if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+            event.preventDefault();
+            setPreferredWidth(
+              clamp(width + (event.key === "ArrowLeft" ? 16 : -16)),
+            );
+          }}
+        >
+          <span
+            className={cn(
+              "absolute inset-y-0 left-1/2 w-0.5 bg-blue-500 group-hover:opacity-100 group-focus-visible:opacity-100",
+              !drag && "opacity-0",
+            )}
+          />
+        </div>
+      )}
+      {children && (
+        <div
+          data-citation-popover-surface
+          className="h-full"
+          style={{ minWidth: width - 8 }}
+          onClick={(event) => event.stopPropagation()}
+          onPointerDown={(event) => event.stopPropagation()}
+        >
+          {children}
+        </div>
+      )}
+    </div>
+  );
+}
 
 export function useCitationReferencePanel({
   hasMessages,
@@ -28,9 +131,10 @@ export function useCitationReferencePanel({
   );
 
   const compactViewport = useMediaQuery("(max-width: 1023px)");
-  const usePortaledInlineCitationPanel =
-    compactViewport || (contentWidth !== undefined && contentWidth < 1024);
-  const useExpandedCitationPanel = useInlineCitationPanel;
+  const usePortaledInlineCitationPanel = compactViewport || contentWidth < 1024;
+  const [desktopView, setDesktopView] = useState<"list" | "document-preview">(
+    "list",
+  );
   const [citationPanelPayload, setCitationPanelPayload] =
     useState<CitationReferencesDesktopPayload | null>(null);
   const [citationPanelOpen, setCitationPanelOpen] = useState(false);
@@ -97,55 +201,34 @@ export function useCitationReferencePanel({
     if (isInlineFlowPanel) {
       const inlineOpen = citationPanelOpen && !!citationPanelPayload;
       return (
-        <div
-          className={cn(
-            "min-h-0 shrink-0 overflow-hidden transition-[width,opacity,padding] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)]",
-            inlineOpen
-              ? "p-1 opacity-100"
-              : "pointer-events-none p-0 opacity-0",
-          )}
-          style={{
-            width: inlineOpen
-              ? useExpandedCitationPanel
-                ? "480px"
-                : "360px"
-              : "0px",
-          }}
+        <DockedCitationPanel
+          open={inlineOpen}
+          previewing={desktopView === "document-preview"}
+          contentWidth={contentWidth}
         >
           {citationPanelPayload && (
-            <div
-              data-citation-popover-surface
-              // min-w must stay below the p-1 content width (panel width − 8px), or
-              // the inner box overflows and overflow-hidden clips the right gutter.
-              className={cn(
-                "h-full",
-                useExpandedCitationPanel ? "min-w-[472px]" : "min-w-[352px]",
-              )}
-              onClick={(event) => event.stopPropagation()}
-              onPointerDown={(event) => event.stopPropagation()}
-            >
-              <CitationReferencesDrawer
-                panelOnly
-                desktopMode="inline-panel"
-                open={citationPanelOpen}
-                onOpenChange={(nextOpen) => {
-                  if (!nextOpen) {
-                    handleCloseCitationPanel();
-                  }
-                }}
-                panelClassName="h-full w-full overflow-hidden rounded-lg border border-border-base bg-[#FBFBFB]"
-                messageId={citationPanelPayload.messageId}
-                content={citationPanelPayload.content}
-                webContent={citationPanelPayload.webContent}
-                citations={citationPanelPayload.citations}
-                referenceItems={citationPanelPayload.referenceItems}
-                initialDocumentPreview={
-                  citationPanelPayload.initialDocumentPreview
+            <CitationReferencesDrawer
+              panelOnly
+              onDesktopViewChange={setDesktopView}
+              desktopMode="inline-panel"
+              open={citationPanelOpen}
+              onOpenChange={(nextOpen) => {
+                if (!nextOpen) {
+                  handleCloseCitationPanel();
                 }
-              />
-            </div>
+              }}
+              panelClassName="h-full w-full overflow-hidden rounded-lg border border-border-base bg-[#FBFBFB]"
+              messageId={citationPanelPayload.messageId}
+              content={citationPanelPayload.content}
+              webContent={citationPanelPayload.webContent}
+              citations={citationPanelPayload.citations}
+              referenceItems={citationPanelPayload.referenceItems}
+              initialDocumentPreview={
+                citationPanelPayload.initialDocumentPreview
+              }
+            />
           )}
-        </div>
+        </DockedCitationPanel>
       );
     }
 
@@ -198,9 +281,7 @@ export function useCitationReferencePanel({
           className={cn(
             "fixed inset-y-0 right-0 z-[150] flex min-h-0 flex-col overflow-hidden border-l border-border-base bg-white shadow-[-8px_0_28px_rgba(0,0,0,0.1)] animate-in slide-in-from-right duration-300",
             "rounded-tl-lg",
-            useExpandedCitationPanel
-              ? "w-[min(480px,100vw)]"
-              : "w-[min(360px,100vw)]",
+            "w-[min(480px,100vw)]",
           )}
           onClick={(event) => event.stopPropagation()}
           onPointerDown={(event) => event.stopPropagation()}
@@ -250,7 +331,8 @@ export function useCitationReferencePanel({
     inlineCitationPortalReady,
     isCitationMobile,
     isPhoneViewport,
-    useExpandedCitationPanel,
+    contentWidth,
+    desktopView,
     useInlineCitationPanel,
     usePortaledInlineCitationPanel,
   ]);
