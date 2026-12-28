@@ -741,14 +741,29 @@ class LinsightModelResilienceMiddleware(AgentMiddleware):
             # tool-call arg keys) — the only observability for task-mode calls.
             _log_call_diagnostics(response, is_subagent=self.is_subagent)
             # L2 truncation guard: a length-truncated tool call → nudge + retry.
-            if trunc_attempts < self.truncation_retry_limit and _is_truncated_tool_call(response):
-                trunc_attempts += 1
-                logger.warning(
-                    f"[linsight-resilience] truncated tool call (finish_reason=length); "
-                    f"nudging to write in smaller parts (retry {trunc_attempts}/{self.truncation_retry_limit})"
+            if _is_truncated_tool_call(response):
+                if trunc_attempts < self.truncation_retry_limit:
+                    trunc_attempts += 1
+                    logger.warning(
+                        f"[linsight-resilience] truncated tool call (finish_reason=length); "
+                        f"nudging to write in smaller parts (retry {trunc_attempts}/{self.truncation_retry_limit})"
+                    )
+                    current = _with_truncation_nudge(current)
+                    continue
+                # Retries spent and still truncated: fail loudly instead of handing
+                # the cut-off call to the graph. A string-level JSON repair can close
+                # a value cut mid-string and yield a normal-looking tool call with
+                # every required key present (e.g. write_file with a shortened
+                # ``content``); executing it silently writes a truncated deliverable
+                # and reports success. Mirror the truncated-turn guard: main graph
+                # fails, subagent degrades.
+                return self._degrade_or_raise(
+                    ModelOutputTruncatedError(
+                        "model output hit the token limit mid tool call "
+                        f"({self.truncation_retry_limit + 1} attempts); "
+                        "refusing to execute truncated tool arguments"
+                    )
                 )
-                current = _with_truncation_nudge(current)
-                continue
             # Truncated-turn guard: cut off with no tool call → the graph would END as
             # if finished. Nudge + retry once, then fail (main) / degrade (subagent).
             if _is_truncated_turn(response):
@@ -837,10 +852,19 @@ class LinsightModelResilienceMiddleware(AgentMiddleware):
                     continue
                 return self._degrade_or_raise(exc)
             _log_call_diagnostics(response, is_subagent=self.is_subagent)
-            if trunc_attempts < self.truncation_retry_limit and _is_truncated_tool_call(response):
-                trunc_attempts += 1
-                current = _with_truncation_nudge(current)
-                continue
+            if _is_truncated_tool_call(response):
+                if trunc_attempts < self.truncation_retry_limit:
+                    trunc_attempts += 1
+                    current = _with_truncation_nudge(current)
+                    continue
+                # Retries spent and still truncated — see the async twin above.
+                return self._degrade_or_raise(
+                    ModelOutputTruncatedError(
+                        "model output hit the token limit mid tool call "
+                        f"({self.truncation_retry_limit + 1} attempts); "
+                        "refusing to execute truncated tool arguments"
+                    )
+                )
             # Truncated-turn guard — see the async twin above.
             if _is_truncated_turn(response):
                 if truncated_turn_attempts < _TRUNCATED_TURN_RETRY_LIMIT:
