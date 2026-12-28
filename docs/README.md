@@ -29,4 +29,5 @@
 | [`私有化部署/`](私有化部署/) | 部署文档 |
 | [`cofco-upgrade-0920-to-909r1.md`](cofco-upgrade-0920-to-909r1.md) | 中粮生产0920到909r1升级：数据库、权限发布、E+ Worker、K8s验收及回退 |
 | [`cofco-upgrade-1125-to-1130.md`](cofco-upgrade-1125-to-1130.md) | 中粮 1125 → 1130 升级、达梦建表、回收站验收及回退 |
+| [`cofco-upgrade-1130-to-1207.md`](cofco-upgrade-1130-to-1207.md) | 中粮 1130 → 1207 升级、Helm 发布、解析记录表验收及回退 |
 | [`blog/`](blog/) | 设计科普(如"企业权限体系的前世今生") |
