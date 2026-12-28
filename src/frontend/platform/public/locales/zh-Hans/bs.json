@@ -1319,6 +1319,7 @@
     "assistantMemory": "助手记忆",
     "assistantMemoryDesc": "开启后，用户在这个助手里的对话要点会整理进自己的记忆；助手回答时会参考当前用户的记忆，记忆内容可能出现在回答里。每个用户的记忆只属于自己，其他用户看不到。",
     "assistantTools": "工具",
+    "modelSettings": "模型设置",
     "modelParameters": "模型参数",
     "knowledgeAndData": "知识与数据",
     "conversation": "对话",

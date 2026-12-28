@@ -200,15 +200,15 @@ function EditAssistantContent() {
     return <div className="flex h-[calc(100vh-var(--license-banner-h,0px))] flex-col bg-bg-page">
         <Header loca={loca} canEdit={canEdit} changed={changed} onSave={handleUiRequest(() => handleSave(true))} onLine={handleUiRequest(handleOnline)} onTabChange={(t) => setShowApiPage(t === 'api')}></Header>
         <div className={`flex min-h-0 flex-1 ${showApiPage ? 'hidden' : ''}`}>
-            {/* Editing surface: one page, split by a hairline. Narrow windows stack it and scroll it as a whole. */}
+            {/* Three equal columns; the settings stop growing at 640px. Editing surface: one page, split by a hairline. Narrow windows stack it and scroll it as a whole. */}
             <div className="flex min-w-0 flex-1 flex-col overflow-y-auto min-[1200px]:flex-row min-[1200px]:overflow-hidden">
                 <Prompt canEdit={canEdit}></Prompt>
-                <div className="shrink-0 border-border-base px-4 pb-5 pt-[26px] max-[1199px]:border-t min-[1200px]:w-[400px] min-[1200px]:overflow-y-auto min-[1200px]:border-l min-[1600px]:w-[440px]">
+                <div className="shrink-0 border-border-base px-6 pb-6 pt-[26px] max-[1199px]:border-t min-[1200px]:min-w-[400px] min-[1200px]:max-w-[640px] min-[1200px]:flex-1 min-[1200px]:overflow-y-auto min-[1200px]:border-l">
                     <Setting invalid={invalidSettings}></Setting>
                 </div>
             </div>
             {/* Trying surface: set apart from the editing one by its gray ground. */}
-            <div className="w-[36%] min-w-[400px] shrink-0 bg-fill-2 p-3 min-[1600px]:w-[38%]">
+            <div className="w-1/3 min-w-[400px] shrink-0 bg-fill-2 p-3">
                 <div className="relative h-full overflow-hidden rounded-2xl border border-border-base bg-bg-page">
                     <TestChat key={chatRound} guideQuestion={guideQuestion} assisId={assisId} outdated={changed && canEdit}
                         online={assistantState.status === OnlineState.OnLine} onApply={handleUiRequest(handleApply)} onClear={handleClearChat}></TestChat>

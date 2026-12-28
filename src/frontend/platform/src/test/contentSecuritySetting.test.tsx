@@ -121,3 +121,12 @@ it('rejects incomplete settings locally without closing the editor', async () =>
   expect(api.save).not.toHaveBeenCalled();
   expect(screen.getByRole('dialog')).toBeInTheDocument();
 });
+
+it('AC-12: the editor row explains itself, never expands, and opens the details from the gear', async () => {
+  api.load.mockResolvedValue({ ...valid, is_check: true });
+  render(<AssistantSetting id="assistant" type={3} variant="row" />); await loaded();
+  expect(screen.getByText('build.contentSecurityDesc')).toBeInTheDocument();
+  expect(screen.getAllByRole('button')).toHaveLength(1);
+  fireEvent.click(screen.getByRole('button', { name: 'build.contentSecuritySettings' }));
+  expect(screen.getByPlaceholderText('build.defaultAutoReply')).toHaveValue('Blocked');
+});

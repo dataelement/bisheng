@@ -1327,6 +1327,7 @@
     "assistantMemory": "Assistant Memory",
     "assistantMemoryDesc": "When on, key points from a user's conversations with this assistant are saved to that user's own memory, and the assistant uses the current user's memory when answering, so it may appear in answers. Each user's memory is their own; other users cannot see it.",
     "assistantTools": "Tools",
+    "modelSettings": "Model settings",
     "modelParameters": "Parameters",
     "knowledgeAndData": "Knowledge and data",
     "conversation": "Conversation",

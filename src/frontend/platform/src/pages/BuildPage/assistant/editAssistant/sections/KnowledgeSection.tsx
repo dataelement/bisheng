@@ -21,6 +21,7 @@ export function KnowledgeSection() {
                 type="file"
                 multiple
                 enableSpace
+                tagMaxWidth={220}
                 className="min-h-8 border-border-base bg-bg-page py-0.5 text-body shadow-none hover:border-border-deep"
                 value={knowledge.map(item => ({
                     label: knowledgeLabel(item, t),

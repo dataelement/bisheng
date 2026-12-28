@@ -1,6 +1,6 @@
 import { Button, Switch, Tooltip, notification, toast } from '@bisheng/ui';
 import { Outlined } from 'bisheng-icons';
-import { SettingRow } from '@/components/bs-comp/settingRow/SettingRow';
+import { SettingSwitchRow } from '@/components/bs-comp/settingRow/SettingRow';
 import { AccordionContent, AccordionItem, AccordionTrigger } from '@/components/bs-ui/accordion';
 import { Sheet, SheetContent, SheetTitle } from '@/components/bs-ui/sheet';
 import { getSensitiveApi, sensitiveSaveApi } from '@/controllers/API/pro';
@@ -147,11 +147,9 @@ const AssistantSetting = forwardRef<AssistantSettingRef, AssistantSettingProps>(
             onClick={event => event.stopPropagation()} checked={form.isCheck} onCheckedChange={onOff} />
     </>;
 
-    if (variant === 'row') return <SettingRow value="security" label={t('build.contentSecurityR')} action={controls}>
-        {form.isCheck
-            ? <div className="-mx-6"><FormView data={form} /></div>
-            : <p className="text-body text-text-2">{t('build.contentSecurityDesc')}</p>}
-    </SettingRow>;
+    if (variant === 'row') return <SettingSwitchRow label={t('build.contentSecurityR')} description={t('build.contentSecurityDesc')}>
+        {controls}
+    </SettingSwitchRow>;
 
     return (
         <AccordionItem value="item-3">
