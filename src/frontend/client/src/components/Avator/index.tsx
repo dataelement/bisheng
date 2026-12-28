@@ -1,4 +1,4 @@
-import { Colored, Outlined } from "bisheng-icons";
+import { Colored } from "bisheng-icons";
 import type { ComponentType } from "react";
 import { cn } from "~/utils"
 import { SkillIcon } from "~/components/ui/icon/SkillIcon";
@@ -17,14 +17,12 @@ interface AppAvatorProps {
     logoInset?: boolean;
 }
 
-// One coloured app icon per kind (bisheng-icons ≥0.2.41). The icon IS the tile:
-// its shape and brand colour are baked in, so it needs neither a tinted box nor
-// a background of its own — 5 assistant, 10 workflow, 35 hosted application.
+// Coloured app icons include their own tile shape and background.
 const FLOW_ICON: Record<number, ComponentType<{ className?: string }>> = {
     5: Colored.AssistantApp,
     10: Colored.WorkflowApp,
     35: Colored.VibeApp,
-    40: Outlined.Earth,
+    40: Colored.ExternalApp,
 };
 
 export default function AppAvator({ flowType = '', url = '', className = '', iconClassName = 'size-4', logoInset = false }: AppAvatorProps) {
