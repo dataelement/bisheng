@@ -6,7 +6,7 @@
 
 准备本环境的 1125 回退包、1130 Chart、前端、后端和网关镜像包及 `SHA256SUMS`。先备份两个 Chart 目录，仅修改工作副本。
 
-执行以下命令，记录当前版本、镜像和副本数。生产域名应为 `seedmind.cofco.com`，测试为 `seedmindtest.cofco.com`。
+执行以下命令，记录当前版本、镜像和副本数，核对 Ingress 域名与本次发布环境一致。
 
 ```bash
 kubectl -n bisheng get ingress cofco-ingress
@@ -49,17 +49,17 @@ kubectl -n bisheng get secret "$WB_SECRET"
 已存在时直接跳到第 ③ 项。仅返回 `NotFound` 且确认没有其他在用的 WorkBuddy Secret 时才按下面步骤创建。权限报错时停止。
 
 1. 在运维机上，进入代码仓库外仅本人可访问的目录，新建文本文件 `workbuddy.env`。
-2. 将下面 8 行完整复制到新文件里，用国强提供的生产参数替换 `<待填写>`，核对目标地址后保存。
+2. 将下面 8 行完整复制到新文件里，用本环境腾讯应用的参数替换全部 `<待填写>`。各地址填完整 URL，`WORKBUDDY_TARGETURI` 与腾讯菜单目标保持一致。
 
 ```
 WORKBUDDY_ENABLED=true
 WORKBUDDY_CLIENTID=<待填写>
 WORKBUDDY_CLIENTSECRET=<待填写>
-WORKBUDDY_ISSUER=https://captialpoc.copilot.qq.com/eid/gw/oauth2/authz/oidc/v2/1487262515720103140
-WORKBUDDY_TOKENURI=https://captialpoc.copilot.qq.com/eid/gw/oauth2/authz/oidc/v2/1487262515720103140/token
-WORKBUDDY_JWKSURI=https://captialpoc.copilot.qq.com/eid/gw/oauth2/authz/oidc/v2/1487262515720103140/keys
-WORKBUDDY_USERINFOURI=https://captialpoc.copilot.qq.com/eid/gw/oauth2/authz/oidc/v2/1487262515720103140/userinfo
-WORKBUDDY_TARGETURI=https://seedmind.cofco.com
+WORKBUDDY_ISSUER=<待填写>
+WORKBUDDY_TOKENURI=<待填写>
+WORKBUDDY_JWKSURI=<待填写>
+WORKBUDDY_USERINFOURI=<待填写>
+WORKBUDDY_TARGETURI=<待填写>
 ```
 
 在 `workbuddy.env` 所在目录的 Bash 终端执行以下命令，创建 WorkBuddy Secret。
@@ -84,7 +84,7 @@ kubectl -n bisheng get secret "$WB_SECRET" \
 
 ## 3. 配置 Helm values.yaml
 
-只改 1130 Chart 根目录的 `values.yaml`。以下按生产域名填写。**复制时保留缩进，已有同名字段就替换，其他字段保留。** 缺少对应模板时先向交付方领取完整 Chart。
+只改 1130 Chart 根目录的 `values.yaml`。将第 3.3 和 3.4 节中的 `REPLACE_PUBLIC_HOST` 全部替换为第 1 步确认的域名，不含协议和路径。**复制时保留缩进，已有同名字段就替换，其他字段保留。** 缺少对应模板时先向交付方领取完整 Chart。
 
 ### 3.1 镜像
 
@@ -123,11 +123,11 @@ kubectl -n bisheng get secret "$WB_SECRET" \
     - RemoveRequestHeader=X-Qwenwork-SSO-Token
 ```
 
-用编辑器“全部替换”以下 2 项。只填引用，不粘贴密钥原文。
+用编辑器替换本节的以下 2 项。只填企业 ID 和 Secret 名称。
 
 | 搜索 | 替换为 |
 |---|---|
-| `REPLACE_TENANT_ID` | 腾讯企业 ID，保留双引号，例如 `"1487262515720103140"` |
+| `REPLACE_TENANT_ID` | 本环境的腾讯企业 ID，保留双引号 |
 | `REPLACE_WB_SECRET` | 第 2 步 `WB_SECRET` 的值。示例假定键名与变量名一致，若不同只改对应的 `secretKey` |
 
 模板通过 `mcpOAuth` 注入 `MCP_OAUTH_PAT_ENCRYPTION_KEY`。仅当预演中网关缺少该变量时，在 `secretEnv` 下补一行：
@@ -144,7 +144,7 @@ kubectl -n bisheng get secret "$WB_SECRET" \
 
 ```yaml
     enabled: true
-    publicUrl: "https://seedmind.cofco.com"
+    publicUrl: "https://REPLACE_PUBLIC_HOST"
     loginWait: true
     autoApprove: false
     refreshTtlSeconds: 604800
@@ -153,7 +153,7 @@ kubectl -n bisheng get secret "$WB_SECRET" \
     toolRenameMaxBodyBytes: 104857600
 ```
 
-生产默认手动确认，刷新有效期 7 天，MCP 请求体上限 100 MB。219 测试环境将 `autoApprove` 改为 `true`，并将本节和下节的域名统一替换为 `seedmindtest.cofco.com`。
+生产默认手动确认，刷新有效期 7 天，MCP 请求体上限 100 MB。测试环境按已确认的授权策略将 `autoApprove` 改为 `true`。
 
 ### 3.4 后端套件地址
 
@@ -161,7 +161,7 @@ kubectl -n bisheng get secret "$WB_SECRET" \
 
 ```yaml
       open_api:
-        public_base_url: "https://seedmind.cofco.com"
+        public_base_url: "https://REPLACE_PUBLIC_HOST"
         qwenwork_sso:
           enabled: false
           allow_session: false

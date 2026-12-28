@@ -29,7 +29,7 @@ description: 编写、审阅或精简中粮毕昇版本升级说明、客户运�
 
 ### 219 测试环境上线基线（内部记录，不照搬到生产）
 
-- 发布前核对主机 `10.25.24.219`、域名 `seedmindtest.cofco.com`、命名空间和 release 均为 `bisheng`。先读 `~/bisheng-deploy/HANDOVER-test-219.md`。只从 `~/bisheng-deploy/bisheng-helm-test-219/` 发布，旧目录 `~/bisheng-deploy/bisheng-helm/` 已过期。
+- 先读 `~/bisheng-deploy/HANDOVER-test-219.md`，按交接记录核对主机和域名，确认命名空间和 release 均为 `bisheng`。只从 `~/bisheng-deploy/bisheng-helm-test-219/` 发布，旧目录 `~/bisheng-deploy/bisheng-helm/` 已过期。
 - 使用 Chart 内单份 `values.yaml`，不另引入 `values.enc.yaml`。沿用现有 Secret 引用，网关外部密钥轮换时递增 `gateway.secretVersion`。测试环境 `gateway.mcp.autoApprove: true`，生产单独确认。外部管理的 `cofco-ingress` 单独验收。
 - 第 144 版为首次验证通过的基线。每次发布前核对最新 release，禁止直接回退到缺少现场配置的第 143 版。此次同版本配置归并使用了 `--no-hooks`，跨版本升级须重新核对迁移 Job，不默认跳过。
 - 首次归并曾因配置校验和变化触发后端滚动。发布后核对实际滚动范围、Pod 就绪状态、API 健康、入口响应和 OAuth issuer。用同一份 Chart 和 values 再做 Helm 预演，与已发布清单比对，确认无意外差异。
