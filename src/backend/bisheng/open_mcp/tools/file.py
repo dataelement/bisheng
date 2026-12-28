@@ -5,22 +5,22 @@ from __future__ import annotations
 import asyncio
 
 from bisheng.bootstrap.open_api_knowledge import mark_existing_upload, max_file_id, reject_name_conflict
-from bisheng.utils import calc_data_sha256
+from bisheng.open_endpoints.domain.schemas.filelib import OpenFileMove, OpenSpaceFileTags
 from bisheng.open_mcp import application
 from bisheng.open_mcp.compatibility import map_file_list_to_mcp, map_file_record_to_mcp
 from bisheng.open_mcp.contracts import (
     FileMoveData,
     FolderCreateData,
     FolderCreateInput,
-    UploadTokenData,
-    UploadTokenInput,
     KnowledgeFileDeleteInput,
     KnowledgeFileListInput,
+    KnowledgeFileRenameData,
+    KnowledgeFileRenameInput,
     KnowledgeFilesDeleteInput,
     KnowledgeFileUploadInput,
-    OperationResult,
     OpenRecycleIds,
     OpenRecycleTrash,
+    OperationResult,
     RecycleListData,
     RecycleListInput,
     RecycleMutationData,
@@ -29,9 +29,11 @@ from bisheng.open_mcp.contracts import (
     SpaceTagData,
     SpaceTagListData,
     SpaceTagListInput,
+    UploadTokenData,
+    UploadTokenInput,
 )
-from bisheng.open_endpoints.domain.schemas.filelib import OpenFileMove, OpenSpaceFileTags
 from bisheng.open_mcp.upload import prepared_upload
+from bisheng.utils import calc_data_sha256
 
 
 def _file_sha256(path: str) -> str:
@@ -103,6 +105,10 @@ async def knowledge_files_delete(arguments: KnowledgeFilesDeleteInput):
     return OperationResult()
 
 
+async def knowledge_file_rename(arguments: KnowledgeFileRenameInput) -> KnowledgeFileRenameData:
+    return await application.rename_space_resource(request=application.current_request(), command=arguments)
+
+
 async def list_space_recycle(arguments: RecycleListInput):
     result = await application.list_space_recycle(request=application.current_request(), command=arguments)
     return RecycleListData.model_validate(result)
@@ -110,14 +116,18 @@ async def list_space_recycle(arguments: RecycleListInput):
 
 async def trash_space_items(arguments: OpenRecycleTrash):
     result = await application.mutate_space_recycle(
-        request=application.current_request(), command=arguments, restore=False,
+        request=application.current_request(),
+        command=arguments,
+        restore=False,
     )
     return RecycleMutationData.model_validate(result)
 
 
 async def restore_space_items(arguments: OpenRecycleIds):
     result = await application.mutate_space_recycle(
-        request=application.current_request(), command=arguments, restore=True,
+        request=application.current_request(),
+        command=arguments,
+        restore=True,
     )
     return RecycleMutationData.model_validate(result)
 
@@ -166,6 +176,7 @@ async def issue_upload_token(arguments: UploadTokenInput):
 
 
 FILE_HANDLERS = {
+    "bisheng_knowledge_file_rename": knowledge_file_rename,
     "bisheng_knowledge_file_upload": knowledge_file_upload,
     "bisheng_knowledge_file_list": knowledge_file_list,
     "bisheng_knowledge_file_delete": knowledge_file_delete,

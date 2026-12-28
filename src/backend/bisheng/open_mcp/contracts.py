@@ -9,6 +9,12 @@ from pydantic import AnyHttpUrl, BaseModel, ConfigDict, Field, field_serializer,
 
 from bisheng.common.services.config_service import settings
 from bisheng.knowledge.domain.schemas.knowledge_space_recycle_schema import OpenRecycleIds, OpenRecycleTrash
+from bisheng.knowledge.domain.schemas.knowledge_space_rename_schema import (
+    KnowledgeSpaceRenameData as KnowledgeFileRenameData,
+)
+from bisheng.knowledge.domain.schemas.knowledge_space_rename_schema import (
+    KnowledgeSpaceRenameInput as KnowledgeFileRenameInput,
+)
 from bisheng.open_endpoints.domain.schemas.filelib import OpenFileMove, OpenSpaceFileTags
 
 
@@ -91,8 +97,14 @@ class KnowledgeRetrieveInput(McpContract):
 
 
 class KnowledgeFileUploadInput(McpContract):
-    confirmation_token: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$", description="仅在用户明确选择后回传，保留原空间和目标目录，无需重传文件。")
-    decision: Literal["replace", "cancel"] | None = Field(default=None, description="用户明确选择替换或取消后填写，禁止自行决定。")
+    confirmation_token: str | None = Field(
+        default=None,
+        pattern=r"^[0-9a-f]{32}$",
+        description="仅在用户明确选择后回传，保留原空间和目标目录，无需重传文件。",
+    )
+    decision: Literal["replace", "cancel"] | None = Field(
+        default=None, description="用户明确选择替换或取消后填写，禁止自行决定。"
+    )
     knowledge_id: int = Field(gt=0)
     file_name: str | None = Field(default=None, min_length=1, max_length=255)
     mime_type: str | None = None
@@ -380,7 +392,9 @@ class FileRecord(McpContract):
         default=None,
         description="是否存在尚未处理的相似文件候选; 文件夹条目不适用。",
     )
-    confirmation_token: str | None = Field(default=None, description="非空时必须暂停，展示提示并等待用户选择取消或替换。")
+    confirmation_token: str | None = Field(
+        default=None, description="非空时必须暂停，展示提示并等待用户选择取消或替换。"
+    )
     confirmation_prompt: str | None = Field(default=None, description="原样向用户展示，不得自动移动文件。")
     upload_outcome: Literal["confirmation_required", "cancelled", "replaced"] | None = Field(
         default=None, description="重复上传处理结果，分别表示等待用户确认、已取消、已替换。"
@@ -505,7 +519,12 @@ class FolderCreateInput(McpContract):
 class UploadTokenInput(McpContract):
     knowledge_id: int = Field(gt=0, strict=True, description="目标知识空间 ID。")
     parent_id: int | None = Field(default=None, gt=0, strict=True, description="目标文件夹 ID；空间根目录传 null。")
-    file_size: int = Field(ge=1, le=1024 * 1024 * 1024, strict=True, description="要上传的文件大小，单位字节，1 字节到 1024 MB；上传时再按知源网页的限制校验（系统配置，默认普通文件 50 MB、音视频 1024 MB）。")
+    file_size: int = Field(
+        ge=1,
+        le=1024 * 1024 * 1024,
+        strict=True,
+        description="要上传的文件大小，单位字节，1 字节到 1024 MB；上传时再按知源网页的限制校验（系统配置，默认普通文件 50 MB、音视频 1024 MB）。",
+    )
 
 
 class UploadTokenData(McpContract):
@@ -563,6 +582,7 @@ class FileMoveData(McpContract):
 
 
 MCP_INPUT_MODELS = {
+    "bisheng_knowledge_file_rename": KnowledgeFileRenameInput,
     "bisheng_knowledge_list": KnowledgeListInput,
     "bisheng_knowledge_create": KnowledgeCreateInput,
     "bisheng_knowledge_update": KnowledgeUpdateInput,
@@ -590,6 +610,8 @@ __all__ = [
     "FileItem",
     "FileListData",
     "FileRecord",
+    "KnowledgeFileRenameData",
+    "KnowledgeFileRenameInput",
     "KnowledgeResource",
     "OperationResult",
     "ResourceListData",
