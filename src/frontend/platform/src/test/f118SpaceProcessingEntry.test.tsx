@@ -33,10 +33,14 @@ vi.mock("@/controllers/API/knowledgeIndex", () => ({
 }));
 vi.mock("@/pages/KnowledgePage/components/FileProcessingPreview", () => ({
   FileProcessingPreview: ({
-    onReady,
+    onReady, processing,
   }: {
     onReady: (ready: boolean) => void;
-  }) => <button onClick={() => onReady(true)}>preview-complete</button>,
+    processing: { onChange: (changes: api.FilePreviewChanges) => void };
+  }) => <button onClick={() => {
+    processing.onChange({ preview_id: "a".repeat(32), changes: [{ chunk_index: 2, text: "Edited" }] });
+    onReady(true);
+  }}>preview-complete</button>,
 }));
 vi.mock("@/controllers/API/finetune", () => ({ getModelListApi: vi.fn() }));
 vi.mock("@/pages/KnowledgePage/components/KnowledgeLibraryDialog", () => ({
@@ -337,6 +341,7 @@ it("file processing resolves the selected physical history version and confirms 
       40,
       expect.objectContaining({
         confirmation_id: plan.confirmation_id,
+        file_preview: { preview_id: "a".repeat(32), changes: [{ chunk_index: 2, text: "Edited" }] },
         plan_digest: plan.plan_digest,
       }),
     ),

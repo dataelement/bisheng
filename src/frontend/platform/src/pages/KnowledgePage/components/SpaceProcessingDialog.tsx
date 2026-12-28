@@ -13,7 +13,7 @@ import {
   type OperationPrecheck,
   type ProcessingPrecheckRequest,
 } from "@/controllers/API/knowledgeSpace";
-import { readProcessingTarget } from "@/controllers/API/knowledgeProcessing";
+import { readProcessingTarget, type FilePreviewChanges } from "@/controllers/API/knowledgeProcessing";
 import {
   useKnowledgeProcessingActions,
   useKnowledgeProcessingJobs,
@@ -168,6 +168,7 @@ function Content({
     retry: false,
     cacheTime: 0,
   });
+  const filePreview = useRef<FilePreviewChanges | undefined>(undefined);
   const [previewReady, setPreviewReady] = useState(false);
   const draftInitialized = useRef(false);
   const [draft, setDraft] = useState<ProcessingDefaultsDraft | null>(null);
@@ -254,6 +255,7 @@ function Content({
         result = await actions.precheck(request);
       }
       if (alive.current) {
+        filePreview.current = undefined;
         setPreviewReady(false);
         setPlan({ result, key: createOperationId() });
       }
@@ -276,6 +278,7 @@ function Content({
       confirmation_id: plan.result.confirmation_id,
       plan_digest: plan.result.plan_digest,
       idempotency_key: plan.key,
+      ...(filePreview.current && { file_preview: filePreview.current }),
     };
     try {
       const result = await actions.createJob(request);
@@ -316,6 +319,7 @@ function Content({
               disabled={busy}
               onClick={() => {
                 if (plan) {
+                  filePreview.current = undefined;
                   setPlan(null);
                   setPreviewReady(false);
                 } else onOpenChange(false);
@@ -529,6 +533,13 @@ function Content({
                 fileId={actualFileId}
                 file={file.data}
                 defaults={validation.value}
+                processing={{
+                  reference: {
+                    confirmation_id: plan.result.confirmation_id,
+                    plan_digest: plan.result.plan_digest,
+                  },
+                  onChange: (preview) => { filePreview.current = preview; },
+                }}
                 onReady={setPreviewReady}
               />
             )}

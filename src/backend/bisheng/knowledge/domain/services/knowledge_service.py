@@ -1280,7 +1280,7 @@ class KnowledgeService(KnowledgeUtils):
 
     @classmethod
     async def get_preview_file_chunk(
-        cls, request: Request, login_user: UserPayload, req_data: KnowledgeFileProcess
+        cls, request: Request, login_user: UserPayload, req_data: KnowledgeFileProcess, *, isolated=False
     ) -> (str, str, list[FileChunk], Any):
         """
         0Parse Mode: uns or local
@@ -1304,18 +1304,18 @@ class KnowledgeService(KnowledgeUtils):
         source = await PreviewSourceService.resolve(
             item=req_data.file_list[0], login_user=login_user, knowledge_id=req_data.knowledge_id
         )
-        return await cls.parse_staged_file(login_user, req_data, source=source)
+        return await cls.parse_staged_file(login_user, req_data, source=source, isolated=isolated)
 
     @classmethod
     async def parse_staged_file(
-        cls, login_user, req_data: KnowledgeFileProcess, *, cache_key: str | None = None, source=None
+        cls, login_user, req_data: KnowledgeFileProcess, *, cache_key: str | None = None, source=None, isolated=False
     ):
         """Parse only after the calling entry has verified its own business target.
 
         ``source`` is the PreviewSource resolved by the public preview entry; staged
         SPACE uploads pass none because their receipt already owns the server path.
         """
-        legacy_cache = cache_key is None
+        legacy_cache = cache_key is None and not isolated
         file_path = source.cache_path if source is not None else req_data.file_list[0].file_path
         excel_rule = req_data.file_list[0].excel_rule
         file_rule = FileProcessBase(
@@ -1434,6 +1434,10 @@ class KnowledgeService(KnowledgeUtils):
             new_file_name = KnowledgeUtils.get_tmp_preview_file_object_name(filepath)
             if await minio_client.object_exists(minio_client.tmp_bucket, new_file_name):
                 file_share_url = await minio_client.get_share_link(new_file_name, minio_client.tmp_bucket)
+
+        # A processing plan uses its private poll result, never the shared path cache.
+        if isolated:
+            return parse_type, file_share_url, res, partitions
 
         # Deposit Cache
         await cls.async_save_preview_cache(cache_key, mapping=cache_map)

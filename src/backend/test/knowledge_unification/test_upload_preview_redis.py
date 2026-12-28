@@ -376,4 +376,39 @@ async def test_legacy_preview_still_requires_original_write_permission(upload, m
     source = object()
     monkeypatch.setattr(PreviewSourceService, "resolve", AsyncMock(return_value=source))
     await cls.get_preview_file_chunk(None, upload.context.user, request)
-    parser.assert_awaited_once_with(upload.context.user, request, source=source)
+    parser.assert_awaited_once_with(upload.context.user, request, source=source, isolated=False)
+
+
+async def test_reprocessing_freezes_a_private_copy_beyond_poll_expiry(receipts, monkeypatch):
+    import runpy
+    from pathlib import Path
+
+    from bisheng.knowledge.domain.repositories import processing_preview_repository as previews
+    from bisheng.knowledge.domain.schemas.processing_job import FilePreviewChanges
+
+    # The root conftest mocks redis_conn. Use the real adapter against the disposable server.
+    client_type = runpy.run_path(str(Path(__file__).parents[2] / "bisheng/core/cache/redis_conn.py"))["RedisClient"]
+    redis = client_type(os.environ["TEST_UPLOAD_REDIS_URL"])
+    monkeypatch.setattr(previews, "get_redis_client", AsyncMock(return_value=redis))
+    uid = uuid4().hex
+    key = f"preview_file:{uid}"
+    scope = [101, 7, 40, 82, "plan"]
+    chunks = [{"metadata": {"chunk_index": i}, "text": str(i)} for i in (0, 1)]
+    change = FilePreviewChanges(preview_id=uid, changes=[{"chunk_index": 1, "text": "edited"}])
+    owned = [key]
+    try:
+        await redis.aset(
+            key, {"status": "completed", "processing_scope": scope, "data": {"chunks": chunks}}, expiration=300
+        )
+        frozen = await previews.freeze_file_preview(change, scope=scope)
+        cache_key = repo_module.FROZEN_PREFIX + frozen["frozen_preview_id"]
+        owned.append(cache_key)
+        assert (await redis.aget(key))["data"]["chunks"] == chunks
+        await receipts.client.delete(key)
+        with pytest.raises(KnowledgeOperationPlanChangedError):
+            await previews.freeze_file_preview(change, scope=scope)
+        assert json.loads(await receipts.client.hget(cache_key, "1"))["text"] == "edited"
+        assert await receipts.client.ttl(cache_key) > repo_module.RECEIPT_TTL
+    finally:
+        await receipts.client.delete(*owned)
+        await redis.async_connection.aclose()

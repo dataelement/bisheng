@@ -68,7 +68,7 @@ from bisheng.knowledge.domain.schemas.knowledge_schema import (
     UpdateFileTagsReq,
     UpdateKnowledgeMetadataFieldsReq,
 )
-from bisheng.knowledge.domain.schemas.processing_job import ProcessingCreateRequest
+from bisheng.knowledge.domain.schemas.processing_job import ProcessingCreateRequest, ProcessingPlanReference
 from bisheng.knowledge.domain.services.knowledge_creation_policy import KnowledgeCreationPolicy
 from bisheng.knowledge.domain.services.knowledge_service import KnowledgeService
 from bisheng.knowledge.domain.services.qa_import_service import QAImportService
@@ -216,41 +216,69 @@ async def upload_knowledge_file(
         await file.close()
 
 
+class FilePreviewRequest(KnowledgeFileProcess):
+    processing_plan: ProcessingPlanReference | None = None
+
+
 @router.post("/preview")
 async def preview_file_chunk(
     *,
     request: Request,
     login_user: UserPayload = Depends(UserPayload.get_login_user),
     background_tasks: BackgroundTasks,
-    req_data: KnowledgeFileProcess,
+    req_data: FilePreviewRequest,
 ):
     """Get a chunked preview of a file"""
 
     tenant_id = get_current_tenant_id()
     if tenant_id is None:
         raise NotFoundError.http_exception()
+    preview_scope = None
+    if reference := req_data.processing_plan:
+        if len(req_data.file_list) != 1:
+            raise KnowledgePreviewError()
+        item = req_data.file_list[0]
+        if not item.preview_file_id or item.preview_source != "original" or item.preview_upload_ref:
+            raise KnowledgePreviewError()
+        rule = await KnowledgeProcessingCommands().afile_preview_rule(
+            req_data.knowledge_id, item.preview_file_id, reference, identity=login_user
+        )
+        preview_scope = [
+            tenant_id,
+            login_user.user_id,
+            req_data.knowledge_id,
+            item.preview_file_id,
+            reference.confirmation_id,
+        ]
+        req_data = KnowledgeFileProcess(
+            **rule.model_dump(), file_list=[item.model_copy(update={"excel_rule": rule.excel_rule})]
+        )
     preview_file_id = generate_uuid()
     redis_key = f"preview_file:{preview_file_id}"
     redis_client = await get_redis_client()
-    await redis_client.aset(redis_key, {"status": "processing"})
+    owner = {"processing_scope": preview_scope} if preview_scope else {}
+    await redis_client.aset(redis_key, {"status": "processing", **owner})
 
     async def exec_task():
         try:
             with tenant_execution_scope(tenant_id):
                 parse_type, file_share_url, res, partitions = await KnowledgeService.get_preview_file_chunk(
-                    request, login_user, req_data
+                    request, login_user, req_data, isolated=bool(preview_scope)
                 )
             await redis_client.aset(
                 redis_key,
                 {
                     "status": "completed",
+                    **owner,
                     "data": {
+                        **({"preview_id": preview_file_id} if preview_scope else {}),
                         "parse_type": parse_type,
                         "file_url": file_share_url,
                         "chunks": [one.model_dump() for one in res],
                         "partitions": partitions,
                     },
                 },
+                expiration=300 if preview_scope else 3600,
             )
         except BaseErrorCode as exc:
             logger.exception(f"Preview file chunk error: {exc}")
@@ -258,6 +286,7 @@ async def preview_file_chunk(
                 redis_key,
                 {
                     "status": "error",
+                    **owner,
                     "code": exc.code,
                     "message": exc.message,
                     "data": {
@@ -272,6 +301,7 @@ async def preview_file_chunk(
                 redis_key,
                 {
                     "status": "error",
+                    **owner,
                     "code": KnowledgePreviewError.Code,
                     "message": str(exc) or KnowledgePreviewError.Msg,
                     "data": {
@@ -295,7 +325,11 @@ async def get_preview_file_status(
     file_status = await redis_client.aget(redis_key)
     if not file_status:
         raise KnowledgePreviewError.http_exception()
-    if file_status.get("status") == "completed":
+    if scope := file_status.get("processing_scope"):
+        if scope[:2] != [get_current_tenant_id(), login_user.user_id]:
+            raise KnowledgePreviewError.http_exception()
+        file_status = {key: value for key, value in file_status.items() if key != "processing_scope"}
+    elif file_status.get("status") == "completed":
         await redis_client.aexpire_key(redis_key, 10)
     return resp_200(data=file_status)
 
