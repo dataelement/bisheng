@@ -1,11 +1,12 @@
 import { SearchHistory } from "~/components/Conversations/SearchHistory";
 import { isApiError } from "@bisheng/api-client";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { useUnactivate } from "react-activation";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { useRecoilState, useRecoilValue } from "recoil";
 import AppAvator from "~/components/Avator";
 import HeaderTitle from "~/components/Chat/HeaderTitle";
+import { useChatSurfaceLayout } from "~/components/Chat/hooks/useChatSurfaceLayout";
 import { useCitationReferencePanel } from "~/components/Chat/Messages/Content/useCitationReferencePanel";
 import { ExportFormatSheet, MessageSelectionToolbar } from "~/components/Chat/MessageSelection";
 import { useLocalize } from "~/hooks";
@@ -135,8 +136,10 @@ export default function ChatView({ data, cid, v, readOnly, isGuestMode = false, 
     },
     [cid, selectableMessages, getSelectedIds, showToast, localize, exitSelectionMode],
   );
+  const surfaceRef = useRef<HTMLDivElement>(null);
+  const { contentWidth } = useChatSurfaceLayout(surfaceRef);
   const { activeCitationMessageId, citationPanelElement, onOpenCitationPanel, closeCitationPanel } =
-    useCitationReferencePanel({ hasMessages });
+    useCitationReferencePanel({ hasMessages, contentWidth });
 
   // The citation panel portals to <body> in the 768–1023 / mobile tiers, so it
   // survives this view being cached by KeepAlive on a left-tab switch and would
@@ -169,7 +172,7 @@ export default function ChatView({ data, cid, v, readOnly, isGuestMode = false, 
   }, [data]);
 
   return (
-    <div className="dsh-chat-surface app-chat-surface relative flex-col">
+    <div ref={surfaceRef} className="dsh-chat-surface app-chat-surface relative flex-col">
       <div className="flex min-h-0 flex-1 flex-col">
         {showChatEmptyState ? (
           <div className="flex min-h-0 flex-1 flex-col">
