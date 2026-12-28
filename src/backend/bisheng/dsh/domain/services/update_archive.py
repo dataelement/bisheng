@@ -20,13 +20,19 @@ MAX_SIZE = 4 * 1024**3
 MAX_METADATA = 128 * 1024
 
 
-def _identity(archive: ZipFile, edition: str) -> dict:
+def load_update_public_key() -> Ed25519PublicKey:
+    """Use the same trust configuration at image build time and during upload."""
     try:
         key = load_pem_public_key(os.environ.get("BISHENG_UPDATE_PUBLIC_KEY", "").replace("\\n", "\n").encode())
         if not isinstance(key, Ed25519PublicKey):
             raise ValueError
     except (ValueError, UnsupportedAlgorithm) as exc:
-        raise ValueError("请先配置发布包验签公钥 BISHENG_UPDATE_PUBLIC_KEY") from exc
+        raise ValueError("请联系平台发布人员检查发布包验签公钥 BISHENG_UPDATE_PUBLIC_KEY") from exc
+    return key
+
+
+def _identity(archive: ZipFile, edition: str) -> dict:
+    key = load_update_public_key()
     data = archive.read("release.json")
     try:
         key.verify(archive.read("release.sig"), data)

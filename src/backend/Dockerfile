@@ -33,4 +33,13 @@ RUN SITE=$(python -c "import site; print(site.getsitepackages()[0])") && \
 # DM_HOME 指向 venv 内的 dmssl，与 base 镜像的 uv sync venv 路径保持一致。
 ENV DM_HOME="/app/.venv/lib/python3.11/site-packages/dmssl/"
 
+# Only the publisher's public PEM belongs in the image. Runtime overrides still take precedence.
+ARG BISHENG_UPDATE_PUBLIC_KEY=""
+ENV BISHENG_UPDATE_PUBLIC_KEY=${BISHENG_UPDATE_PUBLIC_KEY}
+RUN if [ -n "$BISHENG_UPDATE_PUBLIC_KEY" ]; then \
+        python -c 'from bisheng.dsh.domain.services.update_archive import load_update_public_key; load_update_public_key()'; \
+    else \
+        echo "No desktop update public key in image. Uploads require a runtime key."; \
+    fi
+
 CMD ["sh", "entrypoint.sh"]
