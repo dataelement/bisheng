@@ -108,6 +108,10 @@ class WorkbenchModelConfig(BaseModel):
     chat_title_llm: WSModel | None = Field(default=None, description="Chat Title Generation Model")
     # F132: model that consolidates long-term memory in the background. Empty -> first daily-chat model.
     memory_llm: WSModel | None = Field(default=None, description="Memory consolidation model")
+    # Admin-edited instructions for consolidating conversations. Empty -> built-in prompt.
+    memory_prompt: str | None = Field(
+        default=None, max_length=10000, description="Memory consolidation prompt; empty uses the built-in default"
+    )
     # Model that reads document images for knowledge Q&A, channel Q&A, and daily chat.
     image_read_model: WSModel | None = Field(default=None, description="Image reading model")
 

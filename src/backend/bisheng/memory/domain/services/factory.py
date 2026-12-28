@@ -77,10 +77,11 @@ def get_resident_service():
 def get_consolidator():
     from bisheng.memory.domain.services.consolidation_content import ConsolidationContent, ExpiredEventRewrite
     from bisheng.memory.domain.services.consolidation_linsight import LinsightRoundConsolidation
+    from bisheng.memory.domain.services.consolidation_model import resolve_memory_prompt
     from bisheng.memory.domain.services.consolidator import Consolidator
 
     def _build():
-        content = ConsolidationContent(get_memory_llm())
+        content = ConsolidationContent(get_memory_llm(), prompt_loader=resolve_memory_prompt)
         service = get_memory_service()
         return Consolidator(
             service=service,

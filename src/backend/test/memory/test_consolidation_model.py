@@ -5,6 +5,7 @@ import json
 from unittest.mock import AsyncMock
 
 import pytest
+from pydantic import ValidationError
 
 from bisheng.api.v1.schemas import WorkstationConfig
 from bisheng.common.errcode.memory import MemoryNoModelError
@@ -14,6 +15,7 @@ from bisheng.llm.domain.services.default_reference_extractor import (
     extract_model_default_references,
 )
 from bisheng.memory.domain.services import consolidation_model
+from bisheng.memory.domain.services.consolidation_prompt import CHAT_INSTRUCTIONS, custom_instructions
 
 
 def test_ac106_memory_llm_saved_and_read_back():
@@ -88,3 +90,70 @@ async def test_ac106_child_tenant_inherits_root_value(monkeypatch):
     inherited = WorkbenchModelConfig.model_validate_json(root_value)
     monkeypatch.setattr(consolidation_model.LLMService, "get_workbench_llm", AsyncMock(return_value=inherited))
     assert await consolidation_model.resolve_memory_model_id() == 9
+
+
+# v3.2.0-beta2 F023: admin-edited conversation prompt.
+
+
+def test_f023_blank_or_default_prompt_is_not_custom():
+    """F023 AC-03: blank text and the built-in prompt both mean "not customised"."""
+    for text in (None, "", " \n ", CHAT_INSTRUCTIONS, CHAT_INSTRUCTIONS.strip().replace("\n", "\r\n")):
+        assert custom_instructions(text) is None
+    assert custom_instructions(" 记录业务术语 \n") == "记录业务术语"
+
+
+def test_f023_prompt_length_limit():
+    """F023 AC-04."""
+    assert WorkbenchModelConfig(memory_prompt="长" * 10000).memory_prompt
+    with pytest.raises(ValidationError):
+        WorkbenchModelConfig(memory_prompt="长" * 10001)
+
+
+async def test_f023_resolve_prompt(monkeypatch):
+    """F023 AC-08: read from the same (inherited) workbench settings as the model."""
+    for cfg, expected in (
+        (WorkbenchModelConfig.model_validate_json('{"memory_prompt":"记录业务术语"}'), "记录业务术语"),
+        (WorkbenchModelConfig(), None),
+        (None, None),
+    ):
+        monkeypatch.setattr(consolidation_model.LLMService, "get_workbench_llm", AsyncMock(return_value=cfg))
+        assert await consolidation_model.resolve_memory_prompt() == expected
+
+
+async def test_f023_prompt_is_hidden_from_ordinary_users(monkeypatch):
+    """F023 AC-09: the projection served to every user drops the prompt and leaves the stored config alone."""
+    from bisheng.dsh.domain.services import model_catalog
+
+    monkeypatch.setattr(model_catalog, "user_workbench_models", AsyncMock(return_value=[]))
+    stored = WorkbenchModelConfig(memory_prompt="内部规则")
+    assert (await model_catalog.project_workbench_config(stored, 1)).memory_prompt is None
+    assert stored.memory_prompt == "内部规则"
+
+
+async def test_f023_settings_api_reads_default_and_normalises_on_save(monkeypatch):
+    """F023 AC-01, AC-03: administrators get the built-in prompt; saving it back stores None."""
+    from types import SimpleNamespace
+
+    from bisheng.llm.api import router
+
+    user = SimpleNamespace(user_id=1)
+    stored = WorkbenchModelConfig(memory_prompt="自定义")
+    monkeypatch.setattr(router, "_resolve_write_target", lambda _user: 1)
+    monkeypatch.setattr(router, "_assert_can_write_system_config", AsyncMock())
+    monkeypatch.setattr(
+        router,
+        "_read_default_metadata",
+        AsyncMock(side_effect=[(stored, False, False), (SimpleNamespace(auto_llm=None), False, False)]),
+    )
+    data = (await router.get_workbench_settings(login_user=user)).data["data"]
+    assert (data["memory_prompt"], data["default_memory_prompt"]) == ("自定义", CHAT_INSTRUCTIONS)
+
+    save = AsyncMock()
+    monkeypatch.setattr(router, "_read_before_snapshot", AsyncMock(return_value=None))
+    monkeypatch.setattr(router, "_audit_system_config_update", AsyncMock())
+    monkeypatch.setattr(router.LLMService, "update_workbench_llm", save)
+    for sent, kept in ((CHAT_INSTRUCTIONS, None), ("新规则", "新规则")):
+        await router.update_workbench_llm(
+            None, login_user=user, config_obj=router.WorkbenchSettingsUpdate(memory_prompt=sent)
+        )
+        assert save.await_args.args[1].memory_prompt == kept

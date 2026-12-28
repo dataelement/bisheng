@@ -1,8 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { PromptDialog } from './KnowledgeModel';
+import { PromptDialog } from './PromptDialog';
 
-vi.mock('./WorkbenchModel', () => ({ defalutPrompt: 'default' }));
 vi.mock('@/controllers/request', () => ({ showApiError: vi.fn() }));
 afterEach(cleanup);
 
