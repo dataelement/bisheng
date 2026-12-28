@@ -2,6 +2,23 @@
 .flatCard {
   --channel-cover-cell-color: 249 155 83;
   --channel-cover-cell-opacity-offset: 0.03;
+  --channel-card-rest: var(--dsh-dark-card-surface, rgb(var(--fill-1)));
+  --channel-card-interactive: var(--dsh-dark-card-surface-hover, rgb(var(--fill-2)));
+  --channel-card-surface: var(--channel-card-rest);
+  background-color: var(--channel-card-surface);
+}
+
+.sourceAvatar {
+  border-color: var(--channel-card-surface);
+}
+
+:global(html[data-bisheng-surface='desktop']:is(.dark, [data-dsh-host-theme='dark'])) .flatCard > p {
+  color: rgb(var(--text-2));
+}
+
+:global(html[data-bisheng-surface='desktop']:is(.dark, [data-dsh-host-theme='dark'])) .flatCard > p:global(.text-text-4),
+:global(html[data-bisheng-surface='desktop']:is(.dark, [data-dsh-host-theme='dark'])) .flatCard time {
+  color: rgb(var(--text-2) / 0.88);
 }
 
 /* Created channels keep the blue cells sampled from the blue artwork. */
@@ -34,6 +51,14 @@
   background-repeat: no-repeat;
   -webkit-mask-image: var(--book-grid-fade);
   mask-image: var(--book-grid-fade);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .flatCard:hover { --channel-card-surface: var(--channel-card-interactive); }
+}
+
+@media not ((hover: hover) and (pointer: fine)) {
+  .flatCard:active { --channel-card-surface: var(--channel-card-interactive); }
 }
 
 /* DSH: the shared body top padding is gone; keep 16px above the first group strip. */

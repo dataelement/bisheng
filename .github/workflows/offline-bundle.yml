@@ -2,6 +2,7 @@ name: Offline bundle
 on:
   push:
     tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
       - 'v*-offline-test-*'
       # Repackage an existing test release without rebuilding its application images.
       - 'offline-bundle/v*-offline-test-*'
@@ -17,10 +18,11 @@ permissions:
   actions: read
 jobs:
   offline-bundle:
+    if: github.event.deleted != true
     strategy:
       fail-fast: false
       matrix:
-        # Current Compose Gateway is amd64-only; test tags exercise the complete amd64 package.
+        # Tag pushes publish the complete amd64 package with the Compose Gateway image.
         include: ${{ fromJSON(github.event_name == 'push' && '[{"arch":"amd64","runner":"ubuntu-latest"}]' || '[{"arch":"amd64","runner":"ubuntu-latest"},{"arch":"arm64","runner":"ubuntu-22.04-arm"}]') }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 180
@@ -80,7 +82,7 @@ jobs:
         ./scripts/collect-images.sh --arch "$ARCH" --version "$VERSION" \
           --env-example "$RUNNER_TEMP/docker/.env.example" "${args[@]}" > images.txt
 
-    - name: Wait for test-tag native images
+    - name: Wait for native images for this tag
       if: github.event_name == 'push'
       env:
         GITHUB_TOKEN: ${{ github.token }}
