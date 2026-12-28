@@ -249,6 +249,7 @@ _PROVIDER_FIELDS = {
     "cloudsway": {"api_key", "base_url", "endpoint"},
     "searXNG": {"server_url", "base_url"},
     "deepseek": {"api_key", "base_url"},
+    "xiaosu": {"api_key"},
 }
 
 

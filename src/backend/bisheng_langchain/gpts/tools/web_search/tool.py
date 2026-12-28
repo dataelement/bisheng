@@ -113,6 +113,7 @@ class SearchTool(ABC):
             "serp": SerpSearch,
             "tavily": TavilySearch,
             "cloudsway": CloudswaySearch,
+            "xiaosu": XiaosuSearch,
             "searXNG": SearXNGSearch,
             "deepseek": DeepSeekSearch,
             "custom": CustomSearch,
@@ -358,6 +359,54 @@ class CloudswaySearch(SearchTool):
                     url=item.get("url"),
                     snippet=item.get("snippet"),
                     site_icon=item.get("thumbnailUrl"),
+                    source=item.get("siteName") or self.get_host_from_url(item.get("url")),
+                    date_published=item.get("datePublished") or item.get("dateLastCrawled"),
+                )
+            )
+        return web_list
+
+
+class XiaosuSearch(SearchTool):
+    """小宿科技 (Xiaosu) smart search.
+
+    Uses the fixed smart-search endpoint with the raw API key in Authorization:
+    ``GET /api/search/smart``; hits are nested under ``webPages.value``.
+    """
+
+    default_base_url = "https://usearch.xiaosuai.com/api/search/smart"
+
+    def __init__(self, *args, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        self.api_key = kwargs.get("api_key")
+        self.base_url = self._get_optional_str(kwargs, "base_url") or self.default_base_url
+        self.headers = {
+            "Authorization": str(self.api_key or ""),
+            "Content-Type": "application/json",
+        }
+
+    def _invoke(self, query: str, **kwargs) -> (str, list):
+        params = {
+            "q": query,
+            "count": 10,
+            "snippetLength": "lite",
+            "enableContent": "true",
+            "contentType": "TEXT",
+        }
+        result = self._requests(self.base_url, method="GET", params=params, headers=self.headers)
+
+        answers = result.get("webPages", {}).get("value", [])
+
+        web_list = []
+        for index, item in enumerate(answers):
+            web_list.append(
+                self.normalize_result_item(
+                    item_id=item.get("id") or item.get("url") or index,
+                    title=item.get("name"),
+                    url=item.get("url"),
+                    # Keep the snippet: content is the whole page and would bloat
+                    # the agent context; web_fetch covers full-text reads.
+                    snippet=item.get("snippet"),
+                    site_icon=item.get("logo"),
                     source=item.get("siteName") or self.get_host_from_url(item.get("url")),
                     date_published=item.get("datePublished") or item.get("dateLastCrawled"),
                 )

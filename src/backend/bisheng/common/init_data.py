@@ -160,7 +160,8 @@ async def init_default_data(*, reference_bootstrap=None):
                     await mark_tenant_usage_modes_fresh(DEFAULT_TENANT_ID)
 
                 await _retire_preset_tools(session)
-                await _ensure_web_fetch_tool(session)
+                await _ensure_preset_tool(session, WEB_SEARCH_TOOL_KEY)
+                await _ensure_preset_tool(session, WEB_FETCH_TOOL_KEY)
 
             # Initialize Databaseconfig while init bypass is still active.
             await settings.init_config()
@@ -193,7 +194,7 @@ async def init_default_data(*, reference_bootstrap=None):
                     dashboard_report.missing_count,
                 )
 
-            await _sync_web_fetch_tool()
+            await _sync_builtin_tools()
 
         except Exception as exc:
             # if the exception involves tables already existing
@@ -475,32 +476,34 @@ async def _retire_preset_tools(session) -> None:
 
 
 WEB_FETCH_TOOL_KEY = "web_fetch"
+WEB_SEARCH_TOOL_KEY = "web_search"
+BUILTIN_TOOL_KEYS = (WEB_SEARCH_TOOL_KEY, WEB_FETCH_TOOL_KEY)
 
 
-def _load_web_fetch_seed() -> tuple[dict, dict]:
-    """Return the (tool type, tool) seed rows of the web fetch tool.
+def _load_preset_tool_seed(tool_key: str) -> tuple[dict, dict]:
+    """Return the (tool type, tool) seed rows of a built-in tool.
 
     The seed JSON is the single source of the tool's name, description,
     parameters and default config (F085 design pitfall 9).
     """
     tools = json.loads(read_from_conf("../database/data/t_gpts_tools.json"))
-    tool = next(item for item in tools if item.get("tool_key") == WEB_FETCH_TOOL_KEY)
+    tool = next(item for item in tools if item.get("tool_key") == tool_key)
     tool_types = json.loads(read_from_conf("../database/data/t_gpts_tools_type.json"))
     tool_type = next(item for item in tool_types if item.get("id") == tool["type"])
     return tool_type, tool
 
 
-async def _ensure_web_fetch_tool(session) -> bool:
-    """Insert the web fetch built-in tool into a database seeded before F085.
+async def _ensure_preset_tool(session, tool_key: str) -> bool:
+    """Insert a built-in tool into a database seeded before the tool existed.
 
-    Returns True when this call inserted the rows.
+    Returns True when this call inserted the tool row.
     """
     from bisheng.core.context.tenant import DEFAULT_TENANT_ID
 
     existing = (
         await session.exec(
             select(GptsTools).where(
-                GptsTools.tool_key == WEB_FETCH_TOOL_KEY,
+                GptsTools.tool_key == tool_key,
                 GptsTools.tenant_id == DEFAULT_TENANT_ID,
                 GptsTools.is_delete == 0,
             )
@@ -508,13 +511,23 @@ async def _ensure_web_fetch_tool(session) -> bool:
     ).first()
     if existing is not None:
         return False
-    type_seed, tool_seed = _load_web_fetch_seed()
-    tool_type = GptsToolsType(
-        **{key: value for key, value in type_seed.items() if key != "id"},
-        tenant_id=DEFAULT_TENANT_ID,
-    )
-    session.add(tool_type)
-    await session.flush()
+    type_seed, tool_seed = _load_preset_tool_seed(tool_key)
+    tool_type = (
+        await session.exec(
+            select(GptsToolsType).where(
+                GptsToolsType.name == type_seed["name"],
+                GptsToolsType.tenant_id == DEFAULT_TENANT_ID,
+                GptsToolsType.is_delete == 0,
+            )
+        )
+    ).first()
+    if tool_type is None:
+        tool_type = GptsToolsType(
+            **{key: value for key, value in type_seed.items() if key != "id"},
+            tenant_id=DEFAULT_TENANT_ID,
+        )
+        session.add(tool_type)
+        await session.flush()
     session.add(
         GptsTools(
             **{key: value for key, value in tool_seed.items() if key not in ("id", "type")},
@@ -523,12 +536,12 @@ async def _ensure_web_fetch_tool(session) -> bool:
         )
     )
     await session.commit()
-    logger.info("Inserted the web fetch built-in tool: type_id={}", tool_type.id)
+    logger.info("Inserted the {} built-in tool: type_id={}", tool_key, tool_type.id)
     return True
 
 
-async def _web_fetch_tool_types_by_tenant() -> dict[int, int]:
-    """Map each tenant that has the web fetch tool to its tool type id."""
+async def _builtin_tool_types_by_tenant() -> dict[int, set[int]]:
+    """Map each tenant to its built-in tool type ids."""
     from bisheng.core.context.tenant import bypass_tenant_filter
 
     with bypass_tenant_filter():
@@ -536,16 +549,20 @@ async def _web_fetch_tool_types_by_tenant() -> dict[int, int]:
             rows = (
                 await session.exec(
                     select(GptsTools.tenant_id, GptsTools.type).where(
-                        GptsTools.tool_key == WEB_FETCH_TOOL_KEY,
+                        GptsTools.tool_key.in_(BUILTIN_TOOL_KEYS),
                         GptsTools.is_delete == 0,
                     )
                 )
             ).all()
-    return {int(tenant_id): int(type_id) for tenant_id, type_id in rows if tenant_id and type_id}
+    result: dict[int, set[int]] = {}
+    for tenant_id, type_id in rows:
+        if tenant_id and type_id:
+            result.setdefault(int(tenant_id), set()).add(int(type_id))
+    return result
 
 
-async def _project_web_fetch_tool_types() -> None:
-    """Project every tenant's web fetch tool type that has no permission projection yet.
+async def _project_builtin_tool_types() -> None:
+    """Project every tenant's built-in tool type that has no permission projection yet.
 
     One read finds the gaps, so a healthy startup writes nothing. Each missing
     projection is written in its own tenant context: the projection repository
@@ -560,11 +577,13 @@ async def _project_web_fetch_tool_types() -> None:
         reconcile_system_owned_resources,
     )
 
-    type_by_tenant = await _web_fetch_tool_types_by_tenant()
+    type_by_tenant = await _builtin_tool_types_by_tenant()
     if not type_by_tenant:
         return
     inventory = await load_system_owned_resource_inventory()
-    specs = tuple(spec for spec in inventory.resources if type_by_tenant.get(spec.tenant_id) == int(spec.resource_id))
+    specs = tuple(
+        spec for spec in inventory.resources if int(spec.resource_id) in type_by_tenant.get(spec.tenant_id, set())
+    )
     missing = [state.resource for state in await inspect_system_owned_resources(specs) if state.state == "MISSING"]
     if not missing:
         return
@@ -581,15 +600,15 @@ async def _project_web_fetch_tool_types() -> None:
                 apply=True,
                 operator_id=SYSTEM_RESOURCE_BOOTSTRAP_OPERATOR_ID,
             )
-            logger.info("Projected the web fetch tool type for tenant {}", spec.tenant_id)
+            logger.info("Projected the built-in tool type for tenant {}", spec.tenant_id)
         except Exception:
-            logger.exception("Failed to project the web fetch tool type for tenant {}", spec.tenant_id)
+            logger.exception("Failed to project the built-in tool type for tenant {}", spec.tenant_id)
         finally:
             current_tenant_id.reset(token)
 
 
-async def _tenants_missing_web_fetch_tool() -> list[int]:
-    """Active child tenants that have no web fetch tool row yet."""
+async def _tenants_missing_builtin_tools() -> list[int]:
+    """Active child tenants that are missing any built-in tool row."""
     from bisheng.core.context.tenant import DEFAULT_TENANT_ID, bypass_tenant_filter
     from bisheng.database.models.tenant import Tenant
 
@@ -598,23 +617,26 @@ async def _tenants_missing_web_fetch_tool() -> list[int]:
             tenant_ids = (
                 await session.exec(select(Tenant.id).where(Tenant.id != DEFAULT_TENANT_ID, Tenant.status == "active"))
             ).all()
-            covered = set(
-                (
-                    await session.exec(
-                        select(GptsTools.tenant_id).where(
-                            GptsTools.tool_key == WEB_FETCH_TOOL_KEY,
-                            GptsTools.is_delete == 0,
-                        )
+            rows = (
+                await session.exec(
+                    select(GptsTools.tenant_id, GptsTools.tool_key).where(
+                        GptsTools.tool_key.in_(BUILTIN_TOOL_KEYS),
+                        GptsTools.is_delete == 0,
                     )
-                ).all()
-            )
-    return [tenant_id for tenant_id in tenant_ids if tenant_id not in covered]
+                )
+            ).all()
+    covered: dict[int, set[str]] = {}
+    for tenant_id, tool_key in rows:
+        if tenant_id:
+            covered.setdefault(int(tenant_id), set()).add(tool_key)
+    required = set(BUILTIN_TOOL_KEYS)
+    return [tenant_id for tenant_id in tenant_ids if not required.issubset(covered.get(int(tenant_id), set()))]
 
 
-async def _sync_web_fetch_tool() -> None:
-    """Make the web fetch tool usable everywhere after an upgrade (F085).
+async def _sync_builtin_tools() -> None:
+    """Make built-in tools usable everywhere after an upgrade (F085).
 
-    Runs on every startup and only fills gaps: child tenants without the tool
+    Runs on every startup and only fills gaps: child tenants without a tool
     get a copy, then every tool type without a permission projection gets one.
     The projection check looks at projections, not rows, so a copy whose
     projection failed is still repaired on the next start. A failure is logged
@@ -624,9 +646,9 @@ async def _sync_web_fetch_tool() -> None:
 
     if getattr(getattr(settings, "multi_tenant", None), "enabled", False):
         try:
-            tenant_ids = await _tenants_missing_web_fetch_tool()
+            tenant_ids = await _tenants_missing_builtin_tools()
         except Exception:
-            logger.exception("Failed to list tenants missing the web fetch tool")
+            logger.exception("Failed to list tenants missing built-in tools")
             tenant_ids = []
         from bisheng.workstation.domain.services import WorkStationService
 
@@ -636,14 +658,14 @@ async def _sync_web_fetch_tool() -> None:
             try:
                 await WorkStationService.acopy_root_builtin_tools_to_tenant(tenant_id)
             except Exception:
-                logger.exception("Failed to copy the web fetch tool to tenant {}", tenant_id)
+                logger.exception("Failed to copy built-in tools to tenant {}", tenant_id)
             finally:
                 current_tenant_id.reset(token)
     if settings.openfga.enabled:
         try:
-            await _project_web_fetch_tool_types()
+            await _project_builtin_tool_types()
         except Exception:
-            logger.exception("Failed to project the web fetch tool; non-admin users cannot use it yet")
+            logger.exception("Failed to project built-in tools; non-admin users cannot use them yet")
 
 
 def upload_preset_minio_file():

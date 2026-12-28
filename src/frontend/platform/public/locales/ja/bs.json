@@ -1187,6 +1187,8 @@
       "cloudsway": "Cloudsway",
       "cloudswayAccessKeyTip": "Cloudsway コンソールで取得します。Endpoint とセットで発行されます。",
       "cloudswayEndpointTip": "Cloudsway コンソールで取得します。識別子だけを入力し、完全な URL は入力しないでください。リクエスト先を変更する場合は、下の Base URL に入力します。",
+      "xiaosu": "Xiaosu スマート検索",
+      "xiaosuApiKeyTip": "Xiaosu コンソールで取得した API Key です。",
       "searXNG": "searXNG",
       "deepseek": "DeepSeek ウェブ検索",
       "serverUrl": "サーバーアドレス",

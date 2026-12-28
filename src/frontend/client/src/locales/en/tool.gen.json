@@ -333,6 +333,7 @@
   "sandboxTestOk": "Reachable",
   "sandboxTestEmpty": "There is no address to test. Enter a sandbox address, or leave the field empty to use the addresses from the deployment setting.",
   "webFetchEngineDeepseek": "DeepSeek Web Fetch",
+  "webFetchEngineXiaosu": "XiaoSu Web Fetch",
   "sandboxSourceDefault": "Default",
   "refresh": "Refresh",
   "pleaseSelect": "Please select",

@@ -86,6 +86,7 @@ class FetchTool(ABC):
     def init_fetch_tool(cls, name: str, **kwargs) -> "FetchTool":
         tool_class: dict[str, type[FetchTool]] = {
             "deepseek": DeepSeekFetch,
+            "xiaosu": XiaosuFetch,
         }
         if name not in tool_class:
             raise ValueError(f"Fetch engine {name} not found.")
@@ -114,7 +115,7 @@ class DeepSeekFetch(FetchTool):
         except requests.RequestException as e:
             raise FetchError(f"请求读取引擎失败（{type(e).__name__}）") from e
         if response.status_code != 200:
-            raise FetchError(self._error_message(response))
+            raise FetchError(_response_error_message(response))
         try:
             result = response.json()
         except ValueError as e:
@@ -123,14 +124,58 @@ class DeepSeekFetch(FetchTool):
             raise FetchError("读取引擎返回的内容格式不正确")
         return {"title": str(result.get("title") or ""), "content": str(result.get("content") or "")}
 
-    @staticmethod
-    def _error_message(response) -> str:
+
+class XiaosuFetch(FetchTool):
+    """小宿科技 (Xiaosu) page reader: POST /api/search/read with the raw API key."""
+
+    default_base_url = "https://usearch.xiaosuai.com/api/search/read"
+
+    def __init__(self, **kwargs) -> None:
+        super().__init__(**kwargs)
+        self.api_key = str(kwargs.get("api_key") or "").strip()
+        self.base_url = str(kwargs.get("base_url") or "").strip() or self.default_base_url
+
+    def is_configured(self) -> bool:
+        return bool(self.api_key)
+
+    def fetch(self, url: str) -> dict[str, str]:
         try:
-            error = response.json().get("error") or {}
+            response = requests.post(
+                self.base_url,
+                json={"url": url, "formats": ["TEXT"], "mode": "fast", "timeout": 30000},
+                headers={"Authorization": self.api_key, "Content-Type": "application/json"},
+                timeout=self.request_timeout,
+            )
+        except requests.RequestException as e:
+            raise FetchError(f"请求读取引擎失败（{type(e).__name__}）") from e
+        if response.status_code != 200:
+            raise FetchError(_response_error_message(response))
+        try:
+            result = response.json()
+        except ValueError as e:
+            raise FetchError("读取引擎返回的内容不是 JSON") from e
+        if not isinstance(result, dict):
+            raise FetchError("读取引擎返回的内容格式不正确")
+        metadata = result.get("metadata")
+        if not isinstance(metadata, dict):
+            metadata = {}
+        return {"title": str(metadata.get("title") or ""), "content": str(result.get("text") or "")}
+
+
+def _response_error_message(response) -> str:
+    try:
+        payload = response.json()
+    except ValueError:
+        payload = None
+    message = None
+    if isinstance(payload, dict):
+        error = payload.get("error")
+        if isinstance(error, dict):
             message = error.get("message")
-        except ValueError:
-            message = None
-        return f"HTTP {response.status_code}：{message or response.text[:200]}"
+        elif isinstance(error, str):
+            message = error
+        message = message or payload.get("message") or payload.get("msg")
+    return f"HTTP {response.status_code}：{message or response.text[:200]}"
 
 
 class WebFetchTool(BaseTool):
