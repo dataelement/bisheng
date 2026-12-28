@@ -527,21 +527,23 @@ function Content({
             validation?.ok &&
             file.data &&
             actualFileId && (
-              <FileProcessingPreview
-                scope={scope}
-                spaceId={spaceId}
-                fileId={actualFileId}
-                file={file.data}
-                defaults={validation.value}
-                processing={{
-                  reference: {
-                    confirmation_id: plan.result.confirmation_id,
-                    plan_digest: plan.result.plan_digest,
-                  },
-                  onChange: (preview) => { filePreview.current = preview; },
-                }}
-                onReady={setPreviewReady}
-              />
+              <div ref={(element) => { element?.toggleAttribute("inert", busy); }}>
+                <FileProcessingPreview
+                  scope={scope}
+                  spaceId={spaceId}
+                  fileId={actualFileId}
+                  file={file.data}
+                  defaults={validation.value}
+                  processing={{
+                    reference: {
+                      confirmation_id: plan.result.confirmation_id,
+                      plan_digest: plan.result.plan_digest,
+                    },
+                    onChange: (preview) => { filePreview.current = preview; },
+                  }}
+                  onReady={setPreviewReady}
+                />
+              </div>
             )}
 
           {plan && (

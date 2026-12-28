@@ -50,7 +50,7 @@ async def test_export_uses_browser_proxy_and_keeps_filters_across_workbooks(monk
                         knowledge_id=12,
                         tenant_id=1,
                         questions=[f"Q{i}", f"Alias{i}"],
-                        answers=f'["A{i}"]',
+                        answers=f'["=A{i}"]',
                         status=int(i == 3),
                     )
                 )
@@ -65,8 +65,8 @@ async def test_export_uses_browser_proxy_and_keeps_filters_across_workbooks(monk
     for i, url in zip((2, 1), urls, strict=True):
         assert url.startswith("/object/temporary/") and url.endswith(".xlsx?signed=yes")
         content = saved[url.split("?")[0].split("/")[-1]]
-        sheet = load_workbook(BytesIO(content)).active
-        assert list(sheet.values) == [("Question", "Answer", "Similar question 1"), (f"Q{i}", f"A{i}", f"Alias{i}")]
+        sheet = load_workbook(BytesIO(content), data_only=True).active
+        assert list(sheet.values) == [("Question", "Answer", "Similar question 1"), (f"Q{i}", f"=A{i}", f"Alias{i}")]
     template = await endpoint.get_export_url()
     assert template.data["url"] == "/object/temporary/qa_export_template.xlsx?signed=yes"
 

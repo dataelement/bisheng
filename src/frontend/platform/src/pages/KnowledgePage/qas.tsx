@@ -329,7 +329,7 @@ export default function QasPage() {
                                     const name = `${title} ${formatDate(new Date(), 'yyyy-MM-dd')}`;
                                     res.file_list.forEach((url, index) => {
                                         const part = res.file_list.length > 1 ? `_${index + 1}` : '';
-                                        downloadFile(checkSassUrl(url), `${name}${part}.xlsx`);
+                                        downloadFile(checkSassUrl(url), `${name}${part}.xlsx`, showApiError);
                                     });
                                 }).catch(showApiError)
                             }} color="default">{t('export')}</Button>}

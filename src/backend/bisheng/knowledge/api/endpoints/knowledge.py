@@ -1021,6 +1021,11 @@ async def get_qa_export_url(
         bio = BytesIO()
         with pd.ExcelWriter(bio, engine="openpyxl") as writer:
             df.to_excel(writer, sheet_name="Sheet1", index=False)
+            # QA values are literal text, including formulas and Excel error literals.
+            for row in writer.sheets["Sheet1"].iter_rows(min_row=2):
+                for cell in row:
+                    if cell.data_type in {"f", "e"}:
+                        cell.data_type = "s"
         file_name = f"{file_pr}_{file_index}.xlsx"
         file_index = file_index + 1
         bio.seek(0)

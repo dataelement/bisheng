@@ -54,6 +54,6 @@ it('downloads each workbook on the signed object route with distinct names', asy
     render(<MemoryRouter><QasPage /></MemoryRouter>);
     fireEvent.click(await screen.findByRole('button', { name: 'export' }));
     await waitFor(() => expect(mock.download).toHaveBeenCalledTimes(2));
-    expect(mock.download).toHaveBeenNthCalledWith(1, urls[0], expect.stringMatching(/_1\.xlsx$/));
-    expect(mock.download).toHaveBeenNthCalledWith(2, urls[1], expect.stringMatching(/_2\.xlsx$/));
+    expect(mock.download).toHaveBeenNthCalledWith(1, urls[0], expect.stringMatching(/_1\.xlsx$/), mock.report);
+    expect(mock.download).toHaveBeenNthCalledWith(2, urls[1], expect.stringMatching(/_2\.xlsx$/), mock.report);
 });
