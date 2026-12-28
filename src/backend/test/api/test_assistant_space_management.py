@@ -1,5 +1,6 @@
 """Knowledge management binds the caller, never the retriever's author identity."""
 
+from contextlib import asynccontextmanager
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
@@ -64,3 +65,59 @@ async def test_space_management_is_bound_to_runtime_user_even_with_shared_retrie
     else:
         assert management not in agent.tools, "Untrusted/public assistant entry acquired management tools"
         builder.assert_not_awaited()
+
+
+async def test_real_rename_command_accepts_internal_request_without_fabricating_an_ip(monkeypatch):
+    from starlette.requests import Request
+
+    from bisheng.knowledge.domain.repositories.knowledge_space_mutation_repository import (
+        KnowledgeSpaceMutationRepository,
+    )
+    from bisheng.knowledge.domain.services import knowledge_space_service as module
+
+    request = Request({"type": "http", "method": "POST", "path": "/internal/assistant/knowledge", "headers": []})
+    owner = object.__new__(module.KnowledgeSpaceService)
+    owner.request = request
+    owner.login_user = SimpleNamespace(user_id=20, user_name="employee", tenant_id=2)
+
+    @asynccontextmanager
+    async def session():
+        yield object()
+
+    monkeypatch.setattr(module, "get_async_db_session", session)
+    monkeypatch.setattr(module, "get_current_tenant_id", lambda: 2)
+    monkeypatch.setattr(
+        KnowledgeSpaceMutationRepository, "get_space", AsyncMock(return_value=SimpleNamespace(name="Space"))
+    )
+    monkeypatch.setattr(
+        KnowledgeSpaceMutationRepository,
+        "get_formal_file",
+        AsyncMock(
+            return_value=SimpleNamespace(
+                id=11,
+                file_name="old.txt",
+                file_level_path="",
+                level=0,
+            )
+        ),
+    )
+    monkeypatch.setattr(KnowledgeSpaceMutationRepository, "resolve_folder_display_path", AsyncMock(return_value="/"))
+    command = await owner.build_file_change_command(
+        action="rename",
+        space_id=7,
+        resource_id=11,
+        resource_type="file",
+        name="new.txt",
+    )
+    assert command.applicant_user_id == 20
+    assert command.ip_address is None
+    assert command.action_snapshot["new_name"] == "new.txt"
+
+
+def test_network_request_audit_ip_behavior_is_unchanged():
+    from starlette.requests import Request
+
+    from bisheng.utils import get_request_ip
+
+    request = Request({"type": "http", "headers": [], "client": ("198.51.100.23", 12345)})
+    assert get_request_ip(request) == "198.51.100.23"
