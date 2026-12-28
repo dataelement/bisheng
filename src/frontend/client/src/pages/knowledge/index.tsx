@@ -265,7 +265,6 @@ export default function Knowledge() {
     const refreshSpaceFileCounts = useCallback((currentSpaceId: string) => {
         const revision = ++recycleCountRefresh.current;
         void queryClient.invalidateQueries({ queryKey: ["knowledgeSpaces"] });
-        void queryClient.invalidateQueries({ queryKey: ["knowledge-recycle-access", currentSpaceId] });
         void getSpaceInfoApi(currentSpaceId).then((detail) => {
             if (revision !== recycleCountRefresh.current) return;
             setActiveSpace((previous) => previous?.id === currentSpaceId

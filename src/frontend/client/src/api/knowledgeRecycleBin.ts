@@ -71,16 +71,6 @@ function recycleBinUrl(spaceId: string) {
     return `/api/v1/knowledge/space/${encodeURIComponent(spaceId)}/recycle_bin`;
 }
 
-export async function getRecycleBinAccess(spaceId: string, signal?: AbortSignal) {
-    const response = await request.get<ApiEnvelope<{ allowed: boolean }>>(recycleBinUrl(spaceId), {
-        params: { access_only: true },
-        showError: false,
-        skipServiceMaintenance: true,
-        signal,
-    });
-    return unwrap(response).allowed;
-}
-
 export async function listRecycleBin(
     spaceId: string,
     filters: RecycleListFilters,

@@ -6,11 +6,11 @@ import { useRecoilValue, useRecoilState } from "recoil";
 import { knowledgeSelectedFilesState } from "../selectionStore";
 import { resolveDownloadErrorMessage } from "./downloadErrorMessage";
 import { EmptyStateIllustration } from "~/components/illustrations";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { FolderPlus, Link2 } from "lucide-react";
 import { LoadingIcon } from "~/components/ui/icon/Loading";
 import { FileStatus, FileType, KnowledgeFile, KnowledgeSpace, SortDirection, SortType, SpaceRole, VisibilityType, batchDownloadApi, batchRetryApi, getFileDownloadApi, importWebLinkApi } from "~/api/knowledge";
-import { getRecycleBinAccess, RECYCLE_BATCH_LIMIT } from "~/api/knowledgeRecycleBin";
+import { RECYCLE_BATCH_LIMIT } from "~/api/knowledgeRecycleBin";
 import { Outlined } from "bisheng-icons";
 import { NotificationSeverity } from "~/common";
 import { buildClientShareUrl } from "~/components/CopyShareLinkButton";
@@ -231,15 +231,7 @@ export function KnowledgeSpaceContent({
     const [searchTagIds, setSearchTagIds] = useState<number[]>([]);
     const [statusFilter, setStatusFilter] = useState<FileStatusFilter[]>([]);
     const [recycleSpaceId, setRecycleSpaceId] = useState<string>();
-    const recycleAccess = useQuery({
-        queryKey: ["knowledge-recycle-access", space.id, user?.id],
-        queryFn: ({ signal }) => getRecycleBinAccess(space.id, signal),
-        enabled: Boolean(space.id) && user?.id != null,
-        retry: false,
-        refetchOnWindowFocus: "always",
-    });
-    const canOpenRecycleBin = recycleAccess.data === true && !recycleAccess.isError;
-    const recycleOpen = recycleSpaceId === space.id && canOpenRecycleBin;
+    const recycleOpen = recycleSpaceId === space.id;
     useEffect(() => {
         setRecycleSpaceId(undefined);
     }, [space.id]);
@@ -1676,9 +1668,6 @@ export function KnowledgeSpaceContent({
                                     ))}
                                 </DropdownMenuContent>
                             </DropdownMenu>
-                            {/* Hide the whole "..." trigger when every item is permission-gated
-                                away — an empty menu is confusing on mobile. */}
-                            {(canUploadFile || canCreateFolder || showShareInMenu || canManageMembers || canDeleteSpace || canOpenRecycleBin) && (
                             <DropdownMenu onOpenChange={(open) => { if (open) ensureSpaceActions(space.id); }}>
                                 <DropdownMenuTrigger asChild disabled={spaceListOpen}>
                                     <button
@@ -1720,15 +1709,13 @@ export function KnowledgeSpaceContent({
                                             <span className={sidebarListMoreMenuLabelClassName}>{localize("com_knowledge.share")}</span>
                                         </DropdownMenuItem>
                                     )}
-                                    {canOpenRecycleBin && (
-                                        <DropdownMenuItem
-                                            className={sidebarListMoreMenuItemClassName}
-                                            onClick={() => setRecycleSpaceId(space.id)}
-                                        >
-                                            <Outlined.Delete className={sidebarListMoreMenuIconClassName} />
-                                            <span className={sidebarListMoreMenuLabelClassName}>{localize("com_knowledge.recycle.title")}</span>
-                                        </DropdownMenuItem>
-                                    )}
+                                    <DropdownMenuItem
+                                        className={sidebarListMoreMenuItemClassName}
+                                        onClick={() => setRecycleSpaceId(space.id)}
+                                    >
+                                        <Outlined.Delete className={sidebarListMoreMenuIconClassName} />
+                                        <span className={sidebarListMoreMenuLabelClassName}>{localize("com_knowledge.recycle.title")}</span>
+                                    </DropdownMenuItem>
                                     {canDeleteSpace && (
                                         <DropdownMenuItem className={sidebarListMoreMenuDangerItemClassName} onClick={() => onDeleteSpace?.()}>
                                             <Outlined.Delete className={sidebarListMoreMenuDangerIconClassName} />
@@ -1737,7 +1724,6 @@ export function KnowledgeSpaceContent({
                                     )}
                                 </SidebarListMoreMenuContent>
                             </DropdownMenu>
-                            )}
                         </div>
                     </div>
                 </div>
@@ -1773,7 +1759,7 @@ export function KnowledgeSpaceContent({
                 canBatchDelete={canBatchDelete}
                 onGoKnowledgeSquare={onGoKnowledgeSquare}
                 canShareSpace={canShareSpace}
-                onOpenRecycleBin={canOpenRecycleBin ? () => setRecycleSpaceId(space.id) : undefined}
+                onOpenRecycleBin={() => setRecycleSpaceId(space.id)}
                 versionManagementEnabled={versionManagementEnabled}
                 hasSimilarSelected={hasSimilarSelected}
                 onProcessSimilar={handleProcessSimilar}

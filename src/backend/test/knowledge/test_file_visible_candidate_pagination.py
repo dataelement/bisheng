@@ -305,7 +305,7 @@ async def test_root_children_reuses_space_authorization_and_scopes_version_query
     ):
         page = await service.list_space_children(space_id=9, page_size=80)
 
-    assert page.data == [{"id": file_row.id}]
+    assert page.data == [{"id": file_row.id, "deletion_status": None}]
     require_read.assert_awaited_once_with(9)
     duplicate_action.assert_not_awaited()
     service.version_repo.find_non_primary_file_ids_by_knowledge_ids.assert_awaited_once_with([9])
@@ -349,6 +349,7 @@ async def test_super_admin_children_reads_business_rows_without_permission_check
 
     with (
         patch(f"{_SERVICE}.KnowledgeDao.aquery_by_id", new=AsyncMock(return_value=space)) as load_space,
+        patch.object(service, "_require_recycle_open_space", new=AsyncMock()) as check_recycle,
         patch(
             f"{_SERVICE}.SpaceFileDao.async_list_children",
             new=AsyncMock(return_value=[file_row]),
@@ -367,9 +368,10 @@ async def test_super_admin_children_reads_business_rows_without_permission_check
     ):
         page = await service.list_space_children(space_id=9, page_size=80)
 
-    assert page.data == [{"id": file_row.id}]
+    assert page.data == [{"id": file_row.id, "deletion_status": None}]
     assert page.has_more is False
     load_space.assert_awaited_once_with(9)
+    check_recycle.assert_awaited_once_with(9, None, listing=True)
     list_children.assert_awaited_once()
     permission_call.assert_not_awaited()
 
@@ -382,6 +384,7 @@ async def test_super_admin_search_reads_business_rows_without_permission_checks(
 
     with (
         patch(f"{_SERVICE}.KnowledgeDao.aquery_by_id", new=AsyncMock(return_value=space)) as load_space,
+        patch.object(service, "_require_recycle_open_space", new=AsyncMock()) as check_recycle,
         patch(
             f"{_SERVICE}.KnowledgeFileDao.aget_file_by_filters",
             new=AsyncMock(return_value=[file_row]),
@@ -403,9 +406,11 @@ async def test_super_admin_search_reads_business_rows_without_permission_checks(
     assert result == {
         "page": 1,
         "page_size": 80,
-        "data": [{"id": file_row.id}],
+        "data": [{"id": file_row.id, "deletion_status": None}],
+        "scope_deletion_status": None,
         "has_more": False,
     }
     load_space.assert_awaited_once_with(9)
+    check_recycle.assert_awaited_once_with(9, None, listing=True)
     list_files.assert_awaited_once()
     permission_call.assert_not_awaited()
