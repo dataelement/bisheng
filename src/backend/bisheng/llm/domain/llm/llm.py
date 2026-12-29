@@ -340,6 +340,11 @@ class BishengLLM(BishengBase, BaseChatModel):
 
     streaming: bool | None = Field(default=None, description="Whether to use streaming output", alias="stream")
     temperature: float | None = Field(default=None, description="Model Generated Temperature")
+    prefer_model_temperature: bool = Field(
+        default=False,
+        exclude=True,
+        description="Let a temperature in the model's advanced parameters win over the one passed in",
+    )
     # DSH: overrides retries for this client only, never the stored provider config.
     max_retries: int | None = Field(default=None, ge=0, description="Per-instance client retry override")
 
@@ -451,6 +456,10 @@ class BishengLLM(BishengBase, BaseChatModel):
             else:
                 default_params["streaming"] = user_kwargs.get("streaming", None)
 
+        if self.prefer_model_temperature:
+            model_temperature = _get_user_kwargs(model_config).get("temperature")
+            if model_temperature is not None:
+                self.temperature = model_temperature
         if self.temperature is not None:
             default_params["temperature"] = self.temperature
         if model_config.get("max_tokens"):

@@ -683,7 +683,11 @@ class LinsightConf(BaseModel):
         "exhausted-transient) within a single task before it fails cleanly. Bounds runaway degradation.",
     )
     waiting_list_url: str = Field(default=None, description="waiting list Jump link")
-    default_temperature: float = Field(default=0, description="Default Temperature at Model Request")
+    default_temperature: float | None = Field(
+        default=None,
+        description="Temperature for models whose advanced parameters set none. "
+        "None = send no temperature, so the provider default applies.",
+    )
     skills_root: str = Field(
         default="data/linsight_skills",
         description="LEGACY: the pre-object-storage on-disk skill root. Skill bundles now live in object "
