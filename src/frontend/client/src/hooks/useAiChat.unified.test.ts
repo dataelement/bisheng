@@ -167,7 +167,10 @@ describe("conversation page", () => {
     emit("c9", { type: "thinking", data: { text: "hmm", call_id: "t" } });
     emit("c9", { type: "text", data: { text: "Hi there" } });
     expect(result.current.messages[1]).toMatchObject({ text: "Hi there", category: "agent_answer", liveRunId: "r1" });
-    expect(result.current.messages[1].events).toEqual([{ type: "thinking", content: "hmm" }]);
+    expect(result.current.messages[1].events).toEqual([
+      { type: "thinking", content: "hmm" },
+      { type: "text", content: "Hi there" },
+    ]);
 
     mockGetAgentMessages.mockResolvedValue([row("101", true, "hello"), row("102", false, "Hi there")]);
     emit("c9", { type: "run_finished" });
@@ -224,6 +227,42 @@ describe("conversation page", () => {
     expect(result.current.messages).toEqual([]);
     expect(result.current.isStreaming).toBe(false);
     expect(mockShowToast).toHaveBeenCalledWith({ message: "department is full", status: "error" });
+  });
+
+  it("stops a new conversation's run when stop was pressed before the server named it", async () => {
+    let answer: (value: unknown) => void = () => undefined;
+    mockSendRunMessage.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+    const { result } = renderChat("new");
+    const onShown = jest.fn();
+    let sent: Promise<unknown> = Promise.resolve();
+    act(() => { sent = result.current.sendMessage("hello", null, { onShown }); });
+    await waitFor(() => expect(onShown).toHaveBeenCalledTimes(1));
+    act(() => result.current.stopGenerating());
+    expect(result.current).toMatchObject({ isStopping: true, isStreaming: true });
+    expect(mockStopConversationRun).not.toHaveBeenCalled();
+    await act(async () => {
+      answer(sendAnswer({ conversation_id: "c5", run_id: "r5", disposition: "started", message_id: "m5" }));
+      await sent;
+    });
+    expect(mockStopConversationRun).toHaveBeenCalledTimes(1);
+    expect(mockStopConversationRun).toHaveBeenCalledWith("c5", "r5");
+    expect(result.current.isStopping).toBe(false);
+  });
+
+  it("forgets an early stop when the send is refused", async () => {
+    let fail: (reason: unknown) => void = () => undefined;
+    mockSendRunMessage.mockReturnValue(new Promise((_resolve, reject) => { fail = reject; }));
+    const { result } = renderChat("new");
+    let sent: Promise<unknown> = Promise.resolve();
+    act(() => { sent = result.current.sendMessage("hello", null); });
+    await waitFor(() => expect(mockSendRunMessage).toHaveBeenCalled());
+    act(() => result.current.stopGenerating());
+    await act(async () => {
+      fail({ message: "refused" });
+      expect(await sent).toBe(false);
+    });
+    expect(mockStopConversationRun).not.toHaveBeenCalled();
+    expect(result.current).toMatchObject({ isStopping: false, isStreaming: false });
   });
 
   it("asks the backend to stop the run on screen", async () => {

@@ -132,6 +132,7 @@ function useChatView(
     retryHistory,
     isStreaming,
     isParsingMedia,
+    isStopping,
     sendMessage: sendChatMessage,
     stopGenerating,
     regenerate: regenerateChatMessage,
@@ -159,15 +160,14 @@ function useChatView(
     exitSelectionMode,
   } = useMessageSelection();
   const isH5 = usePrefersMobileLayout();
-  // Matches the CSS `touch-mobile` variant (≤1023px) so the JS-measured apps
-  // offset stays in sync with the CSS-based welcome-block centering.
   const chatContainerRef = useRef<HTMLDivElement>(null);
   const { contentWidth, isCompactLayout } =
     useChatSurfaceLayout(chatContainerRef);
   // F035: task-mode workspace panel responsive tiers — mirror the daily-mode
   // citation panel (useCitationReferencePanel): ≤576 full-screen overlay,
-  // 577–767 right drawer, 768–1023 portaled right drawer, ≥1024 in-flow docked.
-  // isH5 (above) = ≤767; isCompactLayout = ≤1023.
+  // 577–767 right drawer, then portaled right drawer until the chat area reaches
+  // CHAT_PANEL_DOCK_MIN_WIDTH, from there in-flow docked.
+  // isH5 (above) = ≤767; isCompactLayout = below that width.
   const isPhoneViewport = useMediaQuery("(max-width: 576px)");
   const [exportSheetOpen, setExportSheetOpen] = useState(false);
   const [importModalOpen, setImportModalOpen] = useState(false);
@@ -539,6 +539,7 @@ function useChatView(
     retryHistory,
     isStreaming,
     isParsingMedia,
+    isStopping,
     stopGenerating,
     regenerate,
     selectionState,

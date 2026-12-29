@@ -14,7 +14,7 @@ export function ChatLanding({ model, composerConfigNotice }: ChatLandingProps) {
   const {
     t, isNew, shareToken, landingHasSelection, setLandingHasSelection,
     composerIdentity, inviteQuotaBar, historyError, isLoading,
-    bsConfig, isStreaming, isParsingMedia, canUseTaskMode, taskMode,
+    bsConfig, isStreaming, isParsingMedia, isStopping, canUseTaskMode, taskMode,
     handleToggleTaskMode, chatModel, handleModelChange, handleModelAutoChange,
     handleSend, stopGenerating, inputText, setInputText, selectedOrgKbs,
     knowledgeAccessMessage, setSelectedOrgKbs, dataSource, setDataSource,
@@ -42,6 +42,7 @@ export function ChatLanding({ model, composerConfigNotice }: ChatLandingProps) {
                 disabled={Boolean(historyError) || isLoading || !bsConfig?.models?.length}
                 isStreaming={isStreaming}
                 isParsingMedia={isParsingMedia}
+                isStopping={isStopping}
                 features={{ taskModeEntry: canUseTaskMode, taskMode: taskMode && canUseTaskMode }}
                 onToggleTaskMode={handleToggleTaskMode}
                 placeholder={taskMode ? taskPlaceholder || t('com_linsight_input_placeholder') : undefined}

@@ -4,7 +4,7 @@
  */
 import { LoadingIcon } from "~/components/ui/icon/Loading";
 import { ArrowDownIcon, CornerDownRightIcon } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useSetRecoilState } from "recoil";
 import { Button } from "~/components";
@@ -12,6 +12,7 @@ import type { CitationReferencesDesktopPayload } from "./Messages/Content/Citati
 import type { ArtifactFile } from "~/components/Linsight/Artifacts/artifactUtils";
 import { cn } from "~/utils";
 import AiMessageBubble from "./AiMessageBubble";
+import { useFollowScroll } from "./hooks/useFollowScroll";
 import { SelectionMessagesProvider, SelectAllBelowBanner } from "./MessageSelection";
 import { useMessageSelection } from "~/hooks/useMessageSelection";
 import type { ChatMessage } from "~/api/chatApi";
@@ -105,12 +106,10 @@ export default function AiChatMessages({
     const setChatMobileHeader = useSetRecoilState(store.chatMobileHeaderState);
     const queryClient = useQueryClient();
     const { isActiveForChat } = useMessageSelection();
-    const scrollRef = useRef<HTMLDivElement | null>(null);
     const messagesScrollRevealRef = useScrollRevealRef<HTMLDivElement>();
     const emptyScrollRevealRef = useScrollRevealRef<HTMLDivElement>();
-    const [showScrollBtn, setShowScrollBtn] = useState(false);
-    // Track whether user has manually scrolled up
-    const isUserScrolledUp = useRef(false);
+    const { scrollRef, contentRef, showScrollBtn, scrollToBottom, handleScroll, handleInteraction } =
+        useFollowScroll({ conversationId, messages, isStreaming: !!isStreaming });
 
     const cachedConversationTitle = useMemo(() => {
         if (!conversationId || conversationId === "new") return "";
@@ -148,44 +147,6 @@ export default function AiChatMessages({
         hideShare,
         setChatMobileHeader,
     ]);
-
-    // Check if user is near bottom
-    const checkNearBottom = () => {
-        if (!scrollRef.current) return;
-        const { scrollTop, scrollHeight, clientHeight } = scrollRef.current;
-        const distFromBottom = scrollHeight - scrollTop - clientHeight;
-        const nearBottom = distFromBottom < 100;
-        isUserScrolledUp.current = !nearBottom;
-        setShowScrollBtn(!nearBottom);
-    };
-
-    const scrollToBottom = useCallback(() => {
-        isUserScrolledUp.current = false;
-        const container = scrollRef.current;
-        // Keep the workbench shell out of the message list's scroll.
-        container?.scrollTo({ top: container.scrollHeight, behavior: "smooth" });
-    }, []);
-
-    // Auto-scroll to bottom on new messages — only if user hasn't scrolled up
-    useEffect(() => {
-        if (!isUserScrolledUp.current) {
-            scrollToBottom();
-        }
-    }, [messages, scrollToBottom]);
-
-    // Recheck the scroll affordance when the message content changes height.
-    useEffect(() => {
-        const inner = scrollRef.current?.firstElementChild;
-        if (!inner) return;
-        const observer = new ResizeObserver(checkNearBottom);
-        observer.observe(inner);
-        return () => observer.disconnect();
-    }, [conversationId]);
-
-    // Show/hide scroll-to-bottom button and track user scroll position
-    const handleScroll = () => {
-        checkNearBottom();
-    };
 
     const hasMessages = messages.length > 0;
 
@@ -302,8 +263,11 @@ export default function AiChatMessages({
                             : "pt-4",
                 )}
                 onScroll={handleScroll}
+                onPointerDownCapture={handleInteraction}
+                onKeyDownCapture={handleInteraction}
             >
                 <div
+                    ref={contentRef}
                     className={cn(
                         "flex min-h-full w-full flex-col pt-2 pb-10",
                         contentWidthClassName ?? (knowledgeChatLayout ? "max-w-none" : "max-w-[768px] mx-auto")
@@ -344,20 +308,20 @@ export default function AiChatMessages({
                     </SelectionMessagesProvider>
                 </div>
             </div>
-            </div>
-            {/* Scroll to bottom button */}
+            {/* Inside the message area: the root clips whatever hangs below it. */}
             {showScrollBtn && (
-                <div className="absolute -bottom-4 w-full h-0 flex justify-center z-10">
+                <div className="pointer-events-none absolute inset-x-0 bottom-3 z-10 flex justify-center">
                     <button
                         type="button"
                         onClick={scrollToBottom}
-                        className="flex items-center h-8 justify-center gap-2 rounded-md border border-border-base bg-white/80 px-2.5 text-sm leading-5 text-neutral-800 hover:bg-white/90 transition-colors"
+                        className="pointer-events-auto flex h-8 items-center justify-center gap-2 rounded-md border border-border-base bg-bg-page px-2.5 text-sm leading-5 text-text-1 shadow-sm transition-colors hover:bg-fill-1"
                     >
                         <ArrowDownIcon size={16} />
                         <span className="text-sm">{localize("com_ui.scroll_to_bottom")}</span>
                     </button>
                 </div>
             )}
+            </div>
         </div>
     );
 }

@@ -91,6 +91,8 @@ interface AiChatInputProps {
     isStreaming?: boolean;
     /** True while backend ASR is processing attached media after send. */
     isParsingMedia?: boolean;
+    /** Stop was pressed before the run started; it is carried out once the run is known. */
+    isStopping?: boolean;
     modelOptions?: any[];
     modelValue?: any;
     /**
@@ -105,8 +107,12 @@ interface AiChatInputProps {
     /** New daily conversation: may show the one-time default-model upgrade notice beside the picker. */
     defaultModelNotice?: boolean;
     placeholder?: string;
-    /** files: uploaded file list [{path, name}], null means still uploading */
-    onSend: (text: string, files?: any[] | null, references?: SentComposerReference[]) => void | boolean | Promise<void | boolean>;
+    /**
+     * files: uploaded file list [{path, name}], null means still uploading.
+     * onShown: call it when the message is on screen; the draft is cleared then
+     * instead of when the send resolves. Resolve to false to get it back.
+     */
+    onSend: (text: string, files?: any[] | null, references?: SentComposerReference[], onShown?: () => void) => void | boolean | Promise<void | boolean>;
     onStop: () => void;
     /** Optional controlled value — for filling in preset questions */
     value?: string;
@@ -153,6 +159,7 @@ const AiChatInput = memo(
         disabled = false,
         isStreaming = false,
         isParsingMedia = false,
+        isStopping = false,
         modelOptions,
         modelValue,
         placeholder = '',
@@ -448,29 +455,44 @@ const AiChatInput = memo(
             const sentReferences = textAreaRef.current ? readSentComposerReferences(textAreaRef.current, references) : [];
             const pending = { identity: composerIdentity };
             sendPendingRef.current = pending;
+            // The send may finish after another project draft was opened. Its
+            // result must not touch the new draft's text or attachments.
+            const isCurrent = () => mountedRef.current && composerIdentityRef.current === pending.identity;
+            const clearDraft = () => {
+                setText("");
+                setChatFiles(null);
+                setUploadingFiles([]);
+                // Reset textarea height
+                if (textAreaRef.current) {
+                    textAreaRef.current.style.height = "auto";
+                }
+                setIsTextareaScrollable(false);
+                setIsTextareaScrolling(false);
+                if (textareaScrollHideTimerRef.current) {
+                    window.clearTimeout(textareaScrollHideTimerRef.current);
+                    textareaScrollHideTimerRef.current = null;
+                }
+            };
+            let shown = false;
+            const onShown = () => {
+                if (shown || !isCurrent()) return;
+                shown = true;
+                clearDraft();
+            };
             let accepted: void | boolean;
             try {
-                accepted = await (sentReferences.length ? onSend(trimmed, files, sentReferences) : onSend(trimmed, files));
+                accepted = await onSend(trimmed, files, sentReferences.length ? sentReferences : undefined, onShown);
             } finally {
                 if (sendPendingRef.current === pending) sendPendingRef.current = null;
             }
-            // A lease check may finish after another project draft was opened.
-            // Its result must not clear the new draft's text or attachments.
-            if (accepted === false || !mountedRef.current || composerIdentityRef.current !== pending.identity) return;
-            setText("");
-            setChatFiles(null);
-            setUploadingFiles([]);
+            if (!isCurrent()) return;
+            if (accepted === false) {
+                // The uploader still holds the files; the parent returns the text.
+                if (shown) setChatFiles((prev) => (prev?.length ? prev : chatFiles));
+                return;
+            }
+            if (!shown) clearDraft();
             inputFilesRef.current?.clear();
-            // Reset textarea height
-            if (textAreaRef.current) {
-                textAreaRef.current.style.height = "auto";
-            }
-            setIsTextareaScrollable(false);
-            setIsTextareaScrolling(false);
-            if (textareaScrollHideTimerRef.current) {
-                window.clearTimeout(textareaScrollHideTimerRef.current);
-                textareaScrollHideTimerRef.current = null;
-            }
         }, [text, disabled, blockedByRun, isParsingMedia, fileUploading, filesParsing, onSend, chatFiles, setText, taskMode, supportsVision, supportsImageParsing, showToast, localize, composerIdentity, references]);
 
         // ── Handed-over ask (chatAskHandoff): upload its file, then send unattended ──
@@ -784,6 +806,11 @@ const AiChatInput = memo(
                                     {localize('com_chat.media_parsing')}
                                 </span>
                             )}
+                            {isStopping && (
+                                <span role="status" className="whitespace-nowrap text-xs text-text-3">
+                                    {localize('runComposer.stopping')}
+                                </span>
+                            )}
                             {/* Model select */}
                             {modelSelect && modelOptions && (() => {
                                 const picker = (
@@ -805,6 +832,7 @@ const AiChatInput = memo(
                                     type="button"
                                     className="dsh-composer-submit btn-brand-primary rounded-full bg-primary p-1 text-text-primary outline-offset-4 transition-all duration-200 disabled:cursor-not-allowed disabled:bg-fill-3 disabled:text-text-3 disabled:opacity-100"
                                     onClick={onStop}
+                                    disabled={isStopping}
                                     aria-label="Stop generating"
                                     data-testid="chat-stop-button"
                                 >
