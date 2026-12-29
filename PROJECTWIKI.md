@@ -1,5 +1,11 @@
 # PROJECTWIKI
 
+## Issue172：审批改名前置冲突终态（RED阶段）
+
+当前任务基于PR171合并对象780af955；170尚未部署，不更改其生产实现。本阶段仅新增真实repo→executor.prepare→worker协调的独占MySQL测试与方案，禁止生产、105、提交推送。真实持久化的目的占用/原名变化两类×文件/目录，最终4项预期RED、5项保护对照通过（63.45秒，setup/teardown错误0），包括暂态/未知ValueError传播和APPLYING代际保护。原件/目的资源、原批准实例与request关联保留，无token/steps，错误不是AsyncMock直接制造。
+
+main已确认A+B同一修复：目的重名映射现有18012/18023，原名变化映射18074并指定旧名变化msg；预期仅repository三个已有异常导入及两个拒绝分支，worker不改，不新增code/异常类/catch-all或扩大move/upload。最终9项RED须独立review/checkpoint，再另行授权GREEN。仓内旧ValueError断言调用者已只读审计，未找到依赖这两个拒绝分支的旧类型断言，其他异常语义保留。现场四条相同错误字符串支持假设，但精确request/task关联尚未证明。恢复旧queued须另审请求allowlist、无代际/租约及请求锁，不执行恢复。见[Issue172方案](docs/approval-rename-172-plan.md)。下文170历史候选描述不覆盖本节最新合并/未部署状态。
+
 ## Issue170：并发重命名回归与修复准备（2026-12-29）
 
 当前 105 API／worker 已为 `1539a8e6d483d71a71914839e7f9c13312d439ed`，名称与原生 ToolNode 修复已合并部署；709 项组合回归、真实工作台读及文件／文件夹改名与后代关系核对通过。下文165／166合并前描述保留为历史，不代表当前部署状态。完整67项仍未全部完成，正式环境未访问。
