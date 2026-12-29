@@ -19,7 +19,7 @@ import type { CitationDocumentPreviewState } from '~/components/Chat/Messages/Co
  *  Kept here, not in the panel, so the docked / fullscreen / narrow instances
  *  all agree on the citation being checked. */
 export type SourcePreview = CitationDocumentPreviewState & { badgeIndex?: number };
-import { isHtmlArtifact, openHtmlArtifactViewer, type ArtifactFile } from './artifactUtils';
+import { openHtmlArtifactViewer, opensInNewTab, type ArtifactFile } from './artifactUtils';
 
 export function useWorkspacePanel(versionId: string, conversationId = versionId) {
     const [open, setOpen] = useState(false);
@@ -56,10 +56,10 @@ export function useWorkspacePanel(versionId: string, conversationId = versionId)
         setOpen(false);
     };
 
-    /** Preview a file in place. html artifacts still open in the standalone tab
+    /** Preview a file in place. html artifacts open in the standalone tab in a browser
      *  (needs versionId to resolve the MinIO object key into a presigned link). */
     const openPreview = (file: ArtifactFile) => {
-        if (isHtmlArtifact(file) && !file.directUrl) {
+        if (opensInNewTab(file)) {
             openHtmlArtifactViewer(file, versionId);
             return;
         }

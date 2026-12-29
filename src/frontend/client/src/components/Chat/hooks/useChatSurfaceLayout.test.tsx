@@ -40,7 +40,8 @@ it("measures the combined content region and preserves its composer through inte
   expect(screen.getByRole("textbox")).toBe(input);
   expect(input).toHaveValue("Keep draft");
   act(() => {
-    width = 1100;
+    // The desktop app's default window with its sidebar open.
+    width = 1000;
     resize();
   });
   expect(screen.getByText("dock")).toBeInTheDocument();

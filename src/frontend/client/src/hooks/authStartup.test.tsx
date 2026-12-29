@@ -223,3 +223,22 @@ it('keeps the original startup layer active across consecutive auth fallbacks', 
     layer.remove();
   }
 });
+
+it('keeps the page when a background identity check fails in the desktop app', async () => {
+  mockSnapshot = hostSession;
+  const client = mount();
+  const status = await screen.findByText('Alice|true');
+  mockGetUser.mockRejectedValue(new Error('network'));
+  await act(async () => { await client.refetchQueries(['user']); });
+  expect(client.getQueryState(['user'])?.status).toBe('error');
+  expect(status).toHaveAttribute('data-loading', 'false');
+  expect(screen.getByText('Alice|true')).toBeInTheDocument();
+});
+
+it('still reports loading when the first identity check fails in the desktop app', async () => {
+  mockSnapshot = hostSession;
+  mockGetUser.mockRejectedValue(new Error('network'));
+  const client = mount();
+  await waitFor(() => expect(client.getQueryState(['user'])?.status).toBe('error'));
+  expect(screen.getByText('anonymous|false')).toHaveAttribute('data-loading', 'true');
+});

@@ -14,6 +14,7 @@ import {
     stripCitationMarkers,
     transformPrivateCitations,
 } from '~/components/Chat/Messages/Content/citationUtils';
+import { isDesktopEmbedded } from '~/components/Chat/desktopEmbedding';
 import { reissueAttachmentUrl } from '~/components/Chat/attachments/chatAttachmentUtils';
 import { getShareTokenFromPath } from '~/utils/shareToken';
 
@@ -395,14 +396,23 @@ export function stripEmptyHtmlPlaceholders(md: string): string {
 
 /**
  * True for a deliverable that opens in the standalone sandboxed viewer TAB
- * instead of the in-place preview (see openHtmlArtifactViewer).
- *
- * Single source of truth for the two panel hooks that route the click and for
- * the row hint that marks it, so the marker can never disagree with what the
- * click actually does.
+ * instead of the in-place preview (see opensInNewTab for where).
  */
 export function isHtmlArtifact(file: ArtifactFile): boolean {
     return getFileExtension(file.file_name) === 'html';
+}
+
+/**
+ * Whether a click on the file leaves this page for a new tab.
+ *
+ * Single source of truth for the two panel hooks that route the click and for
+ * the row hint that marks it, so the marker can never disagree with what the
+ * click actually does. The desktop app has no tabs: a new one opens in the
+ * system browser, where the user may not be signed in, so there the report is
+ * previewed in the panel.
+ */
+export function opensInNewTab(file: ArtifactFile): boolean {
+    return isHtmlArtifact(file) && !file.directUrl && !isDesktopEmbedded();
 }
 
 /**

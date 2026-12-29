@@ -2,13 +2,15 @@ import { act, renderHook } from '@testing-library/react';
 import { useWorkspacePanel } from './useWorkspacePanel';
 
 const mockOpenHtml = jest.fn();
+let mockHasTabs = true;
 jest.mock('./artifactUtils', () => ({
-  isHtmlArtifact: (file: { file_name: string }) => file.file_name.endsWith('.html'),
+  opensInNewTab: (file: { file_name: string; directUrl?: string }) => mockHasTabs && file.file_name.endsWith('.html') && !file.directUrl,
   openHtmlArtifactViewer: (...args: unknown[]) => mockOpenHtml(...args),
 }));
 
 const file = { file_id: 'a', file_name: 'a.pdf', file_url: '/a.pdf', directUrl: '/a.pdf' };
 describe('conversation preview lifecycle', () => {
+  beforeEach(() => mockOpenHtml.mockClear());
   it('resets between two ordinary chats even when both have no research version', () => {
     const { result, rerender } = renderHook(({ chat }) => useWorkspacePanel('', chat), { initialProps: { chat: 'one' } });
     act(() => result.current.openPreview(file));
@@ -29,6 +31,15 @@ describe('conversation preview lifecycle', () => {
     const html = { ...file, file_name: 'a.html', directUrl: undefined };
     act(() => result.current.openPreview(html));
     expect(mockOpenHtml).toHaveBeenCalledWith(html, 'v1');
+  });
+  it('previews the HTML report in the panel where a click cannot open a tab', () => {
+    mockHasTabs = false;
+    const { result } = renderHook(() => useWorkspacePanel('v1', 'chat1'));
+    const html = { ...file, file_name: 'a.html', directUrl: undefined };
+    act(() => result.current.openPreview(html));
+    mockHasTabs = true;
+    expect(mockOpenHtml).not.toHaveBeenCalled();
+    expect(result.current).toMatchObject({ open: true, previewFile: html });
   });
   it('opens an ordinary HTML attachment in the shared preview', () => {
     const { result } = renderHook(() => useWorkspacePanel('', 'chat1'));

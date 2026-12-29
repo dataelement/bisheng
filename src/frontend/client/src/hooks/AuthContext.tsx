@@ -217,7 +217,9 @@ const AuthContextProvider = ({
   // 2. The query succeeded with data, but the useEffect that syncs
   //    userQuery.data → Recoil `user` atom hasn't fired yet (render gap)
   const isUserLoading = signingOut || !authReady || (Boolean(platformAuth.snapshot) && (
-    (platformAuth.snapshot?.refresh_mode === 'host' && userQuery.isError) || !userQuery.isFetched || (userQuery.isSuccess && !user)
+    // A background refetch that fails keeps the user it already had: only a first
+    // load without a user blocks the page.
+    (platformAuth.snapshot?.refresh_mode === 'host' && userQuery.isError && !userQuery.data) || !userQuery.isFetched || (userQuery.isSuccess && !user)
   ));
 
   // Make the provider update only when it should
