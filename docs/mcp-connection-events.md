@@ -1,6 +1,25 @@
 # 授权成功页连接诊断（本地候选）
 
-范围：React 独立成功页与 `public/mcp-authorized.html`。未提交、未推送、未部署。主设计为评审文档仓《专家套件-连接诊断埋点设计.md》。本仓不实现网关编号签发、事件采集服务或 Nginx 路由。
+范围包括 React 独立成功页、`public/mcp-authorized.html` 和测试前端的可选 Nginx 采集路由。主设计为评审文档仓《专家套件-连接诊断埋点设计.md》。网关负责签发编号及采集事件。
+
+## 测试前端的同源采集路由
+
+授权成功页将事件提交到当前站点根路径 `/mcp-connection-events`。测试前端的 Nginx 将这一路请求转发给同环境的诊断网关。网关内置成功页由网关自身接收采集请求。
+
+1. 从测试前端取当前生效的 `default.conf`。如果已启用 `compose.frontend-strip.override.yml`，以它实际挂载的配置为输入。
+2. 从网关 [#36](https://github.com/dataelement/bisheng-gateway/pull/36) 对应检出目录提供 `docker/mcp-diagnostic-ingress`。确认测试成功页的外部 Origin 与网关的 `public-url` 或绝对 `success-url` 同源，并确认前端容器可以到达该测试采集网关。
+
+   ```sh
+   python3 docker/managed-mcp-105/render_frontend_diagnostics.py \
+     --base-conf '<测试前端当前生效的 default.conf>' \
+     --gateway-fragments '<已检出的网关目录>/docker/mcp-diagnostic-ingress' \
+     --gateway-origin '<测试采集网关的 HTTP(S) 源地址，不带路径>' \
+     --out-dir '<新建的测试配置目录绝对路径>'
+   ```
+
+   默认定位唯一的 `listen 3001;` 行。测试站点使用其他监听声明时，用 `--listen-directive` 指定该行。HTTPS 上游使用前端容器的系统信任链校验证书。HTTP 上游仅用于获准的隔离测试网络。
+3. 将 `MCP_FRONTEND_DIAGNOSTICS_CONF_DIR` 指向生成目录，把 `docker/managed-mcp-105/compose.frontend-diagnostics.override.yml` 追加到测试前端现有 Compose 文件列表末尾。用实际前端镜像和网络先检查 Compose 解析结果及 `nginx -t`，再按测试环境发布流程更新 `frontend`。如果外层入口还按路径分流，确认它把该根路径送到提供成功页的前端。
+4. 在测试成功页触发一次回跳，核对浏览器请求、Nginx 响应的 `X-Bisheng-Edge-Request-Id` 和网关诊断记录能关联。转发保留浏览器的 Origin，剥离 Cookie、Referer、SSO 令牌和内部身份头。回滚时从测试前端的 Compose 文件列表移除这一份覆盖并恢复此前配置。
 
 ## 页面契约
 

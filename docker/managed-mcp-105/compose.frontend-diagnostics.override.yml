@@ -1,0 +1,14 @@
+# Opt in only on the testing frontend. Append after other frontend overrides.
+services:
+  frontend:
+    volumes:
+      - type: bind
+        source: ${MCP_FRONTEND_DIAGNOSTICS_CONF_DIR:?generated diagnostics directory required}
+        target: /etc/nginx/mcp-connection-diagnostics
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${MCP_FRONTEND_DIAGNOSTICS_CONF_DIR:?generated diagnostics directory required}/default.conf
+        target: /etc/nginx/conf.d/default.conf
+        read_only: true
+        bind: {create_host_path: false}

@@ -13,6 +13,7 @@
 
 - 让授权回跳独立于工作台路由，保留手动返回，并为 React 和静态成功页加入连接诊断编号和事件。配套后端见 #178，网关见 dataelement/bisheng-gateway#36。
 - 增加采集 404／429、断连和重复手动返回用例。见[连接诊断说明](docs/mcp-connection-events.md)。
+- 增加测试前端可选的同源采集反代，复用网关 #36 的采集路由模板。见[配置与回滚步骤](docs/mcp-connection-events.md#测试前端的同源采集路由)。
 
 ### Added（仅RED检查点候选，Issue172）
 
