@@ -1,6 +1,6 @@
 import { Tooltip } from '@bisheng/ui';
 import { Outlined } from 'bisheng-icons';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { searchConversations, type ConversationHit } from '~/api/conversationSearch';
@@ -79,6 +79,7 @@ function SearchPanel({ onClose, onNavigate }: Props & { onClose: () => void }) {
   const [active, setActive] = useState(-1);
   const [keyboardActive, setKeyboardActive] = useState(false);
   const list = useRef<HTMLDivElement>(null);
+  const touchStartY = useRef<number | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const waiting = composing || raw.trim() !== keyword;
   useEffect(() => {
@@ -115,23 +116,15 @@ function SearchPanel({ onClose, onNavigate }: Props & { onClose: () => void }) {
           query.data?.pages.flatMap((page) => page.items.map((hit) => [hit.chat_id, hit] as const)),
         ).values(),
       );
-  const { hasNextPage, isFetching, isError, fetchNextPage } = query;
-  const canLoad = hasNextPage && !isFetching && !isError && !waiting;
-  const load = useCallback(() => {
-    if (canLoad) void fetchNextPage({ cancelRefetch: false });
-  }, [canLoad, fetchNextPage]);
-  useEffect(() => {
-    const container = list.current;
-    if (!container || !canLoad) return;
-    // A short first page or a taller viewport may leave no scrollbar to trigger the next page.
-    const fillViewport = () => {
-      if (container.clientHeight > 0 && container.scrollHeight <= container.clientHeight) load();
-    };
-    fillViewport();
-    const observer = new ResizeObserver(fillViewport);
-    observer.observe(container);
-    return () => observer.disconnect();
-  }, [canLoad, load, query.data]);
+  const load = () => {
+    if (query.hasNextPage && !query.isFetching && !query.isError && !waiting) {
+      void query.fetchNextPage({ cancelRefetch: false });
+    }
+  };
+  // When all ten recent rows fit, a downward gesture won't fire a native scroll event.
+  const loadIfListFits = (node: HTMLDivElement) => {
+    if (node.scrollHeight <= node.clientHeight) load();
+  };
   const open = (hit?: ConversationHit) => {
     if (!hit) return;
     const id = encodeURIComponent(hit.chat_id);
@@ -147,7 +140,7 @@ function SearchPanel({ onClose, onNavigate }: Props & { onClose: () => void }) {
     });
   };
   const selected = active >= 0 ? Math.min(active, hits.length - 1) : -1;
-  const showEmptyState = Boolean(keyword && !waiting && !query.isLoading && !query.isError && !first?.indexing && !hits.length);
+  const showEmptyState = !waiting && query.isSuccess && !first?.indexing && !hits.length;
   const keyClass =
     'inline-flex h-5 min-w-6 items-center justify-center rounded border border-border-base px-1 font-sans text-caption text-text-2';
   return (
@@ -198,7 +191,7 @@ function SearchPanel({ onClose, onNavigate }: Props & { onClose: () => void }) {
             setActive(next);
             setKeyboardActive(true);
             list.current?.querySelector('#hit-' + next)?.scrollIntoView({ block: 'nearest' });
-            if (next >= hits.length - 2) load();
+            if (e.key === 'ArrowDown' && next === hits.length - 1) load();
           }}
         />
         <button
@@ -215,22 +208,39 @@ function SearchPanel({ onClose, onNavigate }: Props & { onClose: () => void }) {
         className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-6 pt-4"
         onScroll={(e) => {
           const node = e.currentTarget;
-          if (node.scrollHeight - node.scrollTop - node.clientHeight < 80) load();
+          if (node.scrollTop > 0 && node.scrollHeight - node.scrollTop - node.clientHeight <= 1) load();
+        }}
+        onWheel={(e) => {
+          if (e.deltaY > 0 && !e.ctrlKey) loadIfListFits(e.currentTarget);
+        }}
+        onTouchStart={(e) => {
+          touchStartY.current = e.touches.length === 1 ? e.touches[0].clientY : null;
+        }}
+        onTouchEnd={(e) => {
+          const start = touchStartY.current;
+          touchStartY.current = null;
+          if (start !== null && start - e.changedTouches[0].clientY > 12) loadIfListFits(e.currentTarget);
         }}
       >
-        <div role="status" className={cn('mb-[3px] px-2.5 text-caption text-text-3', showEmptyState && 'absolute inset-0 flex items-center justify-center text-h4 font-normal')}>
+        <div
+          role="status"
+          className={cn(
+            'px-2.5 text-text-3',
+            showEmptyState ? 'absolute inset-0 flex items-center justify-center text-h4 font-normal' : 'mb-[3px] text-caption',
+          )}
+        >
           {waiting || query.isLoading ? (
             localize('conversationSearch.loading')
           ) : query.isError ? (
             <button type="button" onClick={() => void query.refetch()}>
               {localize('conversationSearch.retry')}
             </button>
-          ) : !keyword ? (
-            localize('conversationSearch.recent')
           ) : first?.indexing ? (
             localize('conversationSearch.indexing')
-          ) : !hits.length ? (
+          ) : showEmptyState ? (
             localize('conversationSearch.empty')
+          ) : !keyword ? (
+            localize('conversationSearch.recent')
           ) : (
             localize('conversationSearch.count', { count: first?.total ?? 0 })
           )}
@@ -290,10 +300,10 @@ function SearchPanel({ onClose, onNavigate }: Props & { onClose: () => void }) {
         </div>
       </div>
       <div className="flex shrink-0 items-center gap-1 border-t border-border-base px-5 py-3 text-caption text-text-3">
-        <kbd className={keyClass}>↑</kbd>
-        <kbd className={keyClass}>↓</kbd>
+        <kbd className={keyClass}><Outlined.ArrowUp size={12} aria-hidden /><span className="sr-only">↑</span></kbd>
+        <kbd className={keyClass}><Outlined.ArrowDown size={12} aria-hidden /><span className="sr-only">↓</span></kbd>
         {localize('conversationSearch.switch')}
-        <kbd className={cn(keyClass, 'ml-3')}>↵</kbd>
+        <kbd className={cn(keyClass, 'ml-3')}><Outlined.CornerDownLeft size={12} aria-hidden /><span className="sr-only">Enter</span></kbd>
         {localize('conversationSearch.open')}
         <kbd className={cn(keyClass, 'ml-3')}>esc</kbd>
         {localize('conversationSearch.close')}

@@ -89,7 +89,7 @@ def search(subject, keyword, offset):
             )
             stmt = stmt.where(or_(first, col(Chat.chat_id).in_(hits))).order_by(case((first, 0), else_=1))
         stmt = stmt.order_by(col(Chat.update_time).desc(), col(Chat.chat_id).desc())
-        page_size = 20 if keyword else 10
+        page_size = 10 if not keyword and offset == 0 else 20
         total = db.exec(select(func.count()).select_from(stmt.order_by(None).subquery())).one()
         page = db.exec(stmt.offset(offset).limit(page_size)).all()
         ids = [c.chat_id for c in page]

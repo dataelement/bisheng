@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { ConversationSearch } from './ConversationSearch';
@@ -30,7 +30,7 @@ function Screen() {
 
 it('opens from Ctrl+K, waits for composition, navigates and returns to live chat', async () => {
   const search = searchConversations as jest.Mock;
-  search.mockResolvedValueOnce({ items: [], total: 0 }).mockResolvedValue({
+  search.mockResolvedValueOnce({ items: [{ chat_id: 'recent', title: 'Recent', flow_type: 15 }], total: 1 }).mockResolvedValue({
     items: [{ chat_id: 'old', title: 'Plan', flow_type: 10, flow_id: 'flow', target: '15', snippet: 'A+B' }],
     total: 1,
   });
@@ -63,13 +63,15 @@ it('opens from Ctrl+K, waits for composition, navigates and returns to live chat
   await waitFor(() => expect(screen.queryByText('a+b')).toBeNull());
 });
 
-it('fills a tall viewport without a scroll event and stops on a repeated offset', async () => {
+it.each(['wheel', 'touch'])('waits for a downward %s gesture when all ten recent rows fit', async (gesture) => {
   jest.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(500);
   jest.spyOn(Element.prototype, 'scrollHeight', 'get').mockReturnValue(500);
   const search = jest.mocked(searchConversations);
   search.mockImplementation(async (_, offset) => ({
-    items: [{ chat_id: String(offset), title: `Offset ${offset}`, flow_type: 15, flow_id: '', updated: '' }],
-    total: 21, next: 10, indexing: false,
+    items: Array.from({ length: offset ? 20 : 10 }, (_, i) => ({
+      chat_id: String(offset + i), title: `Chat ${offset + i + 1}`, flow_type: 15, flow_id: '', updated: '',
+    })),
+    total: 31, next: 10, indexing: false,
   }));
   render(
     <QueryClientProvider client={new QueryClient()}>
@@ -79,20 +81,34 @@ it('fills a tall viewport without a scroll event and stops on a repeated offset'
     </QueryClientProvider>,
   );
   fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
-  await screen.findByText('Offset 10');
-  fireEvent.scroll(screen.getByRole('listbox').parentElement!);
+  await screen.findByText('Chat 10');
+  const list = screen.getByRole('listbox').parentElement!;
+  fireEvent.wheel(list, { deltaY: -20 });
+  expect(search).toHaveBeenCalledTimes(1);
+  expect(screen.getAllByRole('option')).toHaveLength(10);
+  if (gesture === 'wheel') {
+    fireEvent.wheel(list, { deltaY: 20 });
+  } else {
+    const start = { clientX: 40, clientY: 200 };
+    fireEvent.touchStart(list, { touches: [start], changedTouches: [start] });
+    fireEvent.touchEnd(list, { touches: [], changedTouches: [{ clientX: 40, clientY: 100 }] });
+  }
+  await screen.findByText('Chat 30');
+  expect(screen.getAllByRole('option')).toHaveLength(30);
+  // A repeated cursor must not trigger another request.
+  fireEvent.wheel(list, { deltaY: 20 });
   expect(search.mock.calls.map(([, offset]) => offset)).toEqual([0, 10]);
 });
 
-it('scrolls beyond the first ten recent chats and stops after the last page', async () => {
+it('appends twenty recent chats at the bottom and stops after the final partial page', async () => {
   const search = jest.mocked(searchConversations);
-  const items = Array.from({ length: 21 }, (_, index) => ({
+  const items = Array.from({ length: 31 }, (_, index) => ({
     chat_id: String(index), title: `Chat ${index + 1}`, flow_type: 15, flow_id: '', updated: '',
   }));
-  search.mockImplementation(async (_, offset) => ({
-    items: items.slice(offset, offset + 10), total: items.length,
-    next: offset + 10 < items.length ? offset + 10 : null, indexing: false,
-  }));
+  search.mockImplementation(async (_, offset) => {
+    const end = offset === 0 ? 10 : offset + 20;
+    return { items: items.slice(offset, end), total: items.length, next: end < items.length ? end : null, indexing: false };
+  });
   render(
     <QueryClientProvider client={new QueryClient()}>
       <MemoryRouter>
@@ -105,16 +121,93 @@ it('scrolls beyond the first ten recent chats and stops after the last page', as
   const list = screen.getByRole('listbox').parentElement!;
   expect(list).toHaveClass('overflow-y-auto', 'overscroll-contain');
   expect(screen.getAllByRole('option')).toHaveLength(10);
-  Object.defineProperties(list, { scrollHeight: { value: 800 }, clientHeight: { value: 200 } });
-  fireEvent.scroll(list, { target: { scrollTop: 200 } });
+  Object.defineProperties(list, {
+    scrollHeight: { get: () => list.querySelectorAll('[role=option]').length * 44 },
+    clientHeight: { value: 200 },
+  });
+  fireEvent.scroll(list, { target: { scrollTop: 230 } });
   expect(search).toHaveBeenCalledTimes(1);
-  fireEvent.scroll(list, { target: { scrollTop: 550 } });
-  await screen.findByText('Chat 20');
+  const scrollToEnd = () => fireEvent.scroll(list, { target: { scrollTop: list.scrollHeight - list.clientHeight } });
+  scrollToEnd();
+  await screen.findByText('Chat 30');
+  expect(screen.getAllByRole('option')).toHaveLength(30);
+  scrollToEnd();
+  await screen.findByText('Chat 31');
+  scrollToEnd();
+  expect(screen.getAllByRole('option')).toHaveLength(31);
+  expect(search.mock.calls.map(([word, offset]) => [word, offset])).toEqual([['', 0], ['', 10], ['', 30]]);
+});
+
+it('resets pagination on clear, dismisses on outside click and opens the selected chat', async () => {
+  const search = jest.mocked(searchConversations);
+  const items = Array.from({ length: 31 }, (_, i) => ({
+    chat_id: String(i), title: `Result ${i}`, flow_type: 15, flow_id: '', updated: '',
+  }));
+  search.mockImplementation(async (word, offset) => {
+    const end = word ? offset + 20 : offset + 10;
+    return { items: items.slice(offset, end), total: items.length, next: end < items.length ? end : null, indexing: false };
+  });
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter>
+        <Screen />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+  const open = () => fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+  open();
+  const input = await screen.findByRole('combobox');
+  await screen.findByText('Result 9');
+  fireEvent.change(input, { target: { value: 'Result' } });
+  await waitFor(() => expect(screen.getAllByRole('option')).toHaveLength(20));
+  const list = screen.getByRole('listbox').parentElement!;
+  Object.defineProperties(list, { scrollHeight: { value: 900 }, clientHeight: { value: 300 } });
   fireEvent.scroll(list, { target: { scrollTop: 600 } });
-  await screen.findByText('Chat 21');
-  fireEvent.scroll(list);
-  expect(screen.getAllByRole('option')).toHaveLength(21);
-  expect(search.mock.calls.map(([word, offset]) => [word, offset])).toEqual([['', 0], ['', 10], ['', 20]]);
+  await waitFor(() => expect(screen.getAllByRole('option')).toHaveLength(31));
+  fireEvent.change(input, { target: { value: '' } });
+  await screen.findByText('conversationSearch.recent');
+  expect(screen.getAllByRole('option')).toHaveLength(10);
+  expect(list.scrollTop).toBe(0);
+  expect(search.mock.calls.map(([word, offset]) => [word, offset])).toEqual([
+    ['', 0], ['Result', 0], ['Result', 20], ['', 0],
+  ]);
+  fireEvent.pointerDown(document.body);
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  open();
+  fireEvent.click(await screen.findByText('Result 2'));
+  await screen.findByText('/c/2');
+  expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+it('debounces the final keyword for 300 ms, shows the empty state and closes on Escape', async () => {
+  jest.useFakeTimers();
+  try {
+    const search = jest.mocked(searchConversations);
+    search.mockResolvedValue({ items: [], total: 0, next: null, indexing: false });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter>
+          <Screen />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'conversationSearch.label' }));
+    const input = await screen.findByRole('combobox');
+    expect(input).toHaveFocus();
+    expect(await screen.findByText('conversationSearch.empty')).toBeVisible();
+    fireEvent.change(input, { target: { value: 'pla' } });
+    act(() => jest.advanceTimersByTime(200));
+    fireEvent.change(input, { target: { value: 'plan' } });
+    act(() => jest.advanceTimersByTime(299));
+    expect(search).toHaveBeenCalledTimes(1);
+    act(() => jest.advanceTimersByTime(1));
+    expect(search.mock.calls.map(([word, offset]) => [word, offset])).toEqual([['', 0], ['plan', 0]]);
+    expect(await screen.findByText('conversationSearch.empty')).toBeVisible();
+    fireEvent.keyDown(input, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+  } finally {
+    jest.useRealTimers();
+  }
 });
 
 it('keeps a history window while the live answer changes and pages in both directions', async () => {
