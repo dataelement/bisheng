@@ -1,5 +1,9 @@
 # PROJECTWIKI
 
+## 专家套件重命名接入（Issue #150，基线 b6a1f06e）
+
+新增 `bisheng_knowledge_file_rename`，文件和文件夹共用可信 `Request/login_user` 的 `KnowledgeSpaceRenameService`，复用 GUI 的权限、直接改名与审批服务。MCP 包装仅取得已认证调用身份；原生助手接线由主线程另行集成。契约、调用图、测试及已知并发/撤回限制见 [后端重命名说明](docs/suite-resource-rename.md)，对应 [变更记录](CHANGELOG.md)。本地测试不代表 105 验收；PR 保持草稿，审查与部署由主线程统一执行。
+
 本文档记录中粮 1125 分支上“知识库检索逐条独立展示”功能的设计和实现，面向后续维护者。范围只限该功能，不覆盖整个毕昇仓库；仓库级文档见 `docs/` 和 `features/`。变更记录见 [CHANGELOG.md](./CHANGELOG.md)。
 
 ## 1. 项目概述
