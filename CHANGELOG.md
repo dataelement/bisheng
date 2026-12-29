@@ -5,6 +5,14 @@
 
 ## [Unreleased]
 
+### Fixed（候选，Issue172）
+
+- 仅审批rename manifest原名变化映射现有18074并指定消息、目的占用映射目录18012/文件18023，进入既有worker永久失败路径；不改worker或其他拒绝条件。冻结9项真实MySQL GREEN，扩展29项通过；整个build_rename_manifest行15/15、分支12/12覆盖100%，既有saga/worker/暂态/重试70项通过。main独立全部88真实DB通过（150.97秒、63条既有警告）及709组合通过（54.84秒、3条既有警告）；双轮独立Codex各45/50无阻塞；合并及105 DM门禁另行记录；无原queued恢复、无新public endpoint。见[GREEN报告](docs/approval-rename-172-green.md)与[PROJECTWIKI](PROJECTWIKI.md)（ref #172）。
+
+### Added（仅RED检查点候选，Issue172）
+
+- 新增真实独占MySQL的审批rename manifest→executor→worker协调回归：真实原名变化/目的占用触发4项预期terminal失败RED，最终5项暂态/未知ValueError及APPLYING对照通过（63.45秒，setup/teardown错误0）；原件、审批关联及token/steps保护保留。生产未修改，main独立复核与checkpoint待完成。main已确认A+B映射到现有18012/18023/18074，预期仅repository两分支，worker不改；旧ValueError调用者静态审计完成，最终9项RED仍待独立review/checkpoint和另行GREEN授权。最小typed方案与旧queued合法恢复门槛见[方案](docs/approval-rename-172-plan.md)和[PROJECTWIKI](PROJECTWIKI.md)（ref #172）。不是105根因逐请求关联证明或修复完成声明。
+
 ### Fixed（候选，Issue170）
 
 - 两个direct rename在同一空间行锁和session内完成当前资源读取、原范围判重与更新/commit；文件重建及更新时间留在锁释放后。审批executor未接入direct helper，公开参数、后缀和网页标题metadata规则不变。固定真实MySQL核心6项GREEN，最终边界/互斥共59项通过，五个变更函数行62/62及分支24/24覆盖；原709组合重新运行全部通过，3条既有警告；两轮独立Codex各45/50。完整外部审批saga、合并及105 DM验证仍待完成；不是部署完成声明。见[GREEN候选](docs/atomic-rename-170-green.md)、[计划](docs/atomic-rename-170-plan.md)及[PROJECTWIKI](PROJECTWIKI.md)（ref #170）。
