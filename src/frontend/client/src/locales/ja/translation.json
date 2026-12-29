@@ -380,7 +380,7 @@
   "com_notifications_action_app_stopped_by_admin": "あなたのアプリ「{{target}}」は管理者によりオフラインにされました。アクセス入口にはオフラインの案内が表示されます",
   "com_notifications_action_app_resumed_by_admin": "あなたのアプリ「{{target}}」は管理者により再びオンラインにされました",
   "com_notifications_action_app_publish_iteration_failed": "「{{target}}」の審査は承認されましたが、新しいバージョンは公開できませんでした。稼働中のバージョンは影響を受けていません。修正のうえ再度 bisheng deploy を実行してください",
-  "com_notifications_action_approval_instance_cancelled": "あなたの「{{target}}」審査申請はキャンセルされました",
+  "com_notifications_action_approval_instance_cancelled": "「{{target}}」の審査申請をキャンセルしました",
   "com_notifications_action_menu_grant_revoked": "メニュー「{{target}}」へのアクセス権限は取り消されました",
   "com_notifications_action_revoked_channel_admin": "チャンネル「{{target}}」の管理者ではなくなりました",
   "com_notifications_action_revoked_knowledge_space_admin": "ナレッジスペース「{{target}}」の管理者ではなくなりました",
