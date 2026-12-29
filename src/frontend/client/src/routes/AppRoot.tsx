@@ -1,15 +1,20 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { Outlet, useLocation } from "react-router-dom";
+import { useRecoilState, useRecoilValue } from "recoil";
 import { useUnactivate } from "react-activation";
 import type { ContextType } from "~/common";
+import { MobileNav } from "~/components/Nav";
 import { useAuthContext } from "~/hooks";
+import { useClientEnvironment } from "~/hooks/useClientEnvironment";
 import { normalizeAppChatReturn, writeAppChatReturnTo } from "~/pages/appChat/appChatOrigin";
-import { cn } from "~/utils";
+import store from "~/store";
 
 export default function AppRoot() {
   const location = useLocation();
   const { isAuthenticated } = useAuthContext();
-  const [navVisible, setNavVisible] = useState(true);
+  const { channel, layout: { isNarrowViewport } } = useClientEnvironment();
+  const [navVisible, setNavVisible] = useRecoilState(store.chatHistoryDrawerOpen);
+  const mobileNavHidden = useRecoilValue(store.chatMobileNavHiddenState);
   const isAppConversationRoute = /^\/app\/[^/]+\/[^/]+\/[^/]+(?:\/|$)/.test(
     location.pathname,
   );
@@ -78,27 +83,22 @@ export default function AppRoot() {
   // Root uses h-full so it fills the MainLayout panel whatever that panel's
   // height is; inner height math is relative (100%) too.
   return (
-    <div className="h-full w-full overflow-hidden">
-      <div
-        className={cn(
-          "flex h-full w-full overflow-hidden bg-white",
-          isAppConversationRoute
-            ? " touch-mobile:p-0 max-[768px]:p-0"
-            : " touch-mobile:p-0",
-        )}
-      >
-        <div
-          className={cn(
-            "relative z-0 flex h-full w-full overflow-hidden",
-            "bg-white p-0",
-          )}
-        >
-          {/* Chat panel (routed) */}
-          <div className="relative flex h-full max-w-full min-w-0 flex-1 flex-col overflow-hidden">
-            <div className="min-h-0 min-w-0 flex-1 overflow-hidden bg-white">
-              <Outlet
-                context={{ navVisible, setNavVisible } satisfies ContextType}
-              />
+    <div className="dsh-chat-root flex h-[100dvh] max-h-[100dvh] min-w-0 flex-col overflow-hidden">
+      <div className="flex min-h-0 flex-1 overflow-hidden">
+        <div className="relative z-0 flex min-h-0 w-full flex-1 overflow-hidden">
+          <div className="relative flex min-h-0 max-w-full flex-1 flex-col overflow-hidden">
+            {channel !== "desktop" && isNarrowViewport && !mobileNavHidden ? (
+              <div className="shrink-0 overflow-hidden rounded-t-xl bg-white">
+                <MobileNav
+                  variant="chat"
+                  navVisible={navVisible}
+                  setNavVisible={setNavVisible}
+                  persistNavVisibleInLocalStorage={false}
+                />
+              </div>
+            ) : null}
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+              <Outlet context={{ navVisible, setNavVisible } satisfies ContextType} />
             </div>
           </div>
         </div>
