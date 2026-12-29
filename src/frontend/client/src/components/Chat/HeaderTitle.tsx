@@ -1,6 +1,5 @@
 import { useClientEnvironment } from "~/hooks/useClientEnvironment";
 import { Outlined } from "bisheng-icons";
-import { useLocation } from "react-router-dom";
 import { useLocalize } from "~/hooks";
 import { cn } from "~/utils";
 import ShareChat from "../Share/ShareChat";
@@ -30,18 +29,16 @@ export default function HeaderTitle({
   workspaceOpen?: boolean;
 }) {
   const localize = useLocalize();
-  const { pathname } = useLocation();
   const {
     channel,
     capabilities,
-    layout: { isNarrowViewport, isCompactViewport },
+    layout: { isNarrowViewport },
   } = useClientEnvironment();
-  const isAppChatRoute = pathname.includes("/app/");
   const normalizedTitle =
     conversation?.title != null && String(conversation.title).trim() !== ""
       ? String(conversation.title).trim()
       : localize("com_ui_new_chat");
-  // Only compact web layouts merge the app title into MobileNav.
+  // Narrow web layouts show the title in MobileNav.
   if (
     capabilities?.hasHostChatHeader ||
     (channel === "web" && isNarrowViewport)
