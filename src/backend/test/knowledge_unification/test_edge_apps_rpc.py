@@ -74,6 +74,23 @@ async def test_hidden_app_never_writes_recent_or_pin(workstation, kind):
     case.pin.assert_not_called()
 
 
+@pytest.mark.parametrize("visible", [True, False])
+async def test_hosted_pin_requires_app_visibility(workstation, visible):
+    case = workstation
+    case.visible = visible
+    case.apps.return_value[0][0]["flow_type"] = case.module.FlowType.HOSTED_APP.value
+    response = await post(case.app, "/api/v1/workstation/app/used/pin", {"flow_id": FLOW})
+    case.check.assert_awaited_once_with(case.user, resource_type="app", resource_id=FLOW, action="visible")
+    if visible:
+        assert response.json()["status_code"] == 200
+        case.pin.assert_called_once_with(
+            user_id=case.user.user_id, type=case.module.USED_APP_PIN_TYPE, type_detail=FLOW
+        )
+    else:
+        assert response.json()["status_code"] == 403
+        case.pin.assert_not_called()
+
+
 @pytest.mark.parametrize("fault", ["missing", "offline", "unsupported_type"])
 async def test_pin_keeps_original_catalog_state_rules_before_permission(workstation, fault):
     case = workstation
@@ -82,7 +99,7 @@ async def test_pin_keeps_original_catalog_state_rules_before_permission(workstat
     elif fault == "offline":
         case.apps.return_value[0][0]["status"] = -100
     else:
-        case.apps.return_value[0][0]["flow_type"] = 35
+        case.apps.return_value[0][0]["flow_type"] = case.module.FlowType.LINSIGHT.value
     error = case.module.UsedAppNotOnlineError if fault == "offline" else case.module.UsedAppNotFoundError
     with pytest.raises(error):
         await post(case.app, "/api/v1/workstation/app/used/pin", {"flow_id": FLOW})

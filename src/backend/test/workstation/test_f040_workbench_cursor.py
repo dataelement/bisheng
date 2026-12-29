@@ -86,8 +86,9 @@ async def test_used_apps_empty_history_returns_empty_list():
     user = MagicMock()
     user.is_admin.return_value = False
     user.user_id = 7
-    with patch.object(
-        apps_mod.MessageSessionDao, "get_user_used_apps", new_callable=AsyncMock, return_value=[], create=True
+    with (
+        patch.object(apps_mod.MessageSessionDao, "get_user_used_apps", new_callable=AsyncMock, return_value=[]),
+        patch.object(apps_mod.UserLinkDao, "get_user_link", return_value=[]),
     ):
         resp = await apps_mod.get_used_apps(login_user=user, page=1, limit=20)
     assert resp.data == {"list": [], "total": 0}

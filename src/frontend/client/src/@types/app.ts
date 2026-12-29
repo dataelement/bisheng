@@ -8,6 +8,7 @@ export interface AppItem {
   tags?: TagItem[];
   user_id: string;
   is_pinned?: boolean; // Pinned state from backend
+  last_used_time?: string | null; // Actual use, independent of the time it was pinned
   last_chat_time?: string; // ISO date of last conversation
   last_chat_id?: string; // Last conversation ID (for "continue chat")
   /** ReBAC relation-model ``share_app`` — hide share UI when false */

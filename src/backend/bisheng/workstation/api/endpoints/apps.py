@@ -119,7 +119,7 @@ async def get_uncategorized_chat(
 
 @router.get("/app/used")
 async def get_used_apps(login_user=LoginUserDep, page: int = 1, limit: int = 20, flow_type: int | None = None):
-    """List the apps the user has recently used (pinned-first, then by last-used).
+    """Show pins first, ranked by the more recent of pinning and actual use.
 
     The candidate set is the user's own used-app history — bounded per-user, so it
     stays on the offset ``{list, total}`` contract (INV-6 exemption: per-user
@@ -155,7 +155,12 @@ async def get_used_apps(login_user=LoginUserDep, page: int = 1, limit: int = 20,
 
     flow_ids = list(last_used_time_map.keys())
     pinned_links = UserLinkDao.get_user_link(login_user.user_id, [USED_APP_PIN_TYPE])
-    pinned_flow_ids = {link.type_detail for link in pinned_links}
+    # Keep actual usage intact so unpinning restores the original history.
+    # The link ID breaks ties on databases with second-precision timestamps.
+    pin_order = {}
+    for link in pinned_links:
+        rank = (link.create_time.timestamp() if link.create_time else 0, link.id or 0)
+        pin_order[link.type_detail] = max(rank, pin_order.get(link.type_detail, (0, 0)))
 
     with strict_tenant_filter():
         apps, _ = await FlowDao.aget_all_apps(id_list=flow_ids, status=FlowStatus.ONLINE.value, page=0, limit=0)
@@ -173,11 +178,11 @@ async def get_used_apps(login_user=LoginUserDep, page: int = 1, limit: int = 20,
 
     def sort_key(app):
         app_id = app["id"]
-        is_pinned = app_id in pinned_flow_ids
         used_time = last_used_time_map.get(app_id)
-        return (not is_pinned, -used_time.timestamp() if used_time else 0)
+        pinned_at, pin_id = pin_order.get(app_id, (0, 0))
+        return (app_id in pin_order, max(pinned_at, used_time.timestamp() if used_time else 0), pin_id)
 
-    apps.sort(key=sort_key)
+    apps.sort(key=sort_key, reverse=True)
 
     total = len(apps)
     # Slice BEFORE enrichment so tags / logo / can_share only decorate the page.
@@ -194,7 +199,7 @@ async def get_used_apps(login_user=LoginUserDep, page: int = 1, limit: int = 20,
     result = []
     for app in page_items:
         app_id = app["id"]
-        app["is_pinned"] = app_id in pinned_flow_ids
+        app["is_pinned"] = app_id in pin_order
         app["last_used_time"] = last_used_time_map.get(app_id)
         app["logo"] = WorkFlowService.get_logo_share_link(app.get("logo"))
         app["tags"] = resource_tag_dict.get(app_id, [])
@@ -233,8 +238,9 @@ async def record_used_app(
 @router.post("/app/used/pin")
 async def pin_used_app(login_user=LoginUserDep, data: UsedAppPin = Body(..., description="App to pin")):
     flow_id = data.flow_id
-    # Resolve the same tenant-scoped assistant/workflow catalog used by the list.
-    apps, _ = await FlowDao.aget_all_apps(id_list=[flow_id], page=0, limit=0)
+    # Match the recent list even when the caller can see multiple tenants.
+    with strict_tenant_filter():
+        apps, _ = await FlowDao.aget_all_apps(id_list=[flow_id], page=0, limit=0)
     if not apps:
         raise UsedAppNotFoundError(flow_id=flow_id)
     app_info = apps[0]
@@ -245,6 +251,8 @@ async def pin_used_app(login_user=LoginUserDep, data: UsedAppPin = Body(..., des
         object_type = "assistant"
     elif app_info["flow_type"] == FlowType.WORKFLOW.value:
         object_type = "workflow"
+    elif app_info["flow_type"] == FlowType.HOSTED_APP.value:
+        object_type = "app"
     else:
         raise UsedAppNotFoundError(flow_id=flow_id)
 
