@@ -2,8 +2,8 @@
 
 本轮新增能力与重命名工具的可导入接口定义见 [专家套件 OpenAPI 源码](../../../../docs/api/expert-suite-rename-upload-types.openapi.yaml)，仅含本轮 3 个文档页，均为 developing；原有接口未重新打包，未导入或发布 Apifox。
 
-统一的远程 MCP 服务承载 F067 的 10 个知识资源和知识文件工具，F090 的 3 个回收站工具，以及中粮专家套件使用的 5 个知识空间目录、移动和标签工具、一次性上传令牌、只读上传类型能力和共用重命名工具，共 21 项。
-MCP 的 JSON 合同由 MCP 层适配，操作复用对应的 `/api/v2/filelib/` 业务校验。
+统一的远程 MCP 服务承载 F067 的 10 个知识资源和知识文件工具、F090 的 3 个回收站工具，以及目录、移动、标签、一次性上传凭证、共用重命名、只读上传类型能力，共 21 项。只读员工发现 6 项；读写员工发现 17 项，删除类工具仍不向员工 PAT 开放。
+MCP 的 JSON 合同由 MCP 层适配，操作复用已有业务服务及权限校验；重命名复用 GUI 服务，不新增 v2 重命名接口。
 
 新增专家套件 `bisheng_knowledge_file_rename`：只在知识空间（type=3）重命名文件或文件夹，复用现有 GUI owner/change service，不新增 v2 endpoint。输入 `knowledge_id/resource_id/resource_type/name/expected_name/expected_parent_id/confirmed`，其中 `resource_type=file|folder`，根目录的 `expected_parent_id` 显式传 null，`confirmed` 默认为 false。先展示对象、空间、目录和完整新名，经员工确认才传 true；普通文件保留原后缀，不自动猜测或追加后缀。身份来自服务端，不接受模型传入员工或租户。
 

@@ -1,16 +1,27 @@
 # PROJECTWIKI
 
-本次历史整合将 PR153 的主分支合并提交 `427621fb85` 接入上传 PR154；共享代码对照 `72f2a3ec23`，保留两项能力，不包含助手入口及其额外逻辑。最新范围、517 项相关回归与 28 项合并守卫证据见 [历史整合复核](docs/suite-upload-types-151.md#153154-历史整合复核)，对应 [CHANGELOG](CHANGELOG.md)。本工作树未执行 PR 合并、部署或现场数据操作。
+## 专家套件两项能力的助手接入（候选，Issue 152）
 
+详见[助手接入说明](docs/suite-assistant-integration.md)。私有助手及工作台对已选知识空间绑定实际操作者，复用 GUI 文件、文件夹重命名及权限审批服务；原有 MCP 上传在同一连接增加动态类型预检。匿名、开放 API 和机器人默认不增加原生管理工具。候选依赖任务 150／151，尚未合并或在 105 验收。
+
+本地组合已完成 575 项相关回归；客户端生产构建通过，严格类型检查的 10 项诊断在隔离原始基线复现。共用类型判断取名函数见 `knowledge/domain/upload_file_name.py`；新增三个助手相关模块含分支覆盖合计 92%。用户明确本次以 Codex 复核结论推进，不再等待 Claude；该结论不替代 105 或真实客户端验证。合并源码、兼容核查、版本化镜像及回滚顺序见 [105 部署核对](docs/105-suite-feature-deployment.md)；变更记录见 [CHANGELOG](CHANGELOG.md)。
+
+补充独立审查发现内部 Request 无 client 会使真实改名命令构建失败；已补真实构建器的 RED 回归，并使无网络来源返回可空审计 IP，不伪造来源，不改授权与审批。修正及待复核状态见助手接入说明。
+
+### 设计决策与缺陷复盘（Issue 152）
+
+- 根因：内部请求没有网络客户端，审计帮助函数却假定 client 必存在；工厂模拟遮蔽了实际命令构建链路。
+- 修正与影响：保留真实构建器的失败测试；可空审计来源沿用既有变更命令，不伪造客户端，不改权限、审批或网络请求原行为。
+- 预防：工具适配测试必须保留至少一个实际业务命令构建路径，不能只凭注册表或 Mock 工厂证明接线完成；经验见 [错误知识库](.Codex/memory/error-knowledge.md)。
+- 当前验证：修正后组合 575 项通过；规定双轮审查、真实中间件和 105 仍未完成。
+## 专家套件重命名接入（Issue #150，基线 b6a1f06e）
+
+新增 `bisheng_knowledge_file_rename`，文件和文件夹共用可信 `Request/login_user` 的 `KnowledgeSpaceRenameService`，复用 GUI 的权限、直接改名与审批服务。MCP 包装仅取得已认证调用身份；原生助手接线由主线程另行集成。契约、调用图、测试及已知并发/撤回限制见 [后端重命名说明](docs/suite-resource-rename.md)，对应 [变更记录](CHANGELOG.md)。本地测试不代表 105 验收；PR 保持草稿，审查与部署由主线程统一执行。
 ## 专家套件上传类型共享规则（Issue 151）
 
 本轮接口文档入口为 [重命名与上传类型能力 OpenAPI 源码](docs/api/expert-suite-rename-upload-types.openapi.yaml)：能力契约核对 `e5805768cb`，rename 契约核对 `7d793d973a`，仅包含 1 个新增 HTTP 查询和 2 个新 MCP 工具页，均标记 developing。此项只完成本地文档和验证，不表示已集成部署、已导入 Apifox 或已发布。
 
 上传支持范围统一由知识领域 `upload_types.json` 与当前图片/音视频配置生成，GUI `/env.uns_support`、生成回退快照、MCP/HTTP 只读能力及正式注册/替换校验使用同源规则。能力只读不授予上传权限；未知规则与有效零支持严格区分。实现路径、冻结 schema、验证层级、回滚和未完成的主线程集成/105 验收见 [专项实现说明](docs/suite-upload-types-151.md)；变更记录见 [CHANGELOG](CHANGELOG.md)。普通聊天附件与个人临时知识库不扩入本次范围。
-
-## 专家套件重命名接入（Issue #150，基线 b6a1f06e）
-
-新增 `bisheng_knowledge_file_rename`，文件和文件夹共用可信 `Request/login_user` 的 `KnowledgeSpaceRenameService`，复用 GUI 的权限、直接改名与审批服务。MCP 包装仅取得已认证调用身份；原生助手接线由主线程另行集成。契约、调用图、测试及已知并发/撤回限制见 [后端重命名说明](docs/suite-resource-rename.md)，对应 [变更记录](CHANGELOG.md)。本地测试不代表 105 验收；PR 保持草稿，审查与部署由主线程统一执行。
 
 本文档记录中粮 1125 分支上“知识库检索逐条独立展示”功能的设计和实现，面向后续维护者。范围只限该功能，不覆盖整个毕昇仓库；仓库级文档见 `docs/` 和 `features/`。变更记录见 [CHANGELOG.md](./CHANGELOG.md)。
 

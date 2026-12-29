@@ -218,6 +218,7 @@ class ChatManager:
             graph_data: dict | None = None,
             session_subject=None,
             execution_snapshot: dict | None = None,
+            allow_knowledge_management: bool = False,
     ):
         start_time = time.time()
         client_key = generate_uuid()
@@ -232,7 +233,8 @@ class ChatManager:
                                      websocket,
                                      graph_data=graph_data,
                                      session_subject=session_subject,
-                                     execution_snapshot=execution_snapshot)
+                                     execution_snapshot=execution_snapshot,
+                                     allow_knowledge_management=allow_knowledge_management)
         else:
             chat_client = WorkflowClient(request,
                                          client_key,

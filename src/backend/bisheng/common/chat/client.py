@@ -219,12 +219,18 @@ class ChatClient:
             if self.chat_id and self.gpts_agent is None:
                 self.db_assistant = assistant
                 # Conversation businessagentFixed generation from database data,Don't change every time
-                self.gpts_agent = AssistantAgent(assistant, self.chat_id, invoke_user_id=self.user_id)
+                self.gpts_agent = AssistantAgent(
+                    assistant, self.chat_id, invoke_user_id=self.user_id,
+                    allow_knowledge_management=self.kwargs.get("allow_knowledge_management", False),
+                )
                 await self.gpts_agent.init_assistant(self.gpts_async_callback)
             elif not self.chat_id:
                 self.db_assistant = assistant
                 # The debugging interface is regenerated every time
-                self.gpts_agent = AssistantAgent(assistant, self.chat_id, invoke_user_id=self.user_id)
+                self.gpts_agent = AssistantAgent(
+                    assistant, self.chat_id, invoke_user_id=self.user_id,
+                    allow_knowledge_management=self.kwargs.get("allow_knowledge_management", False),
+                )
                 await self.gpts_agent.init_assistant(self.gpts_async_callback)
 
         except BaseErrorCode as e:
