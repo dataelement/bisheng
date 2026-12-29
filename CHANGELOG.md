@@ -5,6 +5,14 @@
 
 ## [Unreleased]
 
+### Fixed（候选，Issue170）
+
+- 两个direct rename在同一空间行锁和session内完成当前资源读取、原范围判重与更新/commit；文件重建及更新时间留在锁释放后。审批executor未接入direct helper，公开参数、后缀和网页标题metadata规则不变。固定真实MySQL核心6项GREEN，最终边界/互斥共59项通过，五个变更函数行62/62及分支24/24覆盖；原709组合重新运行全部通过，3条既有警告；两轮独立Codex各45/50。完整外部审批saga、合并及105 DM验证仍待完成；不是部署完成声明。见[GREEN候选](docs/atomic-rename-170-green.md)、[计划](docs/atomic-rename-170-plan.md)及[PROJECTWIKI](PROJECTWIKI.md)（ref #170）。
+
+### Added（测试检查点，Issue170）
+
+- 新增真实共享 Service／Repository 与独占临时 MySQL 的并发重命名回归，固定唯一目标、一完成一既有重名错误、原资源保留及锁／提交证据。主线程独立实跑两项预期 RED、四项对照通过，未修改生产实现，不代表 CI 或105并发通过；默认未选门禁不启动 Docker 或修改网络。见[实施计划](docs/atomic-rename-170-plan.md)、[RED证据](docs/atomic-rename-170-red.md)及[PROJECTWIKI](PROJECTWIKI.md)（ref #170）。
+
 ### Fixed（本地候选，Issue 166）
 
 - 原生知识空间工具以独立普通异步闭包替代partial绑定，兼容真实ToolNode的类型提示检查；工具schema、身份、权限与业务服务不变。真实框架RED后新增26项、局部组合32项通过；尚未双轮审查、提交或部署，模型401未解决。详见[专项说明](docs/native-toolnode-166.md)及[PROJECTWIKI](PROJECTWIKI.md)（ref #166）。
