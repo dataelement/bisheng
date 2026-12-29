@@ -117,9 +117,17 @@ async def test_stale_cursor_gets_resync(redis):
         "pending_question": {"call_id": "c1", "questions": [{"question": "q?", "options": []}]},
         # The run is still in progress (F004 T055).
         "ended": False,
+        "timeline": [
+            {"type": "text", "data": {"text": "Hel"}},
+            {"type": "thinking", "data": {"text": "hmm"}},
+            {"type": "text", "data": {"text": "lo"}},
+            {"type": "ask_user", "data": {"call_id": "c1", "questions": [{"question": "q?", "options": []}]}},
+        ],
     }
     snap = await stream.snapshot(CID)
-    assert {k: snap[k] for k in resync["data"]} == resync["data"]
+    assert {k: snap[k] for k in resync["data"] if k != "timeline"} == {
+        k: v for k, v in resync["data"].items() if k != "timeline"
+    }
 
     # An answered question leaves the accumulated state; increments follow resync.
     nxt = await stream.append(CID, _ev("ask_user_answered", call_id="c1"))

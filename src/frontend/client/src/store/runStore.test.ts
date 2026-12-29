@@ -140,7 +140,7 @@ describe('store/runStore', () => {
         expect(run.thinking[0]).toBe(before.thinking[0]);
         expect(run.thinking.map((s) => [s.text, s.order])).toEqual([
             ['first ', 0],
-            ['second', 2],
+            ['second', 3],
         ]);
         expect(run.plan).toHaveLength(1);
         expect(run.files).toHaveLength(1);
@@ -151,6 +151,41 @@ describe('store/runStore', () => {
         // Nothing was missed: the segments are left as they are.
         const again = reduceResync(state().conversations[CID], 'r1', { text: 'full text', thinking: 'first second' });
         expect(again.run!.thinking).toBe(run.thinking);
+    });
+
+    it('resync with a timeline gives the state of a reader that missed nothing', () => {
+        const events = [
+            { type: 'thinking', data: { text: 'plan', call_id: 't1' } },
+            { type: 'text', data: { text: 'Let me check. ' } },
+            { type: 'tool_call', data: { call_id: 'k1', name: 'search', status: 'start', params: { q: 'x' } } },
+            { type: 'tool_call', data: { call_id: 'k1', name: 'search', status: 'end', output: 'found' } },
+            { type: 'text', data: { text: 'Here ' } },
+            { type: 'text', data: { text: 'it is.' } },
+        ];
+        apply({ type: 'run_started', run_id: 'r1', data: {} });
+        for (const event of events) apply({ ...event, run_id: 'r1' } as RunEvent);
+        const live = selectRun(CID)(state())!;
+        expect(live.textSegments).toEqual([
+            { text: 'Let me check. ', order: 1 },
+            { text: 'Here it is.', order: 3 },
+        ]);
+        useRunStore.setState({ conversations: {} });
+        state().applyResync(CID, 'r1', { text: live.text, thinking: 'plan', timeline: events }, '1700000000999-0');
+        const { text, textSegments, thinking, toolCalls } = selectRun(CID)(state())!;
+        expect({ text, textSegments, thinking, toolCalls }).toEqual({
+            text: live.text, textSegments: live.textSegments, thinking: live.thinking, toolCalls: live.toolCalls,
+        });
+    });
+
+    it('resync without a timeline adds the missed text after what is on screen', () => {
+        apply({ type: 'run_started', run_id: 'r1', data: {} });
+        apply({ type: 'text', run_id: 'r1', data: { text: 'Before.' } });
+        apply({ type: 'tool_call', run_id: 'r1', data: { call_id: 'k1', name: 'x', status: 'start' } });
+        state().applyResync(CID, 'r1', { text: 'Before.After.' }, '1700000000999-0');
+        expect(selectRun(CID)(state())!.textSegments).toEqual([
+            { text: 'Before.', order: 0 },
+            { text: 'After.', order: 2 },
+        ]);
     });
 
     it('resync of another run starts from the snapshot alone and keeps the replaced run for the page', () => {

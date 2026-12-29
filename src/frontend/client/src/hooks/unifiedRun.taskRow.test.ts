@@ -27,6 +27,7 @@ const run = (patch: Partial<RunState> = {}): RunState => ({
     runId: 'r1',
     status: 'running',
     text: '',
+    textSegments: [],
     thinking: [],
     toolCalls: [],
     plan: [],

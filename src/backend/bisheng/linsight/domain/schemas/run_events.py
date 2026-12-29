@@ -222,12 +222,23 @@ def stopped_data(unread_messages: list[dict[str, Any]] | None = None, *, reason:
     ).model_dump()
 
 
+class TimelineEvent(BaseModel):
+    """One step of a ``resync`` timeline, shaped like the live event of that type."""
+
+    type: Literal["text", "thinking", "tool_call", "ask_user", "ask_user_answered"]
+    data: dict[str, Any] = Field(default_factory=dict)
+
+
 class ResyncData(BaseModel):
     text: str = ""
     thinking: str = ""
     plan: list[PlanItem] = Field(default_factory=list)
     files: list[FileData] = Field(default_factory=list)
     pending_question: AskUserData | None = None
+    # ``text``, ``thinking``, tool calls and questions of the run in the order they
+    # happened: applied one by one they give the state of a reader that missed
+    # nothing. Absent when the run was written without recording the order.
+    timeline: list[TimelineEvent] | None = None
     # True when the run this state belongs to has ended: no more events follow.
     ended: bool = False
     # How it ended (``finished`` / ``failed`` / ``stopped``). Present only when

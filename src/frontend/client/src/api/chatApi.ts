@@ -175,6 +175,8 @@ export interface ChatMessage {
      * on a row loaded from history.
      */
     liveRunId?: string;
+    /** The live row belongs to a deep-research send: until it produces something it may wait in the worker queue. */
+    liveTask?: boolean;
     /** F004: the user stopped the run of this answer; shown as "stopped", not as a failure. */
     stopped?: boolean;
     /** F004: inbox id of a user message sent into a run (key of its "queued" mark). */

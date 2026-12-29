@@ -436,7 +436,7 @@ function AssistantBubble({
     // AC-36: a deep-research run that has produced nothing yet may still wait in
     // the worker queue; its position is asked for until work starts.
     const liveTaskIdle = useRunStore((state) => {
-        if (!isLiveTaskRow || !message.conversationId) return false;
+        if (!(isLiveTaskRow || (isLiveRun && message.liveTask)) || !message.conversationId) return false;
         const run = state.conversations[message.conversationId]?.run;
         if (!run || run.runId !== message.liveRunId || run.status !== "running") return false;
         return !run.text && run.thinking.length === 0 && run.toolCalls.length === 0 && run.plan.length === 0;
@@ -469,7 +469,9 @@ function AssistantBubble({
     // SSE hook keeps writing `:::thinking…:::\n> ⏳/✅` status lines into
     // `text` for backward compat — rendering them here would duplicate the
     // thinking header + tool call cards in the message body.
-    const { thinkingContent, webContent, regularContent, finalTextIdx } = useMemo(() => {
+    // `replyText` is what the reply toolbar copies and exports: the body, or
+    // the whole text when the answer ends with a step and has no closing body.
+    const { thinkingContent, webContent, regularContent, replyText, finalTextIdx, textInTimeline } = useMemo(() => {
         if (isAgentNative) {
             const evs = message.events ?? [];
             const blocks = groupEventsForDisplay(evs);
@@ -485,25 +487,33 @@ function AssistantBubble({
                     thinkingContent: "",
                     webContent: [],
                     regularContent: last.content,
+                    replyText: last.content,
                     finalTextIdx: blocks.length - 1,
+                    textInTimeline: false,
                 };
             }
 
             // Legacy: events without text items. Strip the legacy envelope
             // out of message.text and use that as the body (today's behaviour).
+            // When the timeline already shows the text (it ends with a step:
+            // text → tool), a body would show the same text twice.
             const raw = message.text || "";
             const stripped = raw
                 .replace(/:::thinking[\s\S]*?:::/g, "")
                 .replace(/^>\s*[⏳✅⚠️][^\n]*\n?/gm, "")
                 .trimStart();
+            const textInTimeline = blocks.some((block) => block.kind === "text");
             return {
                 thinkingContent: "",
                 webContent: [],
-                regularContent: stripped,
+                regularContent: textInTimeline ? "" : stripped,
+                replyText: stripped,
                 finalTextIdx: -1,
+                textInTimeline,
             };
         }
-        return { ...parseMessageText(message.text || ""), finalTextIdx: -1 };
+        const parsed = parseMessageText(message.text || "");
+        return { ...parsed, replyText: parsed.regularContent, finalTextIdx: -1, textInTimeline: false };
     }, [message.text, message.events, isAgentNative]);
 
     const dataCalls = useMemo(
@@ -514,11 +524,11 @@ function AssistantBubble({
         [message.events],
     );
 
-    // True only when `regularContent` came from the events timeline's trailing
-    // text block — i.e. it is a real answer the model streamed in. Every other
+    // True only when the text came from the events timeline (its trailing block,
+    // or one before the last step) — i.e. a real answer streamed in. Every other
     // path falls back to `message.text`, which `onError` overwrites with the
     // error copy, so `regularContent` alone can't tell answer from error text.
-    const hasAnswerBody = finalTextIdx >= 0 && !!regularContent;
+    const hasAnswerBody = textInTimeline || (finalTextIdx >= 0 && !!regularContent);
 
     // What the failure notice says. When an answer body survived, the specific
     // provider error is noise — what matters is that the answer is cut short.
@@ -557,6 +567,9 @@ function AssistantBubble({
         !regularContent &&
         !thinkingContent &&
         webContent.length === 0;
+
+    // The whole answer is already in the timeline: an empty body has nothing to add.
+    const bodyInTimeline = textInTimeline && !isWaitingFirstToken && dataCalls.length === 0;
 
     // Show a "等待模型响应…" pill while the request is in flight but no
     // tokens / events have landed yet. Disappears as soon as anything
@@ -654,7 +667,7 @@ function AssistantBubble({
                     (answer-pending), not above it. */}
                 {showWaiting && (
                     <div className="flex items-center py-0.5" aria-label={localize('com_ui_ai_thinking')}>
-                        <span className="inline-block w-3 h-3 rounded-full bg-black animate-pulse-scale" />
+                        <span className="inline-block w-3 h-3 rounded-full bg-text-1 animate-pulse-scale" />
                     </div>
                 )}
 
@@ -663,7 +676,7 @@ function AssistantBubble({
                     answer body streamed in: a stream that fails *after* emitting text
                     must keep its markdown + citation rendering instead of degrading to
                     raw text (which also leaks the private-use citation markers). */}
-                {!showWaiting && (hasAnswerBody || !message.error) && !(message.stopped && !regularContent) && (
+                {!showWaiting && (hasAnswerBody || !message.error) && !(message.stopped && !regularContent) && !bodyInTimeline && (
                     <div
                         data-testid="chat-answer"
                         className={cn(
@@ -676,7 +689,7 @@ function AssistantBubble({
 
                         {isWaitingFirstToken ? (
                             <div className="flex items-center py-0.5" aria-label={localize('com_ui_ai_thinking')}>
-                                <span className="inline-block w-3 h-3 rounded-full bg-black animate-pulse-scale" />
+                                <span className="inline-block w-3 h-3 rounded-full bg-text-1 animate-pulse-scale" />
                             </div>
                         ) : (
                             <DataAnswer content={regularContent} calls={dataCalls} streaming={Boolean(isStreaming && isLatest)}>
@@ -757,10 +770,10 @@ function AssistantBubble({
                 {/* Action buttons (only show when not streaming). Suppressed on the
                     transient busy notice — copy/feedback on a "try again" status is
                     meaningless; the notice carries its own Retry. */}
-                {!isStreaming && regularContent && !isTransientError && (
+                {!isStreaming && replyText && !isTransientError && (
                     <div className="dsh-message-actions dsh-response-actions flex flex-wrap items-center gap-1 mt-1.5 text-gray-400">
                         <CitationReferencesDrawer
-                            content={regularContent}
+                            content={replyText}
                             webContent={webContent}
                             citations={message.citations}
                             messageId={message.messageId}
@@ -770,7 +783,7 @@ function AssistantBubble({
                                 if (!nextOpen && activeCitationMessageId === message.messageId) {
                                     onOpenCitationPanel({
                                         messageId: message.messageId,
-                                        content: regularContent,
+                                        content: replyText,
                                         webContent,
                                         citations: message.citations,
                                         referenceItems: [],
@@ -780,7 +793,7 @@ function AssistantBubble({
                             onDesktopOpen={onOpenCitationPanel}
                             actionButtons={
                                 <>
-                                    <CopyButton text={regularContent} stripHandles={stripCitationHandlesOnCopy} />
+                                    <CopyButton text={replyText} stripHandles={stripCitationHandlesOnCopy} />
                                     {/* Feedback persists as a chatmessage row, so
                                         reuse the existing /liked + /chat/comment endpoints keyed
                                         by message_id. Hidden on the read-only share view. */}
@@ -806,7 +819,7 @@ function AssistantBubble({
                                     <TextToSpeechButton
                                         className="dsh-message-action"
                                         messageId={message.messageId || ""}
-                                        text={regularContent}
+                                        text={replyText}
                                     />
                                 </>
                             }
