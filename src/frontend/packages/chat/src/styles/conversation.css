@@ -109,6 +109,7 @@
 .dsh-chat-surface .dsh-assistant-message { padding-block:0; flex-shrink:0; }
 .dsh-chat-surface .dsh-chat-content > :is(.dsh-user-message,.dsh-assistant-message) + :is(.dsh-user-message,.dsh-assistant-message) { margin-top:12px; }
 .dsh-chat-surface .dsh-assistant-message .message-content { padding:0; --markdown-font-size:14px; font-size:14px; line-height:24px; color:rgb(var(--text-1)); word-break:normal; overflow-wrap:anywhere; }
+.dsh-chat-surface .dsh-assistant-message .message-content .bisheng-chat-markdown { font-size:var(--markdown-font-size); }
 .dsh-chat-surface .dsh-assistant-message .message-content :is(p,li) { line-height:24px; color:inherit; }
 .dsh-chat-surface .message-content > :first-child { margin-top:0; }
 .dsh-chat-surface .message-content > :last-child { margin-bottom:0; }
