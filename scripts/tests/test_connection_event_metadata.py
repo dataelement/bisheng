@@ -5,6 +5,16 @@ import unittest
 
 
 class MetadataContract(unittest.TestCase):
+    def test_review_gap_policies_exercise_distinct_collector_failures_and_repeat_click(self):
+        m = self.load()
+        self.assertTrue(hasattr(m, 'review_gap_policy'), 'missing review gap fixture controls')
+        for scenario, status, clicks in [('manual-repeat', 204, 2), ('collector-404', 404, 1),
+                                         ('collector-429', 429, 1), ('collector-disconnect', 0, 1)]:
+            with self.subTest(scenario=scenario):
+                self.assertEqual(m.review_gap_policy(scenario), {'collector_status': status, 'manual_clicks': clicks})
+        with self.assertRaises(ValueError):
+            m.review_gap_policy('unknown')
+
     def test_webkit_cookie_difference_never_exempts_origin_or_other_checks(self):
         m = self.load()
         self.assertTrue(hasattr(m, 'required_failures'), 'missing explicit browser policy')

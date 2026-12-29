@@ -51,3 +51,44 @@ fixture的Content-Type检查兼容text/plain及唯一UTF-8 charset（含带引�
 最终全量浏览器运行：49 PASS / 0 FAIL（Chrome与Windows WebKit，含4类Origin拒绝检查及16个诊断场景）；报告 `.scratch-backup/connection-diagnostics-final/browser-results.json`。此通过采用上述已确认Cookie观察口径，绝不表示WebKit原始请求无Cookie或网关剥离已验证。React最终相关58项、静态27场景及metadata4项通过；前轮独立入口/路由75项报告另保留。运行中出现一次本地回环响应写入被浏览器关闭连接的异常输出，相关页面/事件断言通过；不视为产品错误或真实客户端成功证据。
 
 隔离运行兼容：已复现 `python -I ... --help` 因脚本目录不在sys.path而导入失败；现通过importlib从__file__旁精确路径加载metadata helper，不扩展cwd/user模块搜索路径。修后同一-I帮助命令exit0、-I下metadata4项通过；含网关模板的整合浏览器由主线程另跑，不冒称本仓已执行该组合。
+
+## df7a84c7 本地review缺口补齐（测试与说明，未提交）
+
+工作树：bisheng-1207-mcp-success-diagnostics；固定HEAD为 `df7a84c7d03699951a8a914360bb51a1d1c16a90`。本轮不改生产React、静态HTML、发送器、字段或路径，不签发编号、不模拟编号过期业务；网关仅向页面透传合法未过期attempt的约定由主侧负责。
+
+### 新增场景与实际结果
+
+| 场景 | 本地夹具与断言 | 证据界限 |
+| --- | --- | --- |
+| 返回未接管后再次点击 | 合成回环接收端让自动跳转和第一次原生点击各得到204，页面保留；第二次原生点击得到200。每次href与原callback逐字一致，自动仅一次、人工两次，manual事件仍仅一次 | 真实浏览器操作原生链接，但不是macOS或千问协议接管 |
+| collector404/429 | 同源合成采集端实际写出指定状态；浏览器观察到HTTP失败或network failure后，手动链接仍返回，事件不重试 | Chrome可观察HTTP状态；本机Windows WebKit仅有requestfailed、未观察到原生fetch Promise回执。服务端写出不冒称客户端收到状态 |
+| collector网络中断 | 只关闭采集端当前自有回环连接；浏览器实际观察到该请求失败；自动尝试后仍可手动返回 | 不断共享网络、代理或其他服务；不是远程故障注入 |
+
+Chrome与Windows WebKit、React与静态页各覆盖四场景，共16个浏览器新用例，另有4类严格Origin负例；最终 **20 PASS/0 FAIL**。React成功页54项、真实入口6项共 **60 PASS**；静态原回归17项+诊断10项共 **27 PASS**；metadata/夹具策略 **5 PASS**。定向TSX ESLint、Python语法和diff检查通过。没有发现需要修改生产发送器的缺陷。
+
+本轮RED为缺少新夹具策略的离线断言，1 FAIL/4 PASS；最小补齐测试夹具后5 PASS，不称产品缺陷RED。初始浏览器报告有4个WebKit观察层失败，保存在ignored `browser-results-initial.json`；增加Content-Length仍失败，另存 `browser-results-content-length-control.json`；原生Promise观察对照保存在 `browser-results-native-promise-control.json`。最终分离“服务端写出”“浏览器HTTP/网络观察”“JS回执”三层证据，不再错误地要求JS先读到状态才能测试手动返回。没有放宽Origin、无Referer、载荷固定字段或Chromium无Cookie要求。
+
+最新产物：ignored `.scratch-backup/review-gaps-local/browser-results.json`、`unit-results.json` 与 `candidate-summary.json`。记录仅含合成编号、固定枚举、状态/计数和Cookie存在性布尔，不记录Cookie值、真实账号凭据或外部地址。Windows WebKit原始Cookie仍按前述已知差异保留观察，网关/反代剥离不由本夹具证明。
+
+复现命令（仓库根；复用现有依赖，不安装；只本地回环）：
+
+```powershell
+python -I -B -X utf8 -m unittest discover -s scripts/tests -p test_connection_event_metadata.py -v
+node scripts/tests/mcp-static-success.cjs
+$env:GIT_NO_LAZY_FETCH='1'
+node scripts/tests/build-safari-fixtures.cjs .scratch-backup/review-gaps-local
+python -I -B -X utf8 scripts/tests/safari-callback-browser.py --review-gaps-only --artifacts .scratch-backup/review-gaps-local --static-page src/frontend/platform/public/mcp-authorized.html
+```
+
+`--review-gaps-only`不跑旧版对照、样式或网关模板；默认完整运行会同时包含新增场景。React测试为既有Vitest目标 `mcpAuthorized.test.tsx` 与 `mcpAuthorizedEntry.test.tsx`。本工作树缺少依赖，测试仅创建ignored node_modules junction复用既有本地安装；未安装/升级依赖，Vitest使用cache=false，不修改历史工作树依赖。
+
+### 真实环境人工验收清单（本轮均未执行）
+
+- [ ] **真实macOS Safari及真实千问**：同一合法编号、原callback完成页面展示；自动接管被浏览器/系统阻止时，第一次及再次原生点击可操作，提示选择打开应用；按受控服务端证据分别确认换码、首次MCP和列工具，不凭页面隐藏或点击认定成功。
+- [ ] **重复返回**：第一次未交还、第二次点击保持同一callback及编号，不生成额外授权；若原授权码已消费，按已有一次性语义处理，不盲目重发写操作。manual事件按协议每类最多一次，并非每次点击都单列。
+- [ ] **真实collector失败**：在获批隔离条件下验证404、429、断网或采集不可用不挡回跳；上报缺失记录为未知，不能据此断定客户端未发请求。
+- [ ] **真实入口与代理**：主侧已报告Nginx与固定路径核对通过，本人未访问/复跑。对根部署与实际子路径部署，确认页面最终使用根 `/mcp-connection-events`，没有前缀重复或落到SPA；原callback不追加attempt。此Python夹具不是前端代理/Nginx/Java网关端到端证明。
+- [ ] **传输隐私**：所有浏览器Origin严格完整同源、无Referer，载荷仅attempt_id/event/source；观察而不记录原始Cookie。确认真实采集专用网关及反代在进入采集器和日志前剥离Cookie/认证信息；Windows WebKit原始Cookie差异不能被测试豁免解释为剥离已生效。
+- [ ] **编号边界**：由网关验证缺失、非法、过期attempt不进入成功页或采集关联；前端不新增本地TTL猜测、不通过改时间模拟合法关联。截图仅诊断编号与页面现象，不含地址栏查询、二维码或个人信息。
+
+本轮未访问105/正式，未运行真实IAM/千问应用，未合并、提交、推送、部署。人工项交主侧安排，不将其与本地合成测试混计。

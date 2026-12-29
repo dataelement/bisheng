@@ -227,3 +227,7 @@ Issue170主线程复核增量：独立59项真实MySQL回归通过，五函数62
 ## MCP 授权成功页与连接诊断
 
 1207 前端提供独立的 OAuth 成功页。React 与静态页面使用相同的回跳规则和短期诊断编号，并分别记录自动尝试与手动返回。后端诊断见企业仓 #178，网关采集和内置成功页见 dataelement/bisheng-gateway#36。页面细节见[连接诊断说明](docs/mcp-connection-events.md)。
+
+### 成功页review缺口本地补齐（df7a84c7）
+
+仅增加测试与说明：Chrome/Windows WebKit及React/静态页覆盖两次原生手动返回、collector404/429和连接中断，20个浏览器/Origin检查通过；React入口60、静态27、metadata5项通过。生产发送器未改，网关/反代联调由主侧负责。WebKit仅网络失败、未观察JS回执的证据单列；不称真实Safari/千问接管成功。人工清单、复现及本轮限制见[原诊断说明](docs/mcp-connection-events.md)。未提交、推送或部署。

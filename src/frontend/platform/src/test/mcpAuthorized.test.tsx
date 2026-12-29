@@ -298,4 +298,25 @@ describe("McpAuthorized page", () => {
     expect(fetcher).toHaveBeenCalledTimes(1); expect(navigate).not.toHaveBeenCalled();
   });
 
+  it.each([404, 429])("collector HTTP %s cannot steal native return or retry events", status => {
+    const fetcher = vi.fn(() => Promise.resolve({ok: false, status} as Response));
+    vi.stubGlobal("fetch", fetcher);
+    const callback = "http://localhost:19999/callback?code=synthetic&state=s%2B1";
+    openWith("?callback=" + encodeURIComponent(callback) + "&attempt_id=" + attempt);
+    render(<StrictMode><McpAuthorized /></StrictMode>);
+    act(() => vi.advanceTimersByTime(300));
+    expect(navigate).toHaveBeenCalledExactlyOnceWith(callback);
+    const link = screen.getByRole("link", {name: zh.retry});
+    const cancel = (e: Event) => { expect(e.defaultPrevented).toBe(false); e.preventDefault(); };
+    document.addEventListener("click", cancel);
+    fireEvent.click(link); fireEvent.click(link);
+    document.removeEventListener("click", cancel);
+    act(() => vi.advanceTimersByTime(10000));
+    expect(link.getAttribute("href")).toBe(callback);
+    expect(fetcher).toHaveBeenCalledTimes(3);
+    expect(fetcher.mock.calls.map(call => JSON.parse((call as unknown as [string, RequestInit])[1].body as string).event))
+      .toEqual(["page_ready", "auto_navigation_attempted", "manual_return_clicked"]);
+    expect(navigate).toHaveBeenCalledTimes(1);
+  });
+
 });

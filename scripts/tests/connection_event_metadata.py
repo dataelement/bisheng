@@ -2,6 +2,18 @@
 import re
 
 
+def review_gap_policy(scenario):
+    policies = {
+        'manual-repeat': {'collector_status': 204, 'manual_clicks': 2},
+        'collector-404': {'collector_status': 404, 'manual_clicks': 1},
+        'collector-429': {'collector_status': 429, 'manual_clicks': 1},
+        'collector-disconnect': {'collector_status': 0, 'manual_clicks': 1},
+    }
+    if scenario not in policies:
+        raise ValueError('Unknown local review scenario')
+    return dict(policies[scenario])
+
+
 def content_type_allowed(value):
     return isinstance(value, str) and re.fullmatch(
         r'text/plain(?:\s*;\s*charset\s*=\s*(?:utf-8|"utf-8"))?', value, re.IGNORECASE

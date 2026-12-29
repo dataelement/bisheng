@@ -8,6 +8,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
 import shutil
+import socket
 import site
 import ssl
 import subprocess
@@ -25,6 +26,8 @@ if _metadata_spec is None or _metadata_spec.loader is None:
 _metadata = importlib.util.module_from_spec(_metadata_spec)
 _metadata_spec.loader.exec_module(_metadata)
 metadata_checks, required_failures = _metadata.metadata_checks, _metadata.required_failures
+review_gap_policy = _metadata.review_gap_policy
+REVIEW_GAP_SCENARIOS = ('manual-repeat', 'collector-404', 'collector-429', 'collector-disconnect')
 
 try:
     from playwright.sync_api import sync_playwright
@@ -36,6 +39,7 @@ parser = argparse.ArgumentParser()
 parser.add_argument('--artifacts', type=Path, default=Path(__file__).resolve().parents[2] / '.scratch-backup/browser-investigation')
 parser.add_argument('--gateway-fixtures', type=Path, help='Optional actual Java-generated completion HTML directory')
 parser.add_argument('--telemetry-only', action='store_true', help='Run only collector origin controls and telemetry cases')
+parser.add_argument('--review-gaps-only', action='store_true', help='Only local repeat-click and collector failure cases')
 parser.add_argument('--static-page', type=Path, help='Optional versioned Nginx-compatible frontend success page')
 args = parser.parse_args()
 root = args.artifacts.resolve()
@@ -48,6 +52,8 @@ lock = threading.Lock()
 traces = {}
 telemetry = {}
 attempt_runs = {}
+collector_reply_attempts = {}
+collector_replies_written = {}
 
 
 def record(run, event, **data):
@@ -91,7 +97,22 @@ class Handler(BaseHTTPRequestHandler):
             telemetry[run].append(dict(data=data, cookie_present=bool(self.headers.get('Cookie')),
                 referrer_present=bool(self.headers.get('Referer')), content_type=self.headers.get('Content-Type'),
                 origin=self.headers.get('Origin')))
-        return self.send('', 503 if run.endswith('-unavailable') else 204)
+        scenario = next((value for value in REVIEW_GAP_SCENARIOS if run.endswith('-' + value)), None)
+        status = review_gap_policy(scenario)['collector_status'] if scenario else (503 if run.endswith('-unavailable') else 204)
+        with lock:
+            collector_reply_attempts.setdefault(run, []).append(status)
+        if status == 0:
+            # Interrupt only this owned synthetic collector connection after receipt.
+            # Do not affect the page, callback listener, or any outside endpoint.
+            self.close_connection = True
+            self.connection.shutdown(socket.SHUT_RDWR)
+            self.connection.close()
+            return
+        result = self.send('', status, {'Content-Length': '0'})
+        self.wfile.flush()
+        with lock:
+            collector_replies_written.setdefault(run, []).append(status)
+        return result
 
     def do_GET(self):
         url = urlsplit(self.path)
@@ -101,9 +122,11 @@ class Handler(BaseHTTPRequestHandler):
         if self.server.kind == 'callback':
             record(run, 'loopback_callback', destination=self.headers.get('Sec-Fetch-Dest'),
                    code=q.get('code'), state=q.get('state'))
-            if '-telemetry-' in run and '-manual' in run:
+            scenario = next((value for value in REVIEW_GAP_SCENARIOS if run.endswith('-' + value)), None)
+            refusal_count = review_gap_policy(scenario)['manual_clicks'] if scenario else 1
+            if '-telemetry-' in run and ('-manual' in run or scenario):
                 callbacks = sum(e['event'] == 'loopback_callback' for e in traces[run]['events'])
-                if callbacks == 1:
+                if callbacks <= refusal_count:
                     # Synthetic receiver refuses to replace the document; no real app is launched.
                     return self.send('', 204)
             return self.send('<h1>Local callback received</h1>')
@@ -348,8 +371,26 @@ def run_telemetry_case(browser, name, entry, scenario):
     context = browser.new_context(ignore_https_errors=True)
     base = f'https://localhost:{server.server_port}'
     context.add_cookies([dict(name='synthetic_session', value='must-not-be-sent', url=base)])
+    # Observe the SAME native fetch promise, without changing its result, options,
+    # timing policy or body. Only fixed status/boolean evidence leaves the page.
+    context.add_init_script('''const originalFetch=window.fetch.bind(window);
+window.fetch=(input,options)=>{const pending=originalFetch(input,options);
+if(input==='/mcp-connection-events') pending.then(response=>console.debug('MCP_TEST_RECEIPT:'+JSON.stringify({status:response.status})),()=>console.debug('MCP_TEST_RECEIPT:'+JSON.stringify({network_failed:true})));
+return pending;};''')
     page = context.new_page()
-    errors = []
+    errors, collector_http_statuses, collector_network_failures, collector_js_results = [], [], [], []
+    def receipt_observation(message):
+        if message.text.startswith('MCP_TEST_RECEIPT:'):
+            value = json.loads(message.text.removeprefix('MCP_TEST_RECEIPT:'))
+            if value == {'network_failed': True} or (set(value) == {'status'} and type(value['status']) is int and 100 <= value['status'] <= 599):
+                collector_js_results.append(value)
+    page.on('console', receipt_observation)
+    page.on('response', lambda response: collector_http_statuses.append(response.status)
+            if response.url == base + '/mcp-connection-events' else None)
+    page.on('requestfailed', lambda request: collector_network_failures.append(True)
+            if request.url == base + '/mcp-connection-events' else None)
+    gap_policy = review_gap_policy(scenario) if scenario in REVIEW_GAP_SCENARIOS else None
+    manual_clicks = gap_policy['manual_clicks'] if gap_policy else (1 if scenario == 'manual' else 0)
     page.on('pageerror', lambda error: errors.append(type(error).__name__))
     callback = f'http://127.0.0.1:{listener.server_port}/callback?code=synthetic&state=s%2B1&run={run}'
     endpoint = '/mcp-authorized' if entry == 'react' else '/static-complete'
@@ -357,7 +398,7 @@ def run_telemetry_case(browser, name, entry, scenario):
     stage, checks = 'page_load', {}
     try:
         page.goto(base + endpoint + '?' + urlencode(query), wait_until='load')
-        if scenario == 'manual':
+        if manual_clicks:
             page.wait_for_function('document.querySelector("a.mcp-success-return") !== null')
             # Wait for the real 300ms attempt to reach our synthetic 204 receiver.
             until = time.monotonic() + 8
@@ -367,9 +408,40 @@ def run_telemetry_case(browser, name, entry, scenario):
             link = page.get_by_role('link', name='返回应用', exact=True)
             assert link.get_attribute('href') == callback
             assert page.get_by_text(attempt, exact=True).count() == 1
-            link.click()
+            if gap_policy and gap_policy['collector_status'] in (404, 429):
+                stage = 'collector_http_failure_observed'
+                until = time.monotonic() + 5
+                while (gap_policy['collector_status'] not in collector_replies_written.get(run, [])
+                       or (gap_policy['collector_status'] not in collector_http_statuses and not collector_network_failures)) and time.monotonic() < until:
+                    page.wait_for_timeout(30)
+                assert gap_policy['collector_status'] in collector_replies_written.get(run, [])
+                # A server-written failure AND browser-observed HTTP/network failure
+                # are required. Promise/status receipt is a separate observation:
+                # native keepalive telemetry may remain unobserved and must never
+                # delay or disable the original manual link.
+                assert gap_policy['collector_status'] in collector_http_statuses or collector_network_failures
+            if gap_policy and gap_policy['collector_status'] == 0:
+                stage = 'collector_disconnect_observed'
+                until = time.monotonic() + 5
+                while not collector_network_failures and time.monotonic() < until:
+                    page.wait_for_timeout(30)
+                assert collector_network_failures
+            for index in range(manual_clicks):
+                stage = 'native_manual_click_' + str(index + 1)
+                assert link.get_attribute('href') == callback
+                link.click()
+                if index + 1 < manual_clicks:
+                    until = time.monotonic() + 8
+                    while sum(e['event'] == 'loopback_callback' for e in traces[run]['events']) < index + 2:
+                        assert time.monotonic() < until
+                        page.wait_for_timeout(30)
+                    # The first user gesture also failed to hand off. The SAME native
+                    # link remains actionable; the next click is not a timer replay.
+                    assert '/callback?' not in page.url
+                    assert link.is_visible()
+
         page.wait_for_url('**/callback?**', timeout=10000)
-        expected_events = [] if scenario == 'invalid' else ['page_ready', 'auto_navigation_attempted'] + (['manual_return_clicked'] if scenario == 'manual' else [])
+        expected_events = [] if scenario == 'invalid' else ['page_ready', 'auto_navigation_attempted'] + (['manual_return_clicked'] if manual_clicks else [])
         until = time.monotonic() + 5
         while len(telemetry[run]) < len(expected_events) and time.monotonic() < until:
             page.wait_for_timeout(30)
@@ -385,6 +457,11 @@ def run_telemetry_case(browser, name, entry, scenario):
         assert not errors
         stage = 'callback_unchanged'
         assert page.url == callback
+        stage = 'no_automatic_or_event_retry'
+        callback_count = sum(e['event'] == 'loopback_callback' for e in traces[run]['events'])
+        assert callback_count == manual_clicks + 1
+        if gap_policy:
+            assert collector_reply_attempts.get(run) == [gap_policy['collector_status']] * len(expected_events)
         status = 'PASS'
     except Exception as error:
         status = 'FAIL'
@@ -393,7 +470,15 @@ def run_telemetry_case(browser, name, entry, scenario):
                         failure_check=stage if status == 'FAIL' else None,
                         known_browser_difference='webkit_raw_cookie_despite_omit' if name == 'webkit' and any(r['cookie_present'] for r in telemetry[run]) else None,
                         gateway_cookie_stripping_verified=False,
-                        manual_receiver='synthetic HTTP 204 refusal; not OS protocol handling' if scenario=='manual' else None))
+                        manual_clicks=manual_clicks,
+                        callback_attempts=sum(e['event'] == 'loopback_callback' for e in traces[run]['events']),
+                        collector_http_statuses=collector_http_statuses,
+                        collector_js_results=collector_js_results,
+                        no_js_receipt_observed=not bool(collector_js_results),
+                        collector_replies_written=collector_replies_written.get(run, []),
+                        collector_network_failures=len(collector_network_failures),
+                        collector_reply_attempts=collector_reply_attempts.get(run, []),
+                        manual_receiver='synthetic HTTP 204 refusal; not OS protocol handling' if manual_clicks else None))
     print(run, status, flush=True)
     context.close()
 
@@ -424,7 +509,7 @@ try:
         for name in ['chrome', 'webkit']:
             browser = p.chromium.launch(channel='chrome', headless=True) if name == 'chrome' else p.webkit.launch(headless=True)
             try:
-                if not args.telemetry_only:
+                if not (args.telemetry_only or args.review_gaps_only):
                     for role in ['user', 'admin']:
                         run_case(browser, name, 'old', 'mounted', role)
                         run_case(browser, name, 'old', 'full', role)
@@ -438,9 +523,9 @@ try:
                     if args.static_page:
                         run_static_case(browser, name)
                 for entry in (['react', 'static'] if args.static_page else ['react']):
-                    for scenario in ['auto', 'manual', 'unavailable', 'invalid']:
+                    for scenario in (REVIEW_GAP_SCENARIOS if args.review_gaps_only else ('auto', 'manual', 'unavailable', 'invalid') + REVIEW_GAP_SCENARIOS):
                         run_telemetry_case(browser, name, entry, scenario)
-                if not args.telemetry_only:
+                if not (args.telemetry_only or args.review_gaps_only):
                     entries = ['react-user', 'react-admin']
                     if args.static_page:
                         entries.append('static')
