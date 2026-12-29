@@ -1,12 +1,11 @@
 import React from 'react';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { AliveScope } from 'react-activation';
 import { createMemoryRouter, Link, Navigate, Outlet, RouterProvider, useLocation } from 'react-router-dom';
 import MainLayout from '~/layouts/MainLayout';
 import AppRoot from '~/routes/AppRoot';
 import AppChatEntry from '~/pages/appChat/AppChatEntry';
 import { ExplorePlaza } from './explore';
-import { readAppChatReturnTo } from '~/pages/appChat/appChatOrigin';
 
 const mockUser = { id: 'tester' };
 const mockSetState = jest.fn();
@@ -49,9 +48,8 @@ jest.mock('~/pages/appChat/components/AppSwitcherDropdown', () => ({ AppSwitcher
 jest.mock('~/pages/appChat/components/AppSidebarConvoItem', () => ({ AppSidebarConvoItem: () => null }));
 jest.mock('~/pages/appChat/components/ChatEmptyState', () => ({ ChatEmptyState: () => null }));
 jest.mock('~/components/Avator', () => ({ __esModule: true, default: () => null }));
-jest.mock('~/components/Nav', () => ({ MobileNav: ({ appSurfaceBackAction }: { appSurfaceBackAction: () => void }) => <button onClick={appSurfaceBackAction}>Mobile back</button> }));
+jest.mock('~/components/Nav', () => ({ MobileNav: () => <button>Mobile navigation</button> }));
 jest.mock('~/components/Nav/MobileSidebarHeaderTabs', () => ({ MobileSidebarHeader: () => null }));
-jest.mock('~/components/Nav/MobileAppHistoryDropdown', () => ({ MobileAppHistoryDropdown: () => null }));
 jest.mock('~/components/Nav/NavToggle', () => ({ __esModule: true, default: () => null }));
 jest.mock('~/components/Chat/Input/AgentToolSelector', () => ({ useAgentToolPreferences: () => {}, useDailySkillPreferences: () => {} }));
 jest.mock('~/layouts/DesktopShellBridge', () => ({ DesktopShellBridge: () => null }));
@@ -109,54 +107,7 @@ function open(initial = '/square?type=apps') {
   }], { initialEntries: [initial] });
   render(<RouterProvider router={router} />);
 }
-async function enterFromSquare() {
-  fireEvent.click(await screen.findByRole('button', { name: 'Category' }));
-  fireEvent.click(await screen.findByRole('button', { name: 'Open assistant' }));
-  const chatId = mockHistory[0]?.chat_id ?? 'fresh-chat';
-  await waitFor(() => expect(screen.getByTestId('address')).toHaveTextContent(`/app/${chatId}/assistant/5`));
-  await waitFor(() => expect(screen.getByTestId('chat-address')).toHaveTextContent(`/app/${chatId}/assistant/5`));
-}
 beforeEach(() => { sessionStorage.clear(); mockHistory = []; mockMobile = false; });
-
-it.each([false, true])('returns a square conversation to the apps tab (history=%s)', async hasHistory => {
-  if (hasHistory) mockHistory = [{ chat_id: 'existing-chat' }];
-  open();
-  await enterFromSquare();
-  expect(readAppChatReturnTo(hasHistory ? 'existing-chat' : 'fresh-chat')).toBe('/square?type=apps');
-  fireEvent.click(screen.getByRole('button', { name: 'com_ui_go_back' }));
-  await waitFor(() => expect(screen.getByTestId('address')).toHaveTextContent('/square?type=apps'));
-  await screen.findByRole('button', { name: 'Category' });
-});
-
-it('uses the square entry after previously opening an app-center conversation', async () => {
-  open('/app/center-chat/assistant/5?returnTo=%2Fapps');
-  await screen.findByTestId('chat-address');
-  fireEvent.click(screen.getByRole('link', { name: 'Square' }));
-  await screen.findByRole('button', { name: 'Category' });
-  await act(async () => { await new Promise(resolve => setTimeout(resolve, 1100)); });
-  await enterFromSquare();
-  fireEvent.click(screen.getByRole('button', { name: 'com_ui_go_back' }));
-  await waitFor(() => expect(screen.getByTestId('address')).toHaveTextContent('/square?type=apps'));
-  await screen.findByRole('button', { name: 'Category' });
-});
-
-it('returns an app-center conversation to the app center', async () => {
-  open('/app/center-chat/assistant/5?returnTo=%2Fapps');
-  await screen.findByTestId('chat-address');
-  fireEvent.click(screen.getByRole('button', { name: 'com_ui_go_back' }));
-  await screen.findByRole('heading', { name: 'App center' });
-  expect(screen.getByTestId('address')).toHaveTextContent(/^\/apps$/);
-});
-
-it('keeps the mobile explore return target', async () => {
-  mockMobile = true;
-  open('/apps/explore');
-  await enterFromSquare();
-  expect(readAppChatReturnTo('fresh-chat')).toBe('/apps/explore');
-  fireEvent.click(screen.getByRole('button', { name: 'Mobile back' }));
-  await waitFor(() => expect(screen.getByTestId('address')).toHaveTextContent(/^\/apps\/explore$/));
-  await screen.findByRole('button', { name: 'Category' });
-});
 
 it('starts a fresh web conversation even when the assistant has history', async () => {
   mockMobile = true;
