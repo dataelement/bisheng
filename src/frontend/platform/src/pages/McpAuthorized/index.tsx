@@ -1,19 +1,15 @@
-// @ts-strict-ignore
-import { CheckCircle2 } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { parseCallback } from './callback';
+import './success.css';
 
 /**
- * 千问办公「连接」授权完成页。
- *
- * 网关在员工登录知源后，把原来的授权标签带到这里，URL 里带 callback=<千问本地回调地址>。
- * 页面显示中文成功提示，并用隐藏 iframe 把授权码交给千问的本地回调；几秒内没确认交付，就露出保底链接（普通跳转）。
- * callback 只接受本机回环地址和千问办公 2.5 的深链 qwenwork-cn://mcp-oauth，见 ./callback.ts。
- * 回环地址用隐藏 iframe 交付；深链浏览器不会在 iframe 里打开，所以整页跳转，页面保留成功提示。
+ * Hand off an allowlisted OAuth callback using top-level navigation.
+ * A visible native link allows a user gesture when automatic app opening is blocked.
+ * Navigation alone does not acknowledge the client's token exchange.
  */
-const FALLBACK_AFTER_MS = 4000;
-const OPEN_APP_AFTER_MS = 300;
+const HANDOFF_AFTER_MS = 300;
+type ConnectionEvent = 'page_ready' | 'auto_navigation_attempted' | 'manual_return_clicked';
 
 export default function McpAuthorized() {
     const { t } = useTranslation();
@@ -22,54 +18,69 @@ export default function McpAuthorized() {
         [],
     );
     const callback = parsed?.url ?? null;
-    const isApp = parsed?.kind === 'app';
-    const [delivered, setDelivered] = useState(false);
-    const [showFallback, setShowFallback] = useState(false);
+    const attemptId = useMemo(() => {
+        const values = new URLSearchParams(window.location.search).getAll('attempt_id');
+        return values.length === 1 && /^[0-9a-f]{32}$/.test(values[0]) ? values[0] : null;
+    }, []);
     const timer = useRef<ReturnType<typeof setTimeout>>();
+    const sent = useRef(new Set<ConnectionEvent>());
+    const report = useCallback((event: ConnectionEvent) => {
+        if (!attemptId || sent.current.has(event)) return;
+        sent.current.add(event);
+        // No shared authenticated request wrapper: diagnostics never carry credentials.
+        try {
+            void fetch('/mcp-connection-events', {
+                method: 'POST', keepalive: true, credentials: 'omit', referrerPolicy: 'no-referrer',
+                mode: 'cors', redirect: 'error', cache: 'no-store',
+                headers: { 'Content-Type': 'text/plain' },
+                body: JSON.stringify({ attempt_id: attemptId, event, source: 'react_page' }),
+            }).catch(() => { /* Best-effort telemetry must not block handoff. */ });
+        } catch { /* Missing/blocked fetch must not block handoff. */ }
+    }, [attemptId]);
 
     useEffect(() => {
+        report('page_ready');
         if (!callback) return;
-        timer.current = setTimeout(() => setShowFallback(true), FALLBACK_AFTER_MS);
-        const open = isApp ? setTimeout(() => { window.location.href = callback; }, OPEN_APP_AFTER_MS) : undefined;
+        timer.current = setTimeout(() => {
+            report('auto_navigation_attempted');
+            window.location.href = callback;
+        }, HANDOFF_AFTER_MS);
         return () => {
             clearTimeout(timer.current);
-            if (open) clearTimeout(open);
         };
-    }, [callback, isApp]);
+    }, [callback, report]);
 
     return (
-        <div className="flex h-screen w-full flex-col items-center justify-center bg-background px-6 text-center">
-            <img
-                src="/assets/bisheng/zhiyuan-logo.png"
-                alt=""
-                className="mb-8 block h-[72px] w-[72px] rounded-2xl"
-            />
-            {callback ? (
-                <>
-                    <CheckCircle2 className="mb-4 h-14 w-14 text-green-500" aria-hidden />
-                    <h2 className="mb-3 text-2xl font-semibold">{t('mcpAuthorized.title')}</h2>
-                    <p className="text-muted-foreground">
-                        {isApp ? t('mcpAuthorized.opening') : delivered ? t('mcpAuthorized.desc') : t('mcpAuthorized.delivering')}
+        <main className="mcp-success-page">
+            <section className="mcp-success-card" aria-labelledby="mcp-success-title">
+                <header className="mcp-success-header" role="status" aria-live="polite">
+                    <p className="mcp-success-eyebrow">{t('mcpAuthorized.eyebrow')}</p>
+                    {callback && <div className="mcp-success-icon" aria-hidden>
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round">
+                            <circle cx="12" cy="12" r="9" /><path d="m8 12 2.6 2.6L16 9.2" />
+                        </svg>
+                    </div>}
+                    <h1 id="mcp-success-title">{t(callback ? 'mcpAuthorized.title' : 'mcpAuthorized.invalidTitle')}</h1>
+                    <p className="mcp-success-description">
+                        {callback ? <><span>{t('mcpAuthorized.desc')}</span><br /><span>{t('mcpAuthorized.continue')}</span></>
+                            : t('mcpAuthorized.invalid')}
                     </p>
-                    {(delivered || showFallback) && (
-                        <p className="mt-6 text-sm text-muted-foreground">
-                            <a className="text-primary underline" href={callback}>
-                                {t('mcpAuthorized.retry')}
-                            </a>
-                        </p>
-                    )}
-                    {!isApp && (
-                        <iframe
-                            title="mcp-callback"
-                            src={callback}
-                            style={{ display: 'none' }}
-                            onLoad={() => setDelivered(true)}
-                        />
-                    )}
-                </>
-            ) : (
-                <p className="text-muted-foreground">{t('mcpAuthorized.invalid')}</p>
-            )}
-        </div>
+                </header>
+                {callback && <>
+                    <a className="mcp-success-return" href={callback} aria-label={t('mcpAuthorized.retry')}
+                        onClick={() => {
+                            clearTimeout(timer.current);
+                            report('manual_return_clicked');
+                        }}>
+                        {t('mcpAuthorized.retry')}
+                    </a>
+                    <p className="mcp-success-hint">{t('mcpAuthorized.opening')}</p>
+                </>}
+                {attemptId && <p className="mcp-success-hint" data-diagnostic-id>
+                    {t('mcpAuthorized.diagnosticId')} <code>{attemptId}</code>
+                </p>}
+                <footer className="mcp-success-footer">{t('mcpAuthorized.footer')}</footer>
+            </section>
+        </main>
     );
 }

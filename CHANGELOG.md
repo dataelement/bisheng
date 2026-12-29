@@ -22,6 +22,12 @@
 
 - 仅审批rename manifest原名变化映射现有18074并指定消息、目的占用映射目录18012/文件18023，进入既有worker永久失败路径；不改worker或其他拒绝条件。冻结9项真实MySQL GREEN，扩展29项通过；整个build_rename_manifest行15/15、分支12/12覆盖100%，既有saga/worker/暂态/重试70项通过。main独立全部88真实DB通过（150.97秒、63条既有警告）及709组合通过（54.84秒、3条既有警告）；双轮独立Codex各45/50无阻塞；合并及105 DM门禁另行记录；无原queued恢复、无新public endpoint。见[GREEN报告](docs/approval-rename-172-green.md)与[PROJECTWIKI](PROJECTWIKI.md)（ref #172）。
 
+### Fixed（1207 OAuth 成功页）
+
+- 让授权回跳独立于工作台路由，保留手动返回，并为 React 和静态成功页加入连接诊断编号和事件。配套后端见 #178，网关见 dataelement/bisheng-gateway#36。
+- 增加采集 404／429、断连和重复手动返回用例。见[连接诊断说明](docs/mcp-connection-events.md)。
+- 增加测试前端可选的同源采集反代，复用网关 #36 的采集路由模板。见[配置与回滚步骤](docs/mcp-connection-events.md#测试前端的同源采集路由)。
+
 ### Added（仅RED检查点候选，Issue172）
 
 - 新增真实独占MySQL的审批rename manifest→executor→worker协调回归：真实原名变化/目的占用触发4项预期terminal失败RED，最终5项暂态/未知ValueError及APPLYING对照通过（63.45秒，setup/teardown错误0）；原件、审批关联及token/steps保护保留。生产未修改，main独立复核与checkpoint待完成。main已确认A+B映射到现有18012/18023/18074，预期仅repository两分支，worker不改；旧ValueError调用者静态审计完成，最终9项RED仍待独立review/checkpoint和另行GREEN授权。最小typed方案与旧queued合法恢复门槛见[方案](docs/approval-rename-172-plan.md)和[PROJECTWIKI](PROJECTWIKI.md)（ref #172）。不是105根因逐请求关联证明或修复完成声明。
