@@ -5,6 +5,10 @@
 
 ## [Unreleased]
 
+### Added（测试检查点，Issue170）
+
+- 新增真实共享 Service／Repository 与独占临时 MySQL 的并发重命名回归，固定唯一目标、一完成一既有重名错误、原资源保留及锁／提交证据。主线程独立实跑两项预期 RED、四项对照通过，未修改生产实现，不代表 CI 或105并发通过；默认未选门禁不启动 Docker 或修改网络。见[实施计划](docs/atomic-rename-170-plan.md)、[RED证据](docs/atomic-rename-170-red.md)及[PROJECTWIKI](PROJECTWIKI.md)（ref #170）。
+
 ### Fixed（本地候选，Issue 166）
 
 - 原生知识空间工具以独立普通异步闭包替代partial绑定，兼容真实ToolNode的类型提示检查；工具schema、身份、权限与业务服务不变。真实框架RED后新增26项、局部组合32项通过；尚未双轮审查、提交或部署，模型401未解决。详见[专项说明](docs/native-toolnode-166.md)及[PROJECTWIKI](PROJECTWIKI.md)（ref #166）。
