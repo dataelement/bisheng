@@ -2,12 +2,12 @@ import type { FileEntry } from '@zip.js/zip.js';
 import type { Bundle } from '@/controllers/API/dshUpdates';
 
 export class PreviewError extends Error {
-  constructor(readonly key: 'missingFile' | 'wrongEdition' | 'invalidBundle', readonly file?: string) {
+  constructor(readonly key: 'missingFile' | 'wrongEdition' | 'invalidBundle' | 'legacyBundle', readonly file?: string) {
     super(key);
   }
 }
 
-// Preview only. The server authenticates release.json and verifies every payload on upload.
+// Preview only. The server checks the manifest and all file hashes on upload.
 export async function inspectBundle(file: File, edition: string, signal: AbortSignal): Promise<Bundle> {
   const [{ BlobReader, ZipReader, TextWriter }, { load, JSON_SCHEMA }] = await Promise.all([
     import('@zip.js/zip.js'), import('js-yaml'),
@@ -26,12 +26,12 @@ export async function inspectBundle(file: File, edition: string, signal: AbortSi
   }
   try {
     for await (const item of zip.getEntriesGenerator({ signal })) {
-      if (item.directory || item.encrypted || !item.uncompressedSize || files.has(item.filename) || files.size >= 6) {
+      if (item.filename === 'release.sig') throw new PreviewError('legacyBundle');
+      if (item.directory || item.encrypted || !item.uncompressedSize || files.has(item.filename) || files.size >= 5) {
         throw new PreviewError('invalidBundle');
       }
       files.set(item.filename, item);
     }
-    entry('release.sig');
     const { platform, arch, version, edition: target } = JSON.parse(await metadata('release.json'));
     if (target !== edition) throw new PreviewError('wrongEdition');
     const mac = platform === 'macos';

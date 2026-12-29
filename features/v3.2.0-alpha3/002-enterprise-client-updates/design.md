@@ -1,10 +1,10 @@
 # 企业客户端更新设计
 
-版本 D2，2026-12-24。配套 [桌面 #287](https://github.com/dataelement/bisheng-desktop/pull/287) 与 [平台 #3008](https://github.com/dataelement/bisheng/pull/3008)。
+版本 D3，2026-12-29。基于 D2（2026-12-24）更新交付格式。配套 [桌面 #287](https://github.com/dataelement/bisheng-desktop/pull/287) 与 [平台 #3008](https://github.com/dataelement/bisheng/pull/3008)。
 
 ## 1. 目标与非目标
 
-管理员在「客户端 → 接入设置」决定更新源。已安装的客户端按当前登录企业重新取策略。平台承担分发与授权，构建流水线承担产物生成和签名。范围见 [规格](spec.md)。
+管理员在「客户端 → 接入设置」决定更新源。已安装的客户端按当前登录企业重新取策略。平台承担分发与授权，构建流水线完成 Windows 代码签名、macOS 代码签名和公证后封装企业 ZIP。范围见 [规格](spec.md)。
 
 ## 2. 关键约束
 
@@ -40,16 +40,18 @@
 | 桌面 | GET /updates/feed/{platform}/{arch}/latest/{filename} | 最新 YAML 含 version、edition、releaseNotes、文件相对地址、大小及 SHA-512 |
 | 桌面 | 同一 feed 下 GET versions.json 及 archive/{version}/{filename} | 可用版本和各自归档路径，历史版本可用于显式回退。草稿不可取 |
 
-Windows x64 包含 bisheng-windows-x64-setup.exe 与 latest.yml。macOS 每架构分别提供 bisheng-mac-{arch}.dmg、同名 .zip 及 latest-mac.yml。可带升级文件的 .blockmap。所有包需 release.json 和原始 Ed25519 签名 release.sig，签名清单逐一绑定有效载荷 SHA-512、发行版、目标和三段版本。平台不持有私钥。交付包签名不能替代操作系统代码签名。
+Windows x64 包含 bisheng-windows-x64-setup.exe 与 latest.yml。macOS 每架构分别提供 bisheng-mac-{arch}.dmg、同名 .zip 及 latest-mac.yml。平台允许附带升级文件的 .blockmap，桌面流水线生成交付包时要求该文件齐全。所有包需 release.json，记录发行版、目标、三段版本及其余文件的 SHA-512。打包和部署无需配置交付密钥。桌面 V1.7.0 使用 delivery_zip 生成 standard 包，V1.8.0 使用 edition 指定发行版。管理页预览目录和清单，上传时平台逐一校验文件摘要和更新清单。
 
-1. 升级前备份配置表及其对应私有桶。在平台各副本设置 BISHENG_UPDATE_EDITION（默认 standard）、BISHENG_UPDATE_PUBLIC_KEY（PEM）和 BISHENG_UPDATE_BUCKET（默认 bisheng-desktop-updates）。不得复用公开桶、临时桶或带访问策略的桶。为上传暂存和解压预留空间，按并发量核算。
-2. 先升级平台和网关，再发客户端。Compose 使用 docker/nginx/conf.d/default.conf。有 Java Gateway 时须按新版模板重新生成并挂载凭据包中的 gateway-application.yml，重启对应网关。Helm 使用 frontend.proxy.desktopUpdateMaxBodySize=4100m，普通接口 maxBodySize 保持 1024m。托管配置变更应触发滚动。使用 existingConfigMap 时自行同步并滚动。
+管理员须从可信构建渠道获取原包。平台仅检查包内一致性，若文件与摘要同时被替换，校验仍可能通过。含 release.sig 的旧包须用原签名安装文件重新封装。已入库的草稿、已发布版本和历史版本可继续使用。
+
+1. 升级前备份配置表及其对应私有桶。在平台各副本设置 BISHENG_UPDATE_EDITION（默认 standard）、BISHENG_UPDATE_BUCKET（默认 bisheng-desktop-updates）。不得复用公开桶、临时桶或带访问策略的桶。为上传暂存和解压预留空间，按并发量核算。
+2. 暂停上传，先更新平台所有副本和管理页，再切换打包流程。刷新管理页，验证新包上传和发布后恢复上传。回滚至旧平台时须同时恢复旧打包流程和配对密钥。首次部署先升级平台和网关，再发客户端。Compose 使用 docker/nginx/conf.d/default.conf。有 Java Gateway 时须按新版模板重新生成并挂载凭据包中的 gateway-application.yml，重启对应网关。Helm 使用 frontend.proxy.desktopUpdateMaxBodySize=4100m，普通接口 maxBodySize 保持 1024m。托管配置变更应触发滚动。使用 existingConfigMap 时自行同步并滚动。
 3. 仅发布包上传路由和其 /workspace 前缀入口放行 4100 MiB 请求体，预留 4 MiB multipart 开销。关闭请求缓冲，上传空闲超时 1800 秒。Java Gateway 的专用 POST 路由跳过通用字符串缓存。外置 Ingress 和反代须同步大小、超时与流式转发。确认 HTTPS、上传、清单首字节、完整下载后再扩大部署。
 4. 员工降级走客户端历史版本选择和原有回退日志，不通过上传低版本覆盖当前版。服务回滚前停止发布，保留目录和对象，恢复兼容的平台与网关配置。已识别新策略的客户端遇旧平台会停更，需恢复兼容接口。应急交付使用已核实的同发行版签名安装包，禁止替换为公网包。
 
 ## 7. 测试与可观测
 
-见 [验收](test-cases.md) 与 [验证记录](validation.md)。观察网关 413、首字节耗时、下载字节数、客户端摘要错误、存储释放及孤立前缀。日志不记录凭据。私有桶和验签参数由交付验证，未改变既有部署自检项目。
+见 [验收](test-cases.md) 与 [验证记录](validation.md)。观察网关 413、首字节耗时、下载字节数、客户端摘要错误、存储释放及孤立前缀。日志不记录凭据。私有桶和交付包校验由交付验证，未改变既有部署自检项目。
 
 ## 8. 后续范围
 
