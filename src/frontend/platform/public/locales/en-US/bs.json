@@ -3526,6 +3526,8 @@
         "exception": "Approval exception",
         "withdrawn": "Withdrawn",
         "cancelled": "Cancelled",
+        "releaseFailed": "Approved, but deployment failed. Fix the issue and submit a new release.",
+        "maintenance": "Approved, but deployment failed and the app entered maintenance. Verify the data and service before resubmitting.",
         "executeFailed": "Execution failed",
         "unknown": "Unknown"
       },

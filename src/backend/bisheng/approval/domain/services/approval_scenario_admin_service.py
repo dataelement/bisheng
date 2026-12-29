@@ -596,6 +596,11 @@ class ApprovalScenarioAdminService:
             if instance:
                 item["business_name"] = instance.business_name
                 item["scenario_code"] = instance.scenario_code
+                if instance.scenario_code == "app_publish_request" and row.exception_type == "execute_failed":
+                    from bisheng.approval.domain.services.approval_runtime_handler_factory import build_runtime_handler
+
+                    handler = await build_runtime_handler(instance.scenario_code)
+                    item["can_mark_manually_completed"] = await handler.can_mark_manually_completed(instance)
                 item["scenario_name"] = instance.scenario_name
                 item["applicant_user_name"] = instance.applicant_user_name
             result.append(item)

@@ -407,15 +407,17 @@ async def cancel_exception(
     login_user: UserPayload = Depends(UserPayload.get_login_user),
 ):
     await _ensure_admin(login_user)
-    return resp_200(
-        await ApprovalExceptionService.cancel_exception_api(
+    try:
+        result = await ApprovalExceptionService.cancel_exception_api(
             exception_id=exception_id,
             tenant_id=_tenant(login_user),
             operator_user_id=login_user.user_id,
             reason=req.reason,
             ip_address=get_request_ip(request),
         )
-    )
+    except BaseErrorCode as exc:
+        return exc.return_resp_instance()
+    return resp_200(result)
 
 
 @router.get("/instances/{instance_id}")

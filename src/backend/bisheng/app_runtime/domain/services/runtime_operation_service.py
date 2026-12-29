@@ -793,6 +793,7 @@ class RuntimeOperationService:
                             "failed_stage",
                             "maintenance",
                             "data_may_have_changed",
+                            "data_unchanged",
                             "diagnostic_tail",
                             "image_role",
                             "image_ref",

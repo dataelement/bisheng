@@ -52,6 +52,7 @@ _ACTION_BY_REASON: dict[str, str] = {
     "capacity": ACTION_PENDING_CAPACITY,
     "deploy_failed": ACTION_DEPLOY_FAILED,
     "iteration_failed": ACTION_ITERATION_FAILED,
+    "maintenance": "app_publish_maintenance",
 }
 
 SCENARIO_CODE = "app_publish_request"
@@ -100,7 +101,7 @@ async def notify_pending_online(
     """Approved, but it did not start — tell the owner and the administrators (AC-31 / AC-64).
 
     ``reason_kind`` is ``"capacity"``, ``"deploy_failed"`` or
-    ``"iteration_failed"``; they map to different action codes because the
+    ``"iteration_failed"`` or ``"maintenance"``; they map to different action codes because the
     remedy differs ("wait for room, or publish manually" vs "your application
     failed to start" vs "the new version did not go up, the live one is
     untouched"). Returns the recipients so a caller can log or assert on them.

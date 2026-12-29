@@ -61,6 +61,7 @@ export interface AppCurrentVisibility {
 
 export interface ApprovalTaskDetail extends ApprovalTaskItem {
   current_visibility?: AppCurrentVisibility;
+  release_outcome?: 'maintenance' | 'failed';
   comment?: string | null;
   reason?: string | null;
   detail_snapshot?: Record<string, any>;
@@ -86,6 +87,7 @@ export interface ApprovalFlowNode {
 
 export interface ApprovalInstanceDetail extends ApprovalInstanceItem {
   current_visibility?: AppCurrentVisibility;
+  release_outcome?: 'maintenance' | 'failed';
   reason?: string | null;
   granted_keys?: string[];
   revoked_keys?: string[];

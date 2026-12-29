@@ -71,6 +71,12 @@ export function ApprovalStatusCard({
   const [withdrawing, setWithdrawing] = useState(false)
 
   const approval = status?.approval ?? null
+  const releaseFailed = approval?.status === "executed"
+    && status?.deployment?.status === "failed"
+    && status.deployment.stage === "publishing"
+    && approval.version_id !== status.current_version?.version_id
+  const failureDetails = status?.deployment?.failure?.details
+  const maintenance = failureDetails && typeof failureDetails === "object" && "maintenance" in failureDetails && failureDetails.maintenance === true
   // Fall back to the shell's own state so the card still explains a parked
   // application when the read model itself could not be loaded.
   const parked = (status?.app_state ?? app.state) === "pending_capacity"
@@ -187,6 +193,11 @@ export function ApprovalStatusCard({
             </p>
           )}
 
+          {releaseFailed && (
+            <p className="text-body-sm text-text-1">
+              {t(maintenance ? "hostedApp.publishStatus.approvalState.maintenance" : "hostedApp.publishStatus.approvalState.releaseFailed")}
+            </p>
+          )}
           {!!approval?.reject_reason && (
             <div className="rounded-md border border-red-200 bg-red-50 p-3 dark:border-red-900 dark:bg-red-950">
               <p className="text-xs text-muted-foreground">

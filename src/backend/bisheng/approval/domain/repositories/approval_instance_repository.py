@@ -51,6 +51,12 @@ class _DecisionRepository:
         await self.session.flush()
         return row
 
+    async def has_unsettled_outbox(self, instance_id):
+        query = select(ApprovalOutbox.id).where(
+            ApprovalOutbox.instance_id == instance_id, ApprovalOutbox.status != "failed"
+        )
+        return (await self.session.exec(query.limit(1))).first() is not None
+
     async def get_exception(self, exception_id):
         return await self.session.get(ApprovalException, exception_id, populate_existing=True)
 

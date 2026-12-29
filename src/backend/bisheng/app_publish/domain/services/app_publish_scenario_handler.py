@@ -92,6 +92,61 @@ class AppPublishScenarioHandler:
         )
         return await AppPublishCurrentVisibilityService.read(context, login_user)
 
+    @staticmethod
+    async def _bound_deployment(instance):
+        from bisheng.app_publish.domain.models.app_deployment import AppDeploymentDao
+        from bisheng.core.database import get_async_db_session
+
+        payload = instance.payload_snapshot or {}
+        if (
+            instance.scenario_code != "app_publish_request"
+            or instance.business_resource_type != "app"
+            or payload.get("deployment_id") != instance.business_key
+            or payload.get("app_id") != instance.business_resource_id
+            or payload.get("tenant_id") != instance.tenant_id
+        ):
+            return None
+        async with get_async_db_session() as session:
+            deployment = await AppDeploymentDao.aget(session, instance.business_key)
+        if not deployment or (
+            deployment.tenant_id,
+            deployment.app_id,
+            deployment.approval_instance_id,
+            deployment.version_id,
+        ) != (instance.tenant_id, instance.business_resource_id, instance.id, payload.get("version_id")):
+            return None
+        return deployment
+
+    @classmethod
+    async def has_committed_failure(cls, instance):
+        deployment = await cls._bound_deployment(instance)
+        return bool(
+            deployment
+            and deployment.status == "failed"
+            and ((deployment.failure or {}).get("details") or {}).get("iteration_closed") is True
+        )
+
+    @classmethod
+    async def can_mark_manually_completed(cls, instance):
+        from bisheng.app_publish.domain.models.app_deployment import STAGE_WORKBENCH_REGISTRATION
+
+        if (instance.payload_snapshot or {}).get("kind") == "external":
+            return True
+        deployment = await cls._bound_deployment(instance)
+        return bool(deployment and deployment.stage == STAGE_WORKBENCH_REGISTRATION)
+
+    @classmethod
+    async def release_outcome(cls, instance):
+        if instance.status != "executed":
+            return {}
+        deployment = await cls._bound_deployment(instance)
+        if not deployment or deployment.status != "failed":
+            return {}
+        details = (deployment.failure or {}).get("details") or {}
+        if not details.get("iteration_closed"):
+            return {}
+        return {"release_outcome": "maintenance" if details.get("maintenance") else "failed"}
+
     async def validate(self, req, login_user) -> None:
         """No extra submission-time validation: the pipeline already ran precheck and the scan."""
         return None
@@ -231,11 +286,17 @@ class AppPublishScenarioHandler:
             return {"status": "obsolete"}
         from bisheng.app_publish.domain.services.publish_online_service import (
             STATUS_APP_DELETED,
+            STATUS_ITERATION_FAILED,
+            STATUS_SCHEMA_MIGRATION_FAILED,
             PublishOnlineService,
         )
 
         result = await PublishOnlineService.bring_online(instance_id, payload_snapshot)
-        if str(payload_snapshot.get("kind") or "app") == "workbench" and result.get("status") != STATUS_APP_DELETED:
+        if str(payload_snapshot.get("kind") or "app") == "workbench" and result.get("status") not in {
+            STATUS_APP_DELETED,
+            STATUS_ITERATION_FAILED,
+            STATUS_SCHEMA_MIGRATION_FAILED,
+        }:
             # F005: the enterprise face of a cloud workbench is registered once the
             # release is staged or online; a failure here surfaces on the outbox
             # (execute_failed) while the service itself stays as bring_online left it.
@@ -301,6 +362,30 @@ class AppPublishScenarioHandler:
         from bisheng.app_publish.domain.services.publish_terminal_service import PublishTerminalService
 
         await PublishTerminalService.on_withdrawn(payload_snapshot, reason=reason)
+
+    @staticmethod
+    async def resolve_exception(session, instance, *, cancel):
+        from bisheng.app_publish.domain.repositories.failed_release import resolve_release_exception
+
+        await resolve_release_exception(session, instance, cancel=cancel)
+
+    @staticmethod
+    async def after_exception_cancel(instance_id, payload_snapshot, reason, operator_user_id):
+        from bisheng.app_publish.domain.services.preview_instance_service import PreviewInstanceService
+        from bisheng.app_publish.domain.services.publish_online_service import PublishOnlineService
+        from bisheng.app_publish.domain.services.release_audit import write_release_audit
+
+        await PreviewInstanceService.reclaim_on_release_terminal(payload_snapshot)
+        app = await PublishOnlineService._load_app(payload_snapshot["app_id"])
+        if app:
+            await write_release_audit(
+                AppReleaseAuditAction.CANCELLED,
+                deployment=await PublishOnlineService._deployment_ref(payload_snapshot, app),
+                version_no=payload_snapshot.get("version_no"),
+                reason=reason,
+                operator_id=operator_user_id,
+                metadata={"instance_id": instance_id, "reason_kind": "approval_cancelled"},
+            )
 
     async def on_cancelled(self, instance_id: int, payload_snapshot: dict, reason: str | None) -> None:
         """The application was deleted, so the in-flight request was cancelled.

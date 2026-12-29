@@ -146,6 +146,9 @@ export function approvalStatusI18nKey(status: string | undefined | null): string
 }
 
 export function versionApprovalI18nKey(version: HostedAppVersion): string {
+  if (version.approval_status === "executed" && version.deployment_status === "failed" && !version.terminal_state) {
+    return "hostedApp.publishStatus.approvalState.releaseFailed"
+  }
   const legacyStatus = version.terminal_state === "online" ? "approved" : version.terminal_state
   return approvalStatusI18nKey(version.approval_status ?? legacyStatus)
 }
@@ -210,6 +213,9 @@ export function versionTerminalStateI18nKey(
  * whoever is waiting on them.
  */
 export function versionOutcomeI18nKey(version: HostedAppVersion): string {
+  if (version.approval_status === "executed" && version.deployment_status === "failed" && !version.terminal_state) {
+    return "hostedApp.publishStatus.approvalState.releaseFailed"
+  }
   return (
     versionTerminalStateI18nKey(version.terminal_state) ??
     (version.is_pending

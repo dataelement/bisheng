@@ -446,3 +446,22 @@ def test_backoff_2s_x1_5_capped_10s() -> None:
     assert schedule[10:15] == [4.5] * 5
     assert max(schedule) == POLL_INTERVAL_MAX == 10.0
     assert schedule[-1] == 10.0
+
+
+def test_wait_reports_failed_iteration_after_successful_approval(
+    monkeypatch: pytest.MonkeyPatch, logged_in, sample_project: Path
+) -> None:
+    failure = failure_tuple("publishing", 16228, "应用上线失败")
+    failure["hints"] = ["修复后可重新执行 bisheng deploy 提交新版本"]
+    failed = deployment(
+        stage="publishing",
+        status="failed",
+        approval={"instance_id": "ap-1", "status": "executed"},
+        app_state="online",
+        failure=failure,
+    )
+    mock = _mock([_waiting(), failed, _waiting()])
+    code, _, err = _run(["deploy", str(sample_project), "--wait"], monkeypatch=monkeypatch, mock=mock)
+    assert code not in {EXIT_OK, EXIT_WAIT_TIMEOUT}
+    assert "应用上线失败" in err and "提交新版本" in err
+    assert mock.paths_called().count(POLL) == 2

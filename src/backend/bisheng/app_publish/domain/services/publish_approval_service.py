@@ -100,15 +100,61 @@ def _build_publish_approval_gate() -> tuple[ApprovalGate, AppPublishScenarioHand
 async def assert_submittable(app_id: str) -> None:
     """AC-03's two gates, asked before the approval gate sees anything.
 
-    Order matters only in that both run before the gate; between themselves the
-    in-flight check comes first because it is the common case (someone ran
-    ``deploy`` twice).
+    Report approval exceptions before the generic deployment block: a failed
+    execution cannot be withdrawn by the applicant.
     """
     from bisheng.app_publish.domain.models.app_deployment import AppDeploymentDao
 
     async with get_async_db_session() as session:
         active = await AppDeploymentDao.aget_active_by_app(session, app_id)
         app = await AppDao.aget(session, app_id)
+
+    if app is not None:
+        instance = await ApprovalInstanceRepository.find_active_instance_by_resource(
+            tenant_id=int(app.tenant_id or 0),
+            scenario_code=SCENARIO_CODE,
+            business_resource_type="app",
+            business_resource_id=str(app_id),
+        )
+        if instance is not None:
+            status = str(getattr(instance, "status", "") or "")
+            if status == "exception":
+                # Never reached an approver (no approver could be resolved, say): the request
+                # sits in the administrator's exception list, not in anybody's inbox.
+                raise AppApprovalInFlightError(
+                    msg="上一版本的审批单处于异常状态(例如没有可用的审批人), 该审批单在管理员的「审批 → 异常流程列表」里; 请管理员处理(重试或取消审批)后再提交",
+                    details={
+                        "app_id": app_id,
+                        "approval_instance_id": instance.id,
+                        "approval_status": status,
+                        "reason": "approval_exception",
+                    },
+                    hints=["管理后台「审批 → 异常流程列表」找到这个应用的单子, 重试或取消审批"],
+                )
+            if status == "execute_failed":
+                # Approved, but the post-approval execution (bring online / enterprise
+                # workbench registration) failed: the request sits in the administrator's
+                # exception list, not in anybody's inbox, and only they can close it (F009).
+                raise AppApprovalInFlightError(
+                    msg="上一版本审批已通过但执行失败, 该审批单仍在管理员的「审批 → 异常流程列表」里; 请管理员核实运行结果后再提交",
+                    details={
+                        "app_id": app_id,
+                        "approval_instance_id": instance.id,
+                        "approval_status": status,
+                        "reason": "approval_execution_failed",
+                    },
+                    hints=["管理后台「审批 → 异常流程列表」找到这个应用的单子, 核实失败并取消本次发布后重新提交"],
+                )
+            raise AppApprovalInFlightError(
+                msg="该应用已有一个在途的发布审批单",
+                details={
+                    "app_id": app_id,
+                    "approval_instance_id": instance.id,
+                    "approval_status": status,
+                    "reason": "approval_in_flight",
+                },
+                hints=["在发布面或审批中心撤回该审批单后再重新提交"],
+            )
 
     if active is not None and active.status in _ACTIVE_DEPLOYMENT_STATUSES:
         raise AppApprovalInFlightError(
@@ -126,62 +172,12 @@ async def assert_submittable(app_id: str) -> None:
             ],
         )
 
-    if app is not None:
-        instance = await ApprovalInstanceRepository.find_active_instance_by_resource(
-            tenant_id=int(app.tenant_id or 0),
-            scenario_code=SCENARIO_CODE,
-            business_resource_type="app",
-            business_resource_id=str(app_id),
+    if app is not None and app.state == _APP_STATE_PENDING_CAPACITY:
+        raise AppPendingOnlineError(
+            msg="该应用处于待上线状态, 请先处理后再提交新版本",
+            details={"app_id": app_id, "app_state": app.state, "reason": "pending_online"},
+            hints=["在发布面点击「手动上线」重试, 或等待运行环境释放资源"],
         )
-        if instance is not None:
-            # Reached when the deployment row was swept but the request is
-            # still open. Without this the gate would silently hand back the
-            # existing instance and the CLI would report success.
-            status = str(getattr(instance, "status", "") or "")
-            if status == "exception":
-                # Never reached an approver (no approver could be resolved, say): the request
-                # sits in the administrator's exception list, not in anybody's inbox.
-                raise AppApprovalInFlightError(
-                    msg="上一版本的审批单处于异常状态(例如没有可用的审批人), 该审批单在管理员的「审批 → 异常流程列表」里; 请管理员处理(重试、取消审批或标记已人工完成)后再提交",
-                    details={
-                        "app_id": app_id,
-                        "approval_instance_id": instance.id,
-                        "approval_status": status,
-                        "reason": "approval_exception",
-                    },
-                    hints=["管理后台「审批 → 异常流程列表」找到这个应用的单子, 重试、取消审批或标记已人工完成"],
-                )
-            if status == "execute_failed":
-                # Approved, but the post-approval execution (bring online / enterprise
-                # workbench registration) failed: the request sits in the administrator's
-                # exception list, not in anybody's inbox, and only they can close it (F009).
-                raise AppApprovalInFlightError(
-                    msg="上一版本审批已通过但执行失败, 该审批单仍在管理员的「审批 → 异常流程列表」里; 请管理员处理(取消审批或标记已人工完成)后再提交",
-                    details={
-                        "app_id": app_id,
-                        "approval_instance_id": instance.id,
-                        "approval_status": status,
-                        "reason": "approval_execution_failed",
-                    },
-                    hints=["管理后台「审批 → 异常流程列表」找到这个应用的单子, 取消审批或标记已人工完成"],
-                )
-            raise AppApprovalInFlightError(
-                msg="该应用已有一个在途的发布审批单",
-                details={
-                    "app_id": app_id,
-                    "approval_instance_id": instance.id,
-                    "approval_status": status,
-                    "reason": "approval_in_flight",
-                },
-                hints=["在发布面或审批中心撤回该审批单后再重新提交"],
-            )
-
-        if app.state == _APP_STATE_PENDING_CAPACITY:
-            raise AppPendingOnlineError(
-                msg="该应用处于待上线状态, 请先处理后再提交新版本",
-                details={"app_id": app_id, "app_state": app.state, "reason": "pending_online"},
-                hints=["在发布面点击「手动上线」重试, 或等待运行环境释放资源"],
-            )
 
 
 async def submit(deployment, **kwargs: Any) -> ApprovalGateResult:

@@ -92,6 +92,7 @@ export interface HostedAppVersion {
   kind: "initial" | "iteration"
   terminal_state: "online" | "rejected" | "withdrawn" | null
   approval_status?: string | null
+  deployment_status?: string | null
   submitted_at: string | null
   is_current: boolean
   is_pending: boolean
