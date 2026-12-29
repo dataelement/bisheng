@@ -1632,6 +1632,7 @@
     "operation_failed_retry": "Operation failed, please try again later",
     "parsing_status": "Parsing",
     "pdf_parse": {
+      "estimating": "Estimating…",
       "complete": "Parsing complete",
       "duration": "{{count}} min",
       "duration_range": "{{min}}–{{max}} min",

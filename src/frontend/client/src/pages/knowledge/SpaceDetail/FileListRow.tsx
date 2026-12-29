@@ -26,7 +26,7 @@ import { FileChangeActionIcon } from "./FileChangeActionIcon";
 import { FileChangePendingTooltip } from "./FileChangePendingTooltip";
 import FileIconRenderer from "./FileIcon";
 import { PendingUploadApprovalActions } from "./PendingUploadApprovalActions";
-import { PdfParseDetails } from "./PdfParseDetails";
+import { hasActiveParse, PdfParseDetails } from "./PdfParseDetails";
 import { SELECTION_CHECKBOX_CLASS } from "./selectionCheckboxStyles";
 import TagGroup from "./TagGroup";
 
@@ -60,7 +60,8 @@ const renderHighlightedName = (text: string, keyword?: string) => {
  * Status pill shown on the right of the row, before the action buttons
  * (Figma 13199:86506). Successful files intentionally have no pill.
  */
-const StatusBadge = ({ file, onOpenApprovalDetail }: {
+const StatusBadge = ({ file, showParseTooltip, onOpenApprovalDetail }: {
+    showParseTooltip: boolean;
     file: KnowledgeFile;
     onOpenApprovalDetail?: (requestId: number) => void;
 }) => {
@@ -177,6 +178,10 @@ const StatusBadge = ({ file, onOpenApprovalDetail }: {
             {label}
         </Tag>
     );
+
+    if (showParseTooltip) {
+        return <PdfParseDetails file={file}>{pill}</PdfParseDetails>;
+    }
 
     // Queueing carries no actionable reason — skip the tooltip there. The folder rollup
     // deliberately shows no reason either: the user opens the folder to see which file failed.
@@ -312,6 +317,10 @@ export function FileListRow({
     const canWithdrawPending = canWithdrawPendingUpload(pendingUpload, currentUserId);
     const isUploading = isKnowledgeItemUploading(file);
     const fileChangeLock = getFileChangeLockState(file);
+    const showParseTooltip = hasActiveParse(file) && !isFolder && !file.isDeleting && !pendingUpload
+        && !(fileChangeLock.showBadge && file.fileChangeApproval) && !getKnowledgeApprovalStatusLabel(file)
+        && (file.status === FileStatus.WAITING || (!file.approvalReason?.trim() && !file.errorMessage?.trim()));
+    const showInlineParse = file.pdfParse && !showParseTooltip;
     // A folder still uploading its batch: faded, not clickable, checkbox greyed out.
     const isUploadingFolderPlaceholder = isFolder && isUploading && !isCreating;
     const namePreviewable = Boolean(pendingUpload) || isKnowledgeItemPreviewable(file);
@@ -494,7 +503,7 @@ export function FileListRow({
             className={cn(
                 // Zebra base (Figma 13198:75866) — selection / drag-over / hover paint over it.
                 "group relative flex items-center gap-2 px-4 transition-colors",
-                file.pdfParse ? "min-h-14 py-1.5" : "h-14",
+                showInlineParse ? "min-h-14 py-1.5" : "h-14",
                 isSelectable && !isCreating && "cursor-pointer",
                 index % 2 === 1 ? "bg-[#fbfbfb]" : "bg-white",
                 isFolderDragOver && "bg-blue-100",
@@ -578,7 +587,7 @@ export function FileListRow({
                             )}
                         </div>
 
-                        {file.pdfParse && <PdfParseDetails file={file} />}
+                        {showInlineParse && <PdfParseDetails file={file} />}
 
                         {/* Meta line: time | tags | encoding (Figma 13198:75880). */}
                         <div className="mt-0.5 flex min-w-0 items-center gap-1.5 overflow-hidden">
@@ -636,7 +645,7 @@ export function FileListRow({
                 )}
             </div>
 
-            <StatusBadge file={file} onOpenApprovalDetail={onOpenApprovalDetail} />
+            <StatusBadge file={file} showParseTooltip={showParseTooltip} onOpenApprovalDetail={onOpenApprovalDetail} />
 
             {/* The action slot keeps its width even when a row has one button or
                 none, so status pills line up down the column. 73px = two 32px

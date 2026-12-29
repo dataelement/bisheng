@@ -58,6 +58,7 @@ def build_pdf_parse_eta(
         eta.phase = "queued" if status == KnowledgeFileStatus.WAITING else "processing"
         return eta
 
+    eta.enqueued_at = as_utc(attempt.enqueued_at)
     low, high = attempt.estimate_min_seconds, attempt.estimate_max_seconds
     if low is not None and high is not None:
         eta.estimate_seconds = DurationRange(min=low, max=high)
@@ -66,7 +67,7 @@ def build_pdf_parse_eta(
     if attempt.started_at is None:
         eta.phase = "queued"
         if eta.estimate_seconds is not None:
-            completion = _completion(as_utc(attempt.enqueued_at), low, high)
+            completion = _completion(eta.enqueued_at, low, high)
             eta.over_estimate = now > completion.latest
             if not eta.over_estimate:
                 eta.estimated_completion_at = completion

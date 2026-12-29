@@ -1557,6 +1557,7 @@
     "operation_failed_retry": "操作に失敗しました。後でもう一度お試しください",
     "parsing_status": "解析中",
     "pdf_parse": {
+      "estimating": "所要時間を計算中…",
       "complete": "解析完了",
       "duration": "{{count}}分",
       "duration_range": "{{min}}～{{max}}分",

@@ -1,5 +1,6 @@
-import { useSyncExternalStore } from "react";
+import { type ReactElement, useSyncExternalStore } from "react";
 import { FileStatus, FileType, type KnowledgeFile } from "~/api/knowledge";
+import { Tooltip, TooltipContent, TooltipTrigger } from "~/components/ui/Tooltip2";
 import { useLocalize } from "~/hooks";
 import { getPdfParseDisplay } from "./pdfParseDisplay";
 
@@ -15,7 +16,7 @@ function subscribeClock(listener: () => void) {
         clockInterval = setInterval(() => {
             clock = performance.now();
             clockListeners.forEach((onTick) => onTick());
-        }, 5_000);
+        }, 1_000);
     }
     return () => {
         clockListeners.delete(listener);
@@ -30,26 +31,33 @@ const getClock = () => clock;
 const getInitialClock = () => 0;
 const subscribeIdle = () => () => {};
 
-interface PdfParseDetailsProps {
-    file: Pick<KnowledgeFile, "type" | "status" | "pdfParse">;
+type ParseFile = Pick<KnowledgeFile, "type" | "status" | "pdfParse">;
+
+export function hasActiveParse(file: ParseFile) {
+    return Boolean(file.pdfParse) && (file.status === FileStatus.WAITING
+        || file.status === FileStatus.PROCESSING || file.status === FileStatus.REBUILDING);
 }
 
-export function PdfParseDetails({ file }: PdfParseDetailsProps) {
+interface PdfParseDetailsProps {
+    file: ParseFile;
+    children?: ReactElement;
+}
+
+export function PdfParseDetails({ file, children }: PdfParseDetailsProps) {
     const localize = useLocalize();
     const info = file.pdfParse;
-    const inFlight = file.status === FileStatus.WAITING || file.status === FileStatus.PROCESSING
-        || file.status === FileStatus.REBUILDING;
-    const phase = inFlight && (info?.phase === "queued" || info?.phase === "processing")
+    const phase = hasActiveParse(file) && (info?.phase === "queued" || info?.phase === "processing")
         ? info.phase : undefined;
-    const ticking = Boolean(phase && info?.phase === phase && (info.started_at || info.estimated_completion_at));
+    const ticking = Boolean(phase);
     const now = useSyncExternalStore(ticking ? subscribeClock : subscribeIdle, getClock, getInitialClock);
-    if (!info) return null;
+    if (!info) return children ?? null;
 
     const display = getPdfParseDisplay(info, phase, now);
     const pieces: string[] = [];
     if (file.type === FileType.PDF && display.pageCount != null) {
         pieces.push(localize("com_knowledge.pdf_parse.pages", { count: display.pageCount }));
     }
+    if (display.estimating) pieces.push(localize("com_knowledge.pdf_parse.estimating"));
     if (display.elapsedMinutes != null) {
         pieces.push(display.elapsedMinutes === 0
             ? localize("com_knowledge.pdf_parse.elapsed_under_minute")
@@ -73,7 +81,19 @@ export function PdfParseDetails({ file }: PdfParseDetailsProps) {
         pieces.push(localize("com_knowledge.pdf_parse.complete"));
     }
 
-    if (!pieces.length) return null;
+    if (!pieces.length) return children ?? null;
     const text = pieces.join(" · ");
+    if (children) {
+        return (
+            <Tooltip delayDuration={100}>
+                <TooltipTrigger asChild>
+                    <span tabIndex={0} className="inline-flex shrink-0">{children}</span>
+                </TooltipTrigger>
+                <TooltipContent side="top" className="max-w-[250px] break-words tabular-nums">
+                    {text}
+                </TooltipContent>
+            </Tooltip>
+        );
+    }
     return <span className="block min-w-0 break-words text-caption text-text-3 tabular-nums" title={text}>{text}</span>;
 }

@@ -7,6 +7,7 @@ export interface PdfParseInfo {
     phase: "staged" | "queued" | "processing" | "terminal";
     page_count?: number | null;
     observed_at?: string | null;
+    enqueued_at?: string | null;
     started_at?: string | null;
     elapsed_seconds?: number | null;
     estimate_seconds?: PdfParseRange | null;

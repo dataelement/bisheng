@@ -20,6 +20,7 @@ class PdfParseEta(BaseModel):
     page_count: int | None = None
     estimate_seconds: DurationRange | None = None
     estimated_completion_at: CompletionRange | None = None
+    enqueued_at: datetime | None = None
     started_at: datetime | None = None
     elapsed_seconds: int | None = None
     remaining_seconds: DurationRange | None = None

@@ -1560,6 +1560,7 @@
     "operation_failed_retry": "操作失败，请稍后重试",
     "parsing_status": "解析中",
     "pdf_parse": {
+      "estimating": "正在估算…",
       "complete": "解析完成",
       "duration": "{{count}} 分钟",
       "duration_range": "{{min}}～{{max}} 分钟",

@@ -50,6 +50,7 @@ def test_running_estimate_uses_actual_start_without_queue_samples():
     )
     estimate = build_pdf_parse_eta(attempt, KnowledgeFileStatus.PROCESSING, started + timedelta(minutes=2))
 
+    assert estimate.enqueued_at == ENQUEUED
     assert estimate.elapsed_seconds == 120
     assert estimate.remaining_seconds.model_dump() == {"min": 360, "max": 600}
     assert estimate.estimated_completion_at.latest == started + timedelta(minutes=12)
@@ -78,6 +79,7 @@ def test_overdue_and_terminal_states_hide_remaining_estimate():
     assert running.elapsed_seconds == 780
     assert running.remaining_seconds is None
     assert terminal.phase == "terminal"
+    assert terminal.enqueued_at is None
     assert terminal.over_estimate is False
     assert terminal.estimated_completion_at is None
 
@@ -101,6 +103,7 @@ def test_waiting_retry_uses_its_own_queue_timestamp_and_initial_median():
     estimate = build_pdf_parse_eta(attempt, KnowledgeFileStatus.WAITING, retry + timedelta(minutes=1))
 
     assert estimate.phase == "queued"
+    assert estimate.enqueued_at == retry
     assert estimate.started_at is None
     assert estimate.is_long_estimate is True
     assert estimate.estimated_completion_at.earliest == retry + timedelta(minutes=8)
