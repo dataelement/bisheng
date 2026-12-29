@@ -119,7 +119,7 @@ export function UserProvider({ children }: { children: ReactNode }) {
     useLayoutEffect(() => {
         // 链接ar参数存cookie（免登录接口）
         const cookie = location.search.match(/(?<=token=)[^&]+/g)?.[0]
-        if (cookie) {
+        if (cookie && !platformAuth.native) {
             document.cookie = `access_token_cookie=${cookie}; path=/`;
             localStorage.setItem('isLogin', '1')
             location.href = location.origin + location.pathname;
@@ -312,7 +312,11 @@ export function UserProvider({ children }: { children: ReactNode }) {
         };
         void loadIdentity();
         const unsubscribe = platformAuth.subscribe(event => {
-            if (!event || event.type === 'refresh') return;
+            if (!event) return;
+            if (event.type === 'refresh') {
+                if (platformAuth.native) useAuthSessionStore.setState({ session: platformAuth.snapshot });
+                return;
+            }
             if (platformAuth.requiresReload) {
                 ++identityEpoch;
                 void queryClient.cancelQueries();
@@ -323,6 +327,11 @@ export function UserProvider({ children }: { children: ReactNode }) {
             void queryClient.cancelQueries();
             queryClient.clear();
             setUser(null);
+            if (platformAuth.native) {
+                setSavedComponents([]);
+                useAuthSessionStore.setState({ phase: 'unavailable', session: null });
+                return;
+            }
             useAuthSessionStore.setState({ phase: event.type === 'login' ? 'loading' : 'ready', session: null });
             if (event.type === 'logout') setStartupReady(true);
             if (event.type === 'login') void loadIdentity();
@@ -340,7 +349,7 @@ export function UserProvider({ children }: { children: ReactNode }) {
                 actions={[{ label: String(i18next.t('platformAuth.reload')), onClick: () => location.reload() }]} />}
             <div className="contents" {...(sessionChanged ? { inert: '' } : {})}>
             {startupReady && authPhase === 'ready' ? children : (authPhase === 'unavailable' || authPhase === 'host') ? <div role="status">
-                {String(i18next.t(authPhase === 'host' ? 'platformAuth.hostReconnect' : 'platformAuth.serviceUnavailable'))}
+                {String(i18next.t(authPhase === 'host' || platformAuth.requiresHost ? 'platformAuth.hostReconnect' : 'platformAuth.serviceUnavailable'))}
                 <button type="button" onClick={() => authPhase === 'host' ? requestHostAuthRenewal() : location.reload()}>{String(i18next.t('platformAuth.retry'))}</button>
             </div> : <div className='absolute w-full h-full top-0 left-0 flex justify-center items-center'>
                 <LoadingIcon className="size-20 max-w-none text-primary" />

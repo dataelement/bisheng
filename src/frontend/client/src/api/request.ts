@@ -22,6 +22,7 @@ import axios, { AxiosRequestConfig } from "axios";
 import i18next from "i18next";
 import { redirectToLogin } from "~/utils/loginRedirect";
 import type * as t from "~/types/chat/types";
+import { nativeApiPath, nativePrefix, nativeWorkspacePath, prepareNativeUrl, streamTarget } from "./nativeWorkspace";
 
 // Controls automatic error notifications.
 type ErrorOptions = {
@@ -34,12 +35,10 @@ type ErrorOptions = {
   skipMaintenance?: boolean;
 };
 
-const customAxios = axios.create({
-  baseURL: import.meta.env.BASE_URL,
-});
+const customAxios = axios.create({ baseURL: nativeWorkspacePath ?? import.meta.env.BASE_URL });
 
 export const platformAuth = new BrowserAuthSession(async (method, path, data, headers) => {
-  return await customAxios.request({ method, url: path, baseURL: window.location.origin, data, headers, withCredentials: true,
+  return await customAxios.request({ method, url: path, baseURL: window.location.origin + nativePrefix, data, headers, withCredentials: true,
     platformAuthTransport: true, timeout: 15000, validateStatus: () => true });
 });
 
@@ -65,7 +64,8 @@ function isServerFailure(status: unknown): boolean {
 }
 
 /** Confirm an outage with one shared probe across concurrent request failures and retries. */
-export function checkServiceAvailability(): Promise<boolean> {
+export async function checkServiceAvailability(): Promise<boolean> {
+  if (platformAuth.native) await platformAuth.settled();
   serviceProbe ??= serviceProbeTransport
     .get(SERVICE_PROBE_PATH)
     .then(
@@ -95,8 +95,9 @@ const scopeSnapshots = new WeakMap<object, number>();
 window.addEventListener('bisheng:management-scope-changed', () => window.location.reload());
 
 export async function prepareBrowserHeaders(method: string, url: string, headers?: object, baseURL?: string): Promise<Record<string, string>> {
+  if (platformAuth.native) await platformAuth.settled();
   platformAuth.assertCurrentSession();
-  if (hasIndependentScope(headers) || !needsBrowserScope(method, url, window.location.origin, baseURL)) return {};
+  if (hasIndependentScope(headers) || !needsBrowserScope(method, nativeApiPath(url) ?? url, window.location.origin, baseURL)) return {};
   if (browserScope.isPaused) {
     try {
       await browserScope.reconfirm(async (tenant) => {
@@ -121,8 +122,8 @@ export async function prepareBrowserHeaders(method: string, url: string, headers
 
 export function managementStreamUrl(url: string): string {
   platformAuth.assertCurrentSession();
-  const target = new URL(url, window.location.origin);
-  if (!needsBrowserScope('GET', target.pathname, window.location.origin)) return url;
+  const { target, path, url: resolved } = streamTarget(url);
+  if (!needsBrowserScope('GET', path, window.location.origin)) return resolved;
   if (browserScope.tenant === null) throw new Error('management_scope_unavailable');
   return withManagementTenant(target.toString(), browserScope.tenant);
 }
@@ -132,14 +133,16 @@ platformAuth.subscribe(event => {
 });
 
 customAxios.interceptors.request.use(async config => {
-  if (config.platformAuthTransport || isPlatformAuthPath(config.url || '')) return config;
-  platformAuth.assertCurrentSession();
-  if (!hasIndependentScope(config.headers) && (needsBrowserScope(config.method || 'GET', config.url || '', window.location.origin, config.baseURL) || (config.url || '').includes('/user/info'))) {
-    await platformAuth.settled();
-  }
+  if (platformAuth.native && !config.platformAuthTransport) prepareNativeUrl(config);
+  const url = config.url || '';
+  if (config.platformAuthTransport || (!platformAuth.native && isPlatformAuthPath(url))) return config;
+  const scoped = needsBrowserScope(config.method || 'GET', url, window.location.origin, config.baseURL);
+  if (platformAuth.native || (!hasIndependentScope(config.headers) && (scoped || url.includes('/user/info'))))
+    await platformAuth.settled(url);
   const independent = (config as typeof config & ErrorOptions).managementContext === 'independent';
   const headers = independent ? {} : await prepareBrowserHeaders(config.method || 'GET', config.url || '', config.headers, config.baseURL);
   platformAuth.assertCurrentSession();
+  if (platformAuth.native) Object.assign(config, { nativeSeq: platformAuth.native.seq, signal: platformAuth.native.signal(config.signal) });
   for (const [name, value] of Object.entries(headers)) config.headers.set(name, value);
   if (headers['X-Management-Tenant'] && browserScope.tenant !== null) scopeSnapshots.set(config, browserScope.tenant);
   return config;
@@ -201,11 +204,6 @@ async function _put(url: string, data?: any, options?: AxiosRequestConfig & Erro
 }
 
 async function _delete<T>(url: string, options?: AxiosRequestConfig & ErrorOptions): Promise<T> {
-  const response = await customAxios.delete(url, { ...options });
-  return response.data;
-}
-
-async function _deleteWithOptions<T>(url: string, options?: AxiosRequestConfig & ErrorOptions): Promise<T> {
   const response = await customAxios.delete(url, { ...options });
   return response.data;
 }
@@ -325,6 +323,8 @@ const responsePresentation = new WeakMap<object, ErrorPresentation>();
 customAxios.interceptors.response.use(
   async (response) => {
     if (response.config?.platformAuthTransport) return response;
+    if (platformAuth.native && await platformAuth.recoverNativeRequest(response.config, response.status, response.data))
+      return customAxios.request({ ...response.config, platformAuthRetry: true });
     platformAuth.assertCurrentSession();
     if (logoutRequest && (isAccessExpired(response.data) || isDefinitiveAuthFailure(response.data))) {
       responsePresentation.set(response, 'global');
@@ -424,6 +424,8 @@ customAxios.interceptors.response.use(
   },
   async (error) => {
     if (error?.config?.platformAuthTransport || error instanceof AuthSessionError) return Promise.reject(error);
+    if (platformAuth.native && await platformAuth.recoverNativeRequest(error.config, error.response?.status, error.response?.data))
+      return customAxios.request({ ...error.config, platformAuthRetry: true });
     platformAuth.assertCurrentSession();
     if (logoutRequest && error?.response?.status === 401) {
       // Revocation owns navigation; old requests must not abandon its auth lock.
@@ -591,7 +593,7 @@ export default {
   postTTS: _postTTS,
   put: _put,
   delete: _delete,
-  deleteWithOptions: _deleteWithOptions,
+  deleteWithOptions: _delete,
   patch: _patch,
   refreshToken,
   paramsSerializer,

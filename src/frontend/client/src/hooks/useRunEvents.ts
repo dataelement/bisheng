@@ -21,7 +21,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { SSE } from 'sse.js';
 import { getRunEventsUrl } from '~/api/runApi';
-import { prepareBrowserHeaders } from '~/api/request';
+import { platformAuth, prepareBrowserHeaders } from '~/api/request';
 import { selectIsRunning, useRunStore, type RunEvent } from '~/store/runStore';
 
 // ---------------------------------------------------------------------------
@@ -235,26 +235,43 @@ export function openRunEventSource(
     conversationId: string,
     cursor: string | null,
     handlers: RunEventSourceHandlers,
+    retried = false,
 ): RunEventSource {
     const url = getRunEventsUrl(conversationId);
     const sse = new SSE(url, { start: false, method: 'GET', headers: runEventRequestHeaders(cursor) });
     let done = false;
     let failed = false;
     let httpFailure: RunEventHttpFailure | undefined;
-    const finish = () => {
+    let nativeSeq: number | undefined;
+    let recovery: Promise<boolean> | undefined;
+    let replacement: RunEventSource | undefined;
+    let received = false;
+    const finish = async () => {
+        if (done || replacement) return;
+        if (recovery && await recovery) {
+            if (done || replacement) return;
+            replacement = openRunEventSource(conversationId, cursor, handlers, true);
+            return;
+        }
         if (done) return;
         done = true;
         handlers.onClose(failed, httpFailure);
     };
     sse.addEventListener('message', (e: MessageEvent & { id?: string | null }) => {
         if (done) return;
+        received = true;
         handlers.onFrame({ data: e.data, id: e.id ?? null });
     });
-    sse.addEventListener('error', (e: Event & { responseCode?: number }) => {
+    sse.addEventListener('error', (e: Event & { responseCode?: number; data?: string }) => {
         failed = true;
         // sse.js puts the HTTP status on the event; 0 means no answer (network).
         const status = typeof e?.responseCode === 'number' ? e.responseCode : 0;
         if (status > 0) httpFailure = { status };
+        if (platformAuth.native && status === 401 && !received && !retried && !done) {
+            let data: unknown;
+            try { data = JSON.parse(e.data ?? ''); } catch { /* The gateway may return no envelope. */ }
+            recovery = platformAuth.recoverNativeRequest({ method: 'get', nativeSeq }, status, data).catch(() => false);
+        }
     });
     sse.addEventListener('readystatechange', (e: Event & { readyState?: number }) => {
         // sse.js: 0 = connecting, 1 = open, 2 = closed.
@@ -264,6 +281,7 @@ export function openRunEventSource(
         .then((headers) => {
             if (done) return;
             sse.headers = { ...sse.headers, ...headers };
+            nativeSeq = platformAuth.native?.seq;
             sse.stream();
         })
         .catch(() => {
@@ -274,6 +292,7 @@ export function openRunEventSource(
     return {
         close: () => {
             done = true;
+            replacement?.close();
             sse.close();
         },
     };

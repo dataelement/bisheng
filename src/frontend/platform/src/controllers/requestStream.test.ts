@@ -135,3 +135,17 @@ it("keeps a stale-scope error distinct from a successful HTTP envelope", async (
     headers: {"x-management-tenant": "60"}, status: 200, data: {status_code: 200, data: {}},
   })).rejects.toMatchObject({status_code: 19704});
 });
+
+it('delegates expired native streams without replaying the POST through fetch or axios', async () => {
+  const { default: request, platformAuth } = await import('./request');
+  const { requestStream } = await import('./requestStream');
+  const fetchMock = vi.fn().mockResolvedValue(new Response('{"status_code":10651}', { status: 401 }));
+  vi.stubGlobal('fetch', fetchMock);
+  request.defaults.adapter = vi.fn();
+  const renew = vi.fn().mockResolvedValue({});
+  Object.assign(platformAuth, { native: { seq: 5, assertReady: vi.fn(), wait: vi.fn(), signal: vi.fn(), renew } });
+  await expect(requestStream('/api/v1/audit')).rejects.toMatchObject({ reason: 'host_refresh_required' });
+  expect(renew).toHaveBeenCalledExactlyOnceWith(5);
+  expect(fetchMock).toHaveBeenCalledOnce();
+  expect(request.defaults.adapter).not.toHaveBeenCalled();
+});

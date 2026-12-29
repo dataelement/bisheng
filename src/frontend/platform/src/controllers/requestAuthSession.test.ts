@@ -116,3 +116,34 @@ it('does not clear the new shared login after a late old-account 401', async () 
   expect(platformAuth.snapshot).toEqual(metadata);
   platformAuth.dispose();
 });
+
+it('holds business traffic until acceptance, and never replays a native write after expiry', async () => {
+  vi.stubGlobal('location', new URL('https://client.test/team/admin?bsNativeCookie=1'));
+  const send = (type: string, seq: number) => window.dispatchEvent(new CustomEvent('bisheng:native-auth', { detail: { type, seq } }));
+  const notify = vi.fn();
+  vi.stubGlobal('BishengNativeAuth', { postMessage: notify });
+  const { default: request, platformAuth, managementStreamUrl } = await import('./request');
+  request.defaults.baseURL = '/team/';
+  const calls: string[] = [];
+  request.defaults.adapter = async config => {
+    calls.push(new URL(request.getUri(config), location.origin).pathname);
+    const data = config.url?.endsWith('/auth/session')
+      ? { status_code: 200, data: { ...metadata, refresh_mode: 'native', user: { id: 11 }, tenant: { id: 24 } } }
+      : config.url === '/test' ? { status_code: 10651 } : { status_code: 200, data: {} };
+    return { config, status: 200, statusText: 'OK', headers: {}, data };
+  };
+  const startup = platformAuth.initialize();
+  const read = request.get('/team/api/v1/user/info');
+  document.cookie = 'platform_session_hint=' + metadata.session_id + '; Path=/';
+  send('sessionUpdated', 1);
+  await vi.waitFor(() => expect(notify).toHaveBeenCalledTimes(2));
+  expect(calls).toEqual(['/team/api/v1/auth/session']);
+  send('sessionAccepted', 1);
+  await startup;
+  await read;
+  expect(managementStreamUrl('wss://client.test/api/v1/user/info')).toBe('wss://client.test/team/api/v1/user/info');
+  await expect(request.post('/test', {})).rejects.toMatchObject({ reason: 'host_refresh_required' });
+  expect(notify).toHaveBeenLastCalledWith('{"type":"refreshRequired","seq":1}');
+  expect(calls).toEqual(['/team/api/v1/auth/session', '/team/api/v1/user/info', '/team/test']);
+  platformAuth.dispose();
+});

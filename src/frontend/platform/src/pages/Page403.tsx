@@ -1,6 +1,7 @@
 // @ts-strict-ignore
 import { Button } from '@bisheng/ui';
 
+import { platformAuth } from "@/controllers/request";
 import { logoutApi } from "@/controllers/API/user";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -17,6 +18,7 @@ export default function Page403() {
     };
 
     const handleLogout = async () => {
+        if (platformAuth.native) return platformAuth.native.requestLogout();
         if (loggingOut) return;
         setLoggingOut(true);
 

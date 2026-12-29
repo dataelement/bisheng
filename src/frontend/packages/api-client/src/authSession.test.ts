@@ -340,3 +340,173 @@ it('discards an in-flight refresh after another tab changes the selected account
   expect(auth.requiresReload).toBe(true);
   expect(transport).toHaveBeenCalledTimes(2);
 });
+
+describe('native cookie handshake', () => {
+  const sid = 'd'.repeat(32);
+  const identity = { ...session(sid, { refresh_mode: 'native' }), user: { id: 11 }, tenant: { id: 24 } };
+  const ready = { type: 'ready', v: 1, build: '3.2.0-alpha4-native-v1' };
+  const message = (seq: number) => ({ type: 'identityReady', seq, session_id: sid,
+    user_id: '11', tenant_id: '24', refresh_mode: 'native' });
+
+  function view(mobile = false, framed = false) {
+    const sent: unknown[] = [];
+    const host = Object.assign(new EventTarget(), {
+      BishengNativeAuth: mobile ? undefined : { postMessage: (value: string) => sent.push(JSON.parse(value)) },
+      __bsTakeNativeAuth: undefined as (() => string) | undefined,
+    });
+    Object.assign(host, { top: framed ? {} : host });
+    vi.stubGlobal('window', host);
+    vi.stubGlobal('document', { cookie: '' });
+    vi.stubGlobal('location', { protocol: 'https:', search: '?bsNativeCookie=1' });
+    vi.stubGlobal('BroadcastChannel', undefined);
+    const environment = browserAuthEnvironment();
+    environment.publish = vi.fn();
+    const transport = vi.fn<AuthTransport>().mockResolvedValue(ok(identity));
+    const auth = new BrowserAuthSession(transport, environment);
+    const send = (type: string, seq: number) => host.dispatchEvent(new CustomEvent('bisheng:native-auth', { detail: { type, seq } }));
+    const update = (seq: number) => {
+      document.cookie = 'platform_session_hint=' + sid;
+      send('sessionUpdated', seq);
+    };
+    return { auth, environment, transport, sent, host, send, update };
+  }
+
+  it('waits for the host before querying, then confirms only non-secret identity metadata', async () => {
+    const { auth, transport, sent, update, send, environment } = view();
+    const startup = auth.initialize();
+    const business = auth.settled();
+    expect(sent).toEqual([ready]);
+    expect(transport).not.toHaveBeenCalled();
+    send('sessionAccepted', 1);
+    update(1);
+    await vi.waitFor(() => expect(sent[1]).toEqual(message(1)));
+    expect(auth.snapshot).toBeNull();
+    expect(() => auth.assertCurrentSession()).toThrow();
+    send('sessionAccepted', 2);
+    expect(auth.snapshot).toBeNull();
+    send('sessionAccepted', 1);
+    await expect(startup).resolves.toMatchObject({ session_id: sid });
+    await expect(business).resolves.toBeUndefined();
+    const renewals = Array.from({ length: 20 }, () => auth.refresh());
+    expect(sent.slice(2)).toEqual([{ type: 'refreshRequired', seq: 1 }]);
+    update(2);
+    await vi.waitFor(() => expect(sent.at(-1)).toEqual(message(2)));
+    send('sessionAccepted', 2);
+    await expect(Promise.all(renewals)).resolves.toEqual(Array(20).fill(true));
+    await auth.logout();
+    expect(sent.at(-1)).toEqual({ type: 'logoutRequired', seq: 2 });
+    send('sessionAccepted', 2);
+    await auth.settled();
+    expect(auth.snapshot?.session_id).toBe(sid);
+    send('sessionInvalidated', 2);
+    await expect(auth.settled()).rejects.toBeInstanceOf(AuthSessionError);
+    expect(auth.snapshot).toBeNull();
+    expect(environment.publish).not.toHaveBeenCalled();
+    expect(transport.mock.calls.map(call => call.slice(0, 2))).toEqual(Array(2).fill(['GET', '/api/v1/auth/session']));
+    auth.dispose();
+  });
+
+  it('supports a one-message mobile pull and waits for the host when both cookies are gone', async () => {
+    const { auth, transport, host, send, update } = view(true);
+    const startup = auth.initialize();
+    expect(host.__bsTakeNativeAuth?.()).toBe(JSON.stringify(ready));
+    expect(host.__bsTakeNativeAuth?.()).toBe('');
+    send('sessionUpdated', 1);
+    await vi.waitFor(() => expect(host.__bsTakeNativeAuth?.()).toBe('{"type":"refreshRequired","seq":1}'));
+    update(2);
+    await vi.waitFor(() => expect(host.__bsTakeNativeAuth?.()).toContain('"identityReady"'));
+    send('sessionAccepted', 2);
+    await startup;
+    expect(transport.mock.calls.every(call => call[1].endsWith('/session'))).toBe(true);
+    auth.dispose();
+    expect(host.__bsTakeNativeAuth).toBeUndefined();
+  });
+
+  it('discards late metadata, refuses an identity change and never falls back to browser credentials', async () => {
+    const { auth, transport, sent, send, update } = view();
+    let finish: ((value: ReturnType<typeof ok>) => void) | undefined;
+    transport.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    const startup = auth.initialize();
+    update(1);
+    await vi.waitFor(() => expect(finish).toBeDefined());
+    update(2);
+    await vi.waitFor(() => expect(sent[1]).toEqual(message(2)));
+    send('sessionAccepted', 2);
+    await startup;
+    finish?.(ok(identity));
+    await Promise.resolve();
+    expect(sent).toEqual([ready, message(2)]);
+    transport.mockResolvedValue(ok({ ...identity, tenant: { id: 25 } }));
+    update(3);
+    await expect(auth.settled()).rejects.toBeInstanceOf(AuthSessionError);
+    send('sessionAccepted', 3);
+    expect(auth.snapshot).toBeNull();
+    expect(sent).toEqual([ready, message(2)]);
+    auth.dispose();
+  });
+
+  it('does not rotate on a stale failure or a denied resource, and cannot replay a failed retry', async () => {
+    const { auth, sent, send, update } = view();
+    const startup = auth.initialize();
+    update(1);
+    await vi.waitFor(() => expect(sent[1]).toEqual(message(1)));
+    send('sessionAccepted', 1);
+    await startup;
+    await expect(auth.settled('/api/v1/auth/refresh')).rejects.toBeInstanceOf(AuthSessionError);
+    update(2);
+    await vi.waitFor(() => expect(sent[2]).toEqual(message(2)));
+    send('sessionAccepted', 2);
+    const old = { method: 'get', nativeSeq: 1 };
+    const expired = new Blob(['{"status_code":10651}']);
+    await expect(auth.recoverNativeRequest(old, 401, expired)).resolves.toBe(true);
+    await expect(auth.recoverNativeRequest({ ...old, platformAuthRetry: true }, 401, expired)).rejects.toBeInstanceOf(AuthSessionError);
+    await expect(auth.recoverNativeRequest({ method: 'get', nativeSeq: 2 }, 403, { status_code: 403 })).resolves.toBe(false);
+    expect(sent).toEqual([ready, message(1), message(2)]);
+    await expect(auth.recoverNativeRequest({ method: 'get', nativeSeq: 2 }, 200, { status_code: 10604 })).rejects.toBeInstanceOf(AuthSessionError);
+    expect(sent.at(-1)).toEqual({ type: 'refreshRequired', seq: 2 });
+    auth.dispose();
+  });
+
+  it('does not accept a browser identity from a controlled view or modify browser state on failure', async () => {
+    const { auth, transport, environment, update, sent } = view();
+    const clear = vi.spyOn(environment, 'clearLegacyAuth');
+    transport.mockResolvedValue(ok({ ...identity, refresh_mode: 'cookie', delivery_state: 'PENDING_WEB_BIND' }));
+    const startup = auth.initialize();
+    update(1);
+    await expect(startup).rejects.toBeInstanceOf(AuthSessionError);
+    expect(sent).toEqual([ready]);
+    expect(transport).toHaveBeenCalledOnce();
+    expect(clear).not.toHaveBeenCalled();
+    auth.dispose();
+  });
+
+  it('fails closed on a timeout and ignores late host notifications', async () => {
+    vi.useFakeTimers();
+    try {
+      const { auth, transport, update } = view();
+      const pending = expect(auth.initialize()).rejects.toBeInstanceOf(AuthSessionError);
+      await vi.advanceTimersByTimeAsync(60000);
+      await pending;
+      update(1);
+      expect(transport).not.toHaveBeenCalled();
+      auth.dispose();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('does not turn a child frame into an authenticated view', async () => {
+    const { auth, sent, transport } = view(false, true);
+    await expect(auth.initialize()).rejects.toBeInstanceOf(AuthSessionError);
+    expect(transport).not.toHaveBeenCalled();
+    expect(sent).toEqual([]);
+    auth.dispose();
+  });
+
+  it('blocks a native cookie outside a controlled host before browser refresh or logout', async () => {
+    const transport = vi.fn<AuthTransport>().mockResolvedValue(ok(identity));
+    const { auth } = fixture(transport);
+    await expect(auth.initialize()).rejects.toBeInstanceOf(AuthSessionError);
+    await expect(auth.refresh()).rejects.toBeInstanceOf(AuthSessionError);
+    await expect(auth.logout()).rejects.toBeInstanceOf(AuthSessionError);
+    expect(transport).toHaveBeenCalledOnce();
+  });
+});

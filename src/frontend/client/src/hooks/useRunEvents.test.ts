@@ -18,7 +18,14 @@ import {
 import { emptyConversationRunState, reduceRunEvent, type ConversationRunState, type RunEvent } from '~/store/runStore';
 
 jest.mock('sse.js', () => ({ SSE: jest.fn() }));
-jest.mock('~/api/request', () => ({ __esModule: true, default: {}, prepareBrowserHeaders: jest.fn() }));
+let mockNative = false;
+const mockRecover = jest.fn();
+jest.mock('~/api/request', () => ({ __esModule: true, default: {}, prepareBrowserHeaders: jest.fn(),
+    platformAuth: {
+        get native() { return mockNative ? { seq: 8 } : undefined; },
+        recoverNativeRequest: (...args: unknown[]) => mockRecover(...args),
+    },
+}));
 
 const frame = (event: Record<string, unknown>) => JSON.stringify(event);
 
@@ -273,6 +280,28 @@ describe('openRunEventSource', () => {
     beforeEach(() => {
         mockSSE.mockImplementation((url: string, options: { headers?: Record<string, string> }) => new FakeSSE(url, options));
         mockPrepare.mockResolvedValue({});
+    });
+
+    it('reopens an expired native subscription once with its original cursor', async () => {
+        mockNative = true;
+        mockRecover.mockResolvedValueOnce(true);
+        const onClose = jest.fn();
+        const connection = openRunEventSource('c1', '10-2', { onFrame: jest.fn(), onClose });
+        try {
+            await flush();
+            const first = FakeSSE.last!;
+            first.emit('error', { responseCode: 401, data: '{"status_code":10651}' });
+            first.emit('readystatechange', { readyState: 2 });
+            await flush();
+            expect(mockRecover).toHaveBeenCalledWith({ method: 'get', nativeSeq: 8 }, 401, { status_code: 10651 });
+            expect(FakeSSE.last).not.toBe(first);
+            expect(FakeSSE.last!.headers).toEqual({ 'Last-Event-ID': '10-2' });
+            expect(onClose).not.toHaveBeenCalled();
+            FakeSSE.last!.failWith(401);
+            await flush();
+            expect(onClose).toHaveBeenCalledWith(true, { status: 401 });
+            expect(mockRecover).toHaveBeenCalledTimes(1);
+        } finally { mockNative = false; connection.close(); }
     });
 
     it('reports the HTTP status of a refused connection', async () => {

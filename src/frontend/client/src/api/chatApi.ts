@@ -8,6 +8,7 @@ import { hydrateStreamChatCitations } from './hydrateStreamChatCitations';
 import { isApiError, normalizeApiError } from "@bisheng/api-client";
 import { readCitationFailure } from "~/api/citationFailure";
 import type { MemoryFlags } from "~/api/memory";
+import { nativeWorkspacePath } from './nativeWorkspace';
 import http from "~/api/request";
 import { runRowMarks } from "~/hooks/unifiedRun";
 import { normalizeHistoryMediaFiles } from "~/utils/mediaAttachmentUtils";
@@ -510,7 +511,7 @@ export async function resolveCitationDetails(citationIds: string[]): Promise<Cha
 
 /** Get the full SSE URL for channel article chat */
 export function getChannelSSEUrl(): string {
-    const base = import.meta.env.BASE_URL?.replace(/\/$/, "") || "";
+    const base = (nativeWorkspacePath ?? import.meta.env.BASE_URL)?.replace(/\/$/, "") || "";
     return `${base}/api/v1/channel/chat/completions`;
 }
 
@@ -650,7 +651,7 @@ export function getFileChatSSEUrl(
     spaceId: string | number,
     fileId: string | number
 ): string {
-    const base = import.meta.env.BASE_URL?.replace(/\/$/, "") || "";
+    const base = (nativeWorkspacePath ?? import.meta.env.BASE_URL)?.replace(/\/$/, "") || "";
     return `${base}/api/v1/knowledge/space/${spaceId}/chat/file/${fileId}`;
 }
 
@@ -696,7 +697,7 @@ export interface FolderSession {
 
 /** Get the SSE URL for folder/space chat */
 export function getFolderChatSSEUrl(spaceId: string | number): string {
-    const base = import.meta.env.BASE_URL?.replace(/\/$/, "") || "";
+    const base = (nativeWorkspacePath ?? import.meta.env.BASE_URL)?.replace(/\/$/, "") || "";
     return `${base}/api/v1/knowledge/space/${spaceId}/chat/folder`;
 }
 

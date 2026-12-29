@@ -1,3 +1,4 @@
+import { nativeWorkspacePath } from "~/api/nativeWorkspace";
 import { ClientEnvironmentSync } from "./ClientEnvironmentSync";
 import { ApiErrorWatcher, Login, TwoFactorScreen } from "@/components/Auth";
 import { AuthContextProvider } from "@/hooks/AuthContext";
@@ -184,7 +185,7 @@ export const LegacyRedirect = ({
 
 const baseConfig = {
   //@ts-ignore
-  basename: __APP_ENV__.BASE_URL,
+  basename: nativeWorkspacePath ?? __APP_ENV__.BASE_URL,
 };
 
 export const router = createBrowserRouter(

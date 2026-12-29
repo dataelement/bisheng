@@ -21,6 +21,7 @@ import { Link, NavLink, Outlet, matchPath, useLocation, useNavigate } from "reac
 import { Separator } from "../components/bs-ui/separator";
 import { darkContext } from "../contexts/darkContext";
 import { userContext } from "../contexts/userContext";
+import { platformAuth } from "@/controllers/request";
 import { logoutApi } from "../controllers/API/user";
 import { User } from "../types/api/user";
 import { getBrandAssetUrl } from "../utils/brand";
@@ -61,6 +62,7 @@ export default function MainLayout() {
     const languageOptions = Object.entries(options).map(([value, label]) => ({ value, label }));
 
     const handleLogout = () => {
+        if (platformAuth.native) return platformAuth.native.requestLogout();
         bsConfirm({
             title: `${t("prompt")}!`,
             desc: `${t("menu.logoutContent")}？`,

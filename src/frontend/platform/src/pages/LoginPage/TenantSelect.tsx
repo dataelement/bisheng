@@ -2,7 +2,7 @@
 import { Button } from '@bisheng/ui';
 
 import { logoutApi } from "@/controllers/API/user";
-import { showApiError } from "@/controllers/request";
+import { platformAuth, showApiError } from "@/controllers/request";
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -25,6 +25,7 @@ export default function TenantSelect() {
     };
 
     const handleBackToLogin = () => {
+        if (platformAuth.native) return platformAuth.native.requestLogout();
         sessionStorage.removeItem("pending_tenants");
         logoutApi().then(() => {
                 // @ts-ignore

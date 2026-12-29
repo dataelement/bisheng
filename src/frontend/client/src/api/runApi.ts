@@ -5,6 +5,7 @@
  * The send endpoint is the one daily chat already uses; the header
  * `X-BS-Run-Protocol: 2` asks for the JSON answer instead of the SSE stream.
  */
+import { nativeWorkspacePath } from './nativeWorkspace';
 import http from '~/api/request';
 
 export const RUN_PROTOCOL_HEADER = 'X-BS-Run-Protocol';
@@ -63,7 +64,7 @@ export async function getRunQueuePosition(conversationId: string): Promise<numbe
 
 /** Absolute URL of the run event stream (SSE) of one conversation. */
 export function getRunEventsUrl(conversationId: string): string {
-    const base = import.meta.env.BASE_URL?.replace(/\/$/, '') || '';
+    const base = (nativeWorkspacePath ?? import.meta.env.BASE_URL)?.replace(/\/$/, '') || '';
     return `${base}${API.events(conversationId)}`;
 }
 

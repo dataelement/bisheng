@@ -1,4 +1,4 @@
-import { loginRedirectUrl } from '@bisheng/api-client';
+import { loginRedirectUrl, nativeApiPath, nativeStreamTarget } from '@bisheng/api-client';
 import { knowledgeProcessingConflictVariant } from '@bisheng/knowledge/processing-conflicts';
 // @ts-strict-ignore
 import { BrowserAuthSession, withManagementTenant, requestHostAuthRenewal, isPlatformAuthPath, isAccessExpired, isDefinitiveAuthFailure, AuthSessionError, decodeErrorEnvelope, isApiError, isErrorEnvelope, normalizeApiError, resolveErrorMessageTemplate, hasIndependentScope } from '@bisheng/api-client';
@@ -21,7 +21,8 @@ export const requestInterceptor: {
 } = {};
 
 export const platformAuth = new BrowserAuthSession(async (method, path, data, headers) => {
-    const response = await customAxios.request({ method, url: path, baseURL: window.location.origin, data, headers,
+    const baseURL = platformAuth.native ? customAxios.defaults.baseURL : window.location.origin;
+    const response = await customAxios.request({ method, url: path, baseURL, data, headers,
         platformAuthTransport: true, timeout: 15000, withCredentials: true, validateStatus: () => true });
     return response as unknown as {status: number; data: unknown};
 });
@@ -84,8 +85,8 @@ export async function bootstrapManagementRequestScope() {
 
 export function managementStreamUrl(url: string): string {
     platformAuth.assertCurrentSession();
-    const target = new URL(url, window.location.origin);
-    if (!requiresManagementScope('GET', target.pathname, '/')) return url;
+    const { target, path, url: resolved } = nativeStreamTarget(url, platformAuth.native ? customAxios.defaults.baseURL : undefined);
+    if (!requiresManagementScope('GET', path, '/')) return resolved;
     const tenant = managementRequestScope();
     if (tenant === null) throw new Error('management_scope_unavailable');
     return withManagementTenant(target.toString(), tenant);
@@ -96,11 +97,14 @@ platformAuth.subscribe(event => {
 });
 
 customAxios.interceptors.request.use(async function (config) {
-    if (config.platformAuthTransport || isPlatformAuthPath(config.url || '')) return config;
-    platformAuth.assertCurrentSession();
-    if (requiresManagementScope(config.method || 'get', config.url || '', config.baseURL) || (config.url || '').includes('/user/info')) {
-        await platformAuth.settled();
+    if (platformAuth.native && !config.platformAuthTransport)
+        config.url = nativeApiPath(config.url || '', config.baseURL) ?? config.url;
+    const url = config.url || '';
+    if (config.platformAuthTransport || (!platformAuth.native && isPlatformAuthPath(url))) return config;
+    if (platformAuth.native || requiresManagementScope(config.method || 'get', url, config.baseURL) || url.includes('/user/info')) {
+        await platformAuth.settled(url);
     }
+    platformAuth.assertCurrentSession();
     const scoped = config.managementContext !== 'independent' && !hasIndependentScope(config.headers) && requiresManagementScope(config.method || 'get', config.url || '', config.baseURL);
     if (scoped) await bootstrapManagementRequestScope();
     config.managementScopeSnapshot = scoped ? managementRequestScope() : null;
@@ -109,6 +113,10 @@ customAxios.interceptors.request.use(async function (config) {
         if (pinned != null && String(pinned) !== String(config.managementScopeSnapshot))
             throw Object.assign(new Error('management_scope_changed'), {status_code: 19704});
         config.headers['X-Management-Tenant'] = String(config.managementScopeSnapshot);
+    }
+    if (platformAuth.native) {
+        platformAuth.assertCurrentSession();
+        Object.assign(config, { nativeSeq: platformAuth.native.seq, signal: platformAuth.native.signal(config.signal) });
     }
     Object.assign(config.headers, requestAuthHeaders(config.url || ''));
     return config;
@@ -253,6 +261,8 @@ async function responseError(cause, response?) {
 
 export async function handleRequestResponse(response) {
     if (response.config?.platformAuthTransport) return response;
+    if (platformAuth.native && await platformAuth.recoverNativeRequest(response.config, response.status, response.data))
+        return customAxios.request({ ...response.config, platformAuthRetry: true });
     platformAuth.assertCurrentSession();
     if (isAccessExpired(response.data) && !response.config?.platformAuthRetry) {
         if (await platformAuth.refresh()) return customAxios.request({ ...response.config, platformAuthRetry: true });
@@ -319,9 +329,11 @@ export async function handleRequestResponse(response) {
 }
 
 export async function handleRequestError(cause) {
-    if (!cause?.config?.platformAuthTransport) platformAuth.assertCurrentSession();
     if (cause?.config?.platformAuthTransport) return Promise.reject(cause);
     if (cause instanceof AuthSessionError) return Promise.reject(cause);
+    if (platformAuth.native && await platformAuth.recoverNativeRequest(cause.config, cause.response?.status, cause.response?.data))
+        return customAxios.request({ ...cause.config, platformAuthRetry: true });
+    platformAuth.assertCurrentSession();
     if (isAccessExpired(cause) && !cause?.config?.platformAuthRetry) {
         if (await platformAuth.refresh()) return customAxios.request({ ...cause.config, platformAuthRetry: true });
         requestHostAuthRenewal();

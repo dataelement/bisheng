@@ -7,6 +7,7 @@ import { MemoryRouter, useLocation } from 'react-router-dom';
 import type { AuthEvent, AuthSessionMetadata } from '@bisheng/api-client';
 import { AuthContextProvider, useAuthContext } from './AuthContext';
 
+let mockNative = false;
 let mockHostPending = false;
 let mockSnapshot: AuthSessionMetadata | null = null;
 let mockLogoutOptions: { onError?: (error: Error) => void } | undefined;
@@ -20,9 +21,12 @@ const mockInitialize = jest.fn();
 const mockGetUser = jest.fn();
 const mockGetConfig = jest.fn().mockResolvedValue({});
 const mockMutateLogout = jest.fn();
+const mockNativeLogout = jest.fn();
 const mockRefresh = jest.fn().mockResolvedValue(false);
 jest.mock('~/api/request', () => ({ platformAuth: {
   initialize: (...args: unknown[]) => mockInitialize(...args), refresh: (...args: unknown[]) => mockRefresh(...args),
+  get requiresHost() { return mockNative; },
+  get native() { return mockNative ? { requestLogout: mockNativeLogout } : undefined; },
   get snapshot() { return mockSnapshot; }, get hostPending() { return mockHostPending; }, subscribe: (listener: (event?: AuthEvent) => void) => { mockSubscription = listener; return () => {}; },
 } }));
 jest.mock('~/types/chat', () => ({ SystemRoles: { USER: 'USER', ADMIN: 'ADMIN' }, setTokenHeader: jest.fn() }));
@@ -54,7 +58,7 @@ function mount(withConfig = false) {
   </MemoryRouter></RecoilRoot></QueryClientProvider>);
   return client;
 }
-beforeEach(() => { mockHostPending = false; mockSnapshot = browserSession; mockLogoutOptions = undefined; mockSubscription = undefined; mockInitialize.mockReset(); mockInitialize.mockImplementation(async () => mockSnapshot); mockGetUser.mockReset(); mockGetUser.mockResolvedValue(profile('Alice')); mockGetConfig.mockClear(); mockMutateLogout.mockReset(); });
+beforeEach(() => { mockNative = false; mockHostPending = false; mockSnapshot = browserSession; mockLogoutOptions = undefined; mockSubscription = undefined; mockInitialize.mockReset(); mockInitialize.mockImplementation(async () => mockSnapshot); mockGetUser.mockReset(); mockGetUser.mockResolvedValue(profile('Alice')); mockGetConfig.mockClear(); mockMutateLogout.mockReset(); });
 afterEach(cleanup);
 it('waits for shared initialization before the identity query or route consumers mount', async () => {
   let finish: ((value: AuthSessionMetadata) => void) | undefined;
@@ -203,4 +207,29 @@ it('leaves the account page when remote logout fails before environment settings
   const status = await screen.findByText('anonymous|false');
   expect(status).toHaveAttribute('data-path', '/admin');
   expect(status).toHaveAttribute('data-loading', 'false');
+});
+
+it('asks the native host to confirm logout and leaves the current workspace intact on cancel', async () => {
+  mockNative = true;
+  mockSnapshot = { ...browserSession, refresh_mode: 'native' };
+  mount(true);
+  await screen.findByText('Alice|true');
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Sign out' })); });
+  expect(mockNativeLogout).toHaveBeenCalledTimes(1);
+  expect(mockMutateLogout).not.toHaveBeenCalled();
+  expect(screen.getByText('Protected workspace')).toBeInTheDocument();
+});
+
+it('unmounts the workspace and clears cached data when a confirmed host login ends', async () => {
+  mockNative = true;
+  mockSnapshot = { ...browserSession, refresh_mode: 'native' };
+  const client = mount(true);
+  await screen.findByText('Alice|true');
+  client.setQueryData(['private'], 'sensitive');
+  mockSnapshot = null;
+  await act(async () => { mockSubscription?.({ type: 'logout', session: browserSession.session_id }); });
+  expect(client.getQueryData(['private'])).toBeUndefined();
+  expect(screen.queryByText('Protected workspace')).not.toBeInTheDocument();
+  expect(screen.queryByText('anonymous|false')).not.toBeInTheDocument();
+  expect(screen.getByText('platformAuth.hostReconnect')).toBeInTheDocument();
 });

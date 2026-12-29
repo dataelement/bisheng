@@ -1,3 +1,5 @@
+import { decodeErrorEnvelope } from './apiError';
+import { NativeAuth } from './nativeAuth';
 import { browserAuthEnvironment } from './authCoordination';
 import { AuthSessionError, type AuthEvent, type AuthEnvironment, type AuthSessionMetadata, type AuthTransport, type PlatformLoginInput } from './authTypes';
 
@@ -30,6 +32,9 @@ function metadata(value: unknown): AuthSessionMetadata {
 /** One controller for both SPAs. Credentials remain in HttpOnly cookies. */
 export class BrowserAuthSession {
   snapshot: AuthSessionMetadata | null = null;
+  readonly native?: NativeAuth;
+  private unownedNative = false;
+  get requiresHost(): boolean { return this.unownedNative || Boolean(this.native); }
   hostPending = false;
   requiresReload = false;
   private epoch = 0;
@@ -40,6 +45,20 @@ export class BrowserAuthSession {
   private lastActivityRefresh = 0;
   private unsubscribe: () => void;
   constructor(private transport: AuthTransport, private environment: AuthEnvironment = browserAuthEnvironment()) {
+    if (environment.nativeCookie) {
+      this.native = new NativeAuth(() => environment.selectedSession(), async () => metadata(await this.call('GET', 'session')), session => {
+        const previous = this.snapshot;
+        this.snapshot = session;
+        if (session) {
+          if (previous) this.emit({ type: 'refresh', session: session.session_id });
+        } else if (previous) {
+          environment.clearLegacyAuth();
+          this.emit({ type: 'logout', session: previous?.session_id ?? null });
+        }
+      });
+      this.unsubscribe = () => this.native?.stop();
+      return;
+    }
     this.unsubscribe = environment.subscribe(event => {
       if (event.type === 'refresh') return;
       const selected = environment.selectedSession();
@@ -53,6 +72,8 @@ export class BrowserAuthSession {
   }
   /** Keep the rendered identity until an explicit reload; never submit as another tab's account. */
   assertCurrentSession(): void {
+    if (this.native) return this.native.assertReady();
+    if (this.unownedNative || this.snapshot?.refresh_mode === 'native') throw new AuthSessionError(409, 10658, 'session_changed', false);
     const selected = this.environment.selectedSession();
     if (!this.requiresReload && this.snapshot?.refresh_mode === 'cookie' && selected !== this.snapshot.session_id) {
       this.epoch++;
@@ -65,7 +86,7 @@ export class BrowserAuthSession {
     this.listeners.add(listener);
     return () => { this.listeners.delete(listener); };
   }
-  dispose(): void { this.unsubscribe(); this.listeners.clear(); }
+  dispose(): void { this.listeners.clear(); this.unsubscribe(); }
   private emit(event?: AuthEvent): void { this.listeners.forEach(listener => listener(event)); }
   private async call(method: 'GET' | 'POST', endpoint: string, body?: unknown, csrf?: string, selector?: string | null): Promise<unknown> {
     let response;
@@ -83,8 +104,16 @@ export class BrowserAuthSession {
     }
     return envelope.data;
   }
-  private accept(value: unknown, epoch: number, isCurrent: () => boolean, selected: string | null, event?: 'login' | 'refresh'): AuthSessionMetadata | null {
+  private browserMetadata(value: unknown): AuthSessionMetadata {
     const session = metadata(value);
+    if (session.refresh_mode === 'native') {
+      this.unownedNative = true;
+      throw new AuthSessionError(409, 10658, 'session_changed', false);
+    }
+    return session;
+  }
+  private accept(value: unknown, epoch: number, isCurrent: () => boolean, selected: string | null, event?: 'login' | 'refresh'): AuthSessionMetadata | null {
+    const session = this.browserMetadata(value);
     if (epoch !== this.epoch || !isCurrent() || this.environment.selectedSession() !== selected) return null;
     this.snapshot = session;
     this.hostPending = false;
@@ -94,7 +123,7 @@ export class BrowserAuthSession {
     if (event) this.environment.publish({ type: event, session: session.session_id });
     return session;
   }
-  invalidate(): void { ++this.epoch; this.clear(); }
+  invalidate(): void { if (this.native) return this.native.stop(); ++this.epoch; this.clear(); }
   private clear(): void {
     const selected = this.environment.selectedSession();
     this.hostPending = false;
@@ -107,13 +136,21 @@ export class BrowserAuthSession {
     this.environment.publish(event);
   }
   /** Existing initialization is awaited by transports; providers own startup. */
-  async settled(): Promise<void> {
+  async settled(url = ''): Promise<void> {
+    if (this.native) {
+      // Only the controller's own transport may issue authentication calls.
+      if (isPlatformAuthPath(url)) throw new AuthSessionError(409, 10658, 'session_changed', false);
+      await this.native.wait();
+      this.native.assertReady();
+      return;
+    }
     this.assertCurrentSession();
     await this.initialization;
     this.assertCurrentSession();
   }
   /** Always called on startup, before any identity-dependent query. */
   initialize(force = false): Promise<AuthSessionMetadata | null> {
+    if (this.native) return this.native.wait();
     try { this.assertCurrentSession(); } catch (cause) { return Promise.reject(cause); }
     if (!force && this.initialized) return Promise.resolve(this.snapshot);
     this.initialization ??= this.environment.lock(async isCurrent => {
@@ -128,7 +165,7 @@ export class BrowserAuthSession {
           const csrf = object(await this.call('GET', 'csrf')).csrf_token;
           data = await this.call('POST', 'refresh', {}, String(csrf ?? ''));
         }
-        const session = metadata(data);
+        const session = this.browserMetadata(data);
         const binding = session.delivery_state === 'PENDING_WEB_BIND';
         if (binding) {
           try { data = await this.call('POST', 'web-bootstrap', {}, session.csrf_token); }
@@ -158,6 +195,7 @@ export class BrowserAuthSession {
     return this.initialization;
   }
   async login(input: PlatformLoginInput): Promise<AuthSessionMetadata | null> {
+    if (this.native || this.unownedNative) throw new AuthSessionError(409, 10658, 'session_changed', false);
     const epoch = ++this.epoch;
     return this.environment.lock(async isCurrent => {
       const selected = this.environment.selectedSession();
@@ -167,7 +205,33 @@ export class BrowserAuthSession {
       return this.accept(data, epoch, isCurrent, selected, 'login');
     });
   }
+  /** Native 401s never enter browser refresh or SSO. Retry a confirmed expired read once. */
+  async recoverNativeRequest(config: { method?: string; nativeSeq?: number; platformAuthRetry?: boolean } | undefined,
+    status: number | undefined, data: unknown): Promise<boolean> {
+    if (!this.native) return false;
+    // File downloads can return the authentication envelope as a binary body.
+    if ((typeof Blob !== 'undefined' && data instanceof Blob && data.size <= 65536)
+      || (data instanceof ArrayBuffer && data.byteLength <= 65536)) {
+      data = await decodeErrorEnvelope(data, { httpFailure: status === 401 });
+    }
+    const code = authFailureCode(data);
+    const expired = isAccessExpired(data);
+    if (!expired && !isDefinitiveAuthFailure(data) && code !== 10604 && code !== 401 && status !== 401) {
+      await this.native.wait();
+      return false;
+    }
+    if (!config?.platformAuthRetry) {
+      const renewal = this.native.renew(config?.nativeSeq);
+      if (expired && /^(get|head)$/i.test(config?.method ?? '')) {
+        await renewal;
+        return true;
+      }
+      void renewal.catch(() => undefined);
+    }
+    throw new AuthSessionError(401, code || 401, 'host_refresh_required', false);
+  }
   refresh(force = false): Promise<boolean> {
+    if (this.native) return this.native.renew().then(() => true);
     try { this.assertCurrentSession(); } catch (cause) { return Promise.reject(cause); }
     if (this.hostPending || this.snapshot?.refresh_mode === 'host') return Promise.resolve(false);
     const observedExpiry = this.snapshot?.access_expires_at;
@@ -177,7 +241,7 @@ export class BrowserAuthSession {
       try {
         {
           try {
-            const current = metadata(await this.call('GET', 'session'));
+            const current = this.browserMetadata(await this.call('GET', 'session'));
             if (current.refresh_mode === 'host') { this.accept(current, epoch, isCurrent, selected); return false; }
             if ((!force || current.access_expires_at !== observedExpiry) && Date.parse(current.access_expires_at) - this.environment.now() > EARLY_REFRESH_MS) {
               return Boolean(this.accept(current, epoch, isCurrent, selected));
@@ -204,6 +268,7 @@ export class BrowserAuthSession {
     return this.refreshing;
   }
   async logout(all = false): Promise<void> {
+    if (this.native) return this.native.requestLogout();
     this.assertCurrentSession();
     ++this.epoch;
     this.hostPending = false;

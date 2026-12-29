@@ -1,4 +1,4 @@
-import { prepareBrowserHeaders, translateApiErrorMessage } from "~/api/request";
+import { platformAuth, prepareBrowserHeaders, translateApiErrorMessage } from "~/api/request";
 /**
  * Generic SSE hook for the "stream" chat format used by channel, file, and folder chat.
  *
@@ -60,6 +60,7 @@ export default function useStreamChatSSE(
         let reasoningText = "";
         let contentText = "";
         let finished = false;
+        let nativeSeq = platformAuth?.native?.seq;
 
         const buildFullText = (streaming = false): string => {
             const content = streaming ? hideStreamingCitations(contentText) : contentText;
@@ -128,12 +129,15 @@ export default function useStreamChatSSE(
             }
         });
 
-        sse.addEventListener("error", (e: MessageEvent) => {
+        sse.addEventListener("error", (e: MessageEvent & { responseCode?: number }) => {
             if (finished) return;
             finished = true;
-            console.error("[StreamChatSSE] SSE error event, raw data:", e?.data);
-            try {
-                const data = JSON.parse(e.data);
+            let data;
+            try { data = JSON.parse(e.data); } catch { /* Non-JSON HTTP error. */ }
+            if (platformAuth?.native) {
+                void platformAuth.recoverNativeRequest({ method: 'post', nativeSeq }, e.responseCode, data).catch(() => undefined);
+            }
+            if (data) {
                 // Try multiple fields to find the error message
                 const errorMsg =
                     data?.data?.exception ||
@@ -144,8 +148,7 @@ export default function useStreamChatSSE(
                     data?.error ||
                     (typeof data === "string" ? data : JSON.stringify(data));
                 onError(errorMsg);
-            } catch {
-                console.error("[StreamChatSSE] Could not parse error data");
+            } else {
                 onError(e?.data || "Connection error");
             }
             onEnd();
@@ -160,6 +163,7 @@ export default function useStreamChatSSE(
         void prepareBrowserHeaders('POST', sseUrl, sse.headers).then(headers => {
             if (finished) return;
             sse.headers = {...sse.headers, ...headers};
+            nativeSeq = platformAuth?.native?.seq;
             sse.stream();
         }).catch(error => {
             if (finished) return;
