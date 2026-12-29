@@ -38,7 +38,7 @@ class WorkObjects:
 
 async def work_objects():
     if tenant_capacity() <= 0:
-        raise HTTPException(503, "Work file storage is not configured")
+        raise HTTPException(503, {"error": "Work file storage is not configured", "code": "work_storage_disabled"})
     return await cleanup_objects()
 
 

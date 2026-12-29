@@ -45,6 +45,7 @@ def metadata(file, version):
         "filename": version.filename,
         "size": version.size,
         "sha256": version.sha256,
+        "modified_at_ms": (version.committed_at if version.committed_at is not None else version.created_at) * 1000,
         "expires_at": str(file.expires_at),
     }
 

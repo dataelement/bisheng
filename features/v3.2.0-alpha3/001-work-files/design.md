@@ -13,7 +13,10 @@
 
 平台使用现有企业会话。配置 `dsh.work_files_tenant_bytes` 默认值为 0，接口暂不开放。测试环境需先核验正式对象桶中 `work-files/` 前缀禁止匿名读取、列举和绕过代理，再配置租户容量。对象存储的版本保留规则、过期清理和反向代理上传限制需要在目标环境核对。清理任务每 5 分钟调度，各租户分批回收。
 
-- `/api/v1/dsh/work-files` 下注册 9 个 HTTP 接口。目录返回 `items` 和 `next_cursor`。下载由平台返回短时签名，时间字段为 Unix 秒数字符串。移除使用 `If-Match` 和 `Idempotency-Key`。
+- `/api/v1/dsh/work-files` 下注册 9 个 HTTP 接口。目录返回 `items` 和 `next_cursor`。移除使用 `If-Match` 和 `Idempotency-Key`。
+  - 文件元数据中的 `modified_at_ms` 是 Unix 毫秒整数，取当前版本的提交时间，旧记录缺提交时间时取版本创建时间。两者在库中精确到秒，返回时乘 1000。旧客户端可忽略新字段。对接旧服务时客户端可回退到已知的本地时间，时间未知显示「—」。网页资料库列表沿用 F002 的 `modified_at`。
+  - `expires_at` 仍为 Unix 秒数字符串。目录中表示文件到期时间，下载签名响应中表示链接失效时间，最长 300 秒且不晚于文件到期。该字段不参与修改时间排序。
+  - 当 `dsh.work_files_tenant_bytes <= 0` 时，依赖 Work 存储的接口抛出 503 异常。平台 v1 统一响应为 HTTP 200，正文含 `{"status_code":503,"status_message":"Work file storage is not configured","data":{"code":"work_storage_disabled"}}`。客户端按业务状态和错误码同时判断。直接使用 FastAPI 默认异常处理时为 HTTP 503 和 `detail.code`。其他 503 或旧服务缺码按服务错误处理，不能据此隐藏故障。
 - 手机经既有设备 RPC 发起 `work.listDeliverables` 查询，每页至多 8 条。经用户确认后调用 `POST /upload-requests`，平台向源机发 `work.requestUpload`，桌面以同一请求号和授权凭据领取任务。平台返回 `grant_verified` 后才传原件。手机按任务号查询实际结果。
 - 桌面按新产生的已完成主会话交付事件登记，不从历史记录推断账号。目录只持久化事件坐标、文件名和标识。上传前重新解析工作区范围和交付物，重新计算文件摘要。
 - 加入空间通过知识模块的上传应用层装配当前用户与请求，复用空间权限校验、文件登记和处理链路。旧版待审批回执仅做状态同步，不创建新的旧版审批。

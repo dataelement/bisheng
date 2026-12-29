@@ -8,15 +8,21 @@ import { LibraryPage } from './LibraryPage';
 
 let mockUser = { id: 1, tenant_id: 1, has_workbench: true };
 let mockSignedIn = true;
+const mockStartChat = jest.fn();
+jest.mock('~/components/Nav/NewChat', () => ({ useStartNewChat: () => mockStartChat }));
 const mockToast = jest.fn();
 jest.mock('~/hooks', () => ({
   useAuthContext: () => ({ user: mockUser, isAuthenticated: mockSignedIn }),
-  useLocalize: () => (key: string) => key,
+  useLocalize: () => (key: string, values?: { n?: number; used?: string; total?: string }) => {
+    if (key === 'com_library.usage') return `${values?.used} / ${values?.total}`;
+    return values?.n == null ? key : `${key} ${values.n}`;
+  },
 }));
 jest.mock('~/hooks/useClientEnvironment', () => ({ useClientLayout: () => ({ identity: { channel: 'web' } }) }));
 jest.mock('~/utils/platformAdminUrl', () => ({ getPlatformAdminPanelUrl: () => '' }));
 jest.mock('~/api/library', () => ({ listLibrary: jest.fn(), getLibraryDownload: jest.fn() }));
-jest.mock('~/api/quota', () => ({ getEffectiveQuotaApi: () => Promise.resolve([]) }));
+const mockQuota = jest.fn();
+jest.mock('~/api/quota', () => ({ getEffectiveQuotaApi: () => mockQuota() }));
 jest.mock('~/api/messageExport', () => ({}));
 jest.mock('~/utils/files', () => ({ formatBytes: () => '' }));
 jest.mock('~/Providers', () => ({ useToastContext: () => ({ showToast: mockToast }) }));
@@ -27,10 +33,12 @@ jest.mock('@bisheng/api-client', () => ({ isApiError: () => false }));
 jest.mock('@bisheng/file-viewers/knowledge-artwork', () => ({ KnowledgeFileArtwork: () => null }));
 jest.mock('bisheng-icons', () => ({ Outlined: new Proxy({}, { get: () => () => null }) }));
 jest.mock('@bisheng/ui', () => ({
-  SearchInput: () => null,
-  DropdownItem: () => null,
+  EmptyStateIllustration: () => null,
+  StateView: ({ title, description, action }: Record<string, ReactNode>) => <div>{title}{description}{action}</div>,
+  SearchInput: ({ value, onChange }: React.InputHTMLAttributes<HTMLInputElement>) => <input value={value} onChange={onChange} />,
+  DropdownItem: ({ children, onSelect }: { children: ReactNode; onSelect: () => void }) => <button onClick={onSelect}>{children}</button>,
   Tooltip: ({ children }: { children: ReactNode }) => children,
-  Dropdown: ({ children }: { children: ReactNode }) => children,
+  Dropdown: ({ menu }: { menu: ReactNode }) => menu,
   Button: ({ children, onClick, 'aria-label': label }: { children: ReactNode; onClick: () => void; 'aria-label': string }) =>
     <button aria-label={label} onClick={onClick}>{children}</button>,
 }));
@@ -57,6 +65,7 @@ beforeEach(() => {
   mockUser = { id: 1, tenant_id: 1, has_workbench: true };
   mockSignedIn = true;
   list.mockReset();
+  mockQuota.mockReset().mockResolvedValue([]);
 });
 
 it('deduplicates overlapping pages by entry, keeps same-name deliveries and resets the cursor on sort', async () => {
@@ -100,15 +109,20 @@ it('does not fetch while signed out, and distinguishes a service failure from an
   expect(await screen.findByText('com_library.empty')).toBeInTheDocument();
 });
 
-it('refreshes a completed library on focus after a desktop upload or removal', async () => {
+it('refreshes a completed library and storage usage on focus after a desktop upload or removal', async () => {
   const work = { ...file, source: 'work' as const };
   list.mockResolvedValueOnce(page([])).mockResolvedValueOnce(page([work])).mockResolvedValueOnce(page([]));
+  const quota = (used: number) => [{ resource_type: 'knowledge_space_file', user_used: used, effective: 5 }];
+  mockQuota.mockResolvedValueOnce(quota(0)).mockResolvedValueOnce(quota(1)).mockResolvedValueOnce(quota(0));
   setup();
   expect(await screen.findByText('com_library.empty')).toBeInTheDocument();
+  expect(await screen.findByText('0 GB / 5 GB')).toBeInTheDocument();
   fireEvent.focus(window);
   expect(await screen.findByText(file.name)).toBeInTheDocument();
+  expect(await screen.findByText('1 GB / 5 GB')).toBeInTheDocument();
   fireEvent.focus(window);
   expect(await screen.findByText('com_library.empty')).toBeInTheDocument();
+  expect(await screen.findByText('0 GB / 5 GB')).toBeInTheDocument();
   expect(screen.queryByText(file.name)).toBeNull();
   expect(list).toHaveBeenCalledTimes(3);
 });
@@ -134,4 +148,63 @@ it('resumes an empty page on demand and never polls every loaded page during bac
   } finally {
     jest.useRealTimers();
   }
+});
+
+it('only offers a new chat in an entirely empty library', async () => {
+  list.mockResolvedValue(page([]));
+  setup();
+  expect(await screen.findByText('com_library.empty')).toBeVisible();
+  expect(screen.getByRole('table')).toBeVisible();
+  expect(screen.getByRole('textbox')).toBeVisible();
+  expect(screen.queryByText('com_library.hint')).toBeNull();
+  expect(screen.getByRole('main')).toHaveTextContent('com_library.chatHint');
+  expect(screen.getByRole('main')).toHaveTextContent('com_library.workHint');
+  expect(screen.getByText('com_library.count 0')).toBeVisible();
+  expect(screen.getByText('com_library.viewUsage')).toBeVisible();
+  fireEvent.click(screen.getByText('com_nav_start_new_chat'));
+  expect(mockStartChat).toHaveBeenCalledTimes(1);
+});
+
+it('does not suggest uploading Work files in an empty chat filter', async () => {
+  list.mockResolvedValue(page([]));
+  setup();
+  await screen.findByText('com_library.empty');
+  fireEvent.click(screen.getByText('com_library.chat'));
+  expect(await screen.findByText('com_library.emptyChat')).toBeVisible();
+  expect(screen.getByRole('main')).toHaveTextContent('com_library.chatHint');
+  expect(screen.getByRole('main')).not.toHaveTextContent('com_library.workHint');
+});
+
+it('keeps controls and distinguishes a source with no files from a search miss', async () => {
+  list.mockImplementation(async ({ source, q }) => page(source === 'work' || q ? [] : [file]));
+  setup();
+  await screen.findByText(file.name);
+  const search = screen.getByRole('textbox');
+  const header = screen.getByText('com_library.modified');
+  const usage = screen.getByText('com_library.viewUsage');
+  const expectStableControls = () => {
+    expect(screen.queryByText('com_library.hint')).toBeNull();
+    for (const element of [search, header, usage]) expect(element).toBeVisible();
+  };
+  expect(screen.getByText('com_library.count 1')).toBeVisible();
+  let finish!: (result: LibraryList) => void;
+  list.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  fireEvent.click(screen.getByText('com_library.work'));
+  await screen.findByText('com_list_loading');
+  expectStableControls();
+  await act(async () => finish(page([])));
+  expect(await screen.findByText('com_library.emptyWork')).toBeVisible();
+  expect(screen.getByRole('main')).toHaveTextContent('com_library.workHint');
+  expectStableControls();
+  expect(screen.getByText('com_library.count 0')).toBeVisible();
+  expect(screen.queryByText('com_nav_start_new_chat')).toBeNull();
+  fireEvent.click(screen.getByText('com_library.viewAll'));
+  await screen.findByText(file.name);
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'missing' } });
+  expect(await screen.findByText('com_library.noMatch')).toBeVisible();
+  expect(screen.getByRole('main')).not.toHaveTextContent('com_library.workHint');
+  expectStableControls();
+  expect(screen.getByText('com_library.count 0')).toBeVisible();
+  fireEvent.click(screen.getByText('com_library.clear'));
+  expect(await screen.findByText(file.name)).toBeVisible();
 });
