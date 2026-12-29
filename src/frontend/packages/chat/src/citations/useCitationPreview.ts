@@ -23,9 +23,11 @@ export function useCitationPreview(preview: CitationDocumentPreviewState | null,
   const extension=path.split('/').pop()?.match(/\.([a-zA-Z0-9]+)$/)?.[1]?.toLowerCase();
   const fileType=isMedia ? utilities.getCitationDocumentFileType(detail) : extension || utilities.getCitationDocumentFileType(detail);
   const fileName=utilities.getCitationDocumentName(detail);
-  const {getCitationItemBBoxes,getCitationItem}=utilities;
+  const {getCitationItemBBoxes,getCitationItem,extractRagParagraphContent}=utilities;
   const bboxes=useMemo(()=>preview?.locateChunk && fileType==='pdf' ? getCitationItemBBoxes(detail,preview.itemIds?.length ? preview.itemIds : preview.itemId) : [],[preview?.locateChunk,preview?.itemIds,preview?.itemId,detail,fileType,getCitationItemBBoxes]);
-  const chunks=useMemo(()=>preview?.locateChunk && detail ? (preview.itemIds?.length ? preview.itemIds : [preview.itemId]).map(id=>getCitationItem(detail,id)).map(item=>item?.content||item?.snippet||'').filter(Boolean) : [],[preview?.locateChunk,preview?.itemIds,preview?.itemId,detail,getCitationItem]);
+  // Ingestion wraps the passage with the file title and an AI abstract that are not in the
+  // file; locating against them makes a short passage miss.
+  const chunks=useMemo(()=>preview?.locateChunk && detail ? (preview.itemIds?.length ? preview.itemIds : [preview.itemId]).map(id=>getCitationItem(detail,id)).map(item=>extractRagParagraphContent(item?.content||item?.snippet)).filter(Boolean) : [],[preview?.locateChunk,preview?.itemIds,preview?.itemId,detail,getCitationItem,extractRagParagraphContent]);
   const download=async()=>{
     if(!current.current.mounted || current.current.key!==key || !resource?.originalUrl)return;
     const url=detail && services.resolveDownloadUrl
