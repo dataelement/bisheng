@@ -2740,11 +2740,15 @@
     "searchUser": "Search user name or ID"
   },
   "mcpAuthorized": {
-    "title": "Authorization successful",
-    "desc": "Authorization successful. You can close this page; Qwen will connect automatically.",
-    "delivering": "Handing the result over to Qwen…",
-    "retry": "Qwen did not connect automatically? Click here to finish authorization",
-    "invalid": "There is no authorization result to hand over. Please start authorization again from Qwen.",
-    "opening": "If the browser asks whether to open Qwen Work, choose Open. You can close this page afterwards."
+    "diagnosticId": "Diagnostic ID:",
+    "title": "Authorization complete",
+    "desc": "Return to the app that requested authorization to check the connection status.",
+    "continue": "If you are not redirected automatically, use the button below.",
+    "retry": "Return to app",
+    "invalidTitle": "Invalid authorization link",
+    "invalid": "No authorization result is available. Return to the app that requested authorization and connect again.",
+    "opening": "If your browser asks to open the app, choose Open.",
+    "eyebrow": "SeedMind · Connection authorization",
+    "footer": "SeedMind Knowledge Base"
   }
 }

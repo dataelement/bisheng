@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>知源 · 授权完成</title></head>
+<body style="margin:0"><style>/* Keep identical to the inline static page and gateway mcp-oauth-success.html.
+ * Layout: bisheng 3.2 DshLogin completion card; brand: theme-green #169C47. */
+.mcp-success-page{box-sizing:border-box;margin:0;min-height:100vh;min-height:100svh;display:flex;align-items:center;justify-content:center;padding:24px 16px;background:#fff;color:#18181b;font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased;color-scheme:light}
+.mcp-success-page *{box-sizing:border-box}
+.mcp-success-card{display:flex;flex-direction:column;gap:20px;width:100%;max-width:576px;padding:32px;border:1px solid #e4e4e7;border-radius:16px;background:#fff;box-shadow:0 1px 2px #0000000d}
+.mcp-success-header{display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center}
+.mcp-success-page p,.mcp-success-page h1{margin:0}
+.mcp-success-eyebrow{font-size:14px;font-weight:500;color:#71717a}
+.mcp-success-icon{display:flex;align-items:center;justify-content:center;width:56px;height:56px;margin-top:8px;border-radius:50%;background:#e4f1e7;color:#169c47}
+.mcp-success-icon svg{width:32px;height:32px;stroke-width:1.7}
+.mcp-success-page h1{font-size:24px;line-height:32px;font-weight:600;letter-spacing:-.6px}
+.mcp-success-description{font-size:14px;line-height:24px;color:#71717a}
+.mcp-success-return{display:flex;align-items:center;justify-content:center;gap:8px;min-height:42px;width:100%;padding:10px 20px;border:0;border-radius:8px;background:#169c47;color:#fff;text-decoration:none;font-family:inherit;font-size:14px;line-height:22px;font-weight:500;cursor:pointer;transition:background .15s}
+.mcp-success-return::after{content:"↗";font-size:16px;line-height:16px}
+.mcp-success-return:hover{background:#148f41;color:#fff;text-decoration:none}
+.mcp-success-return:focus-visible{outline:3px solid #a3d2b0;outline-offset:3px}
+.mcp-success-page .mcp-success-hint{font-size:12px;line-height:20px;text-align:center;color:#71717a;margin-top:-8px}
+.mcp-success-footer{border-top:1px solid #e4e4e7;padding-top:16px;text-align:center;color:#71717a;font-size:12px}
+@media(max-width:639px){.mcp-success-card{padding:24px}.mcp-success-description{max-width:270px}}
+@media(prefers-reduced-motion:reduce){.mcp-success-return{transition:none}}
+</style>
+<main class="mcp-success-page">
+<section class="mcp-success-card" aria-labelledby="t">
+<header class="mcp-success-header" role="status" aria-live="polite">
+<p class="mcp-success-eyebrow">知源 · 连接授权</p>
+<div id="ok" class="mcp-success-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8 12 2.6 2.6L16 9.2"/></svg></div>
+<h1 id="t">授权已完成</h1>
+<p class="mcp-success-description"><span id="m">请返回发起授权的应用，确认连接状态。</span><br><span id="next">若未自动跳转，可点击下方按钮继续。</span></p>
+</header>
+<div id="fb" style="display:none"><a id="a" class="mcp-success-return" aria-label="返回应用">返回应用</a></div>
+<p id="open-hint" class="mcp-success-hint">若浏览器询问是否打开应用，请选择“打开”。</p>
+<p id="diagnostic" class="mcp-success-hint" style="display:none">诊断编号：<code id="attempt-id"></code></p>
+<footer class="mcp-success-footer">知源知识库</footer>
+</section>
+</main>
+<script>(function(){
+var query=new URLSearchParams(location.search),cb=query.get('callback')||'';
+var attempts=query.getAll('attempt_id'),attempt=attempts.length===1&&/^[0-9a-f]{32}$/.test(attempts[0])?attempts[0]:null;
+var sent={};
+function report(event){
+if(!attempt||sent[event])return;
+sent[event]=true;
+try{fetch('/mcp-connection-events',{method:'POST',keepalive:true,credentials:'omit',referrerPolicy:'no-referrer',mode:'cors',redirect:'error',cache:'no-store',headers:{'Content-Type':'text/plain'},body:JSON.stringify({attempt_id:attempt,event:event,source:'static_page'})}).catch(function(){});}catch(e){}
+}
+if(attempt){document.getElementById('attempt-id').textContent=attempt;document.getElementById('diagnostic').style.display='block';}
+report('page_ready');
+var t=document.getElementById('t'),m=document.getElementById('m'),fb=document.getElementById('fb'),a=document.getElementById('a');
+var u;
+try { u=new URL(cb); } catch(e) {}
+var plain=u&&!u.username&&!u.password;
+var loop=plain&&u.protocol==='http:'&&['localhost','127.0.0.1','[::1]'].indexOf(u.hostname)>=0;
+var app=plain&&u.protocol==='qwenwork-cn:'&&u.hostname==='mcp-oauth'&&!u.port&&!u.hash&&(!u.pathname||u.pathname==='/');
+if(!loop&&!app){document.getElementById('ok').style.display='none';t.textContent='授权链接无效';m.textContent='没有可交付的授权结果，请返回发起授权的应用重新连接。';document.getElementById('next').style.display='none';document.getElementById('open-hint').style.display='none';return;}
+t.textContent='授权已完成';
+m.textContent='请返回发起授权的应用，确认连接状态。';
+a.href=cb;
+a.textContent='返回应用';
+fb.style.display='block';
+var handoffTimer=setTimeout(function(){report('auto_navigation_attempted');location.href=cb;},300);
+a.onclick=function(){clearTimeout(handoffTimer);report('manual_return_clicked');};
+})();</script></body></html>
