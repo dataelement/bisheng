@@ -56,6 +56,20 @@ def build(source: Path, output: Path, connector: str) -> None:
             if name == f"agents/{OLD_ID}.md":
                 name = f"agents/{TEST_ID}.md"
                 data = data.replace(f"name: {OLD_ID}".encode(), f"name: {TEST_ID}".encode(), 1)
+                agent = data.decode("utf-8")
+                start = "## 连接 WorkBuddy"
+                end = "## 输出要求"
+                if agent.count(start) != 1 or agent.count(end) != 1 or agent.index(start) >= agent.index(end):
+                    raise ValueError("Unexpected base agent connection instructions")
+                managed_instructions = (
+                    f"{start}\n\n"
+                    f"使用企业管理员已分发的知源免登连接器 `{connector}`。"
+                    "使用当前员工的 WorkBuddy 企业登录态，由平台传递短期凭据。\n\n"
+                    "只调用当前会话实际发现的知识库工具，并使用实际工具名。"
+                    "连接不可用时停止业务调用，请管理员核对套件绑定和员工权限。"
+                    "不请求、填写或回显令牌。\n\n"
+                )
+                data = (agent[:agent.index(start)] + managed_instructions + agent[agent.index(end):]).encode("utf-8")
             if name == UPLOAD_GUIDE:
                 data = re.sub(
                     rb"--origin https?://[^\s`]+",
