@@ -5,6 +5,9 @@
 
 ## [Unreleased]
 
+### Deployment verification（105 验证）
+- Issue152：PR153／154／155 合并后，按 `174e993330` 在 105 切换 API、worker 及 client。575 项本地回归、实际 OAuth 6／17 工具发现、8 项核心协议检查、merged 套件三项混合目录上传和 Chromium 可见性／类型规则对照通过；不支持样本正式记录为零。保留上游 503 的解析失败样本及完整验收未完成状态，不代表正式发布；对应 [PROJECTWIKI](PROJECTWIKI.md) 和 [105 核对](docs/105-suite-feature-deployment.md)。
+
 ### Fixed（修正）
 - 候选修正（Issue 152）：内部无网络客户端的 Request 使用空审计来源，避免原生助手重命名在真实命令构建处失败；保留网络请求原行为。已补保留真实构建器的失败回归，独立复核及 105 仍未完成。
 
