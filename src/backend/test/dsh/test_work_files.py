@@ -113,6 +113,21 @@ async def test_owner_and_idempotency(env, isolated_tenant_events):
     assert err.value.status_code == 410
 
 
+async def test_work_list_modified_at_matches_library_commit_or_legacy_creation(env):
+    reserved_at = env.now
+    task = await env.files.reserve(upload())
+    env.now += 17
+    result = await env.files.content(task["task_id"], chunks())
+    (row,) = (await env.files.list_files("", 10))["items"]
+    assert row["modified_at_ms"] == env.now * 1000
+
+    async with env.files.repo.transaction(write=True) as rows:
+        version = await rows.one(WorkVersion, version_id=result["version_id"])
+        version.committed_at = None
+    (legacy,) = (await env.files.list_files("", 10))["items"]
+    assert legacy["modified_at_ms"] == reserved_at * 1000
+
+
 async def test_checksum_conflict_and_removal_during_upload(env):
     files = env.files
     first = await create(files)
@@ -580,6 +595,7 @@ async def test_disabled_feature_still_reclaims_old_objects(env, monkeypatch):
     with pytest.raises(HTTPException) as denied:
         await storage.work_objects()
     assert denied.value.status_code == 503
+    assert denied.value.detail["code"] == "work_storage_disabled"
     env.now += 31 * 86400
     await clean_tenant(env.files.repo, env.objects, clock=lambda: env.now)
     assert not env.objects.data

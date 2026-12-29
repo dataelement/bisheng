@@ -1,12 +1,14 @@
 import { KnowledgeFileArtwork } from '@bisheng/file-viewers/knowledge-artwork';
-import { Button, Dropdown, DropdownItem, SearchInput } from '@bisheng/ui';
+import { Button, Dropdown, DropdownItem, EmptyStateIllustration, SearchInput, StateView } from '@bisheng/ui';
 import { focusManager, useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { format } from 'date-fns';
-import { ArrowDown, ArrowUp, Check, ChevronDown, Cloud, LockKeyhole } from 'lucide-react';
+import { ArrowDown, ArrowRight, ArrowUp, Check, ChevronDown, Cloud, LockKeyhole } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import { listLibrary, type LibraryOrder, type LibrarySource } from '~/api/library';
 import { getEffectiveQuotaApi } from '~/api/quota';
+import { ModuleHomeHeader } from '~/components/ModuleHome';
+import { useStartNewChat } from '~/components/Nav/NewChat';
 import { useAuthContext, useLocalize } from '~/hooks';
 import useDebounce from '~/hooks/Input/useDebounce';
 import { useClientLayout } from '~/hooks/useClientEnvironment';
@@ -49,6 +51,30 @@ function StorageUsage({ identity }: { identity: string }) {
   );
 }
 
+interface LibraryEmptyProps {
+  source: LibrarySource;
+  searching: boolean;
+  onClear: () => void;
+}
+
+function LibraryEmpty({ source, searching, onClear }: LibraryEmptyProps) {
+  const t = useLocalize();
+  const startChat = useStartNewChat();
+  const intro = !searching && source === 'all';
+  const title = searching ? 'noMatch' : source === 'work' ? 'emptyWork' : source === 'chat' ? 'emptyChat' : 'empty';
+  const action = intro ? 'com_nav_start_new_chat' : searching ? 'com_library.clear' : 'com_library.viewAll';
+  return (
+    <StateView className="flex-1" image={<EmptyStateIllustration />}
+      title={<span role="status">{t('com_library.' + title)}</span>}
+      description={intro ? (
+        <>{t('com_library.chatHint')}<br />{t('com_library.workHint')}</>
+      ) : !searching && t(source === 'work' ? 'com_library.workHint' : 'com_library.chatHint')}
+      action={<Button color="primary" variant="link" onClick={() => intro ? startChat() : onClear()}>
+        {t(action)}<ArrowRight size={15} />
+      </Button>} />
+  );
+}
+
 function LibraryContent({ identity }: { identity: string }) {
   const t = useLocalize();
   const [search, setSearch] = useState('');
@@ -74,115 +100,115 @@ function LibraryContent({ identity }: { identity: string }) {
   const history = list.data?.pages[0]?.history_state;
   const files = Array.from(new Map(list.data?.pages.flatMap((page) =>
     page.items.map((file) => [file.entry_id, file] as const))).values());
-  const filtered = q !== '' || source !== 'all';
+  const empty = list.isSuccess && !files.length && !list.hasNextPage && history === 'complete';
   const errorKey = libraryError(list.error);
   const ascending = order === 'asc';
   const sourceLabel = (value: LibrarySource) => t('com_library.' + value);
   return (
-    <main className="min-h-0 flex-1 overflow-y-auto text-text-1">
-      <section className="mx-auto max-w-[1120px] px-4 py-5 sm:p-8">
-        <div className="flex items-center justify-between">
-          <h1 className="text-h1 font-semibold">{t('com_library.title')}</h1>
+    <main className="min-h-0 flex-1 overflow-y-auto px-3 py-5 text-text-1 min-[768px]:p-8">
+      <section className="mx-auto flex h-full max-w-[1000px] flex-col">
+        <ModuleHomeHeader title={t('com_library.title')}>
           <span className="flex items-center gap-2 text-caption text-text-3">
             <LockKeyhole size={14} />{t('com_library.private')}
           </span>
-        </div>
-        <p className="mt-1 text-body-sm text-text-3">{t('com_library.hint')}</p>
-        <div className="mb-3 mt-6">
+        </ModuleHomeHeader>
+        <div className="mb-3 mt-4">
           <SearchInput maxLength={1024} allowClear clearLabel={t('com_ui_clear')} placeholder={t('com_library.search')}
             aria-label={t('com_library.search')} value={search}
             onChange={(event) => setSearch(event.target.value)} onClear={() => setSearch('')} />
         </div>
-        {history && history !== 'complete' && !list.isError && (
-          <div role="status" className="flex items-center gap-2 text-caption text-text-3">
-            {t(history === 'partial' ? 'com_library.partial' : 'com_library.syncing')}
-            <Button variant="link" onClick={refresh}>
-              {t(history === 'partial' ? 'com_ui_retry' : 'com_library.refresh')}
-            </Button>
-          </div>
-        )}
-        <table className="w-full table-fixed text-left text-caption text-text-3 sm:text-body-sm [&_th]:font-normal [&_th]:py-2 sm:[&_th]:px-2">
-          <thead>
-            <tr className="border-b border-border-base text-caption">
-              <th>{t('com_ui_name')}</th>
-              <th className="w-[58px] sm:w-[16%]">
-                <Dropdown align="start" panelClassName="min-w-[122px]" menu={<>
-                  {sources.map((value) => (
-                    <DropdownItem key={value} onSelect={() => setSource(value)}>
-                      <span className="flex w-full items-center justify-between">
-                        {sourceLabel(value)}{source === value && <Check size={14} className="text-blue-500" />}
-                      </span>
-                    </DropdownItem>
-                  ))}
-                </>}>
-                  <button type="button" aria-label={t('com_library.filter', { source: sourceLabel(source) })}
-                    className="flex items-center gap-1 hover:text-blue-500">
-                    {source === 'all' ? t('com_library.source') : sourceLabel(source)}<ChevronDown size={13} />
+        <div className="flex min-h-[120px] flex-1 flex-col overflow-y-auto">
+          <table className="w-full shrink-0 table-fixed text-left text-caption text-text-3 sm:text-body-sm [&_th]:font-normal [&_th]:py-2 sm:[&_th]:px-2">
+            <thead className="sticky top-0 z-10 bg-white">
+              <tr className="border-b border-border-base text-caption">
+                <th>{t('com_ui_name')}</th>
+                <th className="w-[58px] sm:w-[16%]">
+                  <Dropdown align="start" panelClassName="min-w-[122px]" menu={<>
+                    {sources.map((value) => (
+                      <DropdownItem key={value} onSelect={() => setSource(value)}>
+                        <span className="flex w-full items-center justify-between">
+                          {sourceLabel(value)}{source === value && <Check size={14} className="text-blue-500" />}
+                        </span>
+                      </DropdownItem>
+                    ))}
+                  </>}>
+                    <button type="button" aria-label={t('com_library.filter', { source: sourceLabel(source) })}
+                      className="flex items-center gap-1 hover:text-blue-500">
+                      {source === 'all' ? t('com_library.source') : sourceLabel(source)}<ChevronDown size={13} />
+                    </button>
+                  </Dropdown>
+                </th>
+                <th className="hidden w-[12%] lg:table-cell">{t('com_ui_size')}</th>
+                <th className="w-[76px] sm:w-[148px] lg:w-[24%]" aria-sort={ascending ? 'ascending' : 'descending'}>
+                  <button type="button" className="flex items-center gap-1 hover:text-blue-500"
+                    onClick={() => setOrder(ascending ? 'desc' : 'asc')}>
+                    {t('com_library.modified')}{ascending ? <ArrowUp size={13} /> : <ArrowDown size={13} />}
                   </button>
-                </Dropdown>
-              </th>
-              <th className="hidden w-[12%] lg:table-cell">{t('com_ui_size')}</th>
-              <th className="w-[76px] sm:w-[148px] lg:w-[24%]" aria-sort={ascending ? 'ascending' : 'descending'}>
-                <button type="button" className="flex items-center gap-1 hover:text-blue-500"
-                  onClick={() => setOrder(ascending ? 'desc' : 'asc')}>
-                  {t('com_library.modified')}{ascending ? <ArrowUp size={13} /> : <ArrowDown size={13} />}
-                </button>
-              </th>
-              <th className="w-[68px] text-center sm:w-[88px]">{t('com_library.actions')}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {!list.isError && files.map((file) => {
-              const date = format(new Date(file.modified_at), 'yyyy/MM/dd HH:mm');
-              return (
-                <tr key={file.entry_id} className="border-b border-border-base text-text-2 hover:bg-fill-1 [&_td]:py-1.5 sm:[&_td]:px-2">
-                  <td>
-                    <div className="flex min-w-0 items-center gap-2 text-text-1 sm:text-body">
-                      <span className="hidden shrink-0 sm:flex">
-                        <KnowledgeFileArtwork name={file.name} parsed isFolder={false} iconClassName="size-5" />
-                      </span>
-                      <span title={file.name} className="break-all sm:truncate">{file.name}</span>
+                </th>
+                <th className="w-[68px] text-center sm:w-[88px]">{t('com_library.actions')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {history && history !== 'complete' && !list.isError && (
+                <tr>
+                  <td colSpan={5}>
+                    <div role="status" className="flex items-center gap-2 text-caption text-text-3">
+                      {t(history === 'partial' ? 'com_library.partial' : 'com_library.syncing')}
+                      <Button variant="link" onClick={refresh}>
+                        {t(history === 'partial' ? 'com_ui_retry' : 'com_library.refresh')}
+                      </Button>
                     </div>
                   </td>
-                  <td>{sourceLabel(file.source)}</td>
-                  <td className="hidden lg:table-cell">{file.size_bytes == null ? '—' : formatBytes(file.size_bytes, 1, true)}</td>
-                  <td>
-                    <time dateTime={file.modified_at} title={date}>
-                      <span className="hidden sm:inline">{date}</span>
-                      <span className="sm:hidden">{date.slice(5, 10)}<br />{date.slice(11)}</span>
-                    </time>
-                  </td>
-                  <td><LibraryActions key={file.revision} file={file} identity={identity} refresh={refresh} /></td>
                 </tr>
-              );
-            })}
-          </tbody>
-        </table>
-        {list.isLoading ? (
-          <p role="status" className="py-12 text-center text-text-3">{t('com_list_loading')}</p>
-        ) : list.isError ? (
-          <div role="alert" className="py-12 text-center text-text-2">
-            <p>{t(errorKey === 'com_library.failed' ? 'com_library.loadFailed' : errorKey)}</p>
-            <Button className="mt-3" variant="outlined" color="default" onClick={refresh}>{t('com_ui_retry')}</Button>
-          </div>
-        ) : (
-          <>
-            {!files.length && !list.hasNextPage && history === 'complete' && (
-              <div className="py-12 text-center text-body text-text-2">
-                <p>{t(filtered ? 'com_library.noMatch' : 'com_library.empty')}</p>
-                {filtered && <Button variant="link" onClick={() => { setSearch(''); setSource('all'); }}>{t('com_library.clear')}</Button>}
-              </div>
-            )}
-            <div className="mx-2 mt-4 flex flex-wrap items-center justify-between gap-2 text-caption text-text-3">
-              <span>{t(list.hasNextPage ? 'com_library.loaded' : 'com_library.count', { n: files.length })}</span>
-              {list.hasNextPage && (
-                <Button variant="link" disabled={list.isFetching} loading={list.isFetchingNextPage}
-                  onClick={() => void list.fetchNextPage()}>{t('com_library.loadMore')}</Button>
               )}
-              <StorageUsage identity={identity} />
+              {!list.isError && files.map((file) => {
+                const date = format(new Date(file.modified_at), 'yyyy/MM/dd HH:mm');
+                return (
+                  <tr key={file.entry_id} className="border-b border-border-base text-text-2 hover:bg-fill-1 [&_td]:py-1.5 sm:[&_td]:px-2">
+                    <td>
+                      <div className="flex min-w-0 items-center gap-2 text-text-1 sm:text-body">
+                        <span className="hidden shrink-0 sm:flex">
+                          <KnowledgeFileArtwork name={file.name} parsed isFolder={false} iconClassName="size-5" />
+                        </span>
+                        <span title={file.name} className="break-all sm:truncate">{file.name}</span>
+                      </div>
+                    </td>
+                    <td>{sourceLabel(file.source)}</td>
+                    <td className="hidden lg:table-cell">{file.size_bytes == null ? '—' : formatBytes(file.size_bytes, 1, true)}</td>
+                    <td>
+                      <time dateTime={file.modified_at} title={date}>
+                        <span className="hidden sm:inline">{date}</span>
+                        <span className="sm:hidden">{date.slice(5, 10)}<br />{date.slice(11)}</span>
+                      </time>
+                    </td>
+                    <td><LibraryActions key={file.revision} file={file} identity={identity} refresh={refresh} /></td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          {list.isLoading ? (
+            <p role="status" className="py-12 text-center text-text-3">{t('com_list_loading')}</p>
+          ) : list.isError ? (
+            <div role="alert" className="py-12 text-center text-text-2">
+              <p>{t(errorKey === 'com_library.failed' ? 'com_library.loadFailed' : errorKey)}</p>
+              <Button className="mt-3" variant="outlined" color="default" onClick={refresh}>{t('com_ui_retry')}</Button>
             </div>
-          </>
-        )}
+          ) : empty && (
+            <LibraryEmpty source={source} searching={!!q}
+              onClear={() => { setSearch(''); setSource('all'); }} />
+          )}
+        </div>
+        <div className="mx-2 mt-4 flex min-h-8 shrink-0 flex-wrap items-center justify-end gap-2 text-caption text-text-3">
+          {list.isSuccess && (
+            <span className="mr-auto">{t(list.hasNextPage ? 'com_library.loaded' : 'com_library.count', { n: files.length })}</span>
+          )}
+          {list.isSuccess && list.hasNextPage && (
+            <Button variant="link" disabled={list.isFetching} loading={list.isFetchingNextPage}
+              onClick={() => void list.fetchNextPage()}>{t('com_library.loadMore')}</Button>
+          )}
+          <StorageUsage identity={identity} />
+        </div>
       </section>
     </main>
   );
