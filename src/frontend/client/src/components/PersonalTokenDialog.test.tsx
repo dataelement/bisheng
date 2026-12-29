@@ -19,7 +19,10 @@ jest.mock("~/hooks", () => ({ useLocalize: () => mockI18n.t.bind(mockI18n) }));
 jest.mock("~/Providers/ToastContext", () => ({ useToastContext: () => ({ showToast: mockToast }) }));
 jest.mock("~/Providers/ConfirmContext", () => ({ useConfirm: () => mockConfirm }));
 jest.mock("~/utils", () => ({ copyText: jest.fn(), cn: (...parts: string[]) => parts.filter(Boolean).join(" ") }));
-jest.mock("bisheng-icons", () => ({ Outlined: { Send: () => null, Close: () => null, Copy: () => null } }));
+jest.mock("bisheng-icons", () => {
+  const icons = new Proxy({}, { get: () => () => null });
+  return { Outlined: icons, Filled: icons, Colored: icons };
+});
 jest.mock("~/api/personalToken", () => ({
   ...jest.requireActual("~/api/personalToken"),
   getPersonalTokenStatusApi: jest.fn(), issuePersonalTokenApi: jest.fn(), deletePersonalTokenApi: jest.fn(),

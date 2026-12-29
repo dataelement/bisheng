@@ -23,6 +23,11 @@ beforeEach(() => {
   scopeHeader = '3';
   previewRef = 'upload-ref';
   transport.defaults.adapter = async (config: { url?: string; headers: Record<string, string>; data: unknown }) => {
+    // The workbench confirms its own tenant before business requests; that call is not under test.
+    if (config.url?.startsWith('/api/v1/admin/request-scope')) {
+      return { config, status: 200, statusText: 'OK', headers: {},
+        data: { status_code: 200, data: { scope_tenant_id: 3 } } };
+    }
     mockCalls.push({ url: config.url, tenant: config.headers['X-Management-Tenant'], body: config.data });
     const reading = config.url?.endsWith('/info');
     return { config, status: 200, statusText: 'OK',

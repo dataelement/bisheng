@@ -92,10 +92,10 @@ describe("§3.0.3 — statements stay statements", () => {
         expect(APPROVAL_CENTER_ACTION_CODES.has("approval_task_pending")).toBe(true);
     });
 
-    it("treats a cancelled-by-delete notice as a statement", () => {
-        // AC-41: the request is already gone — there is nothing left to decide,
-        // and a button here would fail on press.
-        expect(isApprovalMessageType("notify", "approval_instance_cancelled")).toBe(false);
+    it("lets approvers open a request cancelled by deletion", () => {
+        // AC-41: the notice goes to the approvers who held a task, and it opens
+        // the processed request in the approval centre (see notificationContent.test.ts).
+        expect(isApprovalMessageType("notify", "approval_instance_cancelled")).toBe(true);
     });
 });
 
