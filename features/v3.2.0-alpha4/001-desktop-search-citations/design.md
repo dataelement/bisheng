@@ -156,7 +156,7 @@ sequenceDiagram
 | `POST /dsh/work/mcp` | 仅 tools/call 的已验证内置目标启用，原 result 字符串或对象形态不变。映射只加在 structuredContent 外层的 result 同级。未启用、工具出错或其他工具严格沿用旧行为。MCP 请求级上下文从 `current_work_connection` 获取。 |
 | `POST /citations/resolve` | 沿用 `{"citationIds":["work_…"]}`，Work 分支附加 `workItems:[{citationId,itemIds:string[]}]` 限制所需片段。两者集合须一致，单批最多 32 组、128 个片段，由 Host 拆批。按范围处理，拒绝混入普通 ID。没有协议头或缺少合法范围的 work_ ID 一律拒绝。原网页请求、单条详情和开放接口不获得 Work 数据。 |
 | Work 批查结果 | `data.items` 保持 citationId、type、sourcePayload 和 items 数组，按请求过滤内容。知识来源追加 `versionState: same / changed / unknown`、`canPreview: boolean`。不下发预览或下载 URL。沿用 `unresolved:[{citationId,reason}]` 的 forbidden、expired。单项临时错误单列 `retryableIds:string[]`，整批失败由请求错误提示重试。缺失 item 不以第一项代替。 |
-| 新增 `POST /citations/work-preview` | 企业 Host 提交 `{citationId,itemId}` 与范围头，平台复核后返回 `{ticket,expiresIn:60}`。票据随机、一次性、仅 60 秒，绑定主体、范围和片段。批查和签发前检查授权文件的预览对象与支持的原件，每批每个文件只查一次。缺失返回 unavailable，无权不签发，临时失败返回 retryable，允许重新申请。 |
+| 新增 `POST /citations/work-preview` | 两个预览 POST 接口均继承 tenant 策略，通过 `scripts/export_request_scopes.py` 同步 `requestScopeRoutes.json`。企业 Host 提交 `{citationId,itemId}` 与范围头，平台复核后返回 `{ticket,expiresIn:60}`。票据随机、一次性、仅 60 秒，绑定主体、范围和片段。批查和签发前检查授权文件的预览对象与支持的原件，每批每个文件只查一次。缺失返回 unavailable，无权不签发，临时失败返回 retryable，允许重新申请。 |
 | 新增 `/workspace/knowledge/work-citation` 与 `POST /citations/work-preview/redeem` | 已登录网页 client 只提交 `{ticket}`，校验主体后原子消费并复核资源。仅向该预览页返回选中项、版本状态及经授权的预览资源。只在兑换时签名。凭据无效、过期或遇到 retryable 时提示重新打开，已消费的凭据不能重放。拒绝分享链接。响应 no-store，禁用跳转到调用方传入的地址。 |
 | 插件本地 `POST /api/enterprise.work-citations` | UI 发送 `{operation,sessionId,messageId,refs}`，operation 为 index、resolve 或 preview。index 只返回当前消息可展示的短编号、类型和去重键，无需平台请求。preview 限一个 ref。流式阶段以 turn 和 step 替代 messageId，Host 核对当前正在生成的消息。仅解析投影已允许的编号。将上游响应按所选 ref 返回卡片，不向组件暴露作用域。通过桌面 Broker 的 work-resources 新增固定操作或 Web 认证客户端访问平台，不接受任意路径。 |
 | Python 内部 | `retrieve_workspace_chunks(service,request)` 继续可原样调用。新增请求级 `WorkCitations`，由 `rag(results,chunks)` 和 `web(result)` 返回带 ref 的原形结果，映射单独写入 manifest。`resolve(wanted)` 批查，`issue` 和 `redeem` 管理一次性预览。普通调用无 Work 范围时跳过，显式禁止同一内置知识检索登记两次。 |
@@ -218,4 +218,4 @@ npm run web:pack
 | --- | --- | --- |
 | 2026-12-28 | 详细设计初稿 | 已确认方案 A、19 条验收标准及锁定版本源码核对 |
 | 2026-12-28 | 实现核对 | 补充提示词生效范围、程序化调用事件、批查和预览协议、上游同步要求 |
-| 2026-12-29 | 评审修复 | 补充整文件撤权、版本不明、网页路由、Markdown 位置、分支去重和预览失败处理 |
+| 2026-12-29 | 评审修复 | 同步预览接口租户路由清单，补充整文件撤权、版本不明、网页路由、Markdown 位置、分支去重和预览失败处理 |
