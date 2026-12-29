@@ -7,7 +7,7 @@ export const appSearchQueryState = atom<string>({
   default: '',
 });
 
-/** Raw app list from frequently_used API */
+/** Recent apps in server order, including optimistic pin changes. */
 export const recentAppsState = atom<AppItem[]>({
   key: 'recentAppsState',
   default: [],
@@ -15,8 +15,7 @@ export const recentAppsState = atom<AppItem[]>({
 
 /**
  * Filtered apps (search only).
- * Sorting (pin-first + time desc) is entirely handled by backend.
- * Frontend only filters by name/description for local search.
+ * Search preserves the order supplied by the app center.
  */
 export const filteredAppsSelector = selector<AppItem[]>({
   key: 'filteredAppsSelector',

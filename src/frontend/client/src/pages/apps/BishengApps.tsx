@@ -175,7 +175,7 @@ export function BishengApps() {
 
             <main
                 ref={mainRef}
-                className={cn(!showEmpty && MODULE_HOME_BODY, 'relative flex min-h-0 w-full flex-1 flex-col items-center overflow-x-hidden overflow-y-auto scroll-on-scroll')}
+                className={cn(!showEmpty && MODULE_HOME_BODY, 'relative flex min-h-0 w-full flex-1 flex-col items-center overflow-x-hidden overflow-y-auto scroll-on-scroll [overflow-anchor:none]')}
                 onScroll={handleMainScroll}
                 data-scrolling={isMainScrolling ? 'true' : 'false'}
             >

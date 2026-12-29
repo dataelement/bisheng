@@ -3,7 +3,7 @@
 from contextlib import asynccontextmanager, contextmanager
 from datetime import datetime, timedelta
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 
 import pytest
 from sqlalchemy.ext.asyncio import create_async_engine
@@ -12,6 +12,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from bisheng.api.v1.schemas import UsedAppPin
 from bisheng.common.errcode.workstation import UsedAppNotFoundError, UsedAppNotOnlineError
+from bisheng.core.context.tenant import set_visible_tenant_ids, visible_tenant_ids
 from bisheng.database.models import flow as flow_mod
 from bisheng.database.models import user_link as link_mod
 from bisheng.database.models.app import App
@@ -37,6 +38,13 @@ async def pin_store(tmp_path, monkeypatch):
         session.add(Assistant(id="asst-other-tenant", name="Other", tenant_id=2, status=2))
         session.add(Flow(id="wf-1", name="Workflow", tenant_id=1, status=2, flow_type=10))
         session.add(Flow(id="unsupported", name="Other type", tenant_id=1, status=2, flow_type=20))
+        for app_id, tenant_id, state in (
+            ("hosted", 1, "online"),
+            ("hosted-offline", 1, "stopped"),
+            ("hosted-deleted", 1, "deleted"),
+            ("hosted-other-tenant", 2, "online"),
+        ):
+            session.add(App(id=app_id, slug=app_id, name=app_id, owner_user_id=9, tenant_id=tenant_id, state=state))
         session.commit()
     async_engine = create_async_engine(f"sqlite+aiosqlite:///{database}")
 
@@ -51,6 +59,7 @@ async def pin_store(tmp_path, monkeypatch):
             yield session
 
     monkeypatch.setattr(flow_mod, "get_async_db_session", async_session)
+    monkeypatch.setattr("bisheng.api.services.workflow.get_async_db_session", async_session)
     monkeypatch.setattr(link_mod, "get_sync_db_session", sync_session)
     check = AsyncMock(return_value=True)
     monkeypatch.setattr(apps_mod, "check_business_action", check)
@@ -98,6 +107,96 @@ async def test_pin_refresh_unpin_round_trip(pin_store, app_id, resource_type):
     assert link_mod.UserLinkDao.get_user_link(user.user_id, [apps_mod.USED_APP_PIN_TYPE]) == []
 
 
+async def test_hosted_pin_refresh_and_unpin_preserve_recent_history(pin_store):
+    user = pin_store.user
+    with link_mod.get_sync_db_session() as session:
+        session.add(
+            link_mod.UserLink(
+                user_id=user.user_id,
+                type=apps_mod.USED_APP_RECENT_TYPE,
+                type_detail="hosted",
+                update_time=datetime(2026, 10, 27),
+            )
+        )
+        session.commit()
+
+    data = UsedAppPin(flow_id="hosted")
+    reply = await apps_mod.pin_used_app(login_user=user, data=data)
+    assert reply.status_code == 200
+    pin_store.check.assert_awaited_once_with(user, resource_type="app", resource_id="hosted", action="visible")
+    page = await apps_mod.get_used_apps(login_user=user, page=1, limit=1)
+    assert page.data["total"] == 3
+    assert [(row["id"], row["is_pinned"], row["slug"]) for row in page.data["list"]] == [("hosted", True, "hosted")]
+
+    repeated = await apps_mod.pin_used_app(login_user=user, data=data)
+    assert repeated.status_message == "Already pinned"
+    pins = link_mod.UserLinkDao.get_user_link(user.user_id, [apps_mod.USED_APP_PIN_TYPE])
+    assert [pin.type_detail for pin in pins] == ["hosted"]
+    await apps_mod.unpin_used_app(login_user=SimpleNamespace(user_id=8), flow_id="hosted")
+    assert (await apps_mod.get_used_apps(login_user=user)).data["list"][0]["is_pinned"]
+    await apps_mod.unpin_used_app(login_user=user, flow_id="hosted")
+    restored = await apps_mod.get_used_apps(login_user=user)
+    assert [row["id"] for row in restored.data["list"]] == ["wf-1", "asst-1", "hosted"]
+    assert not any(row["is_pinned"] for row in restored.data["list"])
+
+
+async def test_pin_and_use_recency_across_kinds_and_pages(pin_store, monkeypatch):
+    user = pin_store.user
+    monkeypatch.setattr(apps_mod.WorkFlowService, "enabled_app_types", classmethod(lambda cls: {5, 10, 35}))
+    start = datetime(2026, 10, 28, 12)
+    with link_mod.get_sync_db_session() as session:
+        session.add(App(id="other", slug="other", name="Other", owner_user_id=9, tenant_id=1, state="online"))
+        for app_id, hours in [("hosted", -3), ("other", -2)]:
+            session.add(
+                link_mod.UserLink(
+                    user_id=user.user_id,
+                    type=apps_mod.USED_APP_RECENT_TYPE,
+                    type_detail=app_id,
+                    update_time=start + timedelta(hours=hours),
+                )
+            )
+        # Two pins in the same database second: the later insert wins.
+        for app_id, hours in [("other", 1), ("asst-1", 2), ("hosted", 2)]:
+            session.add(
+                link_mod.UserLink(
+                    user_id=user.user_id,
+                    type=apps_mod.USED_APP_PIN_TYPE,
+                    type_detail=app_id,
+                    create_time=start + timedelta(hours=hours),
+                )
+            )
+        session.commit()
+
+    async def ids(**params):
+        listing = await apps_mod.get_used_apps(login_user=user, **params)
+        return [row["id"] for row in listing.data["list"]]
+
+    assert await ids() == ["hosted", "asst-1", "other", "wf-1"]
+    assert await ids(flow_type=35) == ["hosted", "other"]
+    assert await ids(page=2, limit=2) == ["other", "wf-1"]
+    page = await apps_mod.get_used_apps(login_user=user, limit=1)
+    assert page.data["list"][0]["last_used_time"] == start - timedelta(hours=3)
+
+    with patch.object(link_mod, "datetime") as clock:
+        clock.now.return_value = start + timedelta(hours=3)
+        await apps_mod.record_used_app(login_user=user, data=UsedAppPin(flow_id="other"))
+    assert await ids() == ["other", "hosted", "asst-1", "wf-1"]
+    assert await ids(flow_type=35) == ["other", "hosted"]
+    await apps_mod.unpin_used_app(login_user=user, flow_id="hosted")
+    assert await ids() == ["other", "asst-1", "wf-1", "hosted"]
+
+
+async def test_pin_does_not_expand_to_other_visible_tenants(pin_store):
+    token = set_visible_tenant_ids(frozenset({1, 2}))
+    try:
+        with pytest.raises(UsedAppNotFoundError):
+            await apps_mod.pin_used_app(login_user=pin_store.user, data=UsedAppPin(flow_id="hosted-other-tenant"))
+    finally:
+        visible_tenant_ids.reset(token)
+    pin_store.check.assert_not_awaited()
+    assert link_mod.UserLinkDao.get_user_link(pin_store.user.user_id, [apps_mod.USED_APP_PIN_TYPE]) == []
+
+
 @pytest.mark.parametrize(
     "app_id,error",
     [
@@ -106,6 +205,8 @@ async def test_pin_refresh_unpin_round_trip(pin_store, app_id, resource_type):
         ("asst-other-tenant", UsedAppNotFoundError),
         ("unsupported", UsedAppNotFoundError),
         ("asst-offline", UsedAppNotOnlineError),
+        ("hosted-offline", UsedAppNotOnlineError),
+        ("hosted-deleted", UsedAppNotFoundError),
     ],
 )
 async def test_invalid_app_preserves_empty_pin_store(pin_store, app_id, error):
@@ -115,9 +216,10 @@ async def test_invalid_app_preserves_empty_pin_store(pin_store, app_id, error):
     assert link_mod.UserLinkDao.get_user_link(pin_store.user.user_id, [apps_mod.USED_APP_PIN_TYPE]) == []
 
 
-async def test_denied_assistant_preserves_empty_pin_store(pin_store):
+@pytest.mark.parametrize("app_id", ["asst-1", "hosted"])
+async def test_denied_app_preserves_empty_pin_store(pin_store, app_id):
     pin_store.check.return_value = False
-    reply = await apps_mod.pin_used_app(login_user=pin_store.user, data=UsedAppPin(flow_id="asst-1"))
+    reply = await apps_mod.pin_used_app(login_user=pin_store.user, data=UsedAppPin(flow_id=app_id))
     assert reply.status_code == 403
     assert link_mod.UserLinkDao.get_user_link(pin_store.user.user_id, [apps_mod.USED_APP_PIN_TYPE]) == []
 

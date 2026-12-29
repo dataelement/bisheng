@@ -45,8 +45,14 @@ class UserLinkDao(UserLinkBase):
             tuple[UserLink, bool]: (User Linked Objects, Whether to add for new)
         """
         with get_sync_db_session() as session:
+            # The UserLink model does not declare uniqueness for this tuple.
+            lookup = select(UserLink).where(
+                UserLink.user_id == user_id, UserLink.type == type, UserLink.type_detail == type_detail
+            )
+            existing = session.exec(lookup).first()
+            if existing is not None:
+                return existing, False
             try:
-                # Try inserting directly, leveraging the database's unique constraints
                 user_link = UserLink(
                     user_id=user_id,
                     type=type,
@@ -58,14 +64,12 @@ class UserLinkDao(UserLinkBase):
                 session.commit()
                 return user_link, True  # Add New
             except IntegrityError:
-                # Rollback and query existing records if unique constraints are violated
+                # A concurrent insert may have won on a database with a unique constraint.
                 session.rollback()
-                existing = session.exec(
-                    select(UserLink).where(
-                        and_(UserLink.user_id == user_id, UserLink.type == type, UserLink.type_detail == type_detail)
-                    )
-                ).first()
-                return existing, False  # already exists
+                existing = session.exec(lookup).first()
+                if existing is None:
+                    raise
+                return existing, False
 
     @classmethod
     def touch_user_link(cls, user_id: int, type: str, type_detail: str) -> tuple[UserLink, bool]:
