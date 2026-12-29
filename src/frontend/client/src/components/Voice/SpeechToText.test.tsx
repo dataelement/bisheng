@@ -5,8 +5,12 @@ import { managementStreamUrl } from '~/api/request';
 import { VoiceSession } from '../../../../shared/voice/session';
 import { SpeechToTextComponent } from './SpeechToText';
 
+const mockShowToast = jest.fn();
 const mockVoiceHarness: {
-  callbacks: { onState: (active: boolean, pending: boolean) => void } | null;
+  callbacks: {
+    onState: (active: boolean, pending: boolean) => void;
+    onError: (error?: unknown) => void;
+  } | null;
 } = { callbacks: null };
 
 jest.mock('~/api/voice', () => ({
@@ -17,7 +21,7 @@ jest.mock('~/api/voice', () => ({
 jest.mock('~/hooks/useVoice', () => ({ useVoiceTarget: jest.fn() }));
 jest.mock('~/api/request', () => ({ ...jest.requireActual('~/api/request'), managementStreamUrl: jest.fn((url: string) => url) }));
 jest.mock('~/hooks', () => ({ useLocalize: () => (key: string) => key }));
-jest.mock('~/Providers', () => ({ useToastContext: () => ({ showToast: jest.fn() }) }));
+jest.mock('~/Providers', () => ({ useToastContext: () => ({ showToast: mockShowToast }) }));
 jest.mock('@bisheng/ui', () => ({
   Tooltip: ({ content, children }: { content: string; children: React.ReactNode }) => (
     <span data-tooltip={content}>{children}</span>
@@ -121,4 +125,22 @@ test('returns to start when the click is cancelled before the session opens', as
     release({ data: { asr_model: { id: 'current-asr', realtime: true } } });
   });
   expect(VoiceSession).not.toHaveBeenCalled();
+});
+
+test('names the microphone permission when it is refused', async () => {
+  jest.mocked(useVoiceTarget).mockReturnValue({ version: 'v1' });
+  jest.mocked(getVoiceModels).mockResolvedValue({ data: { asr_model: { id: 'current-asr', realtime: false } } });
+  mockVoiceHarness.callbacks = null;
+  render(<SpeechToTextComponent onChange={jest.fn()} modelId="asr-model" />);
+  fireEvent.click(screen.getByRole('button', { name: 'voice_input.start' }));
+  await waitFor(() => expect(mockVoiceHarness.callbacks).not.toBeNull());
+  act(() => {
+    mockVoiceHarness.callbacks?.onError(new DOMException('Permission denied', 'NotAllowedError'));
+    mockVoiceHarness.callbacks?.onState(false, false);
+  });
+  await waitFor(() => expect(mockShowToast).toHaveBeenCalledWith(
+    expect.objectContaining({ message: 'voice_input.permission_denied' }),
+  ));
+  // A browser keeps the button: its own settings can allow the microphone again.
+  expect(screen.getByRole('button', { name: 'voice_input.start' })).toBeInTheDocument();
 });
