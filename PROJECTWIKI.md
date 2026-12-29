@@ -1,5 +1,11 @@
 # PROJECTWIKI
 
+## 新入口重命名名称边界（Issue 165，本地候选）
+
+复核 delta：`name` 单字段 strict string，拒绝 Python bytes/bytearray 在 before validator 之后隐式解码；6 项 RED，修后 80 项模型测试通过，JSON 字符串语义及 expected_name 不变。修后独立双轮结论待主线程补齐。
+
+MCP 与原生助手共用的 `KnowledgeSpaceRenameInput.name` 按 GUI 执行 JS trim 与 UTF-16 加权 50 上限，包含完整后缀。`expected_name` 保留原有无长度上限、无裁剪的精确快照；历史 HTTP、GUI 与 mutation 不改。边界 RED/GREEN、surrogate 本地测试、覆盖率及既有 500 新名断言整合项见 [专项说明](docs/rename-gui-name-165.md)，对应 [CHANGELOG](CHANGELOG.md)。当前仅本地修改，双轮独立 Codex 由主线程执行，未提交、推送或部署，不能记为 105 N05 验收通过。
+
 ## 105 解析失败修复（Issue 163，候选）
 
 真实失败资源是 152 KB 脚本样本，30 字节内联样本及 38 字节脚本样本解析成功；先前归因已纠正。原 167 分片聚合输入可复现供应方输入超限；同一内容按最多 32 条顺序调用，六批返回完整 167 向量。历史 502／503 的供应方内部机制没有直接证据，不与当前 400 混同。

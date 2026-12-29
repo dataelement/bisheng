@@ -9,6 +9,8 @@
 - Issue152：PR153／154／155 合并后，按 `174e993330` 在 105 切换 API、worker 及 client。575 项本地回归、实际 OAuth 6／17 工具发现、8 项核心协议检查、merged 套件三项混合目录上传和 Chromium 可见性／类型规则对照通过；不支持样本正式记录为零。保留上游 503 的解析失败样本及完整验收未完成状态，不代表正式发布；对应 [PROJECTWIKI](PROJECTWIKI.md) 和 [105 核对](docs/105-suite-feature-deployment.md)。
 
 ### Fixed（修正）
+- Issue165 复核 delta：重命名新入口仅 `name` 设置 strict string，拒绝 Python 进程内 bytes/bytearray 绕过 trim/长度校验；6 项 RED 后修复，并补 JSON 字符串兼容测试，`expected_name` 不变。见 [专项说明](docs/rename-gui-name-165.md)，修后 delta 待主线程两轮复核，未提交或部署。
+- 本地候选（ref #165）：仅新 MCP/原生助手共用重命名 `name` 对齐 GUI JS trim 与 UTF-16 加权 50 上限，保留完整后缀及 `expected_name` 原样快照；不改历史 HTTP、GUI、mutation、权限审批。RED/GREEN、测试限制与待主线程审查项见 [专项说明](docs/rename-gui-name-165.md) 和 [PROJECTWIKI](PROJECTWIKI.md)，未提交或部署。
 - 候选（ref #163）：embedding 文档调用增加每批 32 条及保守 ASCII JSON 输入预算，保持正文、向量顺序和整次失败语义；纠正 105 失败样本归属。先观察 167 条整批 RED，再补数量、转义、顺序、遥测及异常回归；审查、合并和原资源现场重试状态见 [专项说明](docs/105-embedding-input-limit.md) 与 [PROJECTWIKI](PROJECTWIKI.md)。不改共享模型配置或正式环境。
 - 候选修正（Issue 152）：内部无网络客户端的 Request 使用空审计来源，避免原生助手重命名在真实命令构建处失败；保留网络请求原行为。已补保留真实构建器的失败回归，独立复核及 105 仍未完成。
 

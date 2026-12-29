@@ -152,8 +152,13 @@ async def test_invisible_or_uneditable_target_does_not_leak_original_name(shared
     mutations.request_change.assert_not_awaited()
 
 
-def test_name_is_trimmed_before_the_shared_500_character_limit():
-    assert _input(name=" " + "x" * 500 + " ").name == "x" * 500
+def test_name_is_trimmed_before_the_gui_weighted_limit_without_restricting_expected_name():
+    old_name = " \ufeff" + "x" * 501 + "\u0085 "
+    command = _input(name=" \ufeff" + "x" * 100 + "\u3000 ", expected_name=old_name)
+    assert command.name == "x" * 100
+    assert command.expected_name == old_name
+    with pytest.raises(ValueError, match="GUI weighted length"):
+        _input(name=" " + "x" * 101 + " ", expected_name=old_name)
 
 
 @pytest.mark.parametrize(
