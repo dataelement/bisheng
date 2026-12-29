@@ -96,6 +96,7 @@ def _business_send(send):
 
 
 MCP_PATH = "/api/v2/mcp"
+WORKBUDDY_MCP_PATH = "/api/v2/mcp/workbuddy"
 # Personal keys may reach the MCP endpoint; which tools they see is decided by the tool registry (allow_pat).
 _MCP_MARKER = OpenApiScopeMarker(scope=None, modes=frozenset({"S", "D"}), session=False, pat_allowed=True)
 current_mcp_scope: ContextVar[dict[str, Any] | None] = ContextVar("current_mcp_scope", default=None)
@@ -106,13 +107,16 @@ class McpRequestTooLargeError(Exception):
 
 
 class OpenMcpTransportAuth:
-    def __init__(self, app) -> None:
+    def __init__(self, app, *, workbuddy: bool = False) -> None:
         self.app = app
+        self.workbuddy = workbuddy
 
     async def __call__(self, scope, receive, send) -> None:
         transport_started_at = time.perf_counter()
         with diagnostics.request_context(scope) as request_id:
-            probe = any(k.lower() in {_PROBE_HEADER, _RESULT_HEADER} for k, _ in scope["headers"])
+            probe = not self.workbuddy and any(
+                k.lower() in {_PROBE_HEADER, _RESULT_HEADER} for k, _ in scope["headers"]
+            )
             stage = "backend_auth_probe" if probe else "backend_auth"
             diagnostics.emit(stage, "started", "authentication_check")
             status = 0
@@ -158,7 +162,7 @@ class OpenMcpTransportAuth:
         tickets = [v for k, v in scope["headers"] if k.lower() == _SSO_HEADER]
         probes = [v for k, v in scope["headers"] if k.lower() == _PROBE_HEADER]
         results = [v for k, v in scope["headers"] if k.lower() == _RESULT_HEADER]
-        if probes or results:
+        if not self.workbuddy and (probes or results):
             # Probe controls and employee credentials never enter the MCP app.
             scope["headers"] = [
                 (k.lower(), v)
@@ -168,6 +172,8 @@ class OpenMcpTransportAuth:
             await self._auth_probe(scope, receive, _no_store(send), tickets, probes, results)
             return
         send = _business_send(send)
+        if self.workbuddy:
+            send = _no_store(send)
         if tickets:
             # Tool implementations can access the ASGI scope. Never expose the enterprise credential there.
             scope["headers"] = [
@@ -176,7 +182,24 @@ class OpenMcpTransportAuth:
             send = _no_store(send)
         headers = Headers(scope=scope)
         try:
-            if tickets:
+            if self.workbuddy:
+                from bisheng.open_api.domain.services.workbuddy_mcp_auth import validate_workbuddy_mcp
+
+                if (
+                    tickets or probes or results or len(headers.getlist("authorization")) != 1
+                    or any(key in headers for key in ("x-on-behalf-of", "x-end-user", SCOPE_LIMIT_HEADER))
+                ):
+                    raise OpenApiCredentialInvalidError()
+                credential = headers.get("authorization")
+                validator = validate_workbuddy_mcp
+                scope["managed_upload_origin"] = settings.open_mcp.workbuddy.upload_origin or None
+                scope["headers"] = [
+                    (key, value)
+                    for key, value in scope["headers"]
+                    if key.lower() not in {b"authorization", b"cookie"}
+                ]
+                headers = Headers(scope=scope)
+            elif tickets:
                 from bisheng.open_api.domain.services.qwenwork_exchange_service import QwenworkExchangeService
 
                 credential = _managed_token(tickets, headers, scope["method"])
@@ -198,7 +221,7 @@ class OpenMcpTransportAuth:
             ):
                 # Backend-selected verifier only. A header named auth_method
                 # (or any client-supplied equivalent) is never consulted.
-                scope[AUTH_METHOD_SCOPE_KEY] = "sso" if tickets else "bearer"
+                scope[AUTH_METHOD_SCOPE_KEY] = "workbuddy" if self.workbuddy else ("sso" if tickets else "bearer")
                 diagnostics.emit(
                     "backend_auth", "success", "authentication_accepted", elapsed_ms=diagnostics.elapsed(started_at)
                 )

@@ -18,7 +18,7 @@ from bisheng.open_api.domain.services.call_audit_service import open_api_call_au
 from bisheng.open_api.domain.services.personal_token_service import PersonalTokenService
 from bisheng.open_api.domain.services.tenant_setting_service import TenantSettingService
 from bisheng.open_mcp import server
-from bisheng.open_mcp.auth import MCP_PATH, get_current_mcp_scope
+from bisheng.open_mcp.auth import MCP_PATH, WORKBUDDY_MCP_PATH, get_current_mcp_scope
 from bisheng.permission.application.identity import get_current_permission_actor
 from test.open_api import test_qwenwork_exchange as exchange
 
@@ -45,12 +45,21 @@ def managed(monkeypatch, employees, sso):
     monkeypatch.setattr(open_api_call_audit_service, "enqueue", audits.append)
     runtime = server.create_open_mcp_runtime()
 
+    async def not_found(scope, receive, send):
+        from starlette.responses import Response
+
+        await Response(status_code=404)(scope, receive, send)
+
+    dispatch = server.OpenMcpDispatchMiddleware(
+        not_found, mcp_app=runtime.app, workbuddy_app=runtime.workbuddy_app
+    )
+
     @asynccontextmanager
-    async def connection():
+    async def connection(*, via_dispatch=False):
         async with (
             runtime.lifespan(),
             httpx.AsyncClient(
-                transport=httpx.ASGITransport(app=runtime.app),
+                transport=httpx.ASGITransport(app=dispatch if via_dispatch else runtime.app),
                 base_url="http://test",
                 headers={"Accept": "application/json, text/event-stream"},
             ) as client,
@@ -123,32 +132,59 @@ async def test_iam_and_mapping_fail_closed(managed, sso, monkeypatch, status, bo
         assert SSO_TOKEN not in response.text + "".join(logs)
 
 
-@pytest.mark.parametrize("use_sso", [True, False])
+@pytest.mark.parametrize(
+    ("auth_method", "employee"), [("sso", "alice"), ("bearer", "alice"), ("workbuddy", "alice"), ("workbuddy", "carol")]
+)
 async def test_tool_executes_as_employee_without_exposing_headers(
-    use_sso, managed, employees, open_api_db, monkeypatch
+    auth_method, employee, managed, employees, open_api_db, monkeypatch
 ):
     from bisheng.knowledge.domain.services import knowledge_service as knowledge
     from bisheng.open_mcp import application
 
-    alice = employees["ids"]["alice"]
+    user_id = employees["ids"][employee]
+    visible_id = {"alice": 17, "carol": 23}[employee]
 
     headers = {**AUTH, "Cookie": "session=untrusted"}
-    if not use_sso:
+    path = MCP_PATH
+    if auth_method == "bearer":
         issued = await PersonalTokenService.issue(
             tenant_id=1,
-            user_id=alice,
+            user_id=user_id,
             purpose="mcp",
-            operator=SimpleNamespace(user_id=alice, tenant_id=1, user_name="alice"),
+            operator=SimpleNamespace(user_id=user_id, tenant_id=1, user_name=employee),
         )
         headers = {"Authorization": "Bearer " + issued.plaintext}
+    elif auth_method == "workbuddy":
+        from pydantic import SecretStr
+
+        from bisheng.open_api.domain.services import workbuddy_mcp_auth
+        from bisheng.open_api.domain.services.workbuddy_mcp_token import WorkBuddyEmployeeIdentity
+
+        conf = settings.open_mcp.workbuddy
+        for key, value in {
+            "enabled": True, "enterprise_id": "fixture", "client_id": "test-app",
+            "client_secret": SecretStr("fixture"), "tenant_id": 1,
+            "employee_bindings": {f"{name}-sub": employees["ids"][name] for name in ("alice", "carol")},
+            "upload_origin": "https://workbuddy-gateway.example.test",
+        }.items():
+            monkeypatch.setattr(conf, key, value)
+        monkeypatch.setattr(
+            workbuddy_mcp_auth, "introspect_employee",
+            AsyncMock(return_value=WorkBuddyEmployeeIdentity("fixture", f"{employee}-sub")),
+        )
+        path = WORKBUDDY_MCP_PATH
+        headers = {"Authorization": "Bearer fixture-workbuddy", "Cookie": "session=untrusted"}
     headers["X-Bisheng-MCP-Auth-Method"] = "client-forged-value"
 
     async def visible(actor, **kwargs):
-        assert actor.subject_id == alice and actor.tenant_id == 1
+        assert actor.subject_id == user_id and actor.tenant_id == 1
         assert actor.data_scope == "personal_only"
         headers = httpx.Headers(get_current_mcp_scope()["headers"])
         assert HEADER not in headers and "cookie" not in headers
-        return SimpleNamespace(object_ids=["17"])
+        if auth_method == "workbuddy":
+            assert "authorization" not in headers
+            assert get_current_mcp_scope()["managed_upload_origin"] == "https://workbuddy-gateway.example.test"
+        return SimpleNamespace(object_ids=[str(visible_id)])
 
     monkeypatch.setattr(
         TenantSettingService,
@@ -157,18 +193,18 @@ async def test_tool_executes_as_employee_without_exposing_headers(
     )
     monkeypatch.setattr(application, "get_async_db_session", open_api_db)
     monkeypatch.setattr(
-        application, "get_open_api_operator_async", AsyncMock(return_value=SimpleNamespace(user_id=alice))
+        application, "get_open_api_operator_async", AsyncMock(return_value=SimpleNamespace(user_id=user_id))
     )
     monkeypatch.setattr(
         knowledge, "get_f048_runtime", AsyncMock(return_value=SimpleNamespace(list_visible_objects=visible))
     )
-    scan = AsyncMock(return_value=[SimpleNamespace(id=17)])
-    check = AsyncMock(return_value={17: {"visible"}})
+    scan = AsyncMock(return_value=[SimpleNamespace(id=visible_id)])
+    check = AsyncMock(return_value={visible_id: {"visible"}})
     monkeypatch.setattr(knowledge.KnowledgeDao, "aget_all_knowledge", scan)
     monkeypatch.setattr(knowledge.KnowledgeService.permission_service, "get_knowledge_action_map_async", check)
-    async with managed() as (client, _, audits):
+    async with managed(via_dispatch=auth_method == "workbuddy") as (client, _, audits):
         response = await client.post(
-            MCP_PATH,
+            path,
             headers=headers,
             json={
                 **LIST,
@@ -177,12 +213,12 @@ async def test_tool_executes_as_employee_without_exposing_headers(
             },
         )
         assert response.json()["result"]["isError"] is False
-        assert scan.await_args.kwargs["id_in"] == [17]
-        assert check.await_args.args[1:] == ([17], ["use"])
+        assert scan.await_args.kwargs["id_in"] == [visible_id]
+        assert check.await_args.args[1:] == ([visible_id], ["use"])
         assert response.json()["result"]["structuredContent"]["data"] == []
-        assert audits[-1].operator_id == employees["ids"]["alice"]
+        assert audits[-1].operator_id == user_id
         assert audits[-1].audit_metadata["result"] == "success"
-        assert audits[-1].audit_metadata["auth_method"] == ("sso" if use_sso else "bearer")
+        assert audits[-1].audit_metadata["auth_method"] == auth_method
 
 
 async def test_dependency_exception_never_leaks_credential(managed, monkeypatch):

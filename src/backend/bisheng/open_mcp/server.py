@@ -26,7 +26,13 @@ from bisheng.database.models.audit_log import AuditLog
 from bisheng.open_api.domain.context import get_current_open_api_principal
 from bisheng.open_api.domain.services.call_audit_service import open_api_call_audit_service
 from bisheng.open_mcp import diagnostics
-from bisheng.open_mcp.auth import AUTH_METHOD_SCOPE_KEY, MCP_PATH, OpenMcpTransportAuth, get_current_mcp_scope
+from bisheng.open_mcp.auth import (
+    AUTH_METHOD_SCOPE_KEY,
+    MCP_PATH,
+    WORKBUDDY_MCP_PATH,
+    OpenMcpTransportAuth,
+    get_current_mcp_scope,
+)
 from bisheng.open_mcp.registry import SERVER_INSTRUCTIONS, TOOL_REGISTRY, list_tools_for
 from bisheng.open_mcp.result import error_result, error_result_from_exception, success_result
 from bisheng.open_mcp.tools import execute_tool
@@ -121,15 +127,20 @@ class _DiagnosticServer(Server):
 class OpenMcpDispatchMiddleware:
     """Route only the fixed MCP path without changing the existing v2 router."""
 
-    def __init__(self, app, *, mcp_app) -> None:
+    def __init__(self, app, *, mcp_app, workbuddy_app=None) -> None:
         self.app = app
         self.mcp_app = mcp_app
+        self.workbuddy_app = workbuddy_app
 
     async def __call__(self, scope, receive, send) -> None:
         path = str(scope.get("path") or "").rstrip("/")
-        if scope.get("type") == "http" and path == MCP_PATH:
-            await self.mcp_app(scope, receive, send)
-            return
+        if scope.get("type") == "http":
+            if path == MCP_PATH:
+                await self.mcp_app(scope, receive, send)
+                return
+            if path == WORKBUDDY_MCP_PATH and self.workbuddy_app and settings.open_mcp.workbuddy.enabled:
+                await self.workbuddy_app(scope, receive, send)
+                return
         await self.app(scope, receive, send)
 
 
@@ -137,6 +148,7 @@ class OpenMcpDispatchMiddleware:
 class OpenMcpRuntime:
     app: Any
     manager: StreamableHTTPSessionManager
+    workbuddy_app: Any = None
 
     @asynccontextmanager
     async def lifespan(self) -> AsyncIterator[None]:
@@ -270,6 +282,7 @@ def create_open_mcp_runtime() -> OpenMcpRuntime:
     return OpenMcpRuntime(
         app=OpenMcpTransportAuth(_StreamableHttpApp(manager)),
         manager=manager,
+        workbuddy_app=OpenMcpTransportAuth(_StreamableHttpApp(manager), workbuddy=True),
     )
 
 
@@ -323,7 +336,7 @@ def _audit_tool_call(
         ),
         "channel": "mcp",
         "auth_method": scope.get(AUTH_METHOD_SCOPE_KEY)
-        if scope.get(AUTH_METHOD_SCOPE_KEY) in {"sso", "bearer"}
+        if scope.get(AUTH_METHOD_SCOPE_KEY) in {"sso", "bearer", "workbuddy"}
         else None,
         "credential_id": principal.credential_id if principal else None,
         "actor_kind": principal.actor_kind if principal else None,

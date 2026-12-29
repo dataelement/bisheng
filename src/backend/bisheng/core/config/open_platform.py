@@ -2,7 +2,7 @@
 
 from urllib.parse import urlsplit
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, SecretStr, field_validator
 
 # How many id fields the exchange reads at most. Every candidate is looked up
 # in one query, and a long list only widens the net of ids that may match.
@@ -188,10 +188,51 @@ class OpenApiConf(BaseModel):
         return text
 
 
+class WorkBuddyMcpConf(BaseModel):
+    enabled: bool = False
+    enterprise_id: str = Field(default="", pattern=r"^(?:[A-Za-z0-9_-]{1,128})?$")
+    client_id: str = ""
+    client_secret: SecretStr = Field(default_factory=lambda: SecretStr(""))
+    tenant_id: int = Field(default=1, gt=0)
+    employee_bindings: dict[str, int] = Field(default_factory=dict)
+    upload_origin: str = ""
+
+    @field_validator("upload_origin")
+    @classmethod
+    def validate_workbuddy_upload_origin(cls, value: str) -> str:
+        if not value:
+            return value
+        parsed = urlsplit(value)
+        if (
+            parsed.scheme != "https"
+            or not parsed.hostname
+            or value != f"https://{parsed.netloc}"
+            or parsed.username is not None
+            or parsed.password is not None
+            or parsed.path
+            or parsed.query
+            or parsed.fragment
+            or parsed.port == 0
+        ):
+            raise ValueError("WorkBuddy upload_origin must be an HTTPS origin")
+        return value
+
+    @field_validator("employee_bindings")
+    @classmethod
+    def validate_employee_bindings(cls, bindings: dict[str, int]) -> dict[str, int]:
+        if (
+            any(not subject or subject != subject.strip() or user_id <= 0 for subject, user_id in bindings.items())
+            or len(bindings) != len(set(bindings.values()))
+        ):
+            raise ValueError("WorkBuddy employee bindings require unique active-account identifiers")
+        return bindings
+
+
 class OpenMcpConf(BaseModel):
     """Inbound MCP transport and file-adaptation safety limits."""
 
     max_inline_upload_bytes: int = Field(default=50 * 1024 * 1024, ge=1)
+    workbuddy: WorkBuddyMcpConf = Field(default_factory=WorkBuddyMcpConf)
     file_url_allowed_hosts: list[str] = Field(default_factory=list)
     enable_dns_rebinding_protection: bool = False
     transport_allowed_hosts: list[str] = Field(
