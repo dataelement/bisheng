@@ -78,12 +78,12 @@ def env(monkeypatch):
     )
 
 
-async def search(scope, updated="2026-01-01 00:00:00"):
+async def search(scope, updated="2026-01-01 00:00:00", *, passages=("part 0", "part 1")):
     docs = [
         (
             8,
             Document(
-                page_content=f"part {i}",
+                page_content=passages[i],
                 metadata={
                     "document_name": "rules.pdf",
                     "document_id": 12,
@@ -99,6 +99,43 @@ async def search(scope, updated="2026-01-01 00:00:00"):
     ]
     svc = SimpleNamespace(login_user=USER, aretrieve_chunks=AsyncMock(return_value=docs))
     return await retrieve_workspace_chunks(svc, SimpleNamespace(query="test", space_ids=[8]), scope)
+
+
+def test_work_passage_preserves_literal_tags_and_plain_text():
+    example = "Example: <file_title>demo</file_title><paragraph_content>code</paragraph_content>"
+    wrapped = f"{{<file_title>notes.txt</file_title>\n<paragraph_content>{example}</paragraph_content>}}"
+    assert work.display_passage(example) == example
+    assert work.display_passage(wrapped + "\n\ncitation_key: old") == example
+    assert work.display_passage("plain text") == "plain text"
+
+
+@pytest.mark.asyncio
+async def test_work_excerpt_unwraps_only_displayed_knowledge_content(env):
+    scope = env.scope
+    paragraph = "星桥联调计划\n验收代号为松青七号\n保留 <b>原文</b>"
+    wrapped = (
+        "{<file_title>rules.pdf</file_title>\n<file_abstract>文件摘要</file_abstract>\n"
+        f"<paragraph_content>{paragraph}</paragraph_content>}}"
+    )
+    plain = "无标签的第二段\n----------\n保留分隔线"
+    result = await search(scope, passages=[wrapped, plain])
+    cid = scope.manifest["entries"][0]["citationId"]
+    assert result["chunks"][0]["content"] == wrapped
+    batch = await scope.resolve({cid: ["1", "0"]})
+    payload = batch["items"][0]["sourcePayload"]
+    assert [item["content"] for item in payload["items"]] == [plain, paragraph]
+    assert payload["snippet"] == plain
+    assert payload["documentName"] == "rules.pdf"
+    assert payload["items"][1]["page"] == 0
+
+    env.file.md5 = "changed"
+    ticket = (await scope.issue(cid, "0"))["ticket"]
+    preview = await work.redeem(USER, ticket)
+    assert preview["versionState"] == "changed"
+    display = preview["detail"]["sourcePayload"]
+    assert display["snippet"] == display["items"][0]["content"] == paragraph
+    assert "bbox" not in display["items"][0]
+    assert env.cache.store[scope.key(cid)]["payload"]["items"][0]["content"] == wrapped
 
 
 @pytest.mark.asyncio

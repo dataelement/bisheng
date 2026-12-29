@@ -74,6 +74,17 @@ def web_identity(url):
     return Registry.normalize_url(url), route
 
 
+def display_passage(content: str) -> str:
+    """Unwrap KnowledgeUtils.aggregate_chunk_metadata only in the displayed copy."""
+    if not content.lstrip().startswith("{<file_title>"):
+        return content
+    header, _, body = content.partition("<paragraph_content>")
+    passage, closing, _ = body.rpartition("</paragraph_content>")
+    if closing and "</file_title>" in header:
+        return passage.strip()
+    return content
+
+
 def rag_payloads(groups):
     docs = [doc for group in groups.values() for _, doc in group]
     names = Registry._load_knowledge_names(docs)
@@ -295,12 +306,12 @@ class WorkCitations:
             if not s:
                 result["unresolved"].append({"citationId": cid, "reason": "expired"})
                 continue
-            payload = s["payload"]
+            payload = s["payload"].copy()
             selected = {i["itemId"]: i for i in payload["items"]}
             if not ids or not set(ids) <= selected.keys():
                 result["unresolved"].append({"citationId": cid, "reason": "expired"})
                 continue
-            payload["items"] = [selected[i] for i in ids]
+            payload["items"] = [selected[i].copy() for i in ids]
             detail = {"citationId": cid, "type": s["kind"], "sourcePayload": payload}
             if s["kind"] == "rag":
                 space, fid = payload["knowledgeId"], payload["documentId"]
@@ -319,11 +330,13 @@ class WorkCitations:
                 detail.update(versionState=state, canPreview=False)
                 if can_preview:
                     previews.setdefault(fid, []).append(detail)
-                payload["snippet"] = payload["items"][0].get("content")
-                if state != "same":
-                    for item in payload["items"]:
+                for item in payload["items"]:
+                    if item.get("content"):
+                        item["content"] = display_passage(item["content"])
+                    if state != "same":
                         item.pop("bbox", None)
                         item.pop("page", None)
+                payload["snippet"] = payload["items"][0].get("content")
             result["items"].append(detail)
 
         async def check_preview(fid, details):
