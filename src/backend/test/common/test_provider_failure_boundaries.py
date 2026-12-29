@@ -1,10 +1,13 @@
 """Exercise production provider methods without loading application services."""
 
 import ast
+import runpy
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from langchain_core.messages import AIMessageChunk
+from langchain_core.outputs import ChatGenerationChunk
 
 from bisheng.common.services.failure_context import FailureContextAdapter, failure_boundary
 
@@ -37,10 +40,24 @@ async def test_actual_provider_boundary_keeps_source_and_same_exception(file, cl
         d for d in func.decorator_list if isinstance(d, ast.Call) and getattr(d.func, "id", "") == "failure_boundary"
     ]
     future = ast.ImportFrom(module="__future__", names=[ast.alias(name="annotations")], level=0)
-    module = ast.fix_missing_locations(ast.Module(body=[future, func], type_ignores=[]))
+    helpers = []
+    if file == "embedding" and method == "embed_documents":
+        helpers = [
+            ast.Import(names=[ast.alias(name="json")]),
+            next(
+                node
+                for node in tree.body
+                if isinstance(node, ast.FunctionDef) and node.name == "_iter_embedding_batches"
+            ),
+        ]
+    module = ast.fix_missing_locations(ast.Module(body=[future, *helpers, func], type_ignores=[]))
     ns = {"failure_boundary": failure_boundary}
+    if file == "llm" and kind in ("stream", "astream"):
+        validation = runpy.run_path(str(path.parent / "response_validation.py"))
+        ns.update({name: validation[name] for name in ("validate_stream", "validate_astream")})
     exec(compile(module, str(path), "exec"), ns)
     error = RuntimeError("password=secret")
+    partial = ChatGenerationChunk(message=AIMessageChunk(content="partial"))
 
     def sync(*args, **kwargs):
         raise error
@@ -49,11 +66,11 @@ async def test_actual_provider_boundary_keeps_source_and_same_exception(file, cl
         raise error
 
     def stream(*args, **kwargs):
-        yield "partial"
+        yield partial
         raise error
 
     async def astream(*args, **kwargs):
-        yield "partial"
+        yield partial
         raise error
 
     implementation = {"sync": sync, "async": asynchronous, "stream": stream, "astream": astream}[kind]
@@ -62,6 +79,8 @@ async def test_actual_provider_boundary_keeps_source_and_same_exception(file, cl
     subject = SimpleNamespace(**{provider: inner})
     ns["normalize_reasoning_content"] = lambda item: item
     args = (subject, [], "q") if file == "rerank" else (subject, [])
+    if file == "embedding" and method == "embed_documents":
+        args = (subject, ["synthetic document"])
     with pytest.raises(RuntimeError) as caught:
         if kind == "sync":
             ns[method](*args)
@@ -69,11 +88,15 @@ async def test_actual_provider_boundary_keeps_source_and_same_exception(file, cl
             await ns[method](*args)
         elif kind == "stream":
             iterator = ns[method](*args)
-            assert next(iterator) == "partial"
+            chunk = next(iterator)
+            assert chunk is partial
+            assert chunk.message.content == "partial"
             next(iterator)
         else:
             iterator = ns[method](*args)
-            assert await anext(iterator) == "partial"
+            chunk = await anext(iterator)
+            assert chunk is partial
+            assert chunk.message.content == "partial"
             await anext(iterator)
     assert caught.value is error
     assert FailureContextAdapter.from_error(error)["service"] == service
