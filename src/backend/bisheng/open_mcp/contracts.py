@@ -553,6 +553,7 @@ class UploadTokenInput(McpContract):
 
 
 class UploadTokenData(McpContract):
+    upload_origin: str | None = Field(default=None, description="免登上传须原样传给 --origin。缺失或不匹配时停止。")
     token: str = Field(description="一次性上传令牌，10 分钟内有效，只能上传一次到指定空间和目录，不要展示给员工。")
     expires_at: datetime | None = Field(default=None, description="过期时间。")
     ttl_seconds: int = Field(description="有效秒数。")

@@ -105,6 +105,10 @@ async def test_managed_mcp_tls(managed, employees, tls_iam, monkeypatch):
         denied = await client.post(mcp.MCP_PATH, headers=headers, json=write)
         assert "PERMISSION_DENIED" in denied.text
         assert audits[-1].operator_id == employees["ids"]["bob"]
-        assert (await client.post(mcp.MCP_PATH, headers={mcp.HEADER: "invalid"}, json=mcp.LIST)).status_code == 401
+        assert (
+            await client.post(
+                mcp.MCP_PATH, headers={mcp.HEADER: "invalid", "X-Bisheng-Scope-Limit": "knowledge:read"}, json=mcp.LIST
+            )
+        ).status_code == 401
         assert calls == ["/userinfo"] * 3
         assert "synthetic-ticket" not in repr(audits) + denied.text + listed.text

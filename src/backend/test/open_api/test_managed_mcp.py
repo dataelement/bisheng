@@ -29,7 +29,7 @@ sso = exchange.sso
 SSO_TOKEN = exchange.SSO_TOKEN
 
 HEADER = "X-Qwenwork-SSO-Token"
-AUTH = {HEADER: SSO_TOKEN}
+AUTH = {HEADER: SSO_TOKEN, "X-Bisheng-Scope-Limit": "knowledge:read"}
 LIST = {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}
 
 
@@ -64,7 +64,7 @@ def managed(monkeypatch, employees, sso):
     return connection
 
 
-async def test_discovery_and_call_enforce_read_only(managed, employees, monkeypatch):
+async def test_discovery_and_call_honor_explicit_read_scope(managed, employees, monkeypatch):
     async with managed() as (client, _, audits):
         monkeypatch.setattr(
             TenantSettingService,
@@ -87,7 +87,11 @@ async def test_discovery_and_call_enforce_read_only(managed, employees, monkeypa
             "natural_person", employees["ids"]["alice"], include_revoked=False
         )
         narrowed = await client.post(MCP_PATH, headers={**AUTH, "X-Bisheng-Scope-Limit": "knowledge:write"}, json=LIST)
-        assert narrowed.json()["result"]["tools"] == []
+        assert narrowed.status_code == 200
+        expected_write = {
+            d.name for d in TOOL_DEFINITIONS if d.allow_pat and d.scope == "knowledge:write" and "S" in d.modes
+        }
+        assert expected_write and {tool["name"] for tool in narrowed.json()["result"]["tools"]} == expected_write
 
 
 @pytest.mark.parametrize(
@@ -106,7 +110,9 @@ async def test_discovery_and_call_enforce_read_only(managed, employees, monkeypa
 )
 async def test_invalid_headers_never_reach_iam(managed, sso, headers):
     async with managed() as (client, _, _):
-        response = await client.post(MCP_PATH, headers=headers, json=LIST)
+        response = await client.post(
+            MCP_PATH, headers=[*headers, ("X-Bisheng-Scope-Limit", "knowledge:read")], json=LIST
+        )
         assert response.status_code == 401 and sso.calls == 0
         assert SSO_TOKEN not in response.text
         assert response.headers["cache-control"] == "no-store"
@@ -307,7 +313,10 @@ async def test_concurrent_knowledge_lists_are_tenant_scoped(managed, sso, employ
     call = {**LIST, "method": "tools/call", "params": {"name": "bisheng_knowledge_list", "arguments": {"type": 0}}}
     async with managed() as (client, _, audits):
         responses = await asyncio.gather(
-            *(client.post(MCP_PATH, headers={HEADER: ticket}, json=call) for ticket in (SSO_TOKEN, "synthetic-carol"))
+            *(
+                client.post(MCP_PATH, headers={**AUTH, HEADER: ticket}, json=call)
+                for ticket in (SSO_TOKEN, "synthetic-carol")
+            )
         )
         for response, own, other in zip(responses, (2, 3), (3, 2), strict=True):
             assert response.status_code == 200
@@ -346,7 +355,10 @@ async def test_concurrent_users_keep_their_own_tenant_and_actor(managed, sso, em
         monkeypatch.setattr(client._transport.app, "app", observe)
         before = current_tenant_id.get()
         responses = await asyncio.gather(
-            *(client.post(MCP_PATH, headers={HEADER: token}, json=LIST) for token in (SSO_TOKEN, "synthetic-carol"))
+            *(
+                client.post(MCP_PATH, headers={**AUTH, HEADER: token}, json=LIST)
+                for token in (SSO_TOKEN, "synthetic-carol")
+            )
         )
         assert [r.json() for r in responses] == [[employees["ids"]["alice"], 1], [carol, 2]]
         assert current_tenant_id.get() == before and get_current_open_api_principal() is None

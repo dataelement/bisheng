@@ -2,15 +2,24 @@
 
 from __future__ import annotations
 
+import asyncio
+import re
 import time
 from contextvars import ContextVar
+from functools import partial
 from typing import Any
 
 from fastapi.encoders import jsonable_encoder
+from loguru import logger
 from starlette.datastructures import Headers, MutableHeaders
-from starlette.responses import JSONResponse
+from starlette.responses import JSONResponse, Response
 
-from bisheng.common.errcode.open_api import OpenApiAuthError, OpenApiCredentialInvalidError
+from bisheng.common.errcode.open_api import (
+    OpenApiAuthDependencyUnavailableError,
+    OpenApiAuthError,
+    OpenApiCredentialInvalidError,
+    QwenworkSsoTokenInvalidError,
+)
 from bisheng.common.services.config_service import settings
 from bisheng.core.logger import trace_id_var
 from bisheng.database.models.audit_log import AuditLog
@@ -19,12 +28,29 @@ from bisheng.open_api.domain.context import OpenApiPrincipal
 from bisheng.open_api.domain.scopes import OpenApiScopeMarker
 from bisheng.open_api.domain.services.access_context import (
     OPEN_API_PRINCIPAL_SCOPE_KEY,
+    SCOPE_LIMIT_HEADER,
     open_api_access_context,
 )
 from bisheng.open_api.domain.services.call_audit_service import open_api_call_audit_service
 from bisheng.open_api.domain.services.credential_validator import validate_bearer
+from bisheng.open_mcp import diagnostics
 
 _SSO_HEADER = b"x-qwenwork-sso-token"
+_PROBE_HEADER = b"x-bisheng-mcp-auth-probe"
+_RESULT_HEADER = b"x-bisheng-mcp-auth-result"
+AUTH_METHOD_SCOPE_KEY = "mcp_auth_method"
+
+
+def _managed_upload_origin(headers: Headers) -> str | None:
+    values = headers.getlist("x-bisheng-upload-origin")
+    if len(values) != 1:
+        return None
+    match = re.fullmatch(r"https?://([A-Za-z0-9.-]+)(?::([0-9]{1,5}))?", values[0])
+    if not match or ".." in match[1]:
+        return None
+    if match[2] and not 1 <= int(match[2]) <= 65535:
+        return None
+    return values[0]
 
 
 def _managed_token(values: list[bytes], headers: Headers, method: str) -> str:
@@ -33,6 +59,14 @@ def _managed_token(values: list[bytes], headers: Headers, method: str) -> str:
         or len(values) != 1
         or any(name in headers for name in ("authorization", "x-on-behalf-of", "x-end-user"))
     ):
+        raise OpenApiCredentialInvalidError()
+    limits = headers.getlist(SCOPE_LIMIT_HEADER)
+    if len(limits) != 1 or limits[0] not in {
+        "knowledge:read",
+        "knowledge:write",
+        "knowledge:read knowledge:write",
+        "knowledge:write knowledge:read",
+    }:
         raise OpenApiCredentialInvalidError()
     raw = values[0]
     if not 0 < len(raw) <= 8192 or b"," in raw or any(c < 33 or c > 126 for c in raw):
@@ -44,6 +78,18 @@ def _no_store(send):
     async def wrapped(message):
         if message["type"] == "http.response.start":
             MutableHeaders(scope=message)["cache-control"] = "no-store"
+        await send(message)
+
+    return wrapped
+
+
+def _business_send(send):
+    async def wrapped(message):
+        if message["type"] == "http.response.start":
+            headers = MutableHeaders(scope=message)
+            name = _RESULT_HEADER.decode("ascii")
+            if name in headers:
+                del headers[name]
         await send(message)
 
     return wrapped
@@ -64,8 +110,64 @@ class OpenMcpTransportAuth:
         self.app = app
 
     async def __call__(self, scope, receive, send) -> None:
+        transport_started_at = time.perf_counter()
+        with diagnostics.request_context(scope) as request_id:
+            probe = any(k.lower() in {_PROBE_HEADER, _RESULT_HEADER} for k, _ in scope["headers"])
+            stage = "backend_auth_probe" if probe else "backend_auth"
+            diagnostics.emit(stage, "started", "authentication_check")
+            status = 0
+
+            async def observed_send(message):
+                nonlocal status
+                if message["type"] == "http.response.start":
+                    status = message["status"]
+                    if request_id is not None:
+                        MutableHeaders(scope=message)[diagnostics.REQUEST_ID_HEADER] = request_id
+                await send(message)
+                if message["type"] == "http.response.body" and not message.get("more_body", False):
+                    reason = (
+                        "backend_http_503"
+                        if status == 503
+                        else "backend_http_rejected"
+                        if status >= 400
+                        else "response_complete"
+                    )
+                    diagnostics.emit(
+                        "backend_mcp_transport",
+                        "failed" if status >= 400 else "success",
+                        reason,
+                        elapsed_ms=diagnostics.elapsed(transport_started_at),
+                    )
+
+            try:
+                await self._handle(scope, receive, observed_send)
+            except BaseException:
+                reason = (
+                    "write_outcome_unknown"
+                    if scope.get(diagnostics.WRITE_STARTED_SCOPE_KEY)
+                    else "response_delivery_unknown"
+                )
+                diagnostics.emit(
+                    "backend_mcp_transport", "unknown", reason, elapsed_ms=diagnostics.elapsed(transport_started_at)
+                )
+                raise
+
+    async def _handle(self, scope, receive, send) -> None:
         started_at = time.perf_counter()
+        scope.pop(AUTH_METHOD_SCOPE_KEY, None)
         tickets = [v for k, v in scope["headers"] if k.lower() == _SSO_HEADER]
+        probes = [v for k, v in scope["headers"] if k.lower() == _PROBE_HEADER]
+        results = [v for k, v in scope["headers"] if k.lower() == _RESULT_HEADER]
+        if probes or results:
+            # Probe controls and employee credentials never enter the MCP app.
+            scope["headers"] = [
+                (k.lower(), v)
+                for k, v in scope["headers"]
+                if k.lower() not in {_SSO_HEADER, _PROBE_HEADER, _RESULT_HEADER, b"cookie"}
+            ]
+            await self._auth_probe(scope, receive, _no_store(send), tickets, probes, results)
+            return
+        send = _business_send(send)
         if tickets:
             # Tool implementations can access the ASGI scope. Never expose the enterprise credential there.
             scope["headers"] = [
@@ -79,11 +181,12 @@ class OpenMcpTransportAuth:
 
                 credential = _managed_token(tickets, headers, scope["method"])
                 validator = QwenworkExchangeService.validate_mcp
+                scope["managed_upload_origin"] = _managed_upload_origin(headers)
             else:
                 if len(headers.getlist("authorization")) > 1:
                     raise OpenApiCredentialInvalidError()
                 credential = headers.get("Authorization")
-                validator = validate_bearer
+                validator = partial(validate_bearer, fresh_personal=True)
             async with open_api_access_context(
                 authorization=credential,
                 credential_validator=validator,
@@ -93,6 +196,12 @@ class OpenMcpTransportAuth:
                 end_user=headers.get("X-End-User"),
                 connection_scope=scope,
             ):
+                # Backend-selected verifier only. A header named auth_method
+                # (or any client-supplied equivalent) is never consulted.
+                scope[AUTH_METHOD_SCOPE_KEY] = "sso" if tickets else "bearer"
+                diagnostics.emit(
+                    "backend_auth", "success", "authentication_accepted", elapsed_ms=diagnostics.elapsed(started_at)
+                )
                 declared = headers.get("content-length")
                 if declared:
                     try:
@@ -113,8 +222,28 @@ class OpenMcpTransportAuth:
                 finally:
                     current_mcp_scope.reset(scope_token)
         except OpenApiAuthError as exc:
+            reason = (
+                "sso_token_invalid"
+                if isinstance(exc, QwenworkSsoTokenInvalidError)
+                else "auth_dependency_unavailable"
+                if open_api_http_status(exc) >= 500
+                else "credential_rejected"
+            )
+            diagnostics.emit(
+                "backend_auth",
+                "unavailable" if open_api_http_status(exc) >= 500 else "rejected",
+                reason,
+                elapsed_ms=diagnostics.elapsed(started_at),
+            )
             scope["open_api_error_code"] = exc.code
-            _audit_transport_rejection(scope, exc.code, started_at)
+            _audit_transport_rejection(
+                scope,
+                exc.code,
+                started_at,
+                diagnostic_stage="backend_auth",
+                diagnostic_outcome="unavailable" if open_api_http_status(exc) >= 500 else "rejected",
+                diagnostic_reason=reason,
+            )
             response = JSONResponse(
                 status_code=open_api_http_status(exc),
                 content=jsonable_encoder(exc.to_dict()),
@@ -123,6 +252,82 @@ class OpenMcpTransportAuth:
         except McpRequestTooLargeError:
             _audit_transport_rejection(scope, "REQUEST_TOO_LARGE", started_at)
             await _send_body_too_large(scope, receive, send)
+
+    async def _auth_probe(self, scope, receive, send, tickets, probes, results) -> None:
+        invalid_error = None
+        headers = Headers(scope=scope)
+        try:
+            if probes != [b"sso-v1"] or results or scope.get("path") != MCP_PATH or scope.get("query_string", b""):
+                raise OpenApiCredentialInvalidError()
+            credential = _managed_token(tickets, headers, scope["method"])
+            lengths = headers.getlist("content-length")
+            if (lengths and lengths != ["0"]) or any(
+                name in headers for name in ("transfer-encoding", "trailer", "expect")
+            ):
+                raise OpenApiCredentialInvalidError()
+            # ASGI may deliver an empty stream in several empty frames (HTTPX
+            # emits an empty chunk then a final empty frame). Never renew the
+            # deadline per frame or accept any nonempty/truncated stream.
+            async with asyncio.timeout(1):
+                for _ in range(4):
+                    message = await receive()
+                    more = message.get("more_body", False)
+                    if (
+                        message.get("type") != "http.request"
+                        or message.get("body", b"") != b""
+                        or type(more) is not bool
+                    ):
+                        raise OpenApiCredentialInvalidError()
+                    if not more:
+                        break
+                else:
+                    raise OpenApiCredentialInvalidError()
+
+            async def validator(token):
+                nonlocal invalid_error
+                from bisheng.open_api.domain.services.qwenwork_exchange_service import QwenworkExchangeService
+
+                try:
+                    return await QwenworkExchangeService.validate_mcp(token, strict_probe=True)
+                except QwenworkSsoTokenInvalidError as error:
+                    if type(error) is QwenworkSsoTokenInvalidError:
+                        invalid_error = error
+                    raise
+
+            # Use actual identity/tenant/personal-access policy checks, but do
+            # not install a business scope, call MCP, issue a PAT, or audit a tool.
+            async with open_api_access_context(
+                authorization=credential,
+                credential_validator=validator,
+                headers=headers.items(),
+                marker=_MCP_MARKER,
+                on_behalf_of=None,
+                end_user=None,
+            ):
+                pass
+            response = Response(status_code=204, headers={_RESULT_HEADER.decode("ascii"): "sso-valid-v1"})
+            diagnostics.emit("backend_auth_probe", "success", "probe_valid")
+        except OpenApiAuthError as error:
+            if error is invalid_error:
+                response = Response(status_code=401, headers={_RESULT_HEADER.decode("ascii"): "sso-invalid-v1"})
+                diagnostics.emit("backend_auth_probe", "rejected", "probe_invalid")
+            else:
+                diagnostics.emit(
+                    "backend_auth_probe",
+                    "unavailable" if open_api_http_status(error) >= 500 else "rejected",
+                    "auth_dependency_unavailable" if open_api_http_status(error) >= 500 else "credential_rejected",
+                )
+                response = JSONResponse(
+                    status_code=open_api_http_status(error), content=jsonable_encoder(error.to_dict())
+                )
+        except Exception as error:
+            diagnostics.emit("backend_auth_probe", "unavailable", "auth_dependency_unavailable")
+            logger.warning("mcp auth probe dependency failed: {}", type(error).__name__)
+            failure = OpenApiAuthDependencyUnavailableError()
+            response = JSONResponse(
+                status_code=open_api_http_status(failure), content=jsonable_encoder(failure.to_dict())
+            )
+        await response(scope, receive, send)
 
 
 def _limited_receive(receive):
@@ -156,10 +361,15 @@ async def _send_invalid_content_length(scope, receive, send) -> None:
     await response(scope, receive, send)
 
 
+@diagnostics.best_effort_audit
 def _audit_transport_rejection(
     scope: dict[str, Any],
     error_code: int | str,
     started_at: float,
+    *,
+    diagnostic_stage="backend_mcp_transport",
+    diagnostic_outcome="rejected",
+    diagnostic_reason="input_invalid",
 ) -> None:
     client = scope.get("client")
     ip_address = client[0] if isinstance(client, (tuple, list)) and client else None
@@ -167,7 +377,7 @@ def _audit_transport_rejection(
     if not isinstance(principal, OpenApiPrincipal):
         principal = None
     tenant_id = principal.tenant_id if principal else None
-    open_api_call_audit_service.enqueue(
+    return open_api_call_audit_service.enqueue(
         AuditLog(
             operator_id=(principal.actor_id if principal and principal.actor_kind == "natural_person" else 0),
             operator_name=(principal.actor_name if principal and principal.actor_kind == "service_account" else None),
@@ -178,6 +388,9 @@ def _audit_transport_rejection(
             target_id=MCP_PATH,
             ip_address=ip_address,
             audit_metadata={
+                **diagnostics.fields(
+                    diagnostic_stage, diagnostic_outcome, diagnostic_reason, elapsed_ms=diagnostics.elapsed(started_at)
+                ),
                 "channel": "mcp",
                 "credential_id": principal.credential_id if principal else None,
                 "actor_kind": principal.actor_kind if principal else None,
