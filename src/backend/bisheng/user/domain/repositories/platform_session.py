@@ -44,6 +44,24 @@ class PlatformSessionRepository:
                 .execution_options(populate_existing=True)
             ).all()
 
+    def active_login_roots(self, user_id, tenant_id, client_id):
+        # The caller has locked and verified this login identity. A management
+        # tenant selected in another tab must not change which logins it replaces.
+        with bypass_tenant_filter():
+            return self.db.exec(
+                select(PlatformSession)
+                .where(
+                    PlatformSession.user_id == user_id,
+                    PlatformSession.tenant_id == tenant_id,
+                    PlatformSession.client_id == client_id,
+                    PlatformSession.parent_session_id.is_(None),
+                    PlatformSession.state == "ACTIVE",
+                )
+                .order_by(PlatformSession.session_id)
+                .with_for_update()
+                .execution_options(populate_existing=True)
+            ).all()
+
     def sessions(self, user_id):
         with bypass_tenant_filter():
             return self.db.exec(

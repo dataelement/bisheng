@@ -17,11 +17,14 @@ through to "forward the request".
 
 from __future__ import annotations
 
+import base64
+import json
 import logging
 import re
 from dataclasses import dataclass, field
 from typing import Any
 
+from starlette.exceptions import HTTPException, WebSocketException
 from starlette.requests import HTTPConnection
 
 from app_proxy.clients import InternalRpcError, get_backend_client
@@ -102,24 +105,51 @@ def is_valid_slug(slug: str) -> bool:
     return bool(SLUG_PATTERN.match(slug or ""))
 
 
-def extract_access_token(connection: HTTPConnection) -> str | None:
-    """Mirror of ``_extract_http_access_token`` (``bisheng/utils/http_middleware.py``).
+def _jwt_part(token: str, index: int) -> dict:
+    # Classification for rejection/stripping only. The backend verifies the proof.
+    try:
+        encoded = token.split(".", 2)[index]
+        value = json.loads(base64.urlsafe_b64decode(encoded + "=" * (-len(encoded) % 4)))
+        return value if isinstance(value, dict) else {}
+    except (ValueError, IndexError, RecursionError):
+        return {}
 
-    App-scoped Desktop credentials retain priority. Browser credentials follow
-    the platform's selected session; an expired/missing selection must not fall
-    back to another browser account or a stale legacy cookie. With no selector,
-    preserve the legacy cookie/Bearer transport.
-    """
+
+def _platform_bearer(token: str) -> bool:
+    header = _jwt_part(token, 0)
+    return (
+        header.get("typ") in ("bisheng-platform-access+jwt", "bisheng-dsh-access+jwt")
+        or header.get("kid") == "platform-access-v1"
+    )
+
+
+def _deny_conflict(connection: HTTPConnection):
+    if connection.scope["type"] == "websocket":
+        raise WebSocketException(code=1008)
+    raise HTTPException(status_code=400, detail="credential_conflict")
+
+
+def extract_access_token(connection: HTTPConnection) -> str | None:
+    """Select exactly one platform proof. App Authorization can accompany a login cookie."""
     sid = connection.cookies.get("platform_session_hint")
     if sid is not None and not re.fullmatch(r"[a-f0-9]{32}", sid):
         return None
     token = connection.cookies.get(f"platform_access_{sid}" if sid else ACCESS_TOKEN_COOKIE)
-    if token:
-        return token
-    header = (connection.headers.get("Authorization") or "").strip()
+    if sid and token and _platform_bearer(token) and _jwt_part(token, 1).get("session_id") != sid:
+        _deny_conflict(connection)
+    authorization = connection.headers.getlist("authorization")
+    if len(authorization) > 1:
+        _deny_conflict(connection)
+    header = authorization[0].strip() if authorization else ""
     if header.lower().startswith("bearer "):
-        return header[7:].strip() or None
-    return None
+        bearer = header[7:].strip()
+        if token and bearer != token and _platform_bearer(bearer):
+            _deny_conflict(connection)
+        if not token or bearer == token:
+            connection.state.strip_authorization = True
+        if not sid and not token:
+            return bearer or None
+    return token
 
 
 def _coerce_material(payload: dict[str, Any]) -> dict[str, str]:
@@ -155,7 +185,10 @@ async def authorize_preview(
     except InternalRpcError as exc:
         logger.warning("app_proxy.authz preview=%s request_id=%s fail_closed=%s", session, request_id, exc)
         return Verdict(decision=DECISION_UNAVAILABLE, reason=str(exc))
-    return _verdict_from(payload, label=f"preview {session}", request_id=request_id)
+    verdict = _verdict_from(payload, label=f"preview {session}", request_id=request_id)
+    if verdict.allowed and verdict.preview_session != session:
+        return Verdict(decision=DECISION_UNAVAILABLE, reason="preview_session_mismatch")
+    return verdict
 
 
 async def authorize(

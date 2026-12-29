@@ -2,7 +2,17 @@
 
 对应问题 #2854。平台认证（签名、会话状态、身份/租户、父引用及活动续期）统一由用户域 auth 管理；Desktop、Web、Token Exchange 和 MCP 消费相同的认证接缝。工具/知识等资源的业务权限继续由现有 PermissionService 与资源服务校验，auth 不新增业务权限旁路。
 
-## 新客户端协议
+## 3.2.0-alpha4 升级与回退
+
+关闭多点登录后，同一账号在同一登录租户下，网页、手机、桌面各保留一个主会话。独立网页登录跳过旧网页子会话。全部退出仍覆盖所有平台会话。先统一升级所有签发节点，再放开登录流量，避免旧节点撤销其他端。
+
+先升级两个 SPA 与反向代理。仅在受信 HTTPS 独立部署验证静态构建、存储、导航、子资源以及托管应用隔离后，在后端配置文件的 `platform_auth.native_cookie_client_ids` 列表按需加入 `bisheng-mobile`、`bisheng-desktop`，统一重启服务。默认为空。新宿主用无 Cookie 的 Bearer 请求 `GET /api/v1/auth/session`，带 `X-Bisheng-Native-Cookie: 1`，核对返回的 `native_cookie_v1=true`、`client_id`、账号、租户及会话。
+
+通过[页面握手](../features/v3.2.0-alpha4/002-native-session-reuse/design.md)后，宿主写入本端当前 Access 的 HttpOnly Cookie 和 hint，负责原生刷新及同步。新路径不签网页票据。普通浏览器仍使用自己的刷新 Cookie。登录异常不能触发降级。
+
+回退时移除对应端，重启服务并重建受控视图。排空旧写入并清掉本端认证项后，才允许按协商结果恢复原桥接。不得用旧版全端互踢逻辑接管签发。
+
+## 兼容协议 · 已采用平台网页票据的客户端
 
 1. 宿主用有效平台 Bearer 调用 `POST /api/v1/auth/web-session`，响应 `data` 包含一次性 `ticket`、`consume_url`、60 秒票据期限以及子会话 `session_id`。原生父会话必须属于 bisheng-desktop 或 bisheng-mobile。
 2. 宿主只请求同源 `/api/v1/auth/web-session/consume?ticket=...`，使用 manual redirect。服务端原子消费票据，设置 `platform_access_<session_id>` HttpOnly Cookie 和非秘密的 `platform_session_hint=<session_id>`，303 返回 `/workspace`。票据不作为 Cookie 或 Access Token 使用，不发送至第三方，不跟随任意重定向。
@@ -25,4 +35,4 @@
 
 ## 交付边界
 
-可以先发布兼容服务端，再分批升级 bisheng-work 企业插件；旧客户端继续使用旧桥接，新客户端使用 auth 票据。只修改服务端不会让已安装 Desktop 自动切换请求协议。未安装、未部署的源码变更不能作为 issue 的真实环境验收；最终应观察真实 MCP 搜索结果及来源链接，并复核注销、撤销、票据重放和身份不匹配拒绝。
+可以先发布兼容服务端，再分批升级 bisheng-work 企业插件；旧客户端继续使用原桥接，具备复用条件的客户端直接使用本端 Access。只修改服务端不会让已安装 Desktop 自动切换请求协议。未安装、未部署的源码变更不能作为 issue 的真实环境验收；最终应观察真实 MCP 搜索结果及来源链接，并复核注销、撤销、票据重放和身份不匹配拒绝。

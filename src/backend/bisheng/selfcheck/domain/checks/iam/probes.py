@@ -356,9 +356,9 @@ async def password_policy(ctx):
         else:
             on.append(f"设置了输错次数上限 {conf.max_error_times} 次，但统计时间窗口为 0 分钟，上限不会生效")  # noqa: RUF001
     if not login.allow_multi_login:
-        on.append("不允许同一账号多处同时登录")
+        on.append("限制同一账号在同一登录租户内的多处同时登录。网页、手机、桌面各保留一个主登录")
     if not on:
-        return Outcome("disabled", "密码过期、输错停用账号、禁止多处同时登录都没有开启。")
+        return Outcome("disabled", "密码过期、输错停用账号、限制同类端多处同时登录都没有开启。")
     return Outcome("pass", "；".join(on) + "。")  # noqa: RUF001
 
 

@@ -31,7 +31,7 @@ from starlette.responses import HTMLResponse, JSONResponse, Response, StreamingR
 
 from app_proxy.authz import Verdict
 from app_proxy.config import get_config
-from app_proxy.headers import build_upstream_headers, is_platform_header
+from app_proxy.headers import build_upstream_headers, is_platform_cookie, is_platform_header
 from app_proxy.observability import log_fallback, log_header_strip, log_request
 from app_proxy.pages import (
     PAGE_DEPLOYING,
@@ -172,6 +172,8 @@ def upstream_headers_for(connection: HTTPConnection, verdict: Verdict, *, slug: 
         app_id=verdict.app_id,
         entry_prefix=config.entry_prefix,
     )
+    if getattr(connection.state, "strip_authorization", False):
+        headers = [(name, value) for name, value in headers if name.lower() != "authorization"]
     chain = forwarded_for(connection)
     if chain:
         headers = [(name, value) for name, value in headers if name.lower() != "x-forwarded-for"]
@@ -287,7 +289,8 @@ async def forward(
             # page dropped its tail on roughly a third of requests. Passing no
             # content leaves the receive channel to the disconnect-watcher alone.
             has_body = bool(request.headers.get("content-length") or request.headers.get("transfer-encoding"))
-            outbound = client.build_request(
+            # Do not merge the shared HTTP client's response cookies across visitors.
+            outbound = httpx.Request(
                 request.method,
                 url,
                 headers=headers,
@@ -354,6 +357,9 @@ async def forward(
             _response_header(name, value, slug=slug, entry_prefix=config.entry_prefix, upstream_base=upstream.base_url)
             for name, value in response.headers.raw
             if name.lower().decode("latin-1") not in _RESPONSE_HOP_BY_HOP
+            and not (
+                name.lower() == b"set-cookie" and is_platform_cookie(value.partition(b"=")[0].strip().decode("latin-1"))
+            )
         ]
         return proxied
 

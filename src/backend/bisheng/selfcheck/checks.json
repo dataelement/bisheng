@@ -1533,7 +1533,7 @@
       "est_seconds": 1,
       "ops_key": null,
       "fix_hint": "到「系统」菜单的「系统配置」页签，按客户的安全要求修改 password_conf。注意：输错次数达到上限后账号会被停用，要管理员在「用户管理」里恢复。",
-      "check": "调 settings.get_password_conf() 与 get_system_login_method() 显示 password_valid_period、login_error_time_window、max_error_times、allow_multi_login。只报告配置，不做原步骤的“连错 N 次”实测。代码核实：达到 max_error_times 时 UserService 把用户 delete 置 1（账号被停用，不是临时锁定）并作废 JWT，需要管理员手动恢复；报告中应提示这一点。",
+      "check": "调 settings.get_password_conf() 与 get_system_login_method() 显示 password_valid_period、login_error_time_window、max_error_times、allow_multi_login。关闭多点时同一账号在同一登录租户的网页、手机、桌面各保留一个主登录。只报告配置，不做原步骤的“连错 N 次”实测。代码核实：达到 max_error_times 时 UserService 把用户 delete 置 1（账号被停用，不是临时锁定）并作废 JWT，需要管理员手动恢复；报告中应提示这一点。",
       "writes": "",
       "reason": "",
       "code_refs": [

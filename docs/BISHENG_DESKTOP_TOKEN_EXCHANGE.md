@@ -25,7 +25,7 @@ scope=openid profile email
 
 ## 网页与 MCP 桥接
 
-新 Desktop/Work 统一使用 auth 一次性网页票据和平台 Cookie，凭据验证及活动复核由 auth 共享入口管理。旧 `/dsh/web-session`、`/dsh/token` 和 `/dsh/logout` 适配接口标记 deprecated；浏览器授权回调体验保留。协议及兼容范围见 [auth 网页会话迁移](AUTH_WEB_SESSION_MIGRATION.md)。
+3.2.0-alpha4 支持新版 Desktop/Work 协商后直接复用桌面 Access。原生请求携带 Bearer，受控内嵌页面使用同值的 HttpOnly 平台 Cookie。已发布的网页票据链路保留，凭据验证及活动复核由 auth 共享入口管理。旧 `/dsh/web-session`、`/dsh/token` 和 `/dsh/logout` 适配接口标记 deprecated；浏览器授权回调体验保留。协议及兼容范围见 [auth 网页会话迁移](AUTH_WEB_SESSION_MIGRATION.md)。
 
 ## 兼容边界
 

@@ -3,6 +3,8 @@
 import hmac
 import re
 
+import jwt
+
 from bisheng.common.errcode.platform_auth import PlatformAuthError
 from bisheng.user.domain.services.platform_origin import browser_origin_allowed, public_origin
 
@@ -17,27 +19,44 @@ def selected_sid(connection):
     return sid if re.fullmatch(r"[a-f0-9]{32}", sid) else None
 
 
+def bearer_credential(connection):
+    values = connection.headers.getlist("authorization")
+    if len(values) > 1:
+        raise PlatformAuthError("credential_conflict")
+    if values and values[0].lower().startswith("bearer "):
+        return values[0][7:].strip() or None
+    return None
+
+
 def access_credential(connection, *, gateway=False):
     sid = selected_sid(connection)
     cookie = connection.cookies.get(f"platform_access_{sid}") if sid else None
-    bearer = connection.headers.get("authorization", "")
-    bearer = bearer[7:].strip() if bearer.lower().startswith("bearer ") else None
+    bearer = bearer_credential(connection)
     if cookie and bearer and not hmac.compare_digest(cookie, bearer):
         raise PlatformAuthError("credential_conflict")
-    if gateway:
-        fixed = connection.cookies.get("access_token_cookie")
-        if fixed:
-            import jwt
-
-            try:
-                payload = jwt.decode(fixed, options={"verify_signature": False})
-                if payload.get("bootstrap_only"):
-                    if cookie and payload.get("session_id") == sid:
-                        return cookie or bearer
-                    return fixed
-            except jwt.PyJWTError:
-                # A malformed old cookie must not hide an explicit valid session.
-                pass
+    if cookie:
+        # Reject a mislabelled transport before dispatch. This check cannot
+        # authenticate the cookie; the owning service still verifies the JWT.
+        try:
+            claims = jwt.decode(cookie, options={"verify_signature": False})
+        except jwt.PyJWTError as exc:
+            raise PlatformAuthError() from exc
+        if claims.get("session_id") != sid:
+            raise PlatformAuthError()
+    fixed = connection.cookies.get("access_token_cookie")
+    missing_selection = not cookie and not bearer and "platform_session_hint" in connection.cookies
+    if fixed and (gateway or missing_selection):
+        try:
+            payload = jwt.decode(fixed, options={"verify_signature": False})
+            if payload.get("bootstrap_only"):
+                if cookie and payload.get("session_id") == sid:
+                    return cookie or bearer
+                return fixed
+        except jwt.PyJWTError:
+            # A malformed old cookie must not hide an explicit valid session.
+            pass
+        if missing_selection:
+            raise PlatformAuthError()
     return cookie or bearer
 
 

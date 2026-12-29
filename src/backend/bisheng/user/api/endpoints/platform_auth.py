@@ -14,6 +14,7 @@ from bisheng.user.domain.const import FIRST_PARTY_CLIENT_IDS, NATIVE_CLIENT_IDS
 from bisheng.user.domain.services.platform_origin import public_origin
 from bisheng.user.domain.services.platform_transport import (
     access_credential,
+    bearer_credential,
     deliver,
     refresh_credential,
     require_csrf,
@@ -143,7 +144,22 @@ async def session(request: Request, response: Response):
 
         response.headers["Cache-Control"] = "no-store"
         return resp_200(await legacy_host_metadata(request))
-    data = await get_platform_auth(request).inspect(token, pending=True)
+    if (
+        request.headers.get("x-bisheng-native-cookie") == "1"
+        and not request.cookies
+        and bearer_credential(request)
+        and public_origin(request).startswith("https://")
+    ):
+        conf = getattr(request.app.state, "platform_auth_settings", None)
+        if conf is None:
+            from bisheng.common.services.config_service import settings
+
+            conf = settings.platform_auth
+        data = await service.inspect(
+            token, pending=True, native_cookie_client_ids=getattr(conf, "native_cookie_client_ids", ())
+        )
+    else:
+        data = await service.inspect(token, pending=True)
     response.headers["Cache-Control"] = "no-store"
     data.pop("access_token", None)
     return resp_200(data)
@@ -224,7 +240,10 @@ async def logout_all(request: Request, response: Response):
 @request_scope(RequestScope.CREDENTIAL)
 async def web_session(request: Request, response: Response):
     response.headers["Cache-Control"] = "no-store"
-    return resp_200(await get_platform_auth(request).create_ticket(access_credential(request), public_origin(request)))
+    token = access_credential(request)
+    if not bearer_credential(request):
+        raise PlatformAuthError()
+    return resp_200(await get_platform_auth(request).create_ticket(token, public_origin(request)))
 
 
 @router.get("/web-session/consume")

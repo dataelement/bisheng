@@ -354,3 +354,98 @@ async def test_refresh_cookie_retention_uses_each_session_policy_snapshot(runtim
                 c for c in response.headers.get_list("set-cookie") if c.startswith(f"platform_refresh_{sid}=")
             )
             assert f"Max-Age={days * 86400}" in refresh_cookie
+
+
+@pytest.mark.parametrize("native_client", ["bisheng-mobile", "bisheng-desktop"])
+async def test_native_cookie_negotiation_is_explicit_bound_and_does_not_mint_tickets(runtime, native_client):
+    service, _, _ = runtime
+    app = app_for(service)
+    parent = await service.issue(7, 9, native_client)
+    token, sid = parent["access_token"], parent["session_id"]
+    auth = {"Authorization": f"Bearer {token}"}
+    opt_in = {"X-Bisheng-Native-Cookie": "1"}
+    cookie = {"Cookie": f"platform_session_hint={sid}; platform_access_{sid}={token}"}
+    url = "/api/v1/auth/session"
+    async with AsyncClient(transport=ASGITransport(app), base_url="https://platform.test") as client:
+        probe = {**auth, **opt_in}
+        app.state.platform_auth_settings.native_cookie_client_ids = []
+        assert "native_cookie_v1" not in (await client.get(url, headers=probe)).json()["data"]
+        app.state.platform_auth_settings.native_cookie_client_ids = [native_client]
+        for headers in (auth, cookie, {**cookie, **opt_in}, {**probe, **cookie}):
+            data = (await client.get(url, headers=headers)).json()["data"]
+            assert data["refresh_mode"] == "native"
+            assert "native_cookie_v1" not in data and "client_id" not in data
+        response = await client.get(url, headers=probe)
+        assert response.headers["cache-control"] == "no-store" and not response.cookies
+        data = response.json()["data"]
+        assert data["native_cookie_v1"] is True and data["client_id"] == native_client
+        assert data["session_id"] == sid and data["refresh_mode"] == "native"
+        assert not {"access_token", "refresh_token"} & data.keys()
+        for kind in ("bisheng-web", "bisheng-mobile" if native_client == "bisheng-desktop" else "bisheng-desktop"):
+            other = await service.issue(7, 9, kind)
+            headers = {**opt_in, "Authorization": f"Bearer {other['access_token']}"}
+            assert "native_cookie_v1" not in (await client.get(url, headers=headers)).json()["data"]
+        ticket = "/api/v1/auth/web-session"
+        assert (await client.post(ticket, headers=cookie)).status_code == 401
+        assert (await client.post(ticket, headers={**cookie, "Authorization": "Bearer "})).status_code == 401
+        assert (await client.post(ticket, headers={**cookie, **headers})).status_code == 400
+        assert (await client.post(ticket, headers=auth)).status_code == 200
+        assert (await client.post("/api/v1/auth/refresh", headers=cookie, json={})).status_code == 403
+        await service.logout(token)
+        assert (await client.get(url, headers=probe)).status_code == 401
+
+
+async def test_mislabelled_access_cookie_cannot_select_another_account(runtime):
+    service, _, _ = runtime
+    first = await service.issue(7, 9, "bisheng-mobile")
+    other = await service.issue(7, 9, "bisheng-web")
+    sid = first["session_id"]
+    headers = {"Cookie": f"platform_session_hint={sid}; platform_access_{sid}={other['access_token']}"}
+    async with AsyncClient(transport=ASGITransport(app_for(service)), base_url="https://platform.test") as client:
+        response = await client.get("/api/v1/auth/session", headers=headers)
+        assert response.status_code == 401
+
+
+async def test_platform_websocket_sets_verified_tenant_before_dispatch(runtime):
+    from bisheng.core.context.tenant import get_current_tenant_id
+    from bisheng.utils.http_middleware import WebSocketLoggingMiddleware
+
+    service, _, _ = runtime
+    login = await service.issue(7, 9, "bisheng-mobile")
+    sid = login["session_id"]
+    cookie = f"platform_session_hint={sid}; platform_access_{sid}={login['access_token']}"
+    scope = {
+        "type": "websocket",
+        "path": "/api/v1/workbench/asr/ws",
+        "app": app_for(service),
+        "headers": [(b"cookie", cookie.encode())],
+        "client": ("127.0.0.1", 8080),
+        "query_string": b"",
+    }
+    observed = []
+
+    async def dispatch(scope, receive, send):
+        observed.append(get_current_tenant_id())
+
+    async def send(message):
+        observed.append(message["type"])
+
+    middleware = WebSocketLoggingMiddleware(dispatch)
+    await middleware(scope, None, send)
+    assert observed == [9]
+    scope["headers"].append((b"authorization", b"Bearer different"))
+    await middleware(scope, None, send)
+    assert observed == [9, "websocket.close"]
+
+
+async def test_native_cookie_negotiation_requires_secure_public_origin_and_unambiguous_bearer(runtime):
+    service, _, _ = runtime
+    app = app_for(service)
+    app.state.platform_auth_settings.native_cookie_client_ids = ["bisheng-mobile"]
+    issued = await service.issue(7, 9, "bisheng-mobile")
+    auth = ("Authorization", f"Bearer {issued['access_token']}")
+    headers = [auth, ("X-Bisheng-Native-Cookie", "1")]
+    async with AsyncClient(transport=ASGITransport(app), base_url="http://platform.test") as client:
+        data = (await client.get("/api/v1/auth/session", headers=headers)).json()["data"]
+        assert "native_cookie_v1" not in data
+        assert (await client.post("/api/v1/auth/web-session", headers=[auth, auth])).status_code == 400

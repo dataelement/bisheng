@@ -41,6 +41,8 @@ Access Token 30 天、Session／Refresh Token 默认 90 天闲置期限、活动
 
 ### 2.3 多端与退出
 
+> 后续变更见 [3.2.0-alpha4 F002](../../v3.2.0-alpha4/002-native-session-reuse/spec.md)。自该版起 AC-13 的互斥范围限同用户、同登录租户、同类端的主登录。AC-20、AC-21 继续保护旧客户端，受信新版支持端内直接复用。
+
 - **AC-13** — WHERE 允许多点登录，THE SYSTEM SHALL 允许网页和手机拥有独立有效会话；WHERE 禁止多点登录，THE SYSTEM SHALL 使后完成的成功登录替换已有统一会话；同一会话续期不算新登录。
 - **AC-14** — WHEN 同一浏览器使用管理端、工作台或多个标签页，THE SYSTEM SHALL 共用该浏览器登录会话，并避免标签页之间因正常刷新发生互踢或凭证重用错误。
 - **AC-15** — WHEN 用户退出当前端，THE SYSTEM SHALL 撤销当前统一会话；WHEN 用户执行统一会话全部退出，THE SYSTEM SHALL 撤销其全部新平台会话，且明确该操作不等于退出上游身份平台或旧 DSH 设备。

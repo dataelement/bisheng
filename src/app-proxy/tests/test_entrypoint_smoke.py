@@ -23,7 +23,12 @@ def test_entry_routes_registered() -> None:
 
 def test_websocket_routes_registered() -> None:
     ws_routes = [r for r in app.routes if type(r).__name__ == "WebSocketRoute"]
-    assert len(ws_routes) == 2, f"expected both WS entry routes, got {ws_routes}"
+    assert [route.path for route in ws_routes] == [
+        "/apps/preview/{session}",
+        "/apps/preview/{session}/{tail:path}",
+        "/apps/{slug}",
+        "/apps/{slug}/{tail:path}",
+    ]
 
 
 def test_healthz_registered() -> None:

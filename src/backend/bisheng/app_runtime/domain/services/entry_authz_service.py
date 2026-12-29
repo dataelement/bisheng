@@ -39,6 +39,7 @@ from __future__ import annotations
 
 import json
 import time
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any
 from urllib.parse import quote
@@ -49,6 +50,7 @@ from loguru import logger
 from bisheng.app_runtime.domain.constants import ENTRY_VISIBLE_STATES, AppState
 from bisheng.app_runtime.domain.services.app_access_log_service import schedule_access_record
 from bisheng.common.errcode.app_factory import AppPermissionEngineUnavailableError
+from bisheng.common.errcode.base import BaseErrorCode
 from bisheng.common.errcode.permission import (
     PermissionInvalidResourceError,
     PermissionServiceUnavailableError,
@@ -90,6 +92,7 @@ async def authorize_entry(
     access_token: str | None,
     request_id: str = "",
     client_ip: str | None = None,
+    validate_desktop_cookie: Callable[[dict], Awaitable[None]] | None = None,
 ) -> dict[str, Any]:
     """One verdict for one visit. Never raises for a business outcome."""
     if not settings.app_runtime.enabled:
@@ -104,7 +107,7 @@ async def authorize_entry(
     if not user_id:
         return {"decision": DECISION_LOGIN, "reason": "no_session"}
 
-    session_reason = await _session_invalid_reason(user_id, tenant_id, subject, access_token)
+    session_reason = await _session_invalid_reason(user_id, tenant_id, subject, access_token, validate_desktop_cookie)
     if session_reason:
         # Answered as "sign in again" rather than "forbidden": the visitor has
         # no usable session, and at this point we have not even looked the app
@@ -259,6 +262,7 @@ async def authorize_preview_entry(
     access_token: str | None,
     request_id: str = "",
     client_ip: str | None = None,
+    validate_desktop_cookie: Callable[[dict], Awaitable[None]] | None = None,
 ) -> dict[str, Any]:
     """The verdict for ``/apps/preview/{session}`` (F054 AC-37, F055 AC-26 / AC-27).
 
@@ -296,7 +300,7 @@ async def authorize_preview_entry(
     if not user_id:
         return {"decision": DECISION_LOGIN, "reason": "no_session"}
 
-    session_reason = await _session_invalid_reason(user_id, tenant_id, subject, access_token)
+    session_reason = await _session_invalid_reason(user_id, tenant_id, subject, access_token, validate_desktop_cookie)
     if session_reason:
         return {
             "decision": DECISION_UNAVAILABLE if session_reason == "auth_service_unavailable" else DECISION_LOGIN,
@@ -397,7 +401,13 @@ async def _load_app_by_id(app_id: str) -> App | None:
 # ---------------------------------------------------------------------------
 
 
-async def _session_invalid_reason(user_id: int, tenant_id: int, subject: dict, access_token: str) -> str | None:
+async def _session_invalid_reason(
+    user_id: int,
+    tenant_id: int,
+    subject: dict,
+    access_token: str,
+    validate_desktop_cookie: Callable[[dict], Awaitable[None]] | None = None,
+) -> str | None:
     """The session checks the HTTP middleware performs and a local JWT decode does not.
 
     Platform sessions use the authoritative session service, matching the API
@@ -413,7 +423,16 @@ async def _session_invalid_reason(user_id: int, tenant_id: int, subject: dict, a
         return None
     if not await _validate_token_version(user_id, int(subject.get("token_version", 0) or 0)):
         return "token_version_mismatch"
-    if not await _validate_current_session_token(user_id, access_token):
+    if "dsh_web_session" in subject:
+        # A short Desktop cookie is bound to a device grant, not the legacy
+        # browser's current-token key. Require its live Redis proof on each visit.
+        if validate_desktop_cookie is None:
+            return "session_revoked"
+        try:
+            await validate_desktop_cookie(subject)
+        except BaseErrorCode as exc:
+            return "auth_service_unavailable" if getattr(exc, "HttpStatus", 401) >= 500 else "session_revoked"
+    elif not await _validate_current_session_token(user_id, access_token):
         return "session_superseded"
     if await _account_disabled(user_id):
         return "account_disabled"

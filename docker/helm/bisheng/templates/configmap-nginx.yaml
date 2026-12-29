@@ -90,6 +90,8 @@ data:
         set $bs_object_bucket $2;
         auth_request /_object_bucket_ok/$bs_object_bucket;
         rewrite ^/(?:workspace/)?object/(.*)$ /$1 break;
+        proxy_set_header Authorization "";
+        proxy_set_header Cookie "";
         # SigV4 signs Host; must match object_storage.minio.sharepoint.
         proxy_set_header Host {{ if .Values.minio.external.sharepoint }}{{ .Values.minio.external.sharepoint }}{{ else }}{{ get (urlParse .Values.publicUrl) "host" }}{{ end }};
         proxy_pass {{ if .Values.minio.external.secure }}https{{ else }}http{{ end }}://{{ include "bisheng.host" (list . "minio") }}:{{ .Values.minio.external.port }};

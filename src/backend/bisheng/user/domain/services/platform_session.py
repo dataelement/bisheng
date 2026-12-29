@@ -54,13 +54,17 @@ class PlatformSessionService:
             for purpose in ("access", "refresh", "binding", "csrf")
         }
 
-    async def run(self, action):
+    async def run(self, action, *, rollback_on_rejection=False):
         def transaction():
             error = None
             with self.repository_scope() as repo:
                 try:
                     result = action(repo)
                 except PlatformAuthError as exc:
+                    # Refresh replay must persist its revocation. Login replacement
+                    # instead needs the new credentials and old revocation to commit together.
+                    if rollback_on_rejection:
+                        raise
                     error = exc
             if error is not None:
                 raise error
@@ -185,7 +189,14 @@ class PlatformSessionService:
             algorithm="HS256",
             headers={"typ": "bisheng-platform-access+jwt", "kid": "platform-access-v1"},
         )
-        result = {
+        result = self._metadata(session, identity, token, expiry, now)
+        if refresh is not None:
+            result["refresh_token"] = refresh
+        return result
+
+    def _metadata(self, session, identity, token, expiry, now):
+        return {
+            "auth_source": "platform",
             "access_token": token,
             "token_type": "Bearer",
             "expires_in": int((expiry - now).total_seconds()),
@@ -206,10 +217,6 @@ class PlatformSessionService:
             "tenant": {"id": session.tenant_id, "name": identity["tenant_name"]},
             "default_entry": "/workspace",
         }
-        if refresh is not None:
-            result["refresh_token"] = refresh
-        result["auth_source"] = "platform"
-        return result
 
     async def issue(
         self,
@@ -233,8 +240,8 @@ class PlatformSessionService:
             if not identity:
                 raise PlatformAuthError("session_revoked")
             now = self.now()
-            if not allow_multi_login:
-                for old in repo.sessions(user_id):
+            if not allow_multi_login and parent_session_id is None:
+                for old in repo.active_login_roots(user_id, tenant_id, client_id):
                     old.state = "REVOKED"
                     repo.add(old)
             absolute = now + timedelta(seconds=self.absolute_seconds) if self.absolute_seconds else None
@@ -272,7 +279,7 @@ class PlatformSessionService:
             repo.flush()
             return self.response(row, identity, refresh, bootstrap_only=pending)
 
-        return await self.run(action)
+        return await self.run(action, rollback_on_rejection=True)
 
     async def refresh(self, credential):
         digest = self.digest(credential)
@@ -330,7 +337,7 @@ class PlatformSessionService:
 
         return await self.run(action)
 
-    async def inspect(self, token, *, pending=False):
+    async def inspect(self, token, *, pending=False, native_cookie_client_ids=()):
         claims = self.decode(token)
 
         def action(repo):
@@ -338,12 +345,21 @@ class PlatformSessionService:
             identity = self.checked(repo, session, claims=claims, pending=pending, lock=False)
             if claims.get("bootstrap_only") and self.now() > session.created_at + timedelta(seconds=300):
                 raise PlatformAuthError("web_bootstrap_expired")
-            result = self.response(session, identity, bootstrap_only=bool(claims.get("bootstrap_only")))
-            result["access_token"] = token
+            expiry = datetime.fromtimestamp(claims["exp"], UTC).replace(tzinfo=None)
+            now = self.now()
+            result = self._metadata(session, identity, token, expiry, now)
+            if (
+                session.client_id in native_cookie_client_ids
+                and session.client_id in NATIVE_CLIENT_IDS
+                and session.client_id == claims["client_id"]
+                and session.parent_session_id is None
+                and session.delivery_state == "BOUND"
+                and not claims.get("bootstrap_only")
+            ):
+                result.update(native_cookie_v1=True, client_id=session.client_id)
             if claims.get("bootstrap_only"):
                 result["delivery_state"] = "PENDING_WEB_BIND"
-            result["access_expires_at"] = iso(datetime.fromtimestamp(claims["exp"], UTC).replace(tzinfo=None))
-            result["expires_in"] = max(0, claims["exp"] - int(self.now().replace(tzinfo=UTC).timestamp()))
+            result["expires_in"] = max(0, claims["exp"] - int(now.replace(tzinfo=UTC).timestamp()))
             return result
 
         return await self.run(action)

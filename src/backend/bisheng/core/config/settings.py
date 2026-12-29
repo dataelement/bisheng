@@ -4,7 +4,7 @@ import os
 import re
 import ssl
 from datetime import date
-from typing import Union
+from typing import Literal, Union
 from urllib.parse import quote, urlparse, urlsplit, urlunparse
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -174,7 +174,9 @@ class SystemLoginMethod(BaseModel):
 
     bisheng_pro: bool = Field(default=False, description="Whether it is a commercial version")
     dashboard_pro: bool = Field(default=False, description="Whether dashboard is a commercial version")
-    allow_multi_login: bool = Field(default=True, description="Whether to allow multi-sign-on")
+    allow_multi_login: bool = Field(
+        default=True, description="Allow concurrent primary sessions of the same client type per user and login tenant"
+    )
 
 
 class MilvusConf(BaseModel):
@@ -1127,6 +1129,7 @@ class PlatformAuthSettings(BaseModel):
     enabled: bool = True
     reject_legacy_web_tokens: bool = True
     mobile_cutover_ready: bool = True
+    native_cookie_client_ids: list[Literal["bisheng-mobile", "bisheng-desktop"]] = Field(default_factory=list)
     minimum_client_version: str = "1.1.0"
     public_origin: str | None = None
     allowed_browser_origins: list[str] = Field(default_factory=list)

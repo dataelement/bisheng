@@ -25,7 +25,7 @@ def runtime(tmp_path):
 
     class Repo(PlatformSessionRepository):
         def identity(self, user_id, tenant_id, **kwargs):
-            return dict(identity) if user_id == 7 and tenant_id == 9 else None
+            return dict(identity, tenant_id=tenant_id) if user_id == 7 and tenant_id in {9, 10} else None
 
     @contextmanager
     def scope():
@@ -141,9 +141,9 @@ async def test_same_second_tokens_and_live_single_login_policy(runtime, native_c
     await service.inspect(first["access_token"])
     multi[0] = False
     final = await service.issue(7, 9, native_client)
-    for old in (first, second):
-        with pytest.raises(PlatformAuthError, match="session_revoked"):
-            await service.inspect(old["access_token"])
+    with pytest.raises(PlatformAuthError, match="session_revoked"):
+        await service.inspect(first["access_token"])
+    await service.inspect(second["access_token"])
     refreshed = await service.refresh(final["refresh_token"])
     assert refreshed["session_id"] == final["session_id"]
 
@@ -198,3 +198,80 @@ async def test_closed_worker_reference_cannot_bypass_logout(runtime, native_clie
     await service.logout(issued["access_token"])
     with pytest.raises(PlatformAuthError, match="session_revoked"):
         await service.validate_reference(ref)
+
+
+async def test_login_replaces_only_same_client_and_login_tenant_roots(runtime):
+    service, _, _ = runtime
+    service.allow_multi_login = False
+    desktop = await service.issue(7, 9, "bisheng-desktop")
+    other_tenant = await service.issue(7, 10, "bisheng-mobile")
+    mobile = await service.issue(7, 9, "bisheng-mobile")
+    ticket = await service.create_ticket(mobile["access_token"], "https://platform.test")
+    child = await service.consume_ticket(ticket["ticket"], "https://platform.test")
+    pending = await service.issue(7, 9, "bisheng-web", pending=True)
+    web = await service.issue(7, 9, "bisheng-web")
+    with pytest.raises(PlatformAuthError, match="session_revoked"):
+        await service.inspect(pending["access_token"], pending=True)
+    await service.inspect(child["access_token"])
+    await service.refresh(mobile["refresh_token"])
+    new_phone = await service.issue(7, 9, "bisheng-mobile")
+    for replaced in (child, mobile):
+        with pytest.raises(PlatformAuthError, match="session_revoked"):
+            await service.inspect(replaced["access_token"])
+    current = (web, desktop, other_tenant, new_phone)
+    for item in current:
+        await service.inspect(item["access_token"])
+    await service.logout(web["access_token"], all_sessions=True)
+    for item in current:
+        with pytest.raises(PlatformAuthError, match="session_revoked"):
+            await service.inspect(item["access_token"])
+
+
+async def test_failed_signing_rolls_back_but_lost_response_does_not(runtime, monkeypatch):
+    service, _, _ = runtime
+    service.allow_multi_login = False
+    first = await service.issue(7, 9, "bisheng-mobile")
+
+    def fail_signing(*args, **kwargs):
+        raise PlatformAuthError("auth_service_unavailable")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(service, "response", fail_signing)
+        with pytest.raises(PlatformAuthError, match="auth_service_unavailable"):
+            await service.issue(7, 9, "bisheng-mobile")
+    await service.inspect(first["access_token"])
+    await service.issue(7, 9, "bisheng-mobile")
+    with pytest.raises(PlatformAuthError, match="session_revoked"):
+        await service.refresh(first["refresh_token"])
+
+
+async def test_concurrent_login_retains_one_session_per_client_unless_multi_enabled(runtime):
+    service, _, _ = runtime
+    for allow in (False, True):
+        service.allow_multi_login = allow
+        for client in ("bisheng-web", "bisheng-mobile", "bisheng-desktop"):
+            issued = await asyncio.gather(*(service.issue(7, 9, client) for _ in range(3)))
+            results = await asyncio.gather(
+                *(service.inspect(i["access_token"]) for i in issued), return_exceptions=True
+            )
+            assert sum(isinstance(result, dict) for result in results) == (3 if allow else 1)
+            assert all(
+                isinstance(result, dict)
+                or (isinstance(result, PlatformAuthError) and result.reason == "session_revoked")
+                for result in results
+            )
+
+
+async def test_inspection_does_not_sign_an_unused_access_token(runtime, monkeypatch):
+    from unittest.mock import Mock
+
+    import jwt
+
+    service, _, _ = runtime
+    login = await service.issue(7, 9, "bisheng-mobile")
+    signing = Mock(wraps=jwt.encode)
+    monkeypatch.setattr(jwt, "encode", signing)
+    meta = await service.inspect(login["access_token"], native_cookie_client_ids=["bisheng-mobile"])
+    signing.assert_not_called()
+    assert meta["native_cookie_v1"] and meta["access_token"] == login["access_token"]
+    assert meta["access_expires_at"] == login["access_expires_at"]

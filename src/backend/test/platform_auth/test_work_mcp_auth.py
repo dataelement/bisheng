@@ -210,3 +210,34 @@ async def test_work_cookie_requires_matching_hint(runtime, work_app, hint):
         assert response.status_code == 401, response.text
         provider.call_tool.assert_not_awaited()
         hydrate.assert_not_awaited()
+
+
+@pytest.mark.parametrize("native_client", ["bisheng-mobile", "bisheng-desktop"])
+async def test_work_native_and_view_reuse_a_single_session(runtime, work_app, native_client):
+    service, _, _ = runtime
+    app, manager, provider, _ = work_app
+    login = await service.issue(7, 9, native_client)
+    sid, token = login["session_id"], login["access_token"]
+    host = {"Authorization": f"Bearer {token}"}
+    view = {"Cookie": f"platform_session_hint={sid}; platform_access_{sid}={token}"}
+    async with manager.run(), AsyncClient(transport=ASGITransport(app), base_url="https://platform.test") as client:
+        for headers in (host, view):
+            data = (await client.get("/api/v1/auth/session", headers=headers)).json()["data"]
+            assert data["session_id"] == sid and data["refresh_mode"] == "native"
+            result = await rpc(
+                client, "tools/call", {"name": "fixture_echo", "arguments": {"query": "hello"}}, headers=headers
+            )
+            assert result.json()["result"]["structuredContent"]["result"] == {
+                "echo": "hello",
+                "user_id": 7,
+                "tenant_id": 9,
+            }
+        with service.repository_scope() as repo:
+            assert len(repo.sessions(7)) == 1
+        logout = await client.post(
+            "/api/v1/auth/logout",
+            headers={**view, "Origin": "https://platform.test", "X-CSRF-Token": data["csrf_token"]},
+        )
+        assert logout.status_code == 200
+        assert (await client.get("/api/v1/auth/session", headers=host)).status_code == 401
+        assert provider.call_tool.await_count == 2

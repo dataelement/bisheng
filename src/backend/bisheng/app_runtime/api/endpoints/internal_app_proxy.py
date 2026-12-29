@@ -24,7 +24,9 @@ not violate K1 — there is no orchestration in a string.
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends
+from functools import partial
+
+from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
 
@@ -32,6 +34,7 @@ from bisheng.app_runtime.domain.services.entry_authz_service import authorize_en
 from bisheng.app_runtime.domain.services.hmac_auth import verify_proxy_hmac
 from bisheng.common.schemas.api import UnifiedResponseModel, resp_200
 from bisheng.core.context.tenant import bypass_tenant_filter
+from bisheng.dsh.domain.services.web_session import validate_web_session
 
 router = APIRouter(tags=["AppRuntime Internal"])
 
@@ -137,13 +140,14 @@ class AuthorizeRequest(BaseModel):
     response_model=UnifiedResponseModel[dict],
     summary="Entry verdict + identity material for app-proxy (HMAC-signed)",
 )
-async def authorize(payload: AuthorizeRequest, _: None = Depends(verify_proxy_hmac)):
+async def authorize(payload: AuthorizeRequest, request: Request, _: None = Depends(verify_proxy_hmac)):
     with bypass_tenant_filter():
         verdict = await authorize_entry(
             slug=payload.slug,
             access_token=payload.access_token,
             request_id=payload.request_id,
             client_ip=payload.client_ip,
+            validate_desktop_cookie=partial(validate_web_session, request),
         )
     return resp_200(data=verdict)
 
@@ -162,7 +166,7 @@ class AuthorizePreviewRequest(BaseModel):
     response_model=UnifiedResponseModel[dict],
     summary="Entry verdict for an approval-time preview instance (HMAC-signed)",
 )
-async def authorize_preview(payload: AuthorizePreviewRequest, _: None = Depends(verify_proxy_hmac)):
+async def authorize_preview(payload: AuthorizePreviewRequest, request: Request, _: None = Depends(verify_proxy_hmac)):
     """A second endpoint rather than a flag on ``authorize``.
 
     The two verdicts share the session checks and nothing else: one resolves a
@@ -178,6 +182,7 @@ async def authorize_preview(payload: AuthorizePreviewRequest, _: None = Depends(
             access_token=payload.access_token,
             request_id=payload.request_id,
             client_ip=payload.client_ip,
+            validate_desktop_cookie=partial(validate_web_session, request),
         )
     return resp_200(data=verdict)
 

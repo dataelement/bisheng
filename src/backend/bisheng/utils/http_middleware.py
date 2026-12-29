@@ -1,5 +1,4 @@
 # Define a custom middleware class
-import http.cookies
 import re
 from collections.abc import Iterable
 from time import time
@@ -161,7 +160,7 @@ def _decode_jwt_subject(token: str) -> dict | None:
         return None
 
 
-def _extract_http_access_token(request: Request) -> str | None:
+def _extract_http_access_token(request: HTTPConnection) -> str | None:
     """Resolve JWT: HttpOnly cookie (e.g. server-rendered) or ``Authorization: Bearer`` (platform SPA).
 
     Platform axios stores the token in ``localStorage`` and sends Bearer headers;
@@ -691,23 +690,26 @@ class WebSocketLoggingMiddleware:
             trace_id_var.set(trace_id)
             client_ip_var.set(get_request_ip(HTTPConnection(scope)))
 
-            # Anonymous v3 sockets must not inherit a visitor's login tenant.
-            token = (
-                self._get_cookie_from_scope(scope, "access_token_cookie")
-                if _uses_browser_identity(scope.get("path", ""))
-                else None
-            )
-            _set_tenant_context(token)
+            path = scope.get("path", "")
+            if _uses_browser_identity(path) and path not in {"/api/v1/dsh/mobile/attach", "/api/dsh/mobile/attach"}:
+                from bisheng.common.errcode.platform_auth import PlatformAuthError
+                from bisheng.user.domain.services.platform_identity import is_platform_token
+                from bisheng.user.platform_auth_runtime import get_platform_auth
+
+                connection = HTTPConnection(scope)
+                try:
+                    token = _extract_http_access_token(connection)
+                    if is_platform_token(token):
+                        # Route admission checks current session state before business
+                        # code runs. Only signed claims may seed its tenant lookup.
+                        claims = get_platform_auth(connection).decode(token)
+                        set_current_tenant_id(int(claims["tenant_id"]))
+                    else:
+                        _set_tenant_context(token)
+                except PlatformAuthError:
+                    await send({"type": "websocket.close", "code": 1008})
+                    return
+            else:
+                _set_tenant_context()
 
         await self.app(scope, receive, send)
-
-    @staticmethod
-    def _get_cookie_from_scope(scope: dict, cookie_name: str):
-        """Extract a cookie value from ASGI scope headers."""
-        headers = dict(scope.get("headers", []))
-        cookie_header = headers.get(b"cookie", b"").decode("utf-8", errors="ignore")
-        if not cookie_header:
-            return None
-        cookies = http.cookies.SimpleCookie(cookie_header)
-        morsel = cookies.get(cookie_name)
-        return morsel.value if morsel else None

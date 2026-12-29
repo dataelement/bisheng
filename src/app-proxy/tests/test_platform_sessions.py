@@ -82,3 +82,74 @@ def test_retired_app_scoped_cookie_does_not_override_platform_session():
         }
     )
     assert extract_access_token(request) == "browser-proof"
+
+
+@pytest.mark.parametrize("entry", ["published", "preview", "websocket", "preview_ws"])
+def test_authorizing_bearer_is_never_sent_to_an_app(
+    proxy_client, fake_backend, fake_manager, echo_upstream, ws_upstream, entry
+):
+    headers = {"Authorization": "Bearer platform-proof"}
+    path = "/apps/foo/"
+    if entry.startswith("preview"):
+        fake_backend.preview_response = preview_allow_response()
+        fake_manager.routes[DEFAULT_PREVIEW_SESSION] = {
+            "upstream": DEFAULT_UPSTREAM,
+            "version_id": "preview-version",
+            "generation": 0,
+        }
+        path = f"/apps/preview/{DEFAULT_PREVIEW_SESSION}/"
+    if entry in {"websocket", "preview_ws"}:
+        with proxy_client.websocket_connect(path + "ws", headers=headers) as ws:
+            ws.send_text("hello")
+            assert ws.receive_text() == "hello"
+        sent = ws_upstream.handshakes[-1]["headers"]
+    else:
+        echo_upstream.response_headers = [
+            (b"set-cookie", b"platform_session_hint=wrong; Path=/"),
+            (b"set-cookie", b"platform_access_abc=wrong; Path=/"),
+            (b"set-cookie", b"platform_refresh_abc=wrong; Path=/"),
+            (b"set-cookie", b"access_token_cookie=wrong; Path=/"),
+            (b"set-cookie", b"app=good; Path=/"),
+        ]
+        response = proxy_client.get(path, headers=headers)
+        assert response.status_code == 200
+        assert response.headers.get_list("set-cookie") == ["app=good; Path=/"]
+        sent = echo_upstream.requests[-1]["headers"]
+    assert "authorization" not in {name.lower() for name, _ in sent}
+    assert fake_backend.calls[0]["access_token"] == "platform-proof"
+    if entry.startswith("preview"):
+        assert fake_backend.paths[0].endswith("/authorize-preview")
+
+
+def test_conflict_never_reaches_backend_or_hosted_app(proxy_client, fake_backend, echo_upstream):
+    import base64
+
+    from starlette.websockets import WebSocketDisconnect
+
+    header = base64.urlsafe_b64encode(b'{"typ":"bisheng-platform-access+jwt"}').decode().rstrip("=")
+    proxy_client.cookies.set("platform_session_hint", SID)
+    proxy_client.cookies.set(f"platform_access_{SID}", "selected-platform-proof")
+    headers = {"Authorization": f"Bearer {header}.e30.proof"}
+    assert proxy_client.get("/apps/foo/", headers=headers).status_code == 400
+    with pytest.raises(WebSocketDisconnect) as closed, proxy_client.websocket_connect("/apps/foo/ws", headers=headers):
+        pytest.fail("conflict reached the upstream")
+    assert closed.value.code == 1008
+    assert not fake_backend.calls and not echo_upstream.requests
+
+
+def test_preserve_app_bearer_only_with_independent_cookie_proof(proxy_client, echo_upstream):
+    proxy_client.cookies.set("platform_session_hint", SID)
+    proxy_client.cookies.set(f"platform_access_{SID}", "selected-platform-proof")
+    for proof in ("selected-platform-proof", "app-specific"):
+        response = proxy_client.get("/apps/foo/", headers={"Authorization": f"Bearer {proof}"})
+        assert response.status_code == 200
+        headers = {k.lower(): v for k, v in echo_upstream.requests[-1]["headers"]}
+        assert headers.get("authorization") == ("Bearer app-specific" if proof == "app-specific" else None)
+
+
+def test_wrong_preview_binding_cannot_use_the_published_route(proxy_client, fake_backend, echo_upstream):
+    fake_backend.preview_response = preview_allow_response(session="another-session")
+    proxy_client.cookies.set("platform_session_hint", SID)
+    proxy_client.cookies.set(f"platform_access_{SID}", "selected-platform-proof")
+    proxy_client.get(f"/apps/preview/{DEFAULT_PREVIEW_SESSION}/", headers=NAVIGATE_HEADERS)
+    assert not echo_upstream.requests

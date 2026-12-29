@@ -45,6 +45,7 @@ from app_proxy.authz import (
     DECISION_UNAVAILABLE,
     Verdict,
     authorize,
+    authorize_preview,
     extract_access_token,
     is_valid_slug,
 )
@@ -231,10 +232,14 @@ async def handle_entry_ws(websocket: WebSocket) -> None:
     nothing behind it. With ``ws_proxy_enabled`` off the allowed case closes
     with ``4501`` instead, the pre-Wave-4 behaviour.
     """
+    from app_proxy.preview import PREVIEW_SEGMENT, is_valid_session, preview_slug
+
+    session = websocket.path_params.get("session")
     slug = websocket.path_params.get("slug", "")
     request_id = uuid.uuid4().hex
     started = time.monotonic()
-    if not is_valid_slug(slug):
+    valid = is_valid_session(session) if session else is_valid_slug(slug) and slug != PREVIEW_SEGMENT
+    if not valid:
         code = ws_close_code(DECISION_NOT_FOUND)
         # The HTTP side logs its locally refused requests; a socket refused on
         # the same rule must not be the one traffic nobody can see.
@@ -255,12 +260,14 @@ async def handle_entry_ws(websocket: WebSocket) -> None:
         return
 
     access_token = extract_access_token(websocket)
-    verdict = await authorize(
-        slug=slug,
-        access_token=access_token,
-        request_id=request_id,
-        client_ip=websocket.client.host if websocket.client else None,
-    )
+    client_ip = websocket.client.host if websocket.client else None
+    if session:
+        slug = preview_slug(session)
+        verdict = await authorize_preview(
+            session=session, access_token=access_token, request_id=request_id, client_ip=client_ip
+        )
+    else:
+        verdict = await authorize(slug=slug, access_token=access_token, request_id=request_id, client_ip=client_ip)
     if verdict.decision == DECISION_ALLOW and get_config().ws_proxy_enabled:
         # Lazy for the same reason as ``forward`` above: an import error in the
         # socket machinery must not take the refusal path down with it.
@@ -379,6 +386,8 @@ def create_app() -> FastAPI:
     # ceiling, so the entrypoint must not depend on a version-specific alias —
     # tests resolved 0.121 while a fresh ``uv sync`` resolved 0.141 and the
     # module failed to import there.
+    application.router.add_websocket_route(f"{prefix}/{PREVIEW_SEGMENT}/{{session}}", handle_entry_ws)
+    application.router.add_websocket_route(f"{prefix}/{PREVIEW_SEGMENT}/{{session}}/{{tail:path}}", handle_entry_ws)
     application.router.add_websocket_route(f"{prefix}/{{slug}}", handle_entry_ws)
     application.router.add_websocket_route(f"{prefix}/{{slug}}/{{tail:path}}", handle_entry_ws)
     # Inbound control plane, HMAC-signed by the backend (D6 invariant ②). Not

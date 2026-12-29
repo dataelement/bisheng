@@ -482,7 +482,25 @@ async def test_current_session_cas_uses_real_redis_cache_serialization(monkeypat
         await redis.aclose()
 
 
-def test_http_refresh_does_not_require_an_access_token(mobile):
+def test_retired_two_step_login_is_still_gated(mobile, monkeypatch):
+    from bisheng.common.errcode.platform_auth import PlatformAuthError
+    from bisheng.common.services.config_service import settings
+
+    monkeypatch.setattr(settings.platform_auth, "mobile_cutover_ready", True)
+    app = FastAPI()
+    app.include_router(router, prefix="/api/v1")
+    app.state.mobile_sessions = mobile.service
+    app.dependency_overrides[UserPayload.get_login_user] = lambda: SimpleNamespace(
+        user_id=7, tenant_id=3, user_name="alice"
+    )
+    with TestClient(app) as client, pytest.raises(PlatformAuthError, match="client_upgrade_required"):
+        client.post("/api/v1/dsh/mobile/session")
+
+
+def test_http_refresh_does_not_require_an_access_token(mobile, monkeypatch):
+    from bisheng.common.services.config_service import settings
+
+    monkeypatch.setattr(settings.platform_auth, "mobile_cutover_ready", False)
     app = FastAPI()
     app.include_router(router, prefix="/api/v1")
     app.state.mobile_sessions = mobile.service
