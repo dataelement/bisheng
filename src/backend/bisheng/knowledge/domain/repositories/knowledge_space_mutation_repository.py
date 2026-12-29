@@ -17,6 +17,7 @@ from bisheng.knowledge.domain.models.knowledge_file import (
     FileType,
     KnowledgeFile,
     KnowledgeFileStatus,
+    _limit_remark,
 )
 from bisheng.knowledge.domain.models.knowledge_space_file_change_request import (
     KnowledgeSpaceFileChangeLockScope,
@@ -996,6 +997,33 @@ class KnowledgeSpaceMutationRepository:
             "old_status": int(row.status or 0),
             "file_type": int(row.file_type),
         }
+
+    async def direct_rename_name_conflicts(self, *, tenant_id: int, root: KnowledgeFile, target_name: str) -> bool:
+        """Current-read the legacy direct predicates in the caller's space lock."""
+        conditions = [
+            KnowledgeFile.tenant_id == int(tenant_id),
+            KnowledgeFile.knowledge_id == int(root.knowledge_id),
+            KnowledgeFile.file_type == int(root.file_type),
+            KnowledgeFile.file_name == target_name,
+            KnowledgeFile.id != int(root.id),
+        ]
+        if int(root.file_type) == FileType.DIR.value:
+            conditions.extend((self._same_path_condition(root.file_level_path), ~hidden_file_predicate()))
+        statement = select(KnowledgeFile.id).where(*conditions).order_by(KnowledgeFile.id.asc()).with_for_update()
+        return (await self.session.exec(statement)).first() is not None
+
+    async def apply_direct_rename(self, *, root: KnowledgeFile, target_name: str) -> KnowledgeFile:
+        """Flush/refresh only; the direct service owns the transaction and commit."""
+        root.file_name = target_name
+        root.remark = _limit_remark(root.remark)
+        if root.file_type == FileType.FILE.value and root.file_source == FileSource.WEB_LINK.value:
+            metadata = dict(root.user_metadata or {})
+            metadata["web_title"] = target_name
+            root.user_metadata = metadata
+        self.session.add(root)
+        await self.session.flush()
+        await self.session.refresh(root)
+        return root
 
     async def get_user_uploaded_file_size(
         self,

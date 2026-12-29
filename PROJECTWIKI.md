@@ -6,6 +6,8 @@
 
 N20发现 direct rename 的判重和更新分离。真实导入 Service／Repository 的独占临时 MySQL 回归由主线程独立实跑：两项同名竞争 RED、四项串行及行锁释放对照通过，无 setup／teardown 错误；不以 AST、SQLite 或单人双连接观察代替。此检查点仅新增测试与计划，生产实现尚未改变；默认未选中门禁不启动 Docker 或修改网络。计划、证据及边界分别见[原子改名计划](docs/atomic-rename-170-plan.md)、[RED 证据](docs/atomic-rename-170-red.md)和[变更记录](CHANGELOG.md)。本地 MySQL 不能冒充105的DM验证，后续仍需固定行为回归、最小实现、覆盖、双轮复核、合并后仅105验证。
 
+GREEN候选（RED检查点37aa5a0b9d之后）：仅两个direct rename经私有helper使用空间→资源→原判重谓词current read→同session更新/commit，副作用出锁后。审批executor调用链不变，未新增依赖、迁移、schema或名称限制。冻结核心6项真实MySQL测试通过（49.92秒），追加边界后59项通过（111.98秒）；五个变更函数行62/62、分支24/24（100%），含四项direct/审批准备及cutover原语双向行锁互斥。完整外部审批saga、相关组合、双轮独立审查和合并后105 DM验证尚未完成。详见[GREEN候选报告](docs/atomic-rename-170-green.md)。
+
 ## 本轮验收修复状态（2026-12-29）
 
 Issue163 的 PR164 已合并，105 API／worker 当前为 `e7e3c7c06b`；原失败 152 KB 文件同 ID／同内容正常重试后解析完成，MCP 检索、标签读写及标签过滤检索通过。实际 v5 新大／小样本也均解析完成；新大样本约 407 秒，含一次 SDK 重试等待，未证实该等待的网络／上游内部原因，未改模型配置。
@@ -156,3 +158,5 @@ flowchart LR
 ## 7. 变更日志
 
 见 [CHANGELOG.md](./CHANGELOG.md)。
+
+Issue170主线程复核增量：独立59项真实MySQL回归通过，五函数62/62行、24/24分支；两轮独立Codex各45/50。原709组合在仅修正runner真实类预载和五项旧单测repository端口后全部通过，保留3条既有警告。五项原业务断言保留，真实direct helper未被替换，固定RED三文件逐字未变。105仍1539；新候选未部署，真实DM与完整审批saga单列未验收。详见[GREEN报告](docs/atomic-rename-170-green.md)及[CHANGELOG](CHANGELOG.md)（ref #170）。

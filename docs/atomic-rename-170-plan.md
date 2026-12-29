@@ -1,5 +1,9 @@
 # Issue 170 / N20：direct rename 原子化计划与测试先行
 
+## 本地GREEN候选进度（RED检查点之后）
+
+主线程在 `37aa5a0b9d` 固定测试后明确授权本地生产实现。仅两个direct入口和session-bound repository helper已实现，固定核心6项GREEN，新增边界后59项通过；五个变更函数行62/62、分支24/24覆盖。审批准备/cutover原语双向真实空间锁互斥4项通过，不声称完整外部saga验收。未提交、未推送、未访问105。详见[GREEN报告](atomic-rename-170-green.md)；下文原授权/待办保留为测试检查点历史，最新状态以本节和GREEN报告为准，双轮独立审查、相关组合、合并及105 DM门禁仍未完成。
+
 ## 状态、授权与结论
 
 来源：[Issue 170](https://github.com/dataelement/bisheng-enterprise/issues/170)，由主线程创建隔离worktree `bisheng-rename-170` / `fix/170-atomic-rename`，base为1539a8e6。当前授权仅测试/夹具和本地RED；不写生产代码、不提交推送、不访问105或既有DB。后续生产实现须主线程独立复核并明确推进。用户本轮明确使用Codex、不调用Claude；本文件由当前Codex会话基于源码和实际本地RED整理，不声称已完成独立双轮审查。
@@ -156,3 +160,9 @@ $runnerN20 = 'C:/Dev/projects/dataelem/cofco/bisheng-upload-token-1130/src/backe
 ## 当前测试runner（已实际运行）
 
 旧章节的runner文件名是规划示意，当前准确入口为`src/backend/test/integration/n20/run_isolated.py`；使用指定既有Python3.11环境，在src/backend执行。详见[实际RED报告](atomic-rename-170-red.md)。测试源码及Docker夹具已落地，生产源码未改；等待主线程独立复核后才推进实现。
+
+## 当前执行增量（前述未实施描述为 RED 阶段快照）
+
+已先提交 RED 检查点 `37aa5a0b9d`，再实施两个 direct 入口及 session-bound repository 的最小修复。三份固定竞争测试／夹具／runner 相对检查点未变；作者和主线程各自实际运行完整 59 项真实 MySQL 回归通过。五个变更函数行 62/62、分支 24/24，整个历史模块合计 12%；具体范围见 [GREEN 报告](atomic-rename-170-green.md)。
+
+两轮独立 Codex 均为 45/50、未发现阻塞；失败的 clink 模型请求不计审查。实际 DM、完整审批 saga 和合并后 105 双身份验收仍是独立门禁。原 709 项组合正在重新验证：首次收集污染已修正，实际执行的旧 DAO stub 接线与真实类预载问题分开处理，不改生产来迁就替身，不削弱固定 RED 断言。PR、合并和 105 部署尚未执行。

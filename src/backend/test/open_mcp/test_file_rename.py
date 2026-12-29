@@ -437,6 +437,48 @@ async def test_read_only_mcp_execution_cannot_reach_the_rename_handler(monkeypat
     execute.assert_not_awaited()
 
 
+def _direct_rename_ports(monkeypatch, gui, row, *, duplicate=False):
+    """Unit-only session/repository ports; execute the actual direct helper."""
+    from bisheng.knowledge.domain.repositories.knowledge_space_mutation_repository import (
+        KnowledgeSpaceMutationRepository,
+    )
+
+    state = {"committed": False, "rolled_back": False}
+
+    @asynccontextmanager
+    async def transaction():
+        try:
+            yield
+        except BaseException:
+            state["rolled_back"] = True
+            raise
+        else:
+            state["committed"] = True
+
+    session = SimpleNamespace(begin=transaction)
+
+    @asynccontextmanager
+    async def session_port():
+        yield session
+
+    async def update_record(*, root, target_name):
+        assert root is row
+        assert not state["committed"]
+        root.file_name = target_name
+        return root
+
+    lock = AsyncMock(return_value=SimpleNamespace(id=row.knowledge_id, tenant_id=1))
+    load = AsyncMock(return_value=row)
+    conflict = AsyncMock(return_value=duplicate)
+    update = AsyncMock(side_effect=update_record)
+    monkeypatch.setattr(gui, "get_async_db_session", session_port)
+    monkeypatch.setattr(KnowledgeSpaceMutationRepository, "lock_space", lock)
+    monkeypatch.setattr(KnowledgeSpaceMutationRepository, "get_formal_file", load)
+    monkeypatch.setattr(KnowledgeSpaceMutationRepository, "direct_rename_name_conflicts", conflict)
+    monkeypatch.setattr(KnowledgeSpaceMutationRepository, "apply_direct_rename", update)
+    return SimpleNamespace(lock=lock, load=load, conflict=conflict, update=update, state=state)
+
+
 @pytest.mark.parametrize("kind,duplicate", [("file", False), ("file", True), ("folder", False), ("folder", True)])
 async def test_existing_gui_direct_rename_owns_extension_and_duplicate_rules(monkeypatch, kind, duplicate):
     from bisheng.common.errcode.knowledge_space import SpaceFileNameDuplicateError, SpaceFolderDuplicateError
@@ -459,25 +501,26 @@ async def test_existing_gui_direct_rename_owns_extension_and_duplicate_rules(mon
     monkeypatch.setattr(owner, "_ensure_space_async_task_tenant_consistency", Mock())
     monkeypatch.setattr(owner, "update_folder_update_time", AsyncMock())
     monkeypatch.setattr(gui.KnowledgeFileDao, "query_by_id", AsyncMock(return_value=row))
-    update = AsyncMock(side_effect=lambda record: record)
-    monkeypatch.setattr(gui.KnowledgeFileDao, "async_update", update)
+    ports = _direct_rename_ports(monkeypatch, gui, row, duplicate=duplicate)
+    update = ports.update
     monkeypatch.setattr(gui.KnowledgeDao, "aquery_by_id", AsyncMock(return_value=SimpleNamespace(id=7, tenant_id=1)))
     monkeypatch.setattr(gui.KnowledgeDao, "async_update_knowledge_update_time_by_id", AsyncMock())
-    count = AsyncMock(return_value=int(duplicate))
-    counter = "count_folder_by_name" if kind == "folder" else "count_file_by_name"
-    monkeypatch.setattr(gui.SpaceFileDao, counter, count)
+    assert owner._rename_direct_resource.__func__ is gui.KnowledgeSpaceService._rename_direct_resource
     rename = owner.rename_folder if kind == "folder" else owner.rename_file
     if duplicate:
         with pytest.raises(SpaceFolderDuplicateError if kind == "folder" else SpaceFileNameDuplicateError):
             await rename(11, "new.pdf")
         update.assert_not_awaited()
+        assert ports.state == {"committed": False, "rolled_back": True}
     else:
         result = await rename(11, "new.pdf")
         assert result.id == 11 and result.file_level_path == "/9" and result.file_name == "new.pdf"
-    if kind == "folder":
-        count.assert_awaited_once_with(7, "new.pdf", "/9", exclude_id=11)
-    else:
-        count.assert_awaited_once_with(7, "new.pdf", exclude_id=11)
+        update.assert_awaited_once_with(root=row, target_name="new.pdf")
+        assert ports.state == {"committed": True, "rolled_back": False}
+    ports.lock.assert_awaited_once_with(tenant_id=1, space_id=7)
+    ports.load.assert_awaited_once_with(tenant_id=1, space_id=7, file_id=11, for_update=True)
+    ports.conflict.assert_awaited_once_with(tenant_id=1, root=row, target_name="new.pdf")
+    assert row.file_level_path == "/9"
 
 
 async def test_gui_direct_ordinary_file_rejects_extension_change_before_name_update(monkeypatch):
@@ -485,16 +528,21 @@ async def test_gui_direct_ordinary_file_rejects_extension_change_before_name_upd
     from bisheng.knowledge.domain.services import knowledge_space_service as gui
 
     owner = gui.KnowledgeSpaceService.__new__(gui.KnowledgeSpaceService)
+    owner.login_user = SimpleNamespace(user_id=3, tenant_id=1)
     row = SimpleNamespace(id=11, knowledge_id=7, file_type=1, file_source=0, file_name="a.PDF")
     monkeypatch.setattr(owner, "_require_action", AsyncMock())
     monkeypatch.setattr(owner, "_get_file_for_action", AsyncMock(return_value=row))
     monkeypatch.setattr(owner, "_ensure_space_async_task_tenant_consistency", Mock())
     monkeypatch.setattr(gui.KnowledgeDao, "aquery_by_id", AsyncMock(return_value=SimpleNamespace(id=7)))
-    update = AsyncMock()
-    monkeypatch.setattr(gui.KnowledgeFileDao, "async_update", update)
+    ports = _direct_rename_ports(monkeypatch, gui, row)
+    update = ports.update
+    assert owner._rename_direct_resource.__func__ is gui.KnowledgeSpaceService._rename_direct_resource
     with pytest.raises(SpaceFileExtensionError):
         await owner.rename_file(11, "a.pdf")
     update.assert_not_awaited()
+    ports.conflict.assert_not_awaited()
+    assert row.file_name == "a.PDF"
+    assert ports.state == {"committed": False, "rolled_back": True}
 
 
 @pytest.mark.parametrize(

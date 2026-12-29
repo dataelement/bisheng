@@ -3910,21 +3910,51 @@ class KnowledgeSpaceService(KnowledgeUtils):
         folder = self._ensure_space_folder(folder, folder.knowledge_id)
         await self._require_action("folder", folder_id, "rename")
 
-        if (
-            await SpaceFileDao.count_folder_by_name(
-                folder.knowledge_id,
-                new_name,
-                folder.file_level_path,
-                exclude_id=folder_id,
-            )
-            > 0
-        ):
-            raise SpaceFolderDuplicateError()
-
-        folder.file_name = new_name
-        updated_folder = await KnowledgeFileDao.async_update(folder)
+        updated_folder = await self._rename_direct_resource(folder, new_name, is_folder=True)
         await KnowledgeDao.async_update_knowledge_update_time_by_id(folder.knowledge_id)
         return updated_folder
+
+    async def _rename_direct_resource(
+        self, resource: KnowledgeFile, new_name: str, *, is_folder: bool
+    ) -> KnowledgeFile:
+        """Serialize direct renames without entering the approval executor's UoW."""
+        from bisheng.knowledge.domain.repositories.knowledge_space_mutation_repository import (
+            KnowledgeSpaceMutationRepository,
+        )
+
+        tenant_id = get_current_tenant_id()
+        if tenant_id is None:
+            tenant_id = self.login_user.tenant_id
+        not_found = SpaceFolderNotFoundError if is_folder else SpaceFileNotFoundError
+        async with get_async_db_session() as session:
+            async with session.begin():
+                repository = KnowledgeSpaceMutationRepository(session)
+                space = await repository.lock_space(tenant_id=tenant_id, space_id=resource.knowledge_id)
+                if space is None:
+                    raise SpaceNotFoundError()
+                current = await repository.get_formal_file(
+                    tenant_id=tenant_id,
+                    space_id=resource.knowledge_id,
+                    file_id=resource.id,
+                    for_update=True,
+                )
+                if current is None or current.file_type != (FileType.DIR.value if is_folder else FileType.FILE.value):
+                    raise not_found()
+                if not is_folder:
+                    self._ensure_space_async_task_tenant_consistency(space, "rename_file")
+                    if current.file_source == FileSource.WEB_LINK.value:
+                        new_name = self._normalize_web_link_display_name(new_name)
+                    else:
+                        old_suffix = current.file_name.rsplit(".", 1)[-1] if "." in current.file_name else ""
+                        new_suffix = new_name.rsplit(".", 1)[-1] if "." in new_name else ""
+                        if old_suffix != new_suffix:
+                            raise SpaceFileExtensionError()
+                if await repository.direct_rename_name_conflicts(
+                    tenant_id=tenant_id, root=current, target_name=new_name
+                ):
+                    raise SpaceFolderDuplicateError() if is_folder else SpaceFileNameDuplicateError()
+                updated = await repository.apply_direct_rename(root=current, target_name=new_name)
+        return updated
 
     async def _delete_formal_resource(self, resource, *, operation_id=None) -> dict:
         from bisheng.knowledge.domain.services.knowledge_space_direct_delete_service import (
@@ -4667,28 +4697,12 @@ class KnowledgeSpaceService(KnowledgeUtils):
             raise SpaceNotFoundError()
         self._ensure_space_async_task_tenant_consistency(space, "rename_file")
 
-        if file_record.file_source == FileSource.WEB_LINK.value:
-            new_name = self._normalize_web_link_display_name(new_name)
-        else:
-            old_suffix = file_record.file_name.rsplit(".", 1)[-1] if "." in file_record.file_name else ""
-            new_suffix = new_name.rsplit(".", 1)[-1] if "." in new_name else ""
-            if old_suffix != new_suffix:
-                raise SpaceFileExtensionError()
-
-        if await SpaceFileDao.count_file_by_name(file_record.knowledge_id, new_name, exclude_id=file_id) > 0:
-            raise SpaceFileNameDuplicateError()
-
-        file_record.file_name = new_name
-        if file_record.file_source == FileSource.WEB_LINK.value:
-            metadata = file_record.user_metadata or {}
-            metadata["web_title"] = new_name
-            file_record.user_metadata = metadata
-        updated_file = await KnowledgeFileDao.async_update(file_record)
+        updated_file = await self._rename_direct_resource(file_record, new_name, is_folder=False)
 
         if updated_file.status == KnowledgeFileStatus.SUCCESS.value:
             rebuild_knowledge_file_chunk.delay(file_id=file_id)
-        await self.update_folder_update_time(file_record.file_level_path)
-        await KnowledgeDao.async_update_knowledge_update_time_by_id(file_record.knowledge_id)
+        await self.update_folder_update_time(updated_file.file_level_path)
+        await KnowledgeDao.async_update_knowledge_update_time_by_id(updated_file.knowledge_id)
         return updated_file
 
     # ── Move (F034) ───────────────────────────────────────────────────────────
