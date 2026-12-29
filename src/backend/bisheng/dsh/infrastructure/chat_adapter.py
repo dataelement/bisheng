@@ -1,6 +1,7 @@
 """Adapt text/tools through BishengLLM's public governed execution methods."""
 
 import asyncio
+import json
 from collections.abc import AsyncIterator
 from typing import Any
 
@@ -140,8 +141,6 @@ class ChatExecution:
             if not message.content:
                 output["content"] = None
         elif getattr(message, "tool_calls", None):
-            import json
-
             output["tool_calls"] = [
                 {
                     "id": call["id"],
@@ -169,6 +168,18 @@ class ChatExecution:
             try:
                 call = ToolCall.model_validate(raw)
             except ValidationError as exc:
+                # Never log the validation exception: its input can include the full tool arguments.
+                for error in exc.errors(include_input=False, include_url=False):
+                    cause = error.get("ctx", {}).get("error")
+                    if error["loc"] == ("function",) and isinstance(cause, json.JSONDecodeError):
+                        name = raw["function"]["name"]
+                        logger.warning(
+                            "DSH tool call validation failed tool={} finish_reason={} arguments_length={} valid_json=false",
+                            name if name in self.allowed_tool_names else "<unknown>",
+                            self.finish_reason,
+                            len(cause.doc),
+                        )
+                        break
                 raise DshUpstreamErrorError() from exc
             if call.id in ids or call.function.name not in self.allowed_tool_names:
                 raise DshUpstreamErrorError()
