@@ -11,10 +11,10 @@ describe("F050 unified permission entry structure", () => {
   it("registers the four create/settings routes behind the existing plugin gates", () => {
     const routes = source("routes/index.tsx");
 
-    expect(routes).toContain("path: 'knowledge/create'");
-    expect(routes).toContain("path: 'knowledge/space/:spaceId/settings'");
-    expect(routes).toContain("path: 'channel/create'");
-    expect(routes).toContain("path: 'channel/:channelId/settings'");
+    expect(routes).toContain('path: "knowledge/create"');
+    expect(routes).toContain('path: "knowledge/space/:spaceId/settings"');
+    expect(routes).toContain('path: "channel/create"');
+    expect(routes).toContain('path: "channel/:channelId/settings"');
     expect(routes).toContain('pluginId="knowledge_space"');
     expect(routes).toContain('pluginId="subscription"');
     expect(routes).toContain("default: module.KnowledgeSpaceSettingsPage");
@@ -24,8 +24,8 @@ describe("F050 unified permission entry structure", () => {
   it("gives knowledge create and settings pages an inner scrolling shell", () => {
     const layout = source("layouts/MainLayout.tsx");
 
-    expect(layout).toContain("path: '/knowledge/create'");
-    expect(layout).toContain("path: '/knowledge/space/:spaceId/settings'");
+    expect(layout).toContain('path: "/knowledge/create"');
+    expect(layout).toContain('path: "/knowledge/space/:spaceId/settings"');
     expect(layout).toContain("isKnowledgeSettingsRoute ||");
   });
 
@@ -64,7 +64,9 @@ describe("F050 unified permission entry structure", () => {
     expect(existsSync(join(process.cwd(), "src/pages/Subscription/ChannelPermissionDialog.tsx"))).toBe(false);
     expect(existsSync(join(process.cwd(), "src/pages/Subscription/ChannelShareDialog.tsx"))).toBe(false);
     expect(existsSync(join(process.cwd(), "src/pages/knowledge/CreateKnowledgeSpaceDrawer.tsx"))).toBe(false);
-    expect(detail).toContain("KnowledgeSpaceShareDialog");
+    expect(detail).toContain("<KnowledgeSpacePresentation");
+    expect(source("pages/knowledge/SpaceDetail/KnowledgeSpacePresentation.tsx")).toContain("<KnowledgeSpaceOverlays");
+    expect(source("pages/knowledge/SpaceDetail/KnowledgeSpaceOverlays.tsx")).toContain("<KnowledgeSpaceShareDialog");
     expect(permissionDialog).toContain("resourceType");
     expect(permissionDialog).toContain("resourceId");
   });

@@ -61,7 +61,7 @@ describe("F048 file preview and download boundary", () => {
     );
   });
 
-  it("keeps route preview free of permission checks and permission management", () => {
+  it("keeps permission management out of the route preview", () => {
     const source = readFileSync(
       resolve(
         process.cwd(),
@@ -70,8 +70,9 @@ describe("F048 file preview and download boundary", () => {
       "utf8",
     );
 
+    // The page may read the action summary to hide a download the user cannot perform.
     expect(source).not.toMatch(
-      /checkPermission|checkResourceAction|getMyResourcePermissions|getResourcePermissionContext|PermissionDialog|can_read|permission_id|setCanDownload/,
+      /checkPermission|checkResourceAction|getResourcePermissionContext|PermissionDialog|can_read|permission_id|setCanDownload/,
     );
     expect(source).toContain("getFilePreviewApi(spaceId, fileId)");
     expect(source).toContain("getFileDownloadApi(spaceId, fileId)");

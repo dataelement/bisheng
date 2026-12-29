@@ -15,6 +15,7 @@ const noop = () => undefined;
 
 jest.mock('~/hooks', () => ({
   useAuthContext: () => ({ isAuthenticated: true }),
+  useClientEnvironment: () => ({ channel: 'web' }),
   useLocalize: () => (key: string) => key,
   useNavScrolling: () => ({ containerRef: jest.requireActual('react').useRef(null), moveToTop: noop }),
   useScrollRevealRef: () => noop,

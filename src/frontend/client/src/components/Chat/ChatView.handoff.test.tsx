@@ -131,6 +131,7 @@ jest.mock('~/Providers', () => ({ useToastContext: () => ({ showToast: mockNoop 
 jest.mock('~/common', () => ({ NotificationSeverity: { WARNING: 'warning' } }));
 jest.mock('~/utils', () => ({ cn: (...values: unknown[]) => values.filter(Boolean).join(' ') }));
 jest.mock('./Landing', () => ({ __esModule: true, default: () => { mockLanding(); return <div>Welcome</div>; } }));
+jest.mock('~/components/Conversations/SearchHistory', () => ({ SearchHistory: () => null }));
 jest.mock('./DailyFeaturedApps', () => ({ DailyFeaturedApps: () => <div>Featured apps</div> }));
 jest.mock('./Presentation', () => ({ __esModule: true, default: ({ children }: { children: React.ReactNode }) => <>{children}</> }));
 jest.mock('~/components/Chat/AiChatInput', () => ({
