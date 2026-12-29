@@ -196,8 +196,9 @@ linsight:
   # 技能包解压后全部文件的总大小上限，单位 MB。实际生效值不低于上面的上传上限，
   # 也不超过 1024（每个选用该技能的任务启动时都会把整包拷进任务工作区，调大会拖慢任务启动）。
   skill_unpacked_max_size_mb: 500
-  # 灵思模型默认温度
-  default_temperature: 0
+  # 深度研究的模型温度。留空表示请求中不带温度，由模型厂商的默认值决定（推荐）。
+  # 模型管理的高级参数里写了 temperature 时，以高级参数为准，本项不生效。
+  default_temperature:
   # waiting_list_url 未配置时默认 null；字段类型为 str，保持省略，按需填写链接。
   # waiting_list_url: "https://example.com/waiting-list"
   # 技能包本地缓存目录，空值表示进程缓存目录下的 linsight_skills。

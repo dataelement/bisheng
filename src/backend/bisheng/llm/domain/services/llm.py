@@ -1453,6 +1453,7 @@ class LLMService:
             app_name=ApplicationTypeEnum.LINSIGHT.value,
             app_type=ApplicationTypeEnum.LINSIGHT,
             user_id=invoke_user_id,
+            prefer_model_temperature=True,
             **kwargs,
         )
 

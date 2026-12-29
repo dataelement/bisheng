@@ -439,7 +439,7 @@ LangChain StructuredTool
 | `max_steps` | `200` | 单个任务最大执行步骤数，防止死循环 |
 | `retry_num` | `3` | 模型调用失败重试次数 |
 | `retry_sleep` | `5` | 重试间隔（秒） |
-| `default_temperature` | `0` | 默认模型温度 |
+| `default_temperature` | 空 | 模型温度。模型高级参数里的 `temperature` 优先；两处都未设置时，请求中不带温度 |
 
 > 压缩时机不再由配置项决定：任务模式按所用模型的上下文长度计算（模型高级配置 `context_window`、Ollama 上下文长度字段或服务商接口），见 [F087 design](../../features/v3.0.0/087-context-window-budget/design.md)。`tool_buffer`、`max_file_num`、`max_knowledge_num`、`retry_temperature`、`file_content_length`、`max_file_content_num` 已于 F087 删除，旧配置里留着也不影响启动。
 

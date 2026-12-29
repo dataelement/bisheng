@@ -73,7 +73,7 @@ _REPEAT_EXEMPT_TOOLS = frozenset({"ask_user"})
 _REPEAT_LENIENT_TOOLS = frozenset({"write_todos", "ls", "glob"})
 _REPEAT_LENIENT_MULTIPLIER = 3
 
-# The nudge carries the COUNT on purpose. With temperature=0 (the linsight default)
+# The nudge carries the COUNT on purpose. With temperature=0 (a common setting)
 # and a tool_call_id that never changes, the offloaded ToolMessage is byte-identical
 # every round, so context(n+1) is a deterministic function of context(n) — a fixed
 # point that greedy decoding can never leave on its own. A monotonically changing
