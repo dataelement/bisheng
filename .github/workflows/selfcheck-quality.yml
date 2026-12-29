@@ -53,7 +53,8 @@ jobs:
             fi
           } >> "$GITHUB_STEP_SUMMARY"
 
-  backend:
+  # Only the self-check and setup guide tests; the other backend groups are in backend-regression.yml.
+  selfcheck-backend:
     runs-on: ubuntu-latest
     # Normally under 2 minutes; without a limit a hung test holds the runner for 6 hours.
     timeout-minutes: 10
