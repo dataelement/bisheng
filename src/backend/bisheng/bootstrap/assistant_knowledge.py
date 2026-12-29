@@ -6,12 +6,19 @@ Identity is closure-bound by the server and is not part of a model's arguments.
 
 # ruff: noqa: RUF001 - Chinese tool prompts intentionally use full-width punctuation.
 
-from functools import partial
-
 from langchain_core.tools import StructuredTool
 from starlette.requests import Request
 
 from bisheng.core.context.tenant import get_current_tenant_id
+
+
+def _bind_native_tool(adapter, tool_name, schema):
+    """Expose a plain coroutine for ToolNode's type-hint introspection."""
+
+    async def invoke(**arguments):
+        return await adapter.invoke(tool_name, schema, **arguments)
+
+    return invoke
 
 
 async def build_assistant_space_tools(*, user_id: int, tenant_id: int, space_ids: list[int]):
@@ -51,7 +58,7 @@ async def build_assistant_space_tools(*, user_id: int, tenant_id: int, space_ids
             name=name,
             description=description,
             args_schema=schema,
-            coroutine=partial(adapter.invoke, name, schema),
+            coroutine=_bind_native_tool(adapter, name, schema),
         )
         for name, schema, description in definitions
     ]

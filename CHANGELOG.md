@@ -5,6 +5,10 @@
 
 ## [Unreleased]
 
+### Fixed（本地候选，Issue 166）
+
+- 原生知识空间工具以独立普通异步闭包替代partial绑定，兼容真实ToolNode的类型提示检查；工具schema、身份、权限与业务服务不变。真实框架RED后新增26项、局部组合32项通过；尚未双轮审查、提交或部署，模型401未解决。详见[专项说明](docs/native-toolnode-166.md)及[PROJECTWIKI](PROJECTWIKI.md)（ref #166）。
+
 ### Deployment verification（105 验证）
 - Issue152：PR153／154／155 合并后，按 `174e993330` 在 105 切换 API、worker 及 client。575 项本地回归、实际 OAuth 6／17 工具发现、8 项核心协议检查、merged 套件三项混合目录上传和 Chromium 可见性／类型规则对照通过；不支持样本正式记录为零。保留上游 503 的解析失败样本及完整验收未完成状态，不代表正式发布；对应 [PROJECTWIKI](PROJECTWIKI.md) 和 [105 核对](docs/105-suite-feature-deployment.md)。
 

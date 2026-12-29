@@ -1,10 +1,20 @@
 # PROJECTWIKI
 
+## 本轮验收修复状态（2026-12-29）
+
+Issue163 的 PR164 已合并，105 API／worker 当前为 `e7e3c7c06b`；原失败 152 KB 文件同 ID／同内容正常重试后解析完成，MCP 检索、标签读写及标签过滤检索通过。实际 v5 新大／小样本也均解析完成；新大样本约 407 秒，含一次 SDK 重试等待，未证实该等待的网络／上游内部原因，未改模型配置。
+
+Issue165 的 PR167 已合并，683 项组合回归通过，独立 Codex 49／50、48／50；105 尚待更新名称校验。Issue166 已完成真实 ToolNode RED/GREEN、628 项原顺序组合及两轮 Codex 46／50、46／50，当前合并前准备；与165整合后再统一验证，不改正式环境。完整67项仍未全部验收，模型401及多用户前置分开保留。下文候选描述为开发时点记录，最新状态以本节及后续现场记录为准。
+
 ## 新入口重命名名称边界（Issue 165，本地候选）
 
 复核 delta：`name` 单字段 strict string，拒绝 Python bytes/bytearray 在 before validator 之后隐式解码；6 项 RED，修后 80 项模型测试通过，JSON 字符串语义及 expected_name 不变。修后独立双轮结论待主线程补齐。
 
 MCP 与原生助手共用的 `KnowledgeSpaceRenameInput.name` 按 GUI 执行 JS trim 与 UTF-16 加权 50 上限，包含完整后缀。`expected_name` 保留原有无长度上限、无裁剪的精确快照；历史 HTTP、GUI 与 mutation 不改。边界 RED/GREEN、surrogate 本地测试、覆盖率及既有 500 新名断言整合项见 [专项说明](docs/rename-gui-name-165.md)，对应 [CHANGELOG](CHANGELOG.md)。当前仅本地修改，双轮独立 Codex 由主线程执行，未提交、推送或部署，不能记为 105 N05 验收通过。
+
+## Issue 166：原生ToolNode绑定修复（本地候选）
+
+真实StructuredTool/ToolNode已复现partial类型提示检查TypeError；改为外层绑定adapter/工具名/schema的普通异步闭包，不改变身份、权限或Service。新增26项、含既有边界的局部回归32项通过；完整模块局部覆盖55%，闭包新增可执行语句全部覆盖。未提交、未推送、未部署，主线程双轮审查及105验收待完成；模型401独立保留。准确runner、RED/GREEN和覆盖边界见[专项说明](docs/native-toolnode-166.md)，对应[CHANGELOG](CHANGELOG.md)。
 
 ## 105 解析失败修复（Issue 163，候选）
 
