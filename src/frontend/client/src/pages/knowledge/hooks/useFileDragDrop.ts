@@ -33,6 +33,8 @@ interface UseFileDragDropOptions {
     uploadSizeLimits?: UploadSizeLimits;
     /** Whether ETL4LM service is deployed; controls which extensions/MIME types are accepted. */
     enableEtl4lm?: boolean;
+    mediaEnabled?: boolean;
+    supportedExtensions?: readonly string[];
 }
 
 /**
@@ -46,6 +48,8 @@ export function useFileDragDrop({
     maxFileSizeMB,
     uploadSizeLimits,
     enableEtl4lm = false,
+    mediaEnabled = false,
+    supportedExtensions,
 }: UseFileDragDropOptions) {
     const localize = useLocalize();
     const dragCounter = useRef(0);
@@ -54,8 +58,8 @@ export function useFileDragDrop({
         () => uploadSizeLimits ?? { defaultMaxMB: limitMB, mediaMaxMB: limitMB },
         [uploadSizeLimits, limitMB],
     );
-    const allowedMime = useMemo(() => getAllowedMimeTypes(enableEtl4lm), [enableEtl4lm]);
-    const allowedExt = useMemo(() => getAllowedExtensions(enableEtl4lm), [enableEtl4lm]);
+    const allowedMime = useMemo(() => getAllowedMimeTypes(enableEtl4lm, mediaEnabled), [enableEtl4lm, mediaEnabled]);
+    const allowedExt = useMemo(() => getAllowedExtensions(enableEtl4lm, mediaEnabled, supportedExtensions), [enableEtl4lm, mediaEnabled, supportedExtensions]);
 
     const validateDragItems = useCallback((items: DataTransferItemList): string | null => {
         if (items.length > MAX_UPLOAD_COUNT) return localize("com_knowledge.max_upload_count", { 0: MAX_UPLOAD_COUNT });

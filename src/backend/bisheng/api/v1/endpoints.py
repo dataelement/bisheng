@@ -17,6 +17,7 @@ from bisheng.common.models.config import Config, ConfigDao, ConfigKeyEnum
 from bisheng.common.services.config_service import settings as bisheng_settings
 from bisheng.core.cache.redis_manager import get_redis_client_sync
 from bisheng.core.cache.utils import save_uploaded_file, upload_file_to_minio
+from bisheng.knowledge.domain.services.upload_type_policy import UPLOAD_TYPES, current_upload_extensions
 from bisheng.utils import generate_uuid, get_request_ip
 
 # build router
@@ -37,26 +38,9 @@ if bisheng_settings.debug:
         return resp_200()
 
 
-# Static list of file extensions the platform advertises as uploadable (returned
-# by GET /env, consumed by frontend accept lists). OFD is supported by default
-# (F032): converted to PDF at parse time, no config gate.
-UNS_SUPPORT_FORMATS = [
-    "doc",
-    "docx",
-    "ppt",
-    "pptx",
-    "xls",
-    "xlsx",
-    "txt",
-    "md",
-    "html",
-    "pdf",
-    "csv",
-    "wps",
-    "dps",
-    "et",
-    "ofd",
-]
+# Compatibility export; the policy owns the authoritative extension source.
+
+UNS_SUPPORT_FORMATS = list(UPLOAD_TYPES["documents"])
 
 
 @router.get("/env")
@@ -64,15 +48,13 @@ def get_env():
     from bisheng import __version__
 
     """Get environment variable parameters"""
-    uns_support = list(UNS_SUPPORT_FORMATS)
+    uns_support = list(current_upload_extensions())
 
     # Image parsing depends on whichever loader_provider is selected (etl4lm /
     # mineru / paddle_ocr) actually having a url configured — see
     # `KnowledgeConf.image_parser_enabled`.
     knowledge_conf = bisheng_settings.get_knowledge()
     image_parser_enabled = knowledge_conf.image_parser_enabled
-    if image_parser_enabled:
-        uns_support.extend(["png", "jpg", "jpeg", "bmp"])
 
     env = {}
     if isinstance(bisheng_settings.environment, str):
@@ -80,13 +62,13 @@ def get_env():
     else:
         env = copy.deepcopy(bisheng_settings.environment)
 
-    env["uns_support"] = uns_support
     if bisheng_settings.get_from_db("office_url"):
         env["office_url"] = bisheng_settings.get_from_db("office_url")
     # add tips from settings
     env["dialog_tips"] = bisheng_settings.get_from_db("dialog_tips")
     # add env dict from settings
     env.update(bisheng_settings.get_from_db("env") or {})
+    env["uns_support"] = uns_support
     env["pro"] = bisheng_settings.get_system_login_method().bisheng_pro
     env["dashboard_pro"] = bisheng_settings.get_system_login_method().dashboard_pro
     env["capabilities"] = {**(env.get("capabilities") or {}), "folder_delete_status": True}

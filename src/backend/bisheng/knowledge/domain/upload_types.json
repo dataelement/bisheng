@@ -1,0 +1,6 @@
+{
+  "documents": ["doc", "docx", "ppt", "pptx", "xls", "xlsx", "txt", "md", "html", "pdf", "csv", "wps", "dps", "et", "ofd"],
+  "images": ["png", "jpg", "jpeg", "bmp"],
+  "audio": ["mp3", "wav", "m4a", "aac", "flac", "ogg"],
+  "video": ["mp4", "mov", "avi", "mkv", "webm"]
+}

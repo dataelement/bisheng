@@ -13,6 +13,18 @@ from bisheng.open_mcp.upload import (
     validate_outbound_url,
 )
 
+pytestmark = pytest.mark.usefixtures("configured_upload_type_source")
+
+
+@pytest.mark.parametrize("name", ["payload.exe", "payload.pdf "])
+async def test_type_rejection_precedes_decode_without_trimming_suffix(monkeypatch, name):
+    from bisheng.common.errcode.knowledge import KnowledgeFileNotSupportedError
+
+    source = KnowledgeFileUploadInput(knowledge_id=7, file_name=name, content_base64="YQ==")
+    with pytest.raises(KnowledgeFileNotSupportedError):
+        async with prepared_upload(source):
+            pass
+
 
 @pytest.mark.asyncio
 async def test_prepared_base64_upload_decodes_and_removes_temporary_file(monkeypatch):
