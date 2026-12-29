@@ -587,6 +587,26 @@ async def test_interrupted_copy_recovers_without_removing_personal_file(env, sta
         assert settled == result
 
 
+async def test_disabled_storage_returns_v1_error_code(monkeypatch):
+    from fastapi import FastAPI
+    from httpx import ASGITransport, AsyncClient
+
+    from bisheng.common.dependencies.personal_files import personal_file_user
+    from bisheng.dsh.api.endpoints.work_files import router
+    from bisheng.dsh.infrastructure import work_files as storage
+    from bisheng.main import handle_http_exception
+
+    monkeypatch.setattr(storage, "tenant_capacity", lambda: 0)
+    app = FastAPI(exception_handlers={HTTPException: handle_http_exception})
+    app.include_router(router, prefix="/api/v1")
+    app.dependency_overrides[personal_file_user] = lambda: SimpleNamespace(tenant_id=1, user_id=1)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.get("/api/v1/dsh/work-files")
+    assert response.status_code == 200
+    assert response.json()["status_code"] == 503
+    assert response.json()["data"]["code"] == "work_storage_disabled"
+
+
 async def test_disabled_feature_still_reclaims_old_objects(env, monkeypatch):
     from bisheng.dsh.infrastructure import work_files as storage
 

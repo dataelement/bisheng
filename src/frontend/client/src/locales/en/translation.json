@@ -31,7 +31,7 @@
     "emptyWork": "No work files yet",
     "emptyChat": "No chat files yet",
     "chatHint": "Files created in chats appear here automatically.",
-    "workHint": "Work files appear here after you upload them from the desktop app.",
+    "workHint": "Once your organization enables Work file storage, files uploaded from the desktop app appear here.",
     "viewAll": "View all files",
     "clear": "Clear filters",
     "loadMore": "Load more",

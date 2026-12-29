@@ -35,6 +35,7 @@ function StorageUsage({ identity }: { identity: string }) {
   const { data } = useQuery({
     queryKey: [...EFFECTIVE_QUOTA_QUERY_KEY, identity],
     queryFn: getEffectiveQuotaApi,
+    refetchOnWindowFocus: true,
     retry: false,
     cacheTime: 0,
   });
