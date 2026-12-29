@@ -1,5 +1,7 @@
 """Host-only Desktop credential exchange; the response contains an HttpOnly cookie value."""
 
+from json import JSONDecodeError
+
 from fastapi import APIRouter, Depends, Request
 
 from bisheng.common.errcode.dsh import DshInvalidAccessTokenError
@@ -18,4 +20,12 @@ router = APIRouter(route_class=DshRoute)
 async def web_session(request: Request, runtime: DshRuntime = Depends(get_runtime)):
     if len(request.headers.getlist("authorization")) != 1:
         raise DshInvalidAccessTokenError()
-    return await create_web_session(runtime, request.headers["authorization"])
+    max_age = None
+    try:
+        payload = await request.json()
+    except (JSONDecodeError, ValueError):
+        # Older clients post an empty body. A missing lifetime keeps the default.
+        payload = None
+    if isinstance(payload, dict):
+        max_age = payload.get("max_age")
+    return await create_web_session(runtime, request.headers["authorization"], max_age)

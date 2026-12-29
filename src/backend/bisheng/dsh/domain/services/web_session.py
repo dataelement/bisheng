@@ -10,6 +10,19 @@ from bisheng.dsh.domain.services.access import principal_scope
 from bisheng.user.application.platform_authentication import bind_platform_activity
 
 PREFIX = "dsh:web-session:"
+DEFAULT_WEB_SESSION_TTL = 300
+MAX_WEB_SESSION_TTL = 86400
+
+
+def requested_web_session_ttl(max_age) -> int:
+    """Installed clients omit max_age and keep the 300 second lifetime.
+
+    A new client asks for up to one day. Anything else, including a bool, is
+    treated as omitted so a bad field cannot stretch or shrink the cookie.
+    """
+    if type(max_age) is not int or max_age < 30:
+        return DEFAULT_WEB_SESSION_TTL
+    return min(max_age, MAX_WEB_SESSION_TTL)
 
 
 async def session_store():
@@ -18,7 +31,7 @@ async def session_store():
     return (await get_redis_client()).async_connection
 
 
-async def create_web_session(runtime, authorization: str) -> dict:
+async def create_web_session(runtime, authorization: str, max_age=None) -> dict:
     from bisheng.user.domain.models.user import UserDao
     from bisheng.user.domain.services.auth import AuthJwt
 
@@ -27,7 +40,7 @@ async def create_web_session(runtime, authorization: str) -> dict:
     principal = await runtime.access.authenticate(authorization)
     # authenticate verified this exact JWT, including its expiration and grant.
     claims = jwt.decode(authorization[7:], options={"verify_signature": False})
-    ttl = min(300, int(claims["exp"]) - int(time.time()))
+    ttl = min(requested_web_session_ttl(max_age), int(claims["exp"]) - int(time.time()))
     if ttl < 30:
         raise DshInvalidAccessTokenError()
     with principal_scope(principal):

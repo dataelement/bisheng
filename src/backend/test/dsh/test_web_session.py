@@ -200,9 +200,35 @@ async def test_registered_exchange_route_owns_desktop_credentials(monkeypatch, h
     assert decoded == []
     if status == 200:
         assert response.json() == {"cookie": "browser-cookie", "expires_in": 300}
-        exchange.assert_awaited_once_with(runtime, "Bearer desktop")
+        exchange.assert_awaited_once_with(runtime, "Bearer desktop", None)
     else:
         exchange.assert_not_awaited()
+
+
+async def test_exchange_route_forwards_an_explicit_lifetime(monkeypatch):
+    import httpx
+    from fastapi import FastAPI
+
+    from bisheng.dsh.api.dependencies import get_runtime
+    from bisheng.dsh.api.endpoints import web_session as endpoint
+    from bisheng.dsh.api.router import router
+    from bisheng.utils.http_middleware import CustomMiddleware
+
+    exchange = AsyncMock(return_value={"cookie": "browser-cookie", "expires_in": 86400})
+    monkeypatch.setattr(endpoint, "create_web_session", exchange)
+    app = FastAPI()
+    app.add_middleware(CustomMiddleware)
+    app.include_router(router, prefix="/api/v1")
+    runtime = SimpleNamespace()
+    app.dependency_overrides[get_runtime] = lambda: runtime
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="https://bisheng.example") as client:
+        response = await client.post(
+            "/api/v1/dsh/web-session",
+            headers=[("Authorization", "Bearer desktop")],
+            json={"max_age": 86400},
+        )
+    assert response.status_code == 200
+    exchange.assert_awaited_once_with(runtime, "Bearer desktop", 86400)
 
 
 async def test_exchange_uses_real_jwt_signer_with_bounded_lifetime(monkeypatch):
@@ -294,3 +320,36 @@ async def test_legacy_bridge_preserves_verified_platform_principal_compatibility
     assert result["cookie"] == "compatibility-cookie"
     assert 30 <= result["expires_in"] <= 300
     assert redis.set.call_args.args[1] == legacy_shaped
+
+
+@pytest.mark.parametrize(
+    "max_age,remaining,expected",
+    [
+        (None, 90, 90),
+        (86400, 90, 90),
+        (86400, 100_000, 86400),
+        (86401, 100_000, 86400),
+        (120, 100_000, 120),
+        ("86400", 100_000, 300),
+        (True, 100_000, 300),
+    ],
+)
+async def test_exchange_honours_an_explicit_lifetime_and_keeps_the_default(monkeypatch, max_age, remaining, expected):
+    redis = SimpleNamespace(set=AsyncMock())
+    monkeypatch.setattr(web_session, "session_store", AsyncMock(return_value=redis))
+    monkeypatch.setattr(web_session.time, "time", lambda: 1_000)
+    access = "Bearer " + jwt.encode({"exp": 1_000 + remaining}, "fixture-signing-key-long-enough-32", algorithm="HS256")
+    runtime = SimpleNamespace(
+        access=SimpleNamespace(authenticate=AsyncMock(return_value=principal())),
+        settings=DshSettings(),
+    )
+    user = SimpleNamespace(user_name="Alice", token_version=3, delete=0)
+    with (
+        patch("bisheng.user.domain.models.user.UserDao.aget_user", AsyncMock(return_value=user)),
+        patch("bisheng.user.domain.services.auth.AuthJwt") as auth,
+    ):
+        auth.return_value.create_access_token.return_value = "browser-cookie"
+        result = await web_session.create_web_session(runtime, access, max_age)
+    assert result["expires_in"] == expected
+    assert redis.set.call_args.kwargs["ex"] == expected
+    assert auth.return_value.create_access_token.call_args.kwargs["expires_in"] == expected
