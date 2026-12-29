@@ -16,7 +16,6 @@ jest.mock('~/hooks', () => ({
   useLocalize: () => (key: string) => key,
 }));
 jest.mock('@bisheng/ui', () => ({ Tooltip: ({ children }: { children: React.ReactNode }) => children }));
-jest.mock('bisheng-icons', () => ({ Outlined: { Search: () => null, FolderClose: () => null } }));
 
 function Screen() {
   const location = useLocation();
@@ -59,9 +58,63 @@ it('opens from Ctrl+K, waits for composition, navigates and returns to live chat
   await screen.findByText('Plan');
   fireEvent.keyDown(input, { key: 'Enter' });
   await screen.findByText('/app/old/flow/10');
-  expect(await screen.findByText('a+b')).toHaveProperty('tagName', 'STRONG');
+  expect(await screen.findByText('a+b')).toHaveAttribute('data-search-match');
   fireEvent.click(screen.getByText('conversationSearch.latest'));
   await waitFor(() => expect(screen.queryByText('a+b')).toBeNull());
+});
+
+it('fills a tall viewport without a scroll event and stops on a repeated offset', async () => {
+  jest.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(500);
+  jest.spyOn(Element.prototype, 'scrollHeight', 'get').mockReturnValue(500);
+  const search = jest.mocked(searchConversations);
+  search.mockImplementation(async (_, offset) => ({
+    items: [{ chat_id: String(offset), title: `Offset ${offset}`, flow_type: 15, flow_id: '', updated: '' }],
+    total: 21, next: 10, indexing: false,
+  }));
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter>
+        <Screen />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+  fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+  await screen.findByText('Offset 10');
+  fireEvent.scroll(screen.getByRole('listbox').parentElement!);
+  expect(search.mock.calls.map(([, offset]) => offset)).toEqual([0, 10]);
+});
+
+it('scrolls beyond the first ten recent chats and stops after the last page', async () => {
+  const search = jest.mocked(searchConversations);
+  const items = Array.from({ length: 21 }, (_, index) => ({
+    chat_id: String(index), title: `Chat ${index + 1}`, flow_type: 15, flow_id: '', updated: '',
+  }));
+  search.mockImplementation(async (_, offset) => ({
+    items: items.slice(offset, offset + 10), total: items.length,
+    next: offset + 10 < items.length ? offset + 10 : null, indexing: false,
+  }));
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter>
+        <Screen />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+  fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+  await screen.findByText('Chat 10');
+  const list = screen.getByRole('listbox').parentElement!;
+  expect(list).toHaveClass('overflow-y-auto', 'overscroll-contain');
+  expect(screen.getAllByRole('option')).toHaveLength(10);
+  Object.defineProperties(list, { scrollHeight: { value: 800 }, clientHeight: { value: 200 } });
+  fireEvent.scroll(list, { target: { scrollTop: 200 } });
+  expect(search).toHaveBeenCalledTimes(1);
+  fireEvent.scroll(list, { target: { scrollTop: 550 } });
+  await screen.findByText('Chat 20');
+  fireEvent.scroll(list, { target: { scrollTop: 600 } });
+  await screen.findByText('Chat 21');
+  fireEvent.scroll(list);
+  expect(screen.getAllByRole('option')).toHaveLength(21);
+  expect(search.mock.calls.map(([word, offset]) => [word, offset])).toEqual([['', 0], ['', 10], ['', 20]]);
 });
 
 it('keeps a history window while the live answer changes and pages in both directions', async () => {
@@ -84,7 +137,7 @@ it('keeps a history window while the live answer changes and pages in both direc
     </MemoryRouter>
   );
   const { rerender } = render(view('partial'));
-  const node = (await screen.findByText('hit')).parentElement!.parentElement!.parentElement!;
+  const node = (await screen.findByText('hit')).closest<HTMLElement>('.overflow-y-auto')!;
   Object.defineProperties(node, { scrollHeight: { value: 800 }, clientHeight: { value: 200 } });
   node.scrollTop = 20;
   fireEvent.scroll(node);

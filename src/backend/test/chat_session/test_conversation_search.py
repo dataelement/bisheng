@@ -146,7 +146,12 @@ def test_http_search_and_history(monkeypatch):
         service, "get_redis_client_sync", lambda: SimpleNamespace(connection=SimpleNamespace(exists=lambda key: 0))
     )
     recent = client.post("/chat/search", json={}).json()["data"]
-    assert len(recent["items"]) == 10
+    assert len(recent["items"]) == 10 and recent["next"] == 10 and recent["total"] == 21
+    second = client.post("/chat/search", json={"keyword": "  ", "offset": recent["next"]}).json()["data"]
+    assert len(second["items"]) == 10 and second["next"] == 20
+    last = client.post("/chat/search", json={"offset": second["next"]}).json()["data"]
+    assert len(last["items"]) == 1 and last["next"] is None
+    assert {hit["chat_id"] for batch in (recent, second, last) for hit in batch["items"]} == {str(i) for i in range(21)}
     assert len(client.post("/chat/search", json={"keyword": "budget", "offset": 20}).json()["data"]["items"]) == 1
     page = client.post("/chat/search", json={"keyword": "ALLOWANCE"}).json()["data"]
     assert page["total"] == 1 and page["items"][0]["target"] == "v:old"
