@@ -44,7 +44,7 @@ export default function HeaderTitle({
   // Only compact web layouts merge the app title into MobileNav.
   if (
     capabilities?.hasHostChatHeader ||
-    (channel === "web" && (isNarrowViewport || (isAppChatRoute && isCompactViewport)))
+    (channel === "web" && isNarrowViewport)
   ) {
     return null;
   }
