@@ -1,4 +1,4 @@
-"""Exercise signature, update metadata and target boundaries without real signing material."""
+"""Exercise delivery metadata, hashes and target boundaries (AC2)."""
 
 import json
 from base64 import b64encode
@@ -8,8 +8,6 @@ from zipfile import ZipFile
 
 import pytest
 import yaml
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
 from bisheng.dsh.domain.services.update_archive import extract_release
 
@@ -19,11 +17,7 @@ def digest(data):
 
 
 @pytest.fixture
-def bundle(monkeypatch):
-    key = Ed25519PrivateKey.generate()
-    public = key.public_key().public_bytes(Encoding.PEM, PublicFormat.SubjectPublicKeyInfo)
-    monkeypatch.setenv("BISHENG_UPDATE_PUBLIC_KEY", public.decode())
-
+def bundle():
     def make(arch="x64", mac=False, change=None, version="1.7.1", feed_version="1.7.1", size=4):
         installer = f"bisheng-mac-{arch}.dmg" if mac else "bisheng-windows-x64-setup.exe"
         upgrade = f"bisheng-mac-{arch}.zip" if mac else installer
@@ -46,7 +40,6 @@ def bundle(monkeypatch):
             "sha512": {name: digest(value) for name, value in data.items()},
         }
         data["release.json"] = json.dumps(info).encode()
-        data["release.sig"] = key.sign(data["release.json"])
         if change:
             change(data)
         file = BytesIO()
@@ -67,7 +60,7 @@ def test_release(bundle, tmp_path, mac, arch):
     assert (tmp_path / info["installer"]).read_bytes() == (b"installer" if mac else b"test")
     assert (tmp_path / info["blockmap"]).read_bytes() == b"delta"
     assert (tmp_path / info["manifest"]).is_file()
-    assert not (tmp_path / "release.sig").exists()
+    assert not (tmp_path / "release.json").exists()
 
 
 @pytest.mark.parametrize(
@@ -77,8 +70,7 @@ def test_release(bundle, tmp_path, mac, arch):
         {"feed_version": "1.7.0"},
         {"arch": "arm64"},
         {"size": 9},
-        {"change": lambda files: files.pop("release.sig")},
-        {"change": lambda files: files.update({"release.sig": b"fake"})},
+        {"change": lambda files: files.pop("release.json")},
         {"change": lambda files: files.update({"release.json": b"{}"})},
         {"change": lambda files: files.update({"bisheng-windows-x64-setup.exe": b"edit"})},
         {"change": lambda files: files.update({"../outside": b"x"})},
@@ -93,11 +85,15 @@ def test_reject_invalid_delivery(bundle, tmp_path, kwargs):
         extract_release(bundle(**kwargs), tmp_path, "sample")
 
 
-def test_edition_and_trust_required(bundle, tmp_path, monkeypatch):
+def test_reject_legacy_delivery_before_extraction(bundle, tmp_path):
+    legacy = bundle(mac=True, change=lambda files: files.update({"release.sig": b"old"}))
+    with pytest.raises(ValueError, match="重新封装"):
+        extract_release(legacy, tmp_path, "sample")
+    assert not list(tmp_path.iterdir())
+
+
+def test_edition_and_valid_zip_required(bundle, tmp_path):
     with pytest.raises(ValueError, match="发行版"):
         extract_release(bundle(), tmp_path, "other")
-    monkeypatch.delenv("BISHENG_UPDATE_PUBLIC_KEY")
-    with pytest.raises(ValueError, match="公钥"):
-        extract_release(bundle(), tmp_path, "sample")
     with pytest.raises(ValueError, match="损坏"):
         extract_release(BytesIO(b"invalid"), tmp_path, "sample")
