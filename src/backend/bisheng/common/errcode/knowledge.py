@@ -1,4 +1,5 @@
 from .base import BaseErrorCode
+from .server import SystemConfigInvalidError
 
 
 #  Return error code related to the knowledge base module, function module code:109
@@ -40,6 +41,11 @@ class KnowledgeFileDamagedError(BaseErrorCode):
 class KnowledgeFileNotSupportedError(BaseErrorCode):
     Code: int = 10914
     Msg: str = "Parsing of this type of file is not supported, please check and upload again"
+
+
+class KnowledgeUploadCapabilitiesUnavailableError(SystemConfigInvalidError):
+    # Reuse the existing configuration error code and its translations.
+    Msg: str = "Upload type rules are unavailable; no upload was performed. Retry capability discovery later."
 
 
 class KnowledgeEtl4lmTimeoutError(BaseErrorCode):

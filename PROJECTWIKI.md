@@ -55,6 +55,77 @@ HTTPS 测试使用临时证书、合成凭据和 `userid`、`wecom` 映射。HTT
 
 ## 知识库检索逐条独立展示（1125）
 
+## Issue172：审批改名前置冲突本地GREEN候选
+
+基于PR171合并780af955，RED checkpoint为8b09920164。main独立4 RED / 5 PASS并审查后授权A+B：仅repository三个已有异常导入和两个拒绝分支，目的占用目录18012/文件18023，原名变化18074并精确指定旧名变化msg；worker、executor、direct170、其他判重和异常路径不改。
+
+冻结9项真实MySQL已9 PASS（52.03秒）；补真实失败原因/旧分支/无效token后29 PASS（86.52秒），整个build_rename_manifest行15/15、分支12/12均100%。既有审批rename/move saga26、worker33、暂态4、重试耗尽7，合计70 PASS（17.22秒）；原170真实59项另进程PASS（67.86秒），不是main全部88的替代。test172保持f6e09c6ab…，170冻结3文件未变；源码和两份172测试已冻结供main复核。见[GREEN证据与准确命令](docs/approval-rename-172-green.md)。
+
+主线程已独立运行全部88真实MySQL通过（150.97秒、63条依赖/原DAO弃用警告）及709组合通过（54.84秒、3条既有警告），完整manifest覆盖仍为15/15行、12/12分支。这些本地结果不等于105 DM验收，双轮独立Codex各45/50、无阻塞；合并由主线程另行记录。现场精确request/task关联未完整证明；原queued恢复仍按[方案](docs/approval-rename-172-plan.md)另审，不执行、不扩public endpoint。未远程或部署；170尚未部署。下文历史RED/候选描述保留，最新状态以本节和GREEN报告为准。
+
+## Issue170：并发重命名回归与修复准备（2026-12-29）
+
+当前 105 API／worker 已为 `1539a8e6d483d71a71914839e7f9c13312d439ed`，名称与原生 ToolNode 修复已合并部署；709 项组合回归、真实工作台读及文件／文件夹改名与后代关系核对通过。下文165／166合并前描述保留为历史，不代表当前部署状态。完整67项仍未全部完成，正式环境未访问。
+
+N20发现 direct rename 的判重和更新分离。真实导入 Service／Repository 的独占临时 MySQL 回归由主线程独立实跑：两项同名竞争 RED、四项串行及行锁释放对照通过，无 setup／teardown 错误；不以 AST、SQLite 或单人双连接观察代替。此检查点仅新增测试与计划，生产实现尚未改变；默认未选中门禁不启动 Docker 或修改网络。计划、证据及边界分别见[原子改名计划](docs/atomic-rename-170-plan.md)、[RED 证据](docs/atomic-rename-170-red.md)和[变更记录](CHANGELOG.md)。本地 MySQL 不能冒充105的DM验证，后续仍需固定行为回归、最小实现、覆盖、双轮复核、合并后仅105验证。
+
+GREEN候选（RED检查点37aa5a0b9d之后）：仅两个direct rename经私有helper使用空间→资源→原判重谓词current read→同session更新/commit，副作用出锁后。审批executor调用链不变，未新增依赖、迁移、schema或名称限制。冻结核心6项真实MySQL测试通过（49.92秒），追加边界后59项通过（111.98秒）；五个变更函数行62/62、分支24/24（100%），含四项direct/审批准备及cutover原语双向行锁互斥。完整外部审批saga、相关组合、双轮独立审查和合并后105 DM验证尚未完成。详见[GREEN候选报告](docs/atomic-rename-170-green.md)。
+
+## 本轮验收修复状态（2026-12-29）
+
+Issue163 的 PR164 已合并，105 API／worker 当前为 `e7e3c7c06b`；原失败 152 KB 文件同 ID／同内容正常重试后解析完成，MCP 检索、标签读写及标签过滤检索通过。实际 v5 新大／小样本也均解析完成；新大样本约 407 秒，含一次 SDK 重试等待，未证实该等待的网络／上游内部原因，未改模型配置。
+
+Issue165 的 PR167 已合并，683 项组合回归通过，独立 Codex 49／50、48／50；105 尚待更新名称校验。Issue166 已完成真实 ToolNode RED/GREEN、628 项原顺序组合及两轮 Codex 46／50、46／50，当前合并前准备；与165整合后再统一验证，不改正式环境。完整67项仍未全部验收，模型401及多用户前置分开保留。下文候选描述为开发时点记录，最新状态以本节及后续现场记录为准。
+
+## 新入口重命名名称边界（Issue 165，本地候选）
+
+复核 delta：`name` 单字段 strict string，拒绝 Python bytes/bytearray 在 before validator 之后隐式解码；6 项 RED，修后 80 项模型测试通过，JSON 字符串语义及 expected_name 不变。修后独立双轮结论待主线程补齐。
+
+MCP 与原生助手共用的 `KnowledgeSpaceRenameInput.name` 按 GUI 执行 JS trim 与 UTF-16 加权 50 上限，包含完整后缀。`expected_name` 保留原有无长度上限、无裁剪的精确快照；历史 HTTP、GUI 与 mutation 不改。边界 RED/GREEN、surrogate 本地测试、覆盖率及既有 500 新名断言整合项见 [专项说明](docs/rename-gui-name-165.md)，对应 [CHANGELOG](CHANGELOG.md)。当前仅本地修改，双轮独立 Codex 由主线程执行，未提交、推送或部署，不能记为 105 N05 验收通过。
+
+## Issue 166：原生ToolNode绑定修复（本地候选）
+
+真实StructuredTool/ToolNode已复现partial类型提示检查TypeError；改为外层绑定adapter/工具名/schema的普通异步闭包，不改变身份、权限或Service。新增26项、含既有边界的局部回归32项通过；完整模块局部覆盖55%，闭包新增可执行语句全部覆盖。未提交、未推送、未部署，主线程双轮审查及105验收待完成；模型401独立保留。准确runner、RED/GREEN和覆盖边界见[专项说明](docs/native-toolnode-166.md)，对应[CHANGELOG](CHANGELOG.md)。
+
+## 105 解析失败修复（Issue 163，候选）
+
+真实失败资源是 152 KB 脚本样本，30 字节内联样本及 38 字节脚本样本解析成功；先前归因已纠正。原 167 分片聚合输入可复现供应方输入超限；同一内容按最多 32 条顺序调用，六批返回完整 167 向量。历史 502／503 的供应方内部机制没有直接证据，不与当前 400 混同。
+
+候选在现有 embedding 调用内增加数量和保守 ASCII JSON 输入预算，不截断正文、不改模型配置，异常仍使整次调用失败。RED、回归、两轮独立 Codex、合并及 105 原资源正常重试依次执行；当前尚未部署或完成全部验收。边界与回滚见 [专项说明](docs/105-embedding-input-limit.md)，对应 [CHANGELOG](CHANGELOG.md)。
+
+## 105 两项功能验证进度（2026-12-29，Issue 152）
+
+PR153／154／155 已合并，105 API、worker 与 client 当前功能源码对应 `174e99333085b8846c32cb31e8388d8fc76674a8`；业务代码与 Codex 已复核树一致，组合回归再次 575 项通过。用户本次明确以 Codex 结论推进，不等待 Claude，不等于历史 Claude 首轮已经完成。
+
+105 实际 OAuth 只读 6 项、读写 17 项，8 项核心协议检查通过；套件固定三个目录输入 uploaded／skipped／uploaded。真实 Chromium 中改名后的目录、文件及后代关系可见，上传输入与 MCP 当前 30 种支持类型一致；保留员工租户上下文的只读数据库核验中，不支持样本正式记录为零。完整 67 项、审批／并发矩阵及千问桌面客户端仍未全部验收。
+
+三项已上传样本有两项解析成功，152 KB 脚本样本遇上游 503（原记录误归为内联样本，Issue 163 已按资源关联纠正），保留失败，不重传或修改模型。API／worker／client 使用版本化镜像，旧容器保留；普通／托管／OAuth 网关、OCR、机器人和授权成功页不变，正式环境未访问。部署方式见 [105 核对](docs/105-suite-feature-deployment.md)，阶段证据见 [助手说明](docs/suite-assistant-integration.md)与 [CHANGELOG](CHANGELOG.md)。下文候选阶段描述为历史记录。
+
+## 专家套件两项能力的助手接入（候选，Issue 152）
+
+详见[助手接入说明](docs/suite-assistant-integration.md)。私有助手及工作台对已选知识空间绑定实际操作者，复用 GUI 文件、文件夹重命名及权限审批服务；原有 MCP 上传在同一连接增加动态类型预检。匿名、开放 API 和机器人默认不增加原生管理工具。候选依赖任务 150／151，尚未合并或在 105 验收。
+
+本地组合已完成 575 项相关回归；客户端生产构建通过，严格类型检查的 10 项诊断在隔离原始基线复现。共用类型判断取名函数见 `knowledge/domain/upload_file_name.py`；新增三个助手相关模块含分支覆盖合计 92%。用户明确本次以 Codex 复核结论推进，不再等待 Claude；该结论不替代 105 或真实客户端验证。合并源码、兼容核查、版本化镜像及回滚顺序见 [105 部署核对](docs/105-suite-feature-deployment.md)；变更记录见 [CHANGELOG](CHANGELOG.md)。
+
+补充独立审查发现内部 Request 无 client 会使真实改名命令构建失败；已补真实构建器的 RED 回归，并使无网络来源返回可空审计 IP，不伪造来源，不改授权与审批。修正及待复核状态见助手接入说明。
+
+### 设计决策与缺陷复盘（Issue 152）
+
+- 根因：内部请求没有网络客户端，审计帮助函数却假定 client 必存在；工厂模拟遮蔽了实际命令构建链路。
+- 修正与影响：保留真实构建器的失败测试；可空审计来源沿用既有变更命令，不伪造客户端，不改权限、审批或网络请求原行为。
+- 预防：工具适配测试必须保留至少一个实际业务命令构建路径，不能只凭注册表或 Mock 工厂证明接线完成；经验见 [错误知识库](.Codex/memory/error-knowledge.md)。
+- 当前验证：修正后组合 575 项通过；规定双轮审查、真实中间件和 105 仍未完成。
+## 专家套件重命名接入（Issue #150，基线 b6a1f06e）
+
+新增 `bisheng_knowledge_file_rename`，文件和文件夹共用可信 `Request/login_user` 的 `KnowledgeSpaceRenameService`，复用 GUI 的权限、直接改名与审批服务。MCP 包装仅取得已认证调用身份；原生助手接线由主线程另行集成。契约、调用图、测试及已知并发/撤回限制见 [后端重命名说明](docs/suite-resource-rename.md)，对应 [变更记录](CHANGELOG.md)。本地测试不代表 105 验收；PR 保持草稿，审查与部署由主线程统一执行。
+## 专家套件上传类型共享规则（Issue 151）
+
+本轮接口文档入口为 [重命名与上传类型能力 OpenAPI 源码](docs/api/expert-suite-rename-upload-types.openapi.yaml)：能力契约核对 `e5805768cb`，rename 契约核对 `7d793d973a`，仅包含 1 个新增 HTTP 查询和 2 个新 MCP 工具页，均标记 developing。此项只完成本地文档和验证，不表示已集成部署、已导入 Apifox 或已发布。
+
+上传支持范围统一由知识领域 `upload_types.json` 与当前图片/音视频配置生成，GUI `/env.uns_support`、生成回退快照、MCP/HTTP 只读能力及正式注册/替换校验使用同源规则。能力只读不授予上传权限；未知规则与有效零支持严格区分。实现路径、冻结 schema、验证层级、回滚和未完成的主线程集成/105 验收见 [专项实现说明](docs/suite-upload-types-151.md)；变更记录见 [CHANGELOG](CHANGELOG.md)。普通聊天附件与个人临时知识库不扩入本次范围。
+
+本文档记录中粮 1125 分支上“知识库检索逐条独立展示”功能的设计和实现，面向后续维护者。范围只限该功能，不覆盖整个毕昇仓库；仓库级文档见 `docs/` 和 `features/`。变更记录见 [CHANGELOG.md](./CHANGELOG.md)。
+
 ## 1. 项目概述
 
 - 目标：深度思考中的每次知识库检索显示为独立的一行，让用户一眼看出检索了什么、命中多少条、搜了哪个知识库。
@@ -150,3 +221,5 @@ flowchart LR
 ## 7. 变更日志
 
 见 [CHANGELOG.md](./CHANGELOG.md)。
+
+Issue170主线程复核增量：独立59项真实MySQL回归通过，五函数62/62行、24/24分支；两轮独立Codex各45/50。原709组合在仅修正runner真实类预载和五项旧单测repository端口后全部通过，保留3条既有警告。五项原业务断言保留，真实direct helper未被替换，固定RED三文件逐字未变。105仍1539；新候选未部署，真实DM与完整审批saga单列未验收。详见[GREEN报告](docs/atomic-rename-170-green.md)及[CHANGELOG](CHANGELOG.md)（ref #170）。

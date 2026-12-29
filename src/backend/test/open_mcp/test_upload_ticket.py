@@ -10,11 +10,15 @@ from pydantic import ValidationError
 
 from bisheng.bootstrap import open_api_knowledge as oak
 from bisheng.common.errcode.open_api import OpenApiScopeMissingError
-from bisheng.open_api.domain.context import OpenApiPrincipal, reset_current_open_api_principal, set_current_open_api_principal
+from bisheng.open_api.domain.context import (
+    OpenApiPrincipal,
+    reset_current_open_api_principal,
+    set_current_open_api_principal,
+)
 from bisheng.open_api.domain.scopes import OPEN_API_SCOPE_MAP, UPLOAD_ONCE_SCOPE, OpenApiScopeMarker, open_api_scope
 from bisheng.open_api.domain.services.access_context import open_api_access_context
-from bisheng.open_mcp import contracts
 from bisheng.open_endpoints.domain.schemas.filelib import OpenUploadTokenRequest
+from bisheng.open_mcp import contracts
 
 READ = "knowledge:read"
 WRITE = "knowledge:write"
@@ -24,9 +28,15 @@ MB = 1024 * 1024
 def _principal(scopes, *, credential_id=88, actor_kind="natural_person"):
     person = actor_kind == "natural_person"
     return OpenApiPrincipal(
-        credential_id=credential_id, actor_kind=actor_kind, actor_id=24, actor_name="holder", tenant_id=9,
-        resource_owner_user_id=24, scopes=frozenset(scopes),
-        authorization_subject_type="user" if person else "service_account", authorization_subject_id=24,
+        credential_id=credential_id,
+        actor_kind=actor_kind,
+        actor_id=24,
+        actor_name="holder",
+        tenant_id=9,
+        resource_owner_user_id=24,
+        scopes=frozenset(scopes),
+        authorization_subject_type="user" if person else "service_account",
+        authorization_subject_id=24,
         effective_user_id=24 if person else None,
     )
 
@@ -71,8 +81,15 @@ def test_file_size_must_be_between_one_byte_and_ten_megabytes(size):
         OpenUploadTokenRequest.model_validate({"knowledge_id": 1, "file_size": size})
 
 
-@pytest.mark.parametrize("payload", [{"file_size": 5}, {"knowledge_id": 1}, {"knowledge_id": 0, "file_size": 5},
-                                      {"knowledge_id": 1, "file_size": 5, "extra": 1}])
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"file_size": 5},
+        {"knowledge_id": 1},
+        {"knowledge_id": 0, "file_size": 5},
+        {"knowledge_id": 1, "file_size": 5, "extra": 1},
+    ],
+)
 def test_binding_fields_are_required_and_checked(payload):
     with pytest.raises(ValidationError):
         OpenUploadTokenRequest.model_validate(payload)
@@ -124,7 +141,12 @@ async def _issue(monkeypatch, redis, *, principal, authorize=None, **binding):
 @pytest.mark.asyncio
 async def test_issue_binds_space_folder_and_size_and_returns_them(monkeypatch, redis):
     result, calls = await _issue(
-        monkeypatch, redis, principal=_principal({READ, WRITE}), knowledge_id=101, parent_id=7, file_size=3 * MB,
+        monkeypatch,
+        redis,
+        principal=_principal({READ, WRITE}),
+        knowledge_id=101,
+        parent_id=7,
+        file_size=3 * MB,
     )
     assert result["upload_path"] == "/api/v2/filelib/file/101"
     assert result["parent_id"] == 7 and result["max_bytes"] == 3 * MB and result["ttl_seconds"] == 600
@@ -140,16 +162,29 @@ async def test_no_permission_on_the_space_means_nothing_is_issued(monkeypatch, r
         raise HTTPException(status_code=403, detail="no upload permission")
 
     with pytest.raises(HTTPException):
-        await _issue(monkeypatch, redis, principal=_principal({READ, WRITE}), authorize=deny,
-                     knowledge_id=101, parent_id=None, file_size=10)
+        await _issue(
+            monkeypatch,
+            redis,
+            principal=_principal({READ, WRITE}),
+            authorize=deny,
+            knowledge_id=101,
+            parent_id=None,
+            file_size=10,
+        )
     assert redis.values == {}
 
 
 @pytest.mark.asyncio
 async def test_an_upload_credential_cannot_issue_another_one(monkeypatch, redis):
     with pytest.raises(HTTPException) as exc:
-        await _issue(monkeypatch, redis, principal=_principal({UPLOAD_ONCE_SCOPE}),
-                     knowledge_id=101, parent_id=None, file_size=10)
+        await _issue(
+            monkeypatch,
+            redis,
+            principal=_principal({UPLOAD_ONCE_SCOPE}),
+            knowledge_id=101,
+            parent_id=None,
+            file_size=10,
+        )
     assert exc.value.status_code == 403 and redis.values == {}
 
 
@@ -157,16 +192,23 @@ async def test_an_upload_credential_cannot_issue_another_one(monkeypatch, redis)
 @pytest.mark.parametrize("size", [0, 1024 * MB + 1])
 async def test_issue_rejects_out_of_range_sizes(monkeypatch, redis, size):
     with pytest.raises(HTTPException) as exc:
-        await _issue(monkeypatch, redis, principal=_principal({READ, WRITE}),
-                     knowledge_id=101, parent_id=None, file_size=size)
+        await _issue(
+            monkeypatch, redis, principal=_principal({READ, WRITE}), knowledge_id=101, parent_id=None, file_size=size
+        )
     assert exc.value.status_code == 400
 
 
 @pytest.mark.asyncio
 async def test_only_personal_token_holders_get_an_upload_credential(monkeypatch, redis):
     with pytest.raises(HTTPException):
-        await _issue(monkeypatch, redis, principal=_principal({READ, WRITE}, actor_kind="service_account"),
-                     knowledge_id=101, parent_id=None, file_size=10)
+        await _issue(
+            monkeypatch,
+            redis,
+            principal=_principal({READ, WRITE}, actor_kind="service_account"),
+            knowledge_id=101,
+            parent_id=None,
+            file_size=10,
+        )
 
 
 # ── 使用 ──
@@ -223,7 +265,11 @@ def _context(principal, marker, write_enabled=True):
         return SimpleNamespace(enabled=True, data_scope="all_visible", write_enabled=write_enabled)
 
     return open_api_access_context(
-        authorization="Bearer x", headers=[], marker=marker, on_behalf_of=None, end_user=None,
+        authorization="Bearer x",
+        headers=[],
+        marker=marker,
+        on_behalf_of=None,
+        end_user=None,
         credential_validator=validate,
         settings_obj=SimpleNamespace(open_api=SimpleNamespace(pat_enabled=True)),
         tenant_setting_service=SimpleNamespace(get_policy=get_policy),
@@ -245,8 +291,12 @@ def _identity(monkeypatch):
 
 def _marker(scope, *, also=None, write=False, pat=False):
     return OpenApiScopeMarker(
-        scope=scope, modes=frozenset({"S", "D"}), session=False, pat_allowed=pat or write,
-        allow_personal_write=write, also_scope=also,
+        scope=scope,
+        modes=frozenset({"S", "D"}),
+        session=False,
+        pat_allowed=pat or write,
+        allow_personal_write=write,
+        also_scope=also,
     )
 
 
@@ -258,11 +308,15 @@ async def test_the_upload_endpoint_accepts_the_upload_credential(_identity):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("marker", [
-    _marker(READ, pat=True),
-    _marker(WRITE, write=True),
-    _marker(WRITE, write=True, also=None),
-], ids=["read-endpoints", "other-write-endpoints", "upload-token-issue"])
+@pytest.mark.parametrize(
+    "marker",
+    [
+        _marker(READ, pat=True),
+        _marker(WRITE, write=True),
+        _marker(WRITE, write=True, also=None),
+    ],
+    ids=["read-endpoints", "other-write-endpoints", "upload-token-issue"],
+)
 async def test_every_other_endpoint_refuses_the_upload_credential(_identity, marker):
     with pytest.raises(OpenApiScopeMissingError):
         async with _context(_principal({UPLOAD_ONCE_SCOPE}), marker):

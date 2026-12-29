@@ -56,7 +56,7 @@ async def test_reupload_uses_only_live_folder_and_preserves_restore_conflict(fol
     assert await recycle.restore_name_conflicts(session, 1, await session.get(Entry, 5), None)
 
 
-async def test_explicit_target_rejected_until_restored(folder_session, monkeypatch):
+async def test_explicit_target_rejected_until_restored(folder_session, monkeypatch, configured_upload_type_source):
     from bisheng.knowledge.domain.services import knowledge_space_service as space
 
     session = folder_session
@@ -68,7 +68,7 @@ async def test_explicit_target_rejected_until_restored(folder_session, monkeypat
     owner = space.KnowledgeSpaceService(None, SimpleNamespace(user_id=7, user_name="editor"))
     owner._get_folder_for_action = AsyncMock(return_value=await session.get(KnowledgeFile, 41))
     owner._require_action = AsyncMock()
-    command = SimpleNamespace(action="upload", space_id=8, source_parent_id=41)
+    command = SimpleNamespace(action="upload", space_id=8, source_parent_id=41, file_name="notes.txt")
     with pytest.raises(space.SpaceFolderNotFoundError):
         await owner._load_space_listing_scope(8, 41)
     with pytest.raises(space.SpaceFileChangeInvalidStateError):

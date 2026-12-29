@@ -15,7 +15,7 @@ from bisheng.worker.knowledge import file_worker
 
 
 @pytest.fixture
-def replacement(monkeypatch):
+def replacement(monkeypatch, configured_upload_type_source):
     service = space.KnowledgeSpaceService(None, SimpleNamespace(user_id=7, user_name="editor"))
     source = SimpleNamespace(
         id=42,

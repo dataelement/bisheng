@@ -1,3 +1,4 @@
+import uploadTypes from "./knowledgeUploadTypes.generated.json";
 import { FileStatus, FileType, type KnowledgeFile } from "~/api/knowledge";
 import i18next from "i18next";
 
@@ -139,8 +140,8 @@ export function isKnowledgeItemRetryable(file: KnowledgeFile): boolean {
 }
 
 // ─── File upload constants ──────────────────────────────────────────
-export const AUDIO_FILE_EXTENSIONS = ["mp3", "wav", "m4a", "aac", "flac", "ogg"] as const;
-export const VIDEO_FILE_EXTENSIONS = ["mp4", "mov", "avi", "mkv", "webm"] as const;
+export const AUDIO_FILE_EXTENSIONS = uploadTypes.audio;
+export const VIDEO_FILE_EXTENSIONS = uploadTypes.video;
 export const IMAGE_FILE_EXTENSIONS = ["png", "jpg", "jpeg", "bmp", "gif", "webp"] as const;
 export const MEDIA_FILE_EXTENSIONS = [
     ...AUDIO_FILE_EXTENSIONS,
@@ -151,17 +152,9 @@ export const MEDIA_FILE_EXTENSIONS = [
  * Allowed file extensions for upload with ETL4LM enabled and capability switches applied.
  * Prefer `getAllowedExtensions(enableEtl4lm)` for runtime-correct lists.
  */
-export const ALLOWED_EXTENSIONS = [
-    "pdf", "ofd", "txt", "docx", "ppt", "pptx", "md", "html",
-    "xls", "xlsx", "csv", "doc", "png", "jpg", "jpeg", "bmp",
-    "wps", "dps", "et",
-] as const;
+export const ALLOWED_EXTENSIONS: readonly string[] = [...uploadTypes.documents, ...uploadTypes.images];
 
-/** Subset used when ETL4LM is NOT deployed — drops images. */
-const ALLOWED_EXTENSIONS_NO_ETL4LM: readonly string[] = [
-    "pdf", "ofd", "txt", "docx", "doc", "ppt", "pptx", "md", "html", "xls", "xlsx", "csv",
-    "wps", "dps", "et",
-];
+const ALLOWED_EXTENSIONS_NO_ETL4LM: readonly string[] = uploadTypes.documents;
 
 const MEDIA_MIME_TYPES = [
     "audio/mpeg", "audio/mp3", "audio/wav", "audio/x-wav", "audio/mp4", "audio/m4a", "audio/x-m4a",
@@ -200,8 +193,10 @@ export const FILE_INPUT_ACCEPT = ALLOWED_EXTENSIONS.map(e => `.${e}`).join(",");
 /** Returns extension list based on whether ETL4LM is deployed. */
 export function getAllowedExtensions(
     enableEtl4lm: boolean,
-    mediaEnabled = false
+    mediaEnabled = false,
+    supportedExtensions?: readonly string[],
 ): readonly string[] {
+    if (supportedExtensions !== undefined) return supportedExtensions;
     const extensions = enableEtl4lm ? ALLOWED_EXTENSIONS : ALLOWED_EXTENSIONS_NO_ETL4LM;
     const extensionsWithoutMedia = extensions.filter(
         (extension) => !(MEDIA_FILE_EXTENSIONS as readonly string[]).includes(extension)
@@ -228,9 +223,10 @@ export function getAllowedMimeTypes(
 /** Returns the `<input accept="">` value for the current ETL4LM mode. */
 export function getFileInputAccept(
     enableEtl4lm: boolean,
-    mediaEnabled = false
+    mediaEnabled = false,
+    supportedExtensions?: readonly string[],
 ): string {
-    return getAllowedExtensions(enableEtl4lm, mediaEnabled).map((e) => `.${e}`).join(",");
+    return getAllowedExtensions(enableEtl4lm, mediaEnabled, supportedExtensions).map((e) => `.${e}`).join(",");
 }
 
 /** Default maximum single file size in MB (used when env config is not available) */

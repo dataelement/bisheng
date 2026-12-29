@@ -52,6 +52,7 @@ async def test_list_tools_returns_only_principal_visible_tools():
         "bisheng_knowledge_file_list",
         "bisheng_knowledge_recycle_list",
         "bisheng_knowledge_tag_list",
+        "bisheng_knowledge_upload_capabilities",
     }
 
 
@@ -160,9 +161,7 @@ async def test_call_tool_unknown_name_is_rejected_by_mcp_protocol_before_executi
     token = set_current_open_api_principal(_principal())
     try:
         result = await _handler(runtime, types.CallToolRequest)(
-            types.CallToolRequest(
-                params=types.CallToolRequestParams(name="not_allowlisted", arguments={})
-            )
+            types.CallToolRequest(params=types.CallToolRequestParams(name="not_allowlisted", arguments={}))
         )
     finally:
         reset_current_open_api_principal(token)
@@ -217,10 +216,13 @@ async def test_real_streamable_http_initialize_then_stateless_list(monkeypatch):
     runtime = create_open_mcp_runtime()
     headers = {"Accept": "application/json, text/event-stream"}
     transport = httpx.ASGITransport(app=runtime.app)
-    async with runtime.lifespan(), httpx.AsyncClient(
-        transport=transport,
-        base_url="http://localhost",
-    ) as client:
+    async with (
+        runtime.lifespan(),
+        httpx.AsyncClient(
+            transport=transport,
+            base_url="http://localhost",
+        ) as client,
+    ):
         initialized = await client.post(
             MCP_PATH,
             headers=headers,
@@ -244,4 +246,4 @@ async def test_real_streamable_http_initialize_then_stateless_list(monkeypatch):
     assert initialized.status_code == 200
     assert initialized.json()["result"]["protocolVersion"] == "2025-11-25"
     assert listed.status_code == 200
-    assert len(listed.json()["result"]["tools"]) == 19
+    assert len(listed.json()["result"]["tools"]) == 21

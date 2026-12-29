@@ -54,6 +54,8 @@ from bisheng.knowledge.domain.services.knowledge_space_mutation_executor import 
     UploadStepDispatchContext,
 )
 
+pytestmark = pytest.mark.usefixtures("configured_upload_type_source")
+
 
 @pytest_asyncio.fixture
 async def upload_engine():
@@ -247,9 +249,9 @@ async def test_approved_upload_preserves_auto_tag_policy(upload_engine, monkeypa
     set_current_tenant_id(42)
     request_id, _ = await _seed_upload_bundle(upload_engine, open_api_upload=open_api_upload)
     await _executor(upload_engine, _SideEffects(upload_engine)).execute(request_id=request_id)
-    file, = await _rows(upload_engine, KnowledgeFile)
+    (file,) = await _rows(upload_engine, KnowledgeFile)
     assert ("_open_api_upload" in json.loads(file.split_rule)) is open_api_upload
-    space, = await _rows(upload_engine, Knowledge)
+    (space,) = await _rows(upload_engine, Knowledge)
     space.auto_tag_enabled = True
     monkeypatch.setattr(file_worker.KnowledgeFileDao, "get_file_by_ids", lambda _: [file])
     monkeypatch.setattr(file_worker.KnowledgeFileDao, "update_file_status", Mock())
@@ -302,20 +304,30 @@ async def test_approved_reupload_creates_new_file_and_preserves_recycled_origina
     set_current_tenant_id(42)
     request_id, _ = await _seed_upload_bundle(upload_engine)
     async with AsyncSession(upload_engine) as session, session.begin():
-        session.add_all([
-            KnowledgeFile(id=50, tenant_id=42, knowledge_id=8, file_name="quarterly.pdf", md5="sha256-content"),
-            KnowledgeSpaceRecycleEntry(
-                id=1, tenant_id=42, space_id=8, resource_id=50, file_type=1, file_name="quarterly.pdf",
-                deleter_id=7, operation_key="file:50", state=RecycleState.TRASHED, created_at=datetime.now(UTC),
-            ),
-            KnowledgeSpaceRecycleMember(tenant_id=42, space_id=8, resource_id=50, file_type=1, entry_id=1),
-        ])
+        session.add_all(
+            [
+                KnowledgeFile(id=50, tenant_id=42, knowledge_id=8, file_name="quarterly.pdf", md5="sha256-content"),
+                KnowledgeSpaceRecycleEntry(
+                    id=1,
+                    tenant_id=42,
+                    space_id=8,
+                    resource_id=50,
+                    file_type=1,
+                    file_name="quarterly.pdf",
+                    deleter_id=7,
+                    operation_key="file:50",
+                    state=RecycleState.TRASHED,
+                    created_at=datetime.now(UTC),
+                ),
+                KnowledgeSpaceRecycleMember(tenant_id=42, space_id=8, resource_id=50, file_type=1, entry_id=1),
+            ]
+        )
 
     await _executor(upload_engine, _SideEffects(upload_engine)).execute(request_id=request_id)
-    request, = await _rows(upload_engine, KnowledgeSpaceFileChangeRequest)
+    (request,) = await _rows(upload_engine, KnowledgeSpaceFileChangeRequest)
     assert request.executed_resource_id != 50
     assert {row.id for row in await _rows(upload_engine, KnowledgeFile)} == {50, request.executed_resource_id}
-    member, = await _rows(upload_engine, KnowledgeSpaceRecycleMember)
+    (member,) = await _rows(upload_engine, KnowledgeSpaceRecycleMember)
     assert member.resource_id == 50
 
 
@@ -543,6 +555,23 @@ async def test_approved_upload_rejects_stage_metadata_drift_before_formal_rows(u
     assert await _rows(upload_engine, KnowledgeFile) == []
     assert await _rows(upload_engine, KnowledgeSpaceFileChangeExecutionStep) == []
     assert side_effects.events == []
+
+
+async def test_capability_disabled_after_approval_creates_no_formal_graph_or_tasks(upload_engine, monkeypatch):
+    from bisheng.common.errcode.knowledge import KnowledgeFileNotSupportedError
+    from bisheng.knowledge.domain.services import upload_type_policy
+
+    set_current_tenant_id(42)
+    request_id, _ = await _seed_upload_bundle(upload_engine, relative_path="Root/quarterly.pdf")
+    monkeypatch.setattr(upload_type_policy, "current_upload_extensions", lambda: ())
+    effects = _SideEffects(upload_engine)
+    with pytest.raises(KnowledgeFileNotSupportedError):
+        await _executor(upload_engine, effects).execute(request_id=request_id)
+    assert await _rows(upload_engine, KnowledgeFile) == []
+    assert await _rows(upload_engine, KnowledgeDocument) == []
+    assert await _rows(upload_engine, KnowledgeDocumentVersion) == []
+    assert await _rows(upload_engine, KnowledgeSpaceFileChangeExecutionStep) == []
+    assert effects.events == []
 
 
 async def test_runtime_validator_rejects_permission_revoked_after_approval(upload_engine):
@@ -856,19 +885,31 @@ async def test_approved_folder_upload_recreates_trashed_directory(upload_engine)
     set_current_tenant_id(42)
     request_id, _ = await _seed_upload_bundle(upload_engine, relative_path="reports/quarterly.pdf")
     async with AsyncSession(upload_engine) as session, session.begin():
-        session.add_all([
-            KnowledgeFile(id=50, tenant_id=42, knowledge_id=8, file_type=0, file_name="reports", file_level_path=""),
-            KnowledgeSpaceRecycleEntry(
-                id=1, tenant_id=42, space_id=8, resource_id=50, file_type=0, file_name="reports",
-                deleter_id=7, operation_key="folder:50", state=RecycleState.TRASHED, created_at=datetime.now(UTC),
-            ),
-            KnowledgeSpaceRecycleMember(tenant_id=42, space_id=8, resource_id=50, file_type=0, entry_id=1),
-        ])
+        session.add_all(
+            [
+                KnowledgeFile(
+                    id=50, tenant_id=42, knowledge_id=8, file_type=0, file_name="reports", file_level_path=""
+                ),
+                KnowledgeSpaceRecycleEntry(
+                    id=1,
+                    tenant_id=42,
+                    space_id=8,
+                    resource_id=50,
+                    file_type=0,
+                    file_name="reports",
+                    deleter_id=7,
+                    operation_key="folder:50",
+                    state=RecycleState.TRASHED,
+                    created_at=datetime.now(UTC),
+                ),
+                KnowledgeSpaceRecycleMember(tenant_id=42, space_id=8, resource_id=50, file_type=0, entry_id=1),
+            ]
+        )
 
     await _executor(upload_engine, _SideEffects(upload_engine)).execute(request_id=request_id)
     rows = await _rows(upload_engine, KnowledgeFile)
-    new_folder, = [row for row in rows if row.file_name == "reports" and row.id != 50]
-    uploaded, = [row for row in rows if row.file_name == "quarterly.pdf"]
+    (new_folder,) = [row for row in rows if row.file_name == "reports" and row.id != 50]
+    (uploaded,) = [row for row in rows if row.file_name == "quarterly.pdf"]
     assert uploaded.file_level_path == f"/{new_folder.id}"
-    member, = await _rows(upload_engine, KnowledgeSpaceRecycleMember)
+    (member,) = await _rows(upload_engine, KnowledgeSpaceRecycleMember)
     assert member.resource_id == 50

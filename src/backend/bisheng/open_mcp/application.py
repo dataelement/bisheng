@@ -136,7 +136,9 @@ async def list_knowledge(*, request: Request, command, version_repo, doc_repo, f
             cursor=command.cursor,
         )
     if command.resource_type == KnowledgeTypeEnum.SPACE.value:
-        return await _space_service(request, login_user, version_repo, doc_repo, file_repo).alist_mine_and_joined_cursor(
+        return await _space_service(
+            request, login_user, version_repo, doc_repo, file_repo
+        ).alist_mine_and_joined_cursor(
             name=command.name,
             page_size=command.page_size,
             cursor=command.cursor,
@@ -269,6 +271,20 @@ async def retrieve_knowledge(*, request: Request, command, version_repo) -> Retr
     return RetrieveResp(chunks=chunks, total=len(chunks))
 
 
+async def get_upload_capabilities(*, request: Request, command, version_repo, doc_repo, file_repo):
+    from bisheng.knowledge.domain.services.knowledge_upload_capability_service import get_target_upload_capabilities
+    from bisheng.open_mcp.contracts import UploadCapabilitiesData
+
+    login_user = await get_open_api_operator_async()
+    answer = await get_target_upload_capabilities(
+        login_user=login_user,
+        knowledge_id=command.knowledge_id,
+        parent_id=command.parent_id,
+        space_service_factory=lambda: _space_service(request, login_user, version_repo, doc_repo, file_repo),
+    )
+    return UploadCapabilitiesData.model_validate(answer)
+
+
 async def ensure_upload_allowed(*, request: Request, command, version_repo, doc_repo, file_repo) -> None:
     """Reject inaccessible upload targets before decoding or downloading file bytes."""
     login_user = await get_open_api_operator_async()
@@ -397,14 +413,33 @@ async def delete_knowledge_files(*, request: Request, file_ids: list[int]) -> No
     await legacy_delete_knowledge_files(request, await get_open_api_operator_async(), file_ids)
 
 
+async def rename_space_resource(*, request: Request, command):
+    """Bind the MCP principal to the transport-independent trusted-identity adapter."""
+    from bisheng.bootstrap.open_api_knowledge import build_knowledge_space_rename_service
+    from bisheng.open_api.domain.context import get_current_open_api_principal
+
+    principal = get_current_open_api_principal()
+    operator = await get_open_api_operator_async()
+    supports_approval = not (
+        principal is not None and principal.actor_kind == "service_account" and principal.mode == "S"
+    )
+    async with knowledge_repositories() as repos:
+        service = build_knowledge_space_rename_service(
+            request=request,
+            login_user=operator,
+            knowledge_file_repo=repos.file,
+            version_repo=repos.version,
+            doc_repo=repos.document,
+            supports_approval=supports_approval,
+        )
+        return await service.rename(command)
+
+
 async def _recycle_owner(request: Request, space_id: int, repos: Repositories):
     operator = await get_open_api_operator_async()
     tenant_id = get_current_tenant_id()
     space = await KnowledgeDao.aquery_by_id(space_id)
-    if (
-        tenant_id is None or operator.tenant_id != tenant_id or space is None
-        or space.tenant_id != tenant_id
-    ):
+    if tenant_id is None or operator.tenant_id != tenant_id or space is None or space.tenant_id != tenant_id:
         raise SpaceNotFoundError()
     if space.type != KnowledgeTypeEnum.SPACE.value:
         raise HTTPException(
@@ -427,7 +462,10 @@ async def list_space_recycle(*, request: Request, command):
     async with knowledge_repositories() as repos:
         owner = await _recycle_owner(request, command.knowledge_id, repos)
         return await KnowledgeSpaceRecycleService(owner).list_items(
-            command.knowledge_id, keyword=command.keyword, page_size=command.page_size, cursor=command.cursor,
+            command.knowledge_id,
+            keyword=command.keyword,
+            page_size=command.page_size,
+            cursor=command.cursor,
         )
 
 
@@ -442,8 +480,12 @@ async def create_space_folder(*, request: Request, command):
         owner = await _recycle_owner(request, command.knowledge_id, repos)
         folder = await owner.add_folder(command.knowledge_id, command.name.strip(), command.parent_id)
     return {
-        "id": folder.id, "knowledge_id": command.knowledge_id, "parent_id": command.parent_id,
-        "file_name": folder.file_name, "file_type": folder.file_type, "create_time": folder.create_time,
+        "id": folder.id,
+        "knowledge_id": command.knowledge_id,
+        "parent_id": command.parent_id,
+        "file_name": folder.file_name,
+        "file_type": folder.file_type,
+        "create_time": folder.create_time,
     }
 
 
@@ -468,8 +510,11 @@ async def set_space_file_tags(*, request: Request, command):
     async with knowledge_repositories() as repos:
         owner = await _recycle_owner(request, command.knowledge_id, repos)
         updated = await owner.update_file_tags(
-            command.knowledge_id, command.file_id, tag_ids,
-            expected_tag_ids=command.expected_tag_ids, open_api=True,
+            command.knowledge_id,
+            command.file_id,
+            tag_ids,
+            expected_tag_ids=command.expected_tag_ids,
+            open_api=True,
         )
     return {"file_id": command.file_id, "tag_ids": updated}
 
@@ -485,12 +530,9 @@ async def move_space_items(*, request: Request, command):
 
 __all__ = [
     "clear_knowledge",
+    "create_knowledge",
     "create_space_folder",
     "create_space_tag",
-    "list_space_tags",
-    "move_space_items",
-    "set_space_file_tags",
-    "create_knowledge",
     "current_request",
     "delete_knowledge",
     "delete_knowledge_files",
@@ -498,7 +540,11 @@ __all__ = [
     "knowledge_repositories",
     "list_knowledge",
     "list_knowledge_files",
+    "list_space_tags",
+    "move_space_items",
+    "rename_space_resource",
     "retrieve_knowledge",
+    "set_space_file_tags",
     "update_knowledge",
     "upload_knowledge_file",
 ]

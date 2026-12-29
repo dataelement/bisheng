@@ -19,6 +19,7 @@ from pydantic import SkipValidation
 from pydantic import field_validator as PydanticFieldValidator
 
 from bisheng.api.services import knowledge_imp
+from bisheng.bootstrap.assistant_knowledge import build_assistant_space_tools
 from bisheng.chat_session.domain.chat import ChatSessionService
 from bisheng.chat_session.domain.session_subject import SessionSubject
 from bisheng.citation.domain.schemas.citation_schema import CitationRegistryItemSchema
@@ -722,7 +723,7 @@ def _extract_tool_error(raw_output) -> str | None:
         payload = None
     items = payload if isinstance(payload, list) else [payload]
     for item in items:
-        if isinstance(item, dict) and (item.get("error") or item.get("状态") == "失败"):
+        if isinstance(item, dict) and (item.get("error") or item.get("isError") is True or item.get("状态") == "失败"):
             return "Tool execution failed."
     if getattr(raw_output, "status", None) == "error":
         return "Tool execution failed."
@@ -1345,6 +1346,12 @@ async def _prepare_tools(
         )
         if kb_tool is not None:
             tools.append(kb_tool)
+
+        selected_space_ids = [int(item["id"]) for item in knowledge_bases_info if item.get("source") == "space"]
+        if selected_space_ids:
+            tools.extend(await build_assistant_space_tools(
+                user_id=login_user.user_id, tenant_id=login_user.tenant_id, space_ids=selected_space_ids,
+            ))
 
     return tools, failures
 

@@ -2,7 +2,7 @@
 
 from datetime import UTC, datetime, timedelta
 from functools import partial
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 from uuid import uuid4
 
 from loguru import logger
@@ -37,8 +37,11 @@ from bisheng.knowledge.domain.models.knowledge_space_recycle import (
     RecycleState,
 )
 from bisheng.knowledge.domain.repositories import knowledge_space_recycle_repository as repo
+from bisheng.permission.application.business_authorization import batch_check_verified_business_actions
+from bisheng.permission.application.data_scope import DATA_SCOPE_ALL
 
 if TYPE_CHECKING:
+    from bisheng.knowledge.domain.models.knowledge import Knowledge
     from bisheng.knowledge.domain.services.knowledge_space_service import KnowledgeSpaceService
 
 BATCH_LIMIT = 50
@@ -195,19 +198,34 @@ class KnowledgeSpaceRecycleService:
                 allowed.update(file_id for file_id in chunk if "delete" in actions.get(str(file_id), ()))
         return allowed
 
-    async def _space_access(self, session, space_id: int) -> bool:
-        # Always try the cheap space permission before checking direct object grants.
-        if await self.owner._check_action("knowledge_space", space_id, "delete"):
-            return True
-        after_id = 0
-        query = repo.file_rows(self.tenant_id, space_id).order_by(col(KnowledgeFile.id)).limit(100)
-        while True:
-            rows = (await session.exec(query.where(col(KnowledgeFile.id) > after_id))).all()
-            if not rows:
-                return False
-            if await self._delete_allowed(rows):
-                return True
-            after_id = rows[-1].id
+    async def _permitted_files(
+        self, session, space: "Knowledge", candidates: set[tuple[int, int]], action: Literal["delete", "visible"],
+    ) -> dict[tuple[int, int], KnowledgeFile]:
+        """Resolve current files and permission snapshots in batches, as in the normal file list."""
+        if not candidates:
+            return {}
+        actor = await self.owner._permission_actor()
+        unrestricted = actor.super_admin and actor.data_scope == DATA_SCOPE_ALL
+        adapter = None if unrestricted else await self.owner._resource_adapter("knowledge_file")
+        ids = sorted({identifier for identifier, _ in candidates})
+        permitted = {}
+        for offset in range(0, len(ids), 100):
+            query = repo.file_rows(self.tenant_id, space.id).where(col(KnowledgeFile.id).in_(ids[offset:offset + 100]))
+            files = [row for row in (await session.exec(query)).all() if (row.id, row.file_type) in candidates]
+            if not files:
+                continue
+            if unrestricted:
+                permitted.update({(row.id, row.file_type): row for row in files})
+                continue
+            targets = await adapter.resolve_permission_targets_from_rows(
+                rows=files, knowledge=space, actor=actor, action=action,
+            )
+            decisions = await batch_check_verified_business_actions(actor=actor, targets=targets, actions=(action,))
+            for row in files:
+                kind = "folder" if row.file_type == FileType.DIR.value else "knowledge_file"
+                if action in decisions.get((kind, str(row.id)), ()):
+                    permitted[(row.id, row.file_type)] = row
+        return permitted
 
     async def _parent_blocks(self, session, space_id: int, entries: list[Entry]) -> dict[int, str | None]:
         ids = sorted({entry.original_parent_id for entry in entries if entry.original_parent_id is not None})
@@ -233,16 +251,15 @@ class KnowledgeSpaceRecycleService:
         if sort_by not in fields or sort_order not in ("asc", "desc"):
             raise KnowledgeSpaceInvalidCursorError()
         page_size = min(max(page_size or 10, 1), 100)
+        batch_size = min(page_size + 1, 100)
         field = fields[sort_by]
         ascending = sort_order == "asc"
         context = f"recycle|{self.tenant_id}|{space_id}|{sort_by}|{sort_order}|{keyword}|{deleter_id}|{file_type}"
         async with get_async_db_session() as session:
-            await self._space(session, space_id)
-            allowed = await self._space_access(session, space_id)
+            space = await self._space(session, space_id)
             if access_only:
-                return {"allowed": allowed}
-            if not allowed:
-                raise SpacePermissionDeniedError()
+                # Older clients still probe menu visibility. Only actual recycle entries need authorization.
+                return {"allowed": True}
             query = repo.entry_rows(self.tenant_id, space_id, field.label("cursor_value")).options(
                 with_expression(Entry.file_size, fields["file_size"]),
             ).where(
@@ -256,7 +273,7 @@ class KnowledgeSpaceRecycleService:
                 query = query.where(Entry.file_type == file_type)
             query = query.order_by(
                 field.asc() if ascending else field.desc(), col(Entry.id).asc() if ascending else col(Entry.id).desc(),
-            ).limit(100)
+            ).limit(batch_size)
             try:
                 after = decode_cursor(cursor, expected_key_len=2, expected_context=context)
                 if after:
@@ -275,19 +292,21 @@ class KnowledgeSpaceRecycleService:
                     tie = col(Entry.id) > entry_id if ascending else col(Entry.id) < entry_id
                     page = page.where(or_(comparison, and_(field == value, tie)))
                 rows = (await session.exec(page)).all()
-                permitted = await self._delete_allowed([entry for entry, _ in rows])
+                permitted = await self._permitted_files(
+                    session, space, {(entry.resource_id, entry.file_type) for entry, _ in rows}, "delete",
+                )
                 for entry, cursor_value in rows:
-                    if entry.resource_id in permitted:
+                    if (entry.resource_id, entry.file_type) in permitted:
                         if len(matches) >= page_size:
                             next_cursor = encode_cursor(after, context=context)
                             break
                         matches.append(entry)
                     after = [int(cursor_value) if sort_by == "file_size" else cursor_value, entry.id]
-                if next_cursor or len(rows) < 100:
+                if next_cursor or len(rows) < batch_size:
                     break
             now = utc_now()
             return {
-                "data": await self._render_items(session, space_id, matches, now=now),
+                "data": await self._render_items(session, space, matches, now=now),
                 "next_cursor": next_cursor, "has_more": next_cursor is not None, "page_size": page_size,
                 "server_time": now.replace(tzinfo=UTC),
             }
@@ -331,20 +350,18 @@ class KnowledgeSpaceRecycleService:
             if instance_id in statuses and statuses[instance_id].status == "pending"
         }
 
-    async def _render_items(self, session, space_id: int, entries: list[Entry], *, now: datetime) -> list[dict]:
+    async def _render_items(self, session, space: "Knowledge", entries: list[Entry], *, now: datetime) -> list[dict]:
+        space_id = space.id
         requests = await repo.pending_restores(session, self.tenant_id, space_id, [entry.resource_id for entry in entries])
         pending = {row.resource_id for row in requests}
         reviewable = await self._reviewable_restores(space_id, requests)
         blocks = await self._parent_blocks(session, space_id, entries)
         paths = {entry.id: [int(part) for part in (entry.original_path or "").split("/") if part.isdecimal()]
                  for entry in entries}
-        parent_ids = sorted({folder_id for path in paths.values() for folder_id in path})
-        parent_names = {}
-        if parent_ids:
-            actions = await self.owner._batch_actions("folder", parent_ids, ("visible",))
-            parent_names = {row.id: row.file_name for row in (await session.exec(
-                repo.file_rows(self.tenant_id, space_id).where(col(KnowledgeFile.id).in_(parent_ids)),
-            )).all() if "visible" in actions.get(str(row.id), ())}
+        parents = await self._permitted_files(
+            session, space, {(folder_id, FileType.DIR.value) for path in paths.values() for folder_id in path}, "visible",
+        )
+        parent_names = {row.id: row.file_name for row in parents.values()}
         visible_paths = {}
         for entry_id, path in paths.items():
             suffix = []

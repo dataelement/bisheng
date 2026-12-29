@@ -1,4 +1,5 @@
 import json
+from collections.abc import Iterator
 from typing import Self
 
 import numpy as np
@@ -19,6 +20,28 @@ from bisheng.llm.domain.const import LLMModelType, LLMServerType
 from ..models import LLMModel, LLMServer
 from ..utils import wrapper_bisheng_model_limit_check
 from .base import BishengBase
+
+
+def _iter_embedding_batches(texts: list[str]) -> Iterator[list[str]]:
+    """Bound aggregate input without modifying a text or its vector identity.
+
+    ASCII-escaped JSON gives a conservative serialization budget. A single
+    oversized text is still sent alone so the provider retains its own input
+    validation; silently truncating or splitting it would change its meaning.
+    """
+    batch: list[str] = []
+    json_size = 2  # Array brackets; separators below match json.dumps defaults.
+    for text in texts:
+        text_size = len(json.dumps(text, ensure_ascii=True))
+        separator_size = 2 if batch else 0
+        if batch and (len(batch) >= 32 or json_size + separator_size + text_size > 128_000):
+            yield batch
+            batch = []
+            json_size = 2
+        json_size += text_size + (2 if batch else 0)
+        batch.append(text)
+    if batch:
+        yield batch
 
 
 def _get_user_kwargs(model_config: dict) -> dict:
@@ -175,7 +198,12 @@ class BishengEmbedding(BishengBase, Embeddings):
     @failure_boundary("model_service", "embedding", "embed")
     def embed_documents(self, texts: list[str]) -> list[list[float]]:
         """embedding"""
-        ret = self.embeddings.embed_documents(texts)
+        ret: list[list[float]] = []
+        for batch in _iter_embedding_batches(texts):
+            vectors = self.embeddings.embed_documents(batch)
+            if len(vectors) != len(batch):
+                raise ValueError("Embedding response count does not match input count")
+            ret.extend(vectors)
         # Whether the disc single vector is normalized
         if ret:
             vector = ret[0]

@@ -206,7 +206,7 @@ grep -n "messages\[1\]\.id" src/backend/bisheng/knowledge/domain/services/knowle
 
 合并上传回调时，核对上传凭证到原文件名的映射和解析进度都保留。批量上传中目标目录失效时，应提示对应文件并刷新列表，其他文件仍能显示解析进度。回归用例见 `stageUploadFeedback.test.ts` 和 `test_recycle_upload_destination.py`。
 
-合并上传、审批和重试逻辑时，保留接口上传来源和 PDF 页数两项信息。接口上传经审批后仍须跳过平台自动打标签，网页上传沿用空间配置。同目录和跨目录替换 PDF 都要重新统计页数。回收站恢复原文件时复用原页数。核对 `test_file_change_upload_executor.py`、`test_space_replace_parent.py` 和 `test_space_recycle.py`。
+合并上传、审批和重试逻辑时，保留接口上传来源和解析页数。上传类型校验通过后，网页和个人令牌上传都要把页数传给暂存服务，图片按一页计算。接口上传经审批后仍须跳过平台自动打标签，网页上传沿用空间配置。同目录和跨目录替换 PDF 都要重新统计页数。回收站恢复原文件时复用原页数。核对 `test_file_change_upload_executor.py`、`test_space_replace_parent.py` 和 `test_space_recycle.py`。
 
 回收站与文件审批共用变更接口。合并时核对恢复申请仍支持同意和拒绝，只有当前审核人且非申请人能看到待审核入口。清理无剩余版本的文档时保留 `synchronize_session=False`，避免达梦批量删除触发多行 `RETURNING INTO`。
 
@@ -234,6 +234,12 @@ diff <(git ls-tree -r --name-only <合并前的中粮tip>) <(git ls-tree -r --na
 也可能被自动合并成重复声明。保留两侧功能，但同一作用域的绑定只保留一份。
 
 **② 后端:比较失败集合,不要只看失败数量**
+
+并行增加 MCP 能力时，必须同时核对 contracts 输入映射、registry、实际 handlers、
+HTTP source allowlist、核验脚本 profiles 与发现/执行测试；工具总数不能取任一父分支的旧值。
+分别检查只读 PAT、读写 PAT 和服务账号集合，保留 service-only 工具与 HTTP 路由范围的区别，
+不能为了凑齐计数扩大 HTTP 授权。参考已审查组合树解决共用文件时，逐项列出有意排除的功能，
+并验证其余代码/测试/前端差异为空，避免把独立助手入口等相邻功能顺带带入。
 
 涉及 F078 频道文章分片维护脚本时，须连同 helper、测试与配置依赖一起核对：
 `Settings.channel_article_index`、维护角色初始化和 search ES 注册不能丢失。

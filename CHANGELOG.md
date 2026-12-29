@@ -5,11 +5,47 @@
 
 ## [Unreleased]
 
+### Fixed（候选，Issue172）
+
+- 仅审批rename manifest原名变化映射现有18074并指定消息、目的占用映射目录18012/文件18023，进入既有worker永久失败路径；不改worker或其他拒绝条件。冻结9项真实MySQL GREEN，扩展29项通过；整个build_rename_manifest行15/15、分支12/12覆盖100%，既有saga/worker/暂态/重试70项通过。main独立全部88真实DB通过（150.97秒、63条既有警告）及709组合通过（54.84秒、3条既有警告）；双轮独立Codex各45/50无阻塞；合并及105 DM门禁另行记录；无原queued恢复、无新public endpoint。见[GREEN报告](docs/approval-rename-172-green.md)与[PROJECTWIKI](PROJECTWIKI.md)（ref #172）。
+
+### Added（仅RED检查点候选，Issue172）
+
+- 新增真实独占MySQL的审批rename manifest→executor→worker协调回归：真实原名变化/目的占用触发4项预期terminal失败RED，最终5项暂态/未知ValueError及APPLYING对照通过（63.45秒，setup/teardown错误0）；原件、审批关联及token/steps保护保留。生产未修改，main独立复核与checkpoint待完成。main已确认A+B映射到现有18012/18023/18074，预期仅repository两分支，worker不改；旧ValueError调用者静态审计完成，最终9项RED仍待独立review/checkpoint和另行GREEN授权。最小typed方案与旧queued合法恢复门槛见[方案](docs/approval-rename-172-plan.md)和[PROJECTWIKI](PROJECTWIKI.md)（ref #172）。不是105根因逐请求关联证明或修复完成声明。
+
+### Fixed（候选，Issue170）
+
+- 两个direct rename在同一空间行锁和session内完成当前资源读取、原范围判重与更新/commit；文件重建及更新时间留在锁释放后。审批executor未接入direct helper，公开参数、后缀和网页标题metadata规则不变。固定真实MySQL核心6项GREEN，最终边界/互斥共59项通过，五个变更函数行62/62及分支24/24覆盖；原709组合重新运行全部通过，3条既有警告；两轮独立Codex各45/50。完整外部审批saga、合并及105 DM验证仍待完成；不是部署完成声明。见[GREEN候选](docs/atomic-rename-170-green.md)、[计划](docs/atomic-rename-170-plan.md)及[PROJECTWIKI](PROJECTWIKI.md)（ref #170）。
+
+### Added（测试检查点，Issue170）
+
+- 新增真实共享 Service／Repository 与独占临时 MySQL 的并发重命名回归，固定唯一目标、一完成一既有重名错误、原资源保留及锁／提交证据。主线程独立实跑两项预期 RED、四项对照通过，未修改生产实现，不代表 CI 或105并发通过；默认未选门禁不启动 Docker 或修改网络。见[实施计划](docs/atomic-rename-170-plan.md)、[RED证据](docs/atomic-rename-170-red.md)及[PROJECTWIKI](PROJECTWIKI.md)（ref #170）。
+
+### Fixed（本地候选，Issue 166）
+
+- 原生知识空间工具以独立普通异步闭包替代partial绑定，兼容真实ToolNode的类型提示检查；工具schema、身份、权限与业务服务不变。真实框架RED后新增26项、局部组合32项通过；尚未双轮审查、提交或部署，模型401未解决。详见[专项说明](docs/native-toolnode-166.md)及[PROJECTWIKI](PROJECTWIKI.md)（ref #166）。
+
+### Deployment verification（105 验证）
+- Issue152：PR153／154／155 合并后，按 `174e993330` 在 105 切换 API、worker 及 client。575 项本地回归、实际 OAuth 6／17 工具发现、8 项核心协议检查、merged 套件三项混合目录上传和 Chromium 可见性／类型规则对照通过；不支持样本正式记录为零。保留上游 503 的解析失败样本及完整验收未完成状态，不代表正式发布；对应 [PROJECTWIKI](PROJECTWIKI.md) 和 [105 核对](docs/105-suite-feature-deployment.md)。
+
+### Fixed（修正）
+- Issue165 复核 delta：重命名新入口仅 `name` 设置 strict string，拒绝 Python 进程内 bytes/bytearray 绕过 trim/长度校验；6 项 RED 后修复，并补 JSON 字符串兼容测试，`expected_name` 不变。见 [专项说明](docs/rename-gui-name-165.md)，修后 delta 待主线程两轮复核，未提交或部署。
+- 本地候选（ref #165）：仅新 MCP/原生助手共用重命名 `name` 对齐 GUI JS trim 与 UTF-16 加权 50 上限，保留完整后缀及 `expected_name` 原样快照；不改历史 HTTP、GUI、mutation、权限审批。RED/GREEN、测试限制与待主线程审查项见 [专项说明](docs/rename-gui-name-165.md) 和 [PROJECTWIKI](PROJECTWIKI.md)，未提交或部署。
+- 候选（ref #163）：embedding 文档调用增加每批 32 条及保守 ASCII JSON 输入预算，保持正文、向量顺序和整次失败语义；纠正 105 失败样本归属。先观察 167 条整批 RED，再补数量、转义、顺序、遥测及异常回归；审查、合并和原资源现场重试状态见 [专项说明](docs/105-embedding-input-limit.md) 与 [PROJECTWIKI](PROJECTWIKI.md)。不改共享模型配置或正式环境。
+- 候选修正（Issue 152）：内部无网络客户端的 Request 使用空审计来源，避免原生助手重命名在真实命令构建处失败；保留网络请求原行为。已补保留真实构建器的失败回归，独立复核及 105 仍未完成。
+
 ### Added（新增）
 - [105 托管 MCP 独立网关运行配置](./docker/managed-mcp-105/README.md#4-105-实际启用验证与回滚)：补充仅内部网络的独立 Redis 与空 MySQL 网关库、后端命名空间回环的 UserInfo TLS 代理、不编辑共享配置的后端启用增量，独立网关的托管开关增量，以及普通网关、前端 nginx、旧专用网关三个旧入口的去头增量；预检放行两个核准的离线官方镜像内容 ID，并按最后生效的指令核对 Redis 配置、按路径核对后端副本内容。
 - [105 托管 MCP HTTPS 联调配置包](./docker/managed-mcp-105/README.md)：独立、默认关闭的测试入口及 TLS 代理，提供证书信任、旧入口隔离增量和回滚说明，不改变默认部署。
 - 千问办公：新增[平级租户并发列库回归](./src/backend/test/open_api/test_managed_mcp.py)，核对各自的知识库结果及审计主体。
 - 千问办公：[托管 MCP 只读免登](./PROJECTWIKI.md#托管-mcp-只读免登)默认关闭。开启后逐请求验证企业凭据，从员工已有权限中取只读范围，不签发或替换个人令牌。共享的 IAM 校验拒绝非 2xx 响应，账号匹配日志不再记录员工标识。
+- PR154 已合入 PR153 基础，原两功能分支整合的 517 项回归与 28 项合并守卫证据保留于 [历史整合复核](docs/suite-upload-types-151.md#153154-历史整合复核)；助手集成继续保留已复核的额外身份绑定与可空审计来源修正（ref #152）。
+- Issue 152：按用户本次明确授权，以 Codex 已关闭 High/Medium 的 45/50 复核继续合并和 105 验证；补充 [合并源码部署与回滚核对](docs/105-suite-feature-deployment.md)。不改写 Claude 未完成记录，不部署正式环境；索引见 [PROJECTWIKI](PROJECTWIKI.md)。
+- 集成候选（Issue 152）：统一服务端与助手类型预检的原始来源取名，修复 URL 尾斜杠误报能力不可用；原始空白后缀保持拒绝。组合回归 573 项及客户端生产构建通过，既有 10 项类型诊断和审查/105 未完成状态见 [助手接入说明](docs/suite-assistant-integration.md)。
+- 候选（Issue 152）：内部助手的已选知识空间接入文件及文件夹重命名、文件定位和上传能力查询；上传沿用既有 MCP 入口并增加同连接类型预检。身份、空间及版本边界见 [助手接入说明](docs/suite-assistant-integration.md)。尚未完成双轮审查及 105 验收。
+- 专家套件文件/文件夹共用 MCP 重命名能力 `bisheng_knowledge_file_rename`（ref #150，源码基线 `b6a1f06e`）：以可信调用员工与当前租户接入 GUI 相同服务，校验确认快照，区分直接完成、待审批及结果不明；不新增数据库操作、锁、HTTP endpoint 或撤销流程。契约、验证及未验证项见 [实现说明](docs/suite-resource-rename.md) 与 [PROJECTWIKI](PROJECTWIKI.md)。原生助手、双轮独立审查及合并后 105 验收由主线程统一完成。
+- 专家套件：新增 [重命名与上传类型能力 OpenAPI 源码](docs/api/expert-suite-rename-upload-types.openapi.yaml)，仅记录新增 HTTP 能力查询和两个新 MCP 工具页；字段、scope、HTTP/JSON-RPC 外层及六种改名状态按 `e5805768cb` / `7d793d973a` 核实，状态 developing。已完成本地校验，未导入 Apifox、未发布、未触及运行环境（ref #151）。
+- 中粮专家套件：新增只读 `bisheng_knowledge_upload_capabilities` 及对应 HTTP 查询；统一 GUI/正式上传的类型来源，在内联、直接上传、上传凭证、目录注册、审批正式建档和替换路径按当前规则校验。未知配置返回明确错误，有效零支持保留独立语义；不支持项不创建正式文件或解析任务。仅本地候选，独立审查及 105 验收待主线程完成，见 [实现说明](docs/suite-upload-types-151.md)（Issue 151）。
 - 中粮：个人令牌写开关，千问办公里的员工可以建库、上传文件、改名称。
   - 租户级开关 `pat_write_enabled`，默认关；只有 MCP 专用位在开关打开时签发读加写，员工自签的令牌始终只读；开关每次调用都检查，关闭后已签发的写令牌立即失去写权限。
   - 个人令牌可用的写入工具恰好是创建、更新、上传，HTTP 与 MCP 两条路径一致；删除类 4 个工具无论令牌带什么权限位都不开放。

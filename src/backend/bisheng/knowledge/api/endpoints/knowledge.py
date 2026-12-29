@@ -3,7 +3,7 @@ import json
 import urllib.parse
 from datetime import datetime
 from io import BytesIO
-from typing import Any, List, Literal, Optional
+from typing import Any, Literal
 
 import pandas as pd
 from fastapi import APIRouter, BackgroundTasks, Body, Depends, File, HTTPException, Query, Request, UploadFile
@@ -71,6 +71,7 @@ from bisheng.knowledge.domain.schemas.knowledge_schema import (
     UpdateKnowledgeMetadataFieldsReq,
 )
 from bisheng.knowledge.domain.services.knowledge_service import KnowledgeService
+from bisheng.knowledge.domain.services.upload_type_policy import require_upload_type
 from bisheng.knowledge.domain.upload_file_size import validate_knowledge_upload_file_size
 from bisheng.llm.domain import LLMService
 from bisheng.llm.domain.const import LLMModelType
@@ -130,8 +131,24 @@ async def upload_knowledge_file(
     """Stream to the legacy temporary bucket and register an opaque space stage."""
 
     try:
+        knowledge = await KnowledgeDao.aquery_by_id(knowledge_id)
+        if knowledge is None:
+            raise NotFoundError.http_exception()
+        if knowledge.type == KnowledgeTypeEnum.SPACE.value:
+            # Staging has no final folder yet. Require visibility here; the
+            # final destination's upload action remains mandatory at submit.
+            await space_service._require_read_permission(knowledge_id)
+        elif knowledge.type in (0, 1):
+            await KnowledgeService.permission_service.ensure_knowledge_write_async(
+                login_user=login_user,
+                owner_user_id=knowledge.user_id,
+                knowledge_id=knowledge_id,
+            )
+            KnowledgeService.ensure_knowledge_upload_tenant_consistency(login_user, knowledge)
         file_name = file.filename or ""
         validate_knowledge_upload_file_size(file_name, file.size)
+        if knowledge.type in (0, 1, 3):
+            require_upload_type(file_name)
         uuid_file_name = await KnowledgeService.save_upload_file_original_name(file_name)
         file_path = await save_uploaded_file(file, "bisheng", uuid_file_name)
         if not isinstance(file_path, str):
@@ -155,7 +172,6 @@ async def upload_knowledge_file(
             response.repeat_update_time = repeat_file.update_time
             response.repeat_file_name = repeat_file.file_name
 
-        knowledge = await KnowledgeDao.aquery_by_id(knowledge_id)
         if knowledge is not None and knowledge.type == KnowledgeTypeEnum.SPACE.value:
             from bisheng.knowledge.domain.pdf_parse_eta import staged_pdf_parse
             from bisheng.knowledge.domain.services.pdf_page_count import count_uploaded_parse_pages
@@ -178,7 +194,7 @@ async def upload_knowledge_file(
             response.pdf_parse = staged_pdf_parse(page_count)
         return resp_200(response)
 
-    except BaseErrorCode:
+    except (BaseErrorCode, HTTPException):
         raise
     except Exception as exc:
         logger.exception("knowledge file upload failed")
@@ -424,7 +440,7 @@ async def get_knowledge(
     name: str = None,
     knowledge_type: int = Query(default=KnowledgeTypeEnum.NORMAL.value, alias="type"),
     sort_by: Literal["create_time", "update_time", "name"] = Query(default="update_time"),
-    preferred_ids: Optional[str] = Query(
+    preferred_ids: str | None = Query(
         default=None,
         description=(
             "Comma-separated knowledge ids to pin to the top of the global "
@@ -433,8 +449,8 @@ async def get_knowledge(
             "when `cursor` is set."
         ),
     ),
-    page_size: Optional[int] = 10,
-    cursor: Optional[str] = Query(
+    page_size: int | None = 10,
+    cursor: str | None = Query(
         default=None,
         description="F027 cursor-based pagination token from the previous response's "
         "`next_cursor`. Omit (or pass empty) to fetch the first page.",
@@ -455,9 +471,9 @@ async def get_knowledge(
     # resolution, which super_admin bypasses.
     if knowledge_type is KnowledgeTypeEnum.SPACE:
         raise KnowledgeSpaceListNotSupportedError.http_exception()
-    pinned: Optional[List[int]] = None
+    pinned: list[int] | None = None
     if preferred_ids:
-        parsed: List[int] = []
+        parsed: list[int] = []
         for raw in preferred_ids.split(","):
             raw = raw.strip()
             if not raw:
@@ -486,7 +502,7 @@ def get_knowledge_info(
     *,
     request: Request,
     login_user: UserPayload = Depends(UserPayload.get_login_user),
-    knowledge_id: List[int] = Query(...),
+    knowledge_id: list[int] = Query(...),
 ):
     """Based on Knowledge BaseIDRead Knowledge Base Information."""
     res = KnowledgeService.get_knowledge_info(request, login_user, knowledge_id)
@@ -540,11 +556,11 @@ async def get_filelist(
     request: Request,
     login_user: UserPayload = Depends(UserPayload.get_login_user),
     file_name: str = None,
-    file_ids: List[int] = Query(default=None),
+    file_ids: list[int] = Query(default=None),
     knowledge_id: int = 0,
     page_size: int = 10,
     page_num: int = 1,
-    status: List[int] = Query(default=None),
+    status: list[int] = Query(default=None),
     space_service=Depends(get_knowledge_space_service),
 ):
     """Get knowledge base file information."""
@@ -606,10 +622,10 @@ async def get_QA_list(
     qa_knowledge_id: int,
     page_size: int = 10,
     page_num: int = 1,
-    question: Optional[str] = None,
-    answer: Optional[str] = None,
-    keyword: Optional[str] = None,
-    status: Optional[int] = None,
+    question: str | None = None,
+    answer: str | None = None,
+    keyword: str | None = None,
+    status: int | None = None,
     login_user: UserPayload = Depends(UserPayload.get_login_user),
 ):
     """Get knowledge base file information."""
@@ -660,7 +676,7 @@ def get_knowledge_chunk(
     request: Request,
     login_user: UserPayload = Depends(UserPayload.get_login_user),
     knowledge_id: int = Query(..., description="The knowledge base uponID"),
-    file_ids: List[int] = Query(default=[], description="Doc.ID"),
+    file_ids: list[int] = Query(default=[], description="Doc.ID"),
     keyword: str = Query(default="", description="Keywords"),
     page: int = Query(default=1, description="Page"),
     limit: int = Query(default=10, description="Number of bars per page Number of bars per page"),
@@ -826,7 +842,7 @@ async def get_export_url():
     bio = BytesIO()
     with pd.ExcelWriter(bio, engine="openpyxl") as writer:
         df.to_excel(writer, sheet_name="Sheet1", index=False)
-    file_name = f"qa_export_template.xlsx"
+    file_name = "qa_export_template.xlsx"
     bio.seek(0)
     file = UploadFile(filename=file_name, file=bio)
     file_path = await save_uploaded_file(file, "bisheng", file_name)
@@ -838,11 +854,11 @@ async def get_export_url():
 async def get_export_url(
     *,
     qa_knowledge_id: int,
-    question: Optional[str] = None,
-    answer: Optional[str] = None,
-    keyword: Optional[str] = None,
-    status: Optional[int] = None,
-    max_lines: Optional[int] = 10000,
+    question: str | None = None,
+    answer: str | None = None,
+    keyword: str | None = None,
+    status: int | None = None,
+    max_lines: int | None = 10000,
     login_user: UserPayload = Depends(UserPayload.get_login_user),
 ):
     # Query the current knowledge base, whether there are write permissions
@@ -909,8 +925,8 @@ def post_import_file(
     *,
     qa_knowledge_id: int,
     file_url: str = Body(..., embed=True),
-    size: Optional[int] = Body(default=0, embed=True),
-    offset: Optional[int] = Body(default=0, embed=True),
+    size: int | None = Body(default=0, embed=True),
+    offset: int | None = Body(default=0, embed=True),
     login_user: UserPayload = Depends(UserPayload.get_login_user),
 ):
     df = pd.read_excel(file_url)
@@ -1128,7 +1144,7 @@ async def batch_download_knowledge_files(
     *,
     login_user: UserPayload = Depends(UserPayload.get_login_user),
     knowledge_id: int = Body(..., embed=True, description="Knowledge base ID"),
-    file_ids: List[int] = Body(..., embed=True, description="List of file IDs to download"),
+    file_ids: list[int] = Body(..., embed=True, description="List of file IDs to download"),
 ):
     """Batch download files from a document knowledge base.
 
@@ -1300,7 +1316,7 @@ async def delete_metadata_fields(
     *,
     login_user: UserPayload = Depends(UserPayload.get_login_user),
     knowledge_id: int = Body(..., embed=True, description="The knowledge base uponID"),
-    field_names: List[str] = Body(..., embed=True, description="List of field names to delete"),
+    field_names: list[str] = Body(..., embed=True, description="List of field names to delete"),
     knowledge_service=Depends(get_knowledge_service),
     background_tasks: BackgroundTasks,
 ):

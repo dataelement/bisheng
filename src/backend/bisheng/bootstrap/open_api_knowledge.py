@@ -10,8 +10,33 @@ from bisheng.knowledge.api.dependencies import (
 )
 
 
+def build_knowledge_space_rename_service(
+    *, request, login_user, knowledge_file_repo=None, version_repo=None, doc_repo=None, supports_approval=True
+):
+    """Compose the shared adapter with a trusted server identity (never tool arguments)."""
+    from bisheng.knowledge.domain.services.knowledge_space_rename_service import KnowledgeSpaceRenameService
+
+    return KnowledgeSpaceRenameService(
+        request=request,
+        login_user=login_user,
+        knowledge_file_repo=knowledge_file_repo,
+        version_repo=version_repo,
+        doc_repo=doc_repo,
+        supports_approval=supports_approval,
+        change_service_factory=lambda owner: build_knowledge_space_file_change_service(
+            owner,
+            None,
+            get_approval_submission_port(),
+        ),
+    )
+
+
 async def request_open_recycle_mutations(
-    owner, knowledge_id: int, selection: list[tuple[int, int | None]], *, restore: bool = False,
+    owner,
+    knowledge_id: int,
+    selection: list[tuple[int, int | None]],
+    *,
+    restore: bool = False,
 ):
     from bisheng.knowledge.domain.services.knowledge_space_recycle_approval import request_recycle_mutations
     from bisheng.open_api.domain.context import get_current_open_api_principal
@@ -30,21 +55,32 @@ async def request_open_recycle_mutations(
     request_path = getattr(getattr(owner.request, "url", None), "path", "")
     source = "API" if principal is not None or request_path.startswith("/api/v2/") else "GUI"
     return await request_recycle_mutations(
-        owner, changes, knowledge_id, selection, restore=restore, supports_approval=not as_service,
-        operation_source=source, audit_identity=audit_identity,
+        owner,
+        changes,
+        knowledge_id,
+        selection,
+        restore=restore,
+        supports_approval=not as_service,
+        operation_source=source,
+        audit_identity=audit_identity,
     )
 
 
 async def open_recycle_results(owner, payload, *, restore: bool = False) -> dict:
     from bisheng.knowledge.domain.services.knowledge_space_recycle_approval import recycle_result_payload
 
-    selection = ([(item_id, None) for item_id in payload.ids] if payload.ids is not None
-                 else [(item.id, item.file_type) for item in payload.items])
+    selection = (
+        [(item_id, None) for item_id in payload.ids]
+        if payload.ids is not None
+        else [(item.id, item.file_type) for item in payload.items]
+    )
     results = await request_open_recycle_mutations(owner, payload.knowledge_id, selection, restore=restore)
-    return {"items": [
-        recycle_result_payload(resource_id, result)
-        for (resource_id, _), result in zip(selection, results, strict=True)
-    ]}
+    return {
+        "items": [
+            recycle_result_payload(resource_id, result)
+            for (resource_id, _), result in zip(selection, results, strict=True)
+        ]
+    }
 
 
 async def legacy_delete_knowledge_files(request, operator, file_ids: list[int]) -> None:
@@ -79,7 +115,9 @@ async def legacy_delete_knowledge_files(request, operator, file_ids: list[int]) 
         raise HTTPException(status_code=400, detail=f"A single batch supports at most {RECYCLE_BATCH_LIMIT} items")
     tenant_id = get_current_tenant_id()
     if (
-        tenant_id is None or space.tenant_id != tenant_id or operator.tenant_id != tenant_id
+        tenant_id is None
+        or space.tenant_id != tenant_id
+        or operator.tenant_id != tenant_id
         or {row.id for row in rows} != set(file_ids)
     ):
         raise NotFoundError.http_exception()
@@ -96,6 +134,7 @@ async def legacy_delete_knowledge_files(request, operator, file_ids: list[int]) 
 
 __all__ = [
     "build_knowledge_space_file_change_service",
+    "build_knowledge_space_rename_service",
     "build_knowledge_space_upload_stage_service",
     "get_approval_submission_port",
     "get_knowledge_document_repository",
@@ -206,7 +245,11 @@ def _forbidden(detail: str):
 
 
 async def issue_upload_token(
-    request, *, knowledge_id: int, parent_id: int | None, file_size: int,
+    request,
+    *,
+    knowledge_id: int,
+    parent_id: int | None,
+    file_size: int,
 ) -> dict:
     """Issue a one-time upload credential bound to one space, one folder and one size cap.
 
@@ -242,7 +285,9 @@ async def issue_upload_token(
     await authorize_upload_binding(request, knowledge_id, parent_id)
     operator = await get_open_api_operator_async()
     issued = await PersonalTokenService.issue_upload(
-        tenant_id=principal.tenant_id, user_id=principal.actor_id, operator=operator,
+        tenant_id=principal.tenant_id,
+        user_id=principal.actor_id,
+        operator=operator,
     )
     ttl_seconds = UPLOAD_TOKEN_TTL_MINUTES * 60
     redis = await get_redis_client()
@@ -288,7 +333,10 @@ async def revoke_upload_credential(principal) -> None:
 
     try:
         await CredentialService.revoke(
-            SUBJECT_KIND_NATURAL_PERSON, principal.actor_id, principal.credential_id, reason=REVOKE_REASON_MANUAL,
+            SUBJECT_KIND_NATURAL_PERSON,
+            principal.actor_id,
+            principal.credential_id,
+            reason=REVOKE_REASON_MANUAL,
         )
     except Exception:  # the credential also expires on its own after 10 minutes
         from loguru import logger

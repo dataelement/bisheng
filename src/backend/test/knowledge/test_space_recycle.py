@@ -233,6 +233,29 @@ async def recycle_space(monkeypatch, request):
         async def _batch_actions(self, _kind, ids, actions):
             return {str(identifier): set(actions) if self.may_delete else set() for identifier in ids}
 
+        async def _permission_actor(self):
+            return self
+
+        super_admin = False
+        grants = None
+
+        async def _resource_adapter(self, kind):
+            assert kind == "knowledge_file"
+            return self
+
+        async def resolve_permission_targets_from_rows(self, *, rows, knowledge, actor, action):
+            assert knowledge.id == 8 and actor is self
+            assert all(row.knowledge_id == 8 and row.tenant_id == 1 for row in rows)
+            self.batches.append((action, {row.id for row in rows}))
+            return [(("folder" if row.file_type == 0 else "knowledge_file"), str(row.id)) for row in rows]
+
+    async def check_verified(*, actor, targets, actions):
+        action, = actions
+        return {key: actions for key in targets if actor.may_delete and (
+            actor.grants is None or int(key[1]) in actor.grants[action]
+        )}
+
+    monkeypatch.setattr(services, "batch_check_verified_business_actions", check_verified)
     monkeypatch.setattr(repo, "get_async_db_session", session_factory)
     monkeypatch.setattr(services, "get_async_db_session", session_factory)
     monkeypatch.setattr(worker, "get_async_db_session", session_factory)
@@ -256,11 +279,61 @@ async def recycle_space(monkeypatch, request):
             await session.commit()
 
         owner = Owner()
+        owner.batches = []
         service = services.KnowledgeSpaceRecycleService(owner)
         yield service, session_factory, owner, dispatched, parse_jobs, file_name, status
     finally:
         current_tenant_id.reset(token)
         await engine.dispose()
+
+
+async def test_recycle_entry_and_empty_list_never_scan_space_files(recycle_space, monkeypatch):
+    from bisheng.knowledge.domain.repositories import knowledge_space_recycle_repository as repo
+
+    service, _, owner, *_ = recycle_space
+    owner.may_delete = False
+
+    def unexpected_lookup(*args, **kwargs):
+        pytest.fail("Menu visibility and an empty recycle bin must not probe file or space permissions")
+
+    monkeypatch.setattr(owner, "_check_action", unexpected_lookup)
+    monkeypatch.setattr(owner, "_batch_actions", unexpected_lookup)
+    monkeypatch.setattr(repo, "file_rows", unexpected_lookup)
+    assert await service.list_items(8, access_only=True) == {"allowed": True}
+    assert (await service.list_items(8))["data"] == []
+
+
+async def test_recycle_batches_delete_and_path_visibility_across_sparse_pages(recycle_space, monkeypatch):
+    from bisheng.knowledge.domain.models.knowledge_file import KnowledgeFile
+    from bisheng.knowledge.domain.models.knowledge_space_recycle import KnowledgeSpaceRecycleEntry as Entry
+
+    service, session_factory, owner, *_ = recycle_space
+    async with session_factory() as session:
+        for identifier, kind in [(36, 0), (37, 0), (38, 0), (39, 1), (40, 0), (41, 1), (43, 1)]:
+            session.add(KnowledgeFile(id=identifier, knowledge_id=9 if identifier == 43 else 8,
+                                      tenant_id=1, file_type=kind, file_name=str(identifier), status=2))
+        for identifier, kind in [(38, 0), (39, 1), (40, 0), (41, 0), (42, 1), (43, 1), (44, 1)]:
+            session.add(Entry(tenant_id=1, space_id=8, resource_id=identifier, file_type=kind,
+                              file_name=str(identifier), original_path="/36/37", deleter_id=19,
+                              operation_key=str(identifier), state="trashed", created_at=datetime.now(UTC)))
+        await session.commit()
+
+    def unexpected_lookup(*args, **kwargs):
+        pytest.fail("Recycle listing must not resolve each file or parent by ID")
+
+    monkeypatch.setattr(owner, "_batch_actions", unexpected_lookup)
+    owner.super_admin, owner.data_scope = True, "restricted"
+    # 41 has the wrong type, 43 belongs to another space and 44 no longer exists.
+    owner.grants = {"delete": {40, 41, 42, 43, 44}, "visible": {37, 38, 39}}
+    first = await service.list_items(8, sort_by="file_name", sort_order="asc", page_size=1)
+    assert [(row["resource_id"], row["parent_path"]) for row in first["data"]] == [(40, "37")]
+    assert first["has_more"] and owner.batches[0] == ("delete", {38, 39})
+    assert owner.batches[-1] == ("visible", {36, 37})
+    owner.grants["visible"] = {36}
+    last = await service.list_items(8, sort_by="file_name", sort_order="asc", page_size=1,
+                                    cursor=first["next_cursor"])
+    assert [(row["resource_id"], row["parent_path"]) for row in last["data"]] == [(42, None)]
+    assert not last["has_more"] and last["next_cursor"] is None
 
 
 @pytest.mark.parametrize("recycle_space", [("original.txt", 2), ("original.txt", 1), ("original.pdf", 1)], indirect=True)
@@ -286,7 +359,10 @@ async def test_recycle_lifecycle_keeps_file_bytes_and_authorizes_current_delete(
         file = await session.get(KnowledgeFile, 42)
         assert (file.file_size, file.user_id, file.status) == (100, 15, status)
     owner.may_delete = False
-    assert await service.list_items(8, access_only=True) == {"allowed": False}
+    assert await service.list_items(8, access_only=True) == {"allowed": True}
+    assert (await service.list_items(8))["data"] == []
+    assert (await service.restore(8, [42]))["items"][0]["decision"] == "invalid"
+    assert await service.clear(8) == {"items": []}
     assert (await service.purge(8, [42]))["items"][0]["decision"] == "invalid"
     assert len(dispatched) == 1
     owner.may_delete = True
@@ -427,7 +503,7 @@ async def test_restore_review_entry_only_for_other_applicants_pending_requests(m
     ]
     monkeypatch.setattr(recycle.repo, "pending_restores", AsyncMock(return_value=requests))
     monkeypatch.setattr(service, "_parent_blocks", AsyncMock(return_value={row.id: None for row in requests}))
-    rows = await service._render_items(None, 8, entries, now=datetime.now(UTC))
+    rows = await service._render_items(None, SimpleNamespace(id=8), entries, now=datetime.now(UTC))
     assert [row.get("restore_approval_request_id") for row in rows] == [1, None, None, None, None]
     assert all(row["status"] == "restore_pending" and not row["can_restore"] and not row["can_purge"] for row in rows)
     port.get_statuses.assert_awaited_once_with(tenant_id=1, approval_instance_ids=(101, 102))

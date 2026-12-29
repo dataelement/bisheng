@@ -229,7 +229,10 @@ async def chat(
             resource_id=assistant_id,
             action="use",
         )
-        await chat_manager.dispatch_client(websocket, assistant_id, chat_id, login_user, WorkType.GPTS, websocket)
+        await chat_manager.dispatch_client(
+            websocket, assistant_id, chat_id, login_user, WorkType.GPTS, websocket,
+            allow_knowledge_management=True,
+        )
     except UnAuthorizedError:
         await websocket.close(
             code=http_status.WS_1008_POLICY_VIOLATION,

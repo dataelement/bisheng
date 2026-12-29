@@ -19,15 +19,15 @@ def md5_hash(original_string: str):
     return md5.hexdigest()
 
 
-def get_request_ip(request: Request | WebSocket) -> str:
-    """ get client real ip address """
+def get_request_ip(request: Request | WebSocket) -> str | None:
+    """Return the network audit source, or None for an internal invocation."""
     x_forwarded_for = request.headers.get('X-Forwarded-For')
     if x_forwarded_for:
         return x_forwarded_for.split(',')[0]
     ip = request.headers.get('X-Real-IP')
     if ip:
         return ip
-    return request.client.host
+    return request.client.host if request.client is not None else None
 
 
 def generate_knowledge_index_name() -> str:
