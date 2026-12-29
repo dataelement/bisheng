@@ -1,0 +1,170 @@
+{
+  "schema": 1,
+  "base_commit": "8d92a1335ee369ab65675576b0a4264ec99f9a95",
+  "source_pr": 175,
+  "source_head": "078516ebc73c89669771b8e37638e43356561267",
+  "branch": "integration/1207-dual-auth-175",
+  "production_file_count": 8,
+  "behavior_files": 7,
+  "configuration_description_only": true,
+  "production_assets": [
+    {
+      "path": "src/backend/bisheng/core/config/open_platform.py",
+      "base_sha256": "01b8a5928807146483d0041fdca60ac861d244120584aaeb3c50dc5999cc6441",
+      "pr175_sha256": "cbb0f47e964e9016196085f3db4ebb4050735d771291f640885044e599830b32",
+      "candidate_sha256": "ed8750d40c2c3ab154e74b41443746c34dd9bf067afe09dc27c6cfa8cef11b65",
+      "ast_equal_to_pr175": true,
+      "ast_equal_to_pr175_local_candidate": true
+    },
+    {
+      "path": "src/backend/bisheng/open_api/domain/services/credential_validator.py",
+      "base_sha256": "d271fce2ef46abed3c15b4b83ffc47c9b2bebff1fe256b38805ef3972f7cabba",
+      "pr175_sha256": "95e7ed0901129846ce887f6a7e37b176d4d791f5c078abaa7a0ff7df1f490941",
+      "candidate_sha256": "95e7ed0901129846ce887f6a7e37b176d4d791f5c078abaa7a0ff7df1f490941",
+      "ast_equal_to_pr175": true,
+      "ast_equal_to_pr175_local_candidate": true
+    },
+    {
+      "path": "src/backend/bisheng/open_api/domain/services/qwenwork_exchange_service.py",
+      "base_sha256": "ed0cd3911865130becfe5cbd25778a23f63807cba1127680f2e866128c832108",
+      "pr175_sha256": "6976caa0c83cd5aa0893a33bcb189c801b5e6bfb59e46c4094207ddc211a804a",
+      "candidate_sha256": "14a9410a77a8f0938b8f9a2fcc74a81704e25d93bd5369b60b649763adc59bbd",
+      "ast_equal_to_pr175": false,
+      "ast_equal_to_pr175_local_candidate": true,
+      "pre_diagnostics_candidate_sha256": "80adce7db482e93577adfdda52b2ec6ac807b8397d836cc87800d5be752b5d6c"
+    },
+    {
+      "path": "src/backend/bisheng/open_mcp/auth.py",
+      "base_sha256": "78beccc704779b811b60607d938c74b0bab653a8d9254787deb6c6c6900f3a28",
+      "pr175_sha256": "f9d5978de725e8cdf58001f177544796b08bfc262d4ad7eba4bf52a96415bf67",
+      "candidate_sha256": "1094183fe384b33b944a2dc0b19b818879f8283ac2a8402d4df84d1c722e98d3",
+      "ast_equal_to_pr175": false,
+      "ast_equal_to_pr175_local_candidate": true,
+      "pre_diagnostics_candidate_sha256": "ff9f69cd692a92795871dfb45289721a0ab355c3424d068deef30380afa06ac5"
+    },
+    {
+      "path": "src/backend/bisheng/open_mcp/contracts.py",
+      "base_sha256": "66f6e6d848d56c7f81ae4a516fbe26c57d68712d32188d78bf1f37279b7f11ed",
+      "pr175_sha256": "e7237b7f31465d0b292ec9b28b3ca49bcf178ce3669e1a7ec21d1c3124d8fded",
+      "candidate_sha256": "e7237b7f31465d0b292ec9b28b3ca49bcf178ce3669e1a7ec21d1c3124d8fded",
+      "ast_equal_to_pr175": true,
+      "ast_equal_to_pr175_local_candidate": true
+    },
+    {
+      "path": "src/backend/bisheng/open_mcp/server.py",
+      "base_sha256": "bbaaf138320e6aa124fbfa7c89d22ab8bd87fe1e331580bdb09df4d380a05594",
+      "pr175_sha256": "bbaaf138320e6aa124fbfa7c89d22ab8bd87fe1e331580bdb09df4d380a05594",
+      "candidate_sha256": "6cbc0ce91e99155c3bf54bd34153921ffa136c566842b9a8da99aec05db2f2f0",
+      "ast_equal_to_pr175": false,
+      "ast_equal_to_pr175_local_candidate": true,
+      "pre_diagnostics_candidate_sha256": "c81d1998bb895443c442fe871ded330b70cd664ddafe09cc480f2b0ad490bf96"
+    },
+    {
+      "path": "src/backend/bisheng/open_mcp/tools/file.py",
+      "base_sha256": "250fe31fa77c3484a1958463cb50d3d86e97e73b76e17ee6e140b1c7a2fcf1d6",
+      "pr175_sha256": "bee5a1c7b0591cd12e55ac6aac4dc01cbd6d9e9c842fa4c2876a663cc5e85959",
+      "candidate_sha256": "d91518c5b3607f925c40add0e99df0fab66c304015f03dd65997226512158c3b",
+      "ast_equal_to_pr175": true,
+      "ast_equal_to_pr175_local_candidate": true
+    },
+    {
+      "path": "src/backend/bisheng/open_mcp/diagnostics.py",
+      "candidate_sha256": "9fee36bec328c8380fa13350c6e5ada92c23b4809da1acb80fd522c2a49ee81f",
+      "ast_equal_to_pr175_local_candidate": true
+    }
+  ],
+  "other_assets": [
+    {
+      "path": "CHANGELOG.md",
+      "sha256": "2aeff33ab56aa88a66604a907e1867e996e5b311a89906d60aaa77a5466fb3c5"
+    },
+    {
+      "path": "PROJECTWIKI.md",
+      "sha256": "8c119094a7135225dc24e6912307e310cbd3b1c48a6c82255cbfa77938294f8c"
+    },
+    {
+      "path": "docs/dual-auth-1207-integration.md",
+      "sha256": "f9639c5d48083ca2eeb25b0f735996482f4e0a5bf53498fd396b85954bd4adf2"
+    },
+    {
+      "path": "src/backend/test/open_api/test_dual_mcp.py",
+      "sha256": "c48a6c1385c9026a8ac1c325bae5bec947a9fe88e545b17441c6302e8f5afa6b"
+    },
+    {
+      "path": "src/backend/test/open_api/test_managed_mcp.py",
+      "sha256": "a615b14174b254070bfe70a75a3dd0c426b630db44def220deb457f1dab6bfc4"
+    },
+    {
+      "path": "src/backend/test/open_api/test_managed_mcp_tls.py",
+      "sha256": "018624d4d47d69cb012d65d932935d6be42544f372ef5921775590d7daf9424a"
+    },
+    {
+      "path": "src/backend/test/open_api/test_mcp_auth_probe.py",
+      "sha256": "1f3004c4d7f3d34aec5364e80c86c92e1fb539db080915aa1e16862edcaee575"
+    },
+    {
+      "path": "src/backend/test/open_api/test_qwenwork_exchange.py",
+      "sha256": "1432030252a87045300e45c9dc4367543be3a8cf00e0fb0d8fcfa04ef4466794"
+    },
+    {
+      "path": "src/backend/test/open_api/test_mcp_diagnostics.py",
+      "sha256": "6a823f98a2b8576b514c90f9ab8051b32daa432a7328df7bcbb904d87800a382"
+    }
+  ],
+  "other_production_files_unchanged": true,
+  "format_ast_preserved": true,
+  "lint": {
+    "pr175_lint_count": 31,
+    "candidate_lint_count": 31,
+    "diagnostics_same_by_path_rule_message": true,
+    "candidate_rules": {
+      "RUF001": 24,
+      "RUF003": 3,
+      "C408": 2,
+      "I001": 2
+    },
+    "applies_to": "prior snapshot before fallback delta"
+  },
+  "validation": {
+    "auth_combined_pass": 128,
+    "warnings": 2,
+    "initial_seconds": 25.21,
+    "final_frozen_run": {
+      "counts": {
+        "tests": 128,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "seconds": 24.35,
+      "xml_sha256": "db06163730aa4b9f34fcba972f75a45b9b76f41512f4fff42be49fee7d5bbb2b",
+      "xml_path": ".scratch-backup/dual-auth-1207/frozen-auth-128.xml",
+      "log_path": ".scratch-backup/dual-auth-1207/frozen-auth-128.log"
+    },
+    "fallback_local_run": {
+      "counts": {
+        "tests": 184,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "seconds": 33.23,
+      "warnings": 2,
+      "xml_path": ".scratch-backup/dual-auth-1207/fallback-auth-1207.xml",
+      "xml_sha256": "e68c283f59c53946518bf62299eee88e1565f08b3d1aa15be8b706742f0e6f93"
+    },
+    "connection_diagnostics_local_run": {
+      "counts": {
+        "tests": 205,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "xml_path": ".scratch-backup/dual-auth-1207/connection-diagnostics-1207-final.xml",
+      "xml_sha256": "a486ccc8ccac421151231fed9f281807970e15f6e22692664d38c7e70fc4f985"
+    }
+  },
+  "runtime_executed": false,
+  "commit_created": true,
+  "source_head_has_local_unpushed_delta": true
+}

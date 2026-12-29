@@ -49,9 +49,11 @@ from bisheng.open_api.domain.repositories.owner_repository import NaturalPersonR
 from bisheng.open_api.domain.schemas.personal_token import PersonalTokenIssued
 from bisheng.open_api.domain.services.personal_token_service import (
     PERSONAL_TOKEN_SCOPE,
+    PERSONAL_TOKEN_WRITE_SCOPE,
     TOKEN_PURPOSE_QWENWORK,
     PersonalTokenService,
 )
+from bisheng.open_mcp import diagnostics
 from bisheng.user.domain.models.user import User, UserDao
 
 GRANT_PAT = "pat"
@@ -179,7 +181,9 @@ class QwenworkExchangeService:
         )
 
     @classmethod
-    async def verify_sso_token(cls, token: str, *, use_cache: bool = True) -> tuple[str, ...]:
+    async def verify_sso_token(
+        cls, token: str, *, use_cache: bool = True, strict_probe: bool = False
+    ) -> tuple[str, ...]:
         """Ask the SSO who ``token`` belongs to; return the employee ids it offered.
 
         One SSO can expose the employee under more than one id — the account
@@ -190,6 +194,10 @@ class QwenworkExchangeService:
         """
 
         cls.ensure_enabled()
+        # A legacy negative cache also includes IAM 403; it cannot establish
+        # the narrow invalid/expired decision required by an auth-only probe.
+        if strict_probe:
+            use_cache = False
         token = (token or "").strip()
         if not token:
             raise QwenworkSsoTokenInvalidError()
@@ -214,10 +222,23 @@ class QwenworkExchangeService:
                     headers={"Authorization": f"Bearer {token}", "Accept": "application/json"},
                 )
         except httpx.HTTPError as exc:
+            diagnostics.emit(
+                "backend_iam",
+                "unavailable",
+                "iam_timeout" if isinstance(exc, httpx.TimeoutException) else "iam_transport_error",
+            )
             logger.warning("qwenwork_sso userinfo unreachable: {}", type(exc).__name__)
             raise QwenworkSsoUnavailableError(msg=MSG_SSO_UNREACHABLE) from exc
 
-        if response.status_code in (401, 403):
+        diagnostic_reason = {
+            200: "iam_http_200",
+            401: "iam_http_401",
+            403: "iam_http_403",
+            429: "iam_http_429",
+            503: "iam_http_503",
+        }.get(response.status_code, "iam_http_other")
+        diagnostics.emit("backend_iam", "success" if response.is_success else "unavailable", diagnostic_reason)
+        if response.status_code == 401 or (response.status_code == 403 and not strict_probe):
             if use_cache:
                 cls._remember(key, now, None)
             raise QwenworkSsoTokenInvalidError()
@@ -274,7 +295,9 @@ class QwenworkExchangeService:
         _identity_cache[key] = (now + seconds, external_ids)
 
     @classmethod
-    async def resolve_employee(cls, token: str, *, managed_mcp: bool = False) -> QwenworkEmployee:
+    async def resolve_employee(
+        cls, token: str, *, managed_mcp: bool = False, strict_probe: bool = False
+    ) -> QwenworkEmployee:
         """The employee the token belongs to, or a refusal.
 
         Every id the answer offers is looked up, and the result has to name
@@ -285,7 +308,10 @@ class QwenworkExchangeService:
         of one person to another.
         """
 
-        candidates = await cls.verify_sso_token(token, use_cache=not managed_mcp)
+        if strict_probe:
+            candidates = await cls.verify_sso_token(token, use_cache=False, strict_probe=True)
+        else:
+            candidates = await cls.verify_sso_token(token, use_cache=not managed_mcp)
         accounts = await cls._accounts_by_external_id(candidates, include_deleted=managed_mcp)
         matched: dict[int, User] = {}
         for index in range(len(candidates)):
@@ -425,7 +451,7 @@ class QwenworkExchangeService:
             raise TenantDisabledError()
 
     @classmethod
-    async def validate_mcp(cls, token: str | None) -> OpenApiPrincipal:
+    async def validate_mcp(cls, token: str | None, *, strict_probe: bool = False) -> OpenApiPrincipal:
         """Authenticate just this MCP request, without creating or rotating a PAT."""
         from bisheng.common.errcode.tenant import TenantDisabledError
 
@@ -437,7 +463,10 @@ class QwenworkExchangeService:
         try:
             from bisheng.open_api.domain.services.credential_validator import assert_tenant_active
 
-            employee = await cls.resolve_employee(token, managed_mcp=True)
+            if strict_probe:
+                employee = await cls.resolve_employee(token, managed_mcp=True, strict_probe=True)
+            else:
+                employee = await cls.resolve_employee(token, managed_mcp=True)
             await cls._ensure_tenant_active(employee)
             await assert_tenant_active(employee.tenant_id)
         except TenantDisabledError:
@@ -456,7 +485,7 @@ class QwenworkExchangeService:
             actor_name=holder.user_name,
             tenant_id=holder.tenant_id,
             resource_owner_user_id=holder.user_id,
-            scopes=frozenset({PERSONAL_TOKEN_SCOPE}),
+            scopes=frozenset({PERSONAL_TOKEN_SCOPE, PERSONAL_TOKEN_WRITE_SCOPE}),
             authorization_subject_type="user",
             authorization_subject_id=holder.user_id,
             effective_user_id=holder.user_id,

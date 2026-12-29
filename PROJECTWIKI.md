@@ -2,17 +2,33 @@
 
 本文档记录中粮定制功能。仓库级文档见 `docs/` 和 `features/`，变更记录见 [CHANGELOG.md](./CHANGELOG.md)。
 
-## 托管 MCP 只读免登
+## 1207 MCP 双登录集成候选（未提交、未部署）
+
+1207 连接诊断候选沿用 1130 的请求编号、认证阶段、MCP 就绪和 503 归因。记录写入结果未知，不触发重试。[集成记录](docs/dual-auth-1207-integration.md)
+
+本地候选新增同一请求携带两种凭据的处理。网关使用后端无业务体的认证回执判定 SSO 是否明确失效，OAuth 回退保留原授权范围。有效 SSO 下的业务拒绝、身份服务故障和写入结果未知均不触发回退或重发。1207 后端组合回归 184 项通过，覆盖实际 ASGI 传输及模拟身份服务。
+
+基线固定为 `8d92a1335ee369ab65675576b0a4264ec99f9a95`，保留1207 PDF/图片解析进度及此前ddf组合；移植PR175头 `078516ebc73c89669771b8e37638e43356561267` 的五个生产文件。现有 `mcp_enabled` 描述由“只读”同步为租户个人访问策略，只有说明变化，字段和默认关闭值不变。未整树回退到1130、未改运行配置、依赖、迁移或OCR。
+
+普通OAuth MCP个人凭据逐请求复核账号/当前租户，HTTP普通凭据与服务账号缓存保留。托管SSO复用同一授权上下文、实际权限和工具；严格要求单个合法 `X-Bisheng-Scope-Limit`，缺失/重复/未知范围在IAM前拒绝。租户关闭写权限时仍只读；独立只读网关必须继续覆盖为 `knowledge:read`，不扩大它的权限。上传凭证仅托管请求返回经过格式校验的 `upload_origin`，后续上传、替换、取消沿用已有接口与一次性凭证规则。
+
+真实本地测试（实际MCP ASGI传输、SQLite员工目录、模拟IAM和业务外部边界）：原1207生产代码新增双登录测试15 FAIL/33 PASS；移植后48 PASS。旧1207托管测试未迁移时21 FAIL/12 PASS，迁移显式只读范围头后四模块组合128 PASS，0 FAIL/ERROR/SKIP，25.21秒，2条依赖弃用警告。既有身份隔离、无PAT签发、IAM/TLS和原件/确认快照断言保留；这不是105、真实企业SSO或真实桌面客户端验收。复现方法、逐文件SHA和未完成门禁见[集成记录](docs/dual-auth-1207-integration.md)。
+
+真实SSO发布仍阻断：后端没有可证明的入站TLS/mTLS限制，出站UserInfo HTTPS与Host/Origin检查不构成入站保护。Uvicorn转发头信任的实际运行值、PKI和105 HTTPS链路尚未核实；禁止用真实员工票据验证HTTP。独立托管网关旧源码显式添加只读范围头，但现场镜像revision未知，仍须镜像/JAR来源绑定及合成只读/拒写/缺头负例，不能仅据源码判现场兼容。
+
+最终格式化与配置说明同步后，同一128项复跑仍全部通过（24.35秒、2条相同警告）。Ruff格式化AST等价；完整lint保留与PR175完全相同的31项诊断，未声称lint或CI通过。
+
+## 托管 MCP 免登（原只读配置继续保持只读）
 
 千问办公服务端托管连接器按当前员工注入 SSO 凭据，毕昇仅为本次请求建立身份。不同于旧版换票，该方式不创建或轮换 PAT、不签发网页登录会话，也不依赖桌面 Skill 继承环境变量。无数据库迁移。
 
 ### 认证与权限
 
-[传输认证](src/backend/bisheng/open_mcp/auth.py)仅在 MCP 的 POST 请求中接收单个 `X-Qwenwork-SSO-Token` 裸值。与 `Authorization`、代办身份或终端用户头混用时拒绝，不回退到其他账号。认证头与 Cookie 不交给下游工具。仅带原有 Bearer 的请求仍走原凭据校验。
+[传输认证](src/backend/bisheng/open_mcp/auth.py)仅在 MCP 的 POST 请求中接收单个 `X-Qwenwork-SSO-Token` 裸值及单个合法范围头。与 `Authorization`、代办身份或终端用户头混用时拒绝，不回退到其他账号。认证头与 Cookie 不交给下游工具。仅带原有 Bearer 的MCP请求复核当前个人身份。
 
 [员工身份校验](src/backend/bisheng/open_api/domain/services/qwenwork_exchange_service.py)对每个托管请求访问一次 HTTPS UserInfo，不使用原换票的身份缓存。仅接受成功的 2xx JSON 响应，按已配置来源和同步标识匹配唯一账号。已删除的候选账号也参与歧义判断，不作为登录主体。校验当前租户绑定、租户状态和 Redis 停用标记，不自动建号。不能仅凭员工编号或邮件地址授权。
 
-[授权上下文](src/backend/bisheng/open_api/domain/services/access_context.py)执行全局与租户个人令牌开关、数据范围和实际用户权限检查。权限上限固定为 `knowledge:read`，即使租户开放写权限也无法发现或调用写工具。工具审计保留实际用户和租户，`credential_id=0` 表示本次没有持久化凭据。请求结束后清理上下文。
+[授权上下文](src/backend/bisheng/open_api/domain/services/access_context.py)执行全局与租户个人令牌开关、数据范围和实际用户权限检查，并取凭据权限与范围头的交集。原独立只读网关仍固定发送 `knowledge:read`，即使租户开放写权限也无法通过该只读入口发现或调用写工具；其他读写连接器仍须租户策略与实际权限均允许。工具审计保留实际用户和租户，`credential_id=0` 表示本次没有持久化凭据。请求结束后清理上下文。
 
 ### 配置与回滚
 

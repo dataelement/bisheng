@@ -13,6 +13,7 @@ the audit.
 """
 
 import importlib
+from datetime import datetime, timedelta
 
 import httpx
 import pytest
@@ -179,6 +180,7 @@ async def test_a_refusal_travels_as_a_business_code_with_http_200(client, sso):
 async def test_exchange_issues_a_short_lived_read_only_token(client, employees):
     """The token belongs to the employee the SSO named, read-only, hours not days."""
 
+    started = datetime.now()
     response = await _exchange(client, grant="pat")
 
     assert response.status_code == 200
@@ -191,8 +193,8 @@ async def test_exchange_issues_a_short_lived_read_only_token(client, employees):
         "natural_person", employees["ids"]["alice"], include_revoked=False
     )
     assert [row.name for row in rows] == ["Qwen Office sign-in token"]
-    lifetime = rows[0].expires_at - rows[0].create_time
-    assert lifetime.total_seconds() <= 12 * 3600 + 60
+    # SQLite CURRENT_TIMESTAMP is UTC. The issuer uses the application local clock.
+    assert started < rows[0].expires_at <= datetime.now() + timedelta(hours=12)
 
 
 async def test_exchange_leaves_the_other_slots_alone(client, employees):

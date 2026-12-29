@@ -114,12 +114,14 @@ def _prefix_matches_subject(plaintext: str, subject_kind: str) -> bool:
     )
 
 
-async def validate_bearer(authorization: str | None) -> OpenApiPrincipal:
+async def validate_bearer(authorization: str | None, *, fresh_personal: bool = False) -> OpenApiPrincipal:
     plaintext = extract_bearer_token(authorization)
     digest = hash_token(plaintext)
     try:
         redis = await get_redis_client()
-        cached = await redis.aget(CREDENTIAL_CACHE_KEY.format(digest))
+        # MCP employee sessions must observe a tenant switch even during the cache TTL.
+        bypass = fresh_personal and _prefix_matches_subject(plaintext, SUBJECT_KIND_NATURAL_PERSON)
+        cached = None if bypass else await redis.aget(CREDENTIAL_CACHE_KEY.format(digest))
         if cached is not None:
             principal = OpenApiPrincipal.model_validate(cached)
             if not _prefix_matches_subject(plaintext, principal.actor_kind):
@@ -127,7 +129,7 @@ async def validate_bearer(authorization: str | None) -> OpenApiPrincipal:
         else:
             principal = await _resolve_from_database(plaintext, digest)
             ttl = int(settings.open_api.credential_cache_ttl_seconds)
-            if ttl > 0:
+            if ttl > 0 and not bypass:
                 await redis.aset(
                     CREDENTIAL_CACHE_KEY.format(digest),
                     principal.model_dump(mode="json"),
