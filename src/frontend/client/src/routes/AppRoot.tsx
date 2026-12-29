@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Outlet, useLocation } from "react-router-dom";
 import { useUnactivate } from "react-activation";
 import type { ContextType } from "~/common";
@@ -9,6 +9,7 @@ import { cn } from "~/utils";
 export default function AppRoot() {
   const location = useLocation();
   const { isAuthenticated } = useAuthContext();
+  const [navVisible, setNavVisible] = useState(true);
   const isAppConversationRoute = /^\/app\/[^/]+\/[^/]+\/[^/]+(?:\/|$)/.test(
     location.pathname,
   );
@@ -93,10 +94,7 @@ export default function AppRoot() {
           )}
         >
           {/* Chat panel (routed) */}
-          <div className={cn(
-            "relative flex h-full max-w-full min-w-0 flex-1 flex-col overflow-hidden",
-            // The title shares its row with the back button above.
-          )}>
+          <div className="relative flex h-full max-w-full min-w-0 flex-1 flex-col overflow-hidden">
             <div className="min-h-0 min-w-0 flex-1 overflow-hidden bg-white">
               <Outlet
                 context={{ navVisible, setNavVisible } satisfies ContextType}
