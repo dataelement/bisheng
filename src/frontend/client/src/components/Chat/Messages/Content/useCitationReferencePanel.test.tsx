@@ -115,5 +115,7 @@ it("resizes only the docked document, reserving space for chat and restoring the
   fireEvent.doubleClick(screen.getByRole("separator"));
   expect(panel.style.width).toBe("480px");
   view.rerender(<Probe width={900} />);
+  expect(screen.getByRole("separator")).toBeInTheDocument();
+  view.rerender(<Probe width={860} />);
   expect(screen.queryByRole("separator")).toBeNull();
 });

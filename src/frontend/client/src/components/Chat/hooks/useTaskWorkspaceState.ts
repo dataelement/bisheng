@@ -141,7 +141,7 @@ export function useTaskWorkspaceState({
   }, [fullscreen, chatContainerRef]);
 
   // F035: the fullscreen overlay is desktop-only. Resizing into the touch layout
-  // (≤1023px) while it's open would otherwise leave `fullscreen` true with the
+  // (CHAT_PANEL_DOCK_MIN_WIDTH) while it's open would otherwise leave `fullscreen` true with the
   // overlay suppressed; clear it so the mobile overlay/drawer branch renders.
   useEffect(() => {
     if (isCompactLayout && fullscreen) {
@@ -157,7 +157,7 @@ export function useTaskWorkspaceState({
     taskArtifacts.closeWorkspace();
     setFsExpanded(false);
     setFsMounted(false);
-    // The citation panel portals to <body> in the 768–1023 / mobile tiers, so it
+    // The citation panel portals to <body> in the overlay / mobile tiers, so it
     // also outlives the cached view — collapse it so it doesn't hang over the
     // section the user switched to.
     closeCitationPanel();

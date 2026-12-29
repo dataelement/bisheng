@@ -162,6 +162,16 @@ describe("queue position of a deep-research run (AC-36)", () => {
     expect(mockQueue.calls[mockQueue.calls.length - 1]).toEqual(["c1", false]);
   });
 
+  it("asks for a deep-research send that was just submitted, and not for a daily one", () => {
+    mockQueue.position = 2;
+    emit({ type: "run_started" }, "1-1");
+    const fresh = { liveRunId: "r1", category: undefined, linsightSessionVersionId: undefined };
+    const daily = renderBubble(taskRow(fresh));
+    expect(daily.queryByTestId("queue-card")).toBeNull();
+    daily.unmount();
+    expect(renderBubble(taskRow({ ...fresh, liveTask: true })).getByTestId("queue-card").textContent).toBe("2");
+  });
+
   it("never asks for a direct answer or a stored deep-research turn", () => {
     mockQueue.position = 3;
     emit({ type: "run_started" }, "1-1");
@@ -199,6 +209,27 @@ describe("stopped answer (design §7 item 2)", () => {
   it("shows no note on an ordinary answer", () => {
     const view = renderBubble(answer(text("done")));
     expect(view.queryByTestId("message-stopped")).toBeNull();
+  });
+});
+
+describe("text around a tool call", () => {
+  const tool = { type: "tool_call" as const, tool_call_id: "k1", tool_name: "search", tool_type: "tool" };
+
+  it("shows the text once when the answer ends with a step", () => {
+    renderBubble(taskRow({
+      category: "agent_answer", linsightSessionVersionId: undefined, text: "Let me check",
+      events: [{ type: "text", content: "Let me check" }, tool],
+    }));
+    expect(mockMarkdown).toEqual([{ content: "Let me check" }]);
+  });
+
+  it("says the answer was cut short, not that there is none, when it failed after a step", () => {
+    renderBubble(taskRow({
+      category: "agent_answer", linsightSessionVersionId: undefined, text: "Let me check", error: true,
+      errorType: "chat_unknown", events: [{ type: "text", content: "Let me check" }, tool],
+    }));
+    expect(mockMarkdown).toEqual([{ content: "Let me check" }]);
+    expect(mockErrorCards).toHaveLength(0);
   });
 });
 

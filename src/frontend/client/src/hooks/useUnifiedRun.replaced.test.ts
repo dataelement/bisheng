@@ -92,7 +92,7 @@ describe('a run gives way to another run', () => {
         const old = result.current.unified.messages[1];
         expect(old.liveRunId).toBeUndefined();
         expect(old.text).toBe('the answer');
-        expect(old.events).toMatchObject([{ tool_call_id: 'k1', inflight: false }]);
+        expect(old.events).toMatchObject([{ type: 'text', content: 'the answer' }, { tool_call_id: 'k1', inflight: false }]);
         // Late events of the old run change nothing.
         emit({ type: 'text', data: { text: ' late' } });
         expect(result.current.unified.messages[1].text).toBe('the answer');

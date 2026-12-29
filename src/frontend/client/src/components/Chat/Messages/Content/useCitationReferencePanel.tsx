@@ -10,6 +10,7 @@ import useLocalize from "~/hooks/useLocalize";
 import useMediaQuery from "~/hooks/useMediaQuery";
 import usePrefersMobileLayout from "~/hooks/usePrefersMobileLayout";
 import { cn } from "~/utils";
+import { CHAT_PANEL_DOCK_MIN_WIDTH } from "../../chatPanelDock";
 import CitationDocumentPreviewDrawer from "./CitationDocumentPreviewDrawer";
 import CitationReferencesDrawer, {
   type CitationReferencesDesktopPayload,
@@ -130,8 +131,7 @@ export function useCitationReferencePanel({
     `(min-width: ${CITATION_BROWSER_SMALL_BREAKPOINT}px)`,
   );
 
-  const compactViewport = useMediaQuery("(max-width: 1023px)");
-  const usePortaledInlineCitationPanel = compactViewport || contentWidth < 1024;
+  const usePortaledInlineCitationPanel = contentWidth < CHAT_PANEL_DOCK_MIN_WIDTH;
   const [desktopView, setDesktopView] = useState<"list" | "document-preview">(
     "list",
   );
@@ -189,7 +189,7 @@ export function useCitationReferencePanel({
   );
 
   const citationPanelElement = useMemo(() => {
-    // ≥1024: in-flow docked panel that stays mounted, so open/close animates its
+    // From CHAT_PANEL_DOCK_MIN_WIDTH: in-flow docked panel that stays mounted, so open/close animates its
     // width + opacity + padding with the same easing as the task-mode workspace
     // docked card — instead of a hard mount/unmount with a one-way slide-in.
     // overflow-hidden clips the content while the inner box keeps a min-width, so
@@ -270,7 +270,7 @@ export function useCitationReferencePanel({
       );
     }
 
-    // 768–1023: portaled fixed overlay (≥1024 in-flow handled above).
+    // Narrower chat area: portaled fixed overlay (docked case handled above).
     if (useInlineCitationPanel) {
       if (!inlineCitationPortalReady) {
         return null;
@@ -344,7 +344,7 @@ export function useCitationReferencePanel({
     citationPanelElement,
     onOpenCitationPanel: handleOpenCitationPanel,
     // Imperative close, for the host view to call on KeepAlive deactivate: the
-    // 768–1023 / mobile tiers portal the panel to <body>, so it survives the
+    // overlay / mobile tiers portal the panel to <body>, so it survives the
     // host being cached and would otherwise float over the tab the user switched to.
     closeCitationPanel: handleCloseCitationPanel,
   };

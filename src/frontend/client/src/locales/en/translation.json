@@ -1815,7 +1815,8 @@
   "voice_input": {
     "start": "Start recording",
     "pause": "Pause recording",
-    "failed": "Voice input failed. Please try again."
+    "failed": "Voice input failed. Please try again.",
+    "permission_denied": "No microphone permission. Allow it in your system or browser settings and try again"
   },
   "com_demo_data": {
     "readonly_toast": "This is sample data for display only and cannot be opened",
@@ -2110,6 +2111,7 @@
   "runComposer": {
     "stoppedPlaceholder": "Stopped. Send a message to pick up where it left off",
     "runningPlaceholder": "Type anytime — press Enter to send while the answer is in progress",
+    "stopping": "Stopping…",
     "stopFailed": "Couldn't stop. Please try again",
     "uploadLocked": "You can upload files after the current answer finishes",
     "modelLocked": "You can switch models after the current answer finishes"

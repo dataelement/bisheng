@@ -1814,7 +1814,8 @@
   "voice_input": {
     "start": "开始录音",
     "pause": "暂停录音",
-    "failed": "语音输入失败，请重试"
+    "failed": "语音输入失败，请重试",
+    "permission_denied": "没有麦克风权限，请在系统或浏览器设置中允许后重试"
   },
   "com_demo_data": {
     "readonly_toast": "这是示例数据，仅用于展示，无法打开",
@@ -2109,6 +2110,7 @@
   "runComposer": {
     "stoppedPlaceholder": "已停止。说一句话就能接着做",
     "runningPlaceholder": "回答进行中，可随时补充，按 Enter 发送",
+    "stopping": "正在停止…",
     "stopFailed": "没能停下来，请再试一次",
     "uploadLocked": "当前回答结束后才能上传文件",
     "modelLocked": "当前回答结束后才能切换模型"

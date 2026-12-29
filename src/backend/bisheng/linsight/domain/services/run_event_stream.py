@@ -7,7 +7,7 @@ run (text, thinking, plan, files, pending question). A reader whose cursor is
 older than the oldest entry that ``MAXLEN`` kept first receives one ``resync``
 event built from that hash, then the increments after it.
 
-Layout (both keys share the hash tag ``{conversation_id}``, design K8):
+Layout (all keys share the hash tag ``{conversation_id}``, design K8):
 
 * ``bisheng:run:events:{<cid>}``   Stream, entry fields ``run_id seq type data ts``
 * ``bisheng:run:snapshot:{<cid>}`` Hash, fields ``run_id seq last_id ended status
@@ -15,6 +15,9 @@ Layout (both keys share the hash tag ``{conversation_id}``, design K8):
   type of the terminal event, set together with ``ended``; ``unread_messages``
   is the JSON list a terminal event gave back, kept so that a reader who gets a
   ``resync`` instead of that event still receives the messages)
+* ``bisheng:run:timeline:{<cid>}`` List, order of the tool calls, questions and
+  text segments of the run (``run_event_timeline``); a ``resync`` carries it as
+  ``timeline``
 
 Rules this module owns:
 
@@ -48,6 +51,13 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from typing import Any
 
 from loguru import logger
+
+from bisheng.linsight.domain.services.run_event_timeline import (
+    STEP_TYPES,
+    TIMELINE_MAXLEN,
+    build_timeline,
+    timeline_key,
+)
 
 EVENTS_KEY = "bisheng:run:events:{{{cid}}}"
 SNAPSHOT_KEY = "bisheng:run:snapshot:{{{cid}}}"
@@ -90,22 +100,36 @@ _OP_PUSH_FILE = "push_file"  # arg: JSON object of one file
 _OP_SET_QUESTION = "set_question"  # arg: JSON object of the question
 _OP_CLEAR_QUESTION = "clear_question"
 
-# KEYS[1] stream, KEYS[2] snapshot
+# KEYS[1] stream, KEYS[2] snapshot, KEYS[3] timeline
 # ARGV: 1 maxlen, 2 type, 3 run_id, 4 data json, 5 ts, 6 live ttl, 7 ended ttl,
 #       8 is_terminal ('1'/'0'), 9 snapshot op, 10 op arg,
 #       11 unread_messages json of a terminal event ('' when it has none),
-#       12 parked ttl (the snapshot holds a pending question)
+#       12 parked ttl (the snapshot holds a pending question),
+#       13 timeline mark ('' for none): the event's data, or the segment fields
+#          of a text delta, 14 max length of the timeline
 _APPEND_LUA = """
-local stream, snap = KEYS[1], KEYS[2]
+local stream, snap, timeline = KEYS[1], KEYS[2], KEYS[3]
 local typ = ARGV[2]
 if typ == 'run_started' then
-  redis.call('DEL', stream, snap)
+  redis.call('DEL', stream, snap, timeline)
 end
 local seq = redis.call('HINCRBY', snap, 'seq', 1)
 local id = redis.call('XADD', stream, 'MAXLEN', ARGV[1], '*',
   'run_id', ARGV[3], 'seq', tostring(seq), 'type', typ, 'data', ARGV[4], 'ts', ARGV[5])
 redis.call('HSET', snap, 'last_id', id, 'run_id', ARGV[3])
 local op, arg = ARGV[9], ARGV[10]
+local mark = ARGV[13]
+if mark and mark ~= '' then
+  -- A text delta is marked only where its segment starts; any step ends one.
+  local segment = ''
+  if op == 'append_text' then segment = typ .. mark end
+  if segment == '' or redis.call('HGET', snap, 'segment') ~= segment then
+    redis.call('RPUSH', timeline, redis.call('HSTRLEN', snap, 'text') .. ' ' ..
+      redis.call('HSTRLEN', snap, 'thinking') .. ' ' .. typ .. ' ' .. mark)
+    redis.call('LTRIM', timeline, -tonumber(ARGV[14]), -1)
+    redis.call('HSET', snap, 'segment', segment)
+  end
+end
 if op == 'append_text' then
   local cur = redis.call('HGET', snap, typ)
   if not cur then cur = '' end
@@ -139,6 +163,7 @@ elseif redis.call('HEXISTS', snap, 'pending_question') == 1 then
 end
 redis.call('EXPIRE', stream, ttl)
 redis.call('EXPIRE', snap, ttl)
+redis.call('EXPIRE', timeline, ttl)
 return id
 """
 
@@ -198,6 +223,15 @@ def _terminal_unread(typ: str, data: Any) -> str:
     if not isinstance(unread, list) or not unread:
         return ""
     return json.dumps(unread, ensure_ascii=False)
+
+
+def _timeline_mark(typ: str, data: Any) -> str:
+    """What the timeline keeps of one event, '' when it does not need the event."""
+    if typ in STEP_TYPES:
+        return json.dumps(data, ensure_ascii=False)
+    if typ in COALESCED_TYPES:
+        return json.dumps({k: data[k] for k in SEGMENT_FIELDS if data.get(k) is not None}, ensure_ascii=False)
+    return ""
 
 
 def _latest_files(files: list) -> list:
@@ -271,9 +305,10 @@ class RunEventStream:
         client = await self._client()
         entry_id = await client.eval(
             _APPEND_LUA,
-            2,
+            3,
             events_key(conversation_id),
             snapshot_key(conversation_id),
+            timeline_key(conversation_id),
             str(self.maxlen),
             typ,
             str(event.get("run_id") or ""),
@@ -286,6 +321,8 @@ class RunEventStream:
             arg,
             _terminal_unread(typ, data),
             str(self.parked_ttl_seconds),
+            _timeline_mark(typ, data),
+            str(TIMELINE_MAXLEN),
         )
         return _s(entry_id)
 
@@ -364,6 +401,26 @@ class RunEventStream:
             raw, length, first = await pipe.execute()
         first_id = _s(first[0][0]) if first else None
         return self._decode_snapshot(raw), int(length or 0), first_id
+
+    async def _resync(self, conversation_id: str) -> tuple[dict, dict] | None:
+        """Snapshot and the ``resync`` event built from it, None when both are gone.
+
+        Snapshot and timeline are read in one transaction: the marks point into
+        the text of exactly this snapshot.
+        """
+        client = await self._client()
+        async with client.pipeline(transaction=True) as pipe:
+            pipe.hgetall(snapshot_key(conversation_id))
+            pipe.lrange(timeline_key(conversation_id), 0, -1)
+            raw, marks = await pipe.execute()
+        snap = self._decode_snapshot(raw)
+        if snap is None:
+            return None
+        event = self._resync_event(snap)
+        timeline = build_timeline(snap["text"], snap["thinking"], marks)
+        if timeline:
+            event["data"]["timeline"] = timeline
+        return snap, event
 
     def _resync_event(self, snap: dict) -> dict:
         data: dict[str, Any] = {
@@ -454,7 +511,11 @@ class RunEventStream:
         # holds fewer) and the cursor is older than the oldest kept entry: the
         # reader may have missed entries, so hand it the accumulated state.
         if snap is not None and first_id is not None and snap["seq"] > length and _parse_id(cur) < _parse_id(first_id):
-            yield self._resync_event(snap)
+            resynced = await self._resync(conversation_id)
+            if resynced is None:
+                return
+            snap, resync_event = resynced
+            yield resync_event
             cur = snap["last_id"]
             last_seq = snap["seq"]
             if follow and snap["ended"]:
@@ -498,16 +559,17 @@ class RunEventStream:
             if gap:
                 # The reader fell behind MAXLEN while reading: replace with the
                 # accumulated state and continue after it.
-                snap, _, _ = await self._read_state(conversation_id)
-                if snap is None:
+                resynced = await self._resync(conversation_id)
+                if resynced is None:
                     return
+                snap, resync_event = resynced
                 logger.info(
                     "run event reader of {} fell behind at seq {}, sending resync up to seq {}",
                     conversation_id,
                     last_seq,
                     snap["seq"],
                 )
-                yield self._resync_event(snap)
+                yield resync_event
                 cur = snap["last_id"]
                 last_seq = snap["seq"]
                 if follow and snap["ended"]:

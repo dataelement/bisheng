@@ -5,6 +5,7 @@ import { Outlined } from "bisheng-icons";
 import { useEffect, useRef, useState } from "react";
 import { useRecoilState } from "recoil";
 import { getVoiceModels, selectVoiceModels, transcribeVoice } from "~/api/voice";
+import { useMicrophoneBlocked } from "~/hooks/useMicrophoneBlocked";
 import { useVoiceTarget } from "~/hooks/useVoice";
 import { Button } from "~/components/ui";
 import { useLocalize } from "~/hooks";
@@ -33,6 +34,7 @@ export function SpeechToTextComponent(props: SpeechToTextProps) {
   const localize = useLocalize();
   const voiceTarget = useVoiceTarget();
   const { showToast } = useToastContext();
+  const { blocked, reportRefused } = useMicrophoneBlocked();
   const [interruptAudio] = useRecoilState(interruptAudioAtom);
   const [, setAudioOpening] = useRecordingAudioLoading();
   const errorRef = useRef<(error?: unknown) => void>(() => {});
@@ -42,7 +44,10 @@ export function SpeechToTextComponent(props: SpeechToTextProps) {
   const seenStop = useRef(props.stopSignal);
   errorRef.current = (error) => {
     if (isApiError(error)) showApiError(error);
-    else showToast({ message: localize("voice_input.failed"), status: "error" });
+    else if (error instanceof DOMException && error.name === "NotAllowedError") {
+      showToast({ message: localize("voice_input.permission_denied"), status: "error" });
+      reportRefused();
+    } else showToast({ message: localize("voice_input.failed"), status: "error" });
   };
 
   const dropAttempt = () => {
@@ -146,6 +151,8 @@ export function SpeechToTextComponent(props: SpeechToTextProps) {
       if (attempt === attemptRef.current) startingRef.current = false;
     }
   };
+
+  if (blocked) return null;
 
   const label = localize(recording ? "voice_input.pause" : "voice_input.start");
   return (

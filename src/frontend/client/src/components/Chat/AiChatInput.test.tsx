@@ -1,6 +1,6 @@
 jest.mock('react-dom/server', () => jest.requireActual('react-dom/server.node'));
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { createRef } from 'react';
+import { createRef, useState } from 'react';
 import AiChatInput from './AiChatInput';
 import type { ApplyChatWelcomeExample } from './ChatWelcomeExamples';
 import { getDefaultWelcomeExamples } from '@bisheng/chat/welcome-examples';
@@ -202,7 +202,7 @@ test('follow-up retains attachment upload and sends its text and file', () => {
   screen.getByRole('textbox').append(document.createTextNode('Summarize this file'));
   fireEvent.input(screen.getByRole('textbox'));
   fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
-  expect(input.onSend).toHaveBeenCalledWith('Summarize this file', [{ name: 'notes.txt', filepath: '/notes.txt' }], defaultReferences);
+  expect(input.onSend).toHaveBeenCalledWith('Summarize this file', [{ name: 'notes.txt', filepath: '/notes.txt' }], defaultReferences, expect.any(Function));
   expect(input.onSelectedOrgKbsChange).not.toHaveBeenCalled();
 });
 
@@ -221,7 +221,7 @@ test('sends the four visible inline resources in editor order', async () => {
     { kind: 'space', label: 'Reference', offset: 'Collect 😀 \n'.length },
     { kind: 'space', label: '#Report', offset: 'Collect 😀 \n'.length, is_tag: true },
     { kind: 'skill', label: 'research', offset: 'Collect 😀 \n then use'.length },
-  ]);
+  ], expect.any(Function));
 });
 
 test('switching welcome examples replaces all text and preserves inline resources across modes', async () => {
@@ -288,7 +288,7 @@ test('switching welcome examples replaces all text and preserves inline resource
       { kind: 'space', label: 'Reference', offset: 0 },
       { kind: 'space', label: '#Report', offset: 0, is_tag: true },
       { kind: 'skill', label: 'research', offset: 0 },
-    ]);
+    ], expect.any(Function));
   } finally {
     document.execCommand = originalExecCommand;
   }
@@ -324,7 +324,7 @@ test('media parsing keeps drafting available while blocking send until parsing c
   expect(input.onSend).not.toHaveBeenCalled();
   view.rerender(<AiChatInput {...input} isParsingMedia={false} />);
   fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
-  expect(input.onSend).toHaveBeenCalledWith('Draft while parsing', null, defaultReferences);
+  expect(input.onSend).toHaveBeenCalledWith('Draft while parsing', null, defaultReferences, expect.any(Function));
 });
 
 
@@ -365,7 +365,7 @@ test.each([true, false])('send acceptance %s preserves selected skills while res
   editor.append(document.createTextNode('Prepare a report'));
   fireEvent.input(editor);
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Send message' })); });
-  expect(input.onSend).toHaveBeenCalledWith('Prepare a report', [{ name: 'notes.txt', filepath: '/notes.txt' }], defaultReferences);
+  expect(input.onSend).toHaveBeenCalledWith('Prepare a report', [{ name: 'notes.txt', filepath: '/notes.txt' }], defaultReferences, expect.any(Function));
   if (accepted) {
     expect(mockSetSkills).not.toHaveBeenCalled();
     expect(editor).not.toHaveTextContent('Prepare a report');
@@ -374,7 +374,7 @@ test.each([true, false])('send acceptance %s preserves selected skills while res
     editor.append(document.createTextNode('Continue the report'));
     fireEvent.input(editor);
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Send message' })); });
-    expect(input.onSend).toHaveBeenLastCalledWith('Continue the report', null, defaultReferences);
+    expect(input.onSend).toHaveBeenLastCalledWith('Continue the report', null, defaultReferences, expect.any(Function));
     expect(editor).toHaveTextContent('research');
     expect(mockSetSkills).not.toHaveBeenCalled();
   } else {
@@ -431,7 +431,7 @@ test('keeps image and text on an unsupported send, then sends after selecting a 
   expect(screen.getByRole('textbox')).toHaveTextContent('Describe this image');
   view.rerender(<AiChatInput {...input} modelValue="vision" />);
   fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
-  expect(input.onSend).toHaveBeenCalledWith('Describe this image', [expect.objectContaining({ filepath: expect.stringMatching(/image-.*\.png/) })], defaultReferences);
+  expect(input.onSend).toHaveBeenCalledWith('Describe this image', [expect.objectContaining({ filepath: expect.stringMatching(/image-.*\.png/) })], defaultReferences, expect.any(Function));
 });
 
 test('sends through image parsing with a text model', () => {
@@ -466,7 +466,7 @@ test('clipboard image passes the real uploader and reaches the send payload with
   fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
   expect(input.onSend).toHaveBeenCalledWith('Describe this image', [expect.objectContaining({
     filepath: '/uploads/pasted-image.png', file_id: 'uploaded-image', type: 'image/png',
-  })], defaultReferences);
+  })], defaultReferences, expect.any(Function));
   expect(mockToast).not.toHaveBeenCalled();
 });
 
@@ -499,6 +499,51 @@ test('an accepted send in an abandoned draft keeps the new composer text and fil
 });
 
 
+test('the draft leaves when the message is shown; a refusal returns the files and keeps new text', async () => {
+  let finish: (accepted: boolean) => void = () => undefined;
+  let show: () => void = () => undefined;
+  const onSend = jest.fn((_text, _files, _references, onShown) => {
+    show = onShown;
+    return new Promise<boolean>(resolve => { finish = resolve; });
+  });
+  const input = { ...props(), onSend, features: { taskMode: false } };
+  let draft = '';
+  function Host() {
+    const [value, setValue] = useState('Question A');
+    draft = value;
+    return <AiChatInput {...input} composerIdentity="c1" value={value} onChange={setValue} />;
+  }
+  render(<Host />);
+  fireEvent.click(screen.getByRole('button', { name: 'upload' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
+  // Admission is still being decided: nothing is taken away yet.
+  expect(draft).toBe('Question A');
+  act(() => show());
+  expect(draft).toBe('');
+  expect(screen.queryByTestId('attachments')).toBeNull();
+  const editor = screen.getByRole('textbox');
+  editor.textContent = 'Next';
+  fireEvent.input(editor);
+  await act(async () => { finish(false); });
+  expect(draft).toBe('Next');
+  expect(screen.getByTestId('attachments')).toHaveTextContent('notes.txt');
+  fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
+  act(() => show());
+  editor.textContent = 'Typed while sending';
+  fireEvent.input(editor);
+  await act(async () => { finish(true); });
+  expect(draft).toBe('Typed while sending');
+});
+
+test('the stop button waits while a stop is on its way', () => {
+  const input = props();
+  const view = render(<AiChatInput {...input} composerIdentity="c1" isStreaming />);
+  expect(screen.getByTestId('chat-stop-button')).toBeEnabled();
+  view.rerender(<AiChatInput {...input} composerIdentity="c1" isStreaming isStopping />);
+  expect(screen.getByTestId('chat-stop-button')).toBeDisabled();
+  expect(screen.getByText('runComposer.stopping')).toBeInTheDocument();
+});
+
 test('an explicit new composer discards unsent files without a late send clearing its successor', async () => {
   let finish: (accepted: boolean) => void = () => undefined;
   const onChange = jest.fn();
@@ -507,7 +552,7 @@ test('an explicit new composer discards unsent files without a late send clearin
   const view = render(<AiChatInput key="draft-a" {...input} composerIdentity="draft-a" value="Question A" />);
   fireEvent.click(screen.getByRole('button', { name: 'upload' }));
   fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
-  expect(onSend).toHaveBeenCalledWith('Question A', [{ name: 'notes.txt', filepath: '/notes.txt' }], defaultReferences);
+  expect(onSend).toHaveBeenCalledWith('Question A', [{ name: 'notes.txt', filepath: '/notes.txt' }], defaultReferences, expect.any(Function));
   view.rerender(<AiChatInput key="draft-b" {...input} composerIdentity="draft-b" value="Question B" />);
   expect(screen.queryByTestId('attachments')).toBeNull();
   await act(async () => { finish(true); });
@@ -515,7 +560,7 @@ test('an explicit new composer discards unsent files without a late send clearin
   expect(screen.getByRole('textbox')).toHaveTextContent('Question B');
   onSend.mockResolvedValue(true);
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Send message' })); });
-  expect(onSend).toHaveBeenLastCalledWith('Question B', null, defaultReferences);
+  expect(onSend).toHaveBeenLastCalledWith('Question B', null, defaultReferences, expect.any(Function));
 });
 
 // ── F004 T048: a run in progress accepts messages on the conversation page ──
@@ -526,7 +571,7 @@ test('conversation composer keeps the text box and send button usable next to st
   expect(screen.getByRole('button', { name: 'Stop generating' })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Send message' })).toBeEnabled();
   fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
-  expect(input.onSend).toHaveBeenCalledWith('Change step 3', null, defaultReferences);
+  expect(input.onSend).toHaveBeenCalledWith('Change step 3', null, defaultReferences, expect.any(Function));
   fireEvent.click(screen.getByRole('button', { name: 'Stop generating' }));
   expect(input.onStop).toHaveBeenCalledTimes(1);
 });
@@ -586,7 +631,7 @@ test('conversation composer sends on Enter while a run is in progress (AC-12)', 
   const input = { ...props(), features: { taskMode: false } };
   render(<AiChatInput {...input} composerIdentity="c1" allowConfiguration={false} isStreaming value="Go on" />);
   fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' });
-  expect(input.onSend).toHaveBeenCalledWith('Go on', null, defaultReferences);
+  expect(input.onSend).toHaveBeenCalledWith('Go on', null, defaultReferences, expect.any(Function));
 });
 
 test('conversation composer shows no stop button when nothing runs', () => {

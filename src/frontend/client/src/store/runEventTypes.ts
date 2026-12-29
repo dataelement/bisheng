@@ -105,6 +105,12 @@ export interface RunResyncData {
     plan: RunPlanItem[];
     files: RunFileData[];
     pending_question?: RunAskUserData | null;
+    /**
+     * Text, thinking, tool calls and questions of the run in the order they
+     * happened, shaped like the live events. Absent when the backend that ran
+     * it did not record the order.
+     */
+    timeline?: Array<{ type: string; data?: unknown }> | null;
     /** True when the run already wrote its terminal event. */
     ended?: boolean;
     /** With `ended`: how the run ended. */

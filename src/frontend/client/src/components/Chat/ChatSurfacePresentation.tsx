@@ -61,6 +61,7 @@ export function ChatSurfacePresentation({
     retryHistory,
     isStreaming,
     isParsingMedia,
+    isStopping,
     stopGenerating,
     regenerate,
     selectionState,
@@ -282,6 +283,7 @@ export function ChatSurfacePresentation({
                                 }
                                 isStreaming={isStreaming}
                                 isParsingMedia={isParsingMedia}
+                                isStopping={isStopping}
                                 features={{
                                   taskModeEntry: canUseTaskMode,
                                   taskMode: taskMode && canUseTaskMode,
@@ -337,7 +339,7 @@ export function ChatSurfacePresentation({
                         chat column doesn't reflow), it's just emptied — the overlay
                         collapses back onto exactly this box before unmounting.
 
-                        ≤1023px is handled by the mobile branch below instead — the
+                        A compact layout is handled by the branch below instead — the
                         docked clamp() width would otherwise squeeze the chat column
                         on small screens instead of taking over the viewport. */}
                       {(latestTaskVersionId || chatAttachments.length > 0) &&
@@ -399,7 +401,7 @@ export function ChatSurfacePresentation({
                           </div>
                         )}
 
-                      {/* F035: mobile (≤1023px) workspace panel — mirrors the daily-mode
+                      {/* F035: compact-layout workspace panel — mirrors the daily-mode
                         citation panel's responsive tiers. Renders only while open
                         (hard mount/unmount, no width reservation, so the chat column
                         keeps full width behind it). The fullscreen toggle is hidden
@@ -447,7 +449,7 @@ export function ChatSurfacePresentation({
                             );
                           }
 
-                          // 768–1023: flex-inline would interleave with HeaderTitle / main
+                          // Compact but not phone: flex-inline would interleave with HeaderTitle / main
                           // stacking contexts; portal a fixed right drawer to <body> at a
                           // higher z so it clears the chrome (mirrors the citation panel).
                           if (!isH5) {
@@ -487,7 +489,7 @@ export function ChatSurfacePresentation({
               fixed (box grows +4px exactly as padding grows +4px). Fills the card
               edge-to-edge in #FBFBFB (the 4px is overlay bg, not a white ring) with
               the border on the outermost ring. Unmounts on transitionEnd.
-              Desktop-only (≥1024px): below that the panel is already an overlay /
+              Docked layout only: in a compact one the panel is already an overlay /
               drawer (mobile branch above), so the fullscreen overlay is suppressed
               and resizing desktop→mobile tears any open overlay down cleanly. */}
             <TaskWorkspacePresentation model={model} />

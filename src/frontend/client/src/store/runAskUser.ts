@@ -2,6 +2,7 @@
  * F004 — the `ask_user` tool call of a run once the user answered it. Pure.
  */
 import type { RunAskUserAnsweredData, RunAskUserData } from './runEventTypes';
+import { nextOrder } from './runOrder';
 import type { RunState, RunToolCall } from './runStore';
 
 /** Name of the tool call that asks the user a question. */
@@ -37,7 +38,7 @@ export function askAskUserCall(run: RunState, question: RunAskUserData | null | 
         params: question,
         output: null,
         extraInfo: prev?.extraInfo ?? {},
-        order: prev?.order ?? run.thinking.length + run.toolCalls.length,
+        order: prev?.order ?? nextOrder(run),
     };
     return idx === -1 ? [...run.toolCalls, asked] : run.toolCalls.map((t, i) => (i === idx ? asked : t));
 }
@@ -66,7 +67,7 @@ export function answerAskUserCall(
         params: prev?.params ?? run.pendingQuestion ?? null,
         output: typeof answer === 'string' ? answer : answer == null ? '' : JSON.stringify(answer),
         extraInfo: prev?.extraInfo ?? {},
-        order: prev?.order ?? run.thinking.length + run.toolCalls.length,
+        order: prev?.order ?? nextOrder(run),
     };
     return idx === -1 ? [...run.toolCalls, answered] : run.toolCalls.map((t, i) => (i === idx ? answered : t));
 }

@@ -35,6 +35,7 @@ import { configuredKnowledgeDefaults } from "~/components/Chat/Input/composerKno
 import { bindProjectChatCreation, captureProjectChatDraft } from "~/layouts/WorkbenchSidebar/projectChatCreation";
 import type { PreparedMobileHostSend } from "~/utils/mobileHostBridge";
 import { useUnifiedRun } from "~/hooks/useUnifiedRun";
+import { usePendingStop } from "~/hooks/usePendingStop";
 import type { SentComposerReference } from "~/components/Chat/Input/composerReferences";
 import { useProjectConversationCache } from './useChatProjects';
 
@@ -430,12 +431,33 @@ export default function useAiChat(
         });
     }, [setParsingMediaFor, setMessagesFor]);
 
+    const { stopRun: unifiedStopRun, stopRunOf } = unified;
+    // Read through a ref: `localize` has a new identity on every render and
+    // must not make the callbacks below change with it.
+    const notifyStopFailedRef = useRef<(message?: string) => void>(() => undefined);
+    notifyStopFailedRef.current = (message) =>
+        showToast({ message: message || localize("runComposer.stopFailed"), status: "error" });
+    const reportStopFailed = useCallback((err: { presentation?: string; kind?: string; message?: string } | null) => {
+        // The run keeps going and the stop button stays available. Say so,
+        // unless the request layer already showed this failure. A business
+        // error carries the translated reason; other failures get the
+        // generic copy.
+        if (err?.presentation === "toast" || err?.presentation === "global") return;
+        notifyStopFailedRef.current(err?.kind === "business" ? err.message : undefined);
+    }, []);
+    const { beginSend, requestStop, endSend, isStopping } = usePendingStop(
+        activeBucketId,
+        useCallback((cid: string, runId: string) => stopRunOf(cid, runId).catch(reportStopFailed), [stopRunOf, reportStopFailed]),
+    );
+
     const sendMessage = useCallback(
         async (text: string, files?: any[] | null, opts?: {
             taskMode?: boolean;
             composerReferences?: SentComposerReference[];
             hostDraft?: PreparedMobileHostSend;
             onTurnCreated?: (conversationId: string) => void;
+            /** The message is in the list; a refusal before that never calls it. */
+            onShown?: () => void;
         }) => {
             // The phone passes the draft in this call. Recoil written in the
             // same tick is still the previous closure, so the payload reads
@@ -567,8 +589,9 @@ export default function useAiChat(
             // that waits for its run id.
             const updatedMessages = unified.isBusy(turn.cid)
                 ? [...turnMessages, userMessage]
-                : [...turnMessages, userMessage, { ...initialResponse, liveRunId: "" }];
+                : [...turnMessages, userMessage, { ...initialResponse, liveRunId: "", ...(taskMode ? { liveTask: true } : {}) }];
             setMessages(updatedMessages);
+            opts?.onShown?.();
 
             // Build the send payload.
             // Backend expects List[int] for both id fields; selections hold strings
@@ -616,6 +639,7 @@ export default function useAiChat(
             // F004: one JSON answer instead of a stream; the run's progress
             // arrives through the conversation's event subscription.
             setIsStreaming(true);
+            beginSend(turn);
             const sent = await unified.send({
                 payload: { ...payload, ...bindProjectChatCreation(projectDraft ?? undefined) },
                 flowLeaseId: presence?.leaseId,
@@ -632,6 +656,7 @@ export default function useAiChat(
                 },
                 onRejected: (message) => showToast({ message, status: "error" }),
             });
+            void endSend(turn, sent);
             setIsStreaming(false);
             finishMediaParsing(userMessageId, turn.bucketId);
             if (!sent.accepted) return false;
@@ -672,32 +697,21 @@ export default function useAiChat(
             }
             return true;
         },
-        [shareToken, knowledgeAccessBlocked, knowledgeAccessMessage, conversationId, activeBucketId, isStreaming, chatModel, selectedOrgKbs, setSelectedOrgKbs, dataSource, bsConfig, adoptConversationId, selectedAgentTools, dailyTaskSkills, localize, showToast, queryClient, cacheProjectCreated, cacheProjectTitle, finishMediaParsing, ensureFlowLeaseId, unified.isBusy, unified.send]
+        [shareToken, knowledgeAccessBlocked, knowledgeAccessMessage, conversationId, activeBucketId, isStreaming, chatModel, selectedOrgKbs, setSelectedOrgKbs, dataSource, bsConfig, adoptConversationId, selectedAgentTools, dailyTaskSkills, localize, showToast, queryClient, cacheProjectCreated, cacheProjectTitle, finishMediaParsing, ensureFlowLeaseId, unified.isBusy, unified.send, beginSend, endSend]
     );
 
     // --- Stop generating ---
-    const unifiedStopRun = unified.stopRun;
-    // Read through a ref: `localize` has a new identity on every render and
-    // must not make `stopGenerating` change with it.
-    const notifyStopFailedRef = useRef<(message?: string) => void>(() => undefined);
-    notifyStopFailedRef.current = (message) =>
-        showToast({ message: message || localize("runComposer.stopFailed"), status: "error" });
     const stopGenerating = useCallback(() => {
         // Only the conversation being read. A turn generating in another one is
         // none of this button's business.
-        setIsStreaming(false);
-        setIsParsingMedia(false);
+        if (!requestStop()) {
+            setIsStreaming(false);
+            setIsParsingMedia(false);
+        }
         // F004: a run lives on the server; ask it to
         // stop. The `run_stopped` event ends it on screen. No-op otherwise.
-        unifiedStopRun().catch((err: { presentation?: string; kind?: string; message?: string } | null) => {
-            // The run keeps going and the stop button stays available. Say so,
-            // unless the request layer already showed this failure. A business
-            // error carries the translated reason; other failures get the
-            // generic copy.
-            if (err?.presentation === "toast" || err?.presentation === "global") return;
-            notifyStopFailedRef.current(err?.kind === "business" ? err.message : undefined);
-        });
-    }, [setIsParsingMedia, setIsStreaming, unifiedStopRun]);
+        unifiedStopRun().catch(reportStopFailed);
+    }, [setIsParsingMedia, setIsStreaming, unifiedStopRun, requestStop, reportStopFailed]);
 
     // --- Regenerate ---
     // F004: the run protocol has no "regenerate": a conversation is one linear
@@ -730,6 +744,8 @@ export default function useAiChat(
         // F004: also true while a run of the conversation is in progress.
         isStreaming: isStreaming || unified.isRunning,
         isParsingMedia,
+        /** Stop was pressed before the server named the run. */
+        isStopping,
 
         selectedOrgKbs,
         knowledgeAccessMessage,

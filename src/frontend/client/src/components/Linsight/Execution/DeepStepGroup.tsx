@@ -258,15 +258,15 @@ const DeepStepGroupBase: FC<DeepStepGroupProps> = ({ group, compact = false, sub
                     // collapsed and expanded (no jump on toggle).
                     'group flex w-full items-center gap-2 py-1 text-left text-sm font-medium leading-[22px]',
                     // When expanded, pin the whole header row to the top of the chat
-                    // scroll area; the opaque white backing masks the body scrolling
+                    // scroll area; the opaque page-colored backing masks the body scrolling
                     // beneath it.
-                    open && 'sticky top-0 z-20 bg-white',
-                    // Once actually pinned, a solid white ::before cap covers the
+                    open && 'sticky top-0 z-20 bg-bg-page',
+                    // Once actually pinned, a solid ::before cap in the page color covers the
                     // scroll container's top padding strip — body text would otherwise
                     // bleed above the header. (The body edge below the header is a hard
                     // cut; no soft gradient there.)
                     pinned &&
-                        'before:absolute before:inset-x-0 before:bottom-full before:h-4 before:bg-white before:content-[""]',
+                        'before:absolute before:inset-x-0 before:bottom-full before:h-4 before:bg-bg-page before:content-[""]',
                 )}
                 style={{ color: NODE_TEXT }}
             >

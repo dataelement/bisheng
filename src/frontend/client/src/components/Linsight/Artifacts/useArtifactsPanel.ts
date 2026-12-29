@@ -6,7 +6,7 @@
  * so no Recoil atom is needed.
  */
 import { useEffect, useState } from 'react';
-import { isHtmlArtifact, openHtmlArtifactViewer, type ArtifactFile } from './artifactUtils';
+import { openHtmlArtifactViewer, opensInNewTab, type ArtifactFile } from './artifactUtils';
 
 export function useArtifactsPanel(versionId: string) {
     const [workspaceOpen, setWorkspaceOpen] = useState(false);
@@ -29,10 +29,9 @@ export function useArtifactsPanel(versionId: string) {
     };
 
     const openPreview = (file: ArtifactFile, viaWorkspace = false) => {
-        // html artifacts open in the standalone sandboxed viewer tab (the side
-        // panel can't render a full HTML document); needs versionId to resolve
+        // In a browser, html artifacts open in the standalone sandboxed viewer tab; needs versionId to resolve
         // the MinIO object key into a presigned link.
-        if (isHtmlArtifact(file)) {
+        if (opensInNewTab(file)) {
             openHtmlArtifactViewer(file, versionId);
             return;
         }

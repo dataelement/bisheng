@@ -11,11 +11,15 @@ import {
     isHtmlArtifact,
     matchArtifactByRelPath,
     openHtmlArtifactViewer,
+    opensInNewTab,
     resolveDeliverableLink,
     stripEmptyHtmlPlaceholders,
     stripWorkspacePaths,
     toUploadedArtifacts,
 } from './artifactUtils';
+
+let mockDesktop = false;
+jest.mock('~/components/Chat/desktopEmbedding', () => ({ isDesktopEmbedded: () => mockDesktop }));
 
 jest.mock('~/api/request', () => ({
     __esModule: true,
@@ -245,6 +249,23 @@ describe('stripEmptyHtmlPlaceholders', () => {
     it('is safe on empty / undefined input', () => {
         expect(stripEmptyHtmlPlaceholders('')).toBe('');
         expect(stripEmptyHtmlPlaceholders(undefined as unknown as string)).toBe(undefined);
+    });
+});
+
+describe('where an HTML report opens', () => {
+    const html = mkArtifact({ file_name: 'report.html' });
+    afterEach(() => { mockDesktop = false; });
+
+    it('is a new tab in a browser', () => {
+        expect(opensInNewTab(html)).toBe(true);
+        expect(opensInNewTab(mkArtifact({ file_name: 'report.md' }))).toBe(false);
+    });
+
+    it('is the panel in the desktop app, where a new tab is another browser', () => {
+        mockDesktop = true;
+        expect(opensInNewTab(html)).toBe(false);
+        // The shared document viewer renders it in a sandboxed frame.
+        expect(getArtifactPreviewKind(html)).toBe('document');
     });
 });
 

@@ -95,7 +95,7 @@ describe('live row', () => {
         { type: 'text', data: { text: 'Answer' } },
     ]);
 
-    it('orders thinking and tool calls by arrival', () => {
+    it('orders text, thinking and tool calls by arrival', () => {
         expect(agentEventsOfRun(run)).toEqual([
             { type: 'thinking', content: 'plan it' },
             {
@@ -103,6 +103,7 @@ describe('live row', () => {
                 args: { q: 'x' }, results: 'found', inflight: false,
             },
             { type: 'thinking', content: 'read it' },
+            { type: 'text', content: 'Answer' },
         ]);
     });
 
@@ -111,7 +112,7 @@ describe('live row', () => {
         const shown = withLiveRun(list, run);
         expect(shown[1].text).toBe('Answer');
         expect(shown[1].category).toBe('agent_answer');
-        expect(shown[1].events).toHaveLength(3);
+        expect(shown[1].events).toHaveLength(4);
         expect(shown[0]).toBe(list[0]);
         expect(shown[2]).toBe(list[2]);
         expect(withLiveRun([user('q'), bot('a')], run)).toHaveLength(2);
@@ -267,12 +268,33 @@ describe('event log of a long answer', () => {
         reduceRunEvent({ ...emptyConversationRunState(), run }, { run_id: 'r1', data: {}, ...event } as RunEvent, `2-${i}`)
             .run as RunState;
 
-    it('a text delta returns the same list: nothing is rebuilt', () => {
+    it('a text delta renews the text item only', () => {
         const run = runOf(events);
         const before = agentEventsOfRun(run);
         const after = next(run, { type: 'text', data: { text: 'more' } }, 1);
+        expect(agentEventsOfRun(after)).toEqual([...before, { type: 'text', content: 'more' }]);
+        expect(agentEventsOfRun(after).slice(0, 3).every((event, i) => event === before[i])).toBe(true);
+    });
+
+    it('keeps text before and after a tool call apart, and drops blank text', () => {
+        const run = runOf([
+            { type: 'run_started' },
+            { type: 'text', data: { text: 'First' } },
+            { type: 'tool_call', data: { call_id: 'k1', name: 'search', status: 'start' } },
+            { type: 'text', data: { text: '\n\n' } },
+            { type: 'tool_call', data: { call_id: 'k2', name: 'search', status: 'start' } },
+            { type: 'text', data: { text: 'Second' } },
+        ]);
+        expect(agentEventsOfRun(run).map((e) => (e.type === 'tool_call' ? e.tool_call_id : e.content))).toEqual([
+            'First', 'k1', 'k2', 'Second',
+        ]);
+    });
+
+    it('an event that adds no item returns the same list: nothing is rebuilt', () => {
+        const run = runOf(events);
+        const after = next(run, { type: 'plan', data: { items: [] } }, 1);
         expect(after).not.toBe(run);
-        expect(agentEventsOfRun(after)).toBe(before);
+        expect(agentEventsOfRun(after)).toBe(agentEventsOfRun(run));
         const rows = [user('q'), bot('run:r1', { liveRunId: 'r1', text: '' })];
         expect(withLiveRun(rows, run)[1].events).toBe(withLiveRun(rows, after)[1].events);
     });
@@ -315,7 +337,7 @@ describe('a run another run took the place of', () => {
         const rows = freezeLiveRun([user('q'), bot('run:r1', { liveRunId: 'r1', text: '' }), user('m2')], settled);
         expect(rows[1].liveRunId).toBeUndefined();
         expect(rows[1].text).toBe('Answer');
-        expect(rows[1].events).toMatchObject([{ tool_call_id: 'k1', inflight: false }]);
+        expect(rows[1].events).toMatchObject([{ type: 'text', content: 'Answer' }, { tool_call_id: 'k1', inflight: false }]);
         // A run that already ended is taken as it ended.
         const stopped = runOf([{ type: 'run_started' }, { type: 'run_stopped' }]);
         expect(settleReplacedRun(stopped)).toBe(stopped);

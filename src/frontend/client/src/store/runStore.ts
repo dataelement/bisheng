@@ -32,6 +32,7 @@ import type {
 } from './runEventTypes';
 import { answerFilesOf, type RunAnswerFile } from './runAnswerFiles';
 import { answerAskUserCall, askAskUserCall } from './runAskUser';
+import { nextOrder } from './runOrder';
 import { planProgressOf, type PlanProgress } from './runPlanProgress';
 import {
     reduceClearDraftReturn,
@@ -51,13 +52,20 @@ export { planProgressOf, type PlanProgress, type RunAnswerFile, type RunUnreadMe
 
 export type RunStatus = 'running' | 'waiting' | 'stopped' | 'failed' | 'finished';
 
+/** Answer text written without a thinking segment or tool call starting in between. */
+export interface TextSegment {
+    text: string;
+    /** Arrival rank, shared with the thinking segments and tool calls of the run. */
+    order: number;
+}
+
 export interface ThinkingSegment {
     /** `${namespace}|${call_id}`; one segment per contiguous thinking block. */
     key: string;
     callId: string | null;
     namespace: string | null;
     text: string;
-    /** Arrival rank among the thinking segments and tool calls of the run. */
+    /** Arrival rank among the text segments, thinking segments and tool calls of the run. */
     order: number;
 }
 
@@ -76,7 +84,9 @@ export interface RunToolCall {
 export interface RunState {
     runId: string;
     status: RunStatus;
+    /** The whole answer text; `textSegments` holds the same text by position. */
     text: string;
+    textSegments: TextSegment[];
     thinking: ThinkingSegment[];
     toolCalls: RunToolCall[];
     plan: RunPlanItem[];
@@ -144,6 +154,7 @@ function newRun(runId: string): RunState {
         runId,
         status: 'running',
         text: '',
+        textSegments: [],
         thinking: [],
         toolCalls: [],
         plan: [],
@@ -196,6 +207,17 @@ function thinkingKey(data: RunTextData): string {
     return `${data.namespace ?? ''}|${data.call_id ?? ''}`;
 }
 
+/** Add answer text: to the last segment while nothing else started since, else as a new one. */
+function appendText(run: RunState, text: string): TextSegment[] {
+    const { textSegments } = run;
+    const last = textSegments[textSegments.length - 1];
+    const order = nextOrder(run);
+    if (last && last.order === order - 1) {
+        return [...textSegments.slice(0, -1), { ...last, text: last.text + text }];
+    }
+    return [...textSegments, { text, order }];
+}
+
 function reduceIntoRun(run: RunState, event: RunEvent): RunState {
     switch (event.type) {
         case 'run_started':
@@ -203,7 +225,7 @@ function reduceIntoRun(run: RunState, event: RunEvent): RunState {
         case 'text': {
             const delta = event.data?.text ?? '';
             if (!delta) return run;
-            return { ...run, text: run.text + delta, queuePosition: null };
+            return { ...run, text: run.text + delta, textSegments: appendText(run, delta), queuePosition: null };
         }
         case 'thinking': {
             const delta = event.data?.text ?? '';
@@ -219,7 +241,7 @@ function reduceIntoRun(run: RunState, event: RunEvent): RunState {
                               callId: event.data.call_id ?? null,
                               namespace: event.data.namespace ?? null,
                               text: delta,
-                              order: run.thinking.length + run.toolCalls.length,
+                              order: nextOrder(run),
                           },
                       ]
                     : run.thinking.map((s, i) => (i === idx ? { ...s, text: s.text + delta } : s));
@@ -239,7 +261,7 @@ function reduceIntoRun(run: RunState, event: RunEvent): RunState {
                 params: d.params !== undefined && d.params !== null ? d.params : prev?.params ?? null,
                 output: d.output !== undefined && d.output !== null ? d.output : prev?.output ?? null,
                 extraInfo: { ...(prev?.extraInfo ?? {}), ...(d.extra_info ?? {}) },
-                order: prev?.order ?? run.thinking.length + run.toolCalls.length,
+                order: prev?.order ?? nextOrder(run),
             };
             const toolCalls =
                 idx === -1 ? [...run.toolCalls, merged] : run.toolCalls.map((t, i) => (i === idx ? merged : t));
@@ -320,15 +342,46 @@ function resyncThinking(prev: RunState | null, full: string): ThinkingSegment[] 
     const known = prev ? prev.thinking.reduce((n, s) => n + s.text.length, 0) : 0;
     if (!prev || full.length < known) return full ? [segment(full, 0)] : [];
     const missed = full.slice(known);
-    return missed ? [...prev.thinking, segment(missed, prev.thinking.length + prev.toolCalls.length)] : prev.thinking;
+    return missed ? [...prev.thinking, segment(missed, nextOrder(prev))] : prev.thinking;
+}
+
+/**
+ * Text, thinking and tool calls of a run after a resync. With a `timeline` they
+ * are replayed in order, so the run looks as if no event had been missed.
+ * Without one (an older backend) the snapshot is two strings: what this reader
+ * already had keeps its place and only the missed rest is added.
+ */
+function resyncContent(
+    runId: string,
+    prev: RunState | null,
+    d: Partial<RunResyncData>,
+): Pick<RunState, 'text' | 'textSegments' | 'thinking' | 'toolCalls'> {
+    const text = d.text ?? '';
+    if (d.timeline?.length) {
+        const run = d.timeline.reduce(
+            (state, event) => reduceIntoRun(state, { data: {}, ...event } as RunEvent),
+            newRun(runId),
+        );
+        return { text, textSegments: run.textSegments, thinking: run.thinking, toolCalls: run.toolCalls };
+    }
+    const base: RunState = {
+        ...(prev ?? newRun(runId)),
+        thinking: resyncThinking(prev, d.thinking ?? ''),
+    };
+    const known = base.textSegments.reduce((n, s) => n + s.text.length, 0);
+    if (text.length < known) base.textSegments = [];
+    const missed = text.length < known ? text : text.slice(known);
+    return {
+        text,
+        textSegments: missed ? appendText(base, missed) : base.textSegments,
+        thinking: base.thinking,
+        toolCalls: base.toolCalls,
+    };
 }
 
 /**
  * Take the accumulated state of a `resync` event as the state of run `runId`.
- * The snapshot holds text, thinking, plan, files and the pending question; it
- * does not hold tool calls. The tool calls this reader already received for the
- * same run are therefore kept (the ones it missed stay unknown until the stored
- * turn replaces the row). For another run, nothing local carries over.
+ * For another run than the one on screen, nothing local carries over.
  */
 export function reduceResync(
     conv: ConversationRunState,
@@ -341,9 +394,7 @@ export function reduceResync(
     const run: RunState = {
         ...newRun(runId),
         status: resyncStatus(d),
-        text: d.text ?? '',
-        thinking: resyncThinking(prev, d.thinking ?? ''),
-        toolCalls: prev ? prev.toolCalls : [],
+        ...resyncContent(runId, prev, d),
         plan: [...(d.plan ?? [])],
         files: dedupeFiles(d.files ?? []),
         pendingQuestion: d.ended ? null : (d.pending_question ?? null),

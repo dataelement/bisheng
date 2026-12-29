@@ -16,7 +16,10 @@ const emit = (event: Record<string, unknown>, cid = CID) =>
 const ask = () => emit({ type: 'ask_user', data: { call_id: 'q1', questions: [{ question: 'Which one?' }] } });
 
 function setup(overrides: Partial<UseChatSendActionsOptions> = {}) {
-    const sendMessage = jest.fn().mockResolvedValue(true);
+    const sendMessage = jest.fn(async (_text: string, _files?: unknown, opts?: { onShown?: () => void }) => {
+        opts?.onShown?.();
+        return true;
+    });
     const allowInviteSend = jest.fn().mockReturnValue(true);
     const setInputText = jest.fn();
     const options: UseChatSendActionsOptions = {
@@ -51,12 +54,26 @@ describe('handleSend and the invite quota (item 9)', () => {
         expect(setInputText).not.toHaveBeenCalled();
     });
 
+    it('returns a message refused after it was shown in front of what was typed since', async () => {
+        const { result, sendMessage, setInputText } = setup();
+        sendMessage.mockImplementation(async (_text: string, _files?: unknown, opts?: { onShown?: () => void }) => {
+            opts?.onShown?.();
+            return false;
+        });
+        await act(async () => { await result.current.handleSend('first'); });
+        expect(setInputText).toHaveBeenNthCalledWith(1, '');
+        const restore = setInputText.mock.calls[1][0] as (current: string) => string;
+        expect(restore('')).toBe('first');
+        expect(restore('typed since')).toBe('first\n\ntyped since');
+        expect(setInputText).toHaveBeenCalledTimes(2);
+    });
+
     it('sends a new deep-research request the quota allows and clears the draft', async () => {
         const { result, sendMessage, allowInviteSend, setInputText } = setup();
         const composerReferences: SentComposerReference[] = [{ kind: 'skill', label: 'Report', offset: 0 }];
         await act(async () => { await result.current.handleSend('research this', [{ name: 'a.txt' }], composerReferences); });
         expect(allowInviteSend).toHaveBeenCalledTimes(1);
-        expect(sendMessage).toHaveBeenCalledWith('research this', [{ name: 'a.txt' }], { taskMode: true, composerReferences });
+        expect(sendMessage).toHaveBeenCalledWith('research this', [{ name: 'a.txt' }], { taskMode: true, composerReferences, onShown: expect.any(Function) });
         expect(setInputText).toHaveBeenCalledWith('');
     });
 
@@ -69,7 +86,7 @@ describe('handleSend and the invite quota (item 9)', () => {
         let accepted: unknown;
         await act(async () => { accepted = await result.current.handleSend('the second one'); });
         expect(allowInviteSend).not.toHaveBeenCalled();
-        expect(sendMessage).toHaveBeenCalledWith('the second one', undefined, { taskMode: true });
+        expect(sendMessage).toHaveBeenCalledWith('the second one', undefined, { taskMode: true, onShown: expect.any(Function) });
         expect(accepted).toBe(true);
     });
 
@@ -98,7 +115,7 @@ describe('handleSend and the invite quota (item 9)', () => {
         const { result, sendMessage, allowInviteSend } = setup({ taskMode: false });
         await act(async () => { await result.current.handleSend('hello'); });
         expect(allowInviteSend).not.toHaveBeenCalled();
-        expect(sendMessage).toHaveBeenCalledWith('hello', undefined, { taskMode: false });
+        expect(sendMessage).toHaveBeenCalledWith('hello', undefined, { taskMode: false, onShown: expect.any(Function) });
     });
 
     it('keeps the draft when the send is refused or the composer moved on', async () => {

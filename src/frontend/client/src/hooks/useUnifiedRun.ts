@@ -421,17 +421,22 @@ export function useUnifiedRun(options: UseUnifiedRunOptions) {
         [follow, reloadHistory],
     );
 
+    /** Ask the backend to stop one run. */
+    const stopRunOf = useCallback(async (targetCid: string, targetRunId?: string): Promise<void> => {
+        const result = await stopConversationRun(targetCid, targetRunId);
+        // A run without a live execution was ended by the request itself; the
+        // `run_stopped` event may carry the same messages (taken once by id).
+        const unread = unreadMessagesOf(result);
+        if (unread.length > 0) useRunStore.getState().applyUnreadMessages(targetCid, unread);
+    }, []);
+
     /** Ask the backend to stop the run of the open conversation. */
     const stopRun = useCallback(async (): Promise<void> => {
         if (!cid) return;
         const current = useRunStore.getState().conversations[cid]?.run ?? null;
         if (!isRunActive(current)) return;
-        const result = await stopConversationRun(cid, current?.runId);
-        // A run without a live execution was ended by the request itself; the
-        // `run_stopped` event may carry the same messages (taken once by id).
-        const unread = unreadMessagesOf(result);
-        if (unread.length > 0) useRunStore.getState().applyUnreadMessages(cid, unread);
-    }, [cid]);
+        await stopRunOf(cid, current?.runId);
+    }, [cid, stopRunOf]);
 
     /** True when the run store already shows a run in progress for `targetCid`. */
     const isBusy = useCallback(
@@ -448,5 +453,6 @@ export function useUnifiedRun(options: UseUnifiedRunOptions) {
         composeHistory,
         send,
         stopRun,
+        stopRunOf,
     };
 }
