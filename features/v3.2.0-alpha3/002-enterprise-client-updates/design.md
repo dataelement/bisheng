@@ -42,14 +42,18 @@
 
 Windows x64 包含 bisheng-windows-x64-setup.exe 与 latest.yml。macOS 每架构分别提供 bisheng-mac-{arch}.dmg、同名 .zip 及 latest-mac.yml。可带升级文件的 .blockmap。所有包需 release.json 和原始 Ed25519 签名 release.sig，签名清单逐一绑定有效载荷 SHA-512、发行版、目标和三段版本。平台不持有私钥。交付包签名不能替代操作系统代码签名。
 
-1. 升级前备份配置表及其对应私有桶。在平台各副本设置 BISHENG_UPDATE_EDITION（默认 standard）、BISHENG_UPDATE_PUBLIC_KEY（PEM）和 BISHENG_UPDATE_BUCKET（默认 bisheng-desktop-updates）。不得复用公开桶、临时桶或带访问策略的桶。为上传暂存和解压预留空间，按并发量核算。
+发布方在构建平台镜像前，将桌面发布流水线对应的 Ed25519 公钥（PEM）配置到 GitHub Actions 变量或 Drone 同名配置 `BISHENG_UPDATE_PUBLIC_KEY`。只允许传入公钥，构建参数及镜像环境对使用镜像的人可见。桌面签名私钥只留在桌面发布环境。构建时公钥格式错误会中止构建。未配置时仍能构建通用镜像，上传前必须提供有效公钥。
+
+部署该镜像后，管理员直接上传完整 ZIP 并填写升级说明。无需在 Compose 或 Helm 重复配置密钥。已在运行环境显式设置的 `BISHENG_UPDATE_PUBLIC_KEY` 优先，空值或错误值会阻止上传。轮换时先用对应签名的测试包在隔离环境验证，再切换所有副本。回滚时恢复旧镜像及原有覆盖值。已发布版本不重新验签。
+
+1. 升级前备份配置表及其对应私有桶。在平台各副本确认 BISHENG_UPDATE_EDITION（默认 standard）和 BISHENG_UPDATE_BUCKET（默认 bisheng-desktop-updates）。不得复用公开桶、临时桶或带访问策略的桶。为上传暂存和解压预留空间，按并发量核算。
 2. 先升级平台和网关，再发客户端。Compose 使用 docker/nginx/conf.d/default.conf。有 Java Gateway 时须按新版模板重新生成并挂载凭据包中的 gateway-application.yml，重启对应网关。Helm 使用 frontend.proxy.desktopUpdateMaxBodySize=4100m，普通接口 maxBodySize 保持 1024m。托管配置变更应触发滚动。使用 existingConfigMap 时自行同步并滚动。
 3. 仅发布包上传路由和其 /workspace 前缀入口放行 4100 MiB 请求体，预留 4 MiB multipart 开销。关闭请求缓冲，上传空闲超时 1800 秒。Java Gateway 的专用 POST 路由跳过通用字符串缓存。外置 Ingress 和反代须同步大小、超时与流式转发。确认 HTTPS、上传、清单首字节、完整下载后再扩大部署。
 4. 员工降级走客户端历史版本选择和原有回退日志，不通过上传低版本覆盖当前版。服务回滚前停止发布，保留目录和对象，恢复兼容的平台与网关配置。已识别新策略的客户端遇旧平台会停更，需恢复兼容接口。应急交付使用已核实的同发行版签名安装包，禁止替换为公网包。
 
 ## 7. 测试与可观测
 
-见 [验收](test-cases.md) 与 [验证记录](validation.md)。观察网关 413、首字节耗时、下载字节数、客户端摘要错误、存储释放及孤立前缀。日志不记录凭据。私有桶和验签参数由交付验证，未改变既有部署自检项目。
+见 [验收](test-cases.md) 与 [验证记录](validation.md)。观察网关 413、首字节耗时、下载字节数、客户端摘要错误、存储释放及孤立前缀。日志不记录凭据。私有桶由交付验证，发布方验证镜像内的公钥与桌面发布包匹配，未改变既有部署自检项目。
 
 ## 8. 后续范围
 

@@ -101,3 +101,20 @@ def test_edition_and_trust_required(bundle, tmp_path, monkeypatch):
         extract_release(bundle(), tmp_path, "sample")
     with pytest.raises(ValueError, match="损坏"):
         extract_release(BytesIO(b"invalid"), tmp_path, "sample")
+
+
+def test_runtime_key_overrides_image_trust(bundle, tmp_path, monkeypatch):
+    other = Ed25519PrivateKey.generate().public_key().public_bytes(Encoding.PEM, PublicFormat.SubjectPublicKeyInfo)
+    # An explicit override must never retry against the image publisher's key.
+    monkeypatch.setenv("BISHENG_UPDATE_PUBLIC_KEY", other.decode())
+    with pytest.raises(ValueError, match="签名校验失败"):
+        extract_release(bundle(), tmp_path, "sample")
+    assert not list(tmp_path.iterdir())
+
+
+@pytest.mark.parametrize("value", ["", "not a public key"])
+def test_bad_runtime_key_rejects_upload(bundle, tmp_path, monkeypatch, value):
+    monkeypatch.setenv("BISHENG_UPDATE_PUBLIC_KEY", value)
+    with pytest.raises(ValueError, match="公钥"):
+        extract_release(bundle(), tmp_path, "sample")
+    assert not list(tmp_path.iterdir())

@@ -56,8 +56,10 @@ jobs:
 
       - name: Build backend and push
         id: docker_build_backend
+        env:
+          BISHENG_UPDATE_PUBLIC_KEY: ${{ vars.BISHENG_UPDATE_PUBLIC_KEY }}
         run: |
-          docker buildx build --file ./src/backend/Dockerfile --platform linux/amd64 --provenance false --tag ${{ env.DOCKERHUB_REPO }}bisheng-backend:${{ steps.get_version.outputs.VERSION }}-amd64 --push ./src/backend/
+          docker buildx build --build-arg BISHENG_UPDATE_PUBLIC_KEY --file ./src/backend/Dockerfile --platform linux/amd64 --provenance false --tag ${{ env.DOCKERHUB_REPO }}bisheng-backend:${{ steps.get_version.outputs.VERSION }}-amd64 --push ./src/backend/
 
       - name: Login to CR
         uses: docker/login-action@v1
@@ -110,8 +112,10 @@ jobs:
 
       - name: Build backend and push
         id: docker_build_backend
+        env:
+          BISHENG_UPDATE_PUBLIC_KEY: ${{ vars.BISHENG_UPDATE_PUBLIC_KEY }}
         run: |
-          docker buildx build --file ./src/backend/Dockerfile --platform linux/arm64 --provenance false --tag ${{ env.DOCKERHUB_REPO }}bisheng-backend:${{ steps.get_version.outputs.VERSION }}-arm64 --push ./src/backend/
+          docker buildx build --build-arg BISHENG_UPDATE_PUBLIC_KEY --file ./src/backend/Dockerfile --platform linux/arm64 --provenance false --tag ${{ env.DOCKERHUB_REPO }}bisheng-backend:${{ steps.get_version.outputs.VERSION }}-arm64 --push ./src/backend/
 
       - name: Login to CR
         uses: docker/login-action@v1

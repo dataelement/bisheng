@@ -73,6 +73,8 @@ steps: # 定义流水线执行步骤，这些步骤将顺序执行
       version: release
       docker_registry: http://192.168.106.8:6082
       docker_repo: 192.168.106.8:6082/dataelement/bisheng-backend
+      BISHENG_UPDATE_PUBLIC_KEY:
+        from_secret: BISHENG_UPDATE_PUBLIC_KEY
       docker_user:
         from_secret: NEXUS_USER
       docker_password:
@@ -80,7 +82,7 @@ steps: # 定义流水线执行步骤，这些步骤将顺序执行
     commands:
       - cd ./src/backend/
       - docker login -u $docker_user -p $docker_password $docker_registry
-      - docker build -t $docker_repo:$version .
+      - docker build --build-arg BISHENG_UPDATE_PUBLIC_KEY -t $docker_repo:$version .
       - docker push $docker_repo:$version
 
   - name: build_docker_frontend
@@ -317,6 +319,8 @@ steps: # 定义流水线执行步骤，这些步骤将顺序执行
       version: ${DRONE_BRANCH}
       docker_registry: http://192.168.106.8:6082
       docker_repo: 192.168.106.8:6082/dataelement/bisheng-backend
+      BISHENG_UPDATE_PUBLIC_KEY:
+        from_secret: BISHENG_UPDATE_PUBLIC_KEY
       docker_user:
         from_secret: NEXUS_USER
       docker_password:
@@ -327,7 +331,7 @@ steps: # 定义流水线执行步骤，这些步骤将顺序执行
       - echo "build image tag is $version"
       - cd ./src/backend/
       - docker login -u $docker_user -p $docker_password $docker_registry
-      - docker build -t $docker_repo:$version .
+      - docker build --build-arg BISHENG_UPDATE_PUBLIC_KEY -t $docker_repo:$version .
       - docker push $docker_repo:$version
 
   - name: build_docker_frontend
