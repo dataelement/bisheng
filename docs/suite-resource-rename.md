@@ -15,12 +15,12 @@
 | `knowledge_id` | 知识空间 ID，仅 type=3；文档库、问答库不能冒充空间 |
 | `resource_id` | 已确认的原文件/文件夹 ID，不接受空间根节点 |
 | `resource_type` | `file` 或 `folder`；点号不能用来判断类型 |
-| `name` | 确认后的完整新名；先去首尾空格，非空，最多 500 字符；普通文件保留原后缀 |
+| `name` | 确认后的完整新名；Issue165 本地候选按 JS trim 后要求 GUI UTF-16 加权长度≤50，含完整后缀；既有 max_length=500 保留，普通文件保留原后缀 |
 | `expected_name` | 确认时展示的原始完整名称，必填 |
 | `expected_parent_id` | 确认时父目录 ID，必填；根目录显式传 null |
 | `confirmed` | 默认 false；仅在员工确认对象、位置和完整新名后传 true |
 
-`expected_name/expected_parent_id` 是提交前检查，不是数据库 CAS 或锁。名称不做大小写、Unicode 或全半角归一化；不新增路径字符黑名单，不套用上传名称规则。500 字符依据现有批量改名 DTO、审批执行校验及文件名称字段；GUI 单项请求 DTO 自身没有长度校验，此差异如实保留，不声称前后端所有字符边界已在 105 对照通过。
+`expected_name/expected_parent_id` 是提交前检查，不是数据库 CAS 或锁。名称不做大小写、Unicode 或全半角归一化；不新增路径字符黑名单，不套用上传名称规则。Issue165 仅对新入口增加与 GUI 一致的 JS trim/加权长度校验，历史批量改名 DTO、审批执行校验的 500 字符限制不变。`expected_name` 不设新长度约束、不 trim。候选边界、历史测试整合项及未验证项见 [专项说明](rename-gui-name-165.md)，不声称已完成 105 对照。
 
 | 输出状态 | 可报告的事实 |
 | --- | --- |

@@ -4,6 +4,18 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+# ECMAScript WhiteSpace and LineTerminator characters used by String.trim().
+_JS_TRIM_CHARACTERS = (
+    "\u0009\u000a\u000b\u000c\u000d\u0020\u00a0\u1680"
+    "\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a"
+    "\u2028\u2029\u202f\u205f\u3000\ufeff"
+)
+
+
+def _gui_name_weight2(value: str) -> int:
+    """Twice the GUI width: ASCII=1, other UTF-16 units=2, non-BMP=4."""
+    return sum(1 if ord(char) <= 0x7F else 2 if ord(char) <= 0xFFFF else 4 for char in value)
+
 
 class KnowledgeSpaceRenameInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -12,7 +24,14 @@ class KnowledgeSpaceRenameInput(BaseModel):
     resource_id: int = Field(gt=0, strict=True, description="Confirmed file or folder ID; never a space root.")
     resource_type: Literal["file", "folder"] = Field(description="Explicit resource kind; folders may contain dots.")
     name: str = Field(
-        min_length=1, max_length=500, description="Confirmed complete new name; preserve an ordinary file's extension."
+        strict=True,
+        min_length=1,
+        max_length=500,
+        description=(
+            "Confirmed complete new name, including an ordinary file's preserved extension. "
+            "JS trim is applied first; GUI weighted length must be at most 50 "
+            "(ASCII UTF-16 unit=0.5, other UTF-16 unit=1)."
+        ),
     )
     expected_name: str = Field(description="Original full name shown to the user before confirmation.")
     expected_parent_id: int | None = Field(
@@ -29,9 +48,11 @@ class KnowledgeSpaceRenameInput(BaseModel):
     def trim_name(cls, value: str) -> str:
         if not isinstance(value, str):
             return value
-        value = value.strip()
+        value = value.strip(_JS_TRIM_CHARACTERS)
         if not value:
             raise ValueError("name must not be blank")
+        if _gui_name_weight2(value) > 100:
+            raise ValueError("name exceeds GUI weighted length limit of 50")
         return value
 
 

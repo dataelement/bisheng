@@ -1,5 +1,11 @@
 # 当前工作
 
+Issue165 复核 delta：before validator 对非 str 直接返回时，Pydantic 可随后解码 bytes/bytearray 绕过校验。仅 name Field(strict=True) 收口，6 RED 后模型80 GREEN；JSON字符串与expected_name保持原策略，不扩其他类型。修后delta待主线程独立两轮复核，未提交。
+
+Issue165 本地候选：仅共享重命名 schema 新名称对齐 GUI JS trim/UTF-16 weighted50；expected_name 原样、不收紧历史 HTTP/mutation。Pydantic 既有 surrogate 拒绝必须保留，纯权重测试仅在本机内存运行。69 项模型边界与 schema 行/分支100%；受影响旧新名500断言经用户授权同步更新为100/101 ASCII与长expected_name保真，未改worker夹具。未提交/推送/部署，独立双轮 Codex 由主线程完成，见 [专项说明](../../docs/rename-gui-name-165.md)。
+
+## Issue163 上一任务记录
+
 Issue 163：105 的 152 KB 脚本文件解析失败，根因调查可复现聚合 embedding 输入超限。候选顺序分批保留全部分片；须两轮独立 Codex、PR 合并后才可部署 105，并正常重试原资源。正式环境、共享模型与租户配置不变。现场 67 项仍未全部完成；审批及多用户需合法账号，不能以单人私有空间替代。详见 [专项说明](../../docs/105-embedding-input-limit.md)。
 
 ## 前期记录（不代表当前状态）
