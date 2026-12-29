@@ -2,7 +2,11 @@
 
 本文档记录中粮定制功能。仓库级文档见 `docs/` 和 `features/`，变更记录见 [CHANGELOG.md](./CHANGELOG.md)。
 
-## 1207 MCP 双登录集成候选（未提交、未部署）
+## 1207 MCP 双登录集成与本地增量
+
+已提交的诊断快照固定为 `a577b619a09824cd1ad6b5b65130e6423faeb1ee`。其后仅本地补充取消/断开测试及工具层 `CancelledError` 诊断分支：取消仍传播，已进入写调用标记结果未知且不重试；读取取消不标记为写入未知。传输发送失败分支原已覆盖，无需修改认证层。原业务审计的 result/error_code 语义保留，诊断字段按未知结果补齐。该增量未提交、推送或部署；历史128/184/205项证据属于各自原快照，新增证据见[集成记录](docs/dual-auth-1207-integration.md)。
+
+本轮旧205项加6项合成断开/取消测试共 **211 PASS、0 FAIL/ERROR/SKIP（46.61秒，2条既有warning）**；改动两Python文件的Ruff检查、格式检查及diff检查通过。源/测试摘要与实际XML摘要见[manifest](docs/dual-auth-1207-source-manifest.json)的 `cancellation_local_delta`；不把合成ASGI断开等同现场TCP/客户端验收。
 
 1207 连接诊断候选沿用 1130 的请求编号、认证阶段、MCP 就绪和 503 归因。记录写入结果未知，不触发重试。[集成记录](docs/dual-auth-1207-integration.md)
 

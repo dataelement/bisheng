@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -207,6 +208,14 @@ def create_open_mcp_runtime() -> OpenMcpRuntime:
             tool_result = error_result_from_exception(exc)
             result_code = _tool_error_code(tool_result)
             return tool_result
+        except asyncio.CancelledError:
+            diagnostic_outcome = "unknown"
+            diagnostic_reason = (
+                "write_outcome_unknown"
+                if dispatched and definition is not None and definition.scope == "knowledge:write"
+                else "response_delivery_unknown"
+            )
+            raise
         except Exception as exc:
             result_code = types.INTERNAL_ERROR
             upstream_503 = isinstance(exc, httpx.HTTPStatusError) and getattr(exc.response, "status_code", None) == 503

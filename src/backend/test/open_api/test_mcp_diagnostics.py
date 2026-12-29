@@ -1,5 +1,6 @@
 """Real ASGI/MCP boundaries, synthetic IAM and SQLite; no runtime access."""
 
+import asyncio
 import json
 import re
 from unittest.mock import AsyncMock
@@ -257,3 +258,142 @@ def test_diagnostic_helper_failure_edges_are_safe_and_context_resets(monkeypatch
         assert diagnostics.elapsed(0) is None
     assert diagnostics.best_effort_audit(lambda: False)() is False
     assert event(records, "backend_telemetry", "audit_unavailable")
+
+
+async def enable_synthetic_write(open_api_db):
+    from sqlmodel import select
+
+    from bisheng.open_api.domain.models.open_api_tenant_setting import OpenApiTenantSetting
+
+    async with open_api_db() as db:
+        policy = (await db.exec(select(OpenApiTenantSetting))).one()
+        policy.pat_write_enabled = True
+        await db.commit()
+
+
+def synthetic_rename():
+    return call(
+        "bisheng_knowledge_file_rename",
+        {
+            "knowledge_id": 7,
+            "resource_id": 9,
+            "resource_type": "file",
+            "expected_name": MARKER + ".txt",
+            "name": "synthetic-new.txt",
+            "expected_parent_id": None,
+            "confirmed": True,
+        },
+    )
+
+
+@pytest.mark.parametrize("writing", [False, True])
+@pytest.mark.parametrize("failure", [OSError, asyncio.CancelledError])
+async def test_actual_asgi_response_delivery_failure_propagates_once(
+    writing, failure, managed, open_api_db, records, monkeypatch
+):
+    from bisheng.open_mcp import diagnostics
+
+    if writing:
+        await enable_synthetic_write(open_api_db)
+    execute = AsyncMock(return_value=ResourceListData(data=[], page_size=10, has_more=False))
+    monkeypatch.setattr(server, "execute_tool", execute)
+    delivery_attempts = []
+    async with managed() as (client, _, audits):
+        original = client._transport.app
+
+        async def disconnected(scope, receive, send):
+            closed = False
+
+            async def failing_send(message):
+                nonlocal closed
+                if closed:
+                    raise failure(MARKER)
+                if message["type"] == "http.response.body" and message.get("body"):
+                    closed = True
+                    delivery_attempts.append(message["type"])
+                    raise failure(MARKER)
+                await send(message)
+
+            await original(scope, receive, failing_send)
+
+        monkeypatch.setattr(client._transport, "app", disconnected)
+        with pytest.raises(BaseException) as caught:
+            await asyncio.wait_for(
+                client.post(
+                    dual.MCP_PATH,
+                    headers={**dual.AUTH, HEADER: RID},
+                    json=synthetic_rename() if writing else call(),
+                ),
+                timeout=5,
+            )
+
+        def leaves(error):
+            return (
+                [leaf for child in error.exceptions for leaf in leaves(child)]
+                if isinstance(error, BaseExceptionGroup)
+                else [error]
+            )
+
+        assert any(isinstance(error, failure) for error in leaves(caught.value))
+        assert len(audits) == 1 and audits[0].audit_metadata["outcome"] == "success"
+    execute.assert_awaited_once()
+    assert len(delivery_attempts) == 1
+    reason = "write_outcome_unknown" if writing else "response_delivery_unknown"
+    assert event(records, "backend_mcp_transport", reason)
+    assert not [e for e in event(records, "backend_mcp_transport") if e["outcome"] == "success"]
+    assert diagnostics.current_request_id() is None
+    assert MARKER not in "\n".join(r["message"] for r in records)
+
+
+@pytest.mark.parametrize("is_write", [False, True])
+async def test_actual_asgi_cancellation_after_dispatch_is_unknown_and_not_retried(
+    is_write, managed, open_api_db, records, monkeypatch
+):
+    from bisheng.open_mcp import diagnostics
+
+    if is_write:
+        await enable_synthetic_write(open_api_db)
+    entered = asyncio.Event()
+    cancelled = asyncio.Event()
+
+    async def writing(*args, **kwargs):
+        entered.set()
+        try:
+            await asyncio.Future()
+        finally:
+            cancelled.set()
+
+    execute = AsyncMock(side_effect=writing)
+    monkeypatch.setattr(server, "execute_tool", execute)
+    async with managed() as (client, _, audits):
+        task = asyncio.create_task(
+            client.post(
+                dual.MCP_PATH,
+                headers={**dual.AUTH, HEADER: RID},
+                json=synthetic_rename() if is_write else call(),
+            )
+        )
+        try:
+            await asyncio.wait_for(entered.wait(), timeout=5)
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await asyncio.wait_for(task, timeout=5)
+        finally:
+            if not task.done():
+                task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
+    assert len(audits) == 1
+    assert audits[0].audit_metadata["auth_method"] == "sso"
+    assert audits[0].audit_metadata["result"] == "failed"
+    assert audits[0].audit_metadata["error_code"] is None
+    assert cancelled.is_set()
+    execute.assert_awaited_once()
+    reason = "write_outcome_unknown" if is_write else "response_delivery_unknown"
+    assert event(records, "backend_mcp_tools_call", reason)
+    assert event(records, "backend_mcp_transport", reason)
+    if not is_write:
+        assert not [e for e in events(records) if e["reason_code"] == "write_outcome_unknown"]
+    assert all(e["outcome"] == "unknown" for e in event(records, "backend_mcp_tools_call") if e["outcome"] != "started")
+    assert not [e for e in event(records, "backend_mcp_transport") if e["outcome"] == "success"]
+    assert diagnostics.current_request_id() is None
+    assert MARKER not in "\n".join(r["message"] for r in records)

@@ -6,6 +6,25 @@
 
 本地 1207 候选复用 1130 已验证的连接诊断增量。移植前确认三个原有认证和 MCP 文件的语法树与 1130 回退候选一致。移植后逐字节核对三个原有文件、新诊断模块与诊断测试，保留 1207 的托管只读、模拟 TLS 和解析链路。本地组合回归通过 205 项，0 失败、0 错误、0 跳过。使用隔离身份服务与环回环境，真实千问接管及现场环境不在本次本地验证范围内。
 
+## 已提交205项快照之后：取消与断开本地增量
+
+本轮父快照为 `a577b619a09824cd1ad6b5b65130e6423faeb1ee`，保留上述205项历史结果。生产仅修改 `open_mcp/server.py`：显式捕获 `asyncio.CancelledError` 设置安全诊断分类后立即重新抛出。写调用已进入时为 `unknown/write_outcome_unknown`，其余为 `unknown/response_delivery_unknown`。不改变认证、权限、租户、工具参数或业务执行逻辑；无重试，既有审计 result/error_code 保持原语义。`auth.py` 原有发送异常捕获、传播和传输结果未知分支无需修改。
+
+新增6项使用现有真实 MCP SDK、ASGI认证链、SQLite合成员工及模拟IAM。只在业务执行外部边界和ASGI发送端注入合成行为：
+
+- 读取/写入结果已生成但响应体尚未送达时，发送端分别抛出 `OSError` 或 `CancelledError`；连接一旦关闭，后续发送仍拒绝。断言异常传播、业务只调用一次、传输结果未知而非成功、既有工具成功审计保留。
+- 读取/写入调用进入后，以事件同步取消真实请求任务；等待SDK生命周期清理，断言取消传播、执行协程清理、单次调用、工具与传输均记录未知，读取不误报写入未知。既有失败审计 result 为 failed、error_code 为 null，身份方式及关联字段保留。
+
+证据均在 ignored `.scratch-backup/dual-auth-1207/`：首轮 `cancellation-red` 为3失败/2通过，其中两项是断开夹具未持续拒绝后续发送、另一项早于SDK清理做断言，不能作为生产缺陷证据。修正夹具后旧生产字节的 `cancellation-red-corrected` 为 **1失败/4通过/0错误（16.05秒）**，仅工具取消诊断分类断言失败；最小修复后的 `cancellation-green` 为 **5通过/0失败/0错误（12.05秒）**。随后补读取取消对照，完整旧205项加6项的 `cancellation-regression-211.xml` 为 **211通过、0失败/错误/跳过（46.61秒，2条既有依赖warning）**。改动两Python文件Ruff lint/format及diff检查通过；摘要以本轮manifest为准。
+
+复现使用既有隔离runner，不读取运行环境凭据，不访问105或正式端点：
+
+```powershell
+& ../bisheng-upload-token-1130/src/backend/.venv/Scripts/python.exe -I -B -X utf8 .scratch-backup/dual-auth-1207/run.py --artifact-stem cancellation-regression-211 test/open_api/test_dual_mcp.py test/open_api/test_qwenwork_exchange.py test/open_api/test_managed_mcp.py test/open_api/test_managed_mcp_tls.py test/open_api/test_mcp_auth_probe.py test/open_api/test_mcp_diagnostics.py test/open_mcp/test_access_context.py test/open_mcp/test_auth.py test/open_mcp/test_server.py
+```
+
+范围限制：发送异常为合成ASGI边界，不是真实TCP断连、反代或桌面客户端验收；业务执行边界被隔离，不证明数据库已经提交，也不证明断开使后台业务立即停止。SDK任务可能到生命周期清理时才取消，因此审计断言在清理后读取。只标记写入结果未知，不自动重试、不宣称回滚。未扩展SDK自身的错误响应/全局日志策略；敏感标记不进入本次结构诊断或loguru消息的断言，不代表所有第三方日志均已审计。源字节与父快照差异以manifest的本地增量段为准，本轮未提交、推送或部署。
+
 ## 认证阶段回退增量
 
 把 PR175 同一工作树的回退候选移植到了本地 1207 联调组合。移植前校验三个生产文件和原复用测试的 Python 语法树与回退前 PR175 相同。移植后逐字节核对 `open_mcp/auth.py`、`open_mcp/server.py`、`qwenwork_exchange_service.py` 及两个测试文件与本地 PR175 候选一致。1207 原解析进度、OCR 和依赖保持原状。

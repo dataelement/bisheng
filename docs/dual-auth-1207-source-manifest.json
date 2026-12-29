@@ -54,10 +54,11 @@
       "path": "src/backend/bisheng/open_mcp/server.py",
       "base_sha256": "bbaaf138320e6aa124fbfa7c89d22ab8bd87fe1e331580bdb09df4d380a05594",
       "pr175_sha256": "bbaaf138320e6aa124fbfa7c89d22ab8bd87fe1e331580bdb09df4d380a05594",
-      "candidate_sha256": "6cbc0ce91e99155c3bf54bd34153921ffa136c566842b9a8da99aec05db2f2f0",
+      "candidate_sha256": "d1ba76542f2e8267df7f956c9c11d8bf27da91da4258365f7efc8dc00a2edd22",
       "ast_equal_to_pr175": false,
-      "ast_equal_to_pr175_local_candidate": true,
-      "pre_diagnostics_candidate_sha256": "c81d1998bb895443c442fe871ded330b70cd664ddafe09cc480f2b0ad490bf96"
+      "ast_equal_to_pr175_local_candidate": false,
+      "pre_diagnostics_candidate_sha256": "c81d1998bb895443c442fe871ded330b70cd664ddafe09cc480f2b0ad490bf96",
+      "pre_cancellation_candidate_sha256": "6cbc0ce91e99155c3bf54bd34153921ffa136c566842b9a8da99aec05db2f2f0"
     },
     {
       "path": "src/backend/bisheng/open_mcp/tools/file.py",
@@ -76,15 +77,18 @@
   "other_assets": [
     {
       "path": "CHANGELOG.md",
-      "sha256": "2aeff33ab56aa88a66604a907e1867e996e5b311a89906d60aaa77a5466fb3c5"
+      "sha256": "725c042072b9d01084a348fb1a8e789ece8d3317f642ad3cc2672e519483a046",
+      "pre_cancellation_candidate_sha256": "2aeff33ab56aa88a66604a907e1867e996e5b311a89906d60aaa77a5466fb3c5"
     },
     {
       "path": "PROJECTWIKI.md",
-      "sha256": "8c119094a7135225dc24e6912307e310cbd3b1c48a6c82255cbfa77938294f8c"
+      "sha256": "ed37ea3d849c18a337777c164c84a11068fafa6d93f1cde08cef185a29e35e7b",
+      "pre_cancellation_candidate_sha256": "8c119094a7135225dc24e6912307e310cbd3b1c48a6c82255cbfa77938294f8c"
     },
     {
       "path": "docs/dual-auth-1207-integration.md",
-      "sha256": "f9639c5d48083ca2eeb25b0f735996482f4e0a5bf53498fd396b85954bd4adf2"
+      "sha256": "7123ebd80ccbc8803ac8bc77ed3731f143f8aad872af92edfc7ead71cdb15871",
+      "pre_cancellation_candidate_sha256": "f9639c5d48083ca2eeb25b0f735996482f4e0a5bf53498fd396b85954bd4adf2"
     },
     {
       "path": "src/backend/test/open_api/test_dual_mcp.py",
@@ -108,7 +112,8 @@
     },
     {
       "path": "src/backend/test/open_api/test_mcp_diagnostics.py",
-      "sha256": "6a823f98a2b8576b514c90f9ab8051b32daa432a7328df7bcbb904d87800a382"
+      "sha256": "07d6fa96207c67ab12d6afdbbac8a014222fd0613bf91dc9fcc1c762a977cb8e",
+      "pre_cancellation_candidate_sha256": "6a823f98a2b8576b514c90f9ab8051b32daa432a7328df7bcbb904d87800a382"
     }
   ],
   "other_production_files_unchanged": true,
@@ -166,5 +171,99 @@
   },
   "runtime_executed": false,
   "commit_created": true,
-  "source_head_has_local_unpushed_delta": true
+  "source_head_has_local_unpushed_delta": true,
+  "format_ast_preserved_applies_to": "Historical formatting snapshot only; this local cancellation delta intentionally changes the server exception branch.",
+  "cancellation_local_delta": {
+    "parent_commit": "a577b619a09824cd1ad6b5b65130e6423faeb1ee",
+    "state": "local-frozen-awaiting-independent-review",
+    "committed": false,
+    "pushed": false,
+    "runtime_accessed": false,
+    "production_changed": [
+      "src/backend/bisheng/open_mcp/server.py"
+    ],
+    "assets": [
+      {
+        "path": "src/backend/bisheng/open_mcp/server.py",
+        "parent_sha256": "6cbc0ce91e99155c3bf54bd34153921ffa136c566842b9a8da99aec05db2f2f0",
+        "sha256": "d1ba76542f2e8267df7f956c9c11d8bf27da91da4258365f7efc8dc00a2edd22"
+      },
+      {
+        "path": "CHANGELOG.md",
+        "parent_sha256": "2aeff33ab56aa88a66604a907e1867e996e5b311a89906d60aaa77a5466fb3c5",
+        "sha256": "725c042072b9d01084a348fb1a8e789ece8d3317f642ad3cc2672e519483a046"
+      },
+      {
+        "path": "PROJECTWIKI.md",
+        "parent_sha256": "8c119094a7135225dc24e6912307e310cbd3b1c48a6c82255cbfa77938294f8c",
+        "sha256": "ed37ea3d849c18a337777c164c84a11068fafa6d93f1cde08cef185a29e35e7b"
+      },
+      {
+        "path": "docs/dual-auth-1207-integration.md",
+        "parent_sha256": "f9639c5d48083ca2eeb25b0f735996482f4e0a5bf53498fd396b85954bd4adf2",
+        "sha256": "7123ebd80ccbc8803ac8bc77ed3731f143f8aad872af92edfc7ead71cdb15871"
+      },
+      {
+        "path": "src/backend/test/open_api/test_mcp_diagnostics.py",
+        "parent_sha256": "6a823f98a2b8576b514c90f9ab8051b32daa432a7328df7bcbb904d87800a382",
+        "sha256": "07d6fa96207c67ab12d6afdbbac8a014222fd0613bf91dc9fcc1c762a977cb8e"
+      }
+    ],
+    "reports": {
+      "cancellation-red": {
+        "xml_path": ".scratch-backup/dual-auth-1207/cancellation-red.xml",
+        "xml_sha256": "b494b476967e725f6d2cab22fd57c73480f0277602876b785e2f4ed8ba6ce898",
+        "counts": {
+          "tests": 5,
+          "failures": 3,
+          "errors": 0,
+          "skipped": 0
+        },
+        "seconds": 27.585
+      },
+      "cancellation-red-corrected": {
+        "xml_path": ".scratch-backup/dual-auth-1207/cancellation-red-corrected.xml",
+        "xml_sha256": "eb6cdfdc2a60eaf8f7ed4c32a6b3b10c5c1f435c9b873d5983f12134bb014087",
+        "counts": {
+          "tests": 5,
+          "failures": 1,
+          "errors": 0,
+          "skipped": 0
+        },
+        "seconds": 16.054
+      },
+      "cancellation-green": {
+        "xml_path": ".scratch-backup/dual-auth-1207/cancellation-green.xml",
+        "xml_sha256": "8a3a71f3475a1f105c961860af26638b7d6938943c3d22caf0c992e79edcbbf2",
+        "counts": {
+          "tests": 5,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0
+        },
+        "seconds": 12.049
+      },
+      "cancellation-regression-211": {
+        "xml_path": ".scratch-backup/dual-auth-1207/cancellation-regression-211.xml",
+        "xml_sha256": "be16ee7026bf80914b6caca22f930d7f3e54b05017f962d45087134cb8cedc3a",
+        "counts": {
+          "tests": 211,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0
+        },
+        "seconds": 46.609
+      }
+    },
+    "initial_red_harness_caveat": "Initial 3 failures include send-adapter and lifecycle assertion issues; only corrected RED 1 failure is production diagnostic evidence.",
+    "warnings": 2,
+    "ruff_changed_files_passed": true,
+    "diff_check_passed": true,
+    "limitations": [
+      "Synthetic ASGI send failure, not a live TCP/proxy/client test.",
+      "Business execution boundary isolated; no database commit or rollback claim.",
+      "SDK task cleanup may happen at lifespan exit; no immediate cancellation guarantee.",
+      "No independent review or runtime verification performed by this author."
+    ]
+  }
 }
