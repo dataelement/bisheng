@@ -2,15 +2,26 @@
 @import './composer-menu.css';
 @import './chat-controls.css';
 
-/* Keep the hint inside the same 24px gap as the daily composer (20px seat + 4px shell). */
+/* Work reserves a 22px statistics row with 4px above and below. */
+.dsh-chat-composer-seat {
+  --dsh-dock-height:calc(30px + var(--dsh-content-font-delta-secondary, 0px));
+}
+.dsh-chat-column > .dsh-chat-composer-seat:has(> .dsh-chat-input-shell) {
+  /* The input shell already supplies the last 4px. */
+  padding-bottom:max(calc(var(--dsh-dock-height) - 4px),env(safe-area-inset-bottom));
+}
 .app-chat-composer .dsh-chat-composer-seat > p {
   height:24px; padding-block:0; line-height:24px;
   overflow:hidden; white-space:nowrap; text-overflow:ellipsis;
 }
-@media (max-width:767px) {
-  .dsh-chat-column > .dsh-chat-composer-seat:has(> .dsh-chat-input-shell) {
-    padding-bottom:max(20px,env(safe-area-inset-bottom));
-  }
+:root:is(.dark,[data-dsh-host-theme='dark']) .app-chat-composer {
+  --dsh-dock-label:#adb2b8;
+}
+:not(.app-chat-landing) > .app-chat-composer .dsh-chat-composer-seat > p {
+  height:var(--dsh-dock-height); padding-block:5px;
+  font-size:calc(var(--dsh-content-font-size-secondary, 13px) - 1px);
+  line-height:calc(20px + var(--dsh-content-font-delta-secondary, 0px));
+  color:var(--dsw-alias-label-tertiary, var(--dsh-dock-label, #81858c));
 }
 
 /* Work's blank header occupies 40px above its centered hero. */
