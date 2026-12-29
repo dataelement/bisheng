@@ -1,10 +1,12 @@
 # PROJECTWIKI
 
-## Issue172：审批改名前置冲突终态（RED阶段）
+## Issue172：审批改名前置冲突本地GREEN候选
 
-当前任务基于PR171合并对象780af955；170尚未部署，不更改其生产实现。本阶段仅新增真实repo→executor.prepare→worker协调的独占MySQL测试与方案，禁止生产、105、提交推送。真实持久化的目的占用/原名变化两类×文件/目录，最终4项预期RED、5项保护对照通过（63.45秒，setup/teardown错误0），包括暂态/未知ValueError传播和APPLYING代际保护。原件/目的资源、原批准实例与request关联保留，无token/steps，错误不是AsyncMock直接制造。
+基于PR171合并780af955，RED checkpoint为8b09920164。main独立4 RED / 5 PASS并审查后授权A+B：仅repository三个已有异常导入和两个拒绝分支，目的占用目录18012/文件18023，原名变化18074并精确指定旧名变化msg；worker、executor、direct170、其他判重和异常路径不改。
 
-main已确认A+B同一修复：目的重名映射现有18012/18023，原名变化映射18074并指定旧名变化msg；预期仅repository三个已有异常导入及两个拒绝分支，worker不改，不新增code/异常类/catch-all或扩大move/upload。最终9项RED须独立review/checkpoint，再另行授权GREEN。仓内旧ValueError断言调用者已只读审计，未找到依赖这两个拒绝分支的旧类型断言，其他异常语义保留。现场四条相同错误字符串支持假设，但精确request/task关联尚未证明。恢复旧queued须另审请求allowlist、无代际/租约及请求锁，不执行恢复。见[Issue172方案](docs/approval-rename-172-plan.md)。下文170历史候选描述不覆盖本节最新合并/未部署状态。
+冻结9项真实MySQL已9 PASS（52.03秒）；补真实失败原因/旧分支/无效token后29 PASS（86.52秒），整个build_rename_manifest行15/15、分支12/12均100%。既有审批rename/move saga26、worker33、暂态4、重试耗尽7，合计70 PASS（17.22秒）；原170真实59项另进程PASS（67.86秒），不是main全部88的替代。test172保持f6e09c6ab…，170冻结3文件未变；源码和两份172测试已冻结供main复核。见[GREEN证据与准确命令](docs/approval-rename-172-green.md)。
+
+主线程已独立运行全部88真实MySQL通过（150.97秒、63条依赖/原DAO弃用警告）及709组合通过（54.84秒、3条既有警告），完整manifest覆盖仍为15/15行、12/12分支。这些本地结果不等于105 DM验收，双轮独立Codex各45/50、无阻塞；合并由主线程另行记录。现场精确request/task关联未完整证明；原queued恢复仍按[方案](docs/approval-rename-172-plan.md)另审，不执行、不扩public endpoint。未远程或部署；170尚未部署。下文历史RED/候选描述保留，最新状态以本节和GREEN报告为准。
 
 ## Issue170：并发重命名回归与修复准备（2026-12-29）
 

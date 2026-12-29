@@ -4,6 +4,10 @@
 
 本地真实 Repository → Executor → Worker 调用链已复现两个确定性改名前置冲突未终结的问题。作者和主线程分别运行均为四项预期 RED、五项对照通过；主线程 63.69 秒，setup／teardown 错误为零，原件未变。计划仅将目的名占用和审批原名变化两个拒绝分支改为现有业务异常，保留其余异常路径。当前尚未修改生产、未部署或恢复105原请求；现场任务与日志的精确关联仍未证明。
 
+## 最新本地GREEN进度（8b09920164检查点之后）
+
+main独立RED和review/checkpoint后已明确授权A+B最小本地GREEN。生产实际仅repository三项导入和两条raise变化；冻结9项9 PASS，扩展29项通过，整函数行15/15、分支12/12均100%，既有saga/worker/暂态/重试70项通过。当前源和两份172测试已冻结，详见[GREEN报告](approval-rename-172-green.md)。main全部88/709、双轮source审查、合并及105仍待；无恢复、commit/push或远程操作。下文“禁止生产/待授权”等为RED阶段历史护栏，不改变最新的最小授权范围。
+
 ## 授权与当前边界
 
 来源：[Issue172](https://github.com/dataelement/bisheng-enterprise/issues/172)。隔离 worktree 为 `bisheng-approval-172`，分支 `fix/172-approval-rename-terminal`，base `780af955aaf29bfd1981d718c9bb78697e4cb826`（PR171合并对象）。本阶段仅本地测试、方案和WIKI/CHANGELOG；禁止生产修改、105访问、恢复操作、commit/push。主线程独立复核RED后checkpoint，再另行授权GREEN。

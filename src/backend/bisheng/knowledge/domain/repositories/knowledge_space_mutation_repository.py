@@ -6,6 +6,11 @@ from sqlalchemy import delete, func, or_, update
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from bisheng.common.errcode.knowledge_space import (
+    SpaceFileChangeInvalidStateError,
+    SpaceFileNameDuplicateError,
+    SpaceFolderDuplicateError,
+)
 from bisheng.database.models.group_resource import ResourceTypeEnum
 from bisheng.database.models.tag import TagLink
 from bisheng.knowledge.domain.models.knowledge import Knowledge, KnowledgeTypeEnum
@@ -134,7 +139,7 @@ class KnowledgeSpaceMutationRepository:
         if root is None or not self._resource_type_matches(root, resource_type):
             raise LookupError(f"F046 rename resource not found: {resource_id}")
         if root.file_name != old_name:
-            raise ValueError("F046 rename source name changed after approval")
+            raise SpaceFileChangeInvalidStateError(msg="F046 rename source name changed after approval")
         if not new_name or len(new_name) > 500:
             raise ValueError("F046 rename target name is invalid")
         if int(root.file_type) == FileType.FILE.value and root.file_source != FileSource.WEB_LINK.value:
@@ -148,7 +153,7 @@ class KnowledgeSpaceMutationRepository:
             root=root,
             target_name=new_name,
         ):
-            raise ValueError("F046 rename target name conflicts with an existing resource")
+            raise SpaceFolderDuplicateError() if int(root.file_type) == FileType.DIR.value else SpaceFileNameDuplicateError()
         return {
             "version": 1,
             "action": "rename",
