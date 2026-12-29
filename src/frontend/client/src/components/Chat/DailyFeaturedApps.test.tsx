@@ -79,9 +79,10 @@ it.each([[1, false], [5, false], [10, false], [10, true]] as const)(
   expect(screen.queryByRole('button', { name: 'com_app_share_app' })).not.toBeInTheDocument();
   expect(mockCheckResourceAction).not.toHaveBeenCalled();
   fireEvent.click(cardTitle);
-  await waitFor(() => expect(screen.getByTestId('active-menu')).toHaveTextContent(/^apps$/));
+  await waitFor(() => expect(screen.getByTestId('address')).toHaveTextContent(`/app/app-chat/assistant/${flowType}`));
+  // By design an app conversation selects no module entry; only the app center highlights Apps.
+  expect(screen.getByTestId('active-menu')).toBeEmptyDOMElement();
   expect(client.getQueryData([QueryKeys.allConversations])).toEqual(dailyConversations);
   expect(mockSetConversation).not.toHaveBeenCalled();
   expect(readAppChatReturnTo('app-chat')).toBe('/apps');
-  expect(screen.getByTestId('address')).toHaveTextContent(`/app/app-chat/assistant/${flowType}`);
 });
