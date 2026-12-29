@@ -1,10 +1,16 @@
 # PROJECTWIKI
 
+本次历史整合将 PR153 的主分支合并提交 `427621fb85` 接入上传 PR154；共享代码对照 `72f2a3ec23`，保留两项能力，不包含助手入口及其额外逻辑。最新范围、517 项相关回归与 28 项合并守卫证据见 [历史整合复核](docs/suite-upload-types-151.md#153154-历史整合复核)，对应 [CHANGELOG](CHANGELOG.md)。本工作树未执行 PR 合并、部署或现场数据操作。
+
 ## 专家套件上传类型共享规则（Issue 151）
 
 本轮接口文档入口为 [重命名与上传类型能力 OpenAPI 源码](docs/api/expert-suite-rename-upload-types.openapi.yaml)：能力契约核对 `e5805768cb`，rename 契约核对 `7d793d973a`，仅包含 1 个新增 HTTP 查询和 2 个新 MCP 工具页，均标记 developing。此项只完成本地文档和验证，不表示已集成部署、已导入 Apifox 或已发布。
 
 上传支持范围统一由知识领域 `upload_types.json` 与当前图片/音视频配置生成，GUI `/env.uns_support`、生成回退快照、MCP/HTTP 只读能力及正式注册/替换校验使用同源规则。能力只读不授予上传权限；未知规则与有效零支持严格区分。实现路径、冻结 schema、验证层级、回滚和未完成的主线程集成/105 验收见 [专项实现说明](docs/suite-upload-types-151.md)；变更记录见 [CHANGELOG](CHANGELOG.md)。普通聊天附件与个人临时知识库不扩入本次范围。
+
+## 专家套件重命名接入（Issue #150，基线 b6a1f06e）
+
+新增 `bisheng_knowledge_file_rename`，文件和文件夹共用可信 `Request/login_user` 的 `KnowledgeSpaceRenameService`，复用 GUI 的权限、直接改名与审批服务。MCP 包装仅取得已认证调用身份；原生助手接线由主线程另行集成。契约、调用图、测试及已知并发/撤回限制见 [后端重命名说明](docs/suite-resource-rename.md)，对应 [变更记录](CHANGELOG.md)。本地测试不代表 105 验收；PR 保持草稿，审查与部署由主线程统一执行。
 
 本文档记录中粮 1125 分支上“知识库检索逐条独立展示”功能的设计和实现，面向后续维护者。范围只限该功能，不覆盖整个毕昇仓库；仓库级文档见 `docs/` 和 `features/`。变更记录见 [CHANGELOG.md](./CHANGELOG.md)。
 

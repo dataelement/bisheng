@@ -33,6 +33,7 @@ from mcp.client.streamable_http import streamablehttp_client
 
 EXPECTED_TOOL_NAMES = frozenset(
     {
+        "bisheng_knowledge_file_rename",
         "bisheng_knowledge_list",
         "bisheng_knowledge_create",
         "bisheng_knowledge_update",
@@ -68,6 +69,7 @@ READ_ONLY_TOOL_NAMES = frozenset(
 # 专家套件使用的个人令牌写工具；删除类 4 个仍然不对个人令牌开放。
 PERSONAL_TOKEN_WRITE_TOOL_NAMES = READ_ONLY_TOOL_NAMES | frozenset(
     {
+        "bisheng_knowledge_file_rename",
         "bisheng_knowledge_create",
         "bisheng_knowledge_update",
         "bisheng_knowledge_file_upload",

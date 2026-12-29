@@ -9,6 +9,12 @@ from pydantic import AnyHttpUrl, BaseModel, ConfigDict, Field, field_serializer,
 
 from bisheng.common.services.config_service import settings
 from bisheng.knowledge.domain.schemas.knowledge_space_recycle_schema import OpenRecycleIds, OpenRecycleTrash
+from bisheng.knowledge.domain.schemas.knowledge_space_rename_schema import (
+    KnowledgeSpaceRenameData as KnowledgeFileRenameData,
+)
+from bisheng.knowledge.domain.schemas.knowledge_space_rename_schema import (
+    KnowledgeSpaceRenameInput as KnowledgeFileRenameInput,
+)
 from bisheng.open_endpoints.domain.schemas.filelib import OpenFileMove, OpenSpaceFileTags
 
 
@@ -601,6 +607,7 @@ class FileMoveData(McpContract):
 
 
 MCP_INPUT_MODELS = {
+    "bisheng_knowledge_file_rename": KnowledgeFileRenameInput,
     "bisheng_knowledge_upload_capabilities": UploadCapabilitiesInput,
     "bisheng_knowledge_list": KnowledgeListInput,
     "bisheng_knowledge_create": KnowledgeCreateInput,
@@ -629,6 +636,8 @@ __all__ = [
     "FileItem",
     "FileListData",
     "FileRecord",
+    "KnowledgeFileRenameData",
+    "KnowledgeFileRenameInput",
     "KnowledgeResource",
     "OperationResult",
     "ResourceListData",

@@ -67,12 +67,16 @@ def _principal(*, actor_kind, scopes=frozenset({"knowledge:read", "knowledge:wri
 def test_every_tool_maps_to_a_real_http_endpoint():
     endpoints = _http_endpoints()
     for tool in TOOL_DEFINITIONS:
+        if tool.service_only:
+            continue
         assert (tool.source_method, tool.source_route) in endpoints, tool.name
 
 
 def test_personal_token_http_and_mcp_differ_only_for_approved_http_endpoints():
     http_allowed = {key for key, marker in _http_endpoints().items() if marker.pat_allowed}
-    mcp_allowed = {(tool.source_method, tool.source_route) for tool in TOOL_DEFINITIONS if tool.allow_pat}
+    mcp_allowed = {
+        (tool.source_method, tool.source_route) for tool in TOOL_DEFINITIONS if tool.allow_pat and not tool.service_only
+    }
 
     assert http_allowed == mcp_allowed | HTTP_ONLY_PAT_ROUTES
 
@@ -80,12 +84,15 @@ def test_personal_token_http_and_mcp_differ_only_for_approved_http_endpoints():
 def test_personal_token_tools_and_endpoints_require_the_same_scope_and_modes():
     endpoints = _http_endpoints()
     for tool in TOOL_DEFINITIONS:
+        if tool.service_only:
+            continue
         marker = endpoints[(tool.source_method, tool.source_route)]
         assert marker.scope == tool.scope, tool.name
         assert marker.modes == tool.modes, tool.name
 
 
 PAT_WRITE_TOOLS = {
+    "bisheng_knowledge_file_rename",
     "bisheng_knowledge_create",
     "bisheng_knowledge_update",
     "bisheng_knowledge_file_upload",
@@ -125,6 +132,7 @@ def test_personal_token_with_write_discovers_only_what_http_allows():
     visible = {
         (TOOL_REGISTRY[tool.name].source_method, TOOL_REGISTRY[tool.name].source_route)
         for tool in list_tools_for(_principal(actor_kind="natural_person"))
+        if not TOOL_REGISTRY[tool.name].service_only
     }
 
     assert visible == http_allowed - HTTP_ONLY_PAT_ROUTES
@@ -193,5 +201,16 @@ def test_only_1130_endpoints_let_a_personal_token_write():
     }
 
     assert write_allowed == {key for key in HTTP_ONLY_PAT_ROUTES if key[0] == "POST"} | {
-        (TOOL_REGISTRY[name].source_method, TOOL_REGISTRY[name].source_route) for name in PAT_WRITE_TOOLS
+        (TOOL_REGISTRY[name].source_method, TOOL_REGISTRY[name].source_route)
+        for name in PAT_WRITE_TOOLS
+        if not TOOL_REGISTRY[name].service_only
     }
+
+
+def test_only_explicit_rename_adapter_is_mcp_only_without_widening_http_authorization():
+    service_tools = {tool.name for tool in TOOL_DEFINITIONS if tool.service_only}
+    assert service_tools == {"bisheng_knowledge_file_rename"}
+    tool = TOOL_REGISTRY["bisheng_knowledge_file_rename"]
+    assert tool.scope == "knowledge:write" and tool.allow_pat
+    assert tool.modes == frozenset({"S", "D"})
+    assert (tool.source_method, tool.source_route) not in _http_endpoints()

@@ -1,6 +1,6 @@
 # 专家套件上传类型共享校验（Issue 151）
 
-本分支只实现上传类型能力与服务端兜底；重命名、助手入口和跨工作树集成由主线程处理。基线为 `b6a1f06e32719bfabe3966795c62f3271e11170d`。本地测试不代表 105 或真实客户端验收，候选不自动合并、部署。
+本分支原始候选实现上传类型能力与服务端兜底；本次历史整合接入主线程已合并的 PR153 重命名代码，助手入口仍由主线程处理。原始基线为 `b6a1f06e32719bfabe3966795c62f3271e11170d`；最新合并关系与复核结果见文末。本地测试不代表 105 或真实客户端验收，候选不自动合并、部署。
 
 ## 规则来源
 
@@ -12,7 +12,7 @@
 
 ## 冻结契约
 
-可供 Apifox 使用的字段、请求/响应示例和错误外层以 [本轮 OpenAPI 源码](api/expert-suite-rename-upload-types.openapi.yaml) 为准；其中 rename 页引用独立提交 `7d793d973a`，不表示本上传分支单独具备 rename 工具。当前均为 developing，本轮未导入或发布。
+可供 Apifox 使用的字段、请求/响应示例和错误外层以 [本轮 OpenAPI 源码](api/expert-suite-rename-upload-types.openapi.yaml) 为准；其中 rename 页引用原始独立提交 `7d793d973a`。本次合入 PR153 后本上传分支具备两项 MCP 能力；文档当前仍为 developing，本轮未导入或发布。
 
 工具：`bisheng_knowledge_upload_capabilities`；HTTP：`GET /api/v2/filelib/upload_capabilities`。
 
@@ -59,3 +59,34 @@ RED 证据包括：缺失工具/适配器 2 项、缺失策略 21 项、实际�
 仍待主线程：双轮独立代码审查、共享模块冲突集成、原生助手入口与网关/真实套件联合调用、Apifox 同步、前端类型检查和镜像构建、真实中间件与 DM8 回归、按合并源码部署后的 105 正式记录/解析任务核验、环境音视频切换、多实例差异及旧/新套件组合验收。未修改 105、生产、模型配置或账单，也未绕过 CI。
 
 回滚为撤销本次代码/静态生成资产；不需要数据库迁移。已合法完成的业务文件不会随代码回滚删除，已明确跳过的文件不会自动补传。
+
+## 153/154 历史整合复核
+
+用户授权本次以 Codex 复核替代 Claude，沿用已审查组合树 `72f2a3ec23`；本任务只处理上传工作树已有 merge，提交并推送功能分支，PR154 合并与 105 验证由主线程执行。
+
+- 合并前上传 tip：`a008da8ed8`，包括原上传实现 `e5805768cb` 和接口文档。
+- 当前 merge 的另一父提交：`427621fb85`，即主线程已合并 PR153 的业务基线；没有重启或替换这次 merge。
+- 7 个冲突文件均逐块合并，保留 rename 与 upload-capabilities 两套契约、注册、文档；补齐自动合并不能相加的 registry/server 数量断言。
+- 最终工具集合为 21，员工只读 PAT 发现 6 项、读写 PAT 发现 17 项；rename 保留 service-only 标记，HTTP source allowlist 不被 GUI 来源元信息扩大。
+- 共用 application/contracts/registry、file handlers、标准 rename factory、只读核验脚本、registry/server 测试与 `72f2a3ec23` 内容一致。上传取名 helper 及 prepared_upload 调用取自同一审查树，保持原始后缀校验在 legacy trim 之前；不是新的上传规则。
+- 相对审查树，刻意不带入 8 个助手生产文件的改动及 4 份助手测试；也不带入 `utils.get_request_ip` 针对无 client 内部助手请求的修复，保留本上传分支原值。该修复由主 integration 树保留，本分支没有修改它。除这些明确差异外，后端代码、测试、前端和脚本与审查树零差异。
+- 没有删除原有定制文件，部署配置、迁移目录和前端功能未在这次合并中改动。
+
+| 复核 | 结果 |
+| --- | --- |
+| 上传、MCP、rename 与审批相关回归 | 517 passed，0 failed / errors |
+| `test/cofco`、`test/celery`、`test/database/test_alembic_single_head.py` | 28 passed，0 failed / errors |
+| 四个新增共享模块行与分支覆盖 | 合计 99%；`upload_file_name`、`upload_type_policy`、`knowledge_space_rename_service` 均 100%，`knowledge_upload_capability_service` 97%（一条分支未覆盖），不是全项目覆盖率 |
+| Alembic 离线图 | 单 head：`f090_space_recycle` |
+| 生成快照 | `python scripts/generate-knowledge-upload-types.py --check` 通过 |
+| 静态检查 | 新取名 helper 标准 Ruff 通过；共用历史文件仅排除原有 RUF001/002/003 后通过，未更改 lint 配置或 CI；合并相关生产文件 arch-guard、diff 检查通过 |
+
+相关回归在 `src/backend/` 以 Python 3.11 执行：
+
+```powershell
+python -m pytest test/open_mcp test/knowledge/test_upload_type_policy.py test/knowledge/test_upload_type_entrypoints.py test/knowledge/test_file_change_upload_executor.py test/knowledge/test_knowledge_space_folder_upload.py test/open_api/test_upload_type_filter.py test/open_api/test_file_upload_validation.py test/open_api/test_pat_upload_remote_sources.py test/knowledge/test_file_change_request_service.py test/knowledge/test_file_change_rename_move_saga.py -q
+python -m pytest test/cofco test/celery test/database/test_alembic_single_head.py -q
+python -m alembic heads
+```
+
+仅只读复用历史 Python 环境及现有 coverage/pytest-cov 插件，未安装或修改其依赖；空 `{}` YAML、临时文件、日志和 coverage JSON 均位于本工作树 `src/backend/.scratch-backup/merge-151/`，不提交。Windows 临时目录使用本工作树的扩展长度路径，避免既有上传长文件名用例触发系统路径长度限制。测试使用既有模拟外部端口及 SQLite；不等同 105、真实客户端、MySQL/DM8 或多实例验收。

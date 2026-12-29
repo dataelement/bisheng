@@ -413,6 +413,28 @@ async def delete_knowledge_files(*, request: Request, file_ids: list[int]) -> No
     await legacy_delete_knowledge_files(request, await get_open_api_operator_async(), file_ids)
 
 
+async def rename_space_resource(*, request: Request, command):
+    """Bind the MCP principal to the transport-independent trusted-identity adapter."""
+    from bisheng.bootstrap.open_api_knowledge import build_knowledge_space_rename_service
+    from bisheng.open_api.domain.context import get_current_open_api_principal
+
+    principal = get_current_open_api_principal()
+    operator = await get_open_api_operator_async()
+    supports_approval = not (
+        principal is not None and principal.actor_kind == "service_account" and principal.mode == "S"
+    )
+    async with knowledge_repositories() as repos:
+        service = build_knowledge_space_rename_service(
+            request=request,
+            login_user=operator,
+            knowledge_file_repo=repos.file,
+            version_repo=repos.version,
+            doc_repo=repos.document,
+            supports_approval=supports_approval,
+        )
+        return await service.rename(command)
+
+
 async def _recycle_owner(request: Request, space_id: int, repos: Repositories):
     operator = await get_open_api_operator_async()
     tenant_id = get_current_tenant_id()
@@ -520,6 +542,7 @@ __all__ = [
     "list_knowledge_files",
     "list_space_tags",
     "move_space_items",
+    "rename_space_resource",
     "retrieve_knowledge",
     "set_space_file_tags",
     "update_knowledge",
