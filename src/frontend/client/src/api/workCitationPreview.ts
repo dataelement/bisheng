@@ -7,7 +7,7 @@ type PreviewResult = {
   versionState: 'same' | 'changed' | 'unknown';
   previewUrl: string;
   page: number | null;
-} | { reason: 'expired' | 'forbidden' | 'unavailable' };
+} | { reason: 'expired' | 'forbidden' | 'unavailable' | 'retryable' };
 
 export async function redeemWorkCitation(ticket: string): Promise<PreviewResult> {
   const response: { data: PreviewResult } = await http.post(

@@ -12,7 +12,7 @@ async function consumeFragment(): Promise<Redemption> {
   const ticket = /^#ticket=([A-Za-z0-9_-]{43})$/.exec(location.hash)?.[1];
   history.replaceState(history.state, '', location.pathname + location.search);
   if (!ticket) return { reason: 'unavailable' };
-  return redeemWorkCitation(ticket).catch(() => ({ reason: 'unavailable' }));
+  return redeemWorkCitation(ticket).catch(() => ({ reason: 'retryable' }));
 }
 
 export function WorkCitationPreview() {
@@ -49,6 +49,7 @@ export function WorkCitationPreview() {
   if (!result || 'reason' in result) {
     const key = !result ? 'shared:citations.com_citation.preview_loading'
       : result.reason === 'expired' ? 'work_citation.expired'
+      : result.reason === 'retryable' ? 'work_citation.retryable'
       : result.reason === 'forbidden' ? 'work_citation.forbidden'
       : 'shared:citations.com_citation.preview_unavailable';
     return <main role="status" className="flex h-dvh items-center justify-center p-4 text-body text-text-2">

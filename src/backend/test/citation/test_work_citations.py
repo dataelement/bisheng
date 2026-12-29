@@ -54,6 +54,8 @@ def env(monkeypatch):
         update_time=datetime(2026, 1, 1),
         status=2,
         preview_file_object_name="pdf",
+        object_name="original",
+        parse_type=None,
     )
     monkeypatch.setattr(access.KnowledgeFileDao, "aget_file_by_ids", AsyncMock(return_value=[file]))
     monkeypatch.setattr(access, "primary_versions", AsyncMock(return_value={12: [93, 1]}))
@@ -65,15 +67,18 @@ def env(monkeypatch):
     monkeypatch.setattr(access.KnowledgeFileVisibilityService, "is_space_visible", AsyncMock(return_value=True))
     visible = AsyncMock(return_value={12})
     monkeypatch.setattr(access.KnowledgeFileVisibilityService, "post_filter_visible_files", visible)
-    monkeypatch.setattr(access.KnowledgeService, "get_file_share_url", lambda **kw: ("download", "/signed-preview"))
+    storage = SimpleNamespace(
+        object_exists=AsyncMock(return_value=True), get_share_link=AsyncMock(return_value="/signed-preview")
+    )
+    monkeypatch.setattr(access, "get_minio_storage", AsyncMock(return_value=storage))
     monkeypatch.setattr(work.Registry, "_load_knowledge_names", lambda docs: {8: "Space"})
     monkeypatch.setattr(work.Registry, "_load_folder_paths", lambda docs: {12: ["Policy"]})
     return SimpleNamespace(
-        cache=cache, file=file, visible=visible, scope=work.WorkCitations.from_headers(USER, HEADERS)
+        cache=cache, storage=storage, file=file, visible=visible, scope=work.WorkCitations.from_headers(USER, HEADERS)
     )
 
 
-async def search(scope):
+async def search(scope, updated="2026-01-01 00:00:00"):
     docs = [
         (
             8,
@@ -86,7 +91,7 @@ async def search(scope):
                     "page": i,
                     "bbox": json.dumps({"chunk_bboxes": [[i, 1, 2, 3, 4]]}),
                     "preview_url": "never-cache",
-                    "document_update_time": "2026-01-01 00:00:00",
+                    "document_update_time": updated,
                 },
             ),
         )
@@ -345,3 +350,78 @@ async def test_registration_failure_keeps_search_and_cancellation_propagates(env
     monkeypatch.setattr(env.cache, "aset", AsyncMock(side_effect=asyncio.CancelledError))
     with pytest.raises(asyncio.CancelledError):
         await search(env.scope)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("updated", ["", None])
+async def test_missing_retrieval_version_never_highlights_current_file(env, updated):
+    await search(env.scope, updated)
+    cid = env.scope.manifest["entries"][0]["citationId"]
+    detail = (await env.scope.resolve({cid: ["1"]}))["items"][0]
+    assert detail["versionState"] == "unknown" and detail["sourcePayload"]["snippet"] == "part 1"
+    assert "bbox" not in str(detail) and "page" not in str(detail)
+    ticket = (await env.scope.issue(cid, "1"))["ticket"]
+    grant = await work.redeem(USER, ticket)
+    assert grant["versionState"] == "unknown" and grant["page"] is None
+
+
+@pytest.mark.asyncio
+async def test_web_hash_routes_preserve_navigation_and_isolate_summaries(env):
+    urls = [
+        "https://docs.example.org/#/alpha",
+        "https://docs.example.org/#/beta",
+        "https://docs.example.org/#!/beta",
+        "https://docs.example.org/guide/#intro",
+        "https://docs.example.org/guide#other",
+    ]
+    rows = await env.scope.web([{"url": url, "snippet": str(i)} for i, url in enumerate(urls)])
+    assert [row["ref"] for row in rows] == ["S1", "S2", "S3", "S4", "S4"]
+    wanted = {e["citationId"]: [e["itemId"]] for e in env.scope.manifest["entries"]}
+    payloads = [row["sourcePayload"] for row in (await env.scope.resolve(wanted))["items"]]
+    assert [p["url"] for p in payloads] == urls[:4]
+    assert [p["snippet"] for p in payloads] == ["0", "1", "2", "3"]
+    assert not work.safe_url("https://docs.example.org/#access_token=secret")
+    assert not work.safe_url("https://docs.example.org/#/alpha?token=secret")
+
+
+@pytest.mark.asyncio
+async def test_display_keys_follow_account_but_resolve_stays_in_original_scope(env):
+    async def keys(scope):
+        await search(scope)
+        rag = scope.manifest["entries"][0]
+        await scope.web([{"url": "https://docs.example.org/#/alpha"}])
+        return [rag, scope.manifest["entries"][0]]
+
+    child = work.WorkCitations.from_headers(USER, {**HEADERS, "X-Bisheng-Work-Scope": str(uuid4())})
+    other = work.WorkCitations.from_headers(SimpleNamespace(user_id=8, tenant_id=4), HEADERS)
+    parent_entries, child_entries = await keys(env.scope), await keys(child)
+    for a, b in zip(parent_entries, child_entries, strict=True):
+        assert a["groupKey"] == b["groupKey"] and a["sourceKey"] == b["sourceKey"]
+        assert not (await child.resolve({a["citationId"]: [a["itemId"]]}))["items"]
+    await other.web([{"url": "https://docs.example.org/#/alpha"}])
+    assert other.manifest["entries"][0]["groupKey"] != parent_entries[1]["groupKey"]
+
+
+@pytest.mark.asyncio
+async def test_preview_checks_objects_and_retries_transient_failures(env):
+    await search(env.scope)
+    cid = env.scope.manifest["entries"][0]["citationId"]
+    env.storage.object_exists.return_value = False
+    detail = (await env.scope.resolve({cid: ["0"]}))["items"][0]
+    assert not detail["canPreview"] and detail["sourcePayload"]["snippet"] == "part 0"
+    assert await env.scope.issue(cid, "0") == {"reason": "unavailable"}
+    env.storage.object_exists.side_effect = TimeoutError
+    assert await env.scope.issue(cid, "0") == {"reason": "retryable"}
+    env.storage.object_exists.side_effect = lambda **kw: kw["object_name"] == "original"
+    env.visible.side_effect = TimeoutError
+    assert await env.scope.issue(cid, "0") == {"reason": "retryable"}
+    env.visible.side_effect = None
+    ticket = (await env.scope.issue(cid, "0"))["ticket"]
+    env.storage.get_share_link.assert_not_awaited()
+    env.storage.get_share_link.side_effect = TimeoutError
+    assert await work.redeem(USER, ticket) == {"reason": "retryable"}
+    assert await work.redeem(USER, ticket) == {"reason": "expired"}
+    env.storage.get_share_link.side_effect = None
+    grant = await work.redeem(USER, (await env.scope.issue(cid, "0"))["ticket"])
+    assert grant["previewUrl"] == "/signed-preview"
+    env.storage.get_share_link.assert_awaited_with("original")

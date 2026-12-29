@@ -57,11 +57,21 @@ def safe_url(value):
             "x-goog-signature",
             "api_key",
         }
-        if len(value) > 4096 or any(k.lower() in private for k, _ in parse_qsl(parsed.query)):
+        params = (parsed.query, parsed.fragment, parsed.fragment.partition("?")[2])
+        if len(value) > 4096 or any(
+            k.lower() in private for part in params for k, _ in parse_qsl(part, keep_blank_values=True)
+        ):
             return None
-        return Registry.normalize_url(value)
+        return value
     except ValueError:
         return None
+
+
+def web_identity(url):
+    # Ordinary anchors share a page, but hash routers select distinct resources.
+    fragment = urlsplit(url).fragment
+    route = fragment if fragment.startswith(("/", "!/")) else ""
+    return Registry.normalize_url(url), route
 
 
 def rag_payloads(groups):
@@ -125,6 +135,8 @@ class WorkCitations:
                         for _, doc in rows
                     ):
                         continue
+                    if not all(doc.metadata.get("document_update_time") for _, doc in rows):
+                        version = {**version, "updated": None}
                     payload.documentName = file.file_name
                     payload.previewUrl = payload.downloadUrl = payload.sourceUrl = None
                     for item in payload.items:
@@ -151,9 +163,9 @@ class WorkCitations:
                 for i, row in enumerate(rows[:32]):
                     url = safe_url(row.get("url")) if isinstance(row, dict) else None
                     if url:
-                        by_url.setdefault(url, []).append(i)
+                        by_url.setdefault(web_identity(url), []).append(i)
                 batch = []
-                for url, indices in by_url.items():
+                for indices in by_url.values():
                     row = {
                         k: v[:12000]
                         for k, v in rows[indices[0]].items()
@@ -172,7 +184,7 @@ class WorkCitations:
                         }
                         and isinstance(v, str)
                     }
-                    payload = Registry._build_web_payload(url, [row])
+                    payload = Registry._build_web_payload(rows[indices[0]]["url"], [row])
                     batch.append((payload, None, indices))
                 if not batch:
                     return result
@@ -192,17 +204,21 @@ class WorkCitations:
         identities = {}
         items = []
         positions = {}
+        # Display identities survive forks. Snapshot lookup and handle allocation stay scope-bound.
+        owner = principal(self.user)
+        if not owner:
+            return rows
         created = int(time())
         for payload, version, indices in batch:
             cid = "work_" + uuid4().hex
             if version is None:
                 kind = "web"
-                group = digest(self.namespace, kind, payload.url)
+                group = digest(owner, kind, web_identity(payload.url))
                 flat = Registry._flatten_web_payload(cid, payload)
                 positions.update(dict.fromkeys(indices, flat[0].key))
             else:
                 kind = "rag"
-                group = digest(self.namespace, kind, payload.knowledgeId, payload.documentId)
+                group = digest(owner, kind, payload.knowledgeId, payload.documentId)
                 flat = Registry._flatten_rag_payload(cid, payload)
                 positions.update({i: item.key for i, item in zip(indices, flat, strict=True)})
             unique = {}
@@ -273,6 +289,7 @@ class WorkCitations:
                 logger.warning("Work citation verification failed reason={}", type(exc).__name__)
                 allowed[space] = "retry"
         result = {"items": [], "unresolved": [], "retryableIds": []}
+        previews = {}
         for cid, ids in wanted.items():
             s = snapshots.get(cid)
             if not s:
@@ -299,15 +316,32 @@ class WorkCitations:
                     continue
                 file, current = files[fid]
                 state, can_preview = access.file_state(file, current, s["version"], grant[0])
-                detail.update(versionState=state, canPreview=can_preview)
+                detail.update(versionState=state, canPreview=False)
+                if can_preview:
+                    previews.setdefault(fid, []).append(detail)
                 payload["snippet"] = payload["items"][0].get("content")
                 if state != "same":
                     for item in payload["items"]:
                         item.pop("bbox", None)
                         item.pop("page", None)
-                if preview and can_preview:
-                    detail["previewUrl"] = await access.preview_url(file)
             result["items"].append(detail)
+
+        async def check_preview(fid, details):
+            try:
+                async with asyncio.timeout(5):
+                    resource = await access.preview_resource(files[fid][0], sign=preview)
+            except Exception as exc:
+                logger.warning("Work preview check failed reason={}", type(exc).__name__)
+                result["retryableIds"].extend(d["citationId"] for d in details)
+                return
+            for detail in details:
+                detail["canPreview"] = bool(resource)
+                if resource and preview:
+                    detail["previewUrl"] = resource
+
+        await asyncio.gather(*(check_preview(fid, details) for fid, details in previews.items()))
+        if result["retryableIds"]:
+            result["items"] = [d for d in result["items"] if d["citationId"] not in result["retryableIds"]]
         return result
 
     async def issue(self, cid, item):
@@ -323,6 +357,8 @@ class WorkCitations:
 
 
 def failure(batch):
+    if batch["retryableIds"]:
+        return {"reason": "retryable"}
     return {"reason": batch["unresolved"][0]["reason"] if batch["unresolved"] else "unavailable"}
 
 

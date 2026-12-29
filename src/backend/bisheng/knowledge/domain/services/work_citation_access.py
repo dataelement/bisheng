@@ -1,12 +1,12 @@
 """Read current, tenant-scoped file metadata for Work search snapshots."""
 
-import asyncio
 from pathlib import Path
 
 from bisheng.common.errcode.http_error import UnAuthorizedError
 from bisheng.core.database import get_async_db_session
+from bisheng.core.storage.minio.minio_manager import get_minio_storage
 from bisheng.knowledge.domain.models.knowledge import KnowledgeDao, KnowledgeTypeEnum
-from bisheng.knowledge.domain.models.knowledge_file import KnowledgeFileDao, KnowledgeFileStatus
+from bisheng.knowledge.domain.models.knowledge_file import KnowledgeFileDao, KnowledgeFileStatus, ParseType
 from bisheng.knowledge.domain.repositories.implementations.knowledge_document_version_repository_impl import (
     KnowledgeDocumentVersionRepositoryImpl,
 )
@@ -65,16 +65,30 @@ async def visible_files(user, space_id, ids):
 
 def file_state(file, current, snapshot, space_type):
     primary = space_type != KnowledgeTypeEnum.SPACE.value or bool(current["version"])
-    if current != snapshot or (not primary and snapshot.get("version")):
+    if not snapshot.get("updated"):
+        state = "unknown"
+    elif current != snapshot:
         state = "changed"
     elif not primary or not current["md5"] or not current["updated"]:
         state = "unknown"
     else:
         state = "same"
-    supported = bool(file.preview_file_object_name) or Path(file.file_name).suffix.lower() in _ORIGINAL_PREVIEW_TYPES
-    return state, primary and supported and file.status == KnowledgeFileStatus.SUCCESS.value
+    return state, primary and file.status == KnowledgeFileStatus.SUCCESS.value
 
 
-async def preview_url(file):
-    original, preview = await asyncio.to_thread(KnowledgeService.get_file_share_url, file=file)
-    return preview or (original if Path(file.file_name).suffix.lower() in _ORIGINAL_PREVIEW_TYPES else "")
+async def preview_resource(file, *, sign: bool):
+    """Match KnowledgeService.get_file_share_url, signing only the chosen object on redemption."""
+    storage = await get_minio_storage()
+    preview = file.preview_file_object_name
+    if not preview:
+        if file.parse_type in (ParseType.LOCAL.value, ParseType.UNS.value):
+            preview = str(file.id)
+        else:
+            preview = KnowledgeService.get_knowledge_preview_file_object_name(file.id, file.file_name)
+    original = None
+    if Path(file.file_name).suffix.lower() in _ORIGINAL_PREVIEW_TYPES:
+        original = file.object_name or KnowledgeService.get_knowledge_file_object_name(file.id, file.file_name)
+    for name in (preview, original):
+        if name and await storage.object_exists(object_name=name):
+            return await storage.get_share_link(name) if sign else True
+    return False

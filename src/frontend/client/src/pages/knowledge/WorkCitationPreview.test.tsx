@@ -74,6 +74,7 @@ it.each([3, null])('uses the one-based page or reports that the excerpt could no
 it.each([
   [{ reason: 'forbidden', ...grant }, 'work_citation.forbidden'],
   [{ reason: 'expired' }, 'work_citation.expired'],
+  [{ reason: 'retryable' }, 'work_citation.retryable'],
   [{ ...grant, itemId: 'other' }, 'shared:citations.com_citation.preview_unavailable'],
   [{ ...grant, previewUrl: 'javascript:alert(1)' }, 'shared:citations.com_citation.preview_unavailable'],
 ])('fails closed when a ticket is denied or unusable %#', async (data, key) => {
