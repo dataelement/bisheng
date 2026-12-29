@@ -1,12 +1,18 @@
 # PROJECTWIKI
 
+## 105 解析失败修复（Issue 163，候选）
+
+真实失败资源是 152 KB 脚本样本，30 字节内联样本及 38 字节脚本样本解析成功；先前归因已纠正。原 167 分片聚合输入可复现供应方输入超限；同一内容按最多 32 条顺序调用，六批返回完整 167 向量。历史 502／503 的供应方内部机制没有直接证据，不与当前 400 混同。
+
+候选在现有 embedding 调用内增加数量和保守 ASCII JSON 输入预算，不截断正文、不改模型配置，异常仍使整次调用失败。RED、回归、两轮独立 Codex、合并及 105 原资源正常重试依次执行；当前尚未部署或完成全部验收。边界与回滚见 [专项说明](docs/105-embedding-input-limit.md)，对应 [CHANGELOG](CHANGELOG.md)。
+
 ## 105 两项功能验证进度（2026-12-29，Issue 152）
 
 PR153／154／155 已合并，105 API、worker 与 client 当前功能源码对应 `174e99333085b8846c32cb31e8388d8fc76674a8`；业务代码与 Codex 已复核树一致，组合回归再次 575 项通过。用户本次明确以 Codex 结论推进，不等待 Claude，不等于历史 Claude 首轮已经完成。
 
 105 实际 OAuth 只读 6 项、读写 17 项，8 项核心协议检查通过；套件固定三个目录输入 uploaded／skipped／uploaded。真实 Chromium 中改名后的目录、文件及后代关系可见，上传输入与 MCP 当前 30 种支持类型一致；保留员工租户上下文的只读数据库核验中，不支持样本正式记录为零。完整 67 项、审批／并发矩阵及千问桌面客户端仍未全部验收。
 
-三项已上传样本有两项解析成功，较早内联样本遇上游 503，保留失败，不重传或修改模型。API／worker／client 使用版本化镜像，旧容器保留；普通／托管／OAuth 网关、OCR、机器人和授权成功页不变，正式环境未访问。部署方式见 [105 核对](docs/105-suite-feature-deployment.md)，阶段证据见 [助手说明](docs/suite-assistant-integration.md)与 [CHANGELOG](CHANGELOG.md)。下文候选阶段描述为历史记录。
+三项已上传样本有两项解析成功，152 KB 脚本样本遇上游 503（原记录误归为内联样本，Issue 163 已按资源关联纠正），保留失败，不重传或修改模型。API／worker／client 使用版本化镜像，旧容器保留；普通／托管／OAuth 网关、OCR、机器人和授权成功页不变，正式环境未访问。部署方式见 [105 核对](docs/105-suite-feature-deployment.md)，阶段证据见 [助手说明](docs/suite-assistant-integration.md)与 [CHANGELOG](CHANGELOG.md)。下文候选阶段描述为历史记录。
 
 ## 专家套件两项能力的助手接入（候选，Issue 152）
 
