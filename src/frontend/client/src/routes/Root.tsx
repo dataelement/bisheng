@@ -22,7 +22,7 @@ export default function Root() {
 
   const { isAuthenticated, isUserLoading, logout } = useAuthContext();
 
-  const showMobileNav = /^\/(c|linsight|app)(\/|$)/.test(pathname);
+  const showMobileNav = /^\/(c|linsight)(\/|$)/.test(pathname);
 
   // Force close nav on mobile regardless of localStorage
   useEffect(() => {

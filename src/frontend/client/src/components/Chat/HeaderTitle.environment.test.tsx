@@ -50,9 +50,16 @@ it.each([true, false])("keeps the app title in a compact desktop view (narrow: %
   expect(screen.getByRole("button", { name: "Share" })).toBeVisible();
 });
 
-it.each(["/c/123", "/app/123/456/5"])("lets the compact web top bar own the title on %s", (pathname) => {
-  mockPathname = pathname;
-  mockNarrowViewport = pathname.startsWith("/c/");
+it("lets the compact web top bar own the title on daily chat", () => {
+  mockPathname = "/c/123";
+  mockNarrowViewport = true;
+  render(<HeaderTitle conversation={{ title: "Current chat" }} />);
+  expect(screen.queryByText("Current chat")).toBeNull();
+});
+
+it("lets the shared app shell own the title on narrow app chat", () => {
+  mockPathname = "/app/123/456/5";
+  mockNarrowViewport = true;
   render(<HeaderTitle conversation={{ title: "Current chat" }} />);
   expect(screen.queryByText("Current chat")).toBeNull();
 });

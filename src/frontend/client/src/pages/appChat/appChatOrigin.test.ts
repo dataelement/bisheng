@@ -1,9 +1,4 @@
-import {
-  copyAppChatReturnTo,
-  normalizeAppChatReturn,
-  resolveAppChatExitNavigateTarget,
-  writeAppChatReturnTo,
-} from './appChatOrigin';
+import { copyAppChatReturnTo, normalizeAppChatReturn, readAppChatReturnTo, writeAppChatReturnTo } from './appChatOrigin';
 
 beforeEach(() => sessionStorage.clear());
 
@@ -15,13 +10,13 @@ it.each(['/square?type=skills', '/square?type=apps&next=https://example.com', 'h
   expect(normalizeAppChatReturn(path)).toBeNull();
 });
 
-it('preserves square return through new conversations and query removal', () => {
+it('preserves a return target when copying between app conversations', () => {
   writeAppChatReturnTo('original', '/square?type=apps');
   copyAppChatReturnTo('original', 'next');
-  expect(resolveAppChatExitNavigateTarget('next', { search: '' })).toBe('/square?type=apps');
+  expect(readAppChatReturnTo('next')).toBe('/square?type=apps');
 });
 
-it.each(['/apps', '/apps/explore', '/c/new'] as const)('preserves the existing %s return contract', path => {
-  expect(resolveAppChatExitNavigateTarget(undefined, { search: `?returnTo=${encodeURIComponent(path)}` })).toBe(path);
-  expect(resolveAppChatExitNavigateTarget(undefined, { search: '', state: { appSurfaceReturn: path } })).toBe(path);
+it.each(['/apps', '/apps/explore', '/c/new'] as const)('writes and reads the existing %s return contract', path => {
+  writeAppChatReturnTo('conversation', path);
+  expect(readAppChatReturnTo('conversation')).toBe(path);
 });

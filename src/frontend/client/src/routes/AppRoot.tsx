@@ -80,8 +80,7 @@ export default function AppRoot() {
   if (!isAuthenticated) {
     return null;
   }
-  // Root uses h-full so it fills the MainLayout panel whatever that panel's
-  // height is; inner height math is relative (100%) too.
+  // The app shell owns the viewport height; inner flex containers inherit it.
   return (
     <div className="dsh-chat-root flex h-[100dvh] max-h-[100dvh] min-w-0 flex-col overflow-hidden">
       <div className="flex min-h-0 flex-1 overflow-hidden">
