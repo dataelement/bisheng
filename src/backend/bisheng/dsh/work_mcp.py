@@ -53,10 +53,21 @@ def create_work_mcp_runtime(security_settings=None):
     @server.call_tool()
     async def call_tool(name, arguments):
         try:
-            result = jsonable_encoder(await current_work_service.get().call_tool(name, arguments))
+            service = current_work_service.get()
+            connection = current_work_connection.get()
+            citations = None
+            if connection and connection.headers.get("X-Bisheng-Work-Citations") == "1":
+                from bisheng.citation.domain.services.work_citations import WorkCitations
+
+                citations = WorkCitations.from_headers(service.user, connection.headers)
+            options = {"citations": citations} if citations else {}
+            result = jsonable_encoder(await service.call_tool(name, arguments, **options))
+            structured = {"result": result}
+            if citations and citations.manifest:
+                structured["workCitations"] = citations.manifest
             return types.CallToolResult(
                 content=[types.TextContent(type="text", text=json.dumps(result, ensure_ascii=False))],
-                structuredContent={"result": result},
+                structuredContent=structured,
             )
         except (HTTPException, BaseErrorCode, ValidationError, TimeoutError) as exc:
             # Business failures remain MCP failures and keep credentials/upstream details private.

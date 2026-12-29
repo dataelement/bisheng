@@ -61,6 +61,11 @@ const KnowledgeSpaceSettingsPage = lazy(() =>
     }),
   ),
 );
+const WorkCitationPreview = lazy(() =>
+  import("~/pages/knowledge/WorkCitationPreview").then((module) => ({
+    default: module.WorkCitationPreview,
+  })),
+);
 const FilePreviewPage = lazy(
   () => import("~/pages/knowledge/FilePreview/FilePreviewPage"),
 );
@@ -437,6 +442,10 @@ export const router = createBrowserRouter(
                   <Share />
                 </RequireLogin>,
               ),
+            },
+            {
+              path: "knowledge/work-citation",
+              element: suspended(<WorkCitationPreview />),
             },
             {
               path: "knowledge/file/:fileId",

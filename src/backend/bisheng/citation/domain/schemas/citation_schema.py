@@ -183,9 +183,26 @@ class CitationRegistryItemSchema(CitationSchemaBase):
     )
 
 
+class WorkSource(CitationSchemaBase):
+    citationId: str = Field(pattern=r"^work_[0-9a-f]{32}$")
+
+
+class WorkSelection(WorkSource):
+    itemIds: list[str] = Field(min_length=1, max_length=128)
+
+
+class WorkPreviewRequest(WorkSource):
+    itemId: str = Field(min_length=1, max_length=256)
+
+
+class WorkRedeemRequest(CitationSchemaBase):
+    ticket: str = Field(pattern=r"^[a-zA-Z0-9_-]{43}$")
+
+
 class ResolveCitationRequest(CitationSchemaBase):
     """Batch resolve request for citation items."""
 
+    workItems: list[WorkSelection] | None = Field(default=None, min_length=1, max_length=32)
     citationIds: list[str] = Field(default_factory=list, description="Citation identifiers to resolve")
 
 

@@ -2800,6 +2800,13 @@
   "com_citation.source_article": "Article",
   "com_citation.source_temp_kb": "Temporary knowledge base",
   "com_citation.badge_aria": "{{source}} citation {{index}}",
+  "work_citation": {
+    "retryable": "Preview failed temporarily. Reopen the document from the original answer to retry.",
+    "expired": "This preview expired. Reopen it from the original answer.",
+    "forbidden": "You no longer have access to this source.",
+    "changed": "The file has changed. The original excerpt cannot be highlighted in this version.",
+    "unknown": "The file version could not be verified. Automatic location is disabled."
+  },
   "com_citation.no_permission": "You do not have permission to view this source",
   "com_citation.source_expired": "This source is no longer available",
   "com_message_approval_title": "Messages & Approvals",

@@ -3170,13 +3170,17 @@
       "est_seconds": 2,
       "ops_key": null,
       "fix_hint": "到「工具与技能」里给需要使用桌面端的用户授予「知识库检索」工具的使用权限。",
-      "check": "只读判定工具使用权限：以自检账号构造 WorkCapabilitiesService(login_user)，调用 ensure_tool_key_permitted('bisheng_knowledge_search')，抛 403 判失败（该函数内部走 ToolServices.get_tool_list(action='visible')，不看个人开关，只读）。接口真正返回 chunks 的部分复用 KB-010 第 6 步，不在本项重复写数据。仅在启用了桌面端 Work 时作为必检项。",
+      "check": "只读判定工具使用权限：以自检账号构造 WorkCapabilitiesService(login_user)，调用 ensure_tool_key_permitted('bisheng_knowledge_search')，抛 403 判失败（该函数内部走 ToolServices.get_tool_list(action='visible')，不看个人开关，只读）。接口真正返回 chunks 的部分复用 KB-010 第 6 步，不在本项重复写数据。仅在启用了桌面端 Work 时作为必检项。本探针不写来源快照。启用桌面检索溯源时另按 E2E-095 核对角标、预览与撤权。",
       "writes": "",
       "reason": "",
       "code_refs": [
         "src/backend/bisheng/dsh/domain/services/work_capabilities.py:108",
-        "src/backend/bisheng/knowledge/api/endpoints/knowledge_space.py:76",
-        "src/backend/bisheng/knowledge/domain/services/work_retrieval.py:7",
+        "src/backend/bisheng/knowledge/api/endpoints/knowledge_space.py:78",
+        "src/backend/bisheng/knowledge/domain/services/work_retrieval.py:8",
+        "src/backend/bisheng/citation/domain/services/work_citations.py",
+        "src/backend/bisheng/knowledge/domain/services/work_citation_access.py",
+        "src/backend/bisheng/dsh/work_mcp.py",
+        "src/frontend/client/src/pages/knowledge/WorkCitationPreview.tsx",
         "src/backend/bisheng/selfcheck/domain/checks/kb/probes.py:116"
       ]
     },

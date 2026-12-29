@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>毕昇 Desktop · 检索溯源交互评审</title>
+<style>
+*{box-sizing:border-box}
+body{margin:auto;max-width:1200px;padding:5vh 4vw;color:#202725;background:#f5f7f6;font:15px/1.8 system-ui,sans-serif}
+header,.row,nav{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{margin-bottom:24px}
+h1{font-size:24px;margin:4px 0}h2{font-size:17px;margin:0}
+small,footer{color:#596965;font-size:13px}
+button,select{font:inherit;font-size:14px;color:inherit;cursor:pointer;background:white;border:1px solid #dae3df;border-radius:9px;padding:5px 12px}
+button:hover,button:focus-visible,button[aria-pressed=true]{color:#056656;background:#e2f6ef;border-color:#aedacf}
+main{border:1px solid #dfe7e3;border-radius:18px;display:flex;background:white;min-height:490px;box-shadow:0 10px 40px #18332907}
+section{padding:36px 4%;flex:1;min-width:0}
+aside{padding:24px;width:38%;border-left:1px solid #e7ecea}
+.question{border-radius:18px 18px 4px 18px;background:#f1f4f3;width:fit-content;padding:11px 18px;margin:0 0 36px auto}
+p{margin:14px 0}
+b{font-size:16px}
+.ref{border:0;border-radius:50%;background:#e6f3f0;color:#096452;padding:0;vertical-align:super;width:21px;line-height:21px;font-size:12px;margin:0 2px;font-weight:600;position:relative}
+.ref:hover:after,.ref:focus-visible:after{content:attr(data-tip);position:absolute;bottom:27px;right:-40px;width:180px;background:#193b33;color:white;font-weight:400;box-shadow:0 5px 16px #0001;border-radius:9px;padding:10px;z-index:1}
+.ref.active{color:white;background:#126d5b}
+#sources{border-radius:24px;margin-top:16px;font-size:13px}
+article{padding:14px;border:1px solid #e1e9e5;margin-top:16px;border-radius:12px;overflow-wrap:anywhere}
+article.active{border-color:#7dbfab;background:#f6fcf9}
+article p{font-size:14px;line-height:1.7;margin:10px 0}
+article button{font-size:13px}
+footer{margin-top:20px}
+nav{gap:5px}
+dialog{width:min(460px,90vw);border:0;border-radius:16px;padding:28px;color:inherit}
+dialog::backdrop{background:#10282055}
+mark{background:#fff1b9}
+@media(max-width:800px){main{display:block}aside{border-top:1px solid #e7ecea;width:100%;border-left:0}section{padding:24px}.ref:hover:after,.ref:focus-visible:after{display:none}}
+</style>
+<header>
+<div><small>毕昇 Desktop　/　交互评审 · 模拟数据</small><h1>知识库与网络搜索溯源</h1></div>
+<nav aria-label="评审选项">
+<button id="full" aria-pressed="true">行内引用</button>
+<button id="compact" aria-pressed="false">仅底部入口</button>
+<select id="status" aria-label="来源状态"><option>正常访问</option><option>知识库权限已收回</option><option>来源已过期</option><option>网络异常</option></select>
+</nav>
+</header>
+<main>
+<section>
+<div class="question">参加秋季技术大会，最晚什么时候提交出差申请？</div>
+<b>毕昇</b>
+<p>建议最晚在 <strong>9 月 15 日</strong> 提交申请。</p>
+<p>公司要求至少提前 5 个自然日申请出差<button class="ref" data-id="1" aria-label="查看知识库来源 1">1</button>，大会官网公布的开幕日期是 9 月 20 日<button class="ref" data-id="2" aria-label="查看网页来源 2">2</button>。如果需要提前一天到场，请在 9 月 14 日前提交。</p>
+<button id="sources" aria-controls="panel" aria-expanded="true">查看 2 个来源　›</button>
+</section>
+<aside id="panel">
+<div class="row"><h2>引用来源　2</h2><button id="close" aria-label="关闭来源面板">×</button></div>
+<article>
+<small><span>1</span>　知识库</small>
+<div id="document"><strong>差旅管理办法.pdf</strong><br><small>行政制度 / 出差审批 · 第 4 页</small>
+<p>员工应在出发前至少 5 个自然日提交出差申请。</p>
+<button id="preview">定位原文 ↗</button></div>
+<p id="notice" hidden></p>
+</article>
+<article>
+<small><span>2</span>　网络搜索</small>
+<div id="web"><strong>秋季技术大会 · 参会指南</strong><br><small>events.example.org</small>
+<p>本届大会将于 9 月 20 日开幕，当日 8 时开始签到。</p>
+<button id="visit">打开网页 ↗</button></div>
+<p id="webNotice" hidden></p>
+</article>
+</aside>
+</main>
+<footer id="hint" aria-live="polite"></footer>
+<dialog id="detail">
+<h2 id="title"></h2><p id="excerpt">第三条　出差审批</p>
+<p id="passage"><mark>员工应在出发前至少 5 个自然日提交出差申请。</mark>特殊情况须经部门负责人批准。</p>
+<form method="dialog"><button>返回来源</button></form>
+</dialog>
+<script>
+const el = id => document.getElementById(id)
+const refs = [...document.querySelectorAll('.ref')]
+const cards = [...document.querySelectorAll('article')]
+function showPanel(id) {
+  el('panel').hidden = id === null
+  el('sources').setAttribute('aria-expanded', String(id !== null))
+  refs.forEach((ref,i) => {
+    ref.classList.toggle('active', id === i+1)
+    cards[i].classList.toggle('active', id === i+1)
+  })
+  if (id && innerWidth <= 800) cards[id-1].scrollIntoView({block:'nearest'})
+}
+function render(full) {
+  const state = el('status').selectedIndex
+  const error = ['', '当前无权查看该来源', '来源已失效', '暂时无法加载来源'][state]
+  el('full').setAttribute('aria-pressed', String(full))
+  el('compact').setAttribute('aria-pressed', String(!full))
+  el('document').hidden = !!state
+  el('web').hidden = state >= 2
+  el('notice').hidden = !state
+  el('webNotice').hidden = state < 2
+  el('notice').textContent = el('webNotice').textContent = error
+  refs.forEach((ref,i) => {
+    ref.hidden = !full
+    ref.dataset.tip = (i ? state >= 2 : !!state) ? error : ['差旅管理办法.pdf · 第 4 页','秋季技术大会 · 参会指南'][i]
+    cards[i].querySelector('span').textContent = full ? String(i+1) : ['[S4]','[S7]'][i]
+    ref.nextSibling.textContent = (full ? '' : ['[S4]','[S7]'][i]) + ref.nextSibling.textContent.replace(/^\[S\d+\]/,'')
+  })
+  el('hint').textContent = full ? '点击句末编号可定位到对应卡片。此方案需要底座支持行内渲染。' : '正文保留模型输出的短编号，通过底部入口对照来源。此方案只需现有底座扩展点。'
+  showPanel(0)
+}
+refs.forEach(ref => ref.onclick = () => showPanel(Number(ref.dataset.id)))
+el('close').onclick = () => showPanel(null)
+el('sources').onclick = () => showPanel(0)
+el('full').onclick = () => render(true)
+el('compact').onclick = () => render(false)
+el('status').onchange = () => render(el('full').getAttribute('aria-pressed') === 'true')
+function preview(web) {
+  el('title').textContent = web ? '打开网页 · 模拟跳转' : '差旅管理办法.pdf · 第 4 页'
+  el('excerpt').textContent = web ? 'https://events.example.org/guide（示例地址，不发起外部访问）' : '第三条　出差审批'
+  el('passage').hidden = web
+  el('detail').showModal()
+}
+el('preview').onclick = () => preview(false)
+el('visit').onclick = () => preview(true)
+render(true)
+</script>
+</html>

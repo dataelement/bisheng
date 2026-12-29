@@ -44,6 +44,8 @@ export interface FilePreviewProps {
     highlightBboxes?: CitationPdfBBox[];
     /** Optional PDF box to scroll into view. */
     targetBBox?: CitationPdfBBox | null;
+    /** One-based PDF page used when there are no citation coordinates. */
+    initialPage?: number | null;
     /** Render viewer-only layout (hide top toolbar and sidebar controls). */
     compactMode?: boolean;
     /** Hide the TopBar header entirely while keeping the full preview controls
@@ -79,6 +81,7 @@ export default function FilePreview({
     conversionFailed = false,
     highlightBboxes = [],
     targetBBox = null,
+    initialPage = null,
     compactMode = false,
     hideHeader = false,
     hideSidebar = false,
@@ -106,6 +109,13 @@ export default function FilePreview({
     const [currentPage, setCurrentPage] = useState(1);
     const totalPages = pdfDoc?.numPages ?? 0;
     const [targetPage, setTargetPage] = useState<number | null>(null);
+
+    useEffect(() => {
+        if (initialPage && initialPage <= totalPages && !targetBBox) {
+            setTargetPage(initialPage);
+            setCurrentPage(initialPage);
+        }
+    }, [initialPage, totalPages, targetBBox]);
 
     // --- Shared state ---
     const [zoomLevel, setZoomLevel] = useState(100);

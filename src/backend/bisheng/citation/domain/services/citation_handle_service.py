@@ -203,8 +203,14 @@ def handle_redis_key(session_id: str) -> str:
 # --------------------------------------------------------------------------
 # allocation
 # --------------------------------------------------------------------------
-async def assign_handles(scope: Any, items: list[Any] | None) -> dict[str, str]:
+async def assign_handles(
+    scope: Any, items: list[Any] | None, *, identities: dict[str, str] | None = None
+) -> dict[str, str]:
     """Give every registry item a session handle; returns ``{item_key: handle}``.
+
+    Work may supply precomputed identities scoped to the document version.
+    In that mode only the counter and identity mapping live in this sliding-TTL
+    hash. The caller owns the absolute-TTL source snapshots.
 
     Redis is the allocator; ``scope`` mirrors the table in-process
     (``scope.handles`` handle→key, ``scope.key_to_handle``, ``scope.entries``).
@@ -223,9 +229,9 @@ async def assign_handles(scope: Any, items: list[Any] | None) -> dict[str, str]:
         redis_client = await get_redis_client()
         for item in items:
             key = _item_key(item)
-            identity = item_identity(item)
             if not key:
                 continue
+            identity = identities[key] if identities is not None else item_identity(item)
             # already numbered in this process?
             known = scope.key_to_handle.get(key)
             if known:
@@ -251,6 +257,10 @@ async def assign_handles(scope: Any, items: list[Any] | None) -> dict[str, str]:
                         winner = await redis_client.ahget(name, f"id:{identity}")
                         candidate = _decode(winner) or candidate
                 handle = candidate
+            # Work keeps only the scoped identity here. Source details have an absolute expiry.
+            if identities is not None:
+                result[key] = handle
+                continue
             entry = build_entry(item, handle)
             await redis_client.ahset(
                 name, key=f"h:{handle}", value=json.dumps(entry, ensure_ascii=False), expiration=HANDLE_TTL_SECONDS
