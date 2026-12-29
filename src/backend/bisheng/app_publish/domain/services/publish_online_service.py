@@ -171,6 +171,17 @@ class PublishOnlineService:
 
         from bisheng.app_runtime.domain.services.app_state_service import AppStateService
 
+        # A worker can lose the outbox acknowledgement after committing the business result.
+        deployment = await cls._deployment_ref(payload_snapshot, app)
+        if (
+            getattr(deployment, "status", None) == STATUS_FAILED
+            and (deployment.tenant_id, deployment.app_id) == (app.tenant_id, app.id)
+            and deployment.approval_instance_id == instance_id
+            and deployment.version_id == version_id
+            and ((deployment.failure or {}).get("details") or {}).get("iteration_closed")
+        ):
+            return {"status": STATUS_ITERATION_FAILED, "app_id": app_id, "version_id": version_id}
+
         await AppStateService.stage_version(app_id, version_id)
 
         # AC-28: approval reached a terminal state — 通过 is one of the four —
@@ -331,12 +342,7 @@ class PublishOnlineService:
             return {"status": STATUS_ONLINE, "app_id": app.id, "version_id": version.id, "app_state": result.state}
 
         if result.state == _APP_STATE_ONLINE:
-            # The start failed and the application is *still online*: this was an
-            # iteration, and the version it was already running never stopped
-            # serving (F054 keeps an online app online precisely so that a bad
-            # new version costs its users nothing). Calling this "待上线" would be
-            # false twice — the app is up, and its owner is not blocked from
-            # deploying again — so it gets its own outcome instead.
+            # Online is the application lifecycle state. Only the route can indicate maintenance.
             return await cls._settle_iteration_failed(
                 app,
                 version,
@@ -501,12 +507,35 @@ class PublishOnlineService:
         ``bisheng deploy --wait`` say so and what makes "fix it and deploy
         again" the obvious next step — the option AC-31 already offers.
         """
-        await cls._advance_deployment(
-            deployment,
-            stage=STAGE_PUBLISHING,
-            status=STATUS_FAILED,
-            failure=cls._iteration_failure(result),
-        )
+        if instance_id is not None and (result.detail or {}).get("operation_id"):
+            from bisheng.app_publish.domain.repositories.failed_release import close_failed_iteration
+
+            async with get_async_db_session() as session:
+                await close_failed_iteration(
+                    session,
+                    app_id=app.id,
+                    tenant_id=app.tenant_id,
+                    deployment_id=deployment.id,
+                    version_id=version.id,
+                    instance_id=instance_id,
+                    result=result,
+                    failure_builder=cls._iteration_failure,
+                )
+                await session.commit()
+        else:
+            await cls._advance_deployment(
+                deployment,
+                stage=STAGE_PUBLISHING,
+                status=STATUS_FAILED,
+                failure=cls._iteration_failure(result),
+            )
+        if (result.detail or {}).get("maintenance") and result.detail.get("data_unchanged"):
+            from bisheng.app_runtime.application.approved_release import recover_previous_release
+
+            try:
+                await recover_previous_release(app.id, result.detail["operation_id"])
+            except Exception:
+                logger.exception("app_publish.recovery_deferred deployment_id={}", deployment.id)
         await write_release_audit(
             AppReleaseAuditAction.ITERATION_FAILED,
             deployment=deployment,
@@ -521,14 +550,17 @@ class PublishOnlineService:
                 "detail": result.detail,
             },
         )
-        await publish_notification_service.notify_pending_online(
-            tenant_id=int(app.tenant_id or 0),
-            owner_user_id=int(app.owner_user_id or 0),
-            business_name=str(payload_snapshot.get("app_name") or app.name),
-            instance_id=int(instance_id or 0),
-            reason_kind="deploy_failed" if (result.detail or {}).get("maintenance") else "iteration_failed",
-            reason=result.reason,
-        )
+        try:
+            await publish_notification_service.notify_pending_online(
+                tenant_id=int(app.tenant_id or 0),
+                owner_user_id=int(app.owner_user_id or 0),
+                business_name=str(payload_snapshot.get("app_name") or app.name),
+                instance_id=int(instance_id or 0),
+                reason_kind="maintenance" if (result.detail or {}).get("maintenance") else "iteration_failed",
+                reason=result.reason,
+            )
+        except Exception:
+            logger.exception("app_publish.iteration_notification_failed deployment_id={}", deployment.id)
         logger.info(
             f"app_publish.iteration_failed app_id={app.id} version_id={version.id} "
             f"live_version_id={app.current_version_id} reason={result.reason}"
@@ -551,8 +583,11 @@ class PublishOnlineService:
                 "stage": STAGE_PUBLISHING,
                 "code": CODE_STARTUP_PROBE_FAILED,
                 "message": "应用上线失败, 当前处于维护状态, 请核查数据迁移和快照",
-                "details": {"reason": "maintenance_failed", **detail},
-                "hints": ["查看本次操作及快照, 确认数据库状态后再恢复服务", "代码回滚不会自动恢复数据库"],
+                "details": {**detail, "reason": "maintenance_failed"},
+                "hints": [
+                    "修复后可重新执行 bisheng deploy 提交新版本",
+                    "恢复服务前请核对数据状态, 代码回滚不会自动恢复数据库",
+                ],
             }
         return {
             "stage": STAGE_PUBLISHING,
@@ -563,6 +598,7 @@ class PublishOnlineService:
                 else "新版本启动失败, 未能上线; 线上版本未受影响"
             ),
             "details": {
+                **({"operation_id": detail["operation_id"]} if detail.get("operation_id") else {}),
                 "reason": "iteration_failed",
                 "app_reason": result.reason,
                 "park_stage": detail.get("stage"),

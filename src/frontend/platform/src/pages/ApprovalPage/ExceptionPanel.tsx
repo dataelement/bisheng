@@ -92,12 +92,14 @@ export function ExceptionPanel({ controller }: ExceptionPanelProps) {
                           <ActionBtn variant="outline" onClick={() => void handleRetryException(item)}>
                             {t("approvalPage.retryAction")}
                           </ActionBtn>
-                          <ActionBtn
-                            variant="outline"
-                            onClick={() => void handleRetryException(item, { action: "mark_manually_completed" })}
-                          >
-                            {t("approvalPage.markManuallyCompletedAction")}
-                          </ActionBtn>
+                          {(item.scenario_code !== "app_publish_request" || item.can_mark_manually_completed) && (
+                            <ActionBtn
+                              variant="outline"
+                              onClick={() => void handleRetryException(item, { action: "mark_manually_completed" })}
+                            >
+                              {t("approvalPage.markManuallyCompletedAction")}
+                            </ActionBtn>
+                          )}
                         </>
                       )}
                       {/* approver_empty: assign approvers / skip node */}

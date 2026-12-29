@@ -374,3 +374,9 @@ it("shows the submitted external URL without hosted deployment controls", () => 
   expect(screen.getByText(external_url)).toBeInTheDocument();
   expect(screen.queryByText("com_approval_review_open")).not.toBeInTheDocument();
 });
+
+it.each(["failed", "maintenance"] as const)("shows the deployment result separately from approval (%s)", (release_outcome) => {
+  const detail = buildDetail({ instance_status: "executed", release_outcome });
+  render(<AppPublishDetailPanel detail={detail} scope="task" localize={localize} />);
+  expect(screen.getByText(`com_approval_release_${release_outcome}`)).toBeInTheDocument();
+});

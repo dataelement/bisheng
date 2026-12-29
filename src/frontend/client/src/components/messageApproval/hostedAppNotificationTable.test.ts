@@ -5,6 +5,7 @@ import {
     APPROVAL_CENTER_ACTION_CODES,
     NOTIFICATION_ACTION_TEXT_KEYS,
     isApprovalMessageType,
+    resolveApprovalCenterTarget,
 } from "./notificationContent";
 
 /**
@@ -29,6 +30,7 @@ const HOSTED_APP_STATEMENT_CODES = [
     "app_publish_pending_capacity",
     "app_publish_deploy_failed",
     "app_publish_iteration_failed",
+    "app_publish_maintenance",
     "app_stopped_by_admin",
     "app_resumed_by_admin",
 ] as const;
@@ -92,10 +94,14 @@ describe("§3.0.3 — statements stay statements", () => {
         expect(APPROVAL_CENTER_ACTION_CODES.has("approval_task_pending")).toBe(true);
     });
 
-    it("treats a cancelled-by-delete notice as a statement", () => {
-        // AC-41: the request is already gone — there is nothing left to decide,
-        // and a button here would fail on press.
-        expect(isApprovalMessageType("notify", "approval_instance_cancelled")).toBe(false);
+    it("links a cancelled request to history without an actionable task", () => {
+        const actionCode = "approval_instance_cancelled";
+        expect(isApprovalMessageType("notify", actionCode)).toBe(true);
+        expect(resolveApprovalCenterTarget({
+            id: 1, sender: 7, status: "cancelled", is_read: false, create_time: "", update_time: "",
+            action_code: actionCode, message_type: "notify",
+            content: [{ type: "business_url", content: "app", metadata: { business_type: "approval_instance_id", data: { approval_instance_id: "42" } } }],
+        })).toEqual({ tab: "my_tasks", instanceId: 42, taskId: null });
     });
 });
 

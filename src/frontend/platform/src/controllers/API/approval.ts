@@ -95,6 +95,7 @@ export interface ApprovalExceptionItem {
   create_time?: string;
   detail?: Record<string, any>;
   error_summary?: string | null;
+  can_mark_manually_completed?: boolean;
   // enriched from instance
   business_name?: string | null;
   scenario_name?: string | null;

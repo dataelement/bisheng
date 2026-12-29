@@ -210,6 +210,13 @@ export function AppPublishDetailPanel({
     ],
   ];
 
+  if (detail.release_outcome) {
+    basicRows.push([
+      localize("com_approval_release_result"),
+      localize(detail.release_outcome === "maintenance" ? "com_approval_release_maintenance" : "com_approval_release_failed"),
+    ]);
+  }
+
   // AC-16: says why the request skipped the department approval node, so an
   // approver is not left wondering. Deliberately names no administrator role —
   // who the fallback approver is differs between single- and multi-tenant setups.

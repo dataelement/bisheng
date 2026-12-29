@@ -58,9 +58,10 @@ async def read_current_scenario_detail(instance, login_user, *, management: bool
         return {}
     handler = await build_runtime_handler(instance.scenario_code)
     return {
+        **(await handler.release_outcome(instance)),
         "current_visibility": await handler.read_current_detail(
             instance=instance, login_user=login_user, management=management
-        )
+        ),
     }
 
 

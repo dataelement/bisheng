@@ -43,6 +43,8 @@ export const NOTIFICATION_ACTION_TEXT_KEYS: Record<string, string> = {
     // live. Statements only — the manual-publish button lives on the detail page.
     app_publish_pending_capacity: "com_notifications_action_app_publish_pending_capacity",
     app_publish_deploy_failed: "com_notifications_action_app_publish_deploy_failed",
+    app_publish_iteration_failed: "com_notifications_action_app_publish_iteration_failed",
+    app_publish_maintenance: "com_notifications_action_app_publish_maintenance",
     // hosted application governance (F056 AC-43): an administrator stopped or
     // resumed the owner's app. Statements only — deliberately NOT in
     // APPROVAL_CENTER_ACTION_CODES, there is nothing to approve.

@@ -360,7 +360,9 @@ class RuntimeDeliveryCoordinator:
             op.payload = {**op.payload, "sealed_env": seal(env)}
             await self.repo.save(op)
 
-    async def deploy(self, app, version, tier, *, authorization_context, key=None, preserve_pending=False):
+    async def deploy(
+        self, app, version, tier, *, authorization_context, key=None, preserve_pending=False, deployment_id=""
+    ):
         from bisheng.app_publish.domain.schemas.app_manifest import egress_domains_of
         from bisheng.app_publish.domain.services.schema_evolution_service import (
             _reference_tables,
@@ -389,6 +391,16 @@ class RuntimeDeliveryCoordinator:
             await AppStateService.commit_runtime_delivery(self.repo, op, result)
             routes = await self.repo.find(RuntimeRoute, route_key=f"app:{app.id}")
             return {"instance_id": routes[0].exec_ref, "phase": "running", "operation_id": op.id}
+        if deployment_id and app.current_version_id != version.id and app.pending_version_id == version.id:
+            # A retry after losing the first response must reconcile this attempt before launching another writer.
+            from bisheng.app_runtime.domain.services.runtime_public_diagnostics import runtime_failure_error
+            from bisheng.common.errcode.app_publish import AppStartupProbeFailedError
+
+            previous = max(existing, key=lambda row: row.generation, default=None)
+            if previous and previous.status == "failed" and previous.deployment_id in {"", None, deployment_id}:
+                error = runtime_failure_error(previous)
+                if isinstance(error, AppStartupProbeFailedError):
+                    raise error
         delivery = await self.delivery(app.id, version.id)
         body = {
             **runtime_metadata(version.manifest),
@@ -420,7 +432,12 @@ class RuntimeDeliveryCoordinator:
             ):
                 raise RuntimeConflict("application_state_changed")
             op = await self.submit(
-                app, kind="deploy", key=key or "deploy:" + uuid4().hex, version_id=version.id, payload=body
+                app,
+                kind="deploy",
+                key=key or "deploy:" + uuid4().hex,
+                version_id=version.id,
+                deployment_id=deployment_id,
+                payload=body,
             )
             await self.inject_environment(
                 op, capabilities=version.capabilities, environment=(version.injections or {}).get("env", {})
@@ -450,7 +467,7 @@ class RuntimeDeliveryCoordinator:
 
         return await stop_preview(session_id, reason="manual", coordinator=self)
 
-    async def recover(self, app, route, *, running, observation=None, retry_from=None):
+    async def recover(self, app, route, *, running, observation=None, retry_from=None, failed_iteration_id=None):
         from bisheng.app_publish.domain.schemas.app_manifest import egress_domains_of
         from bisheng.app_runtime.domain.services.app_state_service import AppStateService
 
@@ -540,7 +557,53 @@ class RuntimeDeliveryCoordinator:
             origin = await self.repo.get(RuntimeOperation, current_route.operation_id, lock=True)
             if origin is None:
                 return
-            if retry_from is None:
+            if failed_iteration_id is not None:
+                # The old writer was stopped for this exact rollout. Revalidate its
+                # original release credentials, never reuse the failed candidate's.
+                failed = current_previous
+                transition = (failed.payload.get("maintenance_transition") or {}) if failed else {}
+                snapshot = RuntimeAuthorizationService.route_snapshot(current_route)
+                if (
+                    not failed
+                    or failed.id != failed_iteration_id
+                    or failed.kind != "deploy"
+                    or (failed.tenant_id, failed.app_id, failed.node_id, failed.generation, failed.owner_epoch)
+                    != (locked.tenant_id, locked.id, owners[0].node_id, owners[0].generation, owners[0].owner_epoch)
+                    or failed.version_id == version.id
+                    or current_route.node_id != failed.node_id
+                    or version.terminal_state != "online"
+                    or origin.status != "completed"
+                    or current_route.owner_epoch != failed.owner_epoch
+                    or failed.status != "failed"
+                    or failed.failure.get("data_unchanged") is not True
+                    or failed.failure.get("data_may_have_changed") is not False
+                    or failed.payload.get("migration_plan")
+                    or locked.state != "online"
+                    or locked.pending_version_id
+                    or locked.current_version_id != current_route.version_id
+                    or failed.payload.get("expected_current_version_id") != locked.current_version_id
+                    or failed.payload.get("expected_pending_version_id") != failed.version_id
+                    or current_route.status != "maintenance"
+                    # An earlier failed release may have left incompatible data in maintenance.
+                    or transition.get("operation_id") != failed.id
+                    or transition.get("generation") != failed.generation
+                    or transition.get("owner_epoch") != failed.owner_epoch
+                    or transition.get("after") != snapshot
+                    or transition.get("before")
+                    != {**snapshot, "status": "serving", "route_epoch": snapshot["route_epoch"] - 1}
+                    or (origin.tenant_id, origin.app_id, origin.version_id) != (app.tenant_id, app.id, version.id)
+                    or origin.payload.get("resolved_delivery") != delivery.content
+                ):
+                    return
+                from bisheng.app_publish.application.release_tenancy import require_release_eligible
+
+                records = await require_release_eligible(locked.id, version_id=version.id)
+                context = records.deployment.authorization_context
+                if not context or context.get("purpose") not in {"release_submit", "approved_start"}:
+                    return
+                await RuntimeAuthorizationService.validate_user(context, locked, version_id=version.id)
+                payload["authorization_context"] = context
+            elif retry_from is None:
                 payload["authorization_context"] = RuntimeAuthorizationService.capture_system(
                     locked, current_route, origin, delivery, observation or {}
                 )
@@ -553,7 +616,9 @@ class RuntimeDeliveryCoordinator:
             op = await self.submit(
                 app,
                 kind="deploy",
-                key=f"recover:{route.id}:{route.route_epoch}:{attempt}",
+                key=f"fallback:{failed_iteration_id}"
+                if failed_iteration_id
+                else f"recover:{route.id}:{route.route_epoch}:{attempt}",
                 version_id=version.id,
                 payload=payload,
             )

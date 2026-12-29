@@ -56,6 +56,7 @@ from bisheng.common.errcode.app_factory import (
     AppProbeFailedError,
     AppStateConflictError,
 )
+from bisheng.common.errcode.app_publish import AppStartupProbeFailedError
 from bisheng.common.services.config_service import settings
 from bisheng.core.context.tenant import bypass_tenant_filter, set_current_tenant_id
 from bisheng.core.database import get_async_db_session
@@ -388,7 +389,15 @@ class AppStateService:
             await RuntimeAuthorizationService.validate_user(authorization_context, app, version_id=version.id)
             await cls._admit_start_reference_source(app, version, actor, authorization_context)
             deployed = await RuntimeDeliveryCoordinator().deploy(
-                app, version, tier, authorization_context=authorization_context
+                app,
+                version,
+                tier,
+                authorization_context=authorization_context,
+                **(
+                    {"deployment_id": actor.deployment_id}
+                    if isinstance(actor, ApprovedReleaseSource) and app.state == AppState.ONLINE.value
+                    else {}
+                ),
             )
         except AppCapacityInsufficientError:
             return await cls._park(
@@ -399,7 +408,21 @@ class AppStateService:
                 reason="capacity_exhausted",
                 detail={"stage": "admission"},
             )
-        except AppProbeFailedError as exc:
+        except (AppProbeFailedError, AppStartupProbeFailedError) as exc:
+            if isinstance(actor, ApprovedReleaseSource) and app.state == AppState.ONLINE.value:
+                # A wait timeout is not a terminal outcome. The release transaction rechecks the operation.
+                if not exc.kwargs.get("operation_id"):
+                    raise
+                return ActionResult(
+                    app_id=app.id,
+                    state=app.state,
+                    ok=False,
+                    version_id=version.id,
+                    reason="execution_failed",
+                    detail={"stage": "deploy", "code": exc.code, "operation_id": exc.kwargs["operation_id"]},
+                )
+            if isinstance(exc, AppStartupProbeFailedError):
+                raise
             return await cls._park(
                 app,
                 actor,

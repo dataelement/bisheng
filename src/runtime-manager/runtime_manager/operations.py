@@ -20,6 +20,35 @@ logger = logging.getLogger(__name__)
 TERMINAL = {"completed", "failed", "cancelled", "timed_out"}
 
 
+def _data_generation(path):
+    """Conservative local change detector, only while the app writer is stopped.
+
+    Never follow links or read user files. Fail closed for special files, coarse
+    clocks, oversized trees or unreadable data. Keep the evidence process-local.
+    """
+    import stat
+
+    pending = [path]
+    generation = {}
+    try:
+        while pending:
+            entry = pending.pop()
+            info = entry.lstat()
+            if stat.S_ISDIR(info.st_mode):
+                for child in entry.iterdir():
+                    pending.append(child)
+                    if len(pending) + len(generation) > 2048:
+                        return None
+            elif not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+                return None
+            if info.st_ctime_ns % 1_000_000_000 == 0:
+                return None
+            generation[entry] = (info.st_dev, info.st_ino, info.st_size, info.st_ctime_ns, info.st_mtime_ns)
+    except OSError:
+        return None
+    return generation
+
+
 class OperationExecutor:
     def __init__(self, config, platform=None, docker=None, *, clock=time, runtime=None):
         self.config = config
@@ -352,6 +381,15 @@ class OperationExecutor:
     def _deploy(self, operation, runner=None):
         body, kind = operation["payload"], operation["kind"]
         current = self.checkpoint(operation)
+        can_compare = (
+            self.config.executor_kind == "docker"
+            and kind == "deploy"
+            and current["stage"] in {"admitted", "queued", "preparing", "maintenance"}
+            and body.get("expected_app_state") == "online"
+            and body.get("expected_current_version_id")
+            and body.get("expected_pending_version_id")
+            and not body.get("migration_plan")
+        )
         if kind in {"deploy", "restore"} and current["stage"] not in {"serving", "retiring"}:
             if kind != "restore" or body.get("resume_after_restore", True):
                 phase = (
@@ -388,7 +426,13 @@ class OperationExecutor:
                 self._permit(operation, "starting")
                 self.report(operation, "starting")
             self.stop_instances(operation, include_current=False)
-            outcome = self._launch(operation, runner)
+            # Only a fresh launch has a known baseline. A manager restart loses this proof.
+            baseline = _data_generation(self.config.app_data_dir(operation["app_id"])) if can_compare else None
+            try:
+                outcome = self._launch(operation, runner)
+            except ExecutionError as exc:
+                exc.data_generation = baseline
+                raise
             outcome["writers_stopped"] = True
             self.report(operation, "ready", exec_ref=outcome["exec_ref"], detail=outcome)
             while self.checkpoint(operation)["stage"] != "serving":
@@ -604,6 +648,10 @@ class OperationExecutor:
             "data_may_have_changed": current["stage"] in {"migrating", "starting", "ready"}
             and bool(operation["payload"].get("migration_plan") or operation["kind"] == "restore"),
         }
+        baseline = getattr(exc, "data_generation", None)
+        if stopped and complete and baseline and reason in {"startup_exited", "readiness_timeout"}:
+            if baseline == _data_generation(self.config.app_data_dir(operation["app_id"])):
+                failure["data_unchanged"] = True
         if current["status"] in TERMINAL:
             # Cleanup progress must not replace the original failure or revive expired diagnostics.
             failure = {

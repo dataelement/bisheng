@@ -1580,3 +1580,37 @@ def test_non_timeout_terminal_stop_failure_is_not_reclassified_or_revived(tmp_pa
         assert platform.op["failure"] == failure and state["cleanup_calls"] == 0
     finally:
         executor.close()
+
+
+@pytest.mark.parametrize("case", ["unchanged", "write", "restart", "cleanup_pending", "link"])
+def test_old_release_recovery_requires_unchanged_data_and_no_writer(tmp_path, monkeypatch, case):
+    platform = Platform("deploy")
+    platform.op["payload"].update(
+        expected_app_state="online", expected_current_version_id="v4", expected_pending_version_id="v5"
+    )
+    if case == "restart":
+        platform.op["stage"] = "starting"
+    config = Config(data_root=tmp_path, node_id="node-a")
+    data = config.app_data_dir("app-a")
+    data.mkdir(parents=True, exist_ok=True)
+    db = data / "quotes.db"
+    db.write_bytes(b"history")
+    if case == "link":
+        (data / "link").symlink_to(db)
+
+    def launch(*args):
+        if case == "write":
+            db.write_bytes(b"modified")
+        raise ExecutionError("startup_exited")
+
+    executor = OperationExecutor(config, platform, Docker())
+    monkeypatch.setattr(executor.runtime, "preflight", lambda op: None)
+    monkeypatch.setattr(executor.runtime, "cleanup", lambda op: {"complete": case != "cleanup_pending"})
+    monkeypatch.setattr(executor, "_launch", launch)
+    try:
+        executor.execute("operation-a")
+    finally:
+        executor.close()
+    phase, failure = platform.facts[-1]
+    assert phase == "failed" and failure["reason"] == "startup_exited"
+    assert bool(failure.get("data_unchanged")) == (case == "unchanged")

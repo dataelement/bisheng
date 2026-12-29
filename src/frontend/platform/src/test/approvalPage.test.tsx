@@ -55,6 +55,7 @@ vi.mock("@/components/bs-ui/alertDialog/useConfirm", () => ({
 }));
 
 vi.mock("@/controllers/API/approval", () => ({
+  getExceptionApproverCandidatesApi: vi.fn(async () => ({ data: [{ user_id: 7, user_name: "Tester" }], total: 1 })),
   cancelApprovalExceptionApi: (...a: unknown[]) => cancelApprovalExceptionApi(...a),
   getApprovalInstanceDetailForAdminApi: (...a: unknown[]) => getApprovalInstanceDetailForAdminApi(...a),
   listApprovalScenarioPresetsApi: (...a: any[]) => listApprovalScenarioPresetsApi(...a),
@@ -137,6 +138,9 @@ const EXCEPTION = {
 };
 
 beforeEach(() => {
+  const header = document.createElement("div");
+  header.id = "approval-header-menu";
+  document.body.appendChild(header);
   vi.clearAllMocks();
   vi.mocked(getUsersApi).mockResolvedValue({ data: [{ user_id: 7, user_name: "Tester" }], total: 1 } as Awaited<ReturnType<typeof getUsersApi>>);
   cancelApprovalExceptionApi.mockResolvedValue({});
@@ -159,6 +163,7 @@ beforeEach(() => {
   deleteApprovalRouteApi.mockResolvedValue(undefined);
   reorderApprovalRoutesApi.mockResolvedValue(undefined);
   deleteApprovalFlowApi.mockResolvedValue(undefined);
+  return () => header.remove();
 });
 
 // ── tests ─────────────────────────────────────────────────────────────────
@@ -167,7 +172,7 @@ describe("ApprovalPage", () => {
   it("renders page title and loads scenario/route/node data on mount", async () => {
     render(<ApprovalPage />);
 
-    expect(await screen.findByText(copy("approvalPage.title"))).toBeInTheDocument();
+    expect(await screen.findByRole("radiogroup", { name: copy("approvalPage.title") })).toBeInTheDocument();
 
     // scenario card appears in the left panel
     const scenarioMatches = await screen.findAllByText("Menu access request");
@@ -193,7 +198,7 @@ describe("ApprovalPage", () => {
     listApprovalFlowsApi.mockResolvedValue([]);
 
     render(<ApprovalPage />);
-    await screen.findByText(copy("approvalPage.title"));
+    await screen.findByRole("radiogroup", { name: copy("approvalPage.title") });
 
     const addBtn = screen.getByRole("button", { name: /新增/ });
     await user.click(addBtn);
@@ -344,12 +349,21 @@ describe("ApprovalPage", () => {
     });
   });
 
+  it("allows retry or cancellation without marking a failed release as completed", async () => {
+    const user = userEvent.setup();
+    listApprovalExceptionsApi.mockResolvedValue([{ ...EXCEPTION, scenario_code: "app_publish_request", exception_type: "execute_failed" }]);
+    render(<ApprovalPage />);
+    await user.click(await screen.findByRole("radio", { name: copy("approvalPage.tabException") }));
+    expect(await screen.findByRole("button", { name: copy("approvalPage.cancelExceptionAction") })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: copy("approvalPage.markManuallyCompletedAction") })).not.toBeInTheDocument();
+  });
+
   it("switches to exception tab and retries an exception", async () => {
     const user = userEvent.setup();
     render(<ApprovalPage />);
 
-    await screen.findByText(copy("approvalPage.title"));
-    await user.click(screen.getByRole("tab", { name: copy("approvalPage.tabException") }));
+    await screen.findByRole("radiogroup", { name: copy("approvalPage.title") });
+    await user.click(screen.getByRole("radio", { name: copy("approvalPage.tabException") }));
 
     expect(await screen.findByText(copy("approvalPage.exceptionTypeEmpty"))).toBeInTheDocument();
 
@@ -403,8 +417,8 @@ describe("ApprovalPage", () => {
 
   it("assigns checked users to an exception with the same retry payload", async () => {
     const user = userEvent.setup(); render(<ApprovalPage />);
-    await screen.findByText(copy("approvalPage.title"));
-    await user.click(screen.getByRole("tab", { name: copy("approvalPage.tabException") }));
+    await screen.findByRole("radiogroup", { name: copy("approvalPage.title") });
+    await user.click(screen.getByRole("radio", { name: copy("approvalPage.tabException") }));
     await user.click(screen.getByRole("button", { name: copy("approvalPage.timeline_actionAssignApprovers") }));
     const save = screen.getByRole("button", { name: copy("skillManage.form.save") });
     expect(save).toBeDisabled();
@@ -417,8 +431,8 @@ describe("ApprovalPage", () => {
 
   it("requires a cancellation reason and trims it before submitting", async () => {
     const user = userEvent.setup(); render(<ApprovalPage />);
-    await screen.findByText(copy("approvalPage.title"));
-    await user.click(screen.getByRole("tab", { name: copy("approvalPage.tabException") }));
+    await screen.findByRole("radiogroup", { name: copy("approvalPage.title") });
+    await user.click(screen.getByRole("radio", { name: copy("approvalPage.tabException") }));
     await user.click(screen.getByRole("button", { name: copy("approvalPage.cancelExceptionAction") }));
     await user.click(screen.getByRole("button", { name: copy("approvalPage.confirmCancelException") }));
     expect(cancelApprovalExceptionApi).not.toHaveBeenCalled();
@@ -429,14 +443,16 @@ describe("ApprovalPage", () => {
 
   it("uses historical tasks when an exception has no flow snapshot", async () => {
     const user = userEvent.setup(); render(<ApprovalPage />);
-    await screen.findByText(copy("approvalPage.title"));
-    await user.click(screen.getByRole("tab", { name: copy("approvalPage.tabException") }));
+    await screen.findByRole("radiogroup", { name: copy("approvalPage.title") });
+    await user.click(screen.getByRole("radio", { name: copy("approvalPage.tabException") }));
     await user.click(screen.getByRole("button", { name: /审批进度/ }));
     expect(await screen.findByText("Historical node")).toBeInTheDocument();
     expect(getApprovalInstanceDetailForAdminApi).toHaveBeenCalledWith(18);
     await user.click(screen.getByRole("button", { name: /审批进度/ }));
     await user.click(screen.getByRole("button", { name: /审批进度/ }));
-    expect(getApprovalInstanceDetailForAdminApi).toHaveBeenCalledTimes(1);
+    // Reopening refreshes the current scope and historical tasks.
+    expect(getApprovalInstanceDetailForAdminApi).toHaveBeenCalledTimes(2);
+    expect(getApprovalInstanceDetailForAdminApi).toHaveBeenLastCalledWith(18);
   });
 
 

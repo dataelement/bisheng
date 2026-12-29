@@ -188,6 +188,15 @@ class ApprovalExceptionService:
         )
         return {"exception_id": exception_id, "instance_id": instance.id, "status": "resolved"}
 
+    @staticmethod
+    async def _resolve_publish(repo, instance, *, cancel):
+        from bisheng.common.errcode.approval import ApprovalRequestAlreadyProcessedError
+
+        if await repo.has_unsettled_outbox(instance.id):
+            raise ApprovalRequestAlreadyProcessedError()
+        handler = await build_runtime_handler(instance.scenario_code)
+        await handler.resolve_exception(repo.session, instance, cancel=cancel)
+
     @classmethod
     async def cancel_exception_api(
         cls,
@@ -214,6 +223,14 @@ class ApprovalExceptionService:
                 raise ValueError("Approval cancellation target not found")
             if exception.status != "open" or instance.status in ("executed", "cancelled", "rejected", "withdrawn"):
                 raise ValueError("Approval cancellation is no longer pending")
+            publish = (
+                instance.scenario_code == "app_publish_request"
+                and (instance.payload_snapshot or {}).get("kind") != "external"
+            )
+            if publish:
+                if instance.status not in {"exception", "execute_failed"} or exception.tenant_id != instance.tenant_id:
+                    raise ApprovalRequestNotFoundError()
+                await cls._resolve_publish(repo, instance, cancel=True)
             tasks = await repo.list_tasks(instance.id)
             for task in tasks:
                 if task.status == ApprovalTaskStatus.PENDING:
@@ -249,9 +266,13 @@ class ApprovalExceptionService:
         # Reset business-side membership so the applicant can re-apply
         try:
             handler = await service._build_handler(instance.scenario_code)
-            on_cancelled = getattr(handler, "on_cancelled", None)
-            if callable(on_cancelled):
-                await on_cancelled(instance.id, instance.payload_snapshot or {}, reason.strip())
+            # Admin cancellation already closed the deployment under the instance lock.
+            if publish:
+                await handler.after_exception_cancel(
+                    instance.id, instance.payload_snapshot or {}, reason.strip(), operator_user_id
+                )
+            elif callable(getattr(handler, "on_cancelled", None)):
+                await handler.on_cancelled(instance.id, instance.payload_snapshot or {}, reason.strip())
         except Exception:
             logger.exception("cancel_exception: on_cancelled hook failed for instance %s", instance.id)
 
@@ -643,6 +664,11 @@ class ApprovalExceptionService:
                 or exception.status != "open"
             ):
                 raise ValueError("Approval completion is no longer recoverable")
+            if (
+                instance.scenario_code == "app_publish_request"
+                and (instance.payload_snapshot or {}).get("kind") != "external"
+            ):
+                await self._resolve_publish(repo, instance, cancel=False)
             instance.status = ApprovalInstanceStatus.EXECUTED
             await repo.update_instance(instance)
             exception.status = "resolved"

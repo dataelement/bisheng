@@ -113,6 +113,8 @@ ApprovalCenterService.decide_task()
 
 ## 3. 代码锚点
 
+- 应用迭代失败由 `app_publish/domain/repositories/failed_release.py` 在同一事务内结束发布和清除本次待发布指针。运行事实由 `app_runtime/domain/repositories/failed_deploy.py` 校验。管理员取消通过 `AppPublishScenarioHandler.resolve_exception` 参与审批事务，提交后只回收预览和写审计。已上线的工作台登记异常可核实后标记人工完成。
+
 > 路径相对 `src/backend/bisheng/`。这些是定位问题的第一入口。
 
 ### 后端服务
@@ -213,6 +215,8 @@ ApprovalCenterService.decide_task()
 
 ### 4.4 应用发布审批 (`app_publish_request`) — F055
 
+beta2 F025 迭代启动失败时，确认运行操作已失败且清理完整后保留审批通过记录，发布记为 `failed`。详情字段 `release_outcome` 区分失败时的维护和普通失败。未知结果保持执行异常。失败版本不能登记工作台。
+
 F016 外部应用与工作流一样直接切换上下线，不进入该场景。历史 kind=external 快照仅供查阅，所有终态回调均不得修改应用。
 - **入口**：`app_publish/domain/services/publish_approval_service.py`（`bisheng deploy` 管线的审批节点；preset `condition_fields=["publish_app"]`、`pass_requires_condition=True`：**免审分支必须指定应用、申请人账号或身份**，见 §2；提交时传 `defer_dispatch=True`）
 - **Handler**：`AppPublishScenarioHandler`（`app_publish/domain/services/app_publish_scenario_handler.py`，**不在 `approval/` 下**）
@@ -271,6 +275,8 @@ F016 外部应用与工作流一样直接切换上下线，不进入该场景。
 ---
 
 ## 6. outbox 与 Celery
+
+应用迭代失败完成业务提交后若执行回执丢失，重复投递只在同租户、同审批载荷及同一部署存在 `iteration_closed` 标记时补记成功，不重新领取执行权。审批 `executed` 与发布成功分别判断。
 
 业务执行走 outbox：通过后写 `approval_outbox(PENDING)` → Celery `execute_approval_outbox` 先 SQL CAS 认领 `pending → executing`，再执行 `handler.on_approved()` → 成功 outbox=SUCCESS、instance=EXECUTED；失败 outbox=FAILED、instance=EXECUTE_FAILED 并建 `execute_failed` 异常。管理员异常重试也统一走 `ApprovalOutboxService.retry_outbox()`，只允许 CAS `failed → executing`；success/执行中不会再次调用业务。认领按实例串行且 UPDATE 显式限定当前租户，普通投递仅允许 approved 实例，显式重试仅允许 execute_failed；历史竞争留下的不同 outbox 若同实例已有 success/executing/failed 也拒绝执行。`finish_outbox()` 在同一实例锁事务中写 outbox 结果和实例状态/失败异常；取消、撤回、拒绝、已执行终态不会被失败回写成 execute_failed。worker setup 失败同样在实例锁事务处理 pending outbox，不覆盖终态。管理员异常取消和手动完成也使用相同实例先锁事务及终态复核。
 
@@ -347,6 +353,8 @@ POST   /approval/admin/exceptions/{exception_id}/cancel      # 取消审批（�
 ---
 
 ## 8. 站内信通知矩阵
+
+应用发布迭代失败时，发布域向负责人及管理员发送 `app_publish_iteration_failed`。失败时路由已进入维护则改发 `app_publish_maintenance`，说明需核实数据与服务。两者都不产生审批待办。
 
 审批深链：发布首节点通知以 `instance_id` 定位，由每位接收人解析自己的 task，不能向所有人共用首个 task_id。撤回及业务取消通知发送给原审批人，进入「我的审批」已处理项；同栏内更换目标必须重新读取详情，筛选切换不能覆盖通知指定的目标。目标不可用时不选取另一条无关记录。
 

@@ -16,7 +16,37 @@ class ApprovalOutboxService:
             existing = await self.instance_repository.get_outbox(outbox_id)
             if existing is None:
                 raise ValueError(f"outbox not found: {outbox_id}")
-            return existing.status == ApprovalOutboxStatus.SUCCESS
+            if existing.status != ApprovalOutboxStatus.EXECUTING or existing.handler_key != "app_publish_request":
+                return existing.status == ApprovalOutboxStatus.SUCCESS
+            # A durable, bound failure receipt means the release has irrevocably ended.
+            # Only acknowledge the existing claim. Never re-run an uncertain effect.
+            from bisheng.approval.domain.services.approval_runtime_handler_factory import build_runtime_handler
+            from bisheng.core.context.tenant import get_current_tenant_id
+
+            instance = await self.instance_repository.get_instance(existing.instance_id)
+            if (
+                not instance
+                or instance.status not in {"approved", "execute_failed"}
+                or instance.tenant_id != get_current_tenant_id()
+                or instance.tenant_id != existing.tenant_id
+                or instance.scenario_code != existing.handler_key
+                or instance.payload_snapshot != existing.payload_snapshot
+            ):
+                return False
+            handler = await build_runtime_handler(existing.handler_key)
+            if not await handler.has_committed_failure(instance):
+                return False
+            finalized = await self.instance_repository.finish_outbox(existing, success=True, error_summary=None)
+            if not finalized:
+                return (await self.instance_repository.get_outbox(outbox_id)).status == ApprovalOutboxStatus.SUCCESS
+            await self._write_handler_audit_log(
+                outbox=existing,
+                instance=instance,
+                action="approval.handler.success",
+                reason=None,
+                extra_metadata={"business_result": "iteration_failed", "ack_recovered": True},
+            )
+            return True
 
         try:
             execution_result = executor(outbox)

@@ -5,6 +5,7 @@ import {
   pendingAwareStateI18nKey,
   pendingReasonI18nKey,
   versionOutcomeI18nKey,
+  versionApprovalI18nKey,
   versionTerminalStateI18nKey,
 } from "./types"
 
@@ -139,4 +140,10 @@ describe("approvalStatusI18nKey", () => {
       "hostedApp.publishStatus.approvalState.unknown",
     )
   })
+})
+
+it("shows an executed approval with a failed deployment as a failed release", () => {
+  const failed = version({ approval_status: "executed", deployment_status: "failed", is_pending: false })
+  expect(versionOutcomeI18nKey(failed)).toBe("hostedApp.publishStatus.approvalState.releaseFailed")
+  expect(versionApprovalI18nKey(failed)).toBe("hostedApp.publishStatus.approvalState.releaseFailed")
 })
