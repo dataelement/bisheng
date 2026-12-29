@@ -32,7 +32,7 @@ export default function AppChatEntry() {
     const fromDelete = (location.state as { fromDelete?: boolean } | null)?.fromDelete === true;
     const resolvedRef = useRef(false);
 
-    // Flow-level info (name / logo / description) is loaded by SideNav's useAppSidebar
+    // Flow-level info (name / logo / description) is loaded by the app-chat sidebar hook
     // hook into currentAppInfoState, so the sidebar card is populated here too.
 
     const buildQs = useCallback(() => {
