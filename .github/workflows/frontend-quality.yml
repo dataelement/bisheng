@@ -104,5 +104,17 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      # appStreamStop.test.tsx replays frames produced by the real backend stop code.
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: '3.11'
+          enable-cache: true
+
+      - name: Sync backend dependencies
+        working-directory: src/backend
+        run: uv sync --frozen
+
       - name: Client unit tests
+        env:
+          PYTHON: ${{ github.workspace }}/src/backend/.venv/bin/python
         run: pnpm --filter bishengchat test:ci --coverage=false

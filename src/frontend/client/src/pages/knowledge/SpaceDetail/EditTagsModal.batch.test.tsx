@@ -21,8 +21,8 @@ jest.mock("~/utils", () => ({
   getFullWidthLength: (value: string) => value.length,
 }));
 jest.mock("~/components/ui", () => ({
-  ...jest.requireActual("~/components/ui/dialog"),
-  ...jest.requireActual("~/components/ui/button"),
+  ...jest.requireActual("~/components/ui/Dialog"),
+  ...jest.requireActual("~/components/ui/Button"),
 }));
 function mount(canManageSpaceTags = true, canReadSpaceTags = false) {
   const client = new QueryClient();
