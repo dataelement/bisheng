@@ -25,6 +25,7 @@ const row = {
     id: "w".repeat(32), revision: 2, identity_kind: "legacy" as const, workbench_key: null, legacy_id: "mind",
     package_name: "mind-workbench", display_name: "Mind map", description: "", verification_level: "static" as const,
     current_version: { id: "v".repeat(32), version: "1.0.0" }, updated_at: "2026-11-16T00:00:00",
+    star_count: 0, download_count: 12,
 };
 
 beforeEach(() => {
@@ -106,6 +107,8 @@ it("shows origin and status, filters by source and opens the cloud detail page (
     expect(screen.getByText("originAdminImport")).toBeVisible();
     expect(screen.getByText("statusDisabled")).toBeVisible();
     expect(screen.getByText("statusOnline")).toBeVisible();
+    expect(screen.getAllByText("12").length).toBe(2);
+    expect(screen.getAllByText("0").length).toBeGreaterThan(0);
     expect(workbenches.listMarketWorkbenches).toHaveBeenLastCalledWith(2, 1, expect.anything(), undefined);
     await user.click(screen.getByText("originFilterCloud"));
     expect(workbenches.listMarketWorkbenches).toHaveBeenLastCalledWith(2, 1, expect.anything(), "cloud");

@@ -51,6 +51,8 @@ export interface HostedAppBoundWorkbench {
   disabled: boolean
   review_state: "approved" | "pending" | "rejected"
   updated_at: string
+  star_count?: number
+  download_count?: number
 }
 
 export interface HostedAppDetail {

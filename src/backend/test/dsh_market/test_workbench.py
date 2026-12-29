@@ -316,6 +316,14 @@ def test_artifact_integrity_and_api_contract(service):
     assert task["status"] == "completed"
     row = client.get("/api/v1/dsh/market/workbenches").json()["data"]["data"][0]
     detail = client.get(f"/api/v1/dsh/market/workbenches/{row['id']}").json()["data"]
+    star_path = f"/api/v1/dsh/market/workbenches/{row['id']}/star"
+    assert client.post(star_path, json={"starred": True}).json()["data"] == {
+        "workbench_id": row["id"],
+        "starred": True,
+        "star_count": 1,
+    }
+    assert client.post(star_path, json={"starred": True}).json()["data"]["star_count"] == 1
+    assert client.get(f"/api/v1/dsh/market/workbenches/{row['id']}").json()["data"]["starred_by_me"] is True
     path = detail["current_version"]["artifact_url"]
     artifact = client.get(path)
     assert artifact.headers["content-type"] == "application/gzip"
@@ -329,6 +337,30 @@ def test_artifact_integrity_and_api_contract(service):
     assert client.get(path).json()["status_code"] == 26207
 
 
+def test_workbench_statistics_are_idempotent_and_download_only(service):
+    """Star state is per user; only a successful employee artifact adds a download."""
+    service.import_bundle(2, 20, archive())
+    row = service.list(2, user_id=20)["data"][0]
+    assert (row["star_count"], row["download_count"], row["starred_by_me"]) == (0, 0, False)
+
+    first = service.set_starred(2, row["id"], 20, True)
+    duplicate = service.set_starred(2, row["id"], 20, True)
+    assert first == duplicate == {"workbench_id": row["id"], "starred": True, "star_count": 1}
+    assert service.list(2, user_id=21)["data"][0]["starred_by_me"] is False
+    assert service.detail(2, row["id"], user_id=20)["starred_by_me"] is True
+
+    version_id = row["current_version"]["id"]
+    service.download(2, row["id"], version_id, count_download=False)
+    assert service.list(2)["data"][0]["download_count"] == 0
+    service.download(2, row["id"], version_id, count_download=True)
+    service.download(2, row["id"], version_id, count_download=True)
+    assert service.list(2)["data"][0]["download_count"] == 2
+
+    cancelled = service.set_starred(2, row["id"], 20, False)
+    repeated_cancel = service.set_starred(2, row["id"], 20, False)
+    assert cancelled == repeated_cancel == {"workbench_id": row["id"], "starred": False, "star_count": 0}
+
+
 @pytest.mark.parametrize(
     "path",
     [
@@ -340,6 +372,12 @@ def test_artifact_integrity_and_api_contract(service):
 def test_desktop_credential_ownership(path):
     assert owns_dsh_credential("GET", path)
     assert not owns_dsh_credential("POST", path)
+
+
+def test_desktop_star_credential_ownership():
+    path = "/api/v1/dsh/market/workbenches/" + "a" * 32 + "/star"
+    assert owns_dsh_credential("POST", path)
+    assert not owns_dsh_credential("GET", path)
 
 
 def test_original_mind_workbench_preview_and_download(service):

@@ -14,7 +14,7 @@ interface WorkbenchPackageCardProps {
 const ZONED = /(?:Z|[+-]\d{2}:\d{2})$/
 
 export function WorkbenchPackageCard({ workbench }: WorkbenchPackageCardProps) {
-  const { t } = useTranslation()
+  const { t } = useTranslation(["bs", "dshMarket"])
   const who = workbench.publisher_name || (workbench.publisher_user_id ? `#${workbench.publisher_user_id}` : "")
   const source = workbench.source === "cloud"
     ? t("hostedApp.cloudWorkbench.sourcePublished", { who })
@@ -34,6 +34,8 @@ export function WorkbenchPackageCard({ workbench }: WorkbenchPackageCardProps) {
         <Field label={t("hostedApp.cloudWorkbench.version")}>{workbench.current_version?.version || "—"}</Field>
         <Field label={t("hostedApp.cloudWorkbench.source")}>{source}</Field>
         <Field label={t("hostedApp.cloudWorkbench.updated")}>{updated}</Field>
+        <Field label={t("dshMarket:starCount")}><span className="tabular-nums">{workbench.star_count ?? "—"}</span></Field>
+        <Field label={t("dshMarket:downloadCount")}><span className="tabular-nums">{workbench.download_count ?? "—"}</span></Field>
       </dl>
     </SubSection>
   )

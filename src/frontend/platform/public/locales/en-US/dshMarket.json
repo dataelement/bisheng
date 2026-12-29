@@ -54,6 +54,8 @@
   "workbenchImport": "Import workbench",
   "workbenchName": "Workbench",
   "workbenchIdentity": "Workbench identity",
+  "starCount": "Stars",
+  "downloadCount": "Downloads",
   "workbenchEmpty": "No workbenches yet. Import a workbench archive.",
   "workbenchFirstImport": "First import",
   "workbenchTotal": "{{count}} workbenches",

@@ -170,6 +170,10 @@ class WorkbenchAccessRequest(BaseModel):
     workbench_ids: list[Annotated[str, Field(max_length=64)]] = Field(max_length=market_permission.MAX_ACCESS_IDS)
 
 
+class WorkbenchStarRequest(BaseModel):
+    starred: bool
+
+
 class InstallPolicyChange(BaseModel):
     field: Literal["allow_third_party_plugins", "allow_third_party_workbenches"]
     allowed: bool
@@ -281,6 +285,8 @@ def _read_only_list(result, *, workbenches: bool = False):
                 workbench_key=source["workbench_key"],
                 legacy_id=source["legacy_id"],
                 current_version={"version": source["current_version"]["version"]},
+                star_count=source.get("star_count"),
+                download_count=source.get("download_count"),
             )
         else:
             versions = source["versions"]
@@ -599,7 +605,30 @@ async def workbench_detail(
 ):
     response.headers["Cache-Control"] = "no-store"
     await require_visible_workbench(actor, service, workbench_id)
-    return resp_200(await call_workbench(service.detail, actor.tenant_id, workbench_id))
+    return resp_200(await call_workbench(service.detail, actor.tenant_id, workbench_id, actor.user_id))
+
+
+@router.post("/workbenches/{workbench_id}/star")
+async def workbench_star(
+    workbench_id: str,
+    body: WorkbenchStarRequest,
+    response: Response,
+    actor: MarketActor = Depends(market_actor),
+    service=Depends(get_workbench_service),
+):
+    response.headers["Cache-Control"] = "no-store"
+    await employee_call(
+        market_permission.require_visible(
+            actor, market_permission.WORKBENCH_RESOURCE_TYPE, service.repository, workbench_id
+        ),
+        MarketWorkbenchNotFoundError,
+    )
+    return resp_200(
+        await employee_call(
+            call_workbench(service.set_starred, actor.tenant_id, workbench_id, actor.user_id, body.starred),
+            MarketWorkbenchNotFoundError,
+        )
+    )
 
 
 @router.get("/admin/workbenches/{workbench_id}")
@@ -652,15 +681,20 @@ async def workbench_screenshot(
     )
 
 
-@router.get("/workbenches/{workbench_id}/versions/{version_id}/artifact")
-async def workbench_artifact(
+async def _workbench_artifact(
     workbench_id: str,
     version_id: str,
-    actor: MarketActor = Depends(market_actor),
-    service=Depends(get_workbench_service),
+    actor: MarketActor,
+    service,
+    *,
+    count_download: bool,
 ):
     await require_visible_workbench(actor, service, workbench_id)
-    data, digest = await call_workbench(service.download, actor.tenant_id, workbench_id, version_id)
+    download_args = (actor.tenant_id, workbench_id, version_id)
+    if count_download:
+        data, digest = await call_workbench(service.download, *download_args, count_download=True)
+    else:
+        data, digest = await call_workbench(service.download, *download_args)
     return Response(
         data,
         media_type="application/gzip",
@@ -671,6 +705,16 @@ async def workbench_artifact(
             "X-Content-Type-Options": "nosniff",
         },
     )
+
+
+@router.get("/workbenches/{workbench_id}/versions/{version_id}/artifact")
+async def workbench_artifact(
+    workbench_id: str,
+    version_id: str,
+    actor: MarketActor = Depends(market_actor),
+    service=Depends(get_workbench_service),
+):
+    return await _workbench_artifact(workbench_id, version_id, actor, service, count_download=True)
 
 
 @router.get("/admin/workbenches/{workbench_id}/versions/{version_id}/artifact")
@@ -692,7 +736,7 @@ async def admin_workbench_artifact(
                 workbench_id,
                 market_permission.MANAGE_ACTION,
             )
-        return await workbench_artifact(workbench_id, version_id, reader, service)
+        return await _workbench_artifact(workbench_id, version_id, reader, service, count_download=False)
 
 
 @router.get("/admin/workbenches/{workbench_id}/versions/{version_id}/screenshots/{image_id}")

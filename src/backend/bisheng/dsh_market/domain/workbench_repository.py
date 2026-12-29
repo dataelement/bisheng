@@ -6,7 +6,7 @@ from sqlalchemy import false, func, or_, update
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import select
 
-from .models import MarketWorkbench, MarketWorkbenchImport, MarketWorkbenchVersion, now
+from .models import MarketWorkbench, MarketWorkbenchImport, MarketWorkbenchStar, MarketWorkbenchVersion, now
 from .workbench_bundle import (
     MAX_SCREENSHOT_BYTES,
     MAX_SCREENSHOT_DIMENSION,
@@ -318,7 +318,7 @@ class WorkbenchRepository:
             return task.model_dump()
 
     @staticmethod
-    def _view(db, tenant, workbench, detail=False):
+    def _view(db, tenant, workbench, detail=False, user_id=None):
         version = db.exec(
             select(MarketWorkbenchVersion).where(
                 MarketWorkbenchVersion.tenant_id == tenant,
@@ -364,6 +364,20 @@ class WorkbenchRepository:
             "review_state": workbench.review_state,
             "review_reason": workbench.review_reason,
             "cloud": WorkbenchRepository._cloud(db, workbench),
+            "star_count": max(int(workbench.star_count or 0), 0),
+            "download_count": max(int(workbench.download_count or 0), 0),
+            "starred_by_me": (
+                db.exec(
+                    select(MarketWorkbenchStar.id).where(
+                        MarketWorkbenchStar.tenant_id == tenant,
+                        MarketWorkbenchStar.workbench_id == workbench.id,
+                        MarketWorkbenchStar.user_id == int(user_id),
+                    )
+                ).first()
+                is not None
+                if user_id is not None
+                else False
+            ),
         }
         if detail:
             result["package_metadata"] = version.manifest["package_metadata"]
@@ -429,7 +443,7 @@ class WorkbenchRepository:
             return {"app_id": workbench.app_id, "slug": None, "state": None, "current_version_id": None}
         return {"app_id": workbench.app_id, "slug": app[0], "state": app[1], "current_version_id": app[2]}
 
-    def list(self, tenant, page=1, size=20, source=None):
+    def list(self, tenant, page=1, size=20, source=None, user_id=None):
         with self.sessions() as db:
             clauses = self._listed(tenant, source=source)
             total = db.exec(select(func.count()).select_from(MarketWorkbench).where(*clauses)).one()
@@ -440,7 +454,7 @@ class WorkbenchRepository:
                 .offset((page - 1) * size)
                 .limit(size)
             ).all()
-            return {"data": [self._view(db, tenant, row) for row in rows], "total": total}
+            return {"data": [self._view(db, tenant, row, user_id=user_id) for row in rows], "total": total}
 
     # Authorization reads (F022). They report records whatever their business
     # status; callers keep applying the status filters above.
@@ -598,11 +612,11 @@ class WorkbenchRepository:
         """Management views of the given ids, in the given order (disabled ones included)."""
         return self._views(tenant, workbench_ids, include_disabled=True)
 
-    def employee_views(self, tenant, workbench_ids):
+    def employee_views(self, tenant, workbench_ids, user_id=None):
         """List views of authorized ids, in the given order."""
-        return self._views(tenant, workbench_ids, include_disabled=False)
+        return self._views(tenant, workbench_ids, include_disabled=False, user_id=user_id)
 
-    def _views(self, tenant, workbench_ids, *, include_disabled):
+    def _views(self, tenant, workbench_ids, *, include_disabled, user_id=None):
         if not workbench_ids:
             return []
         with self.sessions() as db:
@@ -615,7 +629,7 @@ class WorkbenchRepository:
                     )
                 ).all()
             }
-            return [self._view(db, tenant, rows[item]) for item in workbench_ids if item in rows]
+            return [self._view(db, tenant, rows[item], user_id=user_id) for item in workbench_ids if item in rows]
 
     def cloud_binding(self, tenant, app_id):
         """The enterprise workbench record bound to ``app_id`` (F005), or ``None``."""
@@ -734,7 +748,7 @@ class WorkbenchRepository:
                 )
             ).first()
 
-    def get(self, tenant, workbench_id):
+    def get(self, tenant, workbench_id, user_id=None):
         with self.sessions() as db:
             row = db.exec(
                 select(MarketWorkbench).where(
@@ -743,7 +757,68 @@ class WorkbenchRepository:
                     MarketWorkbench.current_version_id.is_not(None),
                 )
             ).first()
-            return self._view(db, tenant, row, detail=True) if row else None
+            return self._view(db, tenant, row, detail=True, user_id=user_id) if row else None
+
+    def set_starred(self, tenant, workbench_id, user_id, starred):
+        """Set one tenant/user Star state and keep the aggregate count consistent."""
+        with self.sessions() as db:
+            workbench = db.exec(
+                select(MarketWorkbench)
+                .where(
+                    *self._listed(tenant, include_disabled=False),
+                    MarketWorkbench.id == workbench_id,
+                )
+                .with_for_update()
+            ).first()
+            if workbench is None:
+                raise LookupError("Workbench not found")
+
+            relation = db.exec(
+                select(MarketWorkbenchStar)
+                .where(
+                    MarketWorkbenchStar.tenant_id == tenant,
+                    MarketWorkbenchStar.workbench_id == workbench_id,
+                    MarketWorkbenchStar.user_id == user_id,
+                )
+                .with_for_update()
+            ).first()
+            desired = bool(starred)
+            if desired and relation is None:
+                db.add(MarketWorkbenchStar(tenant_id=tenant, workbench_id=workbench_id, user_id=user_id))
+                workbench.star_count = max(int(workbench.star_count or 0), 0) + 1
+            elif not desired and relation is not None:
+                db.delete(relation)
+                workbench.star_count = max(int(workbench.star_count or 0) - 1, 0)
+            db.add(workbench)
+            db.commit()
+            return {
+                "workbench_id": workbench_id,
+                "starred": desired,
+                "star_count": max(int(workbench.star_count or 0), 0),
+            }
+
+    def increment_download_count(self, tenant, workbench_id):
+        """Atomically increment employee artifact downloads for a visible workbench."""
+        with self.sessions() as db:
+            result = db.execute(
+                update(MarketWorkbench)
+                .where(
+                    MarketWorkbench.tenant_id == tenant,
+                    MarketWorkbench.id == workbench_id,
+                    MarketWorkbench.current_version_id.is_not(None),
+                )
+                .values(download_count=MarketWorkbench.download_count + 1)
+            )
+            if result.rowcount != 1:
+                db.rollback()
+                raise LookupError("Workbench not found")
+            db.commit()
+            return db.exec(
+                select(MarketWorkbench.download_count).where(
+                    MarketWorkbench.tenant_id == tenant,
+                    MarketWorkbench.id == workbench_id,
+                )
+            ).one()
 
     def delete(self, tenant, workbench_id, revision):
         with self.sessions() as db:

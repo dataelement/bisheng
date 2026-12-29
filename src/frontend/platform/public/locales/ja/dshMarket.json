@@ -54,6 +54,8 @@
   "workbenchImport": "ワークベンチをインポート",
   "workbenchName": "ワークベンチ名",
   "workbenchIdentity": "ワークベンチ識別子",
+  "starCount": "Star 数",
+  "downloadCount": "ダウンロード数",
   "workbenchEmpty": "ワークベンチはありません。圧縮パッケージをインポートしてください。",
   "workbenchFirstImport": "初回インポート",
   "workbenchTotal": "{{count}} 件のワークベンチ",
