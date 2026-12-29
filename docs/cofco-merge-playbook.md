@@ -227,6 +227,12 @@ diff <(git ls-tree -r --name-only <合并前的中粮tip>) <(git ls-tree -r --na
 
 **② 后端:比较失败集合,不要只看失败数量**
 
+并行增加 MCP 能力时，必须同时核对 contracts 输入映射、registry、实际 handlers、
+HTTP source allowlist、核验脚本 profiles 与发现/执行测试；工具总数不能取任一父分支的旧值。
+分别检查只读 PAT、读写 PAT 和服务账号集合，保留 service-only 工具与 HTTP 路由范围的区别，
+不能为了凑齐计数扩大 HTTP 授权。参考已审查组合树解决共用文件时，逐项列出有意排除的功能，
+并验证其余代码/测试/前端差异为空，避免把独立助手入口等相邻功能顺带带入。
+
 涉及 F078 频道文章分片维护脚本时，须连同 helper、测试与配置依赖一起核对：
 `Settings.channel_article_index`、维护角色初始化和 search ES 注册不能丢失。
 运行 `test/channel/test_article_reshard_*.py`、`test/channel/test_repartition_channel_articles.py`
