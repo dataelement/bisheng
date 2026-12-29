@@ -1,4 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import i18next from "i18next";
+import apiErrors from "~/locales/en/api_errors.gen.json";
 import { AppReviewView, type AppReviewTarget } from "./AppReviewView";
 import type { LocalizeFn } from "./approvalPresentation";
 
@@ -210,13 +212,17 @@ describe("AppReviewView", () => {
   });
 
   it("shows the refusal message rather than an empty frame when the reads are denied", async () => {
-    const refusal = "not allowed to read this version";
-    mockGetSnapshotTreeApi.mockRejectedValue(new Error(refusal));
-    mockGetReviewContextApi.mockRejectedValue(new Error(refusal));
+    // Only catalogue copy reaches the user; the raw server message stays out of the page.
+    await i18next.init({ lng: "en", resources: { en: { translation: { api_errors: apiErrors } } } });
+    const refusal = apiErrors["16106"];
+    const denied = Object.assign(new Error("raw server detail"), { status_code: 16106 });
+    mockGetSnapshotTreeApi.mockRejectedValue(denied);
+    mockGetReviewContextApi.mockRejectedValue(denied);
 
     renderView();
 
     expect(await screen.findByText(refusal)).toBeInTheDocument();
+    expect(screen.queryByText(/raw server detail/)).not.toBeInTheDocument();
     expect(screen.queryByTestId("review-source-pane")).not.toBeInTheDocument();
   });
 });

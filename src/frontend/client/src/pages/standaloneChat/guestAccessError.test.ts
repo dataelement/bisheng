@@ -1,5 +1,3 @@
-/** @jest-environment node */
-
 import {
   resolveGuestAccessState,
   PUBLIC_APP_OFFLINE,

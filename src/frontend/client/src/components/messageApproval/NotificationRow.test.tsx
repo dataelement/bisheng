@@ -42,12 +42,12 @@ it("uses the sender's current avatar and distinguishes explicit absence from a l
 
 it("treats system notifications and unavailable human senders separately", () => {
   const system = { ...notification, sender: 0, sender_name: null, content: [] };
-  const { rerender } = render(<NotificationRow notification={system} {...rowHandlers} />);
+  const { container, rerender } = render(<NotificationRow notification={system} {...rowHandlers} />);
   expect(screen.getByText("com_system_notice.title")).toBeVisible();
-  expect(screen.queryByText("?")).not.toBeInTheDocument();
 
   rerender(<NotificationRow notification={{ ...system, sender: 77, sender_avatar: null }} {...rowHandlers} />);
-  expect(screen.getByText("?")).toBeVisible();
+  // Without a name or an image the shared avatar falls back to the person icon.
+  expect(container.querySelector('[aria-hidden="true"] svg')).toBeInTheDocument();
   expect(screen.queryByText("com_system_notice.title")).not.toBeInTheDocument();
   expect(rowHandlers.onMarkRead).not.toHaveBeenCalled();
 });

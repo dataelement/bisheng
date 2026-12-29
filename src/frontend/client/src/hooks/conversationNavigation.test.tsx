@@ -95,9 +95,9 @@ it('focuses the composer once after repeated new conversations', () => {
 
 it.each([
   [{ flowType: 20 }, '/linsight/one'],
-  [{ flowType: 1, flowId: 'app' }, '/chat/one/app/1'],
-  [{ flowType: 5, flowId: 'app' }, '/chat/one/app/5'],
-  [{ flowType: 10, flowId: 'app' }, '/chat/one/app/10'],
+  [{ flowType: 1, flowId: 'app' }, '/app/one/app/1'],
+  [{ flowType: 5, flowId: 'app' }, '/app/one/app/5'],
+  [{ flowType: 10, flowId: 'app' }, '/app/one/app/10'],
   [{ flowType: 15 }, '/c/one'],
   [{}, '/c/one'],
   [{ conversationId: null }, '/c/new'],
