@@ -173,12 +173,15 @@ server.serve_forever()
 PY
 server_pid=$!
 trap 'kill "$server_pid" 2>/dev/null || true; rm -rf -- "$TMP"' EXIT
-for _ in 1 2 3 4 5 6 7 8 9 10; do
+# Cold Python startup on macOS runners can take more than a second.
+for _ in {1..100}; do
   [[ -s "$TMP/port" ]] && break
+  kill -0 "$server_pid" 2>/dev/null || fail 'upload server exited before writing its port'
   sleep 0.1
 done
+[[ -s "$TMP/port" ]] || fail 'upload server did not write its port within 10 seconds'
 port="$(cat "$TMP/port")"
-[[ -n "$port" ]] || fail 'upload server did not start'
+[[ "$port" =~ ^[0-9]+$ ]] || fail 'upload server wrote an invalid port'
 upload() {
   NEXUS_USER=ci NEXUS_PASS=secret bash "$ROOT/scripts/nexus-upload.sh" \
     --dir "$TMP/upload" --version 3.1.0 --arch amd64 \

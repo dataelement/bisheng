@@ -139,12 +139,21 @@ def test_helper_installs_trusted_package_and_assembler_uses_pinned_toolchain():
 
 def test_ci_keeps_native_gate_and_release_only_formal_tags():
     workflow = (ROOT / ".github/workflows/runtime-images.yml").read_text()
-    assert "ubuntu-22.04-arm" in workflow and "needs: native" in workflow
+    assert "runner: ubuntu-22.04-arm" in workflow and "runner: ubuntu-22.04\n" in workflow
+    assert "runs-on: ${{ matrix.runner }}" in workflow
+    assert "TARGET_ARCH: ${{ matrix.arch }}" in workflow
     # A release shares one publication lock across tag and manual/ref entry points.
     assert "group: runtime-images-${{ inputs.version || github.ref_name }}" in workflow
     assert "cancel-in-progress: false" in workflow
     assert "setup-qemu" not in workflow
-    assert "runtime-release.json" in workflow
+    # Each native job builds and syncs its own verified inventory before upload.
+    assert (
+        workflow.index("run: bash scripts/build_runtime_images.sh")
+        < workflow.index("run: bash scripts/sync_runtime_images_cr.sh")
+        < workflow.index("uses: actions/upload-artifact@")
+    )
+    assert "dist/runtime-images-*.json" in workflow
+    assert "dist/cr/runtime-images-*.json" in workflow
     assert "RUNTIME_PUBLISH: '1'" in workflow
     assert "imagetools create" not in workflow
     release = (ROOT / ".github/workflows/release.yml").read_text()
