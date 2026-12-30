@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { locateConversation, type HistoryWindow } from '~/api/conversationSearch';
 import { useAuthContext, useLocalize } from '~/hooks';
@@ -10,6 +11,36 @@ interface SearchHistoryProps {
 }
 type Hit = { scope: string; chat: string; keyword: string; target: string };
 type Direction = 'around' | 'older' | 'newer';
+
+function highlightContext(text: string, keyword: string, active: boolean) {
+  const folded = text.toLocaleLowerCase();
+  const needle = keyword.toLocaleLowerCase();
+  if (!needle) return text;
+  const ranges: Array<[number, number]> = [];
+  let cursor = 0;
+  while (cursor < folded.length) {
+    const start = folded.indexOf(needle, cursor);
+    if (start < 0) break;
+    ranges.push([Math.max(0, start - 20), Math.min(text.length, start + needle.length + 20)]);
+    cursor = start + Math.max(needle.length, 1);
+  }
+  if (!ranges.length) return text;
+  const merged = ranges.reduce<Array<[number, number]>>((result, [start, end]) => {
+    const previous = result.at(-1);
+    if (previous && start <= previous[1]) previous[1] = Math.max(previous[1], end);
+    else result.push([start, end]);
+    return result;
+  }, []);
+  const pieces: ReactNode[] = [];
+  let offset = 0;
+  merged.forEach(([start, end], index) => {
+    if (start > offset) pieces.push(text.slice(offset, start));
+    pieces.push(<span key={`${start}-${index}`} className={active ? 'rounded bg-blue-500/[0.10]' : ''}>{highlight(text.slice(start, end), keyword, true, active)}</span>);
+    offset = end;
+  });
+  if (offset < text.length) pieces.push(text.slice(offset));
+  return pieces;
+}
 
 export function SearchHistory({ chatId }: SearchHistoryProps) {
   const location = useLocation();
@@ -113,7 +144,7 @@ function WindowView({ hit, onExit }: { hit: Hit; onExit: () => void }) {
       anchor.current = undefined;
     } else if (!positioned.current && selected.current) {
       const el = selected.current;
-      const focus = el.offsetHeight > node.clientHeight ? (el.querySelector('strong') ?? el) : el;
+      const focus = el.offsetHeight > node.clientHeight ? (el.querySelector('[data-search-match]') ?? el) : el;
       node.scrollTop +=
         focus.getBoundingClientRect().top -
         node.getBoundingClientRect().top -
@@ -159,11 +190,10 @@ function WindowView({ hit, onExit }: { hit: Hit; onExit: () => void }) {
                   ref={target ? selected : undefined}
                   className={cn(
                     'whitespace-pre-wrap break-words rounded-xl px-3 py-2 text-body leading-6 transition-colors',
-                    item.question && 'max-w-[85%] self-end bg-fill-2',
-                    target && flash && 'bg-orange-50 ring-2 ring-orange-300',
+                    item.question && !target && 'max-w-[85%] self-end bg-fill-2',
                   )}
                 >
-                  {target && flash ? highlight(item.text, hit.keyword, true) : item.text}
+                  {target ? highlightContext(item.text, hit.keyword, flash) : item.text}
                 </div>
               );
             })

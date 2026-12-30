@@ -89,8 +89,9 @@ def search(subject, keyword, offset):
             )
             stmt = stmt.where(or_(first, col(Chat.chat_id).in_(hits))).order_by(case((first, 0), else_=1))
         stmt = stmt.order_by(col(Chat.update_time).desc(), col(Chat.chat_id).desc())
-        total = db.exec(select(func.count()).select_from(stmt.order_by(None).subquery())).one() if keyword else 0
-        page = db.exec(stmt.offset(offset).limit(20 if keyword else 10)).all()
+        page_size = 20
+        total = db.exec(select(func.count()).select_from(stmt.order_by(None).subquery())).one()
+        page = db.exec(stmt.offset(offset).limit(page_size)).all()
         ids = [c.chat_id for c in page]
         # Keep optional labels out of tenant-filtered pagination.
         projects = (
@@ -157,7 +158,7 @@ def search(subject, keyword, offset):
             "indexing": False,
             "items": items,
             "total": total,
-            "next": offset + 20 if offset + 20 < total else None,
+            "next": offset + page_size if offset + page_size < total else None,
         }
 
 

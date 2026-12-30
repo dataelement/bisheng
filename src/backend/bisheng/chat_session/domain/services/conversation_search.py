@@ -13,8 +13,9 @@ def actor(user):
 
 def results(user, keyword, offset):
     subject = actor(user)
-    page = search.search(subject, keyword.strip(), offset if keyword.strip() else 0)
-    if keyword.strip():
+    keyword = keyword.strip()
+    page = search.search(subject, keyword, offset)
+    if keyword:
         try:
             page["indexing"] = bool(
                 get_redis_client_sync().connection.exists(f"chat:index:{subject.tenant_id}:backfill")
