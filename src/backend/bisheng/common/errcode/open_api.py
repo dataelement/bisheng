@@ -192,6 +192,12 @@ class PersonalTokenHolderInvalidError(OpenApiAuthError):
     http_status = 401
 
 
+class WorkBuddyEmployeeUnboundError(OpenApiAuthError):
+    Code = 26064
+    Msg = "WorkBuddy employee has no active account binding in this tenant"
+    http_status = 403
+
+
 class PersonalTokenEndpointNotAllowedError(OpenApiAuthError):
     """Personal tokens may only call the knowledge list, file list and retrieve endpoints.
 

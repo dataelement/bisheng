@@ -193,7 +193,11 @@ def create_app():
     # the inbound path, which means AdminScopeMiddleware must be added
     # *first* (inner). See ``common/middleware/admin_scope.py`` docstring.
     app.add_middleware(AdminScopeMiddleware)
-    app.add_middleware(OpenMcpDispatchMiddleware, mcp_app=app.state.open_mcp_runtime.app)
+    app.add_middleware(
+        OpenMcpDispatchMiddleware,
+        mcp_app=app.state.open_mcp_runtime.app,
+        workbuddy_app=app.state.open_mcp_runtime.workbuddy_app,
+    )
     app.add_middleware(OpenApiAuditMiddleware)
     app.add_middleware(CustomMiddleware)
     app.add_middleware(WebSocketLoggingMiddleware)

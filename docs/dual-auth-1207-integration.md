@@ -67,3 +67,9 @@ runner使用ignored空YAML，预载真实config/BaseService/AssistantUtils，仅
 4. 本候选不改后端配置、网关、套件、账号/权限、数据库或部署文件。主线程批准前无提交/推送；构建须使用最终审查合并的1207提交及精确现有镜像摘要，不能用1130头整体覆盖API/worker/OCR。
 
 首次checkout发现12个partial-clone缺失blob；已按8d92精确树对象通过GitHub API取回，并逐个验证Git blob SHA。之后Git禁用隐式lazy fetch；未借其他ref、占位源码或业务模拟替代缺失文件。
+
+## WorkBuddy 企业连接器接入补充
+
+新增的 `/api/v2/mcp/workbuddy` 与现有 `/api/v2/mcp` 共用工具实现及权限上下文，由独立鉴权处理。配置位于 `open_mcp.workbuddy`，默认关闭。105 联调时填写测试企业的 `enterprise_id`、自建应用 `client_id`、通过受控方式注入的 `client_secret`、目标知源 `tenant_id`、唯一的 `employee_bindings`（WorkBuddy `sub` 到知源用户 ID）及测试 HTTPS `upload_origin`。
+
+可以通过 `scripts/build-workbuddy-sso-suite.py <旧版 ZIP> <新测试 ZIP> --connector-source <测试连接器 source>` 派生免登测试版。安装原 OAuth 套件的员工可继续使用原连接器。真实连接器的请求格式和应用绑定须在 105 联调时核实。

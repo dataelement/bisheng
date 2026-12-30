@@ -25,7 +25,7 @@ class OpenApiAuditMiddleware:
         if (
             scope.get("type") not in {"http", "websocket"}
             or not path.startswith(OPEN_API_V2_PREFIX)
-            or path.rstrip("/") == OPEN_MCP_PATH
+            or path.rstrip("/") in {OPEN_MCP_PATH, f"{OPEN_MCP_PATH}/workbuddy"}
         ):
             await self.app(scope, receive, send)
             return
