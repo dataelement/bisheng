@@ -1,5 +1,6 @@
 """F009 AC-08..25: render the real public Chart; fixtures are never releases."""
 
+import base64
 import copy
 import json
 import os
@@ -378,7 +379,10 @@ def workload_checksums(documents):
     }
 
 
-def test_beat_is_the_only_recreate_backend_role(tmp_path, values):
+@pytest.mark.parametrize("workers,concurrency", [(1, 5), (2, 3)])
+def test_beat_is_the_only_recreate_backend_role(tmp_path, values, workers, concurrency):
+    if workers != 1:
+        values["linsight"] = {"workerCount": workers, "maxConcurrency": concurrency}
     workloads = {
         obj["metadata"]["name"]: obj["spec"]
         for obj in render(tmp_path, values)
@@ -391,6 +395,20 @@ def test_beat_is_the_only_recreate_backend_role(tmp_path, values):
         if name.endswith("-beat"):
             assert spec["replicas"] == 1
             assert spec["strategy"] == {"type": "Recreate"}
+            resources = spec["template"]["spec"]["containers"][0]["resources"]
+            assert resources["requests"]["memory"] == "1Gi"
+            assert resources["limits"]["memory"] == "1280Mi"
+        elif name.endswith("-linsight"):
+            assert "strategy" not in spec
+            assert spec["template"]["spec"]["containers"][0]["command"] == [
+                "python",
+                "-m",
+                "bisheng.linsight.worker",
+                "--worker_num",
+                str(workers),
+                "--max_concurrency",
+                str(concurrency),
+            ]
         else:
             assert "strategy" not in spec
             assert "updateStrategy" not in spec
@@ -680,14 +698,57 @@ def test_mixed_external_schema_never_initialized_in_owned_mysql(tmp_path, values
     )
 
 
-@pytest.mark.parametrize("missing", [False, True])
+def test_internal_tls_verifies_with_platform_ca(tmp_path, values):
+    objects = render(tmp_path, values)
+    secret = next(
+        row
+        for row in objects
+        if row["kind"] == "Secret" and row["metadata"]["name"].endswith("-internal-tls")
+    )
+    for field in ("ca.crt", "tls.crt"):
+        (tmp_path / field).write_bytes(base64.b64decode(secret["data"][field]))
+    service = secret["metadata"]["name"].removesuffix("-tls")
+    for suffix in ("", ".test.svc", ".test.svc.cluster.local", ".invalid"):
+        result = subprocess.run(
+            [
+                "openssl",
+                "verify",
+                "-CAfile",
+                "ca.crt",
+                "-purpose",
+                "sslserver",
+                "-verify_hostname",
+                service + suffix,
+                "tls.crt",
+            ],
+            cwd=tmp_path,
+            capture_output=True,
+            text=True,
+        )
+        assert (result.returncode == 0) == (suffix != ".invalid"), result.stderr
+
+
+@pytest.mark.parametrize(
+    "missing,previous,requested",
+    [
+        (False, "", ""),
+        (True, "", ""),
+        (False, "", "r1"),
+        (False, "r1", "r1"),
+        (False, "r1", ""),
+    ],
+)
 def test_upgrade_preserves_all_crypto_roots_public_keys_and_tls(
-    tmp_path, values, missing
+    tmp_path, values, missing, previous, requested
 ):
     from tests.test_k8s_installation import chart_lookup_api
 
     namespace = "upgrade-test"
+    revision = "deployment.bisheng.io/internal-tls-revision"
+    credentials = values.setdefault("global", {}).setdefault("credentials", {})
+    credentials["internalTlsRevision"] = previous
     initial = render(tmp_path, values, namespace=namespace)
+    credentials["internalTlsRevision"] = requested
     objects = {}
     for original in initial:
         if original["kind"] not in {"Secret", "ConfigMap"}:
@@ -756,12 +817,25 @@ def test_upgrade_preserves_all_crypto_roots_public_keys_and_tls(
         ):
             kind = "secrets" if row["kind"] == "Secret" else "configmaps"
             key = f"/api/v1/namespaces/{row['metadata'].get('namespace', namespace)}/{kind}/{row['metadata']['name']}"
-            assert row["data"] == objects[key]["data"]
+            old = objects[key]["data"]
+            changed = {k for k in old if old[k] != row["data"][k]}
+            rotate = (
+                requested and requested != previous and key.endswith("-internal-tls")
+            )
+            assert changed == ({"tls.crt", "tls.key"} if rotate else set())
+            assert old.keys() == row["data"].keys()
     cert = next(
         row
         for row in upgraded
         if row["kind"] == "Secret" and row["metadata"]["name"].endswith("internal-tls")
     )
+    frontend = next(
+        row
+        for row in upgraded
+        if row["kind"] == "Deployment" and row["metadata"]["name"].endswith("-frontend")
+    )
+    for meta in (cert["metadata"], frontend["spec"]["template"]["metadata"]):
+        assert meta["annotations"].get(revision, "") == (requested or previous)
     webhook = next(
         row for row in upgraded if row["kind"] == "ValidatingWebhookConfiguration"
     )

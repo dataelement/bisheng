@@ -105,7 +105,8 @@ def test_owned_mysql_scope_and_password_are_driver_parameters(tmp_path):
         initialize_mysql(connection, [{"name": "bad;DROP", "username": "platform", "password_file": str(secret)}])
 
 
-def test_formal_initializer_orders_actual_dependencies_and_has_no_total_marker(monkeypatch, tmp_path):
+@pytest.mark.parametrize("fail_install", [False, True])
+def test_formal_initializer_orders_actual_dependencies_and_has_no_total_marker(monkeypatch, tmp_path, fail_install):
     import subprocess
     from types import SimpleNamespace
 
@@ -137,7 +138,13 @@ def test_formal_initializer_orders_actual_dependencies_and_has_no_total_marker(m
         events.append("catalog")
 
     def migrate(command, **kwargs):
-        assert command[1:] == ["-m", "alembic", "upgrade", "head"] and kwargs["check"]
+        assert kwargs["check"] and kwargs["cwd"] == bootstrap.ROOT
+        if command[1:] == ["scripts/initialize_installation.py", "--apply"]:
+            events.append("installation")
+            if fail_install:
+                raise subprocess.CalledProcessError(1, command)
+            return
+        assert command[1:] == ["-m", "alembic", "upgrade", "head"]
         events.append("alembic")
 
     def fga(request):
@@ -157,5 +164,10 @@ def test_formal_initializer_orders_actual_dependencies_and_has_no_total_marker(m
     monkeypatch.setattr(
         httpx, "AsyncClient", lambda **kwargs: original_client(**kwargs, transport=httpx.MockTransport(fga))
     )
+    if fail_install:
+        with pytest.raises(subprocess.CalledProcessError):
+            bootstrap.main()
+        assert events == ["database", "installation"]
+        return
     bootstrap.main()
-    assert events == ["database", "alembic", "openfga", "permissions", "catalog"]
+    assert events == ["database", "installation", "alembic", "openfga", "permissions", "catalog"]

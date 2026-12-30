@@ -76,6 +76,12 @@ runtime:
 
 `global.credentials.existingPlatformSecret/existingRuntimeSecret/existingIssuerSecret/existingDataSecret` 适合外部密钥管理，键结构参照 `templates/secret.yaml`。已有内部证书须同时提供 `existingTlsSecret`、`existingAdmissionTlsSecret`、`existingCaConfigMap` 及公开 `caBundle`，证书 DNS 与实际 Service 一致。frontend 只挂叶证书，不挂 CA 私钥。
 
+内置证书的 CA 和平台叶证书使用不同的主体名。新装无需配置。普通升级沿用已有 Secret。若旧版平台证书与 CA 同名且 Manager 上报自签名错误，按以下步骤换证。
+
+1. 备份当前发布值和受管的 `<fullname>-internal-tls` Secret，严格限制备份访问。核对发布归属、证书有效期和原 CA 的信任链，在安全环境用 OpenSSL 比对 `ca.crt` 和 `ca.key` 的公钥。校验失败先停止升级并恢复原 CA。
+2. 在升级参数中传入新的非空版本，如 `--set-string global.credentials.internalTlsRevision=platform-v2`。只重签内部平台的 `tls.crt`、`tls.key` 并更新前端 Pod，保留 CA 和准入证书。相同版本或留空沿用已生效版本。外部证书由持有方更新，不受此参数控制。
+3. 用原 CA 验证每个前端副本的证书和平台服务域名，确认 Manager 持续上报且节点在线。回退时成对恢复备份中的证书、私钥及版本注解，恢复相应发布参数并重新加载前端。仅把参数改回旧版本会触发又一次签发。
+
 控制面镜像拉取配置 `global.imagePullSecrets` 或 `runtime.services.pullSecret`；应用执行空间单独预置 Registry Secret 并设置 `runtime.execution.pullSecret`；材料组装使用 `runtime.offline.registrySecret`。Chart 不跨命名空间读取、复制私有凭据。
 
 ## 3. 安装和初始化
@@ -92,7 +98,7 @@ kubectl -n demo get pods,jobs
 初始化均为版本化镜像内命令，ConfigMap 仅存数据，无 Python/入口替换补丁：
 
 1. 使用内置 MySQL 时，专属 Job 仅建立本安装配置的库、账号和库级授权；外部 MySQL 不传 root、不建库。内置 OpenFGA 先等待其专用库并执行官方 datastore migrate。
-2. 平台初始化 Job 执行现有 Alembic、全新环境 OpenFGA/权限 Catalog 初始化，以及启用 Vibe 时的可信官方运行目录缺项初始化。遇到已有但不匹配的授权状态报错，不能覆盖未知业务库。不存在“整套版本初始化已完成”的新表或总标记。
+2. 平台初始化 Job 在数据库可用后先运行 `scripts/initialize_installation.py --apply`，仅首次安装创建默认租户并初始化第三方插件和工作台安装策略，已有业务库不自动补开权限。成功后再执行现有 Alembic、全新环境 OpenFGA/权限 Catalog 初始化，以及启用 Vibe 时的可信官方运行目录缺项初始化。遇到已有但不匹配的授权状态报错，不能覆盖未知业务库。不存在“整套版本初始化已完成”的新表或总标记。
 3. API、Worker 等只读等待实际 schema/权限/默认环境登记状态，然后进入正常服务入口。Job 与应用可同时创建，通过有限等待处理启动先后。Gateway 开启时另行初始化固定版本专用 SQL，JVM 等待其就绪。
 4. 打开网页登录并正常注册。**第一个注册用户成为超管**；没有预置 admin、密码或伪造账号。其他默认业务数据沿用服务正常启动逻辑。
 
@@ -228,6 +234,7 @@ config:
 
 | 用途 | 参数入口 |
 | --- | --- |
+| Beat 内存 | `beat.resources` 默认请求 1Gi，上限 1280Mi。升级时检查旧值是否覆盖默认值，按实际峰值与配额调整。 |
 | 平台副本/资源/探针/节点 | `backend/worker/linsight/beat/frontend.{replicaCount,resources,startupProbe,readinessProbe,livenessProbe,nodeSelector,affinity,tolerations}` |
 | Celery 分工 | `worker.roles.{knowledge,default,workflow,ocr}` 可分别覆盖 `replicaCount`、`concurrency`、`resources` |
 | 基础组件 | 各组件 `resources`、探针、placement 与 `persistence`；内置单实例，Beat 固定 1 |
