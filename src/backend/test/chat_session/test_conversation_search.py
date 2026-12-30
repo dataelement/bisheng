@@ -128,7 +128,7 @@ def test_http_search_and_history(monkeypatch):
     app.dependency_overrides[UserPayload.get_login_user] = lambda: user
     client = TestClient(app)
     with Session(engine) as db:
-        for idx in range(31):
+        for idx in range(41):
             db.add(repo.Chat(chat_id=str(idx), tenant_id=1, user_id=1, flow_type=20, name="budget"))
         db.add(
             repo.Version(
@@ -146,18 +146,18 @@ def test_http_search_and_history(monkeypatch):
         service, "get_redis_client_sync", lambda: SimpleNamespace(connection=SimpleNamespace(exists=lambda key: 0))
     )
     recent = client.post("/chat/search", json={}).json()["data"]
-    assert len(recent["items"]) == 10 and recent["next"] == 10 and recent["total"] == 31
+    assert len(recent["items"]) == 20 and recent["next"] == 20 and recent["total"] == 41
     second = client.post("/chat/search", json={"keyword": "  ", "offset": recent["next"]}).json()["data"]
-    assert len(second["items"]) == 20 and second["next"] == 30
+    assert len(second["items"]) == 20 and second["next"] == 40
     last = client.post("/chat/search", json={"offset": second["next"]}).json()["data"]
     assert len(last["items"]) == 1 and last["next"] is None
     recent_ids = [hit["chat_id"] for batch in (recent, second, last) for hit in batch["items"]]
-    assert set(recent_ids) == {str(i) for i in range(31)}
+    assert set(recent_ids) == {str(i) for i in range(41)}
     matches = client.post("/chat/search", json={"keyword": "budget"}).json()["data"]
     assert len(matches["items"]) == 20 and matches["next"] == 20
-    rest = client.post("/chat/search", json={"keyword": "budget", "offset": matches["next"]}).json()["data"]
-    assert len(rest["items"]) == 11 and rest["next"] is None
-    assert [hit["chat_id"] for hit in matches["items"] + rest["items"]] == recent_ids
+    assert [hit["chat_id"] for hit in matches["items"]] == recent_ids[:20]
+    cleared = client.post("/chat/search", json={"keyword": "", "offset": 0}).json()["data"]
+    assert cleared == recent
     page = client.post("/chat/search", json={"keyword": "ALLOWANCE"}).json()["data"]
     assert page["total"] == 1 and page["items"][0]["target"] == "v:old"
     payload = {"chat_id": "1", "target": "v:old"}

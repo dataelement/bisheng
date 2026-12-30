@@ -1,14 +1,17 @@
-import { Tooltip } from '@bisheng/ui';
+import { Button, Tooltip } from '@bisheng/ui';
 import { Outlined } from 'bisheng-icons';
-import { useEffect, useRef, useState } from 'react';
-import { useInfiniteQuery } from '@tanstack/react-query';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { searchConversations, type ConversationHit } from '~/api/conversationSearch';
 import { ConversationHistoryDate } from '~/components/Conversations/ConversationHistoryDate';
 import { highlight } from '~/components/Conversations/highlight';
 import { Dialog, DialogContent, DialogTitle } from '~/components/ui/Dialog';
 import { useAuthContext, useLocalize } from '~/hooks';
+import { useScrollRevealRef } from '~/hooks/useScrollRevealRef';
 import { cn } from '~/utils';
+
+const RECENT_LIMIT = 20;
 
 interface Props {
   onNavigate: () => void;
@@ -78,7 +81,14 @@ function SearchPanel({ onClose, onNavigate }: Props & { onClose: () => void }) {
   const [composing, setComposing] = useState(false);
   const [active, setActive] = useState(-1);
   const [keyboardActive, setKeyboardActive] = useState(false);
-  const list = useRef<HTMLDivElement>(null);
+  const [canScrollDown, setCanScrollDown] = useState(false);
+  const list = useRef<HTMLDivElement | null>(null);
+  const scrollRevealRef = useScrollRevealRef<HTMLDivElement>();
+  const setListRef = useCallback((node: HTMLDivElement | null) => {
+    list.current = node;
+    scrollRevealRef(node);
+  }, [scrollRevealRef]);
+  const results = useRef<HTMLDivElement>(null);
   const touchStartY = useRef<number | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const waiting = composing || raw.trim() !== keyword;
@@ -95,33 +105,48 @@ function SearchPanel({ onClose, onNavigate }: Props & { onClose: () => void }) {
     );
     return () => clearTimeout(timer);
   }, [raw, composing]);
+  const queryClient = useQueryClient();
+  const queryKey = ['personal-chat-search', scope, keyword];
   const query = useInfiniteQuery({
-    queryKey: ['personal-chat-search', scope, keyword],
+    queryKey,
     queryFn: ({ pageParam = 0, signal }) => searchConversations(keyword, pageParam, signal),
     getNextPageParam: (page, pages) => {
-      // Stop if an older backend repeats the first page for an empty keyword.
+      // Recent conversations are a single page, even when the API returns a cursor.
+      if (!keyword) return undefined;
       const offset = pages[pages.length - 2]?.next ?? 0;
       return page.next != null && page.next > offset ? page.next : undefined;
     },
-    refetchInterval: (data) => (keyword && data?.pages[0]?.indexing ? 1500 : false),
+    refetchInterval: (data, current) =>
+      keyword && data?.pages[0]?.indexing && current.state.status !== 'error' ? 1500 : false,
     cacheTime: 0,
     retry: false,
     refetchOnWindowFocus: false,
   });
+  // Query v4 reports both background refresh and pagination failures as refetch errors.
+  const nextPageFailed = !waiting && query.isError && query.hasNextPage &&
+    queryClient.getQueryState(queryKey)?.fetchMeta?.fetchMore?.direction === 'forward';
   const first = query.data?.pages[0];
-  const hits = waiting
-    ? []
-    : Array.from(
-        new Map(
-          query.data?.pages.flatMap((page) => page.items.map((hit) => [hit.chat_id, hit] as const)),
-        ).values(),
-      );
+  const items = keyword
+    ? query.data?.pages.flatMap((page) => page.items)
+    : first?.items.slice(0, RECENT_LIMIT);
+  const hits = waiting ? [] : Array.from(new Map(items?.map((hit) => [hit.chat_id, hit] as const)).values());
+  useLayoutEffect(() => {
+    const node = list.current;
+    const content = results.current;
+    if (!node || !content || !hits.length) return;
+    const measure = () => setCanScrollDown(node.scrollHeight - node.scrollTop - node.clientHeight > 1);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    observer.observe(content);
+    return () => observer.disconnect();
+  }, [hits.length]);
   const load = () => {
-    if (query.hasNextPage && !query.isFetching && !query.isError && !waiting) {
+    if (keyword && query.hasNextPage && !query.isFetching && !query.isError && !waiting) {
       void query.fetchNextPage({ cancelRefetch: false });
     }
   };
-  // When all ten recent rows fit, a downward gesture won't fire a native scroll event.
+  // A short page can fit without a scrollbar, so a downward gesture won't fire a scroll event.
   const loadIfListFits = (node: HTMLDivElement) => {
     if (node.scrollHeight <= node.clientHeight) load();
   };
@@ -204,11 +229,16 @@ function SearchPanel({ onClose, onNavigate }: Props & { onClose: () => void }) {
         </button>
       </div>
       <div
-        ref={list}
-        className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-6 pt-4"
+        ref={setListRef}
+        className={cn(
+          'relative min-h-0 flex-1 scroll-pb-8 overflow-y-auto overscroll-contain px-2 scrollbar-on-scroll',
+          keyword ? 'pt-4' : 'pt-2.5',
+        )}
         onScroll={(e) => {
           const node = e.currentTarget;
-          if (node.scrollTop > 0 && node.scrollHeight - node.scrollTop - node.clientHeight <= 1) load();
+          const remaining = node.scrollHeight - node.scrollTop - node.clientHeight;
+          setCanScrollDown(remaining > 1);
+          if (node.scrollTop > 0 && remaining <= 1) load();
         }}
         onWheel={(e) => {
           if (e.deltaY > 0 && !e.ctrlKey) loadIfListFits(e.currentTarget);
@@ -231,7 +261,7 @@ function SearchPanel({ onClose, onNavigate }: Props & { onClose: () => void }) {
         >
           {waiting || query.isLoading ? (
             localize('conversationSearch.loading')
-          ) : query.isError ? (
+          ) : query.isError && !nextPageFailed ? (
             <button type="button" onClick={() => void query.refetch()}>
               {localize('conversationSearch.retry')}
             </button>
@@ -245,7 +275,13 @@ function SearchPanel({ onClose, onNavigate }: Props & { onClose: () => void }) {
             localize('conversationSearch.count', { count: first?.total ?? 0 })
           )}
         </div>
-        <div id="conversation-results" role="listbox" aria-label={localize('conversationSearch.label')}>
+        <div
+          ref={results}
+          id="conversation-results"
+          role="listbox"
+          aria-label={localize('conversationSearch.label')}
+          className="pb-3"
+        >
           {hits.map((hit, i) => {
             const Icon = hit.flow_type === 20 ? Outlined.Research : Outlined.Dialogue;
             return (
@@ -298,15 +334,45 @@ function SearchPanel({ onClose, onNavigate }: Props & { onClose: () => void }) {
             );
           })}
         </div>
+        {hits.length > 0 && (
+          <div
+            aria-hidden="true"
+            className={cn(
+              'pointer-events-none sticky bottom-0 -mt-8 h-8 bg-gradient-to-t from-white to-transparent transition-opacity duration-150 motion-reduce:transition-none',
+              canScrollDown ? 'opacity-100' : 'opacity-0',
+            )}
+          />
+        )}
       </div>
       <div className="flex shrink-0 items-center gap-1 border-t border-border-base px-5 py-3 text-caption text-text-3">
-        <kbd className={keyClass}><Outlined.ArrowUp size={12} aria-hidden /><span className="sr-only">↑</span></kbd>
-        <kbd className={keyClass}><Outlined.ArrowDown size={12} aria-hidden /><span className="sr-only">↓</span></kbd>
-        {localize('conversationSearch.switch')}
-        <kbd className={cn(keyClass, 'ml-3')}><Outlined.CornerDownLeft size={12} aria-hidden /><span className="sr-only">Enter</span></kbd>
-        {localize('conversationSearch.open')}
-        <kbd className={cn(keyClass, 'ml-3')}>esc</kbd>
-        {localize('conversationSearch.close')}
+        {nextPageFailed ? (
+          <div role="status" className="flex h-5 w-full items-center justify-center">
+            <Button
+              type="button"
+              color="primary"
+              variant="text"
+              size="small"
+              loading={query.isFetching}
+              disabled={query.isFetching}
+              onClick={() => {
+                input.current?.focus({ preventScroll: true });
+                void query.fetchNextPage({ cancelRefetch: false });
+              }}
+            >
+              {localize('conversationSearch.loadError')}
+            </Button>
+          </div>
+        ) : (
+          <>
+            <kbd className={keyClass}><Outlined.ArrowUp size={12} aria-hidden /><span className="sr-only">↑</span></kbd>
+            <kbd className={keyClass}><Outlined.ArrowDown size={12} aria-hidden /><span className="sr-only">↓</span></kbd>
+            {localize('conversationSearch.switch')}
+            <kbd className={cn(keyClass, 'ml-3')}><Outlined.CornerDownLeft size={12} aria-hidden /><span className="sr-only">Enter</span></kbd>
+            {localize('conversationSearch.open')}
+            <kbd className={cn(keyClass, 'ml-3')}>esc</kbd>
+            {localize('conversationSearch.close')}
+          </>
+        )}
       </div>
     </DialogContent>
   );
