@@ -458,10 +458,13 @@ def gateway_application(documents):
     return yaml.safe_load(config)
 
 
-@pytest.mark.parametrize("invalid", [{"enabled": True}, {"check-concurrency": 0}])
-def test_gateway_safety_rejects_invalid_overrides(tmp_path, values, invalid):
-    values["gateway"] = {"config": {"contentSafety": invalid}}
-    assert "gateway.config.contentSafety" in render(tmp_path, values, success=False)
+@pytest.mark.parametrize("key, value", [("enabled", True), ("check-concurrency", 0)])
+def test_gateway_safety_rejects_invalid_overrides(tmp_path, values, key, value):
+    values["gateway"] = {"config": {"contentSafety": {key: value}}}
+    error = render(tmp_path, values, success=False)
+    # Helm versions report schema paths in dotted or JSON Pointer form.
+    assert "gateway.config.contentSafety" in error.replace("/", ".")
+    assert key in error
 
 
 def test_gateway_safety_overrides_keep_detection_disabled(tmp_path, values):
