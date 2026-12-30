@@ -256,9 +256,10 @@
     },
     "dalle_image_generator": {
       "params": {
-        "query": "Description of the image to generate."
+        "query": "Description of the image to generate.",
+        "image_refs": "Reference images"
       },
-      "desc": "Generate images from a prompt using the configured service and model.",
+      "desc": "Generate images from text. Editing and composition require originals. Refer to them in order, for example image 1 for the product and image 2 for the background. Ask for clarification if an image is missing or ambiguous.",
       "name": "Image generation"
     },
     "web_search": {
@@ -317,9 +318,10 @@
     },
     "image_generation": {
       "params": {
-        "query": "Description of the image to generate."
+        "query": "Description of the image to generate.",
+        "image_refs": "Reference images"
       },
-      "desc": "Generate images from a prompt using the configured service and model.",
+      "desc": "Generate images from text. Editing and composition require originals. Refer to them in order, for example image 1 for the product and image 2 for the background. Ask for clarification if an image is missing or ambiguous.",
       "name": "Image generation"
     }
   },

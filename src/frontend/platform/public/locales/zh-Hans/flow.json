@@ -1,4 +1,7 @@
 {
+  "sendFile": "发送文件",
+  "removeFile": "移除文件",
+  "deliveredFiles": "交付文件",
   "externalApp": "外部应用",
   "externalAppDesc": "添加已有网站链接",
   "externalAvatar": "应用头像",
@@ -511,7 +514,7 @@
       "input_files": {
         "label": "上游原件",
         "placeholder": "选择上游文件变量",
-        "help": "所选文件的原件会交给技能处理，例如修改用户上传的表格。修改结果另存为新文件，不覆盖原件。"
+        "help": "选择上传的原件、图像生成结果或助手交付文件。仅在任务需要时使用，编辑结果另存为新文件。"
       }
     },
     "qa_retriever": {
@@ -656,6 +659,14 @@
       "description": "工作流运行到此结束。"
     },
     "tool": {
+      "image_refs": {
+        "label": "参考图",
+        "placeholder": "按顺序选择图片文件或上游成图",
+        "help": "编辑或合成时，按变量和文件的顺序向图像服务发送原图。未选择时仅根据文字生成。"
+      },
+      "result_images": {
+        "label": "结果图片"
+      },
       "工具参数": "工具参数",
       "输出": "输出",
       "output": {

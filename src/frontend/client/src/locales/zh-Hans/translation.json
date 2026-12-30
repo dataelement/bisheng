@@ -1,4 +1,34 @@
 {
+  "imageReferences": {
+    "original": "原件",
+    "generated": "会话成图",
+    "workspace": "工作区",
+    "upload": "本轮上传",
+    "unavailable": "图片不可用，请重新选择。",
+    "selected": "已选择",
+    "add": "添加",
+    "number": "图 {{number}}",
+    "earlier": "前移",
+    "later": "后移",
+    "remove": "移除",
+    "notice": "使用参考图生成或编辑时，所选原图会按图号发送到配置的图像服务。",
+    "choose": "选择会话或工作区图片",
+    "close": "关闭",
+    "done": "完成"
+  },
+  "mcpConnections": {
+    "title": "我的连接",
+    "description": "各助手和工作流可使用你已连接的本人账号。需要重新连接时，请在会话中再次使用相应工具。",
+    "confirm": "断开与「{{name}}」的连接？",
+    "impact": "所有助手和工作流都将停止使用此连接。尚未发送的操作将失效，已送达的操作无法撤回。",
+    "connected": "已连接",
+    "expired": "已过期",
+    "disconnected": "已断开",
+    "disconnect": "断开连接",
+    "revokeManually": "毕昇已断开，请前往第三方服务撤销授权。",
+    "empty": "暂无连接",
+    "loading": "正在读取连接…"
+  },
   "conversationSearch": {
     "label": "搜索对话",
     "placeholder": "搜索对话标题或聊天内容",

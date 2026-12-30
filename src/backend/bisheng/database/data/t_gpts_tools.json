@@ -57,7 +57,7 @@
   {
     "name": "图像生成",
     "logo": null,
-    "desc": "根据提示词生成图像。",
+    "desc": "根据提示词生成图像。上色、修改或合成时按用户选择的图序传入所有原图，并说明各图用途。原图缺失、同名或指代不明时先请用户选择。仅识图或提取文字时不要调用。",
     "tool_key": "image_generation",
     "type": 4,
     "is_preset": 1,
@@ -75,6 +75,13 @@
         "schema": {
           "type": "string"
         }
+      },
+      {
+        "name": "image_refs",
+        "description": "参考图",
+        "in": "query",
+        "required": false,
+        "schema": {"type": "array", "items": {"type": "string"}}
       }
     ]
   },

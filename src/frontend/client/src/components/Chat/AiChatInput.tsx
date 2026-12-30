@@ -18,7 +18,8 @@ import {
 import { useNavigate } from "react-router-dom";
 import { useRecoilValue, useRecoilState } from "recoil";
 import store from "~/store";
-import { buildChatAccept, canProcessChatImage, isFileNameAccepted } from "~/common/chatAccept";
+import { completedAttachments, type ReferenceImage } from "./attachments/imageReferences";
+import { buildChatAccept, canProcessChatImage, hasImageGeneration, isChatImage, isFileNameAccepted } from "~/common/chatAccept";
 import { taskModeSkillsState } from "~/store/linsight";
 import { useQuery } from '@tanstack/react-query';
 import { createPortal } from 'react-dom';
@@ -83,6 +84,7 @@ interface DroppableAttachment {
 interface AiChatInputProps {
     /** Identifies the composer across async admission checks and navigation. */
     composerIdentity?: string;
+    imageChoices?: ReferenceImage[];
     size?: '' | 'mini';
     /** False on an established conversation: only switches the placeholder to the follow-up wording. */
     allowConfiguration?: boolean;
@@ -154,6 +156,7 @@ const AiChatInput = memo(
     ({
         size = '',
         composerIdentity = '',
+        imageChoices,
         allowConfiguration = true,
         features,
         disabled = false,
@@ -308,6 +311,7 @@ const AiChatInput = memo(
         const supportsVision = modelOptions?.some(
             (model) => String(model.id) === String(modelValue) && model.visual,
         ) ?? false;
+        const supportsImageGeneration = tools && hasImageGeneration(bsConfig?.tools);
         const supportsImageParsing = !!bsConfig?.enable_etl4lm;
 
         // Ordinary chat keeps the selected skills and the supported document attachments.
@@ -439,7 +443,7 @@ const AiChatInput = memo(
             // Workbench: uploaded files require accompanying text before send.
             if (!trimmed || disabled || blockedByRun || isParsingMedia || fileUploading || filesParsing) return;
             if (sendPendingRef.current?.identity === composerIdentity) return;
-            if (!taskMode && chatFiles?.some((file) => !canProcessChatImage(
+            if (!taskMode && !supportsImageGeneration && chatFiles?.some((file) => !canProcessChatImage(
                 file.name || file.file_name || file.filename || '', supportsVision, supportsImageParsing,
             ))) {
                 showToast?.({ message: localize('chatImage.processingRequired'), status: 'warning' });
@@ -493,7 +497,7 @@ const AiChatInput = memo(
             }
             if (!shown) clearDraft();
             inputFilesRef.current?.clear();
-        }, [text, disabled, blockedByRun, isParsingMedia, fileUploading, filesParsing, onSend, chatFiles, setText, taskMode, supportsVision, supportsImageParsing, showToast, localize, composerIdentity, references]);
+        }, [text, disabled, blockedByRun, isParsingMedia, fileUploading, filesParsing, onSend, chatFiles, setText, taskMode, supportsVision, supportsImageParsing, supportsImageGeneration, showToast, localize, composerIdentity, references]);
 
         // ── Handed-over ask (chatAskHandoff): upload its file, then send unattended ──
         const startedAskKeyRef = useRef<string | null>(null);
@@ -575,6 +579,7 @@ const AiChatInput = memo(
         }, []);
 
         const hasMountedKbs = composerKbs.length > 0 || mountedSkills.length > 0 || mountedTools.length > 0;
+        const railFiles = supportsImageGeneration ? (chatFiles ?? []).filter(file => !isChatImage(file.name)) : (chatFiles ?? []);
         const hasInlineAttachments = (chatFiles && chatFiles.length > 0) || uploadingFiles.length > 0;
         const hasSelectionTags = hasMountedKbs || hasInlineAttachments;
 
@@ -635,10 +640,10 @@ const AiChatInput = memo(
                         (elevated || hasSelectionTags) && "shadow-[0_0_8px_rgba(3,7,117,0.05)]",
                     )}
                 >
-                    {hasInlineAttachments && (
+                    {(!!railFiles.length || !!uploadingFiles.length) && (
                         <AttachmentBar
                             uploadingFiles={uploadingFiles}
-                            files={chatFiles || []}
+                            files={railFiles}
                             onRemoveFile={disabled || blockedByRun ? undefined : (file) => {
                                 // clientId, not name: a folder upload can carry the
                                 // same file name in several subdirectories.
@@ -671,6 +676,7 @@ const AiChatInput = memo(
                             hideTrigger
                             hideList
                             uploadMode="workstation"
+                            imageChoices={supportsImageGeneration ? imageChoices ?? [] : undefined}
                             allowFolderUpload={taskMode}
                             uploadSizeLimits={resolveUploadSizeLimits(envConfig)}
                             size={envConfig?.uploaded_files_maximum_size || 200}
@@ -692,35 +698,9 @@ const AiChatInput = memo(
                                     }));
                                 setUploadingFiles(pending);
 
-                                const completed = currentFiles
-                                    .filter((f) => !f?.isUploading && f?.filePath)
-                                    .map((f) => ({
-                                        clientId: String(f.id),
-                                        file_id: f.fileId || f.id,
-                                        filepath: f.filePath,
-                                        type: f.type,
-                                        name: f.name,
-                                        filename: f.name,
-                                        file_name: f.name,
-                                        // Folder upload: kept for the chip grouping AND threaded
-                                        // to the backend so the workspace rebuilds the tree.
-                                        relative_path: f.relativePath && f.relativePath !== f.name
-                                            ? f.relativePath
-                                            : undefined,
-                                        size: f.size,
-                                        parsing_status: f.parsingStatus || 'completed',
-                                        parsingState:
-                                            f.parsingStatus && !['completed', 'failed'].includes(f.parsingStatus)
-                                                ? 'parsing'
-                                                : undefined,
-                                        previewUrl: f.previewUrl,
-                                        mediaPreviewUrl: f.mediaPreviewUrl,
-                                        mediaCoverUrl: f.mediaCoverUrl,
-                                        cover_filepath: f.cover_filepath,
-                                        mediaDurationSec: f.mediaDurationSec,
-                                    }));
+                                const completed = completedAttachments(currentFiles);
                                 if (completed.length) {
-                                    setFileUploading(pending.length > 0);
+                                    setFileUploading(pending.length > 0 || currentFiles.some(file => file.uploadError && isChatImage(file.name)));
                                     setChatFiles(completed);
                                 }
                             }}

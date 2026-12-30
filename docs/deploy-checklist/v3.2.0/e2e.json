@@ -2327,15 +2327,17 @@
         "点击工具卡片右侧的设置图标（悬停提示「编辑」），选择服务商，填写 API Key 等必填项后保存",
         "编辑一个测试助手，在「工具与技能」中添加这些工具",
         "在「调试预览」中依次提问：搜索今天的一条新闻；读取指定网址并总结正文；画一只猫",
-        "如果客户还启用了其他第三方工具，为每个工具各提一个能触发它的问题"
+        "如果客户还启用了其他第三方工具，为每个工具各提一个能触发它的问题",
+        "如果模型支持参考图，按顺序上传两张差异明显的图片，要求沿用图一主体和图二背景。下载成图，下一轮把成图作为原图再编辑。移除一张已选原图后复测。"
       ],
       "expected": [
         "联网搜索的回答给出带来源链接的新闻",
         "网页读取的回答复述了该网址的正文内容",
         "图像生成返回一张可以打开的图片",
-        "其他已启用的工具都返回了真实数据，没有鉴权失败或超时提示"
+        "其他已启用的工具都返回了真实数据，没有鉴权失败或超时提示",
+        "只出现一个生图工具。服务收到原图字节和正确顺序，成图可预览、下载和复用。已选原图失效时明确指出原因，不悄悄改成纯文字生图。"
       ],
-      "failure_hint": "提示「网页读取尚未配置」或搜索结果为空：对应工具的 API Key 没填。保存图像生成配置时报设置无效：API 地址、Key 或模型名填错（不支持 Azure）。工具超时或连不上：服务器没有外网出口；离线环境应在交付时下线这些工具。",
+      "failure_hint": "提示「网页读取尚未配置」或搜索结果为空：对应工具的 API Key 没填。保存图像生成配置时报设置无效：API 地址、Key 或模型名填错（不支持 Azure）。工具超时或连不上：服务器没有外网出口；离线环境应在交付时下线这些工具。 多图编辑失败时核对模型的编辑能力、文件权限和生命周期。",
       "automation_hint": "GET /api/v1/tool?is_preset=1 检查 extra；GET /api/v1/tool/{id}/web-search/settings；POST /api/v1/tool/config 校验图像生成；助手 WS 冒烟",
       "covers": [
         "APP-005",
@@ -2352,12 +2354,13 @@
     {
       "journey": "开放 API 与集成",
       "title": "管理员导入客户自有接口为 API 工具或接入 MCP 服务，并测试调用成功",
-      "role": "超级管理员",
+      "role": "超级管理员、普通用户",
       "level": "可选",
       "condition": "客户需要导入自有 OpenAPI 接口，或者接入 MCP 服务（SSE / Streamable HTTP）时",
       "preconditions": [
         "客户提供一个服务器能访问的测试接口及其 OpenAPI Schema，或者一个 MCP 服务地址",
-        "接口和 MCP 地址使用内网 IP 或服务名，不使用 localhost、127.0.0.1 或 169.254.x.x"
+        "接口和 MCP 地址使用内网 IP 或服务名，不使用 localhost、127.0.0.1 或 169.254.x.x",
+        "测试用户 OAuth 时另备已登记的 HTTPS MCP 服务、部署密钥环、两个已关联员工和仅本人可见的测试工单。仅用专用测试数据。"
       ],
       "steps": [
         "在管理后台点击左侧菜单「构建」，在顶部切换到「工具与技能」",
@@ -2366,19 +2369,22 @@
         "在「可用工具」表中对任意一个接口点击「测试」，在弹窗中填写参数值，再点击弹窗里的「测试」",
         "关闭测试弹窗，点击「保存」",
         "在左侧点击「MCP工具」，再点击「添加MCP服务器」",
-        "填写「名称」，在「MCP服务器配置」中粘贴 mcpServers JSON（type 为 sse 或 streamable，url 为 MCP 服务地址），然后点击「可用工具」右侧的「刷新」",
+        "使用服务身份时，填写名称和 mcpServers JSON，选择 sse 或 streamable 服务地址，刷新可用工具。",
         "对列出的任意一个工具点击「测试」，填写参数后点击弹窗里的「测试」；关闭弹窗，点击「保存」",
-        "在 MCP 工具列表上方，点击「添加MCP服务器」旁边的「刷新」"
+        "在 MCP 工具列表上方，点击「添加MCP服务器」旁边的「刷新」",
+        "使用用户 OAuth 时，新建草稿，核对回调地址，完成发现、本人授权和只读预览，勾选工具并确认启用。",
+        "两个普通员工分别在同一助手查工单，连接后先不继续，再继续查询。另发一次关闭测试工单请求，核对参数并确认。到个人设置断开其一。"
       ],
       "expected": [
         "粘贴 Schema 后，「可用工具」表列出接口的名称、描述、方法和路径",
         "测试弹窗的「测试结果」中显示接口的真实响应",
         "API 工具保存后提示「保存成功」，「API工具」列表中出现该工具",
         "MCP 配置刷新后「可用工具」列出工具，测试能返回结果；保存后提示「保存成功」",
-        "点击列表上方「刷新」后提示「刷新成功」，没有「工具获取失败」提示"
+        "点击列表上方「刷新」后提示「刷新成功」，没有「工具获取失败」提示",
+        "预览和授权回调均无业务调用，只有本人继续后才各得到自己的工单，写入需要单独确认。断开后旧卡片失效，另一员工不受影响。"
       ],
-      "failure_hint": "提示「工具请求的目标地址不被允许，请联系管理员」：地址解析到了 localhost、127.x、169.254.x 等本机或链路本地地址，要改成主机内网 IP 或服务名（内网私有地址允许）。提示「系统不允许使用 stdio 模式 MCP 工具」：MCP 配置用了 command 方式，要改成 sse 或 streamable。提示「无法连接 MCP 服务，请检查服务地址及网络。」或超时：服务器到目标服务的网络不通。API 工具测试报无权限：测试接口只允许全局超级管理员调用。",
-      "automation_hint": "POST /api/v1/tool/schema；POST /api/v1/tool/test；POST /api/v1/tool；POST /api/v1/tool/mcp/schema；POST /api/v1/tool/mcp/test；POST /api/v1/tool/mcp/refresh。侧栏菜单文字中间含 U+2002 空格（「构建」实际为「构  建」），按文字定位前先去掉空格",
+      "failure_hint": "提示「工具请求的目标地址不被允许，请联系管理员」：地址解析到了 localhost、127.x、169.254.x 等本机或链路本地地址，要改成主机内网 IP 或服务名（内网私有地址允许）。提示「系统不允许使用 stdio 模式 MCP 工具」：MCP 配置用了 command 方式，要改成 sse 或 streamable。提示「无法连接 MCP 服务，请检查服务地址及网络。」或超时：服务器到目标服务的网络不通。API 工具测试报无权限：测试接口只允许全局超级管理员调用。 员工授权模式请核对部署信任配置、回调、员工唯一标识和第三方权限。未核实本人时禁止替用服务身份。",
+      "automation_hint": "POST /api/v1/tool/schema；POST /api/v1/tool/test；POST /api/v1/tool；POST /api/v1/tool/mcp/schema；POST /api/v1/tool/mcp/test；POST /api/v1/tool/mcp/refresh。侧栏菜单文字中间含 U+2002 空格（「构建」实际为「构  建」），按文字定位前先去掉空格。员工授权走 /api/v1/tool/mcp/oauth 及 /api/v1/tool/mcp/pending。",
       "covers": [
         "APP-027",
         "APP-028",
@@ -7669,11 +7675,11 @@
         "图像生成分类 extra: openai_api_base、openai_api_key、model（不支持 Azure）"
       ],
       "method": "API",
-      "steps": "POST /api/v1/tool/config {tool_id:<图像生成分类 id>, extra:{...}} 会校验；或 GET /api/v1/tool?is_preset=1 检查 extra 三项非空；冒烟：助手挂载图像生成请求画一张图",
+      "steps": "POST /api/v1/tool/config {tool_id:<图像生成分类 id>, extra:{...}} 会校验；或 GET /api/v1/tool?is_preset=1 检查 extra 三项非空；冒烟：助手挂载图像生成请求画一张图。多图传输和复用按 E2E-071 人工核对。",
       "expected": "返回图片链接(存 MinIO)",
       "symptom": "15033「Invalid image generation settings. Check the API address, API key and model」",
-      "evidence": "src/backend/bisheng_langchain/gpts/tools/image_generation/tool.py:19-35；src/backend/bisheng_langchain/gpts/load_tools.py:97-106；src/backend/bisheng/common/errcode/tool.py:102",
-      "note": "",
+      "evidence": "src/backend/bisheng/selfcheck/domain/checks/app/tools.py:209、src/backend/bisheng_langchain/gpts/tools/image_generation/tool.py、src/backend/bisheng/tool/domain/services/image_runtime.py",
+      "note": "检查图像生成工具的地址、API Key 和模型，兼容旧版标识。只用文字生成一次测试图并检查返回，生成文件存入临时桶时检查对象存在。参考图链路另按 E2E-071 验收。",
       "source": "领域梳理",
       "merged": [],
       "covered_by": [
@@ -7778,8 +7784,8 @@
       "steps": "GET /api/v1/tool?is_preset=0 与 MCP 类工具列表，检查 server_host / url 不含 localhost、127.、169.254.",
       "expected": "无 loopback/link-local 地址",
       "symptom": "调用返回 15037「Tool request destination is not permitted. Contact an administrator.」",
-      "evidence": "src/backend/bisheng_langchain/utils/egress_policy.py:115-122,160；src/backend/bisheng/tool/domain/services/egress.py:10-22",
-      "note": "",
+      "evidence": "src/backend/bisheng_langchain/utils/egress_policy.py:125、src/backend/bisheng_langchain/utils/egress_policy.py:115、src/backend/bisheng/tool/domain/services/egress.py:13、src/backend/bisheng/selfcheck/domain/checks/app/tools.py:302、src/backend/bisheng/mcp_manage/oauth.py",
+      "note": "跨租户读取 API 和 MCP 的服务地址。员工授权模式还要核对本租户的信任配置，检查签发方、授权、换令牌、身份和可选撤销地址。当前节点无法解析或命中出站限制则失败。",
       "source": "领域梳理",
       "merged": [],
       "covered_by": [
@@ -8233,7 +8239,7 @@
       "id": "APP-028",
       "domain": "应用构建与发布",
       "module": "MCP 管理",
-      "feature": "MCP 服务（SSE/Streamable HTTP）接入与工具调用",
+      "feature": "按服务身份或用户 OAuth 验证 MCP 接入",
       "level": "可选",
       "condition": "客户需要接入 MCP 服务时（不支持 stdio）",
       "layer": "功能冒烟",
@@ -8242,14 +8248,15 @@
       ],
       "config": [
         "MCP 服务 url 可达（非 loopback）",
-        "mcpServers JSON 配置"
+        "mcpServers JSON 配置",
+        "用户 OAuth 另需受信目标、OAuth 客户端、员工映射及外部密钥环"
       ],
       "method": "API",
-      "steps": "1) POST /api/v1/tool/mcp/schema {file_content:'{\"mcpServers\":{\"x\":{\"type\":\"sse\",\"url\":\"http://...\"}}}'}；2) POST /api/v1/tool 保存(is_preset=2)；3) POST /api/v1/tool/mcp/test {openapi_schema,extra:{name,...},request_params}；4) POST /api/v1/tool/mcp/refresh 返回失败列表为空",
+      "steps": "1) POST /api/v1/tool/mcp/schema {file_content:'{\"mcpServers\":{\"x\":{\"type\":\"sse\",\"url\":\"http://...\"}}}'}；2) POST /api/v1/tool 保存(is_preset=2)；3) POST /api/v1/tool/mcp/test {openapi_schema,extra:{name,...},request_params}；4) POST /api/v1/tool/mcp/refresh 返回失败列表为空。用户 OAuth 按 E2E-072 单独验证本人授权、继续及断开。",
       "expected": "能列出工具并调用成功",
       "symptom": "15025 stdio 不支持；15026 连不上；15027 超时；15028 鉴权；15030 协议不匹配；15031 URL 非法",
-      "evidence": "src/backend/bisheng/tool/api/tool.py:156-224；src/backend/bisheng/tool/domain/services/tool.py:468-510；src/backend/bisheng/mcp_manage/manager.py:12-58；src/backend/bisheng/common/errcode/tool.py:62-90",
-      "note": "",
+      "evidence": "src/backend/bisheng/selfcheck/domain/checks/app/tools.py:362、src/backend/bisheng/mcp_manage/manager.py、src/backend/bisheng/mcp_manage/oauth.py、src/backend/bisheng/tool/domain/services/mcp_oauth.py",
+      "note": "服务身份模式按原配置连接并列出工具。员工授权模式只读受信资源和授权方的公开元数据，校验端点与 PKCE 支持。自检不使用个人连接，不执行业务或刷新工具目录。未配置跳过，stdio 不支持。",
       "source": "领域梳理",
       "merged": [],
       "covered_by": [

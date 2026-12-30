@@ -116,7 +116,7 @@ def _check_peer(response, target):
 
 
 @contextmanager
-def public_stream(url: str, *, headers=None, allow_intranet: bool | None = None):
+def public_stream(url: str, *, headers=None, allow_intranet: bool | None = None, max_redirects: int = MAX_REDIRECTS):
     current = url
     try:
         with httpx.Client(
@@ -126,7 +126,7 @@ def public_stream(url: str, *, headers=None, allow_intranet: bool | None = None)
             timeout=30,
             limits=httpx.Limits(max_keepalive_connections=0),
         ) as client:
-            for _ in range(MAX_REDIRECTS + 1):
+            for _ in range(max_redirects + 1):
                 target = resolve_download(current, allow_intranet)
                 pinned, authority = _connection(target)
                 request_headers = dict(headers or {})

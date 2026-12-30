@@ -604,6 +604,7 @@ class LinsightWorkflowTask:
         * every exit ends in ``on_run_finished`` (idle or relay), except a run
           parked on ask_user (``park``) and a cancelled worker (the lease lapses).
         """
+        from bisheng.tool.domain.services.mcp_turn import planned_turn, turn_scope
         from bisheng.workstation.domain.services.run_lease import LEASE_SECONDS
 
         # T038: the acceptance time must be read before ``claim`` renews the lease.
@@ -626,7 +627,8 @@ class LinsightWorkflowTask:
             await run.open(
                 resume=bool(getattr(self, "_unified_resume", False)), answer=getattr(self, "_unified_answer", None)
             )
-            yield
+            with turn_scope(await planned_turn(run)):
+                yield
         except (UserTerminationError, TaskAlreadyInProgressError):
             raise
         except asyncio.CancelledError:
@@ -2295,6 +2297,17 @@ class LinsightWorkflowTask:
         if unified is not None:
             unified.bind_citation_scope(citation_scope)
         backend = self._workspace_backend(session_model, minio, citation_scope=citation_scope)
+        from bisheng.linsight.domain.services.image_files import workspace_session
+
+        images = workspace_session(
+            backend,
+            getattr(session_model, "files", None) or [],
+            user_id=getattr(session_model, "user_id", None),
+            tenant_id=current_tenant_id.get(),
+            scope=f"planned:{session_model.id}:{getattr(unified, 'run_id', '')}",
+            text=getattr(session_model, "question", None) or "",
+        )
+        tools = [images.bind(tool) for tool in tools]
         # Directories already recorded by the pre-tool provision are left as they
         # are. skills_present stays true when that earlier copy filled the snapshot.
         skills = await self._provision_session_skills(session_model)
@@ -2324,7 +2337,7 @@ class LinsightWorkflowTask:
             inbox=self._inbox_middleware(),
             custom_system_prompt=persona,
             # F006 decisions 18 / 20: on-demand tools; a relay keeps what was loaded.
-            deferred=getattr(self, "_deferred_pool", None),
+            deferred=images.bind_pool(getattr(self, "_deferred_pool", None)),
             keep_loaded=bool(getattr(unified, "relay", False)),
         )
 

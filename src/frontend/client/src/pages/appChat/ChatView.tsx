@@ -18,6 +18,8 @@ import {
 import usePrefersMobileLayout from "~/hooks/usePrefersMobileLayout";
 import { NotificationSeverity } from "~/common";
 import { useToastContext } from "~/Providers";
+import { McpPending } from '@bisheng/chat/mcp';
+import { mcpActions } from '~/api/mcp';
 import { importMessagesToKnowledgeApi, listUploadableSpacesApi } from "~/api/messageExport";
 import { showApiError } from "~/api/request";
 import {
@@ -225,6 +227,8 @@ export default function ChatView({ data, cid, v, readOnly, isGuestMode = false, 
                     />
                   </div>
                 )}
+                {!readOnly && !isGuestMode && v === 'v1' &&
+                  <McpPending chatId={cid} active={!!(running?.running || running?.showStop)} actions={mcpActions} translate={localize} />}
                 {!readOnly &&
                   (cid && selectionState.active && selectionState.chatId === cid ? (
                     /* F028: input is replaced by the selection toolbar at 100% width */

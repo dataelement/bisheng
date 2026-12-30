@@ -1,6 +1,6 @@
 import json
 
-from bisheng.common.errcode.tool import ToolMcpStdioError
+from bisheng.common.errcode.tool import McpOAuthError, ToolMcpStdioError
 from bisheng.mcp_manage.clients.base import BaseMcpClient
 from bisheng.mcp_manage.clients.sse import SseClient
 from bisheng.mcp_manage.clients.streamable import StreamableClient
@@ -13,6 +13,9 @@ class ClientManager:
         if isinstance(client_json, str):
             client_json = json.loads(client_json)
 
+        if client_json.get("auth_mode") == "user_oauth":
+            # No static connection, discovery, test or retry may impersonate a user.
+            raise McpOAuthError("identity")
         mcp_servers = client_json["mcpServers"]
         client_type = McpClientType.SSE.value
         client_kwargs = {}

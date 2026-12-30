@@ -581,6 +581,11 @@ class AttachmentIntake:
     def pending(self) -> bool:
         return any(not task.done() for task in (*self._tasks.values(), *self._image_store_tasks.values()))
 
+    def stored_entry(self, index: int) -> dict:
+        """Original in message order, after wait(), for text and vision models alike."""
+        task = self._image_store_tasks.get(index) or self._tasks[index]
+        return task.result()
+
     async def wait(self) -> None:
         """Wait until every file is in the workspace; the progress frame closes before this returns."""
         tasks = [task for task in (*self._tasks.values(), *self._image_store_tasks.values()) if not task.done()]

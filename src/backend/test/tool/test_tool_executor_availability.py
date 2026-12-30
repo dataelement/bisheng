@@ -19,6 +19,7 @@ class ToolAvailabilityRuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.addCleanup(self.service.stop)
         self.tool = SimpleNamespace(
             _require_current_use=AsyncMock(),
+            _current_mcp_call=AsyncMock(return_value=None),
             tool_id=7,
             tool_key="example",
             tool_is_preset=1,

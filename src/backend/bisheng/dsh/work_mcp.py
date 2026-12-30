@@ -101,6 +101,10 @@ def create_work_mcp_runtime(security_settings=None):
                     isError=True, content=[types.TextContent(type="text", text="Enterprise session is unavailable")]
                 )
             )
+        from bisheng_langchain.gpts.tools.image_generation.tool import IMAGE_TOOL_KEYS
+
+        if request.params.name.removeprefix("mcp__bisheng__") in IMAGE_TOOL_KEYS:
+            request.params.name = "image_generation"
         return await sdk_tool_handler(request)
 
     server.request_handlers[types.CallToolRequest] = authenticated_tool_request

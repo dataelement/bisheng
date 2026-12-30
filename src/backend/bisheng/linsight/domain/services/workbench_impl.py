@@ -1,5 +1,6 @@
-# ruff: noqa: RUF001, RUF003
+# ruff: noqa: RUF001
 import asyncio
+import hashlib
 import mimetypes
 import os
 import time
@@ -1631,6 +1632,8 @@ class LinsightWorkbenchImpl:
         )
 
         entry["workspace_path"] = f"/{rel_path}"
+        if not as_markdown and filename.rsplit(".", 1)[-1].lower() in cls._IMAGE_EXTS:
+            entry["image_content_hash"] = hashlib.sha256(file_bytes).hexdigest()
         entry["markdown_filename"] = filename
         if as_markdown:
             text = file_bytes.decode("utf-8", errors="replace")
@@ -1693,6 +1696,8 @@ class LinsightWorkbenchImpl:
                 content_type=content_type,
             )
             entry["raw_workspace_path"] = f"/{rel_path}"
+            if raw_filename.rsplit(".", 1)[-1].lower() in cls._IMAGE_EXTS:
+                entry["image_content_hash"] = hashlib.sha256(raw_bytes).hexdigest()
             entry["raw_filename"] = raw_filename
         except Exception:
             logger.exception("failed to carry original {} into workspace {}", original_object, chat_id)

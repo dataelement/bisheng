@@ -439,6 +439,9 @@ async def read_file_directory(file_dir: str) -> list[dict[str, Any]]:
     return file_details
 
 
+_IMAGE_BATCH = re.compile(r"image_([0-9a-f]{32})_[0-9]{3}\.(?:png|jpg|webp)$")
+
+
 def select_deliverables(
     file_details: list[dict], baseline_paths: set[str] | dict[str, str] | None = None
 ) -> list[dict]:
@@ -516,6 +519,16 @@ def select_deliverables(
     # A draft with a rendered sibling (报告.md next to 报告.docx) sorts after it.
     sort_keys = _deliverable_sort_keys(selected)
     selected.sort(key=lambda info: sort_keys[id(info)])
+    # A provider's ordered image set occupies the same slots as before. Sorting
+    # by descending file mtime alone would reverse that set on the task endpoint.
+    positions = {}
+    for index, info in enumerate(selected):
+        if match := _IMAGE_BATCH.fullmatch(info.get("file_name") or ""):
+            positions.setdefault(match[1], []).append(index)
+    for indexes in positions.values():
+        ordered = sorted((selected[i] for i in indexes), key=lambda item: item["file_name"])
+        for index, item in zip(indexes, ordered, strict=True):
+            selected[index] = item
     return selected
 
 
@@ -541,6 +554,10 @@ async def get_final_result_file(
     for file_info in select_deliverables(file_details, baseline_paths):
         reason = deliverable_format_error(file_info)
         if reason:
+            if _IMAGE_BATCH.fullmatch(file_info.get("file_name") or ""):
+                from bisheng_langchain.gpts.tools.image_generation.tool import ImageGenerationError
+
+                raise ImageGenerationError("成图已损坏，无法交付。")
             logger.warning(
                 "[linsight-invalid-deliverable] session={} dropping {!r}: {}",
                 session_model.id,
@@ -581,6 +598,13 @@ async def get_final_result_file(
         upload_tasks = [upload_file_to_minio(final_file_info) for final_file_info in final_result_files]
 
         upload_results = await asyncio.gather(*upload_tasks, return_exceptions=True)
+        if any(
+            _IMAGE_BATCH.fullmatch(item["file_name"]) and not isinstance(uploaded, dict)
+            for item, uploaded in zip(final_result_files, upload_results, strict=True)
+        ):
+            from bisheng_langchain.gpts.tools.image_generation.tool import ImageGenerationError
+
+            raise ImageGenerationError("成图保存不完整，请核实任务状态。")
 
         # Filter failed uploads
         final_result_files = [

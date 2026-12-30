@@ -343,3 +343,28 @@ async def test_real_ipv6_connection_uses_frozen_answer(raw_upstream):
         pytest.skip(f"IPv6 loopback unavailable: {exc}")
     response = await module.arequest("GET", url)
     assert response.body == b"v6"
+
+
+async def test_oauth_form_post_uses_pinned_transport_without_query_credentials(raw_upstream):
+    """F029 AC-30. Registration and token form fields must stay in the POST body."""
+    from urllib.parse import parse_qs
+
+    captured = {}
+
+    async def handle(reader, writer):
+        lines = (await reader.readuntil(b"\r\n\r\n")).decode("ascii").split("\r\n")
+        captured["request"] = lines[0]
+        headers = dict(line.split(": ", 1) for line in lines[1:] if line)
+        captured["content_type"] = headers["Content-Type"]
+        body = await reader.readexactly(int(headers["Content-Length"]))
+        captured["form"] = parse_qs(body.decode("ascii"))
+        writer.write(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}")
+        await writer.drain()
+
+    module, url = await raw_upstream(handle)
+    form = {"resource": "https://tickets.example/mcp", "code": "one-use+value", "grant_type": "authorization_code"}
+    result = await module.arequest("POST", url + "/token", data=form)
+    assert result.status == 200
+    assert captured["request"] == "POST /token HTTP/1.1"
+    assert captured["content_type"] == "application/x-www-form-urlencoded"
+    assert captured["form"] == {name: [value] for name, value in form.items()}

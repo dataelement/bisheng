@@ -4,7 +4,9 @@ import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "re
 import { isApiError } from "@bisheng/api-client";
 import { Button } from "@bisheng/ui";
 import { uploadChatFile } from "~/api/apps";
-import { isFileNameAccepted } from "~/common/chatAccept";
+import { ImageReferenceStrip } from "~/components/Chat/attachments/ImageReferenceStrip";
+import { completedAttachments, moveImage } from "~/components/Chat/attachments/imageReferences";
+import { isChatImage, isFileNameAccepted } from "~/common/chatAccept";
 import { MediaAttachmentChip } from "~/components/Chat/attachments/MediaAttachmentChip";
 import { FileUploadThumbnail } from "~/components/Chat/attachments/UploadAttachmentThumbnail";
 import { AttachmentIcon } from "~/components/svg";
@@ -52,11 +54,6 @@ const unwrapUploadPayload = (response: any) => {
     return response ?? {};
 };
 
-const notifyUploadedFiles = (getUploadedFileIds: () => any[], onChange: (files: any) => void) => {
-    const uploaded = getUploadedFileIds();
-    onChange(uploaded.length ? uploaded : []);
-};
-
 const logUploadStage = (fileName: string, stage: string, startedAt: number, extra?: Record<string, unknown>) => {
     const elapsedMs = Math.round(performance.now() - startedAt);
     console.info(`[client.media_upload] STAGE ${stage} elapsed_ms=${elapsedMs} file=${fileName}`, extra ?? '');
@@ -76,7 +73,7 @@ const checkFileType = (file, accepts) => {
 // @accepts '.png,.jpg'
 // `hideTrigger` hides the built-in attachment icon; caller invokes
 // `openPicker()` via the imperative ref (e.g. from the "+" menu).
-const InputFiles = forwardRef(({ v, showVoice, accepts, disabled = false, size, uploadSizeLimits, onChange, onFilesStateChange, uploadMode, uploadFile, allowFolderUpload = false, hideTrigger = false, hideList = false }, ref) => {
+const InputFiles = forwardRef(({ v, showVoice, accepts, disabled = false, size, uploadSizeLimits, onChange, onFilesStateChange, uploadMode, uploadFile, imageChoices = undefined, allowFolderUpload = false, hideTrigger = false, hideList = false }, ref) => {
     const t = useLocalize()
     const [files, setFiles] = useState([]);
     const filesRef = useRef([]);
@@ -106,37 +103,18 @@ const InputFiles = forwardRef(({ v, showVoice, accepts, disabled = false, size, 
     // endpoint and only becomes a task at submit time. The caller knows whether
     // task mode is on; this component does not.
     const supportsFolderUpload = !!allowFolderUpload;
-    const getUploadedFileIds = () => filesRef.current
-        .filter((f) => f.id && !f.isUploading && f.filePath)
-        .map((f) => ({
-        clientId: String(f.id),
-        file_id: f.fileId || f.id,
-        filepath: f.filePath,
-        type: f.type,
-        name: f.name,
-        filename: f.name,
-        file_name: f.name,
-        context_id: f.context_id,
-        content_hash: f.content_hash,
-        warning: f.warning,
-        // Folder upload: the tree the user picked. The backend rebuilds it under
-        // the task workspace's uploads/ prefix; absent for a loose file.
-        relative_path: f.relativePath && f.relativePath !== f.name ? f.relativePath : undefined,
-        size: f.size,
-        parsing_status: f.parsingStatus || 'completed',
-        parsingState:
-            f.parsingStatus && !['completed', 'failed'].includes(f.parsingStatus)
-                ? 'parsing'
-                : undefined,
-        previewUrl: f.previewUrl,
-        mediaPreviewUrl: f.mediaPreviewUrl,
-        // Keep the local poster here: in daily chat this payload is what the
-        // composer renders once an upload completes. A `blob:` cover is ignored
-        // by the message-side chip, so it cannot leak into a sent bubble.
-        mediaCoverUrl: f.mediaCoverUrl,
-        cover_filepath: f.cover_filepath,
-        mediaDurationSec: f.mediaDurationSec,
-    }));
+    const notifyUploadedFiles = () => {
+        const incomplete = imageChoices && (remainingUploadsRef.current > 0 ||
+            filesRef.current.some(file => isChatImage(file.name) && file.uploadError));
+        onChange(incomplete ? null : completedAttachments(filesRef.current));
+    };
+
+    const updateSelection = next => {
+        filesRef.current = next;
+        setFiles(next);
+        onFilesStateChange?.(next);
+        if (remainingUploadsRef.current === 0) notifyUploadedFiles();
+    };
 
     const handleFileChange = (selectedFiles) => {
         const validFiles = [];
@@ -153,7 +131,7 @@ const InputFiles = forwardRef(({ v, showVoice, accepts, disabled = false, size, 
         // Keyed by RELATIVE PATH, not by name: a folder upload routinely carries
         // several `summary.pdf` in different subdirectories, and a name-keyed set
         // silently dropped all but the first — data loss with no message.
-        const seenPaths = new Set(filesRef.current.map((f) => f.relativePath || f.name));
+        const seenPaths = new Set(filesRef.current.filter(file => !file.image).map((f) => f.relativePath || f.name));
         const existingMediaCount = filesRef.current.filter((f) => isMediaFileName(f.name)).length;
         let incomingMediaCount = 0;
         // Validate files based on file extensions
@@ -227,7 +205,7 @@ const InputFiles = forwardRef(({ v, showVoice, accepts, disabled = false, size, 
                 progress: 0,
                 id,
                 file,
-                previewUrl: file.type?.startsWith('image/') ? URL.createObjectURL(file) : undefined,
+                previewUrl: file.type?.startsWith('image/') || (imageChoices && isChatImage(file.name)) ? URL.createObjectURL(file) : undefined,
                 // Video blob URLs during upload can block the XHR body on some browsers.
                 mediaPreviewUrl: isMedia && !isVideo ? URL.createObjectURL(file) : undefined,
                 mediaDurationSec: undefined,
@@ -352,10 +330,7 @@ const InputFiles = forwardRef(({ v, showVoice, accepts, disabled = false, size, 
                 if (!filePath) {
                     throw new Error('upload response missing filepath');
                 }
-                logUploadStage(file.name, 'parsed_filepath', uploadStartedAt, {
-                    filepath: filePath,
-                    cover_filepath: responseData.cover_filepath,
-                });
+                logUploadStage(file.name, 'parsed_filepath', uploadStartedAt);
                 const fileId = responseData.file_id; // Server-returned file_id
                 const coverFilepath = responseData.cover_filepath;
                 const parsingStatus = responseData.parsing_status ?? 'completed';
@@ -388,7 +363,7 @@ const InputFiles = forwardRef(({ v, showVoice, accepts, disabled = false, size, 
                 // selection handler above.
 
                 remainingUploadsRef.current -= 1; // Decrease the remaining uploads count
-                if (!uploadFile || remainingUploadsRef.current === 0) notifyUploadedFiles(getUploadedFileIds, onChange);
+                if (!uploadFile || remainingUploadsRef.current === 0) notifyUploadedFiles();
                 logUploadStage(file.name, 'state_committed', uploadStartedAt);
             }).catch((e) => {
                 if (removedIdsRef.current.has(id)) {
@@ -401,7 +376,7 @@ const InputFiles = forwardRef(({ v, showVoice, accepts, disabled = false, size, 
                 }
                 logUploadStage(file.name, 'failed', uploadStartedAt);
                 const fallback = t('com_inputfiles_upload_failed', { 0: file.name });
-                if (uploadFile) {
+                if (uploadFile || (imageChoices && isChatImage(file.name))) {
                     const reason = isApiError(e)
                         ? e.httpStatus === 413 ? t('api_errors.assistantAttachmentTooLarge') : e.message
                         : fallback;
@@ -412,12 +387,12 @@ const InputFiles = forwardRef(({ v, showVoice, accepts, disabled = false, size, 
                     setFiles(next);
                     onFilesStateChange?.(next);
                     remainingUploadsRef.current -= 1;
-                    if (remainingUploadsRef.current === 0) notifyUploadedFiles(getUploadedFileIds, onChange);
+                    if (remainingUploadsRef.current === 0) notifyUploadedFiles();
                     return;
                 }
                 showToast({ message: fallback, status: 'warning' });
                 handleFileRemove(id);
-                notifyUploadedFiles(getUploadedFileIds, onChange);
+                notifyUploadedFiles();
             }).finally(() => {
                 uploadControllersRef.current.delete(id);
                 removedIdsRef.current.delete(id);
@@ -442,7 +417,7 @@ const InputFiles = forwardRef(({ v, showVoice, accepts, disabled = false, size, 
             : Promise.all(validFiles.map((item) => uploadOne(item)));
 
         uploadTask.then(() => {
-            notifyUploadedFiles(getUploadedFileIds, onChange);
+            notifyUploadedFiles();
         });
     };
 
@@ -512,7 +487,7 @@ const InputFiles = forwardRef(({ v, showVoice, accepts, disabled = false, size, 
         supportsFolderUpload,
         clear: () => {
             filesRef.current.forEach(f => {
-                if (f.previewUrl) URL.revokeObjectURL(f.previewUrl);
+                if (f.previewUrl?.startsWith('blob:')) URL.revokeObjectURL(f.previewUrl);
                 if (f.mediaPreviewUrl) URL.revokeObjectURL(f.mediaPreviewUrl);
                 if (f.mediaCoverUrl?.startsWith('blob:')) URL.revokeObjectURL(f.mediaCoverUrl);
             });
@@ -531,7 +506,7 @@ const InputFiles = forwardRef(({ v, showVoice, accepts, disabled = false, size, 
             controller.abort();
         }
         filesRef.current.forEach(f => {
-            if (f.previewUrl) URL.revokeObjectURL(f.previewUrl);
+            if (f.previewUrl?.startsWith('blob:')) URL.revokeObjectURL(f.previewUrl);
             if (f.mediaPreviewUrl) URL.revokeObjectURL(f.mediaPreviewUrl);
             if (f.mediaCoverUrl?.startsWith('blob:')) URL.revokeObjectURL(f.mediaCoverUrl);
         });
@@ -550,22 +525,12 @@ const InputFiles = forwardRef(({ v, showVoice, accepts, disabled = false, size, 
             removedIdsRef.current.add(String(clientId));
             uploadControllersRef.current.get(String(clientId))?.abort();
         }
-        if (removed?.previewUrl) URL.revokeObjectURL(removed.previewUrl);
+        if (removed?.previewUrl?.startsWith('blob:')) URL.revokeObjectURL(removed.previewUrl);
         if (removed?.mediaPreviewUrl) URL.revokeObjectURL(removed.mediaPreviewUrl);
         if (removed?.mediaCoverUrl?.startsWith('blob:')) URL.revokeObjectURL(removed.mediaCoverUrl);
         const res = filesRef.current.filter(file => String(file.id) !== String(clientId));
-        filesRef.current = res
-        setFiles(res);
-        onFilesStateChange?.(res);
-
-        // If we manually remove a file during upload, we decrease the remaining upload counter
         if (removed?.isUploading) remainingUploadsRef.current = Math.max(remainingUploadsRef.current - 1, 0);
-
-        if (remainingUploadsRef.current === 0) {
-            // If no files remain, trigger onChange immediately
-            const uploadedFileIds = getUploadedFileIds();
-            onChange(uploadedFileIds); // Trigger onChange with uploaded file IDs
-        }
+        updateSelection(res);
     };
 
     const renderInlineFileChip = (file, index) => {
@@ -616,12 +581,21 @@ const InputFiles = forwardRef(({ v, showVoice, accepts, disabled = false, size, 
         );
     };
 
+    const inline = imageChoices ? files.filter(file => file.uploadError ||
+        (!hideList && (file.isUploading || !isChatImage(file.name)))) : hideList ? [] : files;
     return (
-        <div hidden={hideTrigger && hideList}>
+        <div className={imageChoices ? "w-full min-w-0" : undefined} hidden={hideTrigger && hideList && !imageChoices}>
+            {imageChoices && <ImageReferenceStrip files={files} choices={imageChoices}
+                disabled={disabled || files.some(file => file.isUploading)}
+                onAdd={file => {
+                    if (!filesRef.current.some(item => item.id === file.id)) updateSelection([...filesRef.current, file]);
+                }}
+                onRemove={handleFileRemove}
+                onMove={(id, offset) => updateSelection(moveImage(filesRef.current, id, offset))} />}
             {/* Displaying files */}
-            {!hideList && !!files.length && (
+            {!!inline.length && (
                 <div className="flex max-w-full gap-2 overflow-x-auto overflow-y-hidden p-2 pb-3">
-                    {files.map(renderInlineFileChip)}
+                    {inline.map(renderInlineFileChip)}
                 </div>
             )}
 

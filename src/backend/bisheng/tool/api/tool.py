@@ -10,6 +10,7 @@ from bisheng.common.schemas.api import UnifiedResponseModel, resp_200
 from bisheng.mcp_manage.langchain.tool import McpTool
 from bisheng.mcp_manage.manager import ClientManager
 from bisheng.role.domain.services.quota_service import QuotaResourceType, require_quota
+from bisheng.tool.api import mcp_oauth, mcp_pending
 from bisheng.tool.domain.models.gpts_tools import GptsToolsTypeRead
 from bisheng.tool.domain.schemas import TestToolReq
 from bisheng.tool.domain.services.egress import map_tool_egress_error
@@ -24,6 +25,8 @@ from bisheng_langchain.utils.egress_policy import DestinationDenied
 from bisheng_langchain.utils.safe_http_errors import RequestFailed, RequestTimeout, ResponseTooLarge
 
 router = APIRouter(prefix="/tool", tags=["Tool"])
+router.include_router(mcp_oauth.router)
+router.include_router(mcp_pending.router)
 
 
 @router.get("/{tool_type_id}/web-search/settings")
@@ -132,10 +135,11 @@ async def update_tool_type(
     request: Request, login_user: UserPayload = Depends(UserPayload.get_login_user), req: dict = Body(default={})
 ):
     """Custom field updated.tool"""
+    confirmed = req.pop("confirm_auth_change", False) is True
     req = GptsToolsTypeRead(**req)
     services = ToolServices(request=request, login_user=login_user)
 
-    return resp_200(data=await services.update_tools(req))
+    return resp_200(data=await services.update_tools(req, confirm_auth_change=confirmed))
 
 
 @router.delete("")

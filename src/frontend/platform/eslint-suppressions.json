@@ -1080,11 +1080,6 @@
       "count": 1
     }
   },
-  "src/pages/BuildPage/tools/EditMcp.tsx": {
-    "no-console": {
-      "count": 2
-    }
-  },
   "src/pages/BuildPage/tools/EditTool.tsx": {
     "@typescript-eslint/no-explicit-any": {
       "count": 8

@@ -1,3 +1,5 @@
+import { McpPending } from '@bisheng/chat/mcp';
+import { mcpActions } from '@/controllers/API/mcp';
 import { messagesForTransport } from '@bisheng/chat/core';
 import { useRuntimeContext } from '@bisheng/chat';
 import { createAssistantRuntimeContext, touchAssistantRuntimeContext, closeAssistantRuntimeContext, uploadAssistantRuntimeFile, type RuntimeFile } from '@/controllers/API/assistantRuntime';
@@ -21,6 +23,7 @@ export default function TestChat({ assisId, guideQuestion, onClear, outdated = f
     const { assistantState } = useAssistantStore()
     const { t } = useTranslation()
     const [files, setFiles] = useState<RuntimeFile[]>([]);
+    const [contextId, setContextId] = useState('');
     const [uploading, setUploading] = useState(false);
     const picker = useRef<HTMLInputElement>(null);
     const getContext = useRuntimeContext({ identity: String(assisId), debug: true,
@@ -64,6 +67,7 @@ export default function TestChat({ assisId, guideQuestion, onClear, outdated = f
             inputs: {}
         } as any
         if (msg) msgData.inputs = { [inputKey]: msg }
+        setContextId(context.context_id);
         msgData.inputs.context_id = context.context_id;
         msgData.inputs.files = files;
         if (data) msgData.inputs.data = data
@@ -93,10 +97,12 @@ export default function TestChat({ assisId, guideQuestion, onClear, outdated = f
         </div>
         <div className="min-h-0 flex-1"><ChatComponent
             composerGuard={composerGuard}
-            composerNotice={outdated && <div data-composer-notice role="status" className="mb-2 flex min-h-10 items-center gap-3 rounded-xl bg-blue-50 py-2 pl-4 pr-3">
+            composerNotice={<>
+                <McpPending chatId={contextId} active={inputLocked} actions={mcpActions} translate={t} />
+                {outdated && <div data-composer-notice role="status" className="mb-2 flex min-h-10 items-center gap-3 rounded-xl bg-blue-50 py-2 pl-4 pr-3">
                 <span className="min-w-0 flex-1 text-body text-text-1">{t(online ? 'build.onlineNotSavable' : 'build.previewOutdated')}</span>
                 {!online && <Button size="small" variant="link" className="shrink-0" disabled={inputLocked} onClick={onApply}>{t('build.saveAndRestart')}</Button>}
-            </div>}
+            </div>}</>}
             intro={assistantState.desc || t('build.previewHint')}
             chat={assistantState}
             logo={<AppAvator id={assistantState.name} url={assistantState.viewLogo || assistantState.logo} flowType={5} className="size-9 min-w-9 rounded-md [&>svg]:size-6"></AppAvator>}

@@ -18,6 +18,8 @@
 | 记忆整理提示词 | F023-memory-prompt-setting | [需求规格](023-memory-prompt-setting/spec.md)。只扩展系统模型设置；记忆的读写规则仍归 v3.0.0 F132。 |
 | 工作流开放 API 的记忆资格 | F024-workflow-api-memory | [需求规格](024-workflow-api-memory/spec.md)。只放开代表平台用户的调用；记忆条目和整理仍归 v3.0.0 F132，调用身份仍归开放 API 鉴权。 |
 | 应用发布审批的上线失败结果 | F025-publish-failure | [需求规格](025-publish-failure/spec.md)。运行结果归运行域，发布终态归发布域，人工决定归审批中心。 |
+| 内置图像生成的参考图与成图交付 | F028-image-generation-references | [需求规格](028-image-generation-references/spec.md)。文件归属与交付访问沿用 beta1 F004-assistant-runtime-skills，工具启用沿用 beta1 F006。 |
+| 远程 MCP 服务认证方式与员工个人连接 | F029-mcp-user-oauth | [需求规格](029-mcp-user-oauth/spec.md)。平台工具准入沿用现有权限体系。第三方按实际账号决定业务权限。 |
 
 ## 表 2：跨 Feature 不变量（INV-N）
 
@@ -32,6 +34,8 @@
 | INV-DATA-01 | 通过数据源执行的查询必须经过同一个查询服务，对所有人执行数据规则，包括管理员；应用配置只能缩小范围。 | 数据源 | F017 AC-20、AC-33、AC-66 |
 | INV-KB-01 | 工作台 agent 可以检索的知识库始终不超出当前用户的查看权限；用户的选择只决定优先级，不授予权限。开放 API 只检索调用方传入的知识库。 | 知识库检索 | F021 AC-03、AC-08、AC-18 |
 | INV-APP-03 | 仅确认本次正式迭代失败且清理完成后，才在结束失败部署时清除该版本的待上线指针。新版本须独立审批。 | 应用运行、发布与审批 | F025 AC-01、AC-02 |
+| INV-IMG-01 | 明确指定的参考图须全部获准且按约定顺序使用。任一不可用则整次停止，不能静默转为文生图或把原件当成成图交付。 | 工具、助手、工作流、文件 | F028 AC-08、AC-14、AC-19、AC-21 |
+| INV-MCP-01 | 个人授权仅限已核验的实际员工和对应服务。连接失败或失效不切换到其他身份，发布工具不转授连接，第三方逐次决定业务权限。 | 工具、助手、工作流、个人连接 | F029 AC-09、AC-14、AC-20、AC-21、AC-23 |
 
 ## 表 3：Feature 依赖图
 
@@ -48,6 +52,8 @@
 | F023-memory-prompt-setting | v3.0.0 F132 | 扩展 F132 AC-106 的模型配置，内置提示词不变。 |
 | F024-workflow-api-memory | v3.0.0 F132 | 修订 F132 AC-10 和 INV-44，见[升级说明](../../docs/upgrades/v3.2.0-beta2.md)。 |
 | F025-publish-failure | 应用运行 F054、应用发布 F055、审批中心 | 复用已有状态和错误码，保持普通审批的撤回、授权和去重规则。 |
+| F028-image-generation-references | v3.1.0-beta1 F018、v3.0.0-beta1 F073、v3.2.0-beta1 F004-assistant-runtime-skills 和 F006-capability-usage-modes | 扩展 F018 的编辑范围，复用文件交付和工具准入，图像服务配置不依赖 F029。 |
+| F029-mcp-user-oauth | 现有 MCP 工具、平台用户和工具准入、beta1 F006-capability-usage-modes | 第三方需支持本人授权与核验，不依赖 F028 或 Gateway 登录改造。 |
 
 ## 已分配模块编码（MMMEE）
 
@@ -69,3 +75,4 @@ F017 使用模块编码 283。F010 沿用权限模块的错误码。
 | 2026-12-28 | 登记 F023 记忆整理提示词配置 | 系统模型设置、长期记忆整理 |
 | 2026-12-28 | 登记 F024 工作流开放 API 使用记忆，修订 v3.0.0 INV-44 | 工作流开放 API、长期记忆 |
 | 2026-12-29 | 登记 F025 应用迭代启动失败后的重提与 INV-APP-03 | 应用运行、审批中心、发布管理 |
+| 2026-12-30 | 用户确认 F028 参考图和 F029 远程 MCP 用户授权规格及对应约束 | 工具、助手、工作流、工作台、桌面 Work、开放任务 |

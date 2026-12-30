@@ -1,4 +1,4 @@
-import { buildChatAccept, canProcessChatImage, isFileNameAccepted } from "./chatAccept";
+import { hasImageGeneration, buildChatAccept, canProcessChatImage, isFileNameAccepted } from "./chatAccept";
 
 const DAILY = { enableMedia: false, includeOfd: true };
 
@@ -110,4 +110,12 @@ describe('image processing at send time', () => {
     ])('%s vision=%s parser=%s yields %s', (name, vision, parser, expected) => {
         expect(canProcessChatImage(name, vision, parser)).toBe(expected);
     });
+});
+
+it('AC-04 considers only enabled preset image generation tools', () => {
+    for (const tool_key of ['image_generation', 'dalle_image_generator']) {
+        expect(hasImageGeneration([{ is_preset: 1, children: [{ tool_key }] }])).toBe(true);
+        expect(hasImageGeneration([{ is_preset: 2, children: [{ tool_key }] }])).toBe(false);
+        expect(hasImageGeneration([{ is_preset: 1, children: [{ tool_key, enabled: false }] }])).toBe(false);
+    }
 });

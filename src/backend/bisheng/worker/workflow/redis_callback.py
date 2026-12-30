@@ -146,6 +146,12 @@ class RedisCallback(BaseCallback):
 
     async def async_get_workflow_status(self) -> dict | None:
         workflow_status = await self.redis_client.aget(self.workflow_status_key)
+        if workflow_status and (workflow_status.get("reason") or "").startswith("mcp:"):
+            from bisheng.workflow.graph.mcp_resume import TTL, _batch_id
+
+            if _batch_id(workflow_status) and time.time() - workflow_status["time"] >= TTL:
+                await self.async_set_workflow_status(WorkflowStatus.FAILED.value, "MCP confirmation expired")
+                return await self.redis_client.aget(self.workflow_status_key)
         return workflow_status
 
     def clear_workflow_status(self):

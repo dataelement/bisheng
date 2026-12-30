@@ -73,7 +73,10 @@ export const useAreaText = (getAssistantContext?: () => Promise<RuntimeContextRe
         } else {
             const data = SkillMethod.getSendParam({ flow: chatState.flow, chatId, message })
             if (chatState.flow.flow_type === FLOW_TYPES.ASSISTANT) {
-                data.inputs.files = chatFile.map(file => ({ ...file, file_url: file.file_url ?? file.filepath, file_name: file.file_name ?? file.name }));
+                data.inputs.files = chatFile.map(file => ({
+                    file_id: file.file_id, file_url: file.file_url ?? file.filepath, file_name: file.file_name ?? file.name,
+                    content_hash: file.content_hash, warning: file.warning,
+                }));
                 data.inputs.context_id = context?.context_id ?? chatFile[0]?.context_id;
             }
             setSubmitDataState({

@@ -8,6 +8,7 @@ export type SettingsPageSection =
   | "my-requests"
   | "notifications"
   | "account"
+  | "connections"
   | "ai-access"
   | "memory"
   | "desktop"
@@ -32,6 +33,7 @@ export const SETTINGS_NAV_GROUPS: SettingsNavGroup[] = [
     labelKey: "com_settings_group_personal",
     items: [
       { key: "account", labelKey: "com_account_info_title", icon: Outlined.PeopleEdit, testId: "settings-nav-account" },
+      { key: "connections", labelKey: "mcpConnections.title", icon: Outlined.PeopleSafe, testId: "settings-nav-connections" },
       { key: "ai-access", labelKey: "com_ai_access.title", icon: Outlined.Send, testId: "settings-nav-ai-access" },
       { key: "memory", labelKey: "memory.nav_title", icon: Outlined.Bulb, testId: "settings-nav-memory" },
       { key: "desktop", labelKey: "dsh_title", icon: Outlined.DeviceDesktopExchange, testId: "settings-nav-desktop" },

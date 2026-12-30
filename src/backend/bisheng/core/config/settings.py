@@ -1258,6 +1258,7 @@ class Settings(BaseModel):
     # combination of the two must boot (AC-61).
     app_runtime: AppRuntimeConf = AppRuntimeConf()
     open_mcp: OpenMcpConf = OpenMcpConf()
+    mcp_oauth: list[dict] = Field(default_factory=list, description="Trusted outbound MCP resources by tenant")
     openfga: OpenFGAConf = OpenFGAConf()
     user_tenant_sync: UserTenantSyncConf = UserTenantSyncConf()
     sso_sync: SSOSyncConf = SSOSyncConf()

@@ -1,7 +1,7 @@
-# ruff: noqa: RUF001
 """The one assistant graph execution path for applications and workflow nodes."""
 
 import asyncio
+import hashlib
 import inspect
 import json
 from dataclasses import dataclass
@@ -125,6 +125,9 @@ class AssistantRuntimeService:
                 maximum_bytes=await AttachmentService.current_maximum_bytes() if has_attachments else 50 * 1024 * 1024,
             )
             inputs, embedded_files = await self._image_inputs(messages, attachment_service, supports_vision)
+            from bisheng.tool.domain.services.image_runtime import is_image_tool
+
+            image_enabled = any(is_image_tool(tool) for tool in bound_tools)
             upstream = []
             for source in upstream_files:
                 from pathlib import Path
@@ -138,15 +141,40 @@ class AssistantRuntimeService:
                         if isinstance(source, str)
                         else source.get("file_url") or source.get("file_path") or source.get("filepath")
                     )
+                    if image_enabled and context.source_channel.startswith("workflow_"):
+                        from bisheng.core.storage.minio.signed_reference import verify_signed_reference
+
+                        verify_signed_reference(reference, await get_minio_storage())
                     path, downloaded_name = await async_file_download(reference)
                     data = await asyncio.to_thread(Path(path).read_bytes)
+                    if (
+                        isinstance(source, dict)
+                        and source.get("content_hash")
+                        and (hashlib.sha256(data).hexdigest() != source["content_hash"])
+                    ):
+                        raise ValueError("Upstream file version changed")
                     upstream.append(
                         await asyncio.to_thread(attachment_service.add_bytes, name or downloaded_name, data)
                     )
-                except Exception:
-                    logger.exception("assistant upstream input unavailable")
+                except Exception as exc:
+                    logger.warning("assistant upstream input unavailable error={}", type(exc).__name__)
                     warnings.append(f"{name or 'input'} 文件无法读取，已跳过")
-            files = [*self._input_files(input_files, backend), *upstream, *embedded_files]
+            originals = await asyncio.to_thread(self._input_files, input_files, backend, attachment_service)
+            files = [*originals, *upstream, *embedded_files]
+            if context.mode != "ephemeral":
+                from bisheng.assistant.domain.services.image_files import assistant_session
+
+                if image_enabled:
+                    text = next((message.text for message in reversed(inputs) if isinstance(message, HumanMessage)), "")
+                    images = assistant_session(
+                        run,
+                        backend,
+                        context.subject.compatibility_user_id,
+                        files,
+                        text,
+                        missing=len(upstream) != len(upstream_files),
+                    )
+                    bound_tools = [images.bind(tool) for tool in bound_tools]
             if files:
                 view = await attachment_service.read(
                     files,
@@ -282,10 +310,11 @@ class AssistantRuntimeService:
             await self.workspace.renew(run)
 
     @staticmethod
-    def _input_files(requested, backend):
+    def _input_files(requested, backend, attachment_service=None):
         from pathlib import PurePosixPath
 
         from bisheng.common.errcode.assistant import AssistantAttachmentInvalidError
+        from bisheng.tool.domain.services.image_runtime import image_filename
 
         records = {**backend.committed, **backend.writes}
         result = []
@@ -293,6 +322,22 @@ class AssistantRuntimeService:
             identifier = value if isinstance(value, str) else value.get("file_id")
             if not isinstance(identifier, str) or not identifier:
                 raise AssistantAttachmentInvalidError()
+            output = next(
+                (
+                    path
+                    for path, row in backend.committed.items()
+                    if row.role == "output" and image_filename(path) and row.id == identifier
+                ),
+                None,
+            )
+            if output and attachment_service:
+                from hashlib import sha256
+
+                raw = backend._materialize(output)
+                if not raw or sha256(raw).hexdigest() != backend.committed[output].content_hash:
+                    raise AssistantAttachmentInvalidError()
+                result.append(attachment_service.add_bytes(PurePosixPath(output).name, raw))
+                continue
             found = next(
                 (
                     (path, row)

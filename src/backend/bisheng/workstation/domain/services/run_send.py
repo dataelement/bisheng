@@ -843,6 +843,10 @@ async def _send(
     sender = "" if task_mode else await _model_display_name(data, login_user)
     conversation, _is_new = await _open_conversation(data, login_user, session_subject)
     conversation_id = conversation.chat_id
+    if session_subject is None:
+        from bisheng.workstation.domain.services.image_files import resolve_image_selections
+
+        await resolve_image_selections(data, conversation, login_user)
     # ``knowledge`` of a direct message is the resolved list the tool assembly
     # takes; a deep-research message keeps the raw selection for the task core.
     if task_mode:
@@ -889,6 +893,10 @@ async def _send(
 
     try:
         if result.profile == PROFILE_PLANNED:
+            from bisheng.tool.domain.services.mcp_turn import remember_planned_turn
+
+            if session_subject is None and result.kind == KIND_NEW_RUN:
+                await remember_planned_turn(svc.redis, login_user, conversation_id, result.run_id)
             return await _start_planned(
                 request,
                 data,
@@ -1078,9 +1086,12 @@ async def _start_direct(
     )
     # The only attachment of these hooks: no process-wide hook factory is
     # registered in the API process, or every row would be written twice.
-    start_direct_run(
-        ctx, on_event=[projector.on_event, run_message_persist.steer_read_hook(conversation_id, redis=svc.redis)]
-    )
+    from bisheng.tool.domain.services.mcp_turn import interactive_turn
+
+    with interactive_turn(login_user if session_subject is None else None, conversation_id, result.run_id):
+        start_direct_run(
+            ctx, on_event=[projector.on_event, run_message_persist.steer_read_hook(conversation_id, redis=svc.redis)]
+        )
     logger.info(
         "unified send: direct run={} conversation={} resume={} negotiated={}",
         result.run_id,

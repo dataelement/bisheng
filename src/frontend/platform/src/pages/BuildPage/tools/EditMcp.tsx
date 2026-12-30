@@ -1,6 +1,8 @@
 // @ts-strict-ignore
-import { Button, Dropdown, DropdownChevron, DropdownItem, Input, Textarea, toast } from '@bisheng/ui';
+import { Button, Dropdown, DropdownChevron, DropdownItem, Input, Radio, RadioGroup, Textarea, toast } from '@bisheng/ui';
 
+import { getMcpDraft } from "@/controllers/API/mcp";
+import { McpImpact, McpOAuthEditor } from "./McpOAuthEditor";
 import { bsConfirm } from "@/components/bs-ui/alertDialog/useConfirm";
 
 import { Dialog,DialogContent,DialogHeader,DialogTitle } from "@/components/bs-ui/dialog";
@@ -51,10 +53,9 @@ const TestDialog = forwardRef((props, ref) => {
 
         setLoading(true);
         try {
-            console.log('toolData :>> ', toolData);
             const { server_host, children, auth_method, auth_type, api_key } = serverRef.current
 
-            const res = await testMcpApi({
+            await testMcpApi({
                     server_host,
                     extra: children.find(el => el.name === toolData.name).extra,
                     auth_method,
@@ -63,8 +64,6 @@ const TestDialog = forwardRef((props, ref) => {
                     request_params: params,
                     openapi_schema: openapiSchemaRef.current
                 }).then(setResult);
-            console.log('res :>> ', res);
-            // setResult(JSON.stringify(res, null, 2));
         } catch (error) {
             showApiError(error);
         } finally {
@@ -118,6 +117,8 @@ const TestDialog = forwardRef((props, ref) => {
 // Main component  TODO(refactor, state confusion)
 const McpServerEditorDialog = forwardRef<{ open: (...args: unknown[]) => void }, { existingNames?: string[]; onReload: () => void }>(({ existingNames = [], onReload }, ref) => {
     const [isDialogOpen, setIsDialogOpen] = useState(false);
+    const [personal, setPersonal] = useState(false);
+    const [versionId, setVersionId] = useState<string>();
     const [isEditMode, setIsEditMode] = useState(false);
     const [availableTools, setAvailableTools] = useState([]);
 
@@ -172,20 +173,25 @@ const McpServerEditorDialog = forwardRef<{ open: (...args: unknown[]) => void },
         open: (serverData = null) => {
             parseRequestRef.current += 1;
             parseBeforeSaveRef.current = false;
+            const schema = serverData?.openapi_schema;
+            const config = schema && isValidJSON(schema) ? JSON.parse(schema) : null;
+            const oauth = config?.auth_mode === 'user_oauth';
+            setVersionId(oauth ? config.version_id : undefined);
+            setPersonal(oauth);
             if (serverData) {
                 const newFormData = {
-                    ...serverData,
-                    openapiSchema: serverData.openapi_schema
+                    ...(oauth ? { id: serverData.id, name: serverData.name } : serverData),
+                    openapiSchema: oauth ? '' : serverData.openapi_schema
                 };
                 setFormData(newFormData);
                 latestFormData.current = newFormData;
-                serverRef.current = serverData;
+                serverRef.current = oauth ? initialFormState : serverData;
                 setCanDelete(serverData.delete)
                 originalName.current = serverData.name;
                 setIsEditMode(true);
-                setAvailableTools((serverData.children ?? []).map(tool => JSON.parse(tool.extra)));
+                setAvailableTools(oauth ? [] : (serverData.children ?? []).map(tool => JSON.parse(tool.extra)));
                 // The saved-tool endpoint can resolve masks. Standalone discovery cannot.
-                parseBeforeSaveRef.current = !serverData.openapi_schema?.includes('********');
+                parseBeforeSaveRef.current = oauth || !serverData.openapi_schema?.includes('********');
             } else {
                 resetFormState();
                 setIsEditMode(false);
@@ -299,18 +305,32 @@ const McpServerEditorDialog = forwardRef<{ open: (...args: unknown[]) => void },
             const apiMethod = isEditMode ? updateTool : createTool;
             const { openapiSchema, ...other } = latestFormData.current;
 
-            await apiMethod({
+            const definition = {
                 ...serverRef.current,
                 ...other,
                 description: serverRef.current.description,
                 openapi_schema: openapiSchema,
-                is_preset: 2
-            }).then((res) => {
+                is_preset: 2,
+                ...(versionId ? { confirm_auth_change: true } : {})
+            };
+            const submit = async () => {
+                const res = await apiMethod(definition);
                 if (!res) return;
                 toast.show({ type: "success", message: String(t('skills.saveSuccessful') ?? '') });
                 setIsDialogOpen(false);
                 onReload();
-            });
+            };
+            if (versionId) {
+                const version = await getMcpDraft(versionId);
+                bsConfirm({
+                    title: t('mcpEditor.useService'),
+                    desc: <McpImpact apps={version.affected_apps} />,
+                    variant: 'destructive',
+                    onOk: async close => { await submit(); close(); }
+                });
+                return;
+            }
+            await submit();
         } catch (error) {
             showApiError(error);
         } finally {
@@ -352,6 +372,18 @@ const McpServerEditorDialog = forwardRef<{ open: (...args: unknown[]) => void },
                     </SheetHeader>
 
                     <div className="mt-4 space-y-6 px-6 overflow-y-auto h-[calc(100vh-200px-var(--license-banner-h,0px))]">
+                        <RadioGroup aria-label={t('mcpEditor.mode')} disabled={isLoading}
+                            value={personal ? 'personal' : 'service'}
+                            onValueChange={value => { parseRequestRef.current += 1; setPersonal(value === 'personal'); }}>
+                            <Radio value="service">{t('mcpEditor.service')}</Radio>
+                            <Radio value="personal">{t('mcpEditor.personal')}</Radio>
+                        </RadioGroup>
+                        {personal ? <McpOAuthEditor versionId={versionId} name={formData.name} toolId={formData.id}
+                            onPublished={() => {
+                                toast.show({ type: 'success', message: t('skills.saveSuccessful') });
+                                setIsDialogOpen(false);
+                                onReload();
+                            }} /> : <>
                         {/* Name input */}
                         <div>
                             <label className="">{t('tools.name')}</label>
@@ -429,6 +461,7 @@ const McpServerEditorDialog = forwardRef<{ open: (...args: unknown[]) => void },
                                 </TableBody>
                             </Table>
                         </div>
+                        </>}
                     </div>
 
                     {/* footer buttons */}
@@ -441,10 +474,10 @@ const McpServerEditorDialog = forwardRef<{ open: (...args: unknown[]) => void },
                         <Button variant="outlined" onClick={() => setIsDialogOpen(false)} color="default">
                             {t('cancel')}
                         </Button>
-                        <Button disabled={isLoading} onClick={handleSubmit} loading={isLoading}>
+                        {!personal && <Button disabled={isLoading} onClick={handleSubmit} loading={isLoading}>
 
                             {t('save')}
-                        </Button>
+                        </Button>}
                     </SheetFooter>
                 </SheetContent>
             </Sheet>

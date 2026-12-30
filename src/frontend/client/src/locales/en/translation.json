@@ -1,4 +1,34 @@
 {
+  "imageReferences": {
+    "original": "Original",
+    "generated": "Generated here",
+    "workspace": "Workspace",
+    "upload": "Uploaded now",
+    "unavailable": "Image unavailable. Choose another image.",
+    "selected": "Selected",
+    "add": "Add",
+    "number": "Image {{number}}",
+    "earlier": "Move earlier",
+    "later": "Move later",
+    "remove": "Remove",
+    "notice": "When you generate or edit with references, the selected originals are sent to the configured image service in numbered order.",
+    "choose": "Choose conversation or workspace images",
+    "close": "Close",
+    "done": "Done"
+  },
+  "mcpConnections": {
+    "title": "My connections",
+    "description": "Assistants and workflows can use the accounts you connect. To reconnect, use the corresponding tool in a conversation.",
+    "confirm": "Disconnect from {{name}}?",
+    "impact": "All assistants and workflows will stop using this connection. Unsent actions will be cancelled. Actions already sent cannot be recalled.",
+    "connected": "Connected",
+    "expired": "Expired",
+    "disconnected": "Disconnected",
+    "disconnect": "Disconnect",
+    "revokeManually": "Disconnected in BiSheng. Revoke access in the external service as well.",
+    "empty": "No connections yet",
+    "loading": "Loading connections…"
+  },
   "conversationSearch": {
     "label": "Search conversations",
     "placeholder": "Search titles or messages",

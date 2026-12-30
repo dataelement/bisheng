@@ -1,0 +1,69 @@
+"""Expose only the current assistant workspace and batch's selected originals."""
+
+from pathlib import PurePosixPath
+
+from bisheng.tool.domain.services.image_runtime import (
+    ImageSession,
+    ImageSource,
+    history_request,
+    image_filename,
+    needs_image,
+    output_name,
+    unclear_selection,
+)
+
+
+def assistant_session(run, backend, user_id, files, text, *, missing=False):
+    records = {**backend.committed, **backend.writes}
+    paths = [f["workspace_path"] for f in files if image_filename(f.get("file_name"))]
+    requested = history_request(text)
+    if not paths and requested:
+        # Only the most recent version of the requested kind. Multiple pictures
+        # from the same operation need a fresh, explicit user selection.
+        candidates = [
+            (path, row)
+            for path, row in backend.committed.items()
+            if row.role == requested
+            and image_filename(path)
+            and (requested == "input" or path.startswith("output/image_"))
+        ]
+        if candidates:
+            # Repository order is the workspace path, not the publication time.
+            latest = max(str(getattr(row, "update_time", "")) for _, row in candidates)
+            paths = [path for path, row in candidates if str(getattr(row, "update_time", "")) == latest]
+        if len(paths) != 1:
+            paths, missing = [], True
+
+    def publish(operation, images):
+        written = []
+        try:
+            for index, (data, mime) in enumerate(images, 1):
+                name = output_name(operation, index, mime)
+                backend.put_file(f"output/{name}", data)
+                written.append({"file_name": name, "size": len(data)})
+        except Exception:
+            # The workspace transaction only publishes files still in writes.
+            for file in written:
+                backend.writes.pop("output/" + file["file_name"], None)
+            raise
+        return written
+
+    sources = [
+        ImageSource(
+            PurePosixPath(path).name,
+            lambda path=path: backend._materialize(path),
+            path,
+            "上轮成图" if path.startswith("output/") else "原件",
+            records[path].content_hash,
+        )
+        for path in paths
+    ]
+    return ImageSession(
+        user_id=user_id,
+        tenant_id=run.tenant_id,
+        scope=f"assistant:{run.workspace_id}:{run.run_id}:{run.batch_key}",
+        inputs=sources,
+        publish=publish,
+        required=bool(sources) or missing or needs_image(text),
+        unavailable=missing or unclear_selection(text, len(sources)),
+    )

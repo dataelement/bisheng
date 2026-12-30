@@ -496,6 +496,11 @@ class InputNode(BaseNode):
             graph_meta["source_url"] = one_file_url
             all_metadata[-1] = graph_meta
         # Documentation metadata, other nodes according to metadataData to retrieve corresponding files
+        from bisheng.tool.domain.services.image_runtime import digest
+
+        outputs = getattr(getattr(self, "graph_state", None), "_file_outputs", {})
+        for field, files in (("image_file", image_files_path), ("file_path", original_file_path)):
+            outputs[f"{self.id}.{key_info[field]}"] = (digest(files), None)
         return {
             key_info["key"]: all_metadata,
             key_info["file_content"]: all_file_content,

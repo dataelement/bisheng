@@ -103,7 +103,7 @@ def service():
 
 
 @pytest.mark.parametrize("tool_key", ["dalle_image_generator", "image_generation"])
-async def test_image_directory_normalizes_title_without_changing_invocation(tool_key):
+async def test_image_directory_normalizes_name_and_accepts_old_invocation(tool_key):
     app = service()
     tool = app._tools.return_value[7]
     tool.tool_key = tool_key
@@ -111,7 +111,7 @@ async def test_image_directory_normalizes_title_without_changing_invocation(tool
     rows = await app.list_tools()
     assert rows[0]["title"] == "图像生成"
     assert rows[0]["description"] == "Search customers"
-    assert rows[0]["name"] == tool_key
+    assert rows[0]["name"] == "image_generation"
     assert tool.name == "Dalle3绘画"
     tool.desc = ""
     rows = await app.list_tools()

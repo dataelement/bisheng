@@ -15,7 +15,8 @@ import store from "~/store";
 import type { SelectedOrgKb } from "~/store/modeltype";
 import { useAuthContext } from "~/hooks/AuthContext";
 import { knowledgeSpaceTagFilters } from "~/utils/knowledgeTagSelection";
-import { canProcessChatImage } from "~/common/chatAccept";
+import { workspaceSelector } from "~/components/Chat/attachments/imageReferences";
+import { canProcessChatImage, hasImageGeneration } from "~/common/chatAccept";
 import { useKnowledgeSpaceAccess } from "~/hooks/useKnowledgeSpaceAccess";
 import { useConversationDataSource, type ConversationDataSource } from "~/hooks/useConversationDataSource";
 import { useConversationKnowledge } from "~/hooks/useConversationKnowledge";
@@ -47,6 +48,7 @@ const NO_PARENT = "00000000-0000-0000-0000-000000000000";
     Backends disagree on the path key (filepath / file_path / file_url), so all
     three count as "the upload landed somewhere we can point at". */
 interface OutgoingAttachment {
+    workspace_file_id?: string;
     filepath?: string;
     file_path?: string;
     file_url?: string;
@@ -484,7 +486,7 @@ export default function useAiChat(
                 return false;
             }
             const vision = bsConfig?.models?.some(model => String(model.id) === String(turnModel.id) && model.visual) ?? false;
-            if (!opts?.taskMode && files?.some(file => !canProcessChatImage(
+            if (!opts?.taskMode && !hasImageGeneration(bsConfig?.tools) && files?.some(file => !canProcessChatImage(
                 file.name || file.filename || file.file_name || '', vision, !!bsConfig?.enable_etl4lm,
             ))) {
                 showToast({ message: localize("chatImage.processingRequired"), status: "warning" });
@@ -522,7 +524,7 @@ export default function useAiChat(
             // showed "图片已失效" — so the user got an answer that quietly ignored
             // one of their files. Block the send and name the offender instead.
             const stranded = ((files ?? []) as OutgoingAttachment[]).filter(
-                (f) => f && (f.valid === false || !(f.filepath || f.file_path || f.file_url)),
+                (f) => f && (f.valid === false || !(f.filepath || f.file_path || f.file_url || f.workspace_file_id)),
             );
             if (stranded.length) {
                 showToast({
@@ -535,7 +537,7 @@ export default function useAiChat(
             }
 
             const filesForDisplay = (files ?? []).map((f) =>
-                isMediaAttachmentFile(f) ? { ...f, parsingState: 'parsing' as MediaParsingState } : f,
+                f.workspace_file_id ? { ...f, file_url: f.previewUrl } : isMediaAttachmentFile(f) ? { ...f, parsingState: 'parsing' as MediaParsingState } : f,
             );
             const hasMediaAttachments = filesForDisplay.some(isMediaAttachmentFile);
             if (hasMediaAttachments) {
@@ -544,7 +546,8 @@ export default function useAiChat(
 
             // Strip blob preview URLs and UI-only parsing flags before the send payload.
             const cleanFiles = filesForDisplay.map(
-                ({ previewUrl, mediaPreviewUrl, mediaCoverUrl, parsingState, ...rest }) => rest,
+                ({ previewUrl, mediaPreviewUrl, mediaCoverUrl, parsingState, ...rest }) =>
+                    rest.workspace_file_id ? workspaceSelector(rest) : rest,
             );
 
             const parentMsg = turnMessages[turnMessages.length - 1];

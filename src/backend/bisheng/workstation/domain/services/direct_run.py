@@ -1189,6 +1189,18 @@ class DirectRunner:
         for failure in getattr(assembly, "failures", None) or []:
             await sink(self._tool_failure_event(ctx, failure))
         tools = list(assembly.tools)
+        from bisheng.linsight.domain.services.image_files import workspace_session
+
+        images = workspace_session(
+            backend,
+            intake.files if intake else [],
+            user_id=ctx.user_id,
+            tenant_id=ctx.tenant_id,
+            scope=f"direct:{ctx.conversation_id}:{ctx.run_id}",
+            intake=intake,
+            text=ctx.text or "",
+        )
+        tools = [images.bind(tool) for tool in tools]
         extras = getattr(sink, "extras", None)
         if extras is not None:
             extras.code_executor = next(
@@ -1221,7 +1233,7 @@ class DirectRunner:
             "skills_present": skills_present,
             "turn": turn,
             # F006 decision 20: a relay keeps the tools loaded so far; a new send clears them.
-            "deferred": getattr(assembly, "deferred", None),
+            "deferred": images.bind_pool(getattr(assembly, "deferred", None)),
             "keep_loaded": ctx.relay,
         }
         return await self._build_agent(

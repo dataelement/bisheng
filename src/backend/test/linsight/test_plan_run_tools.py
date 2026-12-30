@@ -281,3 +281,14 @@ async def test_groups_still_being_created_are_left_out(state):
     plan = await plan_run_tools(USER, channel="workbench")
     assert 81 not in _ids(plan.searchable)
     assert 81 not in [p.tool_id for p in plan.pinned]
+
+
+async def test_image_skill_alias_must_resolve_to_a_unique_preset(state, tmp_path):
+    state["groups"] = [_group(8, [_tool(81, "image_generation", group_id=8)])]
+    _write_skill(str(tmp_path), "poster", "dalle_image_generator")
+    plan = await plan_run_tools(USER, channel="workbench", skill_root=str(tmp_path))
+    assert plan.skill_dependencies == {"poster": [81]}
+    assert plan.tool_aliases["dalle_image_generator"] == "image_generation"
+    state["groups"].append(_group(9, [_tool(91, "dalle_image_generator", preset=2, group_id=9)]))
+    plan = await plan_run_tools(USER, channel="workbench", skill_root=str(tmp_path))
+    assert not plan.skill_dependencies

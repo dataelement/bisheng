@@ -1,4 +1,3 @@
-# ruff: noqa: RUF001
 """APP domain checks (F001 T018, AC-31): pass, fail and disabled paths with every external service faked.
 
 Checks import their dependencies when they run, so the tests patch attributes on the source modules.
@@ -935,3 +934,73 @@ def test_outcome_text_avoids_internal_terms():
     source = "".join(Path(m.__file__).read_text(encoding="utf-8") for m in (apps, tools, runtime, common))
     for word in ("探针", "冒烟"):
         assert word not in source
+
+
+@pytest.mark.asyncio
+async def test_mcp_user_mode_only_probes_public_metadata(monkeypatch):
+    """F029 AC-02/23/30: self-check has no authority to borrow personal credentials."""
+    from unittest.mock import AsyncMock, Mock
+
+    from bisheng.common.errcode.tool import McpOAuthError
+    from bisheng.mcp_manage import oauth
+    from bisheng.mcp_manage.manager import ClientManager
+    from bisheng.tool.domain.const import ToolPresetType
+
+    url = "https://tickets.example/mcp"
+    profile = SimpleNamespace(
+        issuer="https://auth.example",
+        authorization_endpoint="https://auth.example/authorize",
+        token_endpoint="https://auth.example/token",
+        identity_endpoint="https://tickets.example/me",
+        revocation_endpoint=None,
+    )
+    trusted = Mock(return_value=profile)
+    discover = AsyncMock()
+    static = AsyncMock()
+    monkeypatch.setattr(oauth, "trusted_profile", trusted)
+    monkeypatch.setattr(oauth, "discover", discover)
+    monkeypatch.setattr(ClientManager, "connect_mcp_from_json", static)
+    row = SimpleNamespace(
+        id=2,
+        name="Tickets",
+        tenant_id=2,
+        is_preset=ToolPresetType.MCP.value,
+        openapi_schema=json.dumps(
+            {
+                "auth_mode": "user_oauth",
+                "version_id": "abc",
+                "mcpServers": {"a": {"url": url, "type": "streamable_user_oauth"}},
+            }
+        ),
+    )
+    fake_db(monkeypatch, [row])
+    result = await run("APP-028")
+    assert result.status == "pass" and "元数据" in result.reason
+    discover.assert_awaited_once_with(profile)
+    trusted.assert_called_once_with(2, url)
+    trusted.side_effect = McpOAuthError("unavailable")
+    fake_db(monkeypatch, [row])
+    assert (await run("APP-028")).status == "fail"
+    static.assert_not_awaited()
+
+
+@pytest.mark.parametrize("name", ["image_generation", "dalle_image_generator"])
+@pytest.mark.asyncio
+async def test_image_smoke_is_text_only(monkeypatch, name):
+    """F028 AC-01/03/05: both presets use a synthetic prompt, never a user's attachment."""
+    from importlib import import_module
+    from unittest.mock import Mock
+
+    from bisheng.tool.domain.services.executor import ToolExecutor
+
+    fake_preset(monkeypatch, {name: {}})
+    config = {"openai_api_base": "https://image.example", "openai_api_key": "unused", "model": "test"}
+    monkeypatch.setattr(ToolExecutor, "parse_preset_tool_params", staticmethod(lambda *_: config))
+    monkeypatch.setattr("bisheng.core.storage.minio.minio_manager.get_minio_storage_sync", Mock())
+    invoke = Mock(return_value="image")
+    monkeypatch.setattr(
+        import_module("bisheng_langchain.gpts.load_tools"), "load_tools", lambda _: [SimpleNamespace(invoke=invoke)]
+    )
+    result = await run("APP-007")
+    assert result.status == "pass" and "E2E-071" in result.reason
+    invoke.assert_called_once_with({"query": "一个红色的圆形，白色背景"})

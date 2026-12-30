@@ -289,11 +289,6 @@
       "count": 1
     }
   },
-  "src/components/Nav/MobileAppHistoryDropdown.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
   "src/components/Nav/MobileNav.tsx": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
@@ -696,11 +691,6 @@
       "count": 1
     }
   },
-  "src/pages/appChat/SideNav.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
   "src/pages/appChat/appUtils/skillMethod.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 1
@@ -732,7 +722,7 @@
   },
   "src/pages/appChat/components/InputFiles.tsx": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 4
+      "count": 2
     },
     "@typescript-eslint/no-unused-vars": {
       "count": 1

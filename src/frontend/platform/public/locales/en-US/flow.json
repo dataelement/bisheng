@@ -1,4 +1,7 @@
 {
+  "sendFile": "Send files",
+  "removeFile": "Remove file",
+  "deliveredFiles": "Delivered files",
   "externalApp": "External app",
   "externalAppDesc": "Add a link to an existing website",
   "externalAvatar": "App icon",
@@ -511,7 +514,7 @@
       "input_files": {
         "label": "Upstream originals",
         "placeholder": "Select an upstream file variable",
-        "help": "The original selected files are passed to the skills for processing, such as editing an uploaded spreadsheet. Changes are saved as new files without overwriting the originals."
+        "help": "Choose originals, generated images or assistant deliverables. The assistant uses them as needed and saves changes as new files."
       }
     },
     "qa_retriever": {
@@ -656,6 +659,14 @@
       "description": "Workflow ends here."
     },
     "tool": {
+      "image_refs": {
+        "label": "Reference images",
+        "placeholder": "Select uploaded or generated images in order",
+        "help": "Editing or combining images sends the originals to the image service in variable and file order. Leave blank for text only."
+      },
+      "result_images": {
+        "label": "Generated images"
+      },
       "工具参数": "Tool Parameters",
       "输出": "Output",
       "output": {

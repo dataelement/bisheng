@@ -104,3 +104,51 @@ it('preserves unrestricted variable selection for ordinary fields', () => {
     expect(screen.getByTestId('flow-var-item-user_input')).toBeInTheDocument();
     expect(screen.getByTestId('flow-var-item-dialog_files_content')).toBeInTheDocument();
 });
+
+function imageNode(id: string, preset = true) {
+    return { id, data: { id, name: id, type: 'tool', is_preset: preset, tool_key: 'image_generation', group_params: [
+        { params: [{ key: 'result_images', global: 'key' }, { key: 'output', global: 'key' }] },
+    ] } };
+}
+
+const agentNode = { id: 'agent_2', data: { id: 'agent_2', name: 'Agent', type: 'agent', group_params: [
+    { params: [{ key: 'output', global: 'code:value', value: [{ key: 'photo', label: 'Photo' }] }] },
+] } };
+
+it('AC-12 orders reference bindings and excludes documents, self and non-preset tools', () => {
+    flow.nodes = [dialogNode('input_images', true, 'keep_raw', ['image']), formNode(),
+        imageNode('tool_1'), imageNode('custom', false), imageNode('self'), agentNode];
+    const onChange = vi.fn();
+    render(<VarSelectItem nodeId="self" data={{ key: 'image_refs', value: [] }} i18nPrefix="node.tool.image_refs."
+        onChange={onChange} onOutPutChange={vi.fn()} onValidate={vi.fn()} onVarEvent={vi.fn()} />);
+    fireEvent.keyDown(screen.getByRole('combobox'), { key: 'ArrowDown' });
+    for (const key of ['self', 'custom']) expect(screen.queryByTestId('flow-var-node-' + key)).toBeNull();
+    for (const key of ['tool_1', 'input_images', 'input_form', 'agent_2']) {
+        fireEvent.click(within(screen.getByTestId('flow-var-node-' + key)).getByRole('checkbox'));
+    }
+    expect(onChange).toHaveBeenLastCalledWith([
+        'tool_1.result_images', 'input_images.dialog_image_files', 'input_form.photo_images', 'agent_2.photo_deliverables',
+    ]);
+});
+
+it('AC-14 makes generated images and assistant deliveries available as upstream originals', () => {
+    flow.nodes = [imageNode('tool_1'), agentNode];
+    const onChange = openFilePicker();
+    for (const key of ['agent_2', 'tool_1']) {
+        fireEvent.click(within(screen.getByTestId('flow-var-node-' + key)).getByRole('checkbox'));
+    }
+    expect(onChange).toHaveBeenLastCalledWith(['agent_2.photo_deliverables', 'tool_1.result_images']);
+});
+
+it('AC-12 allows only delivered files in the output attachment selector', () => {
+    flow.nodes = [imageNode('tool_1'), agentNode, formNode(), otherNode];
+    const select = vi.fn();
+    render(<SelectVar nodeId="output_1" itemKey="message" findInputFile="results" onSelect={select}><span>Files</span></SelectVar>);
+    fireEvent.keyDown(screen.getByRole('combobox'), { key: 'ArrowDown' });
+    expect(screen.queryByTestId('flow-var-node-input_form')).toBeNull();
+    fireEvent.mouseEnter(screen.getByTestId('flow-var-node-tool_1'));
+    expect(screen.queryByTestId('flow-var-item-output')).toBeNull();
+    fireEvent.click(screen.getByTestId('flow-var-item-result_images'));
+    expect(select).toHaveBeenCalledWith(expect.objectContaining({ id: 'tool_1' }),
+        expect.objectContaining({ value: 'result_images' }), false);
+});

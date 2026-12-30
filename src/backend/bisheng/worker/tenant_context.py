@@ -82,6 +82,7 @@ _WORKFLOW_TASKS = frozenset(
     {
         "bisheng.worker.workflow.tasks.execute_workflow",
         "bisheng.worker.workflow.tasks.continue_workflow",
+        "bisheng.worker.workflow.tasks.resume_mcp_workflow",
         "bisheng.worker.workflow.tasks.stop_workflow",
     }
 )

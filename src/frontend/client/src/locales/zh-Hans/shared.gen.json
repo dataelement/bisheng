@@ -1,4 +1,26 @@
 {
+  "mcpPending": {
+    "connect": "连接服务",
+    "connected": "已连接",
+    "confirm": "请核对操作内容",
+    "running": "正在执行",
+    "completed": "已完成",
+    "unknown": "结果未知，请先到服务中核实操作状态，避免重复提交。",
+    "failed": "操作失败",
+    "cancelled": "已取消",
+    "expired": "请求已过期，请重新发起。",
+    "scopes": "申请范围",
+    "personal": "请在第三方页面核对企业和本人账号。连接后，仍需由你决定是否继续。",
+    "authorize": "去连接",
+    "submit": "确认执行",
+    "continue": "继续查询",
+    "later": "暂不查询",
+    "cancel": "取消",
+    "popup": "无法打开授权页。请允许弹窗并核对授权地址。",
+    "unavailable": "暂时无法获取连接状态，请稍后刷新。",
+    "checkResult": "无法确认执行结果。请先核实服务中的记录。",
+    "refresh": "刷新"
+  },
   "knowledge": {
     "excelPreview": {
       "filePathEmpty": "文件路径为空",

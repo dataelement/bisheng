@@ -54,7 +54,7 @@ const ToolItem = ({ temp, index, dropdown, onDragStart, onClick }) => {
                                 }}
                                 onClick={() => {
                                     if (!dropdown) return
-                                    onClick(el.type, el.tool_key)
+                                    onClick({ type: el.type, node: el })
                                 }}
                             >
                                 <NodeLogo type="tool" colorStr={el.name} />
@@ -209,14 +209,7 @@ export default function Sidebar({ dropdown = false, disabledNodes = [], onInitSt
                                     index={index}
                                     dropdown={dropdown}
                                     onDragStart={onDragStart}
-                                    onClick={(type, tool_key) => {
-                                        let node = null
-                                        toolTemps.some((temp) => {
-                                            node = temp.children.find(node => node.tool_key === tool_key)
-                                            return node
-                                        })
-                                        onClick({ type, node })
-                                    }}
+                                    onClick={onClick}
                                 />
                             )}</>
                     </Accordion>

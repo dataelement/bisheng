@@ -811,12 +811,18 @@ class WorkStationService(BaseService):
         from bisheng.dsh.domain.services.model_catalog import user_workbench_models
         from bisheng.tool.domain.services.tool import DEDICATED_ENTRY_TOOL_KEY, ToolServices
         from bisheng.tool.domain.services.user_availability import usage_mode_of
+        from bisheng_langchain.gpts.tools.image_generation.tool import IMAGE_TOOL_KEYS
 
         tools = []
         for group in await ToolServices(login_user=login_user).get_tool_list(
             action="visible", include_management=False
         ):
-            children = [tool for tool in group.children or [] if not tool.is_delete]
+            children = [
+                tool
+                for tool in group.children or []
+                if not tool.is_delete
+                and (tool.tool_key not in IMAGE_TOOL_KEYS or (group.is_preset == 1 and tool.is_preset == 1))
+            ]
             if not children or any(tool.tool_key == DEDICATED_ENTRY_TOOL_KEY for tool in children):
                 continue
             tools.append(

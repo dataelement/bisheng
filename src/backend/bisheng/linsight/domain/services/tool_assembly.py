@@ -615,6 +615,10 @@ def _entry(tool: Any, group: Any, mode: str) -> PoolEntry:
 
 def _match_dependency(written: str, by_key: dict[str, Any], by_name: dict[str, list[Any]]) -> Any | None:
     """Decision 17: a written name matches a ``tool_key`` first, then a unique tool ``name``."""
+    from bisheng_langchain.gpts.tools.image_generation.tool import IMAGE_TOOL_KEYS
+
+    if written.removeprefix("mcp__bisheng__") in IMAGE_TOOL_KEYS:
+        return by_key.get(written.removeprefix("mcp__bisheng__"))
     if written in by_key:
         return by_key[written]
     candidates = by_name.get(written) or []
@@ -661,7 +665,22 @@ async def plan_run_tools(
             if getattr(tool, "is_delete", 0) or tool.tool_key in (KNOWLEDGE_SEARCH_TOOL_KEY, IMAGE_VIEW_TOOL_KEY):
                 continue
             tools_by_id[int(tool.id)] = (tool, group, mode)
+    from bisheng_langchain.gpts.tools.image_generation.tool import IMAGE_TOOL_KEYS
+
+    image_rows = [(tool, group) for tool, group, _ in tools_by_id.values() if tool.tool_key in IMAGE_TOOL_KEYS]
+    if image_rows:
+        if (
+            len(image_rows) != 1
+            or getattr(image_rows[0][0], "is_preset", None) != 1
+            or getattr(image_rows[0][1], "is_preset", 1) != 1
+        ):
+            logger.warning("Ambiguous image preset. Resolve duplicate tool names before activation")
+            for tool, _ in image_rows:
+                tools_by_id.pop(int(tool.id))
+            image_rows = []
     by_key = {tool.tool_key: tool for tool, _, _ in tools_by_id.values() if tool.tool_key}
+    if image_rows:
+        by_key.update(dict.fromkeys(IMAGE_TOOL_KEYS, image_rows[0][0]))
 
     selected_ids: list[int] = []
     for tool_id, tool_key in _selected_refs(tool_payloads, tool_tree):

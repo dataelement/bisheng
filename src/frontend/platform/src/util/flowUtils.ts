@@ -2,6 +2,7 @@
 import { getAssistantModelConfig, getLlmDefaultModel } from "@/controllers/API/finetune";
 import { copyReportTemplate } from "@/controllers/API/workflow";
 import { Node } from "@xyflow/react";
+import { ensureImageParameters } from '@/util/workflowImage';
 import { ensureAssistantRuntimeParameters } from '@/util/workflowAssistant';
 import i18next from "i18next";
 import { cloneDeep } from "lodash-es";
@@ -80,8 +81,9 @@ export function initNode(node, nds, t) {
 // 工具节点tree
 export function getToolTree(temp) {
     const children = temp.children.map(item => {
-        return {
+        const node = {
             id: item.id,
+            is_preset: temp.is_preset === 1,
             tool_key: item.tool_key,
             type: 'tool',
             name: item.name,
@@ -111,6 +113,8 @@ export function getToolTree(temp) {
                 }
             ]
         }
+        ensureImageParameters(node);
+        return node;
     })
 
     return {
