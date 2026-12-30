@@ -97,7 +97,7 @@ const rowOf = (text: string) => screen.getByRole("button", { name: text }).close
 
 beforeEach(() => {
   mockAnnouncePolite.mockClear();
-  mockApi.listMemoryItemsApi.mockResolvedValue(ITEMS);
+  mockApi.listMemoryItemsApi.mockReset().mockResolvedValue(ITEMS);
   mockApi.getMemorySettingApi.mockResolvedValue({ enabled: true, timezone: "Asia/Taipei" });
   mockApi.updateMemorySettingApi.mockImplementation(async (enabled: boolean) => ({ enabled, timezone: null }));
   mockApi.addMemoryItemApi.mockResolvedValue({ item_id: "m9" });
@@ -111,15 +111,18 @@ afterEach(() => {
 });
 
 it("shows loading while fetching the memory list and while retrying after a failure", async () => {
+  let rejectInitial!: (error: Error) => void;
   let resolveRetry: (items: MemoryItem[]) => void = () => { throw new Error("Retry has not started"); };
   mockApi.listMemoryItemsApi
-    .mockRejectedValueOnce(new Error("Memory list unavailable"))
+    .mockImplementationOnce(() => new Promise<MemoryItem[]>((_, reject) => { rejectInitial = reject; }))
     .mockImplementationOnce(() => new Promise<MemoryItem[]>((resolve) => { resolveRetry = resolve; }));
 
   renderPane();
 
-  expect(screen.getByRole("status")).toHaveTextContent("com_list_loading");
+  expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  expect(await screen.findByRole("status")).toHaveTextContent("com_list_loading");
   expect(screen.queryByText("memory.empty")).not.toBeInTheDocument();
+  rejectInitial(new Error("Memory list unavailable"));
   const retry = await screen.findByRole("button", { name: "memory.retry" });
   expect(screen.getByText("memory.load_failed")).toBeInTheDocument();
 

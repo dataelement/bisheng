@@ -27,7 +27,7 @@ import {
 } from "~/api/memory";
 import { groupMemoryItems, MEMORY_ITEM_TYPES, memoryDate, memoryTypeLabel } from "~/components/Memory/memoryLabels";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "~/components/ui/Table";
-import { LoadingIcon } from "~/components/ui/icon/Loading";
+import { Skeleton, SkeletonGroup } from "@bisheng/ui";
 import { useLocalize } from "~/hooks";
 import { useElementSize } from "~/hooks/useElementSize";
 import { useConfirm } from "~/Providers/ConfirmContext";
@@ -247,10 +247,19 @@ export function MemoryPane({ highlightItemId }: MemoryPaneProps) {
         )}
 
         {itemsLoading ? (
-          <div role="status" className="bs-loading-delay flex min-h-[320px] flex-col items-center justify-center gap-4 px-4 text-center text-body text-text-3">
-            <LoadingIcon className="size-10" />
-            <span>{localize("com_list_loading")}</span>
-          </div>
+          <SkeletonGroup label={localize("com_list_loading")} local className="flex min-h-[320px] flex-col gap-3">
+            <div className="flex items-center justify-between gap-2">
+              <Skeleton width="30%" height={14} />
+              <Skeleton width={120} height={32} radius={6} />
+            </div>
+            {Array.from({ length: 5 }, (_, index) => (
+              <div key={index} className="flex h-11 items-center gap-4 rounded-md bg-fill-1 px-4">
+                <Skeleton width="62%" height={14} />
+                <Skeleton width="18%" height={12} />
+                <Skeleton width="14%" height={12} />
+              </div>
+            ))}
+          </SkeletonGroup>
         ) : itemsQuery.isError ? (
           <StateView
             size="page"

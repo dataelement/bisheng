@@ -5,7 +5,7 @@
  * replace the current version without closing the dialog.
  */
 import { isApiError } from "@bisheng/api-client";
-import { Button, Modal, ModalClose, notification } from "@bisheng/ui";
+import { Button, Modal, ModalClose, Skeleton, SkeletonGroup, notification } from "@bisheng/ui";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { lazy, Suspense, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 import TextareaAutosize from "react-textarea-autosize";
@@ -143,7 +143,15 @@ export function MemoryDetailView({
         </div>
       );
     }
-    if (detailQuery.isLoading) return <p className="text-body-sm text-text-3">{localize("memory.loading")}</p>;
+    if (detailQuery.isLoading) {
+      return (
+        <SkeletonGroup label={localize("memory.loading")} local className="flex flex-col gap-3">
+          <Skeleton width="92%" height={14} />
+          <Skeleton width="84%" height={14} />
+          <Skeleton width="66%" height={14} />
+        </SkeletonGroup>
+      );
+    }
     return (
       // Body text under the heading; markdown lists and paragraphs keep their structure.
       <div className="break-words text-body leading-7 text-text-1 [&_li]:my-1 [&_ol]:list-decimal [&_ol]:pl-5 [&_p:last-child]:mb-0 [&_ul]:list-disc [&_ul]:pl-5">

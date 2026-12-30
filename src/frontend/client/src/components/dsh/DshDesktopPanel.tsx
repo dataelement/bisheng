@@ -1,4 +1,4 @@
-import { Button } from '@bisheng/ui';
+import { Button, Skeleton, SkeletonGroup } from '@bisheng/ui';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { dshLaunchUrl } from '~/utils/dshLaunch';
@@ -44,9 +44,9 @@ export function DshDesktopPanel({
       {t(downloadUrl ? 'dsh.launchHelp' : 'dsh.launchHelpNoDownload')}
     </p>}
     {/* Credits fail independently of the usage chart; a gap here never hides the chart. */}
-    {creditBillingEnabled && (credits.isError ? <p role="alert">{t('dsh_load_error')} <Button variant="link" onClick={() => void credits.refetch()}>{t('dsh_retry')}</Button></p> :
+    {creditBillingEnabled && (credits.isLoading ? <SkeletonGroup label={t('dsh_loading')} local className="flex flex-col gap-3 rounded-lg border border-border-base p-4"><Skeleton width="42%" height={14} /><Skeleton width="28%" height={32} /><Skeleton width="64%" height={12} /></SkeletonGroup> : credits.isError ? <p role="alert">{t('dsh_load_error')} <Button variant="link" onClick={() => void credits.refetch()}>{t('dsh_retry')}</Button></p> :
       credits.data && <DshCreditsCard credits={credits.data} />)}
-    {usage.isLoading ? <p role="status">{t('dsh_loading')}</p> : usage.isError ?
+    {usage.isLoading ? <SkeletonGroup label={t('dsh_loading')} local className="flex flex-col gap-4"><Skeleton width="100%" height={180} radius={8} /><Skeleton width="72%" height={14} /></SkeletonGroup> : usage.isError ?
       <p role="alert">{t('dsh_load_error')} <Button variant="link" onClick={() => void usage.refetch()}>{t('dsh_retry')}</Button></p> :
       usage.data && <DshUsageCalendar summary={usage.data} />}
   </>;

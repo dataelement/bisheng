@@ -1,12 +1,14 @@
 import { refreshClientEnvironment } from "~/utils/clientEnvironment";
+let mockTokenEnabled = false;
+let mockDesktop = { enabled: false, isLoading: false };
 jest.mock("~/hooks/useVersionManagementEnabled", () => ({
-  usePersonalTokenEnabled: () => false,
+  usePersonalTokenEnabled: () => mockTokenEnabled,
 }));
 jest.mock("~/hooks/useDshDesktop", () => ({
-  useDshDesktop: () => ({ enabled: false }),
+  useDshDesktop: () => mockDesktop,
 }));
 import { fireEvent, render, screen } from "@testing-library/react";
-import { MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-router-dom";
+import { MemoryRouter, Outlet, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import SettingsPage from "./SettingsPage";
 import { SettingsRoute } from "~/routes/SettingsRoute";
 import { Suspense } from "react";
@@ -64,6 +66,8 @@ jest.mock("./sections/DesktopSettingsPane", () => ({
 }));
 
 afterEach(() => {
+  mockTokenEnabled = false;
+  mockDesktop = { enabled: false, isLoading: false };
   delete window.dshChatPresentation;
   window.sessionStorage.clear();
   window.history.replaceState({}, "", "/");
@@ -75,6 +79,38 @@ function LocationProbe() {
     <div data-testid="location">{`${location.pathname}${location.search}${location.hash}`}</div>
   );
 }
+
+it.each([true, false])("keeps visible navigation stable while optional entries resolve (enabled=%s)", (enabled) => {
+  const page = (envLoading: boolean) => (
+    <MemoryRouter initialEntries={["/settings/general"]}>
+      <Routes>
+        <Route element={<Outlet context={{ envLoading }} />}>
+          <Route path="/settings/:section" element={<SettingsPage />} />
+        </Route>
+      </Routes>
+    </MemoryRouter>
+  );
+  const { rerender } = render(page(true));
+  const account = screen.getByTestId("settings-nav-account");
+  const content = screen.getByText("general-section");
+  expect(screen.queryByTestId("settings-nav-general")).toBeNull();
+  expect(screen.queryByTestId("settings-nav-notifications")).toBeNull();
+
+  mockTokenEnabled = enabled;
+  mockDesktop = { enabled: false, isLoading: true };
+  rerender(page(false));
+  expect(screen.queryByTestId("settings-nav-general")).toBeNull();
+  expect(screen.queryByTestId("settings-nav-desktop")).toBeNull();
+
+  mockDesktop = { enabled, isLoading: false };
+  rerender(page(false));
+  expect(screen.getByTestId("settings-nav-account")).toBe(account);
+  expect(screen.getByText("general-section")).toBe(content);
+  expect(Boolean(screen.queryByTestId("settings-nav-ai-access"))).toBe(enabled);
+  expect(Boolean(screen.queryByTestId("settings-nav-desktop"))).toBe(enabled);
+  expect(screen.getByTestId("settings-nav-general")).not.toBeNull();
+  expect(screen.getByTestId("settings-nav-notifications")).not.toBeNull();
+});
 
 describe("SettingsPage history", () => {
   it("remounts the native pane on a same-path replacement", async () => {

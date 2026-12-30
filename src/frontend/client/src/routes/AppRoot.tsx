@@ -4,6 +4,8 @@ import { useRecoilState, useRecoilValue } from "recoil";
 import { useUnactivate } from "react-activation";
 import type { ContextType } from "~/common";
 import { MobileNav } from "~/components/Nav";
+import { AppChatLoadingBoundary } from "~/pages/appChat/AppChatLoading";
+import { PageLoadingBoundary } from "~/components/ui/icon/Loading/PageLoading";
 import { useAuthContext } from "~/hooks";
 import { useClientEnvironment } from "~/hooks/useClientEnvironment";
 import { normalizeAppChatReturn, writeAppChatReturnTo } from "~/pages/appChat/appChatOrigin";
@@ -97,7 +99,11 @@ export default function AppRoot() {
               </div>
             ) : null}
             <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-              <Outlet context={{ navVisible, setNavVisible } satisfies ContextType} />
+              <PageLoadingBoundary>
+                <AppChatLoadingBoundary>
+                  <Outlet context={{ navVisible, setNavVisible } satisfies ContextType} />
+                </AppChatLoadingBoundary>
+              </PageLoadingBoundary>
             </div>
           </div>
         </div>

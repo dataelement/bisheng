@@ -17,6 +17,7 @@ let mockConfigReady = false;
 let mockConfigError: Error | undefined;
 let mockWorkbench: { data: { models?: { id: string }[] }; isError: boolean };
 let mockStreaming = false;
+let mockHistoryLoading = false;
 let mockKnowledgeAccessVerifying = false;
 const mockDeactivationCallbacks = new Set<() => void>();
 const mockLinsightMap = new Map();
@@ -27,6 +28,7 @@ let mockTurnCreated: ((id: string) => void) | undefined;
 
 jest.mock('~/hooks/useClientEnvironment', () => ({
   useClientEnvironment: () => ({ channel: 'web', capabilities: { hasHostChatHeader: mockHostHeader } }),
+  useClientLayout: () => ({ identity: { capabilities: { hasHostChatHeader: mockHostHeader } }, prefersMobileLayout: true }),
 }));
 
 jest.mock('~/components/ApiRequestFailure', () => ({ ApiRequestFailure: () => null }));
@@ -84,7 +86,7 @@ jest.mock('~/hooks/useLinsightManager', () => ({
 }));
 jest.mock('~/hooks/useAiChat', () => ({
   __esModule: true,
-  default: () => {
+  default: (conversationId: string) => {
     const [selectedOrgKbs, setSelectedOrgKbs] = mockUseState<{ id: string; name: string; type: string }[]>([]);
     const [messages, setMessages] = mockUseState<{ text: string; messageId: string }[]>([]);
     const sendMessage = mockUseCallback(async (text: string, _files?: unknown, opts?: { onTurnCreated?: (id: string) => void }) => {
@@ -95,8 +97,8 @@ jest.mock('~/hooks/useAiChat', () => ({
     }, []);
     return { selectedOrgKbs, setSelectedOrgKbs, messages, sendMessage, regenerate: mockRegenerate,
       knowledgeAccessVerifying: mockKnowledgeAccessVerifying,
-      conversationId: 'new', isStreaming: mockStreaming,
-      isLoading: false, stopGenerating: mockNoop };
+      conversationId, isStreaming: mockStreaming,
+      isLoading: mockHistoryLoading, stopGenerating: mockNoop };
   },
 }));
 jest.mock('~/components/Chat/TaskInviteQuota', () => ({
@@ -167,6 +169,7 @@ beforeEach(() => {
   mockConfigError = undefined;
   mockWorkbench = { data: {}, isError: false };
   mockStreaming = false;
+  mockHistoryLoading = false;
   mockKnowledgeAccessVerifying = false;
   mockHostHeader = false;
   mockPinFirstTurn.mockReset();
@@ -215,6 +218,27 @@ test('ordinary new chats still show the welcome page', () => {
   expect(screen.getByText('Welcome')).toBeInTheDocument();
   expect(screen.getByText('Featured apps')).toBeInTheDocument();
   expect(screen.getByRole('textbox', { name: 'Landing composer' })).toBeInTheDocument();
+});
+
+test('opening a conversation delays the skeleton and removes it as soon as history resolves', () => {
+  jest.useFakeTimers();
+  try {
+    mockHistoryLoading = true;
+    const view = (index: number) => <MemoryRouter><ChatView id="existing" index={index} /></MemoryRouter>;
+    const { container, rerender } = render(view(0));
+    act(() => jest.advanceTimersByTime(299));
+    expect(container.querySelector('[data-slot="skeleton"]')).toBeNull();
+    act(() => jest.advanceTimersByTime(1));
+    expect(screen.getByRole('status')).toHaveTextContent('dshChat.loadingConversation');
+    expect(container.querySelector('.dsh-chat-content [data-slot="skeleton"]')).toBeInTheDocument();
+    expect(screen.queryByRole('textbox')).toBeNull();
+    mockHistoryLoading = false;
+    rerender(view(1));
+    expect(container.querySelector('[data-slot="skeleton"]')).toBeNull();
+    expect(screen.getByRole('textbox', { name: 'Conversation composer' })).toBeInTheDocument();
+  } finally {
+    jest.useRealTimers();
+  }
 });
 
 const hiddenCompany: DefaultModelState = {

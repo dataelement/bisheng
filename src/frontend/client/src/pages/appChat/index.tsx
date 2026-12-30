@@ -10,6 +10,7 @@ import { NotificationSeverity } from "~/common";
 import { useToastContext } from "~/Providers";
 import { useLocalize } from "~/hooks";
 import store from "~/store";
+import { AppChatLoading } from "./AppChatLoading";
 import ChatView from "./ChatView";
 import { closeAppChatWebSocket } from "./useWebsocket";
 import { appConversationsState } from "./store/appSidebarAtoms";
@@ -273,7 +274,10 @@ export default function AppChat({
     );
   }
 
-  if (!cid || readyChatId !== cid || !chatState?.flow) return null;
+  if (!cid) return null;
+  if (readyChatId !== cid || !chatState?.flow) {
+    return <AppChatLoading readOnly={!!readOnly} />;
+  }
 
   return (
     <ChatView

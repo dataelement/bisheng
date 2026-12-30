@@ -29,10 +29,10 @@ import { PageLoading, PageLoadingBoundary } from "~/components/ui/icon/Loading/P
 
 import { usePrefersMobileLayout } from "~/hooks";
 import { squareTypePath } from "~/pages/square/squarePaths";
+import { SquarePage } from "~/pages/square/SquarePage";
 
-// Route-level code splitting (ledger #27): only the primary landing path
-// (login + main layout + chat home) ships in the entry chunk; every other
-// page loads on first navigation.
+// The square shell is synchronous so its tabs and skeleton can render while
+// the selected pane loads. All four panes and other secondary routes stay lazy.
 const WebView = lazy(() => import("@/components/WebView"));
 const AppChat = lazy(() => import("@/pages/appChat"));
 const AppChatEntry = lazy(() => import("@/pages/appChat/AppChatEntry"));
@@ -74,11 +74,6 @@ const StandaloneChatPage = lazy(
   () => import("~/pages/standaloneChat/StandaloneChatPage"),
 );
 const MediaPlaybackPage = lazy(() => import("~/pages/media/MediaPlaybackPage"));
-const SquarePage = lazy(() =>
-  import("~/pages/square/SquarePage").then((module) => ({
-    default: module.SquarePage,
-  })),
-);
 const CapabilityCenterPage = lazy(() =>
   import("~/pages/capabilities/CapabilityCenterPage").then((module) => ({
     default: module.CapabilityCenterPage,
@@ -261,11 +256,11 @@ export const router = createBrowserRouter(
                   children: [
                     {
                       path: ":fid/:type",
-                      element: suspended(<AppChatEntry />),
+                      element: <AppChatEntry />,
                     },
                     {
                       path: ":conversationId/:fid/:type",
-                      element: suspended(<AppChat />),
+                      element: <AppChat />,
                     },
                   ],
                 },
@@ -309,8 +304,8 @@ export const router = createBrowserRouter(
                   ),
                 },
 
-                // grants, so the page needs no plugin gate of its own).
-                { path: "square", element: suspended(<SquarePage />) },
+                // The shell filters tabs by grant and owns the lazy boundary for each pane.
+                { path: "square", element: <PageLoadingBoundary><SquarePage /></PageLoadingBoundary> },
                 {
                   path: "capabilities",
                   element: suspended(
@@ -411,6 +406,7 @@ export const router = createBrowserRouter(
 
                 {
                   path: "settings/:section?",
+                  // Keep the startup indicator centered across the full settings viewport.
                   element: suspended(<SettingsRoute />),
                 },
                 { path: "menu-unavailable", element: <MenuUnavailablePage /> },

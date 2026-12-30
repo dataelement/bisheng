@@ -1,4 +1,5 @@
 import { NotificationSeverity } from "~/common";
+import { Skeleton } from "@bisheng/ui";
 import { useLocalize } from "~/hooks";
 import { useAuthContext } from "~/hooks/AuthContext";
 import { useGetBsConfig } from "~/hooks/queries/data-provider";
@@ -24,8 +25,9 @@ export function DefaultModelSetting() {
     const { user } = useAuthContext();
     const { showToast } = useToastContext();
     const { data: bsConfig, isError: listFailed, dataUpdatedAt } = useGetBsConfig();
-    const { data: workbenchCfg } = useGetWorkbenchModelsQuery();
-    const { settingsState: state, save, saving, withdrawn } = useDefaultModel(dataUpdatedAt ?? 0);
+    const workbenchQuery = useGetWorkbenchModelsQuery();
+    const { data: workbenchCfg } = workbenchQuery;
+    const { settingsState: state, settled, save, saving, withdrawn } = useDefaultModel(dataUpdatedAt ?? 0);
     // Never hand a blank id to the select (shared frontend rule). The same models a new chat
     // may start on: not withdrawn, and confirmed by the workbench config if the list is stale.
     const confirmed = listFailed ? (workbenchCfg as { models?: { id: string | number }[] } | undefined)?.models : null;
@@ -35,6 +37,19 @@ export function DefaultModelSetting() {
         confirmed,
         withdrawn,
     );
+    if (settled && !state) return null;
+    if (workbenchQuery.isLoading || (!settled && !listFailed)) {
+        return (
+            <div className="flex items-center justify-between gap-4">
+                <span className="text-body text-text-1">
+                    {localize("defaultModel.title")}
+                </span>
+                <div className="w-[320px] shrink-0" role="progressbar" aria-label={localize("com_ui_loading")}>
+                    <Skeleton width="100%" height={32} radius={6} />
+                </div>
+            </div>
+        );
+    }
     if (!state || !bsConfig?.models) return null;
 
     const byId = (id: string | null) => models.find((model) => String(model.id) === id);

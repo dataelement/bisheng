@@ -28,11 +28,24 @@ interface SquareBannerProps {
   children?: ReactNode;
 }
 
+/** Use the same wrapping and height before the pane loads, without replaying its artwork. */
+export function SquareBannerFrame({ title, description, children }: Omit<SquareBannerProps, 'artwork'>) {
+  return (
+    <div className="relative w-full shrink-0 overflow-hidden border-b border-[#F0F1F5] bg-blue-500/[0.05]">
+      {children}
+      <div className="relative mx-auto flex w-full max-w-[1000px] flex-col items-center justify-center px-5 pb-5 pt-7 text-center">
+        <h1 className="mb-1 text-[26px] font-semibold text-blue-500">{title}</h1>
+        <p className="mb-3 max-w-[640px] text-[13px] leading-[22px] text-text-3">{description}</p>
+      </div>
+    </div>
+  );
+}
+
 export function SquareBanner({ title, description, artwork = 'apps', children }: SquareBannerProps) {
   const artworkUrl = `${__APP_ENV__.BASE_URL || ''}${BANNER_ARTWORK[artwork]}`;
 
   return (
-    <div className="relative w-full shrink-0 overflow-hidden border-b border-[#F0F1F5] bg-blue-500/[0.05]">
+    <SquareBannerFrame title={title} description={description}>
       <svg
         aria-hidden
         className="pointer-events-none absolute inset-0 size-full text-blue-200"
@@ -71,10 +84,6 @@ export function SquareBanner({ title, description, artwork = 'apps', children }:
         })}
       </svg>
       {children}
-      <div className="relative mx-auto flex w-full max-w-[1000px] flex-col items-center justify-center px-5 pb-5 pt-7 text-center">
-        <h1 className="mb-1 text-[26px] font-semibold text-blue-500">{title}</h1>
-        <p className="mb-3 max-w-[640px] text-[13px] leading-[22px] text-text-3">{description}</p>
-      </div>
-    </div>
+    </SquareBannerFrame>
   );
 }

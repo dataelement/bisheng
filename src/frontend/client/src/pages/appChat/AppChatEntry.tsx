@@ -9,6 +9,7 @@ import {
     isAllowedAppChatReturn,
     writeAppChatReturnTo,
 } from '~/pages/appChat/appChatOrigin';
+import { AppChatLoading } from './AppChatLoading';
 import { ChatEmptyState } from './components/ChatEmptyState';
 import { appConversationsState } from './store/appSidebarAtoms';
 
@@ -113,5 +114,5 @@ export default function AppChatEntry() {
         );
     }
 
-    return null;
+    return <AppChatLoading />;
 }

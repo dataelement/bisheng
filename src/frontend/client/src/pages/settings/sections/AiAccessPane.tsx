@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import { Skeleton, SkeletonGroup } from "@bisheng/ui";
 import { getPersonalTokenStatusApi } from "~/api/personalToken";
 import { PersonalTokenDialog } from "~/components/PersonalTokenDialog";
 import { Button } from "~/components/ui/Button";
@@ -19,12 +20,13 @@ export function AiAccessPane() {
   const deploymentEnabled = usePersonalTokenEnabled();
   const [searchParams, setSearchParams] = useSearchParams();
   const [dialogOpen, setDialogOpen] = useState(false);
-  const { data: status } = useQuery({
+  const statusQuery = useQuery({
     queryKey: ["personal-token-status", user?.id],
     queryFn: getPersonalTokenStatusApi,
     enabled: deploymentEnabled && !!user?.id,
     retry: false,
   });
+  const { data: status } = statusQuery;
   const tenantEnabled = status?.enabled === true;
   const connectRequested = searchParams.get("connect") === "1";
 
@@ -40,6 +42,18 @@ export function AiAccessPane() {
   }, [connectRequested, tenantEnabled, setSearchParams]);
 
   if (!deploymentEnabled) return null;
+
+  if (statusQuery.isLoading) {
+    return (
+      <SkeletonGroup label={localize("com_ui_loading")} local className="flex flex-col gap-4">
+        <Skeleton width="72%" height={14} />
+        <div className="flex items-center justify-between gap-4 rounded-xl border border-border-base p-4">
+          <Skeleton width="38%" height={14} />
+          <Skeleton width={96} height={32} radius={6} />
+        </div>
+      </SkeletonGroup>
+    );
+  }
 
   const token = status?.token ?? null;
   const statusText = !token
