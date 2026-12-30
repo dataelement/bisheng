@@ -108,5 +108,18 @@ bisheng:
 bs_client:
   content-safety:
     enabled: false
+    # 获取检测配置的超时，最长 10 秒。
+    profile-timeout: 5s
+    # 每个实例的检测、规则编译和命中后继续读取响应的并发上限。
+    check-concurrency: 16
+    compile-concurrency: 2
+    drain-concurrency: 8
+    drain-timeout: 30s
+    # 单位为字节。关闭检测时，模型转发仍受请求和编码缓冲上限约束。
+    request-max-bytes: 33554432
+    response-max-bytes: 33554432
+    responses-event-max-bytes: 8388608
+    encoded-buffer-max-bytes: 67108864
+    matcher-cache-max-bytes: 134217728
     backend-namespace: ""
     source-id: ""

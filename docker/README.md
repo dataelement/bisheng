@@ -104,6 +104,23 @@ Gateway 2.1.0 镜像内置配置默认开启检测，但本仓库 Compose/Helm �
 各副本共用 namespace，source-id 标识这套 Gateway 部署。自定义 Helm ConfigMap
 也需明确配置该开关，避免继承镜像内置的启用状态却缺少部署标识。
 
+Compose 的 [application.yml](gateway/config/application.yml) 和 Helm 的 `gateway.config.contentSafety` 使用相同的参数名和默认值。即使检测关闭，模型转发仍受请求大小和编码缓冲上限约束。
+
+| 参数 | 默认值 | 用途 |
+| --- | --- | --- |
+| `profile-timeout` | `5s` | 获取检测配置的超时，最长 10 秒 |
+| `check-concurrency` | 16 | 每个实例同时执行的检测数上限 |
+| `compile-concurrency` | 2 | 每个实例同时编译的规则数上限 |
+| `drain-concurrency` | 8 | 每个实例命中后继续读取响应的并发上限 |
+| `drain-timeout` | `30s` | 命中后继续读取响应的超时，最长 30 秒 |
+| `request-max-bytes` | 33554432 | 单个请求上限，32 MiB |
+| `response-max-bytes` | 33554432 | 单个响应上限，32 MiB |
+| `responses-event-max-bytes` | 8388608 | Responses 流式单事件上限，8 MiB |
+| `encoded-buffer-max-bytes` | 67108864 | 编码缓冲上限，64 MiB |
+| `matcher-cache-max-bytes` | 134217728 | 规则匹配器缓存上限，128 MiB |
+
+超时、并发和字节数均须大于零。单事件上限不能超过响应上限或编码缓冲上限，请求上限不能超过编码缓冲上限。Gateway 启动时会校验这些约束。
+
 新旧根节点整块选择：同一配置源中 `bs_client` 优先，不能混用两者的字段；
 外部旧 `dsh` 配置仍优先于镜像内置配置。已有凭据包中的 `gateway-application.yml`
 会保留，更新源码模板不会自动覆盖它；需按原凭据维护流程更新实际挂载文件并重启。

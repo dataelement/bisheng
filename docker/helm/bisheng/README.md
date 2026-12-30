@@ -152,6 +152,16 @@ Gateway 默认关闭，无许可证/数据库必需引用。开启配置 `gatewa
 
 生成的 Gateway 配置显式设置 `bs_client.content-safety.enabled: false` 并留空部署标识，保留原来的检测开关行为，避免继承 2.1.0 镜像内置启用状态导致启动失败。若使用 `gateway.config.existingConfigMap`，需同步这项配置；启用检测前配置稳定的 namespace/source-id、共享 HMAC 及完整安全表。原 license/HMAC 配置继续兼容；看板统计默认关闭，无需因镜像升级配置独立统计库。
 
+受管配置可通过 `gateway.config.contentSafety` 单独覆盖[超时、并发和字节上限](../../README.md#gateway-210-与数据库初始化)。以下示例仅调整两个参数，其他参数沿用 [values.yaml](values.yaml) 的默认值，检测仍关闭。配置了 `gateway.config.existingConfigMap` 时，Chart 不会把这些参数写入外部 ConfigMap。
+
+```yaml
+gateway:
+  config:
+    contentSafety:
+      profile-timeout: 3s
+      check-concurrency: 8
+```
+
 启用 Gateway 后，平台和工作台的公开微调 API 都经过 Gateway。POST 表单上传使用[专用路由](templates/configmap-gateway.yaml) `bisheng-ft-upload`，仅匹配 `/api/v1/finetune/job/file` 和 `/api/v1/finetune/dataset-catalog/files` 的 `multipart/form-data`，不使用字符串请求缓存。Backend 调用已登记 FT 的地址不变。受管配置内容参与 `checksum/gateway`。使用 `gateway.config.existingConfigMap` 的部署需将同等规则合入现场配置，保留现有过滤策略，在切流前单独更新 Gateway 并验证授权及大文件上传。
 
 ### 模型微调 FT

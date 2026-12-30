@@ -449,6 +449,44 @@ def test_only_gateway_rolls_on_managed_route_change(tmp_path, values, monkeypatc
     )
 
 
+def gateway_application(documents):
+    config = next(
+        item["data"]["application.yml"]
+        for item in documents
+        if item["kind"] == "ConfigMap" and "application.yml" in item.get("data", {})
+    )
+    return yaml.safe_load(config)
+
+
+@pytest.mark.parametrize("key, value", [("enabled", True), ("check-concurrency", 0)])
+def test_gateway_safety_rejects_invalid_overrides(tmp_path, values, key, value):
+    values["gateway"] = {"config": {"contentSafety": {key: value}}}
+    error = render(tmp_path, values, success=False)
+    # Helm versions report schema paths in dotted or JSON Pointer form.
+    assert "gateway.config.contentSafety" in error.replace("/", ".")
+    assert key in error
+
+
+def test_gateway_safety_overrides_keep_detection_disabled(tmp_path, values):
+    gateway = {"enabled": True, "license": {"existingSecret": "test-license"}}
+    defaults = workload_checksums(render(tmp_path, merge(values, {"gateway": gateway})))
+    overrides = {
+        "profile-timeout": "750ms",
+        "check-concurrency": 4,
+        "request-max-bytes": 16777216,
+    }
+    gateway["config"] = {"contentSafety": overrides}
+    documents = render(tmp_path, merge(values, {"gateway": gateway}))
+    safety = gateway_application(documents)["bs_client"]["content-safety"]
+    docker = yaml.safe_load(
+        (ROOT / "docker/gateway/config/application.yml").read_text()
+    )
+    assert safety == {**docker["bs_client"]["content-safety"], **overrides}
+    updated = workload_checksums(documents)
+    changed = [name for name in defaults if defaults[name] != updated[name]]
+    assert len(changed) == 1 and changed[0].endswith("-gateway")
+
+
 def test_gateway_enabled_has_matching_initialization_and_license_binding(
     tmp_path, values
 ):
@@ -480,12 +518,7 @@ def test_gateway_enabled_has_matching_initialization_and_license_binding(
         for container in item["spec"]["template"]["spec"]["containers"]
         if container["name"] == "gateway"
     ] == [image]
-    config = next(
-        item["data"]["application.yml"]
-        for item in documents
-        if item["kind"] == "ConfigMap" and "application.yml" in item.get("data", {})
-    )
-    parsed = yaml.safe_load(config)
+    parsed = gateway_application(documents)
     docker = yaml.safe_load(
         (ROOT / "docker/gateway/config/application.yml").read_text()
     )
@@ -519,6 +552,16 @@ def test_gateway_enabled_has_matching_initialization_and_license_binding(
         assert "/api/v3/workflow/chat" in prefixes
         assert application["bs_client"]["content-safety"] == {
             "enabled": False,
+            "profile-timeout": "5s",
+            "check-concurrency": 16,
+            "compile-concurrency": 2,
+            "drain-concurrency": 8,
+            "drain-timeout": "30s",
+            "request-max-bytes": 33554432,
+            "response-max-bytes": 33554432,
+            "responses-event-max-bytes": 8388608,
+            "encoded-buffer-max-bytes": 67108864,
+            "matcher-cache-max-bytes": 134217728,
             "backend-namespace": "",
             "source-id": "",
         }

@@ -87,6 +87,9 @@ data:
     bs_client:
       content-safety:
         enabled: false
+        {{- with .Values.gateway.config.contentSafety }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
         backend-namespace: ""
         source-id: ""
 {{- end }}
