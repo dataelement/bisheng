@@ -568,10 +568,11 @@ class CustomMiddleware(BaseHTTPMiddleware):
 
         if token and is_platform_token(token):
             from bisheng.common.errcode.platform_auth import PlatformAuthError
+            from bisheng.user.domain.services.platform_transport import verified_access_cache
             from bisheng.user.platform_auth_runtime import get_platform_auth
 
             try:
-                claims = get_platform_auth(request).decode(token)
+                claims = get_platform_auth(request).decode(token, cache=verified_access_cache(request))
                 decoded_subject = {
                     "user_id": int(claims["sub"]),
                     "tenant_id": int(claims["tenant_id"]),

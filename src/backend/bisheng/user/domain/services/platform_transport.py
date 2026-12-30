@@ -28,21 +28,34 @@ def bearer_credential(connection):
     return None
 
 
-def access_credential(connection, *, gateway=False):
+def verified_access_cache(connection):
+    """Only HTTP shares signature checks between middleware and route admission."""
+    if connection.scope["type"] == "http":
+        return connection.scope.setdefault("bisheng.verified_access", {})
+    return None
+
+
+def access_credential(connection, *, gateway=False, allow_refresh=False):
     sid = selected_sid(connection)
     cookie = connection.cookies.get(f"platform_access_{sid}") if sid else None
     bearer = bearer_credential(connection)
     if cookie and bearer and not hmac.compare_digest(cookie, bearer):
         raise PlatformAuthError("credential_conflict")
+    selected = cookie or bearer
+    if selected and connection.scope["type"] == "websocket":
+        # Admission caches the user before FastAPI resolves the WebSocket dependency.
+        if any(t and t != selected for t in connection.query_params.getlist("t")):
+            raise PlatformAuthError("credential_conflict")
     if cookie:
-        # Reject a mislabelled transport before dispatch. This check cannot
-        # authenticate the cookie; the owning service still verifies the JWT.
-        try:
-            claims = jwt.decode(cookie, options={"verify_signature": False})
-        except jwt.PyJWTError as exc:
-            raise PlatformAuthError() from exc
+        from bisheng.user.platform_auth_runtime import get_platform_auth
+
+        # An expired Access may accompany a live Refresh. Its label must still match.
+        claims = get_platform_auth(connection).decode(cookie, check_exp=False, cache=verified_access_cache(connection))
         if claims.get("session_id") != sid:
             raise PlatformAuthError()
+    if not selected and allow_refresh and refresh_credential(connection):
+        # The owning endpoint verifies the selected Refresh and its CSRF proof.
+        return None
     fixed = connection.cookies.get("access_token_cookie")
     missing_selection = not cookie and not bearer and "platform_session_hint" in connection.cookies
     if fixed and (gateway or missing_selection):
@@ -57,7 +70,7 @@ def access_credential(connection, *, gateway=False):
             pass
         if missing_selection:
             raise PlatformAuthError()
-    return cookie or bearer
+    return selected
 
 
 def refresh_credential(connection):

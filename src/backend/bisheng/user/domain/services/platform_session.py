@@ -92,7 +92,20 @@ class PlatformSessionService:
             .rstrip("=")
         )
 
-    def decode(self, token, *, check_exp=True):
+    def decode(self, token, *, check_exp=True, cache=None):
+        # Keep expiry and online revocation checks independent of signature reuse.
+        key = (self, token)
+        if cache is not None and key in cache:
+            claims = cache[key]
+        else:
+            claims = self._verify_access(token)
+            if cache is not None:
+                cache[key] = claims
+        if check_exp and int(claims["exp"]) <= int(self.now().replace(tzinfo=UTC).timestamp()):
+            raise PlatformAuthError("web_bootstrap_expired" if claims.get("bootstrap_only") else "access_expired")
+        return claims
+
+    def _verify_access(self, token):
         try:
             header = jwt.get_unverified_header(token)
             if header.get("typ") != "bisheng-platform-access+jwt" or header.get("kid") != "platform-access-v1":
@@ -121,8 +134,7 @@ class PlatformSessionService:
             )
             if not re.fullmatch(r"[0-9a-f]{32}", claims["session_id"]):
                 raise ValueError("sid")
-            if check_exp and int(claims["exp"]) <= int(self.now().replace(tzinfo=UTC).timestamp()):
-                raise PlatformAuthError("web_bootstrap_expired" if claims.get("bootstrap_only") else "access_expired")
+            claims["exp"] = int(claims["exp"])
             return claims
         except (jwt.PyJWTError, TypeError, ValueError, KeyError) as exc:
             raise PlatformAuthError() from exc
@@ -337,8 +349,8 @@ class PlatformSessionService:
 
         return await self.run(action)
 
-    async def inspect(self, token, *, pending=False, native_cookie_probe: bool = False):
-        claims = self.decode(token)
+    async def inspect(self, token, *, pending=False, native_cookie_probe: bool = False, cache=None):
+        claims = self.decode(token, cache=cache)
 
         def action(repo):
             session = repo.get(claims["session_id"])

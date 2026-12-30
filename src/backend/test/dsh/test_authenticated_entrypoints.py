@@ -14,7 +14,7 @@ from bisheng.common.services.config_service import settings
 from bisheng.core.config.dsh import DshSettings
 from bisheng.core.context import tenant
 from bisheng.dsh import runtime as composition
-from bisheng.dsh.api.endpoints import local_auth, models
+from bisheng.dsh.api.endpoints import models
 from bisheng.dsh.domain.repositories.identities import CurrentIdentityRecords
 from bisheng.dsh.domain.schemas.pricing import CreditSettingState
 from bisheng.dsh.domain.services import chat_credits
@@ -24,26 +24,12 @@ from bisheng.dsh.infrastructure.quota_topology import QuotaClient
 from test.dsh import test_idle_sessions as idle_tests
 from test.dsh import test_idle_sessions_http as idle_http
 from test.dsh.pricing_fixtures import LEGACY_EQUIVALENT_PRICING
-from test.platform_auth import test_platform_session as platform_tests
 
-idle_app = idle_http.http_idle
+http_idle = idle_http.http_idle
 idle = idle_http.idle
 native = idle_http.native
 service_setup = idle_http.service_setup
-platform_runtime = platform_tests.runtime
-
-
-@pytest.fixture
-def http_idle(idle_app, platform_runtime, monkeypatch):
-    """Simulate pre-cutover issuance while keeping PKCE, HTTP refresh routing and activity checks real."""
-    app, runtime, *_ = idle_app
-    app.state.platform_auth_service = platform_runtime[0]
-
-    async def issue_legacy_grant(request, identity, binding):
-        return await runtime.sessions.exchange(identity, (await request.json())["auth_id"], binding)
-
-    monkeypatch.setattr(local_auth, "issue_desktop_session", issue_legacy_grant)
-    return idle_app
+platform_runtime = idle_http.platform_runtime
 
 
 @pytest.mark.parametrize("outcome", ["permission", "quota", "upstream"])

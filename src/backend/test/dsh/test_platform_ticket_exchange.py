@@ -17,6 +17,8 @@ from fastapi import FastAPI
 from redis.asyncio import Redis
 from sqlmodel import Session, SQLModel, create_engine
 
+# Import before cookie_chat patches the middleware validators that entry binds by name.
+from bisheng.app_runtime.domain.services import entry_authz_service as entry
 from bisheng.dsh.access_runtime import get_logout_runtime, get_runtime
 from bisheng.dsh.api.endpoints.local_auth import AuthorizationRequest, router
 from bisheng.dsh.domain.repositories.tickets import TicketRepository
@@ -181,7 +183,6 @@ async def test_unowned_refresh_uses_legacy_validator(platform_app):
 async def test_hosted_entry_rechecks_desktop_binding_in_redis(cookie_chat, desktop, kind, dsh_redis_url, monkeypatch):
     from functools import partial
 
-    from bisheng.app_runtime.domain.services import entry_authz_service as entry
     from bisheng.dsh.domain.services import web_session
     from bisheng.user.domain.services.auth import AuthJwt
 

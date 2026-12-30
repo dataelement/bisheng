@@ -15,11 +15,11 @@ class VerifiedPlatformAuthentication:
     reference: dict
 
 
-async def authenticate_platform_token(service, token, *, client_id=None, inspect_token=None):
+async def authenticate_platform_token(service, token, *, client_id=None, inspect_token=None, cache=None):
     """Verify exactly one platform authority and expose a credential-free reference."""
     inspect_token = service.inspect if inspect_token is None else inspect_token
     metadata = await inspect_token(token)
-    claims = service.decode(token)
+    claims = service.decode(token, cache=cache)
     if client_id is not None and claims["client_id"] != client_id:
         raise PlatformAuthError("invalid_access_token")
     reference = {

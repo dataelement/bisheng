@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import logging
 import time
+from http.cookiejar import CookieJar
 
 import httpx
 from starlette.background import BackgroundTask
@@ -73,12 +74,19 @@ def set_upstream_transport(transport: httpx.AsyncBaseTransport | None) -> None:
     _client = None
 
 
+class _StatelessCookieJar(CookieJar):
+    def extract_cookies(self, response, request) -> None:
+        # Only the downstream browser owns upstream cookies. Pool connections, never identities.
+        return
+
+
 def get_upstream_client() -> httpx.AsyncClient:
     global _client
     if _client is None:
         config = get_config()
         _client = httpx.AsyncClient(
             transport=_transport,
+            cookies=_StatelessCookieJar(),
             timeout=httpx.Timeout(
                 connect=config.upstream_connect_timeout_seconds,
                 read=config.upstream_read_timeout_seconds,

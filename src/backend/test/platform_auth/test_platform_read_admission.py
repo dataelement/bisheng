@@ -203,6 +203,31 @@ async def test_middleware_and_dependency_share_only_the_same_request_credential(
         await authenticate_platform(http_request(service), token=second["access_token"], identity_class=Identity)
 
 
+async def test_cookie_signature_verified_once_per_http_request(actual_identity_service, monkeypatch):
+    from unittest.mock import Mock
+
+    import jwt
+
+    from bisheng.user.domain.services.platform_transport import access_credential
+    from bisheng.utils.http_middleware import _apply_token_version_and_visible, _extract_http_access_token
+
+    service, _ = actual_identity_service
+    issued = await service.issue(701, 901, "bisheng-web")
+    sid, token = issued["session_id"], issued["access_token"]
+    cookie = f"platform_session_hint={sid}; platform_access_{sid}={token}".encode()
+    decode = Mock(wraps=jwt.decode)
+    monkeypatch.setattr(jwt, "decode", decode)
+    for count in (1, 2):
+        request = http_request(service)
+        request.scope["headers"] = [(b"cookie", cookie)]
+        assert _extract_http_access_token(request) == token
+        assert await _apply_token_version_and_visible(request, token) is None
+        assert access_credential(request) == token
+        await authenticate_platform(request, identity_class=Identity)
+        assert decode.call_count == count
+        assert decode.call_args.kwargs["options"].get("verify_signature", True)
+
+
 async def test_websocket_rechecks_the_same_credential_after_logout(actual_identity_service):
     service, _ = actual_identity_service
     issued = await service.issue(701, 901, "bisheng-mobile")

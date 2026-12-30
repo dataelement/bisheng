@@ -147,6 +147,19 @@ def test_preserve_app_bearer_only_with_independent_cookie_proof(proxy_client, ec
         assert headers.get("authorization") == ("Bearer app-specific" if proof == "app-specific" else None)
 
 
+def test_pooled_client_never_stores_visitor_cookies(proxy_client, echo_upstream):
+    from app_proxy.proxy import get_upstream_client
+
+    proxy_client.cookies.set("platform_session_hint", SID)
+    proxy_client.cookies.set(f"platform_access_{SID}", "selected-platform-proof")
+    for index in range(3):
+        cookie = f"visitor_{index}=one; Path=/"
+        echo_upstream.response_headers = [(b"set-cookie", cookie.encode()), (b"set-cookie", b"platform_access_x=two")]
+        response = proxy_client.get("/apps/foo/")
+        assert response.headers.get_list("set-cookie") == [cookie]
+        assert not get_upstream_client().cookies
+
+
 def test_wrong_preview_binding_cannot_use_the_published_route(proxy_client, fake_backend, echo_upstream):
     fake_backend.preview_response = preview_allow_response(session="another-session")
     proxy_client.cookies.set("platform_session_hint", SID)

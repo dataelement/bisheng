@@ -6,7 +6,7 @@ from bisheng.user.application.platform_authentication import (
     bind_platform_activity,
     is_platform_token,
 )
-from bisheng.user.domain.services.platform_transport import access_credential
+from bisheng.user.domain.services.platform_transport import access_credential, verified_access_cache
 from bisheng.user.platform_auth_runtime import get_platform_auth
 
 # Preserve the legacy import path while authentication uses the shared adapter.
@@ -20,7 +20,7 @@ async def inspect_platform(connection, token):
     admitted = getattr(connection.state, "platform_session_admission", None) if http else None
     if admitted is not None and admitted[0] is service and admitted[1] == token:
         return admitted[2]
-    data = await service.inspect(token)
+    data = await service.inspect(token, cache=verified_access_cache(connection))
     if http:
         connection.state.platform_session_admission = (service, token, data)
     return data
@@ -33,7 +33,10 @@ async def authenticate_platform(connection, *, identity_class=None, token=None):
     if token is None:
         token = access_credential(connection)
     authentication = await authenticate_platform_token(
-        service, token, inspect_token=lambda candidate: inspect_platform(connection, candidate)
+        service,
+        token,
+        inspect_token=lambda candidate: inspect_platform(connection, candidate),
+        cache=verified_access_cache(connection),
     )
     claims = authentication.claims
     cls = identity_class or LoginUser
