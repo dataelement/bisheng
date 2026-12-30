@@ -8,6 +8,7 @@ export { BrowserAuthSession, isPlatformAuthPath, isAccessExpired, isDefinitiveAu
 export { AuthSessionError } from './authTypes';
 export type { AuthSessionMetadata, AuthTransport, AuthEnvironment, AuthEvent, PlatformLoginInput } from './authTypes';
 export { requestHostAuthRenewal } from './authCoordination';
+export { hostSessionManaged, recoverExpiredAccess, resetHostAuthRenewalForTests, waitForHostAuthRenewal } from './hostAuthRenewal';
 export { loginRedirectUrl, readLoginReturn, rememberLoginReturn, clearLoginReturn } from './loginReturn';
 export { resolveDshDownloads, startDshDownload } from './dshDownload';
 export type { DshDownloadPolicy, DshSource, DshTarget } from './dshDownload';

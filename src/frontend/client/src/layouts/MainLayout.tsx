@@ -1,3 +1,4 @@
+import { hostSessionManaged } from "@bisheng/api-client";
 import { DesktopShellBridge } from "./DesktopShellBridge";
 import { useClientLayout } from "~/hooks/useClientEnvironment";
 import desktopViewport from "./desktopViewport.module.css";
@@ -10,6 +11,7 @@ import { useRecoilState } from "recoil";
 import { useScrollRevealRef } from "~/hooks";
 import { useGetBsConfig } from "~/hooks/queries/data-provider";
 import { bishengConfState } from "~/pages/appChat/store/atoms";
+import { platformAuth } from "~/api/request";
 import { useAuthContext, useLocalize, useWorkbenchMenuNames } from "~/hooks";
 import { Button } from "~/components/ui/Button";
 import { LoadingIcon } from "~/components/ui/icon/Loading";
@@ -150,6 +152,7 @@ export default function MainLayout() {
   // but this serves as a definitive guard for all environments.
   useEffect(() => {
     if (!isUserLoading && !user) {
+      if (hostSessionManaged(platformAuth)) return;
       logout();
     }
   }, [isUserLoading, user, logout]);

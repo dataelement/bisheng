@@ -20,8 +20,9 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { SSE } from 'sse.js';
+import { hostSessionManaged, recoverExpiredAccess } from '@bisheng/api-client';
 import { getRunEventsUrl } from '~/api/runApi';
-import { prepareBrowserHeaders } from '~/api/request';
+import { platformAuth, prepareBrowserHeaders } from '~/api/request';
 import { selectIsRunning, useRunStore, type RunEvent } from '~/store/runStore';
 
 // ---------------------------------------------------------------------------
@@ -115,6 +116,8 @@ export interface RunEventFollowerDeps {
      * (a final HTTP status, or too many HTTP failures in a row).
      */
     onLost?: () => void;
+    /** Host-mode 401: wait for the native host, then reconnect once. */
+    recoverAuth?: () => Promise<boolean>;
     schedule?: (fn: () => void, ms: number) => unknown;
     cancel?: (handle: unknown) => void;
 }
@@ -138,6 +141,7 @@ export function followRunEvents(deps: RunEventFollowerDeps): RunEventFollower {
     let failures = 0;
     let httpFailures = 0;
     let emptyCloses = 0;
+    let authRetried = false;
 
     const stopIdle = () => {
         stopped = true;
@@ -181,6 +185,18 @@ export function followRunEvents(deps: RunEventFollowerDeps): RunEventFollower {
                     // a gateway answers 502/503 while the backend restarts and the
                     // run goes on in the worker, so it keeps retrying with backoff.
                     // Headers that cannot be prepared count towards a small cap.
+                    if (httpFailure.status === 401 && deps.recoverAuth && !authRetried) {
+                        authRetried = true;
+                        void deps.recoverAuth().then(ok => {
+                            if (stopped) return;
+                            if (ok) {
+                                connect();
+                                return;
+                            }
+                            stopLost();
+                        });
+                        return;
+                    }
                     if (isFinalHttpStatus(httpFailure.status)) {
                         stopLost();
                         return;
@@ -316,6 +332,7 @@ export function useRunEvents(conversationId: string | null | undefined, enabled:
                 store().applyEvent(cid, { type: 'run_finished', data: {}, run_id: run.runId });
             },
             open: (cursor, handlers) => openRunEventSource(cid, cursor, handlers),
+            recoverAuth: hostSessionManaged(platformAuth) ? () => recoverExpiredAccess(platformAuth) : undefined,
             onLost: () => {
                 const run = store().conversations[cid]?.run;
                 if (!run) return;

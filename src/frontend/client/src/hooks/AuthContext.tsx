@@ -244,8 +244,9 @@ const AuthContextProvider = ({
   // 1. The query hasn't completed yet (!isFetched)
   // 2. The query succeeded with data, but the useEffect that syncs
   //    userQuery.data → Recoil `user` atom hasn't fired yet (render gap)
+  const hostNoPermission = userQuery.isError && (userQuery.error as Error | undefined)?.message === 'no_permission';
   const isUserLoading = signingOut || !authReady || (Boolean(platformAuth.snapshot) && (
-    (platformAuth.snapshot?.refresh_mode === 'host' && userQuery.isError) || !userQuery.isFetched || (userQuery.isSuccess && !user)
+    (platformAuth.snapshot?.refresh_mode === 'host' && userQuery.isError && !hostNoPermission) || !userQuery.isFetched || (userQuery.isSuccess && !user)
   ));
 
   // Make the provider update only when it should
@@ -274,7 +275,8 @@ const AuthContextProvider = ({
     <div className="contents" {...(sessionChanged ? { inert: '' } : {})}>
     {signingOut ? <div className="dsh-chat-startup flex h-full w-full items-center justify-center">
     <LoadingIcon className="w-48 text-primary" />
-  </div> : authReady ? children : (startupFailed || hostPending) ? <div role="status">
+  </div> : hostNoPermission ? <div role="status">{translate('platformAuth.noPermission')}</div>
+    : authReady ? children : (startupFailed || hostPending) ? <div role="status">
     {translate(hostPending ? 'platformAuth.hostReconnect' : 'platformAuth.serviceUnavailable')}
     <button type="button" onClick={() => hostPending ? requestHostAuthRenewal() : location.reload()}>{translate('platformAuth.retry')}</button>
   </div> : null}</div></AuthContext.Provider>;

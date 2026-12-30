@@ -1,8 +1,8 @@
 // @ts-strict-ignore
 "use client";
-import { managementStreamUrl } from "~/api/request";
 import { useEffect, useRef } from "react";
-import { referenceErrorMessage } from "@bisheng/api-client";
+import { hostSessionManaged, recoverExpiredAccess, referenceErrorMessage } from "@bisheng/api-client";
+import { managementStreamUrl, platformAuth } from "~/api/request";
 import { useRecoilState, useRecoilValue } from "recoil";
 import { NotificationSeverity } from "~/common";
 import { useLocalize, useToast } from "~/hooks";
@@ -130,6 +130,7 @@ export const useWebSocket = (helpers, { canExecute = true }: { canExecute?: bool
   };
 
   // 连接WebSocket
+  let hostAuthRetried = false;
   const connect = (callBack) => {
     if (!canExecute || isUnavailable()) return;
     const replacingExistingSocket = !!websocket;
@@ -153,8 +154,10 @@ export const useWebSocket = (helpers, { canExecute = true }: { canExecute?: bool
     const webSocketProtocol = isSecureProtocol ? "wss" : "ws";
     const ws = new WebSocket(managementStreamUrl(`${webSocketProtocol}://${helpers.wsUrl}`));
     wsMap.set(helpers.chatId, ws);
+    let opened = false;
 
     ws.onopen = () => {
+      opened = true;
       console.log("WebSocket connection established!");
       helpers.clearError();
       if (helpers.flow.flow_type === 10) {
@@ -220,6 +223,14 @@ export const useWebSocket = (helpers, { canExecute = true }: { canExecute?: bool
     ws.onclose = (event) => {
       console.log("close chatId:>> ", helpers.chatId);
       console.error("ws close :>> ", event);
+      if (!opened && !hostAuthRetried && hostSessionManaged(platformAuth)) {
+        hostAuthRetried = true;
+        void recoverExpiredAccess(platformAuth).then(ok => {
+          if (ok) connect(callBack);
+          else helpers.handleMsgError({ code: "", data: null }, true);
+        });
+        return;
+      }
       helpers.handleMsgError({ code: "", data: null }, true);
       // todo 错误消息写入消息下面
     };

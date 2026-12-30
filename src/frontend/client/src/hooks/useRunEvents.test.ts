@@ -18,7 +18,12 @@ import {
 import { emptyConversationRunState, reduceRunEvent, type ConversationRunState, type RunEvent } from '~/store/runStore';
 
 jest.mock('sse.js', () => ({ SSE: jest.fn() }));
-jest.mock('~/api/request', () => ({ __esModule: true, default: {}, prepareBrowserHeaders: jest.fn() }));
+jest.mock('~/api/request', () => ({
+    __esModule: true,
+    default: {},
+    prepareBrowserHeaders: jest.fn(),
+    platformAuth: { hostPending: false, snapshot: null, refresh: jest.fn(), initialize: jest.fn() },
+}));
 
 const frame = (event: Record<string, unknown>) => JSON.stringify(event);
 
@@ -175,6 +180,31 @@ describe('followRunEvents', () => {
 });
 
 describe('followRunEvents and HTTP failures', () => {
+    it('reconnects once after a host-mode 401 when recoverAuth succeeds', async () => {
+        let conv: ConversationRunState = emptyConversationRunState();
+        const opened: Array<{ cursor: string | null; handlers: RunEventSourceHandlers; closed: boolean }> = [];
+        const recoverAuth = jest.fn().mockResolvedValue(true);
+        const follower = followRunEvents({
+            getCursor: () => conv.lastEventId,
+            applyEvent: (event: RunEvent, entryId) => { conv = reduceRunEvent(conv, event, entryId); },
+            isActive: () => conv.run?.status === 'running' || conv.run?.status === 'waiting',
+            settle: () => undefined,
+            recoverAuth,
+            open: (cursor, handlers) => {
+                const entry = { cursor, handlers, closed: false };
+                opened.push(entry);
+                return { close: () => { entry.closed = true; } };
+            },
+        });
+        opened[0].handlers.onFrame({ data: frame({ type: 'run_started', data: {}, run_id: 'r1' }), id: '6-0' });
+        opened[0].handlers.onClose(true, { status: 401 });
+        await Promise.resolve();
+        expect(recoverAuth).toHaveBeenCalledTimes(1);
+        expect(opened).toHaveLength(2);
+        expect(follower.isStopped()).toBe(false);
+        follower.close();
+    });
+
     it.each([401, 403, 404])('gives up at once on HTTP %i while the run looks active', (status) => {
         const h = harness();
         h.send(0, { type: 'run_started', data: {}, run_id: 'r1' }, '6-0');

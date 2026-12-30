@@ -1,4 +1,5 @@
-import { prepareBrowserHeaders, translateApiErrorMessage } from "~/api/request";
+import { hostSessionManaged, isAccessExpired, recoverExpiredAccess } from "@bisheng/api-client";
+import { platformAuth, prepareBrowserHeaders, translateApiErrorMessage } from "~/api/request";
 /**
  * Generic SSE hook for the "stream" chat format used by channel, file, and folder chat.
  *
@@ -60,6 +61,8 @@ export default function useStreamChatSSE(
         let reasoningText = "";
         let contentText = "";
         let finished = false;
+        let received = false;
+        let authRetried = false;
 
         const buildFullText = (streaming = false): string => {
             const content = streaming ? hideStreamingCitations(contentText) : contentText;
@@ -76,102 +79,123 @@ export default function useStreamChatSSE(
         };
         flushRef.current = flush;
 
-        const sse = new SSE(sseUrl, {
-            start: false,
-            payload: JSON.stringify(payload),
-            headers: { "Content-Type": "application/json" },
-        });
+        const connect = () => {
+            const sse = new SSE(sseUrl, {
+                start: false,
+                payload: JSON.stringify(payload),
+                headers: { "Content-Type": "application/json" },
+            });
+            sseRef.current = sse;
 
-        sseRef.current = sse;
+            sse.addEventListener("open", () => {
+                if (!finished) onStart();
+            });
 
-        sse.addEventListener("open", () => {
-            if (!finished) onStart();
-        });
+            sse.addEventListener("message", (e: MessageEvent) => {
+                if (finished) return;
+                try {
+                    const data = JSON.parse(e.data);
 
-        sse.addEventListener("message", (e: MessageEvent) => {
-            if (finished) return;
-            try {
-                const data = JSON.parse(e.data);
-
-                if (data.type === "end") {
-                    finished = true;
-                    // Stream complete. The end event carries the answer as
-                    // persisted, after the backend dropped citation markers it
-                    // could not back — prefer it over the raw streamed text, or
-                    // those markers render as broken badges until a reload.
-                    // Also hand over the real persisted answer id so the caller
-                    // can swap out the temporary placeholder id.
-                    const finalContent = data?.message?.content;
-                    if (typeof finalContent === "string") {
-                        contentText = finalContent;
+                    if (data.type === "end") {
+                        finished = true;
+                        // Stream complete. The end event carries the answer as
+                        // persisted, after the backend dropped citation markers it
+                        // could not back — prefer it over the raw streamed text, or
+                        // those markers render as broken badges until a reload.
+                        // Also hand over the real persisted answer id so the caller
+                        // can swap out the temporary placeholder id.
+                        const finalContent = data?.message?.content;
+                        if (typeof finalContent === "string") {
+                            contentText = finalContent;
+                        }
+                        onFinal(buildFullText(), data?.message?.message_id, Array.isArray(data.citations) ? data.citations : undefined);
+                        onEnd();
+                        return;
                     }
-                    onFinal(buildFullText(), data?.message?.message_id, Array.isArray(data.citations) ? data.citations : undefined);
-                    onEnd();
+
+                    // Extract content deltas from message object
+                    const msg = data.message;
+                    if (msg) {
+                        received = true;
+                        if (msg.reasoning_content) {
+                            reasoningText += msg.reasoning_content;
+                        }
+                        if (msg.content) {
+                            contentText += msg.content;
+                        }
+                    }
+
+                    // Intermediate stream event — send accumulated text so far
+                    onMessage(buildFullText(true));
+                } catch (err) {
+                    console.error("[StreamChatSSE] Failed to parse message:", err);
+                }
+            });
+
+            sse.addEventListener("error", (e: MessageEvent) => {
+                if (finished) return;
+                let expired = (e as MessageEvent & { responseCode?: number }).responseCode === 401;
+                try { expired = expired || isAccessExpired(typeof e?.data === "string" ? JSON.parse(e.data) : e?.data); }
+                catch { /* Non-JSON SSE errors stay on the existing failure path. */ }
+                if (!received && !authRetried && hostSessionManaged(platformAuth) && expired) {
+                    authRetried = true;
+                    sse.close();
+                    void recoverExpiredAccess(platformAuth).then(ok => {
+                        if (finished) return;
+                        if (ok) {
+                            connect();
+                            return;
+                        }
+                        finished = true;
+                        onError(e?.data || "Connection error");
+                        onEnd();
+                    });
                     return;
                 }
-
-                // Extract content deltas from message object
-                const msg = data.message;
-                if (msg) {
-                    if (msg.reasoning_content) {
-                        reasoningText += msg.reasoning_content;
-                    }
-                    if (msg.content) {
-                        contentText += msg.content;
-                    }
+                finished = true;
+                console.error("[StreamChatSSE] SSE error event, raw data:", e?.data);
+                try {
+                    const data = JSON.parse(e.data);
+                    // Try multiple fields to find the error message
+                    const errorMsg =
+                        data?.data?.exception ||
+                        data?.message ||
+                        data?.detail ||
+                        data?.status_message ||
+                        data?.text ||
+                        data?.error ||
+                        (typeof data === "string" ? data : JSON.stringify(data));
+                    onError(errorMsg);
+                } catch {
+                    console.error("[StreamChatSSE] Could not parse error data");
+                    onError(e?.data || "Connection error");
                 }
+                onEnd();
+            });
 
-                // Intermediate stream event — send accumulated text so far
-                onMessage(buildFullText(true));
-            } catch (err) {
-                console.error("[StreamChatSSE] Failed to parse message:", err);
-            }
-        });
+            sse.addEventListener("cancel", () => {
+                if (finished) return;
+                flush();
+                onEnd();
+            });
 
-        sse.addEventListener("error", (e: MessageEvent) => {
-            if (finished) return;
-            finished = true;
-            console.error("[StreamChatSSE] SSE error event, raw data:", e?.data);
-            try {
-                const data = JSON.parse(e.data);
-                // Try multiple fields to find the error message
-                const errorMsg =
-                    data?.data?.exception ||
-                    data?.message ||
-                    data?.detail ||
-                    data?.status_message ||
-                    data?.text ||
-                    data?.error ||
-                    (typeof data === "string" ? data : JSON.stringify(data));
-                onError(errorMsg);
-            } catch {
-                console.error("[StreamChatSSE] Could not parse error data");
-                onError(e?.data || "Connection error");
-            }
-            onEnd();
-        });
-
-        sse.addEventListener("cancel", () => {
-            if (finished) return;
-            flush();
-            onEnd();
-        });
-
-        void prepareBrowserHeaders('POST', sseUrl, sse.headers).then(headers => {
-            if (finished) return;
-            sse.headers = {...sse.headers, ...headers};
-            sse.stream();
-        }).catch(error => {
-            if (finished) return;
-            finished = true;
-            onError(translateApiErrorMessage(error));
-            onEnd();
-        });
+            void prepareBrowserHeaders('POST', sseUrl, sse.headers).then(headers => {
+                if (finished) return;
+                sse.headers = {...sse.headers, ...headers};
+                sse.stream();
+            }).catch(error => {
+                if (finished) return;
+                finished = true;
+                onError(translateApiErrorMessage(error));
+                onEnd();
+            });
+        };
+        connect();
 
         return () => {
             finished = true;
             if (flushRef.current === flush) flushRef.current = null;
-            sse.close();
+            sseRef.current?.close();
             sseRef.current = null;
         };
     }, [submission]);

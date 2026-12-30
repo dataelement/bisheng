@@ -1,4 +1,4 @@
-import { isAccessExpired } from '@bisheng/api-client';
+import { isAccessExpired, recoverExpiredAccess } from '@bisheng/api-client';
 import { requiresManagementScope, managementRequestScope, guardManagementResponse } from "./managementScope";
 import request, {
   platformAuth,
@@ -85,7 +85,7 @@ export async function requestStream(
       status_message: "Stream unavailable",
     };
   }
-  if (isAccessExpired(data) && !retried && await platformAuth.refresh()) {
+  if (isAccessExpired(data) && !retried && await recoverExpiredAccess(platformAuth)) {
     return requestStream(url, signal, true);
   }
   if (response.ok) {

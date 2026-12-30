@@ -1,7 +1,7 @@
 // @ts-strict-ignore
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
-import { isApiError } from "@bisheng/api-client";
+import { hostSessionManaged, isApiError, recoverExpiredAccess } from "@bisheng/api-client";
 import { useRecoilState, useRecoilValue, useSetRecoilState } from "recoil";
 import { ChatMessageType, FlowData } from "~/@types/chat";
 import { getAssistantDetailApi, getChatHistoryApi, getFlowApi, postBuildInit } from "~/api/apps";
@@ -21,7 +21,7 @@ import {
   runningState,
   tabsState,
 } from "./store/atoms";
-import { managementStreamUrl, showApiError } from "~/api/request";
+import { managementStreamUrl, platformAuth, showApiError } from "~/api/request";
 import { Button } from "@bisheng/ui";
 import { createAssistantRuntimeContext } from '~/api/assistantRuntime';
 
@@ -318,48 +318,67 @@ const useBuild = () => {
     let validationResults = [];
     let finished = false;
     let buildEnd = false;
+    let received = false;
+    let authRetried = false;
     const apiUrl = `${__APP_ENV__.BASE_URL}/api/v1/build/stream/${flowId}?chat_id=${chatId}`;
-    const eventSource = new EventSource(managementStreamUrl(apiUrl));
+    let eventSource = new EventSource(managementStreamUrl(apiUrl));
 
-    eventSource.onmessage = (event) => {
-      // If the event is parseable, return
-      if (!event.data) {
-        return;
-      }
-      const parsedData = JSON.parse(event.data);
-      // if the event is the end of the stream, close the connection
-      if (parsedData.end_of_stream) {
-        eventSource.close(); // Close the completed stream.
+    const bindStream = (source: EventSource) => {
+      source.onmessage = (event) => {
+        // If the event is parseable, return
+        if (!event.data) {
+          return;
+        }
+        received = true;
+        const parsedData = JSON.parse(event.data);
+        // if the event is the end of the stream, close the connection
+        if (parsedData.end_of_stream) {
+          source.close(); // Close the completed stream.
+          buildEnd = true;
+          return;
+        } else if (parsedData.log) {
+          // If the event is a log, log it
+          // setSuccessData({ title: parsedData.log });
+        } else if (parsedData.input_keys) {
+          setTabsState((old) => {
+            return {
+              ...old,
+              [flowId]: {
+                ...old[flowId],
+                formKeysData: parsedData,
+              },
+            };
+          });
+        } else {
+          // setProgress(parsedData.progress);
+          validationResults.push(parsedData.valid);
+        }
+      };
+
+      source.onerror = (error: any) => {
+        if (!received && !authRetried && hostSessionManaged(platformAuth)) {
+          authRetried = true;
+          source.close();
+          void recoverExpiredAccess(platformAuth).then(ok => {
+            if (!ok) {
+              buildEnd = true;
+              return;
+            }
+            eventSource = new EventSource(managementStreamUrl(apiUrl));
+            bindStream(eventSource);
+          });
+          return;
+        }
         buildEnd = true;
-        return;
-      } else if (parsedData.log) {
-        // If the event is a log, log it
-        // setSuccessData({ title: parsedData.log });
-      } else if (parsedData.input_keys) {
-        setTabsState((old) => {
-          return {
-            ...old,
-            [flowId]: {
-              ...old[flowId],
-              formKeysData: parsedData,
-            },
-          };
-        });
-      } else {
-        // setProgress(parsedData.progress);
-        validationResults.push(parsedData.valid);
-      }
+        console.error("EventSource failed:", error);
+        source.close();
+        // if (error.data) {
+        //     const parsedData = JSON.parse(error.data);
+        //     showToast({ message: parsedData.error, status: 'warning' });
+        // }
+      };
     };
-
-    eventSource.onerror = (error: any) => {
-      buildEnd = true;
-      console.error("EventSource failed:", error);
-      eventSource.close();
-      // if (error.data) {
-      //     const parsedData = JSON.parse(error.data);
-      //     showToast({ message: parsedData.error, status: 'warning' });
-      // }
-    };
+    bindStream(eventSource);
     // Step 3: Wait for the stream to finish
     while (!finished) {
       await new Promise((resolve) => setTimeout(resolve, 100));

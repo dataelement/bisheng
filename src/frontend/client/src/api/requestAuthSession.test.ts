@@ -1,4 +1,4 @@
-import { AuthSessionError } from '@bisheng/api-client';
+import { AuthSessionError, resetHostAuthRenewalForTests } from '@bisheng/api-client';
 import request, { managementStreamUrl, platformAuth, prepareBrowserHeaders } from './request';
 import { logout as logoutUser } from './chat/data-service';
 jest.mock('axios', () => {
@@ -10,7 +10,7 @@ jest.mock('~/utils/loginRedirect', () => ({ redirectToLogin: jest.fn() }));
 jest.mock('i18next', () => ({ __esModule: true, default: { exists: () => false, t: (key: string) => key } }));
 const transport = (jest.requireMock('axios') as typeof import('axios')).default.create();
 const adapter = transport.defaults.adapter;
-afterEach(() => { transport.defaults.adapter = adapter; jest.restoreAllMocks(); delete (window as unknown as Record<string, unknown>).BishengMobile; });
+afterEach(() => { transport.defaults.adapter = adapter; jest.restoreAllMocks(); resetHostAuthRenewalForTests(); delete (window as unknown as Record<string, unknown>).BishengMobile; });
 const metadata = { session_id: 'a'.repeat(32), access_expires_at: '2030-01-01T00:00:00Z',
   refresh_expires_at: '2030-03-01T00:00:00Z', session_expires_at: '2030-03-01T00:00:00Z',
   refresh_mode: 'cookie' as const, delivery_state: 'BOUND' as const, csrf_token: 'csrf' };
@@ -80,12 +80,40 @@ it('asks the mobile host to reconnect without an empty Refresh or login redirect
   Object.assign(window, { BishengMobile: { postMessage } });
   platformAuth.snapshot = { ...metadata, refresh_mode: 'host' };
   const refresh = jest.spyOn(platformAuth, 'refresh');
-  transport.defaults.adapter = async config => { throw Object.assign(new Error('Expired'), { config,
-    response: { config, status: 401, data: { status_code: 10651 } } }); };
-  await expect(request.get('/test')).rejects.toBeDefined();
+  const initialize = jest.spyOn(platformAuth, 'initialize').mockImplementation(async () => {
+    platformAuth.snapshot = { ...metadata, refresh_mode: 'host' };
+    return platformAuth.snapshot;
+  });
+  let calls = 0;
+  transport.defaults.adapter = async config => {
+    if (++calls > 1) return { config, status: 200, statusText: 'OK', headers: {}, data: { status_code: 200, data: { ok: true } } };
+    throw Object.assign(new Error('Expired'), { config, response: { config, status: 401, data: { status_code: 10651 } } });
+  };
+  const hostAsked = new Promise<void>(resolve => window.addEventListener('bisheng:host-auth-required', () => resolve(), { once: true }));
+  const pending = request.get('/test');
+  await hostAsked;
+  window.dispatchEvent(new Event('tokenUpdated'));
+  await expect(pending).resolves.toMatchObject({ data: { ok: true } });
   expect(refresh).toHaveBeenCalledTimes(1);
+  expect(initialize).toHaveBeenCalledWith(true);
   expect(postMessage).toHaveBeenCalledWith('{"type":"platform_auth_refresh_required"}');
   expect(jest.requireMock('~/utils/loginRedirect').redirectToLogin).not.toHaveBeenCalled();
+});
+it('replays a host-mode HTTP 200 business 10651 after the host renews', async () => {
+  const postMessage = jest.fn();
+  Object.assign(window, { BishengMobile: { postMessage } });
+  platformAuth.snapshot = { ...metadata, refresh_mode: 'host' };
+  jest.spyOn(platformAuth, 'refresh').mockResolvedValue(false);
+  jest.spyOn(platformAuth, 'initialize').mockResolvedValue({ ...metadata, refresh_mode: 'host' });
+  let calls = 0;
+  transport.defaults.adapter = async config => ({ config, status: 200, statusText: 'OK', headers: {},
+    data: ++calls === 1 ? { status_code: 10651 } : { status_code: 200, data: { ok: true } } });
+  const hostAsked = new Promise<void>(resolve => window.addEventListener('bisheng:host-auth-required', () => resolve(), { once: true }));
+  const pending = request.get('/test');
+  await hostAsked;
+  window.dispatchEvent(new Event('tokenUpdated'));
+  await expect(pending).resolves.toMatchObject({ data: { ok: true } });
+  expect(calls).toBe(2);
 });
 it('does not inject management context into credential-owned auth requests', async () => {
   transport.defaults.adapter = async config => {

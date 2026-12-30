@@ -9,7 +9,12 @@ beforeEach(() => {
   vi.stubGlobal('sessionStorage', { getItem: () => null, setItem: vi.fn(), removeItem: vi.fn() });
   vi.stubGlobal('navigator', { locks: { request: (_name: unknown, _options: unknown, callback: () => unknown) => callback() } });
 });
-afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+afterEach(async () => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  const { resetHostAuthRenewalForTests } = await import('@bisheng/api-client');
+  resetHostAuthRenewalForTests();
+});
 const metadata = { session_id: 'a'.repeat(32), access_expires_at: '2030-01-01T00:00:00Z',
   refresh_expires_at: '2030-03-01T00:00:00Z', session_expires_at: '2030-03-01T00:00:00Z',
   refresh_mode: 'cookie' as const, delivery_state: 'BOUND' as const, csrf_token: 'csrf' };
@@ -45,13 +50,22 @@ it('retries an expired business request once after the shared refresh', async ()
   expect(count).toBe(2);
   platformAuth.dispose();
 });
-it('does not refresh or redirect host-owned sessions with an empty credential', async () => {
+it('waits for the host to renew a host-owned session and then retries once', async () => {
   const { default: request, platformAuth } = await import('./request');
   platformAuth.snapshot = { ...metadata, refresh_mode: 'host' };
   const refresh = vi.spyOn(platformAuth, 'refresh');
-  request.defaults.adapter = async config => ({ config, status: 200, statusText: 'OK', headers: {}, data: { status_code: 10651 } });
-  await expect(request.get('/test')).rejects.toMatchObject({ reason: 'host_refresh_required' });
+  const initialize = vi.spyOn(platformAuth, 'initialize').mockResolvedValue({ ...metadata, refresh_mode: 'host' });
+  let count = 0;
+  request.defaults.adapter = async config => ({ config, status: 200, statusText: 'OK', headers: {},
+    data: ++count === 1 ? { status_code: 10651 } : { status_code: 200, data: { ok: true } } });
+  const hostAsked = new Promise<void>(resolve => window.addEventListener('bisheng:host-auth-required', () => resolve(), { once: true }));
+  const pending = request.get('/test');
+  await hostAsked;
+  window.dispatchEvent(new Event('tokenUpdated'));
+  await expect(pending).resolves.toEqual({ ok: true });
   expect(refresh).toHaveBeenCalledOnce();
+  expect(initialize).toHaveBeenCalledWith(true);
+  expect(count).toBe(2);
   platformAuth.dispose();
 });
 it('keeps the selected session when refresh is temporarily unavailable', async () => {

@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { useRecoilState } from 'recoil';
+import { hostSessionManaged } from '@bisheng/api-client';
+import { platformAuth } from '~/api/request';
 import { useAuthContext, useMediaQuery, usePrefersMobileLayout } from '~/hooks';
 import { getBysConfigApi } from '~/api/apps';
 import { AuthContext } from '~/hooks/AuthContext';
@@ -65,6 +67,7 @@ function AuthStandaloneChatInner({ mode, flowType }: StandaloneChatPageProps) {
 
   useEffect(() => {
     if (!isUserLoading && !user) {
+      if (hostSessionManaged(platformAuth)) return;
       logout();
     }
   }, [isUserLoading, user, logout]);
