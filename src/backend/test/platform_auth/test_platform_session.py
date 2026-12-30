@@ -271,7 +271,17 @@ async def test_inspection_does_not_sign_an_unused_access_token(runtime, monkeypa
     login = await service.issue(7, 9, "bisheng-mobile")
     signing = Mock(wraps=jwt.encode)
     monkeypatch.setattr(jwt, "encode", signing)
-    meta = await service.inspect(login["access_token"], native_cookie_client_ids=["bisheng-mobile"])
+    meta = await service.inspect(login["access_token"], native_cookie_probe=True)
     signing.assert_not_called()
     assert meta["native_cookie_v1"] and meta["access_token"] == login["access_token"]
     assert meta["access_expires_at"] == login["access_expires_at"]
+
+
+async def test_cookie_probe_excludes_pending_and_child_sessions(runtime):
+    service, _, _ = runtime
+    primary = await service.issue(7, 9, "bisheng-mobile")
+    pending = await service.issue(7, 9, "bisheng-mobile", pending=True)
+    child = await service.issue(7, 9, "bisheng-mobile", parent_session_id=primary["session_id"])
+    for login in (pending, child):
+        metadata = await service.inspect(login["access_token"], pending=True, native_cookie_probe=True)
+        assert "native_cookie_v1" not in metadata and "client_id" not in metadata

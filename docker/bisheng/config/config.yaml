@@ -29,8 +29,6 @@ database_pool:
 
 # Local Vite login origins, matched by scheme, host and port.
 platform_auth:
-  # 仅在受信 HTTPS 部署完成原版工作台路由与原生容器隔离验收后，按端加入 bisheng-mobile、bisheng-desktop。
-  native_cookie_client_ids: []
   allowed_browser_origins:
     - "http://localhost:3001"
     - "http://127.0.0.1:3001"

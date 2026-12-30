@@ -6,11 +6,17 @@
 
 关闭多点登录后，同一账号在同一登录租户下，网页、手机、桌面各保留一个主会话。独立网页登录跳过旧网页子会话。全部退出仍覆盖所有平台会话。先统一升级所有签发节点，再放开登录流量，避免旧节点撤销其他端。
 
-原有 alpha4 控制台、工作台和共享 SDK 无需升级。先部署反向代理和新客户端。仅在受信 HTTPS 独立部署验证原版工作台路由、存储、导航、子资源以及托管应用隔离后，在后端配置文件的 `platform_auth.native_cookie_client_ids` 列表按需加入 `bisheng-mobile`、`bisheng-desktop`，统一重启服务。默认为空。新宿主用无 Cookie 的 Bearer 请求 `GET /api/v1/auth/session`，带 `X-Bisheng-Native-Cookie: 1`，核对返回的 `native_cookie_v1=true`、`client_id`、账号、租户及会话。
+新客户端连接新版服务端时，受信 HTTPS 根站的内嵌工作台默认复用本端 Access Token，无需修改配置或升级 alpha4 网页。发布前核对原版工作台路由、存储、导航、子资源、跨端口以及托管应用的隔离。先统一后端和代理，再分批升级原生客户端。
+
+| 组合 | 处理方式 |
+| --- | --- |
+| 新客户端、新服务端 | 客户端用不带 Cookie 的 Bearer 请求 `GET /api/v1/auth/session`，携带 `X-Bisheng-Native-Cookie: 1`。核对 `native_cookie_v1=true`、应用类型、用户、租户和 SID 后自动复用 |
+| 已支持的旧客户端、新服务端 | 继续按原协议调用 `/auth/web-session` 或 `/dsh/web-session`，旧请求不增加能力字段 |
+| 新客户端、旧服务端 | 有效响应未声明新能力时沿用该客户端原有的票据协议。鉴权、网络或身份校验失败不触发换票 |
 
 [直接复用路径](../features/v3.2.0-alpha4/002-native-session-reuse/design.md)中，客户端在加载工作台前写入本端 Access 的 HttpOnly Cookie 和 hint，负责到期前刷新、前台恢复和已打开页面同步。原版网页无需握手。Bearer 查询返回 `refresh_mode=native`，同一登录通过 Cookie 查询返回 `refresh_mode=host`，SID 不变，无需网页票据。普通浏览器保持 `cookie` 模式。原版网页按站点根目录请求认证接口，无法保证根路径时沿用兼容协议。鉴权异常不能触发降级。
 
-回退时移除对应端，重启服务并重建受控视图。排空旧写入并清掉本端认证项后，才允许按协商结果恢复原桥接。不得用旧版全端互踢逻辑接管签发。
+如需回退客户端，先停止旧请求、等待写入结束、清理本端认证项并重建受控视图，再使用支持的旧安装包。保留新版服务端的独立登录策略。
 
 ## 兼容协议 · 已采用平台网页票据的客户端
 

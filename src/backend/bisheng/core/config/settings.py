@@ -4,7 +4,7 @@ import os
 import re
 import ssl
 from datetime import date
-from typing import Literal, Union
+from typing import Union
 from urllib.parse import quote, urlparse, urlsplit, urlunparse
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -1129,7 +1129,6 @@ class PlatformAuthSettings(BaseModel):
     enabled: bool = True
     reject_legacy_web_tokens: bool = True
     mobile_cutover_ready: bool = True
-    native_cookie_client_ids: list[Literal["bisheng-mobile", "bisheng-desktop"]] = Field(default_factory=list)
     minimum_client_version: str = "1.1.0"
     public_origin: str | None = None
     allowed_browser_origins: list[str] = Field(default_factory=list)

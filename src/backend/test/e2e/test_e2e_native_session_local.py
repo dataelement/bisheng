@@ -32,7 +32,6 @@ async def test_independent_clients_reuse_native_login_over_tcp(runtime, settings
     service.allow_multi_login = multi
     app = app_for(service)
     types = ["bisheng-web", "bisheng-mobile", "bisheng-desktop"]
-    app.state.platform_auth_settings.native_cookie_client_ids = types[1:]
     app.state.platform_auth_settings.public_origin = "https://platform.test"
     # Only the IdP and downstream profile data are stand-ins. SQL and session crypto are real.
     person = SimpleNamespace(user_id=7, user_name="e2e-native-session-user")
@@ -84,7 +83,6 @@ async def test_original_web_cookie_after_native_rotation_and_web_logout(runtime,
     service, clock, _ = runtime
     app = app_for(service)
     app.state.platform_auth_settings.public_origin = "https://platform.test"
-    app.state.platform_auth_settings.native_cookie_client_ids = [kind]
     login = await service.issue(7, 9, kind)
     sid = login["session_id"]
     other = await service.issue(7, 9, "bisheng-web")

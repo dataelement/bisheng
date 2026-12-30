@@ -337,7 +337,7 @@ class PlatformSessionService:
 
         return await self.run(action)
 
-    async def inspect(self, token, *, pending=False, native_cookie_client_ids=()):
+    async def inspect(self, token, *, pending=False, native_cookie_probe: bool = False):
         claims = self.decode(token)
 
         def action(repo):
@@ -349,7 +349,7 @@ class PlatformSessionService:
             now = self.now()
             result = self._metadata(session, identity, token, expiry, now)
             if (
-                session.client_id in native_cookie_client_ids
+                native_cookie_probe
                 and session.client_id in NATIVE_CLIENT_IDS
                 and session.client_id == claims["client_id"]
                 and session.parent_session_id is None
