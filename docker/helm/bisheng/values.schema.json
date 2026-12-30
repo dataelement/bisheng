@@ -1691,6 +1691,22 @@
           "properties": {
             "existingConfigMap": {
               "type": "string"
+            },
+            "contentSafety": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "profile-timeout": { "type": "string", "minLength": 1 },
+                "check-concurrency": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+                "compile-concurrency": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+                "drain-concurrency": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+                "drain-timeout": { "type": "string", "minLength": 1 },
+                "request-max-bytes": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+                "response-max-bytes": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+                "responses-event-max-bytes": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+                "encoded-buffer-max-bytes": { "type": "integer", "minimum": 1, "maximum": 9223372036854775807 },
+                "matcher-cache-max-bytes": { "type": "integer", "minimum": 1, "maximum": 9223372036854775807 }
+              }
             }
           }
         },
