@@ -1,4 +1,34 @@
 {
+  "imageReferences": {
+    "original": "原本",
+    "generated": "この会話の生成画像",
+    "workspace": "ワークスペース",
+    "upload": "今回の添付",
+    "unavailable": "画像を利用できません。選び直してください。",
+    "selected": "選択済み",
+    "add": "追加",
+    "number": "画像 {{number}}",
+    "earlier": "前に移動",
+    "later": "後ろに移動",
+    "remove": "削除",
+    "notice": "画像を参照して生成・編集する際は、選択した元画像を番号順に設定済みの画像サービスへ送信します。",
+    "choose": "会話やワークスペースの画像を選択",
+    "close": "閉じる",
+    "done": "完了"
+  },
+  "mcpConnections": {
+    "title": "自分の接続",
+    "description": "接続したご本人のアカウントをアシスタントやワークフローで利用できます。再接続するには会話で対象のツールを使ってください。",
+    "confirm": "「{{name}}」との接続を解除しますか？",
+    "impact": "すべてのアシスタントとワークフローでこの接続を使えなくなります。未送信の操作は無効になります。送信済みの操作は取り消せません。",
+    "connected": "接続済み",
+    "expired": "期限切れ",
+    "disconnected": "解除済み",
+    "disconnect": "接続を解除",
+    "revokeManually": "BiSheng で接続を解除しました。サービス側でも認可を取り消してください。",
+    "empty": "接続はまだありません",
+    "loading": "接続を読み込んでいます…"
+  },
   "conversationSearch": {
     "label": "会話を検索",
     "placeholder": "タイトルまたはメッセージを検索",

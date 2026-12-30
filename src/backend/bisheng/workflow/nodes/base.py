@@ -5,8 +5,10 @@ from abc import ABC, abstractmethod
 from typing import Any
 
 from langchain_core.messages import HumanMessage
+from langgraph.types import interrupt
 
 from bisheng.core.cache.utils import file_download
+from bisheng.tool.domain.services.mcp_turn import McpPause, workflow_node_turn
 from bisheng.user.domain.models.user import User, UserDao
 from bisheng.utils.exceptions import IgnoreException
 from bisheng.workflow.callback.base_callback import BaseCallback
@@ -216,26 +218,53 @@ class BaseNode(ABC):
         if self.current_step >= self.max_steps:
             raise IgnoreException(f"{self.name} -- has run more than the maximum number of times.")
 
-        exec_id = uuid.uuid4().hex
+        waiting = self.__dict__.pop("_mcp_resume", None)
+        exec_id = waiting["execution"] if waiting else uuid.uuid4().hex
         self.exec_unique_id = exec_id
-        self.callback_manager.on_node_start(data=NodeStartData(unique_id=exec_id, node_id=self.id, name=self.name))
+        if not waiting:
+            self.callback_manager.on_node_start(data=NodeStartData(unique_id=exec_id, node_id=self.id, name=self.name))
 
         reason = None
         log_data = None
+        paused = False
         try:
-            result = self._run(exec_id)
-            log_data = self.parse_log(exec_id, result)
+            if waiting:
+                # Consume only a server-side Command. Never enter the tool again.
+                with workflow_node_turn((self.id, self.current_step)):
+                    # LangGraph returns prior answers in order. Their work is
+                    # already present in the checkpoint for this assistant turn.
+                    for _ in range(waiting.get("consumed", 0)):
+                        interrupt(waiting)
+                    result = self.resume_mcp_result(interrupt(waiting), waiting)
+            else:
+                with workflow_node_turn((self.id, self.current_step)):
+                    result = self._run(exec_id)
+                log_data = self.parse_log(exec_id, result)
             # Store node output in global variables
             if result:
                 for key, value in result.items():
                     self.graph_state.set_variable(self.id, key, value)
             self.current_step += 1
+        except McpPause as pause:
+            paused = True
+            interrupt(
+                {
+                    "mcp_operation": pause.args[0],
+                    "mcp_operations": list(pause.args),
+                    "consumed": waiting.get("consumed", 0) + 1 if waiting else 0,
+                    "assistant": getattr(pause, "assistant", None),
+                    "node": self.id,
+                    "execution": exec_id,
+                    "partial": getattr(pause, "partial", None),
+                }
+            )
+            raise
         except Exception as e:
             reason = str(e)
             raise e
         finally:
             # The end log of the output node is created byfakeNode Output, Because it is necessary to wait for the user to complete the input before the log can be displayed correctly
-            if reason or self.type != NodeType.OUTPUT.value:
+            if not paused and (reason or self.type != NodeType.OUTPUT.value):
                 self.callback_manager.on_node_end(
                     data=NodeEndData(
                         unique_id=exec_id,
@@ -247,6 +276,9 @@ class BaseNode(ABC):
                     )
                 )
         return state
+
+    def resume_mcp_result(self, output: str, waiting: dict) -> dict:
+        return {"output": output}
 
     async def arun(self, state: dict) -> Any:
         return self.run(state)

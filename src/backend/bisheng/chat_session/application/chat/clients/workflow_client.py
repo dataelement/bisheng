@@ -276,6 +276,19 @@ class WorkflowClient(BaseClient):
             await self.workflow.async_set_workflow_data(workflow_data)
             await self.workflow.async_set_workflow_status(WorkflowStatus.WAITING.value)
             # Start asynchronous task
+            from bisheng.tool.domain.services.mcp_turn import browser_reference
+
+            queue = await self.get_execute_worker()
+            task_options = {}
+            if self.execution_snapshot is None:
+                if not self.chat_id:
+                    task_options.update(
+                        memory_debug=True, assistant_context_ids=message.get("assistant_context_ids") or {}
+                    )
+                ref = browser_reference(self.login_user)
+                card_chat = self.chat_id or message.get("mcp_chat_id")
+                if ref and isinstance(card_chat, str) and 0 < len(card_chat) <= 256:
+                    task_options["mcp_turn"] = {"reference": ref, "chat_id": card_chat, "worker_key": self.hash_key}
 
             execute_workflow.apply_async(
                 [
@@ -286,11 +299,8 @@ class WorkflowClient(BaseClient):
                     "api" if self.execution_snapshot is not None else "platform",
                     self.execution_snapshot,
                 ],
-                # canvas debug (no session, not open API) reads the debugger's own memory (AC-109)
-                kwargs={"memory_debug": True, "assistant_context_ids": message.get("assistant_context_ids") or {}}
-                if not self.chat_id and self.execution_snapshot is None
-                else None,
-                queue=await self.get_execute_worker(),
+                kwargs=task_options or None,
+                queue=queue,
             )
             await self.send_response("processing", "begin", "")
             await self.workflow_run()

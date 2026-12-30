@@ -8,6 +8,7 @@
   "types": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts",
+    "./mcp": "./src/components/McpPending.tsx",
     "./core": "./src/core/index.ts",
     "./styles.css": "./src/styles/index.css",
     "./welcome-examples": "./src/welcome-examples/index.ts",

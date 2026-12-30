@@ -114,6 +114,8 @@ class WorkspaceService:
 
     async def input_metadata(self, context, requested):
         """Resolve caller selectors to this subject's committed original files."""
+        from bisheng.tool.domain.services.image_runtime import image_filename
+
         if not requested:
             return []
         async with self.sessions() as session, session.begin():
@@ -131,13 +133,15 @@ class WorkspaceService:
             rows = {
                 row.id: row
                 for row in await self.repository.alist_files(session, workspace.id, "default")
-                if row.role == "input"
+                if row.role == "input" or (row.role == "output" and image_filename(row.filename))
             }
             result = []
             for selector in requested:
                 identifier = selector.get("file_id") if isinstance(selector, dict) else selector
                 row = rows.get(identifier) if isinstance(identifier, str) else None
-                if row is None:
+                if row is None or (
+                    isinstance(selector, dict) and selector.get("content_hash") not in (None, row.content_hash)
+                ):
                     raise AssistantAttachmentInvalidError()
                 result.append(
                     {

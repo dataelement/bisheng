@@ -146,6 +146,17 @@ class RedisCallback(BaseCallback):
 
     async def async_get_workflow_status(self) -> dict | None:
         workflow_status = await self.redis_client.aget(self.workflow_status_key)
+        if workflow_status and (workflow_status.get("reason") or "").startswith("mcp:"):
+            from bisheng.workflow.graph.mcp_resume import TTL, _batch_id
+
+            if _batch_id(workflow_status) and time.time() - workflow_status["time"] >= TTL:
+                from bisheng.common.errcode.base import encode_workflow_error
+                from bisheng.common.errcode.tool import McpOAuthError
+
+                await self.async_set_workflow_status(
+                    WorkflowStatus.FAILED.value, encode_workflow_error(McpOAuthError("stale"))
+                )
+                return await self.redis_client.aget(self.workflow_status_key)
         return workflow_status
 
     def clear_workflow_status(self):
@@ -341,7 +352,8 @@ class RedisCallback(BaseCallback):
             else:
                 chat_response = await self.async_get_workflow_response()
                 if not chat_response:
-                    await asyncio.sleep(0.01)
+                    waiting_for_user = (status_info.get("reason") or "").startswith("mcp:")
+                    await asyncio.sleep(0.5 if waiting_for_user else 0.01)
                     continue
                 yield chat_response
 

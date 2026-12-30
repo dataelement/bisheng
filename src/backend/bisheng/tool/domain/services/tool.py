@@ -14,6 +14,7 @@ from bisheng.common.errcode import BaseErrorCode
 from bisheng.common.errcode.http_error import NotFoundError, UnAuthorizedError
 from bisheng.common.errcode.permission import PermissionEnumerationIncompleteError
 from bisheng.common.errcode.tool import (
+    McpOAuthError,
     ToolDestinationDeniedError,
     ToolImageConfigError,
     ToolMcpSchemaError,
@@ -50,6 +51,7 @@ from bisheng.utils.mask_data import JsonFieldMasker
 
 from .f048_tool_permission import ToolPermissionRecord
 from .mcp_errors import mcp_error_code
+from .mcp_oauth import oauth_version
 
 _TOOL_VISIBLE_MAX_RESULTS = 5_000
 # Knowledge retrieval: chosen by picking a knowledge space, never by a usage mode (F006 decision 7).
@@ -65,6 +67,11 @@ def _flatten_mcp_error(exc: BaseException) -> str:
         parts = [_flatten_mcp_error(sub) for sub in nested]
         return "; ".join(part for part in parts if part) or str(exc)
     return str(exc).strip() or type(exc).__name__
+
+
+def _image_service_origin(address: str):
+    parsed = urlsplit(address)
+    return parsed.scheme, parsed.hostname, parsed.port or (443 if parsed.scheme == "https" else 80)
 
 
 class ToolResourceAuthorizationPort:
@@ -300,14 +307,18 @@ class ToolServices(BaseModel):
     async def add_tools(
         self,
         req: GptsToolsTypeRead,
+        *,
+        _publish=None,
     ) -> GptsToolsTypeRead:
         """Add custom tool."""
         if req.is_preset == ToolPresetType.PRESET.value:
             raise ToolTypeIsPresetError()
+        if oauth_version(req.openapi_schema) and not _publish:
+            raise McpOAuthError("denied")
         # Try to parse theopenapi schemaSee if it can be parsed normally, Save if not possible Do not allow to save
         if req.is_preset == ToolPresetType.API.value:
             await self.parse_openapi_schema("", req.openapi_schema)
-        elif req.is_preset == ToolPresetType.MCP.value:
+        elif req.is_preset == ToolPresetType.MCP.value and not _publish:
             await self.parse_mcp_schema(req.openapi_schema)
 
         req.id = None
@@ -337,7 +348,10 @@ class ToolServices(BaseModel):
         tool_extra = {"api_location": req.api_location, "parameter_name": req.parameter_name}
         req.extra = json.dumps(tool_extra, ensure_ascii=False)
         # Add Tool Category and Corresponding Tools List
-        res = await GptsToolsDao.insert_tool_type(req)
+        if _publish:
+            res = await GptsToolsDao.insert_tool_type(req, before_save=_publish)
+        else:
+            res = await GptsToolsDao.insert_tool_type(req)
 
         from bisheng.common.errcode.tool import ToolCreationPendingError
         from bisheng.tool.domain.repositories.creation_repository import CreationRepository
@@ -496,10 +510,10 @@ class ToolServices(BaseModel):
                     if key in merged
                 }
                 normalized = normalize_image_config(candidate, legacy=bool(old_config) and not old_azure)
-                old_host = urlsplit(old_config.get("openai_api_base") or "https://api.openai.com/v1").hostname
-                new_host = urlsplit(normalized["openai_api_base"]).hostname
+                old_origin = _image_service_origin(old_config.get("openai_api_base") or "https://api.openai.com/v1")
+                new_origin = _image_service_origin(normalized["openai_api_base"])
                 supplied_key = extra.get("openai_api_key")
-                if (old_azure or old_host != new_host) and (
+                if (old_azure or old_origin != new_origin) and (
                     not supplied_key or json_masker.is_masked_value(supplied_key, "openai_api_key")
                 ):
                     raise ImageGenerationError("Enter a key for the new image service")
@@ -626,10 +640,13 @@ class ToolServices(BaseModel):
 
     @classmethod
     async def _update_gpts_tools(
-        cls, exist_tool_type: GptsToolsType, req: GptsToolsTypeRead, login_user=None
+        cls, exist_tool_type: GptsToolsType, req: GptsToolsTypeRead, login_user=None, *, publish=None
     ) -> GptsToolsTypeRead:
+        previous_schema = exist_tool_type.openapi_schema
+        previous_version = oauth_version(previous_schema)
+        personal = bool(previous_version or publish)
         same_target = (req.server_host or "") == (exist_tool_type.server_host or "")
-        api_key = preserved_api_key(req.api_key, exist_tool_type.api_key, same_target=same_target)
+        api_key = "" if personal else preserved_api_key(req.api_key, exist_tool_type.api_key, same_target=same_target)
         if api_key and exist_tool_type.is_preset == ToolPresetType.API.value:
             # The executor appends each operation path directly to server_host.
             for child in req.children:
@@ -674,7 +691,11 @@ class ToolServices(BaseModel):
                 new_tool_info = children_map.pop(one.name)
                 one.name = new_tool_info.name
                 one.desc = new_tool_info.desc
-                one.extra = restore_masked_configuration(new_tool_info.extra, one.extra, same_target=same_target)
+                one.extra = (
+                    new_tool_info.extra
+                    if personal
+                    else restore_masked_configuration(new_tool_info.extra, one.extra, same_target=same_target)
+                )
                 one.api_params = new_tool_info.api_params
                 update_tool_list.append(one)
 
@@ -691,7 +712,20 @@ class ToolServices(BaseModel):
         owner_delta = len(add_children) - sum(row.user_id == exist_tool_type.user_id for row in deleted)
         tenant_delta = len(add_children) - len(deleted)
         await cls._assert_tool_delta_quota(exist_tool_type, max(owner_delta, 0), max(tenant_delta, 0), login_user)
-        await GptsToolsDao.update_tool_type(exist_tool_type, delete_tool_id_list, add_children, update_tool_list)
+
+        async def update_catalog(db, group_id):
+            from bisheng.tool.domain.repositories.mcp_oauth import McpOAuthRepository
+
+            await McpOAuthRepository.lock_catalog(
+                db, exist_tool_type.tenant_id, group_id, previous_schema, previous_version
+            )
+            if publish:
+                await publish(db, group_id)
+
+        hooks = {"before_save": update_catalog} if exist_tool_type.is_preset == ToolPresetType.MCP.value else {}
+        await GptsToolsDao.update_tool_type(
+            exist_tool_type, delete_tool_id_list, add_children, update_tool_list, **hooks
+        )
 
         with tenant_execution_scope(int(exist_tool_type.tenant_id)), strict_tenant_filter():
             children = await GptsToolsDao.aget_list_by_type([exist_tool_type.id])
@@ -716,7 +750,14 @@ class ToolServices(BaseModel):
             parent.user_id, "tool", parent.tenant_id, login_user, delta=owner_delta, tenant_delta=tenant_delta
         )
 
-    async def update_tools(self, req: GptsToolsTypeRead) -> GptsToolsTypeRead:
+    async def update_tools(
+        self,
+        req: GptsToolsTypeRead,
+        *,
+        confirm_auth_change: bool = False,
+        expected_oauth_version: str | None = None,
+        _publish=None,
+    ) -> GptsToolsTypeRead:
         """
         Updating tool categories, including updating tool category names and deletions, adding tool categoryAPI
         """
@@ -742,19 +783,29 @@ class ToolServices(BaseModel):
             action="edit",
         )
 
+        current_version = oauth_version(exist_tool_type.openapi_schema)
+        if not _publish:
+            if oauth_version(req.openapi_schema):
+                raise McpOAuthError("denied")
+            if current_version and (not confirm_auth_change or req.is_preset != ToolPresetType.MCP.value):
+                raise McpOAuthError("confirm")
+            if current_version != expected_oauth_version:
+                raise McpOAuthError("stale")
+
         # Restore response masks only after authorizing the saved resource, and
         # before discovery so a masked MCP header is never sent as a credential.
         req = req.model_copy(deep=True)
-        req.openapi_schema = restore_masked_configuration(
-            req.openapi_schema,
-            exist_tool_type.openapi_schema,
-            same_target=(req.server_host or "") == (exist_tool_type.server_host or ""),
-        )
+        if not _publish and not current_version:
+            req.openapi_schema = restore_masked_configuration(
+                req.openapi_schema,
+                exist_tool_type.openapi_schema,
+                same_target=(req.server_host or "") == (exist_tool_type.server_host or ""),
+            )
         if req.is_preset == ToolPresetType.API.value:
             await self.parse_openapi_schema("", req.openapi_schema)
-        elif req.is_preset == ToolPresetType.MCP.value:
+        elif req.is_preset == ToolPresetType.MCP.value and not _publish:
             await self.parse_mcp_schema(req.openapi_schema)
-        res = await self._update_gpts_tools(exist_tool_type, req, self.login_user)
+        res = await self._update_gpts_tools(exist_tool_type, req, self.login_user, publish=_publish)
         await self.update_tool_hook(self.request, self.login_user, exist_tool_type)
         return tool_read_view(res, include_configuration=True)
 
@@ -889,6 +940,8 @@ class ToolServices(BaseModel):
 
     async def refresh_mcp_tools(self, tool_type: GptsToolsType, old_tools: list[GptsTools]):
         """refresh mcp tools"""
+        if oauth_version(tool_type.openapi_schema):
+            return
         # 1. get all new tools
         # Instantiatemcpservice object, getting a list of tools
         client = await ClientManager.connect_mcp_from_json(tool_type.openapi_schema)

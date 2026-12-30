@@ -13,6 +13,8 @@ from uuid import uuid4
 from fastapi import HTTPException
 from loguru import logger
 
+from bisheng_langchain.gpts.tools.image_generation.tool import IMAGE_DESCRIPTION, IMAGE_TOOL_KEYS, ImageGenerationError
+
 MAX_BUNDLE_BYTES = 16 * 1024 * 1024
 MAX_BUNDLE_FILES = 512
 # Built-in skills whose scripts need the platform's executor image. The Desktop has
@@ -150,6 +152,8 @@ class WorkCapabilitiesService:
         kind = getattr(tool, "is_preset", None)
         if kind == 1:
             name = getattr(tool, "tool_key", None)
+            if name in IMAGE_TOOL_KEYS:
+                return "image_generation"
         elif kind in (0, 2):
             extra = getattr(tool, "extra", None)
             try:
@@ -182,12 +186,13 @@ class WorkCapabilitiesService:
             if name is None:
                 logger.warning("Work tool has no safe stable name id={}", tool_id)
                 continue
-            names.setdefault(name, []).append(tool_id)
+            names.setdefault("image_generation" if name in IMAGE_TOOL_KEYS else name, []).append(tool_id)
+        image_ids = names.get("image_generation", [])
+        if image_ids and not any(tools[tool_id].is_preset == 1 for tool_id in image_ids):
+            del names["image_generation"]
         return names
 
     async def list_tools(self):
-        from bisheng_langchain.gpts.tools.image_generation.tool import IMAGE_TOOL_KEYS
-
         result = []
         tools, exempt = await self._tool_access()
         for name, ids in self._named_tools(tools).items():
@@ -208,9 +213,9 @@ class WorkCapabilitiesService:
             result.append(
                 {
                     "name": name,
-                    # Normalize built-in image labels without changing persisted invocation identities.
+                    # Only the Work projection changes. The original id still owns auth and billing.
                     "title": title,
-                    "description": tool.desc or title,
+                    "description": IMAGE_DESCRIPTION if name == "image_generation" else tool.desc or title,
                     "inputSchema": schema,
                     "_meta": {"bisheng.tool_id": tool_id, "bisheng.schema_hash": version},
                 }
@@ -225,6 +230,8 @@ class WorkCapabilitiesService:
         return executor.get_input_schema().model_json_schema()
 
     async def call_tool(self, name: str, arguments: dict[str, Any]):
+        if name.removeprefix("mcp__bisheng__") in IMAGE_TOOL_KEYS:
+            name = "image_generation"
         if (
             len(name) > 50
             or not re.fullmatch(r"[a-z][a-z0-9]*(?:_[a-z0-9]+)*", name)
@@ -238,18 +245,46 @@ class WorkCapabilitiesService:
         if len(ids) != 1:
             raise HTTPException(409, "Tool name is ambiguous; resolve duplicate capability names")
         tool_id = ids[0]
+        if name == "image_generation" and getattr(allowed_tools[tool_id], "is_preset", None) != 1:
+            raise HTTPException(409, "Reserved image tool name; resolve conflicting capabilities")
         executor = await self._executor(tool_id, tool_id not in exempt)
         # Validate against the current executable schema; the model controls only arguments.
         import jsonschema
+        from referencing import Registry
 
-        jsonschema.validate(arguments, self._schema(executor))
+        from bisheng.dsh.work_mcp import current_work_connection
+        from bisheng.tool.domain.services.mcp_turn import interactive_turn
+
+        jsonschema.validate(arguments, self._schema(executor), registry=Registry())
         operation_id = str(uuid4())
+        work_images = None
+        connection = current_work_connection.get()
+        ticket = connection.headers.get("X-Bisheng-Operation-Id") if connection else None
+        chat = None
+        if getattr(allowed_tools[tool_id], "is_preset", None) == 2 and ticket and connection:
+            conversation = connection.headers.get("X-Bisheng-Conversation-Id", "")
+            if re.fullmatch(r"[a-f0-9]{32}", conversation) and re.fullmatch(r"[a-f0-9]{32}", ticket):
+                # Local conversation keys route cards only. Actor and tenant come solely from admission.
+                chat, operation_id = "work:" + conversation, ticket
+        if name == "image_generation":
+            from bisheng.dsh.domain.services.work_images import WorkImages
+            from bisheng.tool.domain.services.image_runtime import needs_image, unclear_selection
+
+            if ticket or "image_refs" in arguments:
+                work_images = WorkImages(self)
+                images, operation_id = await work_images.bind(tool_id, arguments.get("image_refs"), ticket)
+                executor = images.bind(executor)
+            elif needs_image(arguments.get("query", "")) or unclear_selection(arguments.get("query", ""), 0):
+                raise ImageGenerationError("请先选择原图，当前客户端不支持时请升级后重新选择。")
         await self.publications.audit(
             self.user, "call", "tool", tool_id, {"operation_id": operation_id, "status": "STARTED"}
         )
         try:
             async with asyncio.timeout(60):
-                result = await executor.ainvoke(arguments)
+                with interactive_turn(self.user, chat, operation_id):
+                    result = await executor.ainvoke(arguments)
+                if work_images:
+                    result = await work_images.status(operation_id)
                 if getattr(allowed_tools[tool_id], "is_preset", None) == 2:
                     payload = result
                     if isinstance(payload, str):

@@ -110,6 +110,7 @@ async def prepare_tool_billing(
     mode_override: str | None = None,
     source_override: tuple[str | None, str | None] | None = None,
     open_api_unbilled_override: bool | None = None,
+    request_id: str | None = None,
 ) -> PreparedToolBilling | None:
     """Resolve frozen price, enforce real-time quota if paid & non-task, and prepare settlement."""
     from bisheng.common.services.config_service import settings
@@ -177,7 +178,7 @@ async def prepare_tool_billing(
             raise DshQuotaUnavailableError() from error
 
     return PreparedToolBilling(
-        request_id=str(uuid4()),
+        request_id=request_id or str(uuid4()),
         tenant_id=int(tenant_id),
         user_id=int(user_id),
         usage_month=usage_month,

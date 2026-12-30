@@ -113,6 +113,7 @@ _TENANT_AWARE_MODEL_MODULES = (
     "bisheng.resource_reference.domain.models.business_reference_set",
     "bisheng.resource_reference.domain.models.resource_reference_tombstone",
     "bisheng.tool.domain.models.gpts_tools",
+    "bisheng.tool.domain.models.mcp_oauth",
     "bisheng.share_link.domain.models.share_link",
     "bisheng.message.domain.models.inbox_message",
     "bisheng.message.domain.models.inbox_message_read",

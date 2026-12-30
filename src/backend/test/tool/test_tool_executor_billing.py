@@ -44,7 +44,6 @@ def _make_tool_stub(*, app_type=ApplicationTypeEnum.DAILY_CHAT, run_fn=None, aru
 
 @pytest.fixture
 def patched_tool_env(monkeypatch):
-    from bisheng.dsh import runtime
     from bisheng.dsh.domain.services import tool_billing
 
     state = {
@@ -63,7 +62,8 @@ def patched_tool_env(monkeypatch):
     def _read_config(session, *, tool_id: int):
         return state["pricing"], state["setting"]
 
-    async def _check_quota(*, tenant_id, user_id, usage_month, monthly_token_limit=None, mode=""):
+    async def _check_quota(*, tenant_id, user_id, usage_month, receipt_head, monthly_token_limit=None, mode=""):
+        assert receipt_head == 3
         state["check_calls"].append(
             {"tenant_id": tenant_id, "user_id": user_id, "usage_month": usage_month, "mode": mode}
         )
@@ -82,10 +82,9 @@ def patched_tool_env(monkeypatch):
     )
     monkeypatch.setattr(tool_billing, "_session_scope", _mock_scope)
     monkeypatch.setattr(tool_billing, "_load_tool_pricing_and_setting", _read_config)
-    monkeypatch.setattr(
-        runtime, "get_model_runtime", AsyncMock(return_value=SimpleNamespace(activate=AsyncMock(), quota=quota_mock))
-    )
-    monkeypatch.setattr(tool_billing, "_read_user_monthly_limit", AsyncMock(return_value=10_000))
+    monkeypatch.setattr(tool_billing, "_get_quota_store", AsyncMock(return_value=quota_mock))
+    policy = SimpleNamespace(monthly_token_limit=10_000, quota_receipt_head=3)
+    monkeypatch.setattr(tool_billing, "_read_user_policy", AsyncMock(return_value=policy))
 
     avail = SimpleNamespace(
         ensure_opened=AsyncMock(

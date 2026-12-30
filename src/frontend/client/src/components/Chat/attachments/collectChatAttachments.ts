@@ -1,3 +1,4 @@
+import { isChatImage } from '~/common/chatAccept';
 import type { ArtifactFile } from '~/components/Linsight/Artifacts/artifactUtils';
 import {
   getChatAttachmentFileName,
@@ -15,24 +16,38 @@ export function toChatArtifact(file: Attachment, conversationId?: string): Artif
   const url = resolveChatAttachmentUrl(file);
   if (!url) return null;
   const attachment = getReissuableAttachment(file, conversationId);
+  const path = file.path || file.file_path;
+  const workspacePath = path && /^\/?(?:output|uploads)\/[^?#]+$/.test(path) ? path : undefined;
   return {
     file_id: file.file_id || url,
     file_name: getChatAttachmentFileName(file),
     file_url: url,
     directUrl: url,
+    ...(workspacePath ? { file_path: workspacePath } : {}),
     ...(attachment ? { attachment } : {}),
     ...(file.workspace_file_id ? { workspaceFileId: file.workspace_file_id } : {}),
   };
 }
 
 export function collectChatAttachments(
-  messages: Array<{ files?: Attachment[] | null; conversationId?: string }>,
+  messages: Array<{ files?: Attachment[] | null; conversationId?: string; isCreatedByUser?: boolean }>,
 ): ArtifactFile[] {
   const files = new Map<string, ArtifactFile>();
   for (const message of messages) {
     for (const attachment of message.files || []) {
       const file = toChatArtifact(attachment, message.conversationId);
-      if (file) files.set(file.file_id, file);
+      if (!file) continue;
+      if (message.isCreatedByUser && isChatImage(file.file_name)) {
+        // A later user turn can reuse an answer. Renew its preview without
+        // making that answer appear in the picker as an original upload.
+        const previous = files.get(file.file_id);
+        if (previous?.file_path) file.file_path ??= previous.file_path;
+        if ((!previous || previous.source === 'upload') && !attachment.object_name?.includes('/answers/')) {
+          file.source = 'upload';
+          file.previewAsImage = true;
+        }
+      }
+      files.set(file.file_id, file);
     }
   }
   return [...files.values()];

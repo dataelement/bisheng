@@ -55,9 +55,7 @@ def validate_request(method, headers, timeout, max_bytes):
             raise DestinationDenied()
 
 
-async def arequest(
-    method, url, *, headers=None, params=None, json=None, timeout=30, max_bytes=1048576
-):
+async def arequest(method, url, *, headers=None, params=None, json=None, data=None, timeout=30, max_bytes=1048576):
     validate_request(method, headers, timeout, max_bytes)
     try:
         # One deadline includes DNS, TLS and the entire streamed body.
@@ -82,6 +80,7 @@ async def arequest(
                     headers=safe_headers,
                     params=params,
                     json=json,
+                    data=data,
                     allow_redirects=False,
                     proxy=None,
                 ) as response:

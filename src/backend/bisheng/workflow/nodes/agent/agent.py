@@ -34,6 +34,7 @@ from bisheng.knowledge.domain.models.knowledge import KnowledgeDao
 from bisheng.knowledge.domain.services.knowledge_utils import KnowledgeUtils
 from bisheng.llm.domain.services import LLMService
 from bisheng.tool.domain.services.executor import ToolExecutor
+from bisheng.tool.domain.services.mcp_turn import McpPause, workflow_node_turn
 from bisheng.workflow.callback.event import StreamMsgOverData
 from bisheng.workflow.callback.llm_callback import LLMNodeCallbackHandler
 from bisheng.workflow.nodes.base import BaseNode
@@ -249,9 +250,7 @@ class WorkflowCitationToolWrapper(BaseTool):
 class SqlAgentParams(BaseModel):
     """SQL Agent Param Model"""
 
-    database_engine: str | None = Field(
-        "mysql", description="Database engine for SQL queries, including DM8"
-    )
+    database_engine: str | None = Field("mysql", description="Database engine for SQL queries, including DM8")
     db_username: str
     db_password: str
     db_address: str
@@ -526,7 +525,16 @@ class AgentNode(BaseNode):
         )
 
     def _run(self, unique_id: str):
-        ret = {}
+        return self._run_entries(unique_id)
+
+    def resume_mcp_result(self, output: str, waiting: dict) -> dict:
+        if waiting.get("assistant"):
+            self._mcp_continuation = (waiting["assistant"], output)
+            return self._run_entries(waiting["execution"], waiting.get("partial"))
+        return self._run_entries(waiting["execution"], waiting.get("partial"), output)
+
+    def _run_entries(self, unique_id, partial=None, confirmed_result=None):
+        ret = dict(partial["results"]) if partial else {}
         variable_map = {}
 
         self._batch_variable_list = []
@@ -535,22 +543,29 @@ class AgentNode(BaseNode):
         self._tool_invoke_list = []
         self._log_reasoning_content = []
         self._runtime_files = {}
-        self._runtime_deliverables = {}
+        self._runtime_deliverables = dict(partial["files"]) if partial else {}
         self._runtime_warnings = {}
 
         for one in self._system_variables:
             variable_map[one] = self.get_other_node_variable(one)
         system_prompt = self._system_prompt.format(variable_map)
         self._system_prompt_list.append(system_prompt)
-        self._init_agent(system_prompt)
+        if confirmed_result is None or (
+            self._tab != "single" and len(ret) + 1 < len(self.node_params["batch_variable"])
+        ):
+            self._init_agent(system_prompt)
 
         if self._tab == "single":
             self._tool_invoke_list.append([])
-            ret["output"], reasoning_content, citation_items = self._run_once(
-                None,
-                unique_id,
-                "output",
-                self._tool_invoke_list[0],
+            ret["output"], reasoning_content, citation_items = (
+                (confirmed_result, "", [])
+                if confirmed_result is not None
+                else self._run_once(
+                    None,
+                    unique_id,
+                    "output",
+                    self._tool_invoke_list[0],
+                )
             )
             self._log_reasoning_content.append(reasoning_content)
             if self._output_user:
@@ -572,12 +587,23 @@ class AgentNode(BaseNode):
                 self._batch_variable_list.append(self.get_other_node_variable(one))
                 output_key = self.node_params["output"][index]["key"]
                 self._tool_invoke_list.append([])
-                ret[output_key], reasoning_content, citation_items = self._run_once(
-                    one,
-                    unique_id,
-                    output_key,
-                    self._tool_invoke_list[index],
-                )
+                if output_key in ret:
+                    continue
+                if confirmed_result is not None:
+                    ret[output_key], reasoning_content, citation_items = confirmed_result, "", []
+                    confirmed_result = None
+                else:
+                    try:
+                        with workflow_node_turn(output_key):
+                            ret[output_key], reasoning_content, citation_items = self._run_once(
+                                one,
+                                unique_id,
+                                output_key,
+                                self._tool_invoke_list[index],
+                            )
+                    except McpPause as pause:
+                        pause.partial = {"results": ret, "files": self._runtime_deliverables}
+                        raise
                 self._log_reasoning_content.append(reasoning_content)
                 if self._output_user:
                     self.callback_manager.on_stream_over(
@@ -729,9 +755,10 @@ class AgentNode(BaseNode):
             cancel_llm_end=True,
         )
         human_message = HumanMessage(content=[{"type": "text", "text": user}])
-        human_message = self.contact_file_into_prompt(human_message, self._image_prompt)
+        if not getattr(self, "_mcp_continuation", None):
+            human_message = self.contact_file_into_prompt(human_message, self._image_prompt)
         chat_history.append(human_message)
-        logger.debug(f"agent invoke chat_history: {chat_history}")
+        logger.debug("agent invoke history_count={}", len(chat_history))
         self._reset_citation_registry_items()
 
         from bisheng.utils.async_utils import run_async_safe
@@ -739,7 +766,11 @@ class AgentNode(BaseNode):
         result = run_async_safe(self._invoke_runtime(chat_history, output_key, [llm_callback]), timeout=None)
         key = output_key or "output"
         self._runtime_files[key] = [item.model_dump() for item in result.files]
-        self._runtime_deliverables[key] = result.workflow_deliverables
+        from bisheng.workflow.nodes.tool.image_files import record_delivery
+
+        self._runtime_deliverables[key] = record_delivery(
+            self, key, result.workflow_deliverables, self._runtime_files[key]
+        )
         self._runtime_warnings[key] = result.warnings
         result_messages = result.messages
         new_messages = [human_message]
@@ -803,22 +834,21 @@ class AgentNode(BaseNode):
             )
         with tenant_execution_scope(context.source_tenant_id):
             async with get_async_db_session() as session:
-                bindings = await WorkflowAssistantSkills().resolve(
+                skills = await WorkflowAssistantSkills().resolve(
                     session, self.workflow_id, self.node_params.get("skill_bindings", [])
                 )
             supports_vision = (await read_vision(int(self.node_params["model_id"]))).vision
+        from bisheng.workflow.nodes.tool.image_files import upstream_files
+
         upstream = []
-        for variable in self.node_params.get("input_files") or []:
-            value = self.get_other_node_variable(variable)
-            upstream.extend(
-                value
-                if isinstance(value, list)
-                else value.splitlines()
-                if isinstance(value, str)
-                else [value]
-                if value
-                else []
-            )
+        bindings = self.node_params.get("input_files") or []
+        if self._tab == "batch" and bindings:
+            keys = [item["key"] for item in self.node_params["output"]]
+            if len(keys) != len(bindings):
+                raise ValueError("批量运行时请按批次顺序逐项绑定上游原件。")
+            bindings = [bindings[keys.index(output_key)]]
+        for variable in bindings:
+            upstream.extend(upstream_files(self, variable, output_key))
 
         async def code_loader():
             return await assistant_code_executor(
@@ -835,7 +865,9 @@ class AgentNode(BaseNode):
             tools=tools,
             system_prompt=self._runtime_system_prompt,
             messages=messages,
-            bindings=bindings,
+            bindings=skills,
+            image_run_id=f"{self.graph_state._image_run_id}:{self.current_step}",
+            mcp_continuation=self.__dict__.pop("_mcp_continuation", None),
             upstream_files=upstream,
             supports_vision=supports_vision,
             batch_key=output_key or "output",

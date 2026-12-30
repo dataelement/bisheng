@@ -1,15 +1,21 @@
-from typing import Any, Dict, List, Optional
+from typing import Any
+from uuid import uuid4
 
 from langchain_classic.memory import ConversationBufferWindowMemory
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, get_buffer_string
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, PrivateAttr
 
 
 class GraphState(BaseModel):
     """All nodes Global State Management"""
 
+    # Only file-producing nodes can populate this registry. It cannot be supplied
+    # as a variable, copied to another run, or serialized into user-visible logs.
+    _file_outputs: dict = PrivateAttr(default_factory=dict)
+    _image_run_id: str = PrivateAttr(default_factory=lambda: uuid4().hex)
+
     # Store Chat History
-    history_memory: Optional[ConversationBufferWindowMemory] = None
+    history_memory: ConversationBufferWindowMemory | None = None
 
     # F132 (R5): the run's session and the ONLINE version's memory switch, filled once
     # by the Celery task at execution start; read-only so a node cannot change them.
@@ -23,7 +29,7 @@ class GraphState(BaseModel):
     assistant_allow_public: bool = Field(default=False, frozen=True)
 
     # Global Variable Pool
-    variables_pool: Dict[str, Dict[str, Any]] = Field(
+    variables_pool: dict[str, dict[str, Any]] = Field(
         default_factory=dict, description="Global Variable Pool: {node_id: {key: value}}"
     )
 
@@ -41,7 +47,7 @@ class GraphState(BaseModel):
             ai_prefix=self.history_memory.ai_prefix,
         )
 
-    def get_history_list(self, count: int) -> List[BaseMessage]:
+    def get_history_list(self, count: int) -> list[BaseMessage]:
         return self.history_memory.buffer_as_messages[-count:]
 
     def save_context(self, content: str, msg_sender: str) -> None:
@@ -58,7 +64,7 @@ class GraphState(BaseModel):
             self.variables_pool[node_id] = {}
         self.variables_pool[node_id][key] = value
 
-    def get_variable(self, node_id: str, key: str, count: Optional[int] = None) -> Any:
+    def get_variable(self, node_id: str, key: str, count: int | None = None) -> Any:
         """Get data from global variables"""
         if key == "chat_history":
             return self.get_history_memory(count=count)
@@ -66,7 +72,7 @@ class GraphState(BaseModel):
             return None
         return self.variables_pool[node_id].get(key)
 
-    def get_variable_by_str(self, contact_key: str, history_count: Optional[int] = None) -> Any:
+    def get_variable_by_str(self, contact_key: str, history_count: int | None = None) -> Any:
         """
         Get data from global variables
         contact_key: node_id.key#index  #indexNot necessarily
@@ -106,7 +112,7 @@ class GraphState(BaseModel):
             value = old_value
         self.set_variable(node_id, var_key, value)
 
-    def get_all_variables(self) -> Dict[str, Any]:
+    def get_all_variables(self) -> dict[str, Any]:
         """Get all variables,keyarenode_id.keyformat;"""
         ret = {}
         for node_id, node_variables in self.variables_pool.items():

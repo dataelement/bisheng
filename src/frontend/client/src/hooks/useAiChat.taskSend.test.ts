@@ -141,3 +141,28 @@ describe("deep-research send of the conversation page", () => {
     expect(useRunStore.getState().conversations.c9.run).toMatchObject({ status: "running", pendingQuestion: null });
   });
 });
+
+it.each([true, false])('AC-06/08 sends ordered workspace selectors without private URLs in task mode %s', async taskMode => {
+  mockBsConfig = {
+    models: [{ id: 1, visual: false }],
+    tools: [{ is_preset: 1, children: [{ tool_key: 'image_generation', enabled: true }] }],
+  };
+  mockGetAgentMessages.mockResolvedValue([row('101', true)]);
+  mockSendRunMessage.mockResolvedValue(
+    sendAnswer({ run_id: 'r1', disposition: 'started', message_id: 'm1', conversation_id: 'c9' }),
+  );
+  const { result } = renderChat('c9');
+  await waitFor(() => expect(result.current.messages.length).toBeGreaterThan(0));
+  const files = [
+    { name: 'sea.jpg', file_name: 'sea.jpg', workspace_file_id: 'stable', workspace_version_id: 'v3', previewUrl: 'https://private.test/sea?signature=private' },
+    { name: 'cup.png', file_name: 'cup.png', file_id: 'upload', filepath: '/uploads/cup', previewUrl: 'blob:thumbnail' },
+  ];
+  await act(async () => { await result.current.sendMessage('edit image 2', files, { taskMode }); });
+  const payload = mockSendRunMessage.mock.calls[0][0];
+  expect(payload.files).toEqual([
+    { file_name: 'sea.jpg', workspace_file_id: 'stable', workspace_version_id: 'v3' },
+    { name: 'cup.png', file_name: 'cup.png', file_id: 'upload', filepath: '/uploads/cup' },
+  ]);
+  expect(JSON.stringify(payload)).not.toContain('private');
+  expect(JSON.stringify(payload)).not.toContain('blob:');
+});

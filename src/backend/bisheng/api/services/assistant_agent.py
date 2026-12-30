@@ -606,19 +606,27 @@ class AssistantAgent(AssistantUtils):
 
         self.runtime_files = []
         self.runtime_warnings = []
-        result = await AssistantRuntimeService().execute(
-            context=self.runtime_context,
-            model=self.llm,
-            tools=[*self.tools, *self._data_source_tools()],
-            system_prompt=self.assistant.prompt or "",
-            messages=inputs,
-            bindings=bindings,
-            input_files=self.runtime_input_files,
-            supports_vision=supports_vision,
-            callbacks=callback,
-            code_executor_loader=code_loader,
-            on_chunk=on_chunk,
-        )
+        from bisheng.tool.domain.services.mcp_turn import interactive_turn
+
+        channel = self.runtime_context.source_channel
+        with interactive_turn(
+            self.login_user if channel in ("assistant_chat", "assistant_debug") else None,
+            self.runtime_context.chat_id or self.runtime_context.context_id,
+            debug=channel == "assistant_debug",
+        ):
+            result = await AssistantRuntimeService().execute(
+                context=self.runtime_context,
+                model=self.llm,
+                tools=[*self.tools, *self._data_source_tools()],
+                system_prompt=self.assistant.prompt or "",
+                messages=inputs,
+                bindings=bindings,
+                input_files=self.runtime_input_files,
+                supports_vision=supports_vision,
+                callbacks=callback,
+                code_executor_loader=code_loader,
+                on_chunk=on_chunk,
+            )
         self.runtime_files = [item.model_dump() for item in result.files]
         self.runtime_warnings = result.warnings
         return result.messages

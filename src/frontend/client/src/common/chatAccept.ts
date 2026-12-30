@@ -86,3 +86,16 @@ export function canProcessChatImage(fileName: string, vision: boolean, imagePars
     if (!isFileNameAccepted(fileName, IMAGE_ACCEPT)) return true;
     return imageParser || (vision && isFileNameAccepted(fileName, VISION_IMAGE_ACCEPT));
 }
+
+export function isChatImage(fileName: string) {
+    return isFileNameAccepted(fileName, IMAGE_ACCEPT);
+}
+
+type ImageToolGroup = { is_preset?: number; children?: { tool_key: string; enabled?: boolean }[] };
+
+// Only the user's enabled catalog counts, including available on-demand tools.
+export function hasImageGeneration(catalog?: ImageToolGroup[]) {
+    return Array.isArray(catalog) && catalog.some(group => group.is_preset === 1 &&
+        group.children?.some(child => child.enabled !== false &&
+            ['image_generation', 'dalle_image_generator'].includes(child.tool_key)));
+}

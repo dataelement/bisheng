@@ -610,7 +610,7 @@ class GptsToolsDao(GptsToolsBase):
             return result.first()
 
     @classmethod
-    async def insert_tool_type(cls, data: GptsToolsTypeRead) -> GptsToolsTypeRead:
+    async def insert_tool_type(cls, data: GptsToolsTypeRead, *, before_save=None) -> GptsToolsTypeRead:
         """
         Add Tool Category and the corresponding list of tools
         """
@@ -620,6 +620,8 @@ class GptsToolsDao(GptsToolsBase):
         async with get_async_db_session() as session:
             session.add(gpts_tool_type)
             await session.flush()
+            if before_save:
+                await before_save(session, gpts_tool_type.id)
             if children:
                 # Insert Tools List
                 for one in children:
@@ -639,6 +641,8 @@ class GptsToolsDao(GptsToolsBase):
         del_tool_ids: list[int],
         add_tool_list: list[GptsTools],
         update_tool_list: list[GptsTools],
+        *,
+        before_save=None,
     ):
         """
         Update Tool Category Information
@@ -650,6 +654,8 @@ class GptsToolsDao(GptsToolsBase):
         finally_children = []
         with tenant_execution_scope(int(data.tenant_id)), strict_tenant_filter():
             async with get_async_db_session() as session:
+                if before_save:
+                    await before_save(session, data.id)
                 # Update tool category data
                 session.add(data)
                 # Delete a list of tools that don't exist
@@ -713,9 +719,15 @@ class GptsToolsDao(GptsToolsBase):
         with tenant_execution_scope(tenant_id), strict_tenant_filter():
             async with get_async_db_session() as session:
                 # 锁定已鉴权的工具组。查询和更新使用相同的租户及工具组条件。
-                group = await session.exec(select(GptsToolsType.id).where(*group_scope).with_for_update())
-                if group.first() is None:
+                kind = (
+                    await session.exec(select(GptsToolsType.is_preset).where(*group_scope).with_for_update())
+                ).first()
+                if kind is None:
                     return
+                if kind == ToolPresetType.MCP.value:
+                    from bisheng.tool.domain.repositories.mcp_oauth import McpOAuthRepository
+
+                    await McpOAuthRepository.retire(session, tenant_id, tool_type_id)
                 tool_ids = (await session.exec(select(GptsTools.id).where(*child_scope))).all()
                 await session.exec(update(GptsToolsType).where(*group_scope).values(is_delete=1))
                 await session.exec(update(GptsTools).where(*child_scope).values(is_delete=1))
@@ -774,7 +786,12 @@ class GptsToolsDao(GptsToolsBase):
         users select and are authorized against. A visible row from another
         tenant is used only when the current tenant has none.
         """
-        statement = select(GptsTools).where(GptsTools.tool_key == tool_key)
+        from bisheng_langchain.gpts.tools.image_generation.tool import IMAGE_TOOL_KEYS
+
+        if tool_key in IMAGE_TOOL_KEYS:
+            statement = select(GptsTools).where(col(GptsTools.tool_key).in_(IMAGE_TOOL_KEYS), GptsTools.is_delete == 0)
+        else:
+            statement = select(GptsTools).where(GptsTools.tool_key == tool_key)
         tenant_id = get_current_tenant_id()
         if tenant_id is not None:
             statement = statement.order_by(case((GptsTools.tenant_id == tenant_id, 0), else_=1))
@@ -783,11 +800,26 @@ class GptsToolsDao(GptsToolsBase):
     @classmethod
     def get_tool_by_tool_key(cls, tool_key: str) -> GptsTools:
         with get_sync_db_session() as session:
-            return session.exec(cls._tool_by_key_statement(tool_key)).first()
+            result = session.exec(cls._tool_by_key_statement(tool_key))
+            return cls._resolve_tool_key(tool_key, result)
+
+    @staticmethod
+    def _resolve_tool_key(tool_key, result):
+        from bisheng_langchain.gpts.tools.image_generation.tool import IMAGE_TOOL_KEYS
+
+        if tool_key not in IMAGE_TOOL_KEYS:
+            return result.first()
+        rows = result.all()
+        if not rows:
+            return None
+        matches = [row for row in rows if row.tenant_id == rows[0].tenant_id]
+        if len(matches) != 1 or matches[0].is_preset != ToolPresetType.PRESET.value:
+            raise ValueError("图像生成工具名称冲突。请联系管理员检查配置。")
+        return matches[0]
 
     @classmethod
     async def aget_tool_by_tool_key(cls, tool_key: str) -> GptsTools:
         statement = cls._tool_by_key_statement(tool_key)
         async with get_async_db_session() as session:
             result = await session.exec(statement)
-            return result.first()
+            return cls._resolve_tool_key(tool_key, result)

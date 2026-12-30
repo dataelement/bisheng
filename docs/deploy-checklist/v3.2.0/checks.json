@@ -4118,13 +4118,13 @@
       "est_seconds": 20,
       "ops_key": null,
       "fix_hint": "到「构建 → 工具」的「图像生成」设置里填写 OpenAI 兼容接口的地址、API Key 和模型名（不支持 Azure）。",
-      "check": "配置检查：按 tool_key='image_generation' 取工具 extra，openai_api_base、openai_api_key、model 三项非空（读法参照 gpts_tools.py 对 image_generation extra 的处理）。链路检查：ToolExecutor.init_by_tool_id 初始化图像生成工具，以自检账号调用一次画一张小图，返回的图片链接能从 MinIO 读到对象。",
-      "writes": "ToolExecutor 的图像上传器会在 MinIO 写一张图片；自检记录返回的 object_name，检查完成后从 MinIO 删除。",
+      "check": "检查图像生成工具的地址、API Key 和模型，兼容旧版标识。只用文字生成一次测试图并检查返回，生成文件存入临时桶时检查对象存在。参考图链路另按 E2E-071 验收。",
+      "writes": "在 MinIO 临时桶写入的图片会登记清理。",
       "reason": "",
       "code_refs": [
-        "src/backend/bisheng/tool/domain/models/gpts_tools.py:226",
-        "src/backend/bisheng/tool/domain/services/executor.py:577",
-        "src/backend/bisheng/tool/domain/services/executor.py:373"
+        "src/backend/bisheng/selfcheck/domain/checks/app/tools.py:209",
+        "src/backend/bisheng_langchain/gpts/tools/image_generation/tool.py",
+        "src/backend/bisheng/tool/domain/services/image_runtime.py"
       ]
     },
     {
@@ -4222,13 +4222,15 @@
       "est_seconds": 3,
       "ops_key": null,
       "fix_hint": "把工具地址里的 localhost、127.0.0.1、169.254.x.x 改成服务所在服务器的内网 IP 或服务名，再重新保存工具。域名解析不到时，请运维检查平台服务器的 DNS。",
-      "check": "跨租户扫描所有自定义 API 工具分类（is_preset=0）的 server_host、MCP 分类（is_preset=2）openapi_schema 中各 server 的 url、联网搜索 custom 的 base_url，对每个地址调 bisheng_langchain.utils.egress_policy.resolve_destination(url)。抛 DestinationDenied 的地址判失败并列出工具名和租户（解析到 loopback/link-local/组播/0.0.0.0 都会被拒，RFC1918 内网地址允许）。DNS 在 backend 所在节点解析，多节点时各节点结果可能不同，探针只代表当前节点。",
+      "check": "跨租户读取 API 和 MCP 的服务地址。员工授权模式还要核对本租户的信任配置，检查签发方、授权、换令牌、身份和可选撤销地址。当前节点无法解析或命中出站限制则失败。",
       "writes": "",
       "reason": "",
       "code_refs": [
         "src/backend/bisheng_langchain/utils/egress_policy.py:125",
         "src/backend/bisheng_langchain/utils/egress_policy.py:115",
-        "src/backend/bisheng/tool/domain/services/egress.py:13"
+        "src/backend/bisheng/tool/domain/services/egress.py:13",
+        "src/backend/bisheng/selfcheck/domain/checks/app/tools.py:302",
+        "src/backend/bisheng/mcp_manage/oauth.py"
       ]
     },
     {
@@ -4678,8 +4680,8 @@
     },
     {
       "id": "APP-028",
-      "title": "MCP 服务能接入并调用",
-      "feature": "MCP 服务（SSE/Streamable HTTP）接入与工具调用",
+      "title": "MCP 服务身份可列出工具，员工授权服务可发现",
+      "feature": "按服务身份或用户 OAuth 验证 MCP 接入",
       "domain": "应用构建与发布",
       "level": "可选",
       "group": "external_services",
@@ -4693,14 +4695,15 @@
       ],
       "est_seconds": 8,
       "ops_key": null,
-      "fix_hint": "MCP 服务连不上时，确认它的地址用的是 SSE 或 Streamable HTTP 方式、不是 localhost，并请运维确认平台服务器能访问该地址。",
-      "check": "只检查现场已配置的 MCP 服务：列出所有 is_preset=2 的工具分类，对每个分类的 mcpServers 配置调 ClientManager.connect_mcp_from_json(...) 建立连接并 list_tools，能列出工具即通过；连接失败的列出分类名和租户。不调用工具本身、不调 /mcp/refresh（它会改写已保存的工具列表）。如果没有配置任何 MCP 服务，记为「未配置，跳过」。stdio 类型不支持，配置里出现即判失败。",
+      "fix_hint": "检查服务器地址、出站和 DNS。员工授权模式还要核对 mcp_oauth、公开回调、部署密钥环和授权方发现元数据。",
+      "check": "服务身份模式按原配置连接并列出工具。员工授权模式只读受信资源和授权方的公开元数据，校验端点与 PKCE 支持。自检不使用个人连接，不执行业务或刷新工具目录。未配置跳过，stdio 不支持。",
       "writes": "",
       "reason": "",
       "code_refs": [
-        "src/backend/bisheng/mcp_manage/manager.py:32",
-        "src/backend/bisheng/mcp_manage/manager.py:12",
-        "src/backend/bisheng/tool/api/tool.py:201"
+        "src/backend/bisheng/selfcheck/domain/checks/app/tools.py:362",
+        "src/backend/bisheng/mcp_manage/manager.py",
+        "src/backend/bisheng/mcp_manage/oauth.py",
+        "src/backend/bisheng/tool/domain/services/mcp_oauth.py"
       ]
     },
     {

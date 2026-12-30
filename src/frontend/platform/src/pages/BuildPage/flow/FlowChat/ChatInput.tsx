@@ -1,4 +1,6 @@
 // @ts-strict-ignore
+import { McpPending } from '@bisheng/chat/mcp';
+import { mcpActions } from '@/controllers/API/mcp';
 import { managementStreamUrl } from "@/controllers/request";
 import { ConversationComposer } from '@bisheng/chat';
 import { workflowReferenceErrorMessage } from '@/controllers/workflowReferenceErrors';
@@ -446,6 +448,7 @@ export default function ChatInput({ autoRun, wsUrl, onBeforSend, onLoad }) {
         }
     });
     return <div className="absolute bottom-0 w-full z-10">
+        <McpPending chatId={chatId} active={stop.show} actions={mcpActions} translate={t} />
         <ConversationComposer inputRef={inputRef} canExecute inputDisabled={inputLock.locked}
             busy={fileUploading || audioOpening} hasAttachments={getFileIds().length > 0}
             showRestart={!stop.show} restartDisabled={restarted}

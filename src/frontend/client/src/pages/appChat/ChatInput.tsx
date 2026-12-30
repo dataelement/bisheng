@@ -1,6 +1,8 @@
 // @ts-strict-ignore
-import { useEffect, useMemo, useState, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { useRecoilState, useRecoilValue } from "recoil";
+import { messagesForPresentation } from '@bisheng/chat/core';
+import { assistantImages } from '~/components/Chat/attachments/imageReferences';
 import { APP_COMPOSER_APPEARANCE, ConversationComposer, useRuntimeContext, type RuntimeContextReceipt } from '@bisheng/chat';
 import { ASSISTANT_FILE_ACCEPT, createAssistantRuntimeContext, uploadAssistantRuntimeFile } from '~/api/assistantRuntime';
 import { showApiError } from '~/api/request';
@@ -20,8 +22,11 @@ export default function ChatInput({ readOnly, v }) {
     const { inputDisabled, error: inputMsg, showUpload, showStop, showReRun } = useRecoilValue(currentRunningState);
     // useAreaText
     const contextGetter = useRef<(() => Promise<RuntimeContextReceipt>) | null>(null);
-    const { accepts, inputRef, setChatFiles, handleRestart, handleSendClick, handleStopClick, chatState, chatId, preparingSend } = useAreaText(async () => contextGetter.current?.());
+    const { accepts, inputRef, setChatFiles, fileCount, fileUploading, handleRestart, handleSendClick, handleStopClick, chatState, chatId, preparingSend } = useAreaText(async () => contextGetter.current?.());
     const assistant = Number(chatState?.flow?.flow_type) === 5;
+    const imageChoices = useMemo(() => assistant && chatId && showUpload && v === 'v1'
+        ? assistantImages(messagesForPresentation(chatState.messages ?? [], { mode: 'assistant', sessionKey: chatId }))
+        : undefined, [assistant, chatId, chatState?.messages, showUpload, v]);
     const getContext = useRuntimeContext({ identity: `${chatState?.flow?.id}:${chatId}`, debug: false,
         api: {
             create: () => chatState?.flow?.runtime_context && Date.parse(chatState.flow.runtime_context.expires_at) > Date.now() + 15000 ? Promise.resolve(chatState.flow.runtime_context) : createAssistantRuntimeContext(chatState.flow.id, v, chatId || undefined),
@@ -34,8 +39,6 @@ export default function ChatInput({ readOnly, v }) {
         return { ...uploaded, filepath: uploaded.file_url, context_id: context.context_id };
     };
 
-    const [fileUploading, setFileUploading] = useState(false);
-    const [fileCount, setFileCount] = useState(0);
     const [audioOpening] = useRecordingAudioLoading();
     const localize = useLocalize();
     const { data: modelData } = useVoiceModels();
@@ -69,18 +72,16 @@ export default function ChatInput({ readOnly, v }) {
         showRestart={showReRun && !inputMsg.code && !showStop}
         labels={{ attach: localize('shared:app_chat.attach'), send: localize('shared:app_chat.send'), stop: localize('com_ui_stop'), restart: localize('com_ui_restart') }}
         placeholder={placeholder} hint={bishengConfig?.dialog_tips}
-        onSend={() => { void handleSendClick().then(sent => { if (sent) setFileCount(0); }); }} onStop={handleStopClick} onRestart={handleRestart}
+        onSend={() => { void handleSendClick(); }} onStop={handleStopClick} onRestart={handleRestart}
         onAttach={showUpload ? () => inputFilesRef.current?.openPicker() : undefined} attachmentDisabled={audioOpening}
         onPaste={handlePaste} overlay={isDragging ? <DragDropOverlay /> : undefined}
         voice={showVoice ? <SpeechToTextComponent disabled={inputDisabled || readOnly || showStop} onChange={text => {
             if (inputRef.current) { inputRef.current.value += text; inputRef.current.dispatchEvent(new Event('input', { bubbles: true })); }
         }} /> : undefined}
-        attachments={showUpload ? <InputFiles key={assistant ? `${chatState.flow.id}:${chatId}` : undefined}
+        attachments={showUpload ? <InputFiles key={`${chatState.flow.id}:${chatId}`}
             hideTrigger ref={inputFilesRef} v={v} showVoice={showVoice} accepts={assistant ? ASSISTANT_FILE_ACCEPT : accepts}
+            imageChoices={imageChoices}
             uploadFile={assistant ? handleAssistantUpload : undefined}
             disabled={readOnly || audioOpening || inputDisabled} size={bishengConfig?.uploaded_files_maximum_size || (assistant ? 50 : 200)}
-            onChange={files => {
-                if (files === null) { setFileUploading(true); return; }
-                setFileUploading(false); setFileCount(files.length); setChatFiles(files);
-            }} /> : undefined} />;
+            onChange={setChatFiles} /> : undefined} />;
 }

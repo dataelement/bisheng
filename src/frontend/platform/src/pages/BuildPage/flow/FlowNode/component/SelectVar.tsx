@@ -6,6 +6,8 @@ import { Checkbox } from "@bisheng/ui";
 import { Outlined } from "bisheng-icons";
 import { cloneDeep } from "lodash-es";
 
+import { useTranslation } from 'react-i18next';
+import { isImageGeneration, upstreamNodes } from '@/util/workflowImage';
 import { acceptsImages } from "@/util/fileAcceptUtils";
 import { forwardRef,useEffect,useImperativeHandle,useMemo,useRef,useState } from "react";
 import useFlowStore from "../../flowStore";
@@ -82,8 +84,8 @@ const getSpecialVar = ({ obj, group, onlyImg = false }) => {
 interface SelectVarProps {
     nodeId?: string;
     align?: string;
-    /** true selects uploaded images; 'path' selects original input file addresses. */
-    findInputFile?: boolean | 'path';
+    /** Vision inputs, original files, image references, or delivered files only. */
+    findInputFile?: boolean | 'path' | 'references' | 'results';
     itemKey: string;
     multip?: boolean;
     value?: string[];
@@ -101,6 +103,7 @@ const SelectVar = forwardRef<SelectVarHandle, SelectVarProps>(({
     itemKey, multip = false, value = [], children, onBeforeOpen, onSelect, onCheck, className = '' }, ref) => {
     const [open, setOpen] = useState(false)
     const { flow } = useFlowStore()
+    const { t } = useTranslation('flow');
     const [select, setSelect] = useState(['', ''])
 
     const inputOpenRef = useRef(false)
@@ -121,6 +124,7 @@ const SelectVar = forwardRef<SelectVarHandle, SelectVarProps>(({
             name: temp.name,
             icon: <NodeLogo type={temp.type} colorStr={temp.name} />,
             desc: temp.description,
+            imageGenerator: isImageGeneration(temp),
             tab: temp.tab?.value || '',
             data: temp.group_params
         }
@@ -149,6 +153,30 @@ const SelectVar = forwardRef<SelectVarHandle, SelectVarProps>(({
                 // 不能选自己(相同变量名视为self) param.key
                 if (nodeId === item.id && param.key === itemKey) return
                 if (!param.global) return
+                // Generated-file handles are for file consumers, never inserted into a text prompt.
+                if (!findInputFile && item.imageGenerator && param.key === 'result_images') return;
+                if (typeof findInputFile === 'string' && item.type !== 'input') {
+                    if (item.type === 'tool' && param.key === 'result_images') {
+                        _vars.push({ value: param.key, label: t('node.tool.result_images.label') });
+                    }
+                    if (item.type === 'agent' && param.key === 'output') {
+                        const outputs = param.value?.length ? param.value : [{ key: 'output', label: 'output' }];
+                        for (const output of outputs) {
+                            _vars.push({ value: output.key + '_deliverables', label: output.label + ' · ' + t('deliveredFiles') });
+                        }
+                    }
+                    return;
+                }
+                if (findInputFile === 'references') {
+                    if (param.key === 'form_input') {
+                        _vars.push(...param.value.filter(field => field.type === 'file' &&
+                            acceptsImages(field.file_type) && field.image_file)
+                            .map(field => ({ label: field.image_file, value: field.image_file })));
+                    } else if (param.key === 'dialog_image_files') {
+                        _vars.push({ label: t('node.input.dialog_image_files.label'), value: param.key });
+                    }
+                    return;
+                }
                 if (findInputFile === 'path') {
                     if (param.key === 'form_input') {
                         _vars.push(...param.value
@@ -210,17 +238,21 @@ const SelectVar = forwardRef<SelectVarHandle, SelectVarProps>(({
         // 如果节点数据未加载或组件未打开，返回空数组
         if (!flow?.nodes || !open) return [];
 
+        const upstream = typeof findInputFile === 'string' && flow.edges && nodeId
+            ? upstreamNodes(nodeId, flow.edges) : null;
         return flow.nodes.reduce((processedNodes, node) => {
             let nodeData = node.data;
+            if (upstream && !upstream.has(node.data.id)) return processedNodes;
 
             // 特殊处理输入节点
             if (node.data.type === 'input') {
                 // 输入节点，跳过自己
-                if (node.data.id === nodeId) return processedNodes
+                if (node.data.id === nodeId || findInputFile === 'results') return processedNodes
                 nodeData = processInputNode(node.data, findInputFile);
             }
             // 其他节点，跳过
-            else if (findInputFile) {
+            else if (findInputFile && (findInputFile === true || node.data.id === nodeId ||
+                !(isImageGeneration(node.data) || node.data.type === 'agent'))) {
                 return processedNodes;
             }
 
@@ -228,7 +260,7 @@ const SelectVar = forwardRef<SelectVarHandle, SelectVarProps>(({
             newNode.data && processedNodes.push(newNode);
             return processedNodes;
         }, []);
-    }, [open, flow.nodes, findInputFile]);
+    }, [open, flow.nodes, flow.edges, findInputFile, nodeId, t]);
 
     /**
      * Filter dialog input variables for image or original-file selection.
@@ -442,6 +474,8 @@ const SelectVar = forwardRef<SelectVarHandle, SelectVarProps>(({
 
     return <Select open={open} onOpenChange={(next) => next ? openMenu() : setOpen(false)} >
         <SelectTrigger
+            aria-label={findInputFile === 'results' ? t('sendFile') : findInputFile === 'references'
+                ? t('node.tool.image_refs.label') : undefined}
             showIcon={false}
             className={cname('group shrink min-w-0 p-0 h-auto data-[placeholder]:text-inherit border-none bg-transparent shadow-none outline-none focus:shadow-none focus:outline-none focus:ring-0', className)}>
             {children}
@@ -452,6 +486,7 @@ const SelectVar = forwardRef<SelectVarHandle, SelectVarProps>(({
                 <div className="w-36 min-w-36 border-l first:border-none overflow-y-auto  scrollbar-hide">
                     {nodeTemps.map(item =>
                         <div
+                            key={item.id}
                             data-testid={`flow-var-node-${item.id}`}
                             className={`${select[0] === item.id && 'bg-[#EBF0FF]'} relative flex justify-between w-full select-none items-center rounded-sm p-1.5 text-sm outline-none cursor-pointer hover:bg-[#EBF0FF] data-[focus=true]:bg-[#EBF0FF] dark:hover:bg-gray-700 dark:data-[focus=true]:bg-gray-700 data-[disabled]:pointer-events-none data-[disabled]:opacity-50`}
                             onMouseEnter={() => {
@@ -471,6 +506,7 @@ const SelectVar = forwardRef<SelectVarHandle, SelectVarProps>(({
                 {!!vars.length && <div className="w-36 min-w-36 border-l first:border-none overflow-y-auto scrollbar-hide">
                     {vars.map(v =>
                         <div
+                            key={v.value}
                             data-testid={`flow-var-item-${v.value}`}
                             className={`${select[1] === v.value && 'bg-[#EBF0FF]'} relative flex justify-between w-full select-none items-center rounded-sm p-1.5 text-sm outline-none cursor-pointer hover:bg-[#EBF0FF] data-[focus=true]:bg-[#EBF0FF] dark:hover:bg-gray-700 dark:data-[focus=true]:bg-gray-700 data-[disabled]:pointer-events-none data-[disabled]:opacity-50`}
                             onClick={() => {

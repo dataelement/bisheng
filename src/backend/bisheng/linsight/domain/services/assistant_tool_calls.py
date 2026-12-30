@@ -1,13 +1,16 @@
 """Handle redundant function-call envelopes before LangGraph injects trusted state."""
 
+from uuid import uuid4
+
 from langchain.agents.middleware.types import AgentMiddleware
-from langchain_core.messages import ToolMessage
+from langchain_core.messages import ToolMessage, messages_to_dict
 from langchain_core.utils.function_calling import convert_to_openai_tool
 from langgraph.prebuilt.tool_node import ToolCallRequest, ToolInvocationError
 from loguru import logger
 from pydantic import BaseModel, ValidationError
 
 from bisheng.common.errcode.chat import LLMExecutionError
+from bisheng.tool.domain.services.mcp_turn import McpPause
 
 
 def _invalid_arguments(request: ToolCallRequest) -> ToolMessage:
@@ -70,5 +73,23 @@ async def call_assistant_tool(request: ToolCallRequest, execute):
 
 
 class AssistantToolCallMiddleware(AgentMiddleware):
+    def __init__(self):
+        # Each assistant invocation builds its own graph. Wait for sibling tools
+        # before parking the turn, so their completed results need no replay.
+        self.waits = {}
+
     async def awrap_tool_call(self, request, handler):
-        return await call_assistant_tool(request, handler)
+        try:
+            return await call_assistant_tool(request, handler)
+        except McpPause as pause:
+            marker = uuid4().hex
+            self.waits[marker] = pause.args[0]
+            return ToolMessage(
+                content="", id=marker, tool_call_id=request.tool_call["id"], name=request.tool_call["name"]
+            )
+
+    async def abefore_model(self, state, runtime):
+        if self.waits:
+            pause = McpPause(*dict.fromkeys(self.waits.values()))
+            pause.assistant = {"messages": messages_to_dict(state["messages"]), "waits": self.waits}
+            raise pause

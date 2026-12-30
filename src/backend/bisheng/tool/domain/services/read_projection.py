@@ -6,6 +6,7 @@ from copy import deepcopy
 from bisheng.common.errcode.tool import ToolCredentialTargetChangedError
 from bisheng.tool.domain.const import ToolPresetType
 from bisheng_langchain.gpts.tools.code_interpreter.runtime_limit import runtime_limit
+from bisheng_langchain.gpts.tools.image_generation.tool import IMAGE_DESCRIPTION, IMAGE_TOOL_KEYS
 
 MASK = "********"
 _SECRET_KEYS = frozenset(
@@ -77,6 +78,24 @@ def tool_read_view(model, *, include_configuration: bool):
     data["openapi_schema"] = mask_configuration(data.get("openapi_schema")) if include_configuration else ""
     for child in data.get("children") or []:
         if isinstance(child, dict):
+            if (
+                data.get("is_preset") == ToolPresetType.PRESET.value
+                and child.get("is_preset") == ToolPresetType.PRESET.value
+                and child.get("tool_key") in IMAGE_TOOL_KEYS
+            ):
+                child["desc"] = IMAGE_DESCRIPTION
+                params = child.get("api_params") or []
+                if not any(p.get("name") == "image_refs" for p in params):
+                    child["api_params"] = [
+                        *params,
+                        {
+                            "name": "image_refs",
+                            "in": "query",
+                            "description": "参考图",
+                            "required": False,
+                            "schema": {"type": "array", "items": {"type": "string"}},
+                        },
+                    ]
             if (
                 data.get("is_preset") == ToolPresetType.PRESET.value
                 and child.get("tool_key") == "bisheng_code_interpreter"

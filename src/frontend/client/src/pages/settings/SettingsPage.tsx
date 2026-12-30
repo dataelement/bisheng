@@ -19,6 +19,7 @@ import { useLocalize, usePrefersMobileLayout } from "~/hooks";
 import { useNotificationCount } from "~/hooks/useNotificationCount";
 import store from "~/store";
 import { cn } from "~/utils";
+import { ConnectionsPane } from "./sections/ConnectionsPane";
 import { AccountPane } from "./sections/AccountPane";
 import { AiAccessPane } from "./sections/AiAccessPane";
 import { DshDesktopPane } from "./sections/DshDesktopPane";
@@ -303,6 +304,7 @@ export default function SettingsPage() {
           {sectionTitle}
         </h2>
         {section === "account" && <AccountPane />}
+        {section === "connections" && <ConnectionsPane />}
         {section === "ai-access" && <AiAccessPane />}
         {section === "memory" && (
           <MemoryPane key={memoryItemId ? location.key : undefined} highlightItemId={memoryItemId} />

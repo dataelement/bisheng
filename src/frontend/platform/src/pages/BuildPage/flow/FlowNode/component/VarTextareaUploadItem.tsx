@@ -1,26 +1,28 @@
 // @ts-strict-ignore
-import { Button } from '@bisheng/ui';
+import { isVarInFlow } from "@/util/flowUtils";
+import useFlowStore from "../../flowStore";
+import SelectVar from "./SelectVar";
 
 import { Label } from "@/components/bs-ui/label";
 import { uploadFileWithProgress } from "@/modals/UploadModal/upload";
 import { Tag } from "@bisheng/ui";
 import { Outlined } from "bisheng-icons";
 
-import { useEffect,useState } from "react";
+import { useEffect,useRef,useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useParams } from "react-router-dom";
 import VarInput from "./VarInput";
 
 export default function VarTextareaUploadItem({ nodeId, data, onChange, onValidate, onVarEvent, i18nPrefix }) {
-    // console.log('data.value :>> ', data.value);
+    const { flow } = useFlowStore();
     const handleInputChange = (msg) => {
         onChange({ msg, files })
     }
     // Handle file upload
     const handleFilesChange = (updatedFiles) => {
-        onChange({ msg: data.value?.msg, files: updatedFiles })
+        onChange({ msg: data.value?.msg ?? '', files: updatedFiles })
     };
-    const { files, handleFileUpload, handleFileRemove } = useFileUpload(data.value?.files || [], handleFilesChange);
+    const { files, handleFileUpload, addFile, handleFileRemove } = useFileUpload(data.value?.files || [], handleFilesChange);
 
     const [error, setError] = useState(false)
     const { t } = useTranslation('flow')
@@ -36,6 +38,19 @@ export default function VarTextareaUploadItem({ nodeId, data, onChange, onValida
         return () => onValidate(() => { })
     }, [data.value])
 
+    const variableLabel = (variable: string) => {
+        const [id, key] = variable.split('.');
+        const source = flow.nodes.find(item => item.id === id)?.data;
+        return (source?.name ?? id) + '/' + (key === 'result_images' ? t('node.tool.result_images.label') : key);
+    };
+    const validateFiles = validate => onVarEvent(async () => {
+        for (const { variable } of data.value?.files ?? []) {
+            if (!variable) continue;
+            const error = isVarInFlow(nodeId, flow.nodes, variable, variableLabel(variable));
+            if (error) return error;
+        }
+        return validate();
+    });
     return (
         <div className='node-item mb-4 nodrag' data-key={data.key}>
             <div className="flex justify-between items-center">
@@ -54,29 +69,38 @@ export default function VarTextareaUploadItem({ nodeId, data, onChange, onValida
                 value={data.value?.msg}
                 onUpload={handleFileUpload}
                 onChange={handleInputChange}
-                onVarEvent={onVarEvent}
+                onVarEvent={validateFiles}
             >
-                {/* Display uploaded images */}
-                <div className="flex flex-wrap gap-4 p-2">
-                    {
-                        files.map((file) => (
-                            <div className="max-w-56 relative flex rounded-md border px-2 py-1 items-center gap-2 bg-muted">
-                                <Outlined.File className="min-w-5" />
-                                <div className="max-w-full flex-1 pr-4">
-                                    <p className="w-full font-bold truncate">{file.name}</p>
-                                </div>
-                                <Button size="medium" variant="outlined" className="p-0 size-5 rounded-full absolute right-[-10px] top-[-10px] bg-background" onClick={() => handleFileRemove(file.path)} color="default" iconOnly><Outlined.Close size={14} /></Button>
-                            </div>
-                        ))
-                    }
+                <div className="flex flex-wrap gap-2 p-2">
+                    {files.map(file => <Tag key={file.variable ?? file.path} closable
+                        closeLabel={t('removeFile')} onClose={() => handleFileRemove(file)}>
+                        <Outlined.File />
+                        {file.variable ? variableLabel(file.variable) : file.name}
+                    </Tag>)}
                 </div>
             </VarInput>
+            <SelectVar nodeId={nodeId} itemKey={data.key} findInputFile="results"
+                onSelect={(source, output) => {
+                    const variable = source.id + '.' + output.value;
+                    if (!files.some(file => file.variable === variable)) addFile({ variable });
+                }}>
+                <span className="mt-2 flex items-center gap-1 text-body-sm text-text-2">
+                    <Outlined.File />{t('sendFile')}<Outlined.Down />
+                </span>
+            </SelectVar>
         </div>
     );
 }
 
 export const useFileUpload = (_files, onFilesChange) => {
     const [files, setFiles] = useState(_files);
+    const current = useRef(_files);
+    const update = next => {
+        current.current = next;
+        setFiles(next);
+        onFilesChange?.(next);
+    };
+    const addFile = file => update([...current.current, file]);
     const [loading, setLoading] = useState(false);
     const { id: flowId } = useParams();
 
@@ -97,9 +121,7 @@ export const useFileUpload = (_files, onFilesChange) => {
                     console.log("Upload Progress:", progress);
                 }, 'icon', '/api/v1/upload/workflow/' + flowId).then(res => {
                     setLoading(false);
-                    const newFiles = [...files, { name: file.name, path: res.relative_path }];
-                    setFiles(newFiles);
-                    onFilesChange?.(newFiles);
+                    addFile({ name: file.name, path: res.relative_path });
                 }).catch(err => {
                     setLoading(false);
                     console.error("Upload error:", err);
@@ -110,15 +132,11 @@ export const useFileUpload = (_files, onFilesChange) => {
         input.click(); // Trigger file input
     };
 
-    // Handle file removal
-    const handleFileRemove = (filePath) => {
-        const newFiles = files.filter(file => file.path !== filePath);
-        setFiles(newFiles);
-        onFilesChange?.(newFiles);
-    };
+    const handleFileRemove = item => update(current.current.filter(file => file !== item));
 
     return {
         files,
+        addFile,
         loading,
         handleFileUpload,
         handleFileRemove,

@@ -223,12 +223,25 @@ class OpenTaskModeService:
 
     @staticmethod
     def check_tools(tools: list[OpenDailyToolPayload] | None, config: dict) -> None:
-        available = {
-            (int(child.get("id", 0) or 0), str(child.get("tool_key") or ""))
-            for group in config.get("tools", [])
-            for child in group.get("children", [])
-            if isinstance(child, dict)
-        }
+        from bisheng_langchain.gpts.tools.image_generation.tool import IMAGE_TOOL_KEYS
+
+        available = set()
+        image_ids = set()
+        for group in config.get("tools", []):
+            for child in group.get("children", []):
+                if not isinstance(child, dict):
+                    continue
+                tool_id, key = int(child.get("id") or 0), str(child.get("tool_key") or "")
+                if key in IMAGE_TOOL_KEYS:
+                    # Daily configuration omits the child kind. WorkStationService
+                    # verifies both kinds before projecting that compact shape.
+                    if group.get("is_preset") == 1 and child.get("is_preset", 1) == 1:
+                        image_ids.add(tool_id)
+                else:
+                    available.add((tool_id, key))
+        if len(image_ids) == 1:
+            (image_id,) = image_ids
+            available.update((image_id, alias) for alias in IMAGE_TOOL_KEYS)
         for tool in tools or []:
             requested = (int(tool.id or 0), str(tool.tool_key or ""))
             if requested not in available:

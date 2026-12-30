@@ -1,5 +1,6 @@
 import { generateUUID } from "@/components/bs-ui/utils";
 import { ensureMemoryStartGroup } from "@/util/workflowMemory";
+import { ensureImageParameters } from '@/util/workflowImage';
 import { ensureAssistantRuntimeParameters } from '@/util/workflowAssistant';
 
 // 历史版本工作流转换脚本
@@ -9,6 +10,7 @@ export const flowVersionCompatible = (flow) => {
         switch (node.data.type) {
             case 'start': comptibleStart(node.data); break;
             case 'input': comptibleInput(node.data); break;
+            case 'tool': ensureImageParameters(node.data); break;
             case 'agent': comptibleAgent(node.data); break;
             case 'output': comptibleOutput(node.data); break;
             case 'llm': comptibleLLM(node.data); break;

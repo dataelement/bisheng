@@ -1,4 +1,27 @@
 {
+  "mcpPending": {
+    "additionalScopes": "Additional access requested",
+    "connect": "Connect to service",
+    "connected": "Connected",
+    "confirm": "Review this action",
+    "running": "In progress",
+    "completed": "Completed",
+    "unknown": "Outcome unknown. Check the action in the service before submitting again.",
+    "failed": "Action failed",
+    "cancelled": "Cancelled",
+    "expired": "This request expired. Start a new request.",
+    "scopes": "Requested access",
+    "personal": "Check the organization and your own account on the provider’s page. You decide whether to proceed after connecting.",
+    "authorize": "Connect",
+    "submit": "Confirm action",
+    "continue": "Continue query",
+    "later": "Not now",
+    "cancel": "Cancel",
+    "popup": "Could not open the authorization page. Allow pop-ups and check the authorization address.",
+    "unavailable": "Connection status is unavailable. Refresh in a moment.",
+    "checkResult": "Could not verify the outcome. Check the service record first.",
+    "refresh": "Refresh"
+  },
   "knowledge": {
     "excelPreview": {
       "filePathEmpty": "File path is empty",

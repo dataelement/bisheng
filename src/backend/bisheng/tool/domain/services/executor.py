@@ -1,12 +1,13 @@
 import copy
 import functools
+import hashlib
 import json
 from inspect import signature
 from typing import Annotated, Any
 
 from langchain_core.callbacks import CallbackManagerForToolRun, Callbacks
 from langchain_core.runnables import RunnableConfig
-from langchain_core.tools import ArgsSchema, BaseTool
+from langchain_core.tools import ArgsSchema, BaseTool, StructuredTool
 from pydantic import Field, SkipValidation
 
 from bisheng.common.constants.enums.telemetry import ApplicationTypeEnum, BaseTelemetryTypeEnum, StatusEnum
@@ -107,6 +108,9 @@ class ToolExecutor(BaseTool):
     description: str = Field(..., description="Tool Description for llm")
     args_schema: Annotated[ArgsSchema | None, SkipValidation()] = Field(default=None, description="The tool schema.")
     tool_instance: BaseTool = Field(..., description="Langchain Tool Instance")
+    mcp_binding: str | None = Field(default=None, exclude=True, repr=False)
+    # Per-run file authority. Never supplied by tool inputs or shared between agents.
+    image_session: Any = Field(default=None, exclude=True, repr=False)
 
     @staticmethod
     async def _build_permission_user(
@@ -302,8 +306,15 @@ class ToolExecutor(BaseTool):
 
     @classmethod
     def _init_mcp_tool(cls, tool: GptsTools, tool_type: GptsToolsType, **kwargs) -> BaseTool:
+        from bisheng.tool.domain.services.mcp_oauth import oauth_version
+
+        input_schema = json.loads(tool.extra) if isinstance(tool.extra, str) else tool.extra
+        if oauth_version(tool_type.openapi_schema):
+            # Schema only. The executor resolves the employee and target again for each call.
+            return StructuredTool(
+                name=tool.tool_key, description=tool.desc or tool.name, args_schema=input_schema["inputSchema"]
+            )
         mcp_client = ClientManager.sync_connect_mcp_from_json(tool_type.openapi_schema)
-        input_schema = json.loads(tool.extra)
         return McpTool.get_mcp_tool(
             name=tool.tool_key,
             description=tool.desc,
@@ -342,7 +353,7 @@ class ToolExecutor(BaseTool):
             tool_instance = cls._init_mcp_tool(tool, tool_type, **kwargs)
         else:
             raise ValueError(f"Unsupported tool preset type: {tool.is_preset}")
-        return cls.init_by_tool_instance(
+        executor = cls.init_by_tool_instance(
             base_tool=tool_instance,
             tool=tool,
             app_id=app_id,
@@ -351,6 +362,32 @@ class ToolExecutor(BaseTool):
             user_id=user_id,
             require_personal_switch=require_personal_switch,
         )
+        if tool.is_preset == ToolPresetType.MCP.value:
+            executor.mcp_binding = cls._mcp_binding(tool, tool_type)
+        return executor
+
+    @staticmethod
+    def _mcp_binding(tool, group):
+        return hashlib.sha256(
+            json.dumps(
+                [group.id, group.tenant_id, group.openapi_schema, tool.tool_key, tool.extra], sort_keys=True
+            ).encode()
+        ).hexdigest()
+
+    async def _current_mcp_call(self, arguments, checked=None):
+        from bisheng.tool.domain.services.mcp_oauth import McpOAuthError, oauth_version
+        from bisheng.tool.domain.services.mcp_pending import personal_call
+
+        tool, group = checked if checked is not None else await self._require_current_use()
+        if (
+            tool.is_preset != ToolPresetType.MCP.value
+            or group.is_preset != ToolPresetType.MCP.value
+            or self.mcp_binding != self._mcp_binding(tool, group)
+        ):
+            raise McpOAuthError("stale")
+        if version := oauth_version(group.openapi_schema):
+            return await personal_call(self, tool, version, arguments)
+        return None
 
     @classmethod
     def _init_by_tool_and_type_with_context(
@@ -645,10 +682,16 @@ class ToolExecutor(BaseTool):
             or tool.is_preset != ToolPresetType.PRESET.value
             or group.is_preset != ToolPresetType.PRESET.value
             or tool.tenant_id != group.tenant_id
+            or tool.type != self.tool_group_id
         ):
             raise PermissionError("Image tool is unavailable")
         # Use a per-call instance: concurrent calls keep their configuration snapshot.
         return self._init_preset_tool(tool, group, image_user_id=self.user_id), group
+
+    async def _invoke_image(self, instance, *args, **kwargs):
+        if self.image_session is None:
+            raise ImageGenerationError("当前入口不支持参考图，请升级或在支持文件的会话中重新选择。")
+        return await self.image_session.execute(self, instance, *args, **kwargs)
 
     async def _require_current_use(self):
         tool = await GptsToolsDao.aget_one_tool(tool_id=self.tool_id)
@@ -671,6 +714,7 @@ class ToolExecutor(BaseTool):
         instance, group = run_async_safe(self._current_image_tool()) if image_tool else (self.tool_instance, None)
         resolved_group_id = getattr(self, "tool_group_id", 0)
         resolved_group_name = getattr(self, "tool_group_name", None)
+        checked = None
         if uses_account_availability(self.app_type) and self.tool_id and self.tool_is_preset in (0, 1, 2):
             if not image_tool:
                 checked = run_async_safe(self._require_current_use())
@@ -680,6 +724,12 @@ class ToolExecutor(BaseTool):
                     resolved_group_name = getattr(group, "name", resolved_group_name) or resolved_group_name
             if getattr(self, "require_personal_switch", True):
                 UserToolAvailabilityService(self.user_id).ensure_opened_sync(self.tool_id, group)
+        if image_tool and (self.image_session is not None or "image_refs" in kwargs):
+            return run_async_safe(self._invoke_image(instance, *args, **kwargs), timeout=360)
+        if self.tool_is_preset == ToolPresetType.MCP.value:
+            result = run_async_safe(self._current_mcp_call(kwargs, checked), timeout=None)
+            if result is not None:
+                return result
         if signature(instance._run).parameters.get("config"):
             kwargs["config"] = config
         if signature(instance._run).parameters.get("run_manager"):
@@ -728,6 +778,7 @@ class ToolExecutor(BaseTool):
         instance, group = await self._current_image_tool() if image_tool else (self.tool_instance, None)
         resolved_group_id = getattr(self, "tool_group_id", 0)
         resolved_group_name = getattr(self, "tool_group_name", None)
+        checked = None
         if uses_account_availability(self.app_type) and self.tool_id and self.tool_is_preset in (0, 1, 2):
             if not image_tool:
                 checked = await self._require_current_use()
@@ -737,6 +788,12 @@ class ToolExecutor(BaseTool):
                     resolved_group_name = getattr(group, "name", resolved_group_name) or resolved_group_name
             if getattr(self, "require_personal_switch", True):
                 await UserToolAvailabilityService(self.user_id).ensure_opened(self.tool_id, group)
+        if image_tool and (self.image_session is not None or "image_refs" in kwargs):
+            return await self._invoke_image(instance, *args, **kwargs)
+        if self.tool_is_preset == ToolPresetType.MCP.value:
+            result = await self._current_mcp_call(kwargs, checked)
+            if result is not None:
+                return result
         if signature(instance._run).parameters.get("config"):
             kwargs["config"] = config
         if signature(instance._run).parameters.get("run_manager"):

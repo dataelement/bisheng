@@ -1,4 +1,3 @@
-# ruff: noqa: RUF001
 """APP checks on preset tools, the code executor and external tool services (read-only probes).
 
 Message-sending tools (DingTalk, Feishu, WeCom, email) are checked for configuration only:
@@ -213,6 +212,8 @@ async def image_generation(ctx):
 
     tool, tool_type, _ = await _preset_tool("image_generation")
     if tool is None:
+        tool, tool_type, _ = await _preset_tool("dalle_image_generator")
+    if tool is None:
         return Outcome("fail", "找不到图像生成工具，预置工具没有初始化完整")
     params = ToolExecutor.parse_preset_tool_params(tool, tool_type)
     if not params.get("openai_api_key"):
@@ -244,7 +245,7 @@ async def image_generation(ctx):
     for name in stored:
         if not await storage.object_exists(storage.tmp_bucket, name):
             return Outcome("fail", "生成的图片没有存进文件存储", failed_step="保存图片")
-    return None
+    return Outcome("pass", "纯文字生图成功。参考图传输、原图顺序和成图复用请按 E2E-071 验收。")
 
 
 @check("APP-008", "probe", level="可选", group="external_services")
@@ -282,10 +283,25 @@ def _tool_urls(row) -> list[str]:
     return [conf["url"] for conf in servers.values() if isinstance(conf, dict) and conf.get("url")]
 
 
+def _personal_profile(row):
+    from bisheng.common.errcode.tool import McpOAuthError
+    from bisheng.mcp_manage import oauth
+    from bisheng.tool.domain.const import ToolPresetType
+    from bisheng.tool.domain.services.mcp_oauth import oauth_version
+
+    if getattr(row, "is_preset", None) == ToolPresetType.API.value or not oauth_version(row.openapi_schema):
+        return None
+    urls = _tool_urls(row)
+    if len(urls) != 1:
+        raise McpOAuthError("stale")
+    return oauth.trusted_profile(row.tenant_id, urls[0])
+
+
 @check("APP-011", "probe", level="可选", group="external_services")
 async def tool_egress_targets(ctx):
     from sqlmodel import col, select
 
+    from bisheng.common.errcode.tool import McpOAuthError
     from bisheng.core.context.tenant import bypass_tenant_filter
     from bisheng.core.database import get_async_db_session
     from bisheng.tool.domain.const import ToolPresetType
@@ -303,7 +319,26 @@ async def tool_egress_targets(ctx):
     denied = []
     names = await tenant_names(row.tenant_id for row in rows)
     for row in rows:
-        for url in _tool_urls(row):
+        try:
+            profile = _personal_profile(row)
+        except McpOAuthError:
+            denied.append(f"「{row.name}」的员工授权目标缺少有效的信任配置")
+            continue
+        urls = _tool_urls(row)
+        if profile:
+            urls.extend(
+                filter(
+                    None,
+                    [
+                        profile.issuer,
+                        profile.authorization_endpoint,
+                        profile.token_endpoint,
+                        profile.identity_endpoint,
+                        profile.revocation_endpoint,
+                    ],
+                )
+            )
+        for url in urls:
             try:
                 await asyncio.to_thread(resolve_destination, url)
             except DestinationDenied:
@@ -312,7 +347,7 @@ async def tool_egress_targets(ctx):
     if denied:
         return Outcome(
             "fail",
-            "这些工具的地址会被平台拦截（指向本机或链路本地地址，或在这台服务器上解析不到域名）：" + "；".join(denied),
+            "以下工具的地址或信任配置未通过检查：" + "；".join(denied),
         )
     # shortcut: web search "custom" base_url is not scanned; its template stores the URL in a versioned schema.
     return None
@@ -338,6 +373,7 @@ async def mcp_servers(ctx):
 
     from bisheng.core.context.tenant import bypass_tenant_filter
     from bisheng.core.database import get_async_db_session
+    from bisheng.mcp_manage import oauth
     from bisheng.mcp_manage.constant import McpClientType
     from bisheng.mcp_manage.manager import ClientManager
     from bisheng.tool.domain.const import ToolPresetType
@@ -355,10 +391,17 @@ async def mcp_servers(ctx):
     if not rows:
         return Outcome("disabled", "没有配置 MCP 服务")
     failed = []
+    personal = 0
     names = await tenant_names(row.tenant_id for row in rows)
     for row in rows:
         label = f"「{row.name}」" + (f"（租户「{names[row.tenant_id]}」）" if len(names) > 1 else "")
         try:
+            profile = _personal_profile(row)
+            if profile:
+                async with asyncio.timeout(15):
+                    await oauth.discover(profile)
+                personal += 1
+                continue
             client_type, _ = ClientManager.parse_mcp_client_type(row.openapi_schema)
             if client_type == McpClientType.STDIO.value:
                 failed.append(f"{label}：用的是 stdio 方式，平台不支持")
@@ -367,8 +410,10 @@ async def mcp_servers(ctx):
             async with asyncio.timeout(15):
                 await client.list_tools()
         except Exception as exc:
-            logger.opt(exception=True).warning("[selfcheck run={}] MCP {} unreachable", ctx.run_id, row.id)
-            failed.append(f"{label}：连接后读取工具列表失败（{error_text(exc)}）")
+            logger.warning("[selfcheck run={}] MCP {} unreachable ({})", ctx.run_id, row.id, type(exc).__name__)
+            failed.append(f"{label}：无法验证服务元数据或读取服务身份工具列表")
     if failed:
         return Outcome("fail", "这些 MCP 服务连不上：" + "；".join(failed))
+    if personal:
+        return Outcome("pass", f"{personal} 个员工授权服务的公开元数据有效。自检不使用个人连接，请按 E2E-072 验收。")
     return None

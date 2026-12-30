@@ -1,4 +1,5 @@
 import time
+from uuid import uuid4
 
 from loguru import logger
 
@@ -22,6 +23,7 @@ from bisheng.open_api.domain.services.execution_context import restore_execution
 from bisheng.permission.application.business_authorization import require_business_action
 from bisheng.permission.application.identity import get_current_permission_actor
 from bisheng.public_endpoints.domain.services.guest_policy import should_skip_public_workflow_use
+from bisheng.tool.domain.services.mcp_turn import McpTurn, turn_scope
 from bisheng.utils.exceptions import IgnoreException
 from bisheng.worker._asyncio_utils import run_async_task
 from bisheng.worker.main import bisheng_celery
@@ -54,6 +56,12 @@ def _judge_workflow_status(redis_callback: RedisCallback, workflow: Workflow):
         _clear_workflow_obj(redis_callback.unique_id)
         return
     if workflow.status() == WorkflowStatus.INPUT.value:
+        if getattr(workflow.graph_engine, "mcp_waits", None):
+            from bisheng.workflow.graph.mcp_resume import save_checkpoint
+
+            save_checkpoint(redis_callback, workflow)
+            _global_workflow.pop(redis_callback.unique_id, None)
+            return
         # If it is an input state, place the object in memory
         _global_workflow[redis_callback.unique_id] = workflow
         # redis_callback.save_workflow_object(workflow)
@@ -119,6 +127,7 @@ def _execute_workflow(
     assistant_allow_public: bool = False,
     assistant_context_ids: dict[str, str] | None = None,
     snapshot: OpenApiExecutionSnapshot | None = None,
+    mcp_turn: dict | None = None,
 ):
     # F022 INV-T18: resolve Flow.tenant_id once; reuse for both Workflow
     # node tenant threading and RedisCallback's sync workbench reads.
@@ -174,7 +183,23 @@ def _execute_workflow(
                 assistant_allow_public=assistant_allow_public,
             )
             redis_callback.workflow = workflow
-            _status, _reason = workflow.run()
+            # A chat's callback key survives new runs. A Celery request id is
+            # stable on redelivery but fresh on an independent invocation.
+            delivery_id = getattr(getattr(execute_workflow, "request", None), "id", None)
+            run_id = delivery_id if isinstance(delivery_id, str) and delivery_id else uuid4().hex
+            workflow.graph_engine.graph_state._image_run_id = run_id
+            if mcp_turn and source == "platform" and snapshot is None and (chat_id or memory_debug):
+                workflow.mcp_version = str(workflow_info.update_time)
+                workflow.mcp_turn = McpTurn(
+                    mcp_turn["reference"],
+                    chat_id or mcp_turn["chat_id"],
+                    run_id,
+                    not chat_id,
+                    unique_id,
+                    worker_key=mcp_turn.get("worker_key", ""),
+                )
+            with turn_scope(getattr(workflow, "mcp_turn", None)):
+                _status, _reason = workflow.run()
         _judge_workflow_status(redis_callback, workflow)
     except IgnoreException as e:
         logger.warning(f"execute_workflow ignore error: {e}")
@@ -246,6 +271,7 @@ def execute_workflow(
     execution_snapshot: dict | None = None,
     memory_debug: bool = False,
     assistant_context_ids: dict[str, str] | None = None,
+    mcp_turn: dict | None = None,
 ):
     """Implementationworkflow"""
     trace_id_var.set(unique_id)
@@ -267,6 +293,7 @@ def execute_workflow(
                     assistant_allow_public=getattr(snapshot, "channel", None) == "public_v3",
                     assistant_context_ids=assistant_context_ids,
                     snapshot=snapshot,
+                    **({"mcp_turn": mcp_turn} if mcp_turn else {}),
                 )
     finally:
         _log_workflow_telemetry(workflow_id, chat_id, user_id, start_time)
@@ -298,7 +325,10 @@ def _continue_workflow(
         if not user_input:
             raise IgnoreException("workflow continue not found user input")
         redis_callback.set_workflow_status(WorkflowStatus.RUNNING.value)
-        with chat_credits.billing_context(source_type="workflow", source_id=str(workflow_id)):
+        with (
+            chat_credits.billing_context(source_type="workflow", source_id=str(workflow_id)),
+            turn_scope(getattr(workflow, "mcp_turn", None)),
+        ):
             _status, _reason = workflow.run(user_input)
         _judge_workflow_status(redis_callback, workflow)
     except IgnoreException as e:
@@ -338,6 +368,31 @@ def continue_workflow(
                 _continue_workflow(unique_id, workflow_id, chat_id, user_id, source, snapshot=snapshot)
     finally:
         _log_workflow_telemetry(workflow_id, chat_id, user_id, start_time)
+
+
+@bisheng_celery.task
+def resume_mcp_workflow(unique_id: str, workflow_id: str, batch: str):
+    """Continue an internal interrupt, never an ordinary user input node."""
+    from bisheng.common.errcode.tool import McpOAuthError
+    from bisheng.workflow.graph.mcp_resume import _batch_id, recover
+
+    with durable_workload_scope("workflow", workflow_id) as tenant:
+        callback = RedisCallback(unique_id, workflow_id, "", None, tenant_id=tenant)
+        if _batch_id(callback.get_workflow_status()) != batch:
+            return
+        try:
+            with chat_credits.billing_context(source_type="workflow", source_id=str(workflow_id)):
+                workflow = recover(callback, batch)
+            if workflow is not None:
+                _judge_workflow_status(callback, workflow)
+                _end_memory_turn(callback.chat_id, workflow.graph_engine.graph_state.memory_enabled, callback.user_id)
+        except Exception:
+            logger.warning("MCP workflow resume rejected for {}", unique_id)
+            status = callback.get_workflow_status()
+            if _batch_id(status) == batch or (
+                callback.workflow and status and status["status"] == WorkflowStatus.RUNNING.value
+            ):
+                callback.set_workflow_status(WorkflowStatus.FAILED.value, encode_workflow_error(McpOAuthError("stale")))
 
 
 @bisheng_celery.task

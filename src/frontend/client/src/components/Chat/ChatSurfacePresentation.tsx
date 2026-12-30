@@ -2,6 +2,8 @@ import { SearchHistory } from "~/components/Conversations/SearchHistory";
 import { ConversationSkeleton } from "./ConversationSkeleton";
 import { TaskWorkspacePresentation } from "./TaskWorkspacePresentation";
 import { ApiRequestFailure } from "~/components/ApiRequestFailure";
+import { useMemo } from 'react';
+import { workspaceImages } from './attachments/imageReferences';
 import { createPortal } from "react-dom";
 import AiChatInput from "~/components/Chat/AiChatInput";
 import AiChatMessages from "~/components/Chat/AiChatMessages";
@@ -17,6 +19,8 @@ import { TaskTurnRetryContext } from "~/components/Chat/runPageContext";
 import { cn } from "~/utils";
 import { ChatLanding } from "./ChatLanding";
 import Presentation from "./Presentation";
+import { McpPending } from '@bisheng/chat/mcp';
+import { mcpActions } from '~/api/mcp';
 import { listUploadableSpacesApi } from "~/api/messageExport";
 import {
   ExportFormatSheet,
@@ -101,6 +105,9 @@ export function ChatSurfacePresentation({
     handleRetryTaskTurn,
     shareToken,
   } = model;
+  const imageChoices = useMemo(() => workspaceImages(
+    [...(chatAttachments ?? []), ...(taskWorkspaceFiles ?? [])], activeConvoId,
+  ), [chatAttachments, taskWorkspaceFiles, activeConvoId]);
   const isSelectingMessages = !!activeConvoId && selectionState.active && selectionState.chatId === activeConvoId;
   const runAwaitingAnswer = useRunAwaitingAnswer(shareToken ? "" : conversationId);
   const runStopped = useRunStopped(shareToken ? "" : conversationId);
@@ -255,6 +262,7 @@ export function ChatSurfacePresentation({
                             <div className="dsh-chat-composer-seat">
                               {/* Messages the deep-research run has not read yet; renders nothing without any. */}
                               <PendingSteerMessages messages={pendingSteers} />
+                              <McpPending chatId={activeConvoId} active={isStreaming} actions={mcpActions} translate={t} />
                               {/* F004: renders nothing when it has no rows. */}
                               <PinnedTaskPanel
                                 versionId={latestTaskVersionId}
@@ -269,6 +277,7 @@ export function ChatSurfacePresentation({
                               <AiChatInput
                                 key={composerIdentity}
                                 composerIdentity={composerIdentity}
+                                imageChoices={imageChoices}
                                 allowConfiguration={false}
                                 disabled={
                                   Boolean(historyError) ||

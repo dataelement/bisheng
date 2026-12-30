@@ -103,20 +103,22 @@ def service():
 
 
 @pytest.mark.parametrize("tool_key", ["dalle_image_generator", "image_generation"])
-async def test_image_directory_normalizes_title_without_changing_invocation(tool_key):
+async def test_image_directory_normalizes_name_and_accepts_old_invocation(tool_key):
+    from bisheng_langchain.gpts.tools.image_generation.tool import IMAGE_DESCRIPTION
+
     app = service()
     tool = app._tools.return_value[7]
     tool.tool_key = tool_key
     tool.name = "Dalle3绘画"
     rows = await app.list_tools()
     assert rows[0]["title"] == "图像生成"
-    assert rows[0]["description"] == "Search customers"
-    assert rows[0]["name"] == tool_key
+    assert rows[0]["description"] == IMAGE_DESCRIPTION
+    assert rows[0]["name"] == "image_generation"
     assert tool.name == "Dalle3绘画"
     tool.desc = ""
     rows = await app.list_tools()
     assert rows[0]["title"] == "图像生成"
-    assert rows[0]["description"] == "图像生成"
+    assert rows[0]["description"] == IMAGE_DESCRIPTION
     await app.call_tool(tool_key, {"query": "a forest"})
     app._executor.return_value.ainvoke.assert_awaited_once()
 
@@ -126,10 +128,10 @@ async def test_custom_image_tool_keeps_its_display_title():
     tool = app._tools.return_value[7]
     tool.is_preset = 2
     tool.tool_key = "dalle_image_generator"
-    tool.extra = {"name": "dalle_image_generator"}
+    tool.extra = {"name": "custom_image_generator"}
     tool.name = "Custom image service"
     rows = await app.list_tools()
-    assert rows[0]["name"] == "dalle_image_generator"
+    assert rows[0]["name"] == "custom_image_generator"
     assert rows[0]["title"] == "Custom image service"
 
 

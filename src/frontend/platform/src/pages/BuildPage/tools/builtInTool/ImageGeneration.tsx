@@ -51,8 +51,8 @@ export default function ImageGeneration({ formData, onSubmit }: Props) {
         try {
             const address = new URL(settings.openai_api_base);
             if (!['http:', 'https:'].includes(address.protocol) || !address.hostname || address.username || address.password || address.search || address.hash) throw new Error('address');
-            const oldHost = new URL(formData?.openai_api_base || 'https://api.openai.com/v1').hostname;
-            if (/^\*+$/.test(settings.openai_api_key) && (legacyAzure || address.hostname !== oldHost)) nextErrors.openai_api_key = t('imageGeneration.enterNewKey');
+            const oldOrigin = new URL(formData?.openai_api_base || 'https://api.openai.com/v1').origin;
+            if (/^\*+$/.test(settings.openai_api_key.trim()) && (legacyAzure || address.origin !== oldOrigin)) nextErrors.openai_api_key = t('imageGeneration.enterNewKey');
         } catch {
             nextErrors.openai_api_base = t('imageGeneration.invalidAddress');
         }

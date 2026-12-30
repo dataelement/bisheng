@@ -256,9 +256,10 @@
     },
     "dalle_image_generator": {
       "params": {
-        "query": "要生成的图片描述"
+        "query": "要生成的图片描述",
+        "image_refs": "参考图"
       },
-      "desc": "根据提示词，使用配置的服务和模型生成图像。",
+      "desc": "按提示词生成图像。编辑或合成需要原图，可按图号说明用途，例如图 1 是商品、图 2 是背景。缺图或指代不清时先请用户确认。",
       "name": "图像生成"
     },
     "web_search": {
@@ -317,9 +318,10 @@
     },
     "image_generation": {
       "params": {
-        "query": "要生成的图片描述"
+        "query": "要生成的图片描述",
+        "image_refs": "参考图"
       },
-      "desc": "根据提示词，使用配置的服务和模型生成图像。",
+      "desc": "按提示词生成图像。编辑或合成需要原图，可按图号说明用途，例如图 1 是商品、图 2 是背景。缺图或指代不清时先请用户确认。",
       "name": "图像生成"
     }
   },
@@ -455,7 +457,7 @@
     "model": "模型",
     "openai_proxy": "代理（可选）",
     "invalidAddress": "请输入不含凭据、查询参数或片段的 HTTP(S) API 地址。",
-    "enterNewKey": "更换服务域名后，请重新填写 API Key。",
+    "enterNewKey": "服务协议、域名或端口已更改，请重新填写 API Key。",
     "reconfigureAzure": "Azure 接口已移除，请重新填写兼容服务的地址、API Key 和模型。"
   },
   "pricing": {

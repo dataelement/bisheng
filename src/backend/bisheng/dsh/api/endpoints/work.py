@@ -2,13 +2,14 @@
 
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Path, Query, Request
+from fastapi import APIRouter, Depends, Form, Path, Query, Request, Response, UploadFile
 from pydantic import BaseModel, ConfigDict, StrictBool
 
 from bisheng.common.dependencies.user_deps import UserPayload
 from bisheng.common.schemas.api import resp_200
 from bisheng.core.session_activity import business_activity
 from bisheng.dsh.domain.services.work_capabilities import WorkCapabilitiesService
+from bisheng.dsh.domain.services.work_images import WorkImages
 from bisheng.dsh.work_mcp import WorkMcpResponse
 
 router = APIRouter()
@@ -31,6 +32,27 @@ async def publications(user: UserPayload = Depends(UserPayload.get_tenant_admin_
     return resp_200(
         {kind: sorted(await service.publications.list_enabled(user.tenant_id, kind)) for kind in ("tool", "skill")}
     )
+
+
+@router.post("/dsh/work/image-inputs")
+async def work_image_inputs(
+    files: list[UploadFile],
+    operation_id: str = Form(pattern=r"^[0-9a-f]{32}$"),
+    tool_id: int = Form(gt=0),
+    user: UserPayload = Depends(UserPayload.get_login_user),
+):
+    return resp_200(await WorkImages(WorkCapabilitiesService(user)).upload(operation_id, tool_id, files))
+
+
+@router.get("/dsh/work/image-results/{operation_id}")
+async def work_image_results(operation_id: str, user: UserPayload = Depends(UserPayload.get_login_user)):
+    return resp_200(await WorkImages(WorkCapabilitiesService(user)).status(operation_id))
+
+
+@router.get("/dsh/work/image-results/{operation_id}/{file_id}")
+async def work_image_file(operation_id: str, file_id: str, user: UserPayload = Depends(UserPayload.get_login_user)):
+    data, mime = await WorkImages(WorkCapabilitiesService(user)).download(operation_id, file_id)
+    return Response(content=data, media_type=mime, headers={"Cache-Control": "private, no-store"})
 
 
 @router.put("/dsh/work/publications/{kind}/{resource_id}")

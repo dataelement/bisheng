@@ -261,6 +261,8 @@ export default function useChatHelpers(flowLeaseId?: string | null) {
                                 // Keep the id: it's what an image attachment is
                                 // looked up by when its link is re-issued.
                                 file_id: el.file_id,
+                                content_hash: el.content_hash,
+                                warning: el.warning,
                                 // And what the media chip draws with. Narrowing
                                 // the row to the four fields above dropped them,
                                 // so a stored video reopened as a bare card.

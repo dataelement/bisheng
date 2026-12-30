@@ -226,3 +226,168 @@ async def test_real_node_batches_keep_file_outputs_separate(
             "value": result[f"{key}_deliverables"],
             "type": "variable",
         }
+
+
+async def test_workflow_node_preserves_skill_bindings_alongside_upstream_files(
+    runtime_db, runtime_context, monkeypatch
+):
+    """F028 AC-13/14. Exercise the actual node adapter, not a replacement of _invoke_runtime."""
+    from bisheng.assistant.domain.services.runtime_service import AssistantRuntimeService
+    from bisheng.chat_session.application import assistant_runtime
+    from bisheng.core import database
+    from bisheng.dsh.domain.services import vision
+    from bisheng.tool.domain.services.image_runtime import digest
+    from bisheng.workflow.graph.graph_state import GraphState
+    from bisheng.workflow.nodes.agent.agent import AgentNode
+
+    node = AgentNode.__new__(AgentNode)
+    node.id, node.workflow_id, node.tenant_id, node.user_id = "agent", "assistant-a", 101, 7
+    node._tab, node._runtime_system_prompt, node._runtime_tools, node._llm, node._data_source = (
+        "single",
+        "",
+        [],
+        None,
+        None,
+    )
+    node.graph_state = GraphState(chat_id="chat-a")
+    node.current_step = 0
+    node.node_params = {"model_id": 1, "input_files": ["in.images"], "skill_bindings": [9]}
+    node.graph_state.set_variable("in", "images", ["cup.png"])
+    node.graph_state._file_outputs["in.images"] = (digest(["cup.png"]), None)
+    skills = [SkillBindingSummary(skill_id=9, name="poster", kind="personal", owner_user_id=7)]
+    monkeypatch.setattr(WorkflowAssistantSkills, "resolve", AsyncMock(return_value=skills))
+    monkeypatch.setattr(assistant_runtime, "workflow_runtime_subject", AsyncMock(return_value=runtime_context.subject))
+    monkeypatch.setattr(database, "get_async_db_session", runtime_db.sessions)
+    monkeypatch.setattr(vision, "read_vision", AsyncMock(return_value=SimpleNamespace(vision=False)))
+    execute = AsyncMock()
+    monkeypatch.setattr(AssistantRuntimeService, "execute", execute)
+    await node._invoke_runtime([], "output", [])
+    assert execute.await_args.kwargs["bindings"] == skills
+    assert execute.await_args.kwargs["upstream_files"] == ["cup.png"]
+    scope = execute.await_args.kwargs["image_run_id"]
+    await node._invoke_runtime([], "output", [])
+    assert execute.await_args.kwargs["image_run_id"] == scope
+    node.current_step += 1
+    await node._invoke_runtime([], "output", [])
+    assert execute.await_args.kwargs["image_run_id"] != scope
+
+
+async def test_workflow_assistant_continues_model_with_original_tools_and_files(
+    runtime_db, runtime_context, monkeypatch
+):
+    """F029 AC-18. Preserve a prior file and multiple tool results across a real assistant interruption."""
+    import json
+    from dataclasses import replace
+
+    from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
+    from langchain_core.tools import tool
+    from sqlmodel import Session
+
+    from bisheng.assistant.domain.services import runtime_service
+    from bisheng.assistant.domain.services.workspace_service import WorkspaceService
+    from bisheng.common.services.config_service import ConfigService
+    from bisheng.core.config.settings import LinsightConf
+    from bisheng.database.models.session import MessageSession
+    from bisheng.tool.domain.services.mcp_turn import McpPause
+    from test.assistant.fixtures.scripted_model import ScriptedModel
+    from test.assistant.test_workspace_service import MemoryObjects
+
+    with Session(runtime_db.engine) as session:
+        row = session.get(MessageSession, "chat-a")
+        row.flow_type = 10
+        session.add(row)
+        session.commit()
+    monkeypatch.setattr(ConfigService, "get_linsight_conf", lambda self: LinsightConf())
+    storage = SimpleNamespace(get_share_link=AsyncMock(return_value="https://storage.invalid/report.txt"))
+    monkeypatch.setattr(runtime_service, "get_minio_storage", AsyncMock(return_value=storage))
+    calls = []
+
+    @tool
+    async def lookup(ticket: str):
+        """Look up my ticket."""
+        calls.append(ticket)
+        raise McpPause(ticket)
+
+    model = ScriptedModel(
+        replies=[
+            AIMessage(
+                content="",
+                tool_calls=[
+                    {
+                        "id": "write",
+                        "name": "write_file",
+                        "args": {"file_path": "output/report.txt", "content": "report"},
+                    }
+                ],
+            ),
+            AIMessage(
+                content="", tool_calls=[{"id": name, "name": "lookup", "args": {"ticket": name}} for name in ("a", "b")]
+            ),
+            AIMessage(content="two tickets reviewed"),
+        ]
+    )
+    runtime = runtime_service.AssistantRuntimeService(
+        workspace=WorkspaceService(
+            sessions=runtime_db.sessions, sync_sessions=runtime_db.sync_sessions, store=MemoryObjects()
+        )
+    )
+    kwargs = {
+        "context": replace(runtime_context, source_channel="workflow_chat", node_id="agent"),
+        "model": model,
+        "tools": [lookup],
+        "system_prompt": "BUILDER",
+        "messages": [HumanMessage(content="report tickets")],
+        "context_window": {"usable_input": 32000},
+    }
+    with pytest.raises(McpPause) as caught:
+        await runtime.execute(**kwargs)
+    assert len(model.requests) == 2
+    assert set(caught.value.args) == {"a", "b"}
+    saved = json.loads(json.dumps(caught.value.assistant))
+    assert not await runtime.workspace.files(saved["workspace_id"])
+    result = await runtime.execute(**kwargs, mcp_continuation=(saved, {"a": "A-102", "b": "B-208"}))
+    assert sorted(calls) == ["a", "b"] and len(model.requests) == 3
+    assert [msg.content for msg in model.requests[-1] if isinstance(msg, ToolMessage)][-2:] == ["A-102", "B-208"]
+    assert result.messages[-1].content == "two tickets reviewed"
+    assert [item.file_name for item in result.files] == ["report.txt"]
+
+
+async def test_replayed_workflow_assistant_restores_saved_images_in_order(runtime_db, runtime_context):
+    from dataclasses import replace
+    from io import BytesIO
+
+    from PIL import Image
+
+    from bisheng.assistant.domain.services.image_files import assistant_session
+    from bisheng.assistant.domain.services.workspace_service import WorkspaceService
+    from test.assistant.test_workspace_service import MemoryObjects
+
+    workspace = WorkspaceService(
+        sessions=runtime_db.sessions, sync_sessions=runtime_db.sync_sessions, store=MemoryObjects()
+    )
+    first = await workspace.begin(runtime_context)
+    backend = await workspace.backend(first)
+    buffer = BytesIO()
+    Image.new("RGB", (2, 2), "red").save(buffer, "PNG")
+    pic = (buffer.getvalue(), "image/png")
+    images = assistant_session(first, backend, 7, [], "画雪山")
+    files = images.publish(images.operation_id(4), [pic, pic])
+    # A worker can disappear before the normal workspace publish step.
+    await workspace.finish(first)
+    retry = await workspace.begin(runtime_context)
+    resumed = await workspace.backend(retry)
+    replay = assistant_session(replace(retry, run_id=first.run_id), resumed, 7, [], "画雪山")
+    replay.restore_outputs(files)
+    published = await workspace.publish(retry, resumed)
+    assert [row.filename for row in published] == [item["file_name"] for item in files]
+    assert all(row.last_run_id == retry.run_id for row in published)
+    # A replaced second object must not leave even the first one pending for delivery.
+    from bisheng.tool.domain.services.image_runtime import ImageGenerationError
+
+    third = await workspace.begin(runtime_context)
+    other = await workspace.backend(third)
+    backend.store.put(backend.writes["output/" + files[-1]["file_name"]].object_key, b"changed")
+    with pytest.raises(ImageGenerationError):
+        assistant_session(replace(third, run_id=first.run_id), other, 7, [], "画雪山").restore_outputs(files)
+    assert not other.writes
+    await workspace.finish(third)

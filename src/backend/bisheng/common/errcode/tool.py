@@ -136,3 +136,66 @@ class ToolUsageModeMigratingError(BaseErrorCode):
 class ToolCredentialTargetChangedError(BaseErrorCode):
     Code: int = 15043
     Msg: str = "The tool service address changed. Re-enter credentials for the new address before saving."
+
+
+class McpOAuthReconnectError(BaseErrorCode):
+    Code: int = 15045
+    Msg: str = "Your MCP connection is no longer valid. Reconnect your work account."
+
+
+class McpOAuthScopeError(BaseErrorCode):
+    Code: int = 15046
+    Msg: str = "This operation requires additional access. Check the scope approved by the administrator."
+
+
+class McpOAuthDeniedError(BaseErrorCode):
+    Code: int = 15047
+    Msg: str = "This account cannot perform the requested operation. Check service permissions or the published tools."
+
+
+class McpOAuthUnavailableError(BaseErrorCode):
+    Code: int = 15048
+    Msg: str = "MCP authorization is unavailable. Check the service and its registration settings."
+
+
+class McpOAuthUnknownError(BaseErrorCode):
+    Code: int = 15049
+    Msg: str = "The service may have received the request. Check the result there before submitting again."
+
+
+class McpOAuthConfirmError(BaseErrorCode):
+    Code: int = 15050
+    Msg: str = "Review the target and content, then confirm this operation."
+
+
+class McpOAuthIdentityError(BaseErrorCode):
+    Code: int = 15051
+    Msg: str = "We could not verify your identity. Use your own work account or ask an administrator to check the account mapping."
+
+
+class McpOAuthStaleError(BaseErrorCode):
+    Code: int = 15052
+    Msg: str = "The request expired or the service changed. Start a new request."
+
+
+class McpOAuthError(BaseErrorCode):
+    """Only a closed classification crosses the protocol boundary, never a provider response."""
+
+    Code: int = 15044
+    Msg: str = "MCP user authorization failed. Check the account, service settings and authorization status."
+
+    def __init__(self, reason: str, scopes: list[str] | None = None):
+        self.reason = reason
+        self.scopes = scopes or []
+        error = {
+            "reconnect": McpOAuthReconnectError,
+            "scope": McpOAuthScopeError,
+            "scope_limit": McpOAuthScopeError,
+            "denied": McpOAuthDeniedError,
+            "unavailable": McpOAuthUnavailableError,
+            "unknown": McpOAuthUnknownError,
+            "confirm": McpOAuthConfirmError,
+            "identity": McpOAuthIdentityError,
+            "stale": McpOAuthStaleError,
+        }.get(reason, McpOAuthError)
+        super().__init__(code=error.Code, msg=error.Msg)

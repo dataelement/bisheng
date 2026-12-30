@@ -28,7 +28,7 @@ function ChatPaneContent({ debug = false, autoRun = false, chatId, flow, wsUrl =
     const executionHints = {
         execution_mode: chatId.startsWith('test') ? 'preview' : 'saved',
         version_id: (version ?? selectedVersion)?.id,
-        ...(chatId.startsWith('test') ? { assistant_context_ids: debugContexts.contexts } : {}),
+        ...(chatId.startsWith('test') ? { assistant_context_ids: debugContexts.contexts, mcp_chat_id: chatId } : {}),
     }
 
     useEffect(() => {
