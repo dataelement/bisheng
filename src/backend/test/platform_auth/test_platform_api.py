@@ -373,7 +373,8 @@ async def test_native_cookie_negotiation_is_explicit_bound_and_does_not_mint_tic
         app.state.platform_auth_settings.native_cookie_client_ids = [native_client]
         for headers in (auth, cookie, {**cookie, **opt_in}, {**probe, **cookie}):
             data = (await client.get(url, headers=headers)).json()["data"]
-            assert data["refresh_mode"] == "native"
+            assert data["refresh_mode"] == ("native" if "Authorization" in headers else "host")
+            assert data["session_id"] == sid and data["auth_source"] == "platform"
             assert "native_cookie_v1" not in data and "client_id" not in data
         response = await client.get(url, headers=probe)
         assert response.headers["cache-control"] == "no-store" and not response.cookies

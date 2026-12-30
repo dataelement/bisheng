@@ -144,10 +144,11 @@ async def session(request: Request, response: Response):
 
         response.headers["Cache-Control"] = "no-store"
         return resp_200(await legacy_host_metadata(request))
+    bearer = bearer_credential(request)
     if (
         request.headers.get("x-bisheng-native-cookie") == "1"
         and not request.cookies
-        and bearer_credential(request)
+        and bearer
         and public_origin(request).startswith("https://")
     ):
         conf = getattr(request.app.state, "platform_auth_settings", None)
@@ -160,6 +161,10 @@ async def session(request: Request, response: Response):
         )
     else:
         data = await service.inspect(token, pending=True)
+    # The original SPA has no refresh credential for a native login. Only the
+    # transport changes who handles renewal, never the session or its identity.
+    if not bearer and data.get("refresh_mode") == "native":
+        data["refresh_mode"] = "host"
     response.headers["Cache-Control"] = "no-store"
     data.pop("access_token", None)
     return resp_200(data)

@@ -221,9 +221,9 @@ async def test_work_native_and_view_reuse_a_single_session(runtime, work_app, na
     host = {"Authorization": f"Bearer {token}"}
     view = {"Cookie": f"platform_session_hint={sid}; platform_access_{sid}={token}"}
     async with manager.run(), AsyncClient(transport=ASGITransport(app), base_url="https://platform.test") as client:
-        for headers in (host, view):
+        for headers, mode in ((host, "native"), (view, "host")):
             data = (await client.get("/api/v1/auth/session", headers=headers)).json()["data"]
-            assert data["session_id"] == sid and data["refresh_mode"] == "native"
+            assert data["session_id"] == sid and data["refresh_mode"] == mode
             result = await rpc(
                 client, "tools/call", {"name": "fixture_echo", "arguments": {"query": "hello"}}, headers=headers
             )

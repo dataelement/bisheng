@@ -6,9 +6,9 @@
 
 关闭多点登录后，同一账号在同一登录租户下，网页、手机、桌面各保留一个主会话。独立网页登录跳过旧网页子会话。全部退出仍覆盖所有平台会话。先统一升级所有签发节点，再放开登录流量，避免旧节点撤销其他端。
 
-先升级两个 SPA 与反向代理。仅在受信 HTTPS 独立部署验证静态构建、存储、导航、子资源以及托管应用隔离后，在后端配置文件的 `platform_auth.native_cookie_client_ids` 列表按需加入 `bisheng-mobile`、`bisheng-desktop`，统一重启服务。默认为空。新宿主用无 Cookie 的 Bearer 请求 `GET /api/v1/auth/session`，带 `X-Bisheng-Native-Cookie: 1`，核对返回的 `native_cookie_v1=true`、`client_id`、账号、租户及会话。
+原有 alpha4 控制台、工作台和共享 SDK 无需升级。先部署反向代理和新客户端。仅在受信 HTTPS 独立部署验证原版工作台路由、存储、导航、子资源以及托管应用隔离后，在后端配置文件的 `platform_auth.native_cookie_client_ids` 列表按需加入 `bisheng-mobile`、`bisheng-desktop`，统一重启服务。默认为空。新宿主用无 Cookie 的 Bearer 请求 `GET /api/v1/auth/session`，带 `X-Bisheng-Native-Cookie: 1`，核对返回的 `native_cookie_v1=true`、`client_id`、账号、租户及会话。
 
-通过[页面握手](../features/v3.2.0-alpha4/002-native-session-reuse/design.md)后，宿主写入本端当前 Access 的 HttpOnly Cookie 和 hint，负责原生刷新及同步。新路径不签网页票据。普通浏览器仍使用自己的刷新 Cookie。登录异常不能触发降级。
+[直接复用路径](../features/v3.2.0-alpha4/002-native-session-reuse/design.md)中，客户端在加载工作台前写入本端 Access 的 HttpOnly Cookie 和 hint，负责到期前刷新、前台恢复和已打开页面同步。原版网页无需握手。Bearer 查询返回 `refresh_mode=native`，同一登录通过 Cookie 查询返回 `refresh_mode=host`，SID 不变，无需网页票据。普通浏览器保持 `cookie` 模式。原版网页按站点根目录请求认证接口，无法保证根路径时沿用兼容协议。鉴权异常不能触发降级。
 
 回退时移除对应端，重启服务并重建受控视图。排空旧写入并清掉本端认证项后，才允许按协商结果恢复原桥接。不得用旧版全端互踢逻辑接管签发。
 

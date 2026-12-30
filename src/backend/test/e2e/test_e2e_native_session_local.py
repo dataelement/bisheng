@@ -1,6 +1,7 @@
 """F002 AC-01/02/03/06/08: independent callers over a temporary loopback API."""
 
 import secrets
+from datetime import timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -65,7 +66,7 @@ async def test_independent_clients_reuse_native_login_over_tcp(runtime, settings
             for kind, (sid, headers) in sessions.items():
                 meta = _data(await client.get(url, headers=headers))
                 assert meta["session_id"] == sid and meta["tenant"]["id"] == 9
-                assert meta["refresh_mode"] == ("cookie" if kind == types[0] else "native")
+                assert meta["refresh_mode"] == ("cookie" if kind == types[0] else "host")
             again = _data(await client.post("/api/v1/auth/login", json={**body, "client_id": types[1]}))
             old_mobile = await client.get(url, headers=sessions[types[1]][1])
             assert old_mobile.status_code == (200 if multi else 401)
@@ -75,3 +76,51 @@ async def test_independent_clients_reuse_native_login_over_tcp(runtime, settings
             for kind in (types[0], types[2]):
                 sid, headers = sessions[kind]
                 assert _data(await client.get(url, headers=headers))["session_id"] == sid
+
+
+@pytest.mark.parametrize("kind", ["bisheng-mobile", "bisheng-desktop"])
+async def test_original_web_cookie_after_native_rotation_and_web_logout(runtime, settings_env, kind):
+    """No page bootstrap or child session. The original SPA keeps its startup CSRF proof."""
+    service, clock, _ = runtime
+    app = app_for(service)
+    app.state.platform_auth_settings.public_origin = "https://platform.test"
+    app.state.platform_auth_settings.native_cookie_client_ids = [kind]
+    login = await service.issue(7, 9, kind)
+    sid = login["session_id"]
+    other = await service.issue(7, 9, "bisheng-web")
+    url = "/api/v1/auth/session"
+
+    def web(access):
+        return {"Cookie": f"platform_session_hint={sid}; platform_access_{sid}={access}"}
+
+    with local_http_server(app) as endpoint:
+        async with httpx.AsyncClient(base_url=endpoint, trust_env=False) as client:
+            page = _data(await client.get(url, headers=web(login["access_token"])))
+            assert page["refresh_mode"] == "host" and page["auth_source"] == "platform"
+            assert not {"refresh_token", "access_token", "native_cookie_v1"} & page.keys()
+            clock[0] += timedelta(seconds=login["expires_in"] - 30)
+            rotated = _data(await client.post("/api/v1/auth/refresh", json={"refresh_token": login["refresh_token"]}))
+            assert rotated["session_id"] == sid and rotated["refresh_mode"] == "native"
+            clock[0] += timedelta(seconds=31)
+            assert (await client.get(url, headers=web(login["access_token"]))).status_code == 401
+            access = rotated["access_token"]
+            updated = _data(await client.get(url, headers=web(access)))
+            assert updated["session_id"] == sid and updated["refresh_mode"] == "host"
+            # Original SDK clears the hint first, then passes the original explicit selector.
+            headers = {
+                "Cookie": f"platform_access_{sid}={access}",
+                "Origin": "https://platform.test",
+                "X-Platform-Session": sid,
+            }
+            assert (await client.post("/api/v1/auth/logout", headers=headers)).status_code == 403
+            headers["X-CSRF-Token"] = page["csrf_token"]
+            _data(await client.post("/api/v1/auth/logout", headers=headers))
+            assert (await client.get(url, headers={"Authorization": f"Bearer {access}"})).status_code == 401
+            assert (
+                await client.post("/api/v1/auth/refresh", json={"refresh_token": rotated["refresh_token"]})
+            ).status_code == 401
+            assert (
+                await client.post("/api/v1/auth/refresh", json={"refresh_token": other["refresh_token"]})
+            ).status_code == 200
+    with service.repository_scope() as repo:
+        assert len(repo.sessions(7)) == 2
