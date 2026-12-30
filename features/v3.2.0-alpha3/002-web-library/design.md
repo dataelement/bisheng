@@ -167,7 +167,7 @@ F002　·　实现稿 05　·　2026-12-29　·　平台 3.2.0-alpha3
 | LibraryService.list_items | 组合会话索引与 F001 查询，服务端批量验证并排序。仓储保留查询范围，页面不在本地合并两组分页 |
 | LibraryService._chat 与 resolve_chat_items | 校验隐藏、原会话及原件。沿用 SessionSubject 的本人会话限制并复核附件，研究侧复用版本归属和最终清单。工作侧委托 WorkFileService.current。只向受信服务传递已核实的原件定位 |
 | sync_tenant 与 project_delivery | 供交付完成、失效和历史补录复用。按真实源记录推导用户与文件，处理同一修订重复送达和新版先到的情况 |
-| 入库服务 | 工作沿用 WorkFileService.copy。对话提取共用的可信来源上传步骤，按目标容器与 upload_file 动作校验，复用 space.add_file 和审批。按主体、原件版本和目录防重。执行前再校验，任务中断按已注册记录对账。不得由网页传桶、路径或下载 URL |
+| 入库服务 | 工作列表根据当前版本原名调用 is_supported_upload_filename，仅受支持时才返回 copy。download、remove 和对话 actions 保持原样。该提示不替代入库权限或格式校验，见 F001 D6。工作沿用 WorkFileService.copy。对话提取共用的可信来源上传步骤，按目标容器与 upload_file 动作校验，复用 space.add_file 和审批。按主体、原件版本和目录防重。执行前再校验，任务中断按已注册记录对账。不得由网页传桶、路径或下载 URL |
 | 工作台页面 | 路由 /workspace/library。使用共享组件、既有请求封装和 React Query，覆盖中英日文案。查询键隔离主体与条件，移除后刷新个人列表，原会话下载不走隐藏判断 |
 
 未登录返回登录提示。无权与不存在统一展示「文件不可用」。版本冲突要求刷新。目标目录无写权限、容量不足、服务异常分别沿用现有错误处理。故障时保留原会话文件和重试入口。

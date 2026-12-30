@@ -148,6 +148,25 @@ async def test_removal_retains_original_and_is_idempotent(env):
     assert env.objects.sign.await_count == 1
 
 
+@pytest.mark.parametrize(
+    ("name", "supported"),
+    [("backup.zip", False), ("README", False), (".gitignore", False), ("notes.md", True), ("report.PPTX", True)],
+)
+async def test_work_copy_capability_matches_on_web_and_desktop(env, name, supported):
+    async with env.sessions() as db, db.begin():
+        version = await db.get(WorkVersion, REV)
+        version.filename = name
+
+    (work,) = (await env.files.list_items(source="work"))["items"]
+    (desktop,) = (await env.files.work.list_files("", 10))["items"]
+    assert work["name"] == desktop["filename"] == name
+    assert work["actions"] == (["download", "copy", "remove"] if supported else ["download", "remove"])
+    assert desktop["supports_knowledge_copy"] is supported
+    assert await env.files.work.detail(W[2:]) == desktop
+    assert (await env.files.work.download(W[2:], REV))["supports_knowledge_copy"] is supported
+    assert all("copy" in item["actions"] for item in (await env.files.list_items(source="chat"))["items"])
+
+
 async def test_work_delegation(env):
     result = await env.files.download(W, REV)
     assert result == {"url": "/signed", "expires_at": "500"}

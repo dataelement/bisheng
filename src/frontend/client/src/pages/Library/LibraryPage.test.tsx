@@ -38,6 +38,7 @@ jest.mock('@bisheng/ui', () => ({
   SearchInput: ({ value, onChange }: React.InputHTMLAttributes<HTMLInputElement>) => <input value={value} onChange={onChange} />,
   DropdownItem: ({ children, onSelect }: { children: ReactNode; onSelect: () => void }) => <button onClick={onSelect}>{children}</button>,
   Tooltip: ({ children }: { children: ReactNode }) => children,
+  DropdownSeparator: () => null,
   Dropdown: ({ menu }: { menu: ReactNode }) => menu,
   Button: ({ children, onClick, 'aria-label': label }: { children: ReactNode; onClick: () => void; 'aria-label': string }) =>
     <button aria-label={label} onClick={onClick}>{children}</button>,
@@ -66,6 +67,17 @@ beforeEach(() => {
   mockSignedIn = true;
   list.mockReset();
   mockQuota.mockReset().mockResolvedValue([]);
+});
+
+it.each([false, true])('uses the Work actions for knowledge copy (%s) and keeps download and removal', async (supported) => {
+  list.mockResolvedValueOnce(page([{
+    ...file, source: 'work', name: supported ? 'notes.md' : 'backup.zip',
+    actions: supported ? ['download', 'copy', 'remove'] : ['download', 'remove'],
+  }]));
+  setup();
+  expect(await screen.findByLabelText('com_library.download')).toBeInTheDocument();
+  expect(screen.getByText('com_library.remove')).toBeInTheDocument();
+  expect(!!screen.queryByText('com_library.copy')).toBe(supported);
 });
 
 it('deduplicates overlapping pages by entry, keeps same-name deliveries and resets the cursor on sort', async () => {
