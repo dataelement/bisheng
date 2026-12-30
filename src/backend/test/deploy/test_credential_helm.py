@@ -1,7 +1,7 @@
 """Credential keyring contract of the standard Helm chart (v3.1.0-beta2 on the beta1 chart).
 
 Every backend-image process — render-settings, wait-initialization, the
-initialization Job and each long-running Deployment — must receive the same
+initialization Job and each long-running workload — must receive the same
 external keyring through BS_SECRET_KEYS_FILE; there is no built-in key.
 Source contracts always run; real rendering runs when Helm is installed.
 """
@@ -48,11 +48,12 @@ def test_keyring_is_projected_and_exported_to_every_backend_container():
     initialization = (TEMPLATES / "initialization.yaml").read_text()
     assert 'include "bisheng.renderInit" .' in initialization
     assert 'include "bisheng.backendEnv" .' in initialization
-    for name in ("backend", "worker", "linsight", "beat"):
+    for name in ("backend", "linsight", "beat"):
         assert (
             f'include "bisheng.backendDeployment" (list . "{name}")'
             in (TEMPLATES / f"{name}-deployment.yaml").read_text()
         )
+    assert 'include "bisheng.backendDeployment" (list $ "worker"' in (TEMPLATES / "worker-deployment.yaml").read_text()
 
 
 def test_keyring_secret_generation_and_upgrade_guard_are_declared():
@@ -109,8 +110,15 @@ def _render(helm, tmp_path, values, *extra):
 
 def _backend_pods(documents):
     for row in documents:
-        if row["kind"] == "Deployment" and row["metadata"]["name"].endswith(("backend", "worker", "linsight", "beat")):
-            yield row["spec"]["template"]["spec"]
+        if row["kind"] in {"Deployment", "StatefulSet"}:
+            template = row["spec"]["template"]
+            if template["metadata"]["labels"].get("app.kubernetes.io/component") in {
+                "backend",
+                "worker",
+                "linsight",
+                "beat",
+            }:
+                yield template["spec"]
         elif row["kind"] == "Job" and any(
             c["name"] == "render-settings" for c in row["spec"]["template"]["spec"].get("initContainers", [])
         ):
@@ -118,7 +126,9 @@ def _backend_pods(documents):
 
 
 def test_rendered_backend_containers_share_one_projected_keyring(helm, tmp_path):
-    result = _render(helm, tmp_path, RUNTIME_OFF)
+    result = _render(
+        helm, tmp_path, {**RUNTIME_OFF, "config": {"settings": {"knowledge_file_worker": {"ocr_queue_enabled": True}}}}
+    )
     assert result.returncode == 0, result.stderr
     documents = [row for row in yaml.safe_load_all(result.stdout) if row]
     keyring = next(
@@ -132,7 +142,7 @@ def test_rendered_backend_containers_share_one_projected_keyring(helm, tmp_path)
 
     Fernet(document["keys"][0].encode())  # valid URL-safe 32-byte key
     pods = list(_backend_pods(documents))
-    assert len(pods) >= 5  # backend, worker, linsight, beat and the initialization Job
+    assert len(pods) >= 8  # backend, four worker roles, linsight, beat and the initialization Job
     for pod in pods:
         containers = pod.get("initContainers", []) + pod["containers"]
         backend_image = [c for c in containers if "bisheng-backend" in c["image"]]

@@ -1,0 +1,90 @@
+{{- if (.Values.ft | default dict).enabled -}}
+{{- $ft := .Values.ft -}}
+{{- $name := include "bisheng.component" (list . "ft") -}}
+{{- $arch := index $ft.nodeSelector "kubernetes.io/arch" -}}
+{{- $image := dict "repository" $ft.image.repository "tag" (index $ft.image $arch) -}}
+{{- $models := required "ft.modelsExistingClaim must contain the base models" $ft.modelsExistingClaim -}}
+{{- $jobs := required "ft.jobsExistingClaim is required for persistent training jobs" $ft.jobsExistingClaim -}}
+{{- if eq $models $jobs }}{{ fail "ft.modelsExistingClaim and ft.jobsExistingClaim must be different" }}{{ end }}
+apiVersion: v1
+kind: Service
+metadata: {name: {{ $name }}}
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "bisheng.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: ft
+  ports: [{name: http, port: 8000, targetPort: http}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: {{ $name }}}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "bisheng.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: ft
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              {{- include "bisheng.selectorLabels" . | nindent 14 }}
+              app.kubernetes.io/component: backend
+        # The platform self-check runs on the default Celery queue (INF-019).
+        - podSelector:
+            matchLabels:
+              {{- include "bisheng.selectorLabels" . | nindent 14 }}
+              app.kubernetes.io/component: worker
+              bisheng.io/worker-role: default
+      ports: [{protocol: TCP, port: 8000}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels: {{ include "bisheng.labels" . | nindent 4 }}
+spec:
+  # A training job and its inference lock live in one process on one GPU.
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels:
+      {{- include "bisheng.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: ft
+  template:
+    metadata:
+      labels:
+        {{- include "bisheng.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: ft
+    spec:
+      automountServiceAccountToken: false
+      {{- with (concat .Values.global.imagePullSecrets .Values.imagePullSecrets) }}
+      imagePullSecrets: {{ toYaml . | nindent 8 }}
+      {{- end }}
+      nodeSelector: {{ toYaml $ft.nodeSelector | nindent 8 }}
+      {{- with $ft.tolerations }}
+      tolerations: {{ toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: ft
+          image: {{ include "bisheng.image" (list . $image) | quote }}
+          ports: [{name: http, containerPort: 8000}]
+          env:
+            - {name: BISHENG_FT_MODELS, value: {{ $ft.models | quote }}}
+          readinessProbe:
+            httpGet: {path: /health, port: http}
+            timeoutSeconds: 5
+          resources: {{ toYaml $ft.resources | nindent 12 }}
+          volumeMounts:
+            - {name: models, mountPath: /models, readOnly: true}
+            - {name: jobs, mountPath: /data/jobs}
+            - {name: shm, mountPath: /dev/shm}
+      volumes:
+        - name: models
+          persistentVolumeClaim: {claimName: {{ $models | quote }}, readOnly: true}
+        - name: jobs
+          persistentVolumeClaim: {claimName: {{ $jobs | quote }}}
+        - name: shm
+          emptyDir: {medium: Memory, sizeLimit: 2Gi}
+{{- end }}

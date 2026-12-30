@@ -28,6 +28,15 @@ set -euo pipefail
 printf '%s\t' "$@" >> "$INSTALL_TEST_LOG"; printf '\n' >> "$INSTALL_TEST_LOG"
 if [[ "$*" = 'compose version' && "${INSTALL_TEST_LEGACY:-}" = yes ]]; then exit 1; fi
 if [[ "${1:-}" = container ]]; then exit 1; fi
+if [[ "${1:-}" = compose && "${2:-}" = --env-file && -n ${INSTALL_TEST_PROFILES:-} ]]; then
+  [[ ${COMPOSE_PROFILES:-} = "$INSTALL_TEST_PROFILES" ]] || exit 16
+fi
+if [[ -n ${INSTALL_TEST_ORIGINAL_DIR:-} ]]; then
+  if [[ $* = 'ps -aq '* && $* = *'service=backend' ]]; then printf 'old-backend\n'; exit 0; fi
+  if [[ $* = 'inspect --format '*working_dir*' old-backend' ]]; then printf '%s\n' "$INSTALL_TEST_ORIGINAL_DIR"; exit 0; fi
+fi
+if [[ "$*" = 'info --format {{.Architecture}}' ]]; then printf '%s\n' "${INSTALL_TEST_ARCH:-x86_64}"; exit 0; fi
+if [[ " $* " = *' pull ft_server '* ]]; then printf 'FT image %s\n' "${BISHENG_FT_IMAGE:-}" >> "$INSTALL_TEST_LOG"; fi
 if [[ "${1:-}" = info ]]; then printf 'linux/amd64\n'; exit 0; fi
 if [[ "$*" = *'--images-for-platform'* ]]; then
   printf 'fixture.local/vibe@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n'
@@ -225,7 +234,10 @@ gateway --prepare-only
 ok
 nginx=$(env_get "${CASE_DIR}/.env" BISHENG_NGINX_CONF_DIR)
 contains "$nginx/default.conf" 'proxy_pass http://gateway:8080;'
-contains "$nginx/websocket.conf" 'proxy_pass http://gateway:8080;'
+[[ ! -e "$nginx/websocket.conf" ]] || fail 'Unused 8443 server installed'
+absent "$nginx/default.conf" 'listen 8443'
+contains "$nginx/default.conf" 'listen 3001;'
+contains "$nginx/default.conf" 'proxy_set_header Upgrade $http_upgrade;'
 for key in BISHENG_GATEWAY_HMAC_SECRET BISHENG_GATEWAY_DB_PASSWORD; do
   value=$(env_get "${CASE_DIR}/.env" "$key")
   [[ ${#value} = 64 ]] || fail 'Gateway identity missing'
@@ -237,6 +249,68 @@ ok
 cmp "${CASE_DIR}/.env" "${CASE_ROOT}/gateway-before" || fail 'Gateway identity or unchanged route path rotated'
 absent "${CASE_ROOT}/calls" $'up\t'
 pass 'Gateway prepare-only configures routes and preserves identities and mount paths on retry'
+
+new_case
+printf 'server { listen 9444; location /api { proxy_pass http://backend:7860; } }\n' > "${CASE_DIR}/nginx/conf.d/websocket.conf"
+gateway --prepare-only
+ok
+nginx=$(env_get "${CASE_DIR}/.env" BISHENG_NGINX_CONF_DIR)
+contains "$nginx/websocket.conf" 'proxy_pass http://gateway:8080;'
+contains "${CASE_DIR}/nginx/conf.d/websocket.conf" 'proxy_pass http://backend:7860;'
+pass 'Local legacy WebSocket overrides are preserved, without changing the source'
+
+for mode in --gateway --no-gateway; do
+  new_case
+  saved_credentials
+  previous="$(cd "$CASE_ROOT" && pwd)/previous"
+  mkdir -p "$previous"
+  mv "${CASE_DIR}/.env" "$previous/.env"
+  cp -R "${CASE_DIR}/nginx" "$previous/"
+  env_set "$previous/.env" BISHENG_NGINX_CONF_DIR ./old-generated
+  printf '# site-specific\n' >> "$previous/nginx/conf.d/default.conf"
+  printf 'server { listen 9444; }\n' > "$previous/nginx/conf.d/websocket.conf"
+  if [[ $mode == --gateway ]]; then
+    INSTALL_TEST_ORIGINAL_DIR="$previous" gateway
+  else
+    INSTALL_TEST_ORIGINAL_DIR="$previous" run_install --no-gateway
+  fi
+  ok
+  [[ $(env_get "${CASE_DIR}/.env" DOCKER_VOLUME_DIRECTORY) = "$previous" ]] || fail 'Original volume not imported'
+  nginx=$(env_get "${CASE_DIR}/.env" BISHENG_NGINX_CONF_DIR)
+  contains "$nginx/default.conf" '# site-specific'
+  contains "$nginx/websocket.conf" 'listen 9444;'
+  if [[ $mode == --gateway ]]; then
+    contains "$nginx/default.conf" 'proxy_pass http://gateway:8080;'
+  else
+    [[ $nginx = "$previous/nginx/conf.d" ]] || fail 'Original direct proxy not restored'
+  fi
+  absent "$previous/nginx/conf.d/default.conf" 'proxy_pass http://gateway:8080;'
+done
+pass 'Cross-directory upgrades select the original proxy configuration on the first install'
+
+new_case
+base="${CASE_DIR}/nginx/conf.d/default.conf"
+sed 's|^.*location ~ \^(/workspace)?/api/v1/finetune/| location ~ ^/api/v1/finetune/|' "$base" > "$base.tmp"
+mv "$base.tmp" "$base"
+gateway --prepare-only
+ok
+nginx=$(env_get "${CASE_DIR}/.env" BISHENG_NGINX_CONF_DIR)
+contains "$nginx/default.conf" 'location ~ ^/api/v1/finetune/'
+[[ $(grep -c 'proxy_pass http://gateway:8080;' "$nginx/default.conf") == 4 ]] || fail 'Legacy FT API still direct'
+pass 'Older root-only FT locations also use Gateway'
+
+new_case
+gateway --prepare-only
+ok
+nginx=$(env_get "${CASE_DIR}/.env" BISHENG_NGINX_CONF_DIR)
+base="${CASE_DIR}/nginx/conf.d/default.conf"
+awk '/location / {ft=($0 ~ /finetune/)} ft {sub("proxy_pass http://backend_server;", "proxy_pass http://custom;")} {print}' "$base" > "$base.tmp"
+mv "$base.tmp" "$base"
+gateway --prepare-only
+failed
+contains "${CASE_ROOT}/err" 'default.conf'
+[[ $(env_get "${CASE_DIR}/.env" BISHENG_NGINX_CONF_DIR) = "$nginx" ]] || fail 'Changed mount on incompatible template'
+pass 'Unrecognized custom API upstreams do not silently bypass Gateway'
 
 new_case
 printf 'COMPOSE_PROFILES=gateway,app-runtime\nBISHENG_PRO=true\nBISHENG_GATEWAY_HMAC_SECRET=kept-secret\n' > "${CASE_DIR}/.env"
@@ -253,6 +327,8 @@ new_case
 run_install --ft --prepare-only
 ok
 [[ "$(env_get "${CASE_DIR}/.env" COMPOSE_PROFILES)" = app-runtime,ft ]] || fail 'FT profile missing'
+case "$(uname -m)" in arm64|aarch64) ft_suffix=-arm64 ;; *) ft_suffix= ;; esac
+[[ "$(env_get "${CASE_DIR}/.env" BISHENG_FT_IMAGE)" = "cr.dataelem.com/dataelement/bisheng-ft:v1.0.0${ft_suffix}" ]] || fail 'Wrong published FT image'
 no_pulls "${CASE_ROOT}/calls"
 absent "${CASE_ROOT}/calls" $'up\t'
 env_set "${CASE_DIR}/.env" BISHENG_FT_IMAGE custom.example/ft:custom
@@ -272,6 +348,69 @@ ok
 absent "${CASE_ROOT}/calls" $'stop\t'
 absent "${CASE_ROOT}/calls" $'down\t'
 pass 'FT switches preserve app-runtime without stopping services'
+
+for tag in v0.5.0 latest; do
+  env_set "${CASE_DIR}/.env" BISHENG_FT_IMAGE "cr.dataelem.com/dataelement/bisheng-ft:$tag"
+  run_install --ft --prepare-only
+  failed
+  contains "${CASE_ROOT}/err" BISHENG_FT_IMAGE
+  [[ "$(env_get "${CASE_DIR}/.env" COMPOSE_PROFILES)" = app-runtime ]] || fail 'Legacy FT activated'
+  no_pulls "${CASE_ROOT}/calls"
+done
+run_install --no-ft --prepare-only
+ok
+pass 'Legacy FT images cannot start on new mounts or block disabling FT'
+
+COMPOSE_PROFILES='*' INSTALL_TEST_PROFILES=app-runtime run_install --no-ft --prepare-only
+ok
+env_set "${CASE_DIR}/.env" COMPOSE_PROFILES 'app-runtime, ft'
+run_install --prepare-only
+failed
+contains "${CASE_ROOT}/err" BISHENG_FT_IMAGE
+run_install --offline --prepare-only
+failed
+contains "${CASE_ROOT}/err" '基础离线包不含 ft'
+env_set "${CASE_DIR}/.env" COMPOSE_PROFILES 'app-runtime,*'
+run_install --no-ft --prepare-only
+failed
+contains "${CASE_ROOT}/err" COMPOSE_PROFILES
+env_set "${CASE_DIR}/.env" COMPOSE_PROFILES app-runtime
+pass 'Profile validation matches Compose even for exported variables, whitespace and wildcards'
+
+mkdir -p "${CASE_ROOT}/scripts"
+cp "${SCRIPT_DIR}/../scripts/deploy.sh" "${CASE_ROOT}/scripts/"
+update_ft() {
+  : > "${CASE_ROOT}/calls"
+  PATH="${CASE_ROOT}/bin:$PATH" INSTALL_TEST_LOG="${CASE_ROOT}/calls" INSTALL_TEST_ARCH="$1" \
+    /bin/bash "${CASE_ROOT}/scripts/deploy.sh" update ft > "${CASE_ROOT}/out" 2> "${CASE_ROOT}/err"
+}
+if update_ft x86_64; then fail 'update ft accepted legacy image'; fi
+no_pulls "${CASE_ROOT}/calls"
+env_set "${CASE_DIR}/.env" BISHENG_FT_IMAGE cr.dataelem.com/dataelement/bisheng-ft:v1.0.0
+update_ft aarch64
+contains "${CASE_ROOT}/calls" 'FT image cr.dataelem.com/dataelement/bisheng-ft:v1.0.0-arm64'
+contains "${CASE_ROOT}/calls" $'--profile\tft\tpull\tft_server'
+absent "${CASE_ROOT}/calls" $'build\t'
+absent "${CASE_ROOT}/calls" $'\tbackend\t'
+env_set "${CASE_DIR}/.env" BISHENG_FT_IMAGE cr.dataelem.com/dataelement/bisheng-ft:v1.0.0-arm64
+update_ft amd64
+contains "${CASE_ROOT}/calls" 'FT image cr.dataelem.com/dataelement/bisheng-ft:v1.0.0'
+absent "${CASE_ROOT}/calls" 'v1.0.0-arm64'
+env_set "${CASE_DIR}/.env" BISHENG_FT_IMAGE mirror.example/ft:custom
+update_ft aarch64
+contains "${CASE_ROOT}/calls" 'FT image mirror.example/ft:custom'
+pass 'FT update uses the Docker server architecture, honours overrides and never builds'
+
+new_case
+saved_credentials
+INSTALL_TEST_ARCH=aarch64 gateway --ft
+ok
+[[ "$(env_get "${CASE_DIR}/.env" COMPOSE_PROFILES)" = app-runtime,gateway,ft ]] || fail 'Combined Gateway/FT profile missing'
+[[ "$(env_get "${CASE_DIR}/.env" BISHENG_FT_IMAGE)" = cr.dataelem.com/dataelement/bisheng-ft:v1.0.0-arm64 ]] || fail 'FT install ignored the server architecture'
+contains "${CASE_ROOT}/calls" $'pull\t'
+contains "${CASE_ROOT}/calls" $'up\t-d\t'
+absent "${CASE_ROOT}/calls" $'build\t'
+pass 'Gateway and FT can be enabled together on the Docker server architecture'
 
 new_case
 printf 'COMPOSE_PROFILES=\nCUSTOM_SETTING=preserved\n' > "${CASE_DIR}/.env"

@@ -2,91 +2,6 @@
 {{- if ne .Values.gateway.contractVersion "2.0.0" }}{{ fail "bundled Gateway SQL/config contract is 2.0.0; use its matching image or deliver a new versioned contract" }}{{ end -}}
 {{- $host := .Values.gateway.database.host -}}{{- if not $host }}{{ $host = include "bisheng.host" (list . "mysql") }}{{ end -}}
 {{- $configName := default (include "bisheng.component" (list . "gateway-config")) .Values.gateway.config.existingConfigMap -}}
-{{- $workflowNodeDebugTimeoutMs := 3900000 -}}
-{{- if not .Values.gateway.config.existingConfigMap }}
-apiVersion: v1
-kind: ConfigMap
-metadata: {name: {{ $configName }}}
-data:
-  application.yml: |
-    server: {port: {{ .Values.gateway.service.port }}}
-    spring:
-      main: {allow-bean-definition-overriding: true}
-      cloud:
-        gateway:
-          default-filters: [PreserveHostHeader]
-          x-forwarded:
-            proto-enabled: false
-            host-enabled: false
-            port-enabled: false
-          httpclient:
-            connect-timeout: 30000
-            response-timeout: 3600s
-          global-filter:
-            websocket-routing: {enabled: false}
-          routes:
-            - id: bisheng-dsh-mobile-ws
-              order: -10
-              uri: ws://{{ include "bisheng.backendService" . }}:{{ .Values.backend.service.port }}
-              predicates:
-                - Path=/api/v1/dsh/mobile/attach
-                - Header=Upgrade, (?i)websocket
-            - id: bisheng-workflow-node-debug
-              order: -5
-              uri: http://{{ include "bisheng.backendService" . }}:{{ .Values.backend.service.port }}
-              predicates: ["Path=/api/v1/workflow/run_once"]
-              metadata: {response-timeout: {{ $workflowNodeDebugTimeoutMs }}}
-              filters:
-                - name: CacheRequestBody
-                  args: {bodyClass: java.lang.String}
-            - id: bisheng-http
-              uri: http://{{ include "bisheng.backendService" . }}:{{ .Values.backend.service.port }}
-              predicates: ["Path=/api/v1/**,/api/v2/**,/api/v3/**"]
-              filters:
-                - name: CacheRequestBody
-                  args: {bodyClass: java.lang.String}
-            - id: bisheng-ws
-              uri: ws://{{ include "bisheng.backendService" . }}:{{ .Values.backend.service.port }}
-              predicates: ["Path=/api/v1/chat/**,/api/v2/chat/**,/api/v1/workflow/chat/**,/api/v3/assistant/chat/**,/api/v3/workflow/chat/**"]
-              filters:
-                - name: CacheRequestBody
-                  args: {bodyClass: java.lang.String}
-      data:
-        redis:
-          host: {{ include "bisheng.host" (list . "redis") }}
-          port: {{ .Values.redis.external.port }}
-          database: {{ .Values.redis.gatewayDb }}
-          password: ${GATEWAY_REDIS_PASSWORD}
-      datasource:
-        username: {{ .Values.gateway.database.username }}
-        password: ${GATEWAY_DATABASE_PASSWORD}
-        url: jdbc:mysql://{{ $host }}:{{ .Values.gateway.database.port }}/{{ .Values.gateway.database.name }}?useUnicode=true&characterEncoding=utf8&serverTimezone=UTC
-    logging:
-      level:
-        # The desktop bridge's first frame contains its authentication secret.
-        com.dataelem.gateway.filter.SelfWebsocketRoutingFilter: warn
-    bisheng:
-      license: ${BISHENG_LICENSE}
-      gateway-hmac-secret: ${BISHENG_GATEWAY_HMAC_SECRET}
-      home-url: {{ .Values.publicUrl | quote }}
-      web-home-url: {{ .Values.publicUrl | quote }}
-      bisheng-api-url: http://{{ include "bisheng.backendService" . }}:{{ .Values.backend.service.port }}
-      enable-sync: false
-      websocket:
-        anonymous-path-prefixes:
-          - /api/v2
-          - /api/v3/assistant/chat
-          - /api/v3/workflow/chat
-          # The bridge uses backend first-frame authentication, not browser Cookies.
-          - /api/v1/dsh/mobile/attach
-    # Override the image's enabled default until deployment identities are configured.
-    bs_client:
-      content-safety:
-        enabled: false
-        backend-namespace: ""
-        source-id: ""
-{{- end }}
----
 apiVersion: v1
 kind: ConfigMap
 metadata: {name: {{ include "bisheng.component" (list . "gateway-sql") }}}
@@ -144,7 +59,7 @@ spec:
   template:
     metadata:
       annotations:
-        checksum/gateway: {{ dict "gateway" .Values.gateway "redis" .Values.redis "backend" .Values.backend "publicUrl" .Values.publicUrl "workflowNodeDebugTimeoutMs" $workflowNodeDebugTimeoutMs | toJson | sha256sum }}
+        checksum/gateway: {{ include (print $.Template.BasePath "/configmap-gateway.yaml") . | sha256sum }}
         deployment.bisheng.io/config-revision: {{ .Values.global.configRevision | quote }}
       labels:
         {{- include "bisheng.selectorLabels" . | nindent 8 }}

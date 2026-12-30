@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 
 import pytest
+import yaml
 
 
 @pytest.fixture
@@ -145,6 +146,76 @@ def test_restart_keeps_existing_runtime_operation(deploy):
     result, calls = deploy("restart", "backend")
     assert result.returncode == 0
     assert calls == [["restart", "backend"], ["ps", "backend"]]
+
+
+def test_service_catalog_matches_compose_profiles_and_init_jobs(deploy):
+    root = Path(__file__).resolve().parents[4]
+    services = yaml.safe_load((root / "docker/docker-compose.yml").read_text())["services"]
+    help_text, calls = deploy("help")
+    assert help_text.returncode == 0 and not calls
+    normal, init = help_text.stdout.split("常驻服务", 1)[1].split("一次性初始化任务")
+    assert len(services) == 21
+    rows = []
+    aliases_by_service = {}
+    for section, once in ((normal, False), (init, True)):
+        for line in section.splitlines():
+            if not line.startswith("    ") or line.strip().startswith("服务名"):
+                continue
+            name, profile, aliases = line.split()
+            service = services[name]
+            assert (not service.get("restart")) == once
+            assert service.get("profiles", ["-"]) == [profile]
+            if aliases != "-":
+                aliases_by_service[name] = aliases.split(",")
+            rows.append(name)
+    assert sorted(rows) == sorted(services)
+    assert aliases_by_service == {
+        "backend_worker": ["worker"],
+        "elasticsearch": ["es"],
+        "app-proxy": ["proxy"],
+        "runtime-manager": ["rtm"],
+        "ft_server": ["ft", "bisheng-ft"],
+    }
+
+
+def test_profiles_and_aliases_deduplicate_without_changing_default_scope(deploy):
+    result, calls = deploy("restart")
+    assert result.returncode == 0
+    assert calls[0] == ["restart", "backend", "backend_worker", "frontend"]
+    result, calls = deploy(
+        "restart",
+        "worker",
+        "es",
+        "rtm",
+        "proxy",
+        "egress-proxy",
+        "docker-socket-proxy",
+        "gateway",
+        "gateway-db-init",
+        "bisheng-ft",
+    )
+    assert result.returncode == 0
+    for action, call in zip(("restart", "ps"), calls, strict=True):
+        offset = call.index(action)
+        assert sorted(call[:offset]) == sorted(["--profile", "app-runtime", "--profile", "ft", "--profile", "gateway"])
+        assert call[offset + 1 :] == [
+            "backend_worker",
+            "elasticsearch",
+            "runtime-manager",
+            "app-proxy",
+            "egress-proxy",
+            "docker-socket-proxy",
+            "gateway",
+            "gateway-db-init",
+            "ft_server",
+        ]
+    result, calls = deploy("restart", "gateway-db-init")
+    assert result.returncode == 0
+    assert calls[0] == ["--profile", "gateway", "restart", "gateway-db-init"]
+    result, calls = deploy("logs", "ft")
+    assert result.returncode != 0 and not calls
+    result, calls = deploy("logs", "worker", "-n", "7")
+    assert result.returncode == 0 and calls[0][-1] == "backend_worker"
 
 
 @pytest.mark.parametrize("deploy", ["deployment with spaces"], indirect=True)

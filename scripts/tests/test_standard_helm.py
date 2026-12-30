@@ -103,7 +103,7 @@ def test_configured_app_images_reach_initializer_and_workloads(tmp_path, values)
     )
     checked = set()
     for document in documents:
-        if document["kind"] not in {"Deployment", "Job"}:
+        if document["kind"] not in {"Deployment", "StatefulSet", "Job"}:
             continue
         pod = document["spec"]["template"]["spec"]
         for container in pod.get("initContainers", []) + pod.get("containers", []):
@@ -114,7 +114,7 @@ def test_configured_app_images_reach_initializer_and_workloads(tmp_path, values)
                 assert environment["BISHENG_APP_PYTHON_IMAGE"] == reference
                 assert "BISHENG_RUNTIME_CATALOG_REGISTRY" not in environment
                 checked.add(document["kind"])
-    assert checked == {"Deployment", "Job"}
+    assert checked == {"Deployment", "StatefulSet", "Job"}
 
 
 def test_default_install_has_vibe_sandbox_and_no_gateway_or_environment_preflight(
@@ -122,6 +122,7 @@ def test_default_install_has_vibe_sandbox_and_no_gateway_or_environment_prefligh
 ):
     documents = render(tmp_path, values)
     names = [item["metadata"]["name"] for item in documents]
+    assert not any(name.endswith("-ft") for name in names)
     assert any("runtime-manager" in name for name in names)
     assert any("code-runner" in name for name in names)
     assert not any(item["kind"] == "CronJob" for item in documents)
@@ -140,7 +141,7 @@ def test_default_install_has_vibe_sandbox_and_no_gateway_or_environment_prefligh
     )
     settings = blueprint(documents)["settings"]
     assert settings["app_runtime"]["enabled"] is True
-    assert settings["bs_client"]["enabled"] is True
+    assert "enabled" not in settings["bs_client"]
     assert "platform_public_url" not in settings["bs_client"]
     assert "dsh" not in settings
     assert "admin" not in settings
@@ -215,7 +216,7 @@ def test_existing_secrets_and_external_components_do_not_create_instances(
     documents = render(tmp_path, merge(values, overrides))
     assert not any(
         item["kind"] == "StatefulSet"
-        and not item["metadata"]["name"].endswith("code-runner")
+        and not item["metadata"]["name"].endswith(("code-runner", "-worker-workflow"))
         for item in documents
     )
     assert not any(
@@ -245,7 +246,7 @@ def test_mixed_dependencies_and_gateway_disabled_preserve_native_dsh(tmp_path, v
             },
         ),
     )
-    assert blueprint(documents)["settings"]["bs_client"]["enabled"] is True
+    assert "enabled" not in blueprint(documents)["settings"]["bs_client"]
     assert any(
         item["kind"] == "Deployment" and item["metadata"]["name"].endswith("openfga")
         for item in documents
@@ -351,6 +352,7 @@ def test_nondefault_resource_timeout_and_placement_propagate(tmp_path, values):
     "override",
     [
         {"beat": {"replicaCount": 2}},
+        {"frontend": {"replicaCount": 0}},
         {"database": {"engine": "unknown"}},
         {"backend": {"replicaCount": 2, "cache": {"enabled": True}}},
         {"config": {"existingConfigMap": "provided", "settings": {"dev": True}}},
@@ -360,6 +362,91 @@ def test_nondefault_resource_timeout_and_placement_propagate(tmp_path, values):
 )
 def test_unsafe_combinations_fail_before_install(tmp_path, values, override):
     assert render(tmp_path, merge(values, override), success=False)
+
+
+def workload_checksums(documents):
+    return {
+        obj["metadata"]["name"]: {
+            key: value
+            for key, value in obj["spec"]["template"]["metadata"]
+            .get("annotations", {})
+            .items()
+            if key.startswith("checksum/")
+        }
+        for obj in documents
+        if obj["kind"] in {"Deployment", "StatefulSet"}
+    }
+
+
+def test_beat_is_the_only_recreate_backend_role(tmp_path, values):
+    workloads = {
+        obj["metadata"]["name"]: obj["spec"]
+        for obj in render(tmp_path, values)
+        if obj["kind"] in {"Deployment", "StatefulSet"}
+        and obj["spec"]["selector"]["matchLabels"].get("app.kubernetes.io/component")
+        in {"backend", "beat", "worker", "linsight"}
+    }
+    assert len(workloads) == 6
+    for name, spec in workloads.items():
+        if name.endswith("-beat"):
+            assert spec["replicas"] == 1
+            assert spec["strategy"] == {"type": "Recreate"}
+        else:
+            assert "strategy" not in spec
+            assert "updateStrategy" not in spec
+
+
+def test_unused_storage_values_are_ignored_on_upgrade(tmp_path, values):
+    defaults = yaml.safe_load((CHART / "values.yaml").read_text())
+    assert "cache" not in defaults["frontend"]
+    assert "persistence" not in defaults["gateway"]
+    base = merge(
+        values,
+        {
+            "frontend": {"replicaCount": 2},
+            "gateway": {"enabled": True, "license": {"existingSecret": "test-license"}},
+        },
+    )
+    storage = {
+        "enabled": True,
+        "existingClaim": "obsolete",
+        "accessMode": "ReadWriteOnce",
+    }
+    before = render(tmp_path, base)
+    after = render(
+        tmp_path,
+        merge(
+            base, {"frontend": {"cache": storage}, "gateway": {"persistence": storage}}
+        ),
+    )
+    assert workload_checksums(before) == workload_checksums(after)
+    assert "obsolete" not in yaml.safe_dump_all(after)
+    assert [d for d in before if d["kind"] == "PersistentVolumeClaim"] == [
+        d for d in after if d["kind"] == "PersistentVolumeClaim"
+    ]
+
+
+def test_only_gateway_rolls_on_managed_route_change(tmp_path, values, monkeypatch):
+    # Test a template-only release change with identical values.
+    chart = shutil.copytree(CHART, tmp_path / "chart")
+    monkeypatch.setitem(globals(), "CHART", chart)
+    enabled = merge(
+        values,
+        {"gateway": {"enabled": True, "license": {"existingSecret": "test-license"}}},
+    )
+    before = workload_checksums(render(tmp_path, enabled))
+    config = chart / "templates/configmap-gateway.yaml"
+    config.write_text(config.read_text().replace("bisheng-ft-upload", "changed-route"))
+    after = workload_checksums(render(tmp_path, enabled))
+    changed = [name for name in before if before[name] != after[name]]
+    assert len(changed) == 1 and changed[0].endswith("-gateway")
+    external = merge(
+        enabled, {"gateway": {"config": {"existingConfigMap": "site-gateway"}}}
+    )
+    docs = render(tmp_path, external)
+    assert not any(
+        "application.yml" in d.get("data", {}) for d in docs if d["kind"] == "ConfigMap"
+    )
 
 
 def test_gateway_enabled_has_matching_initialization_and_license_binding(
@@ -395,6 +482,17 @@ def test_gateway_enabled_has_matching_initialization_and_license_binding(
         routes = {route["id"]: route for route in gateway["routes"]}
         http, mobile = routes["bisheng-http"], routes["bisheng-dsh-mobile-ws"]
         assert len(http["predicates"]) == 1
+        upload = routes["bisheng-ft-upload"]
+        assert upload["order"] < http.get("order", 0)
+        assert upload["uri"] == http["uri"]
+        assert upload["predicates"] == [
+            "Method=POST",
+            "Path=/api/v1/finetune/job/file,/api/v1/finetune/dataset-catalog/files",
+            r"Header=Content-Type, (?i)^multipart/form-data(?:\s*;.*)?$",
+        ]
+        assert not upload.get("filters")
+        assert gateway["default-filters"] == ["PreserveHostHeader"]
+        assert http["filters"][0]["name"] == "CacheRequestBody"
         assert mobile["order"] < http.get("order", 0)
         assert mobile["uri"].startswith("ws://")
         assert mobile["predicates"] == [
@@ -681,7 +779,8 @@ def test_nodeport_backend_port_and_database_volume_permissions_are_parameters(
                 "frontend": {
                     "service": {
                         "type": "NodePort",
-                        "nodePort": 30080,
+                        "nodePort": 30082,
+                        "clientPort": 4001,
                         "clientNodePort": 30081,
                     }
                 },
@@ -694,7 +793,38 @@ def test_nodeport_backend_port_and_database_volume_permissions_are_parameters(
         for row in documents
         if row["kind"] == "Service" and row["metadata"]["name"].endswith("frontend")
     )
-    assert [port["nodePort"] for port in front["spec"]["ports"]] == [30080, 30081]
+    assert front["spec"]["ports"] == [
+        {"name": "http", "port": 3001, "targetPort": "http", "nodePort": 30082}
+    ]
+    frontend = next(
+        row
+        for row in documents
+        if row["kind"] == "Deployment" and row["metadata"]["name"].endswith("-frontend")
+    )
+    assert frontend["spec"]["template"]["spec"]["containers"][0]["ports"] == [
+        {"name": "http", "containerPort": 3001},
+        {"name": "internal-tls", "containerPort": 8443},
+    ]
+    ingress = next(
+        row
+        for row in documents
+        if row["kind"] == "NetworkPolicy"
+        and row["metadata"]["name"].endswith("-frontend-ingress")
+    )
+    assert [
+        port["port"] for rule in ingress["spec"]["ingress"] for port in rule["ports"]
+    ] == [3001, 8443]
+    nginx = next(
+        row
+        for row in documents
+        if row["kind"] == "ConfigMap" and row["metadata"]["name"].endswith("-nginx")
+    )
+    config = "\n".join(nginx["data"].values())
+    assert "listen 4001" not in config and "listen 3001;" in config
+    assert (
+        "location /workspace/" in config
+        and "location ~ ^(/workspace)?/api(/|$)" in config
+    )
     backend = next(
         row
         for row in documents
@@ -712,6 +842,264 @@ def test_nodeport_backend_port_and_database_volume_permissions_are_parameters(
         and row["metadata"]["name"].endswith("elasticsearch")
     )
     assert es["spec"]["template"]["spec"]["securityContext"]["fsGroup"] == 1001
+
+
+@pytest.mark.parametrize("arch,tag", [("amd64", "v1.0.0"), ("arm64", "v1.0.0-arm64")])
+def test_ft_uses_published_image_and_private_gpu(tmp_path, arch, tag):
+    """AC-01: bind the manifest to the node and mount operator-owned storage."""
+    ft = {
+        "enabled": True,
+        "modelsExistingClaim": "weights",
+        "jobsExistingClaim": "output",
+        "nodeSelector": {"kubernetes.io/arch": arch},
+        "models": "Qwen3-0.6B",
+    }
+    docs = render(tmp_path, {"runtime": {"enabled": False}, "ft": ft})
+    items = {
+        doc["kind"]: doc["spec"]
+        for doc in docs
+        if doc["metadata"]["name"].endswith("-ft")
+    }
+    assert set(items) == {"Service", "Deployment", "NetworkPolicy"}
+    deployment = items["Deployment"]
+    assert deployment["replicas"] == 1 and deployment["strategy"]["type"] == "Recreate"
+    pod = deployment["template"]["spec"]
+    assert pod["nodeSelector"]["kubernetes.io/arch"] == arch
+    assert pod["automountServiceAccountToken"] is False
+    (ft_container,) = pod["containers"]
+    assert ft_container["image"].startswith(
+        f"cr.dataelem.com/dataelement/bisheng-ft:{tag}@sha256:"
+    )
+    assert "command" not in ft_container and "args" not in ft_container
+    assert ft_container["env"] == [{"name": "BISHENG_FT_MODELS", "value": "Qwen3-0.6B"}]
+    assert ft_container["resources"]["limits"]["nvidia.com/gpu"] == 1
+    assert ft_container["readinessProbe"]["httpGet"]["path"] == "/health"
+    mounts = {m["mountPath"]: m for m in ft_container["volumeMounts"]}
+    assert mounts["/models"]["readOnly"] and not mounts["/data/jobs"].get("readOnly")
+    assert [
+        v["persistentVolumeClaim"]["claimName"]
+        for v in pod["volumes"]
+        if "persistentVolumeClaim" in v
+    ] == ["weights", "output"]
+    assert (
+        items["Service"]["type"] == "ClusterIP"
+        and items["Service"]["ports"][0]["port"] == 8000
+    )
+    assert items["Service"]["selector"] == deployment["selector"]["matchLabels"]
+    policy = items["NetworkPolicy"]
+    assert policy["podSelector"] == deployment["selector"]
+    (rule,) = policy["ingress"]
+    assert rule["ports"] == [{"protocol": "TCP", "port": 8000}]
+    allowed = [item["podSelector"]["matchLabels"] for item in rule["from"]]
+    assert len(allowed) == 2
+    for labels in allowed:
+        assert labels["app.kubernetes.io/instance"] == "test"
+    for item in docs:
+        if item["kind"] not in {"StatefulSet", "Deployment"}:
+            continue
+        labels = item["spec"]["template"]["metadata"]["labels"]
+        matches = any(peer.items() <= labels.items() for peer in allowed)
+        component = labels.get("app.kubernetes.io/component")
+        assert matches == (
+            component == "backend"
+            or (component == "worker" and labels["bisheng.io/worker-role"] == "default")
+        )
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"modelsExistingClaim": ""},
+        {"jobsExistingClaim": ""},
+        {"jobsExistingClaim": "models"},
+        {"resources": {"limits": {"nvidia.com/gpu": 2}}},
+        {"nodeSelector": {"kubernetes.io/arch": "unknown"}},
+        {"image": {"amd64": "latest"}},
+        {"image": {"amd64": "v0.5.0@sha256:" + "a" * 64}},
+    ],
+)
+def test_ft_rejects_incompatible_layout(tmp_path, change):
+    ft = {
+        "enabled": True,
+        "modelsExistingClaim": "models",
+        "jobsExistingClaim": "jobs",
+        **change,
+    }
+    render(tmp_path, {"runtime": {"enabled": False}, "ft": ft}, success=False)
+
+
+def worker_roles(documents):
+    result = {}
+    for item in documents:
+        if item["kind"] not in {"StatefulSet", "Deployment"}:
+            continue
+        spec = item["spec"]
+        labels = spec["template"]["metadata"]["labels"]
+        if labels.get("app.kubernetes.io/component") == "worker":
+            role = labels["bisheng.io/worker-role"]
+            assert spec["selector"]["matchLabels"].items() <= labels.items()
+            assert spec["selector"]["matchLabels"]["bisheng.io/worker-role"] == role
+            assert role not in result
+            result[role] = item
+    return result
+
+
+def test_worker_roles_and_workflow_queue_identity(tmp_path, values):
+    """AC-03, AC-04: execute the rendered Pod command with a recording Celery CLI."""
+    settings = {
+        "knowledge_file_worker": {"ocr_queue_enabled": True, "ocr_queue": "scan_jobs"}
+    }
+    worker = {
+        "replicaCount": 2,
+        "concurrency": 8,
+        "roles": {
+            "workflow": {"replicaCount": 3, "concurrency": 11},
+            "ocr": {"replicaCount": 1, "resources": {"limits": {"memory": "6Gi"}}},
+        },
+        "cache": {"existingClaim": "shared", "accessMode": "ReadWriteMany"},
+    }
+    docs = render(
+        tmp_path, merge(values, {"worker": worker, "config": {"settings": settings}})
+    )
+    roles = worker_roles(docs)
+    assert set(roles) == {"default", "knowledge", "ocr", "workflow"}
+    for role, item in roles.items():
+        pod = item["spec"]["template"]["spec"]
+        assert [c["name"] for c in pod["initContainers"]] == [
+            "render-settings",
+            "wait-initialization",
+        ]
+        data = next(volume for volume in pod["volumes"] if volume["name"] == "data")
+        assert data["persistentVolumeClaim"]["claimName"] == "shared"
+        if role == "workflow":
+            continue
+        assert item["kind"] == "Deployment"
+        assert item["spec"]["replicas"] == (1 if role == "ocr" else 2)
+        container = pod["containers"][0]
+        if role == "ocr":
+            assert container["resources"]["limits"]["memory"] == "6Gi"
+        else:
+            assert container["resources"]["limits"]["memory"] == "4Gi"
+        command = container["command"]
+        assert (
+            command[command.index("-Q") + 1]
+            == {
+                "default": "celery",
+                "knowledge": "knowledge_celery",
+                "ocr": "scan_jobs",
+            }[role]
+        )
+        assert command[command.index("-c") + 1] == "8"
+    workflow = roles["workflow"]
+    assert workflow["kind"] == "StatefulSet" and workflow["spec"]["replicas"] == 3
+    headless = next(
+        doc
+        for doc in docs
+        if doc["kind"] == "Service"
+        and doc["metadata"]["name"] == workflow["spec"]["serviceName"]
+    )
+    assert headless["spec"]["clusterIP"] == "None"
+    assert headless["spec"]["selector"] == workflow["spec"]["selector"]["matchLabels"]
+    container = workflow["spec"]["template"]["spec"]["containers"][0]
+    field = next(x for x in container["env"] if x["name"] == "BISHENG_WORKFLOW_POD")
+    assert field["valueFrom"]["fieldRef"]["fieldPath"] == "metadata.name"
+    stub = tmp_path / "celery"
+    stub.write_text('#!/bin/sh\nprintf "%s\\n" "$@"\n')
+    stub.chmod(0o700)
+    for ordinal in ("0", "1", "2", "1", "12", "invalid"):
+        env = {
+            "PATH": f"{tmp_path}:/usr/bin:/bin",
+            "BISHENG_WORKFLOW_POD": f"{workflow['metadata']['name']}-{ordinal}",
+        }
+        result = subprocess.run(
+            container["command"] + container["args"],
+            env=env,
+            capture_output=True,
+            text=True,
+        )
+        if ordinal == "invalid":
+            assert result.returncode and not result.stdout
+            continue
+        assert result.returncode == 0, result.stderr
+        args = result.stdout.splitlines()
+        assert args[args.index("-c") + 1] == "11"
+        assert args[args.index("-Q") + 1] == (
+            "workflow_celery" if ordinal == "0" else f"workflow_celery_{ordinal}"
+        )
+
+
+def test_legacy_worker_auto_concurrency(tmp_path):
+    opts = {"runtime": {"enabled": False}, "worker": {"concurrency": 0}}
+    roles = worker_roles(render(tmp_path, opts))
+    for role, item in roles.items():
+        container = item["spec"]["template"]["spec"]["containers"][0]
+        if role == "workflow":
+            assert "-c 0 -Q" in container["args"][0]
+        else:
+            command = container["command"]
+            assert command[command.index("-c") + 1] == "0"
+
+
+def test_ocr_worker_is_optional_and_external_settings_keep_legacy_queue(tmp_path):
+    """AC-03: keep the legacy consumer for opaque settings and explicit routes."""
+    opts = {"runtime": {"enabled": False}}
+    assert set(worker_roles(render(tmp_path, opts))) == {
+        "default",
+        "knowledge",
+        "workflow",
+    }
+
+    def ocr_queue(config):
+        docs = render(tmp_path, {**opts, "config": config})
+        pod = worker_roles(docs)["ocr"]["spec"]["template"]["spec"]
+        command = pod["containers"][0]["command"]
+        return command[command.index("-Q") + 1]
+
+    assert ocr_queue({"existingConfigMap": "provided"}) == "ocr_celery"
+    scheduled = {
+        "task": "legacy.scan",
+        "schedule": 60,
+        "options": {"queue": "ocr_celery"},
+    }
+    for celery_task in (
+        {"task_routers": {"legacy.*": {"queue": "ocr_celery"}}},
+        {"task_routers": {"legacy.*": "ocr_celery"}},
+        {"beat_schedule": {"scan": scheduled}},
+    ):
+        settings = {"celery_task": celery_task}
+        assert ocr_queue({"settings": settings}) == "ocr_celery"
+        settings["knowledge_file_worker"] = {
+            "ocr_queue_enabled": True,
+            "ocr_queue": "scan_jobs",
+        }
+        assert ocr_queue({"settings": settings}) == "scan_jobs,ocr_celery"
+
+
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"worker": {"concurrency": -1}},
+        {"worker": {"roles": {"workflow": {"replicaCount": 0}}}},
+        {"worker": {"roles": {"default": {"concurrency": 0}}}},
+        {"worker": {"cache": {"enabled": True}}},
+        {"worker": {"cache": {"existingClaim": "non-rwx"}}},
+        *[
+            {
+                "config": {
+                    "settings": {
+                        "knowledge_file_worker": {
+                            "ocr_queue_enabled": True,
+                            "ocr_queue": q,
+                        }
+                    }
+                }
+            }
+            for q in ("workflow_celery_1", "celery", "ocr,workflow_celery", "")
+        ],
+    ],
+)
+def test_invalid_worker_layout_is_rejected(tmp_path, params):
+    render(tmp_path, {"runtime": {"enabled": False}, **params}, success=False)
 
 
 def test_config_and_policy_updates_trigger_rollouts_without_startup_patches(
@@ -782,20 +1170,63 @@ def test_partial_external_tls_is_rejected_before_claiming_external_ca(tmp_path, 
 
 
 @pytest.mark.parametrize(
-    "overrides,enabled",
+    "overrides",
     [
-        ({"dsh": {"enabled": False}}, False),
-        ({"dsh": {"enabled": False}, "bs_client": {}}, True),
-        ({"bs_client": {"enabled": False}}, False),
-        ({"config": {"settings": {"dsh": {"enabled": False}}}}, False),
-        ({"config": {"settings": {"bs_client": {}, "dsh": {"enabled": False}}}}, True),
+        {"dsh": {"enabled": False}},
+        {"dsh": {"enabled": True}, "bs_client": {}},
+        {"bs_client": {"enabled": False}},
+        {"config": {"settings": {"dsh": {"enabled": False}}}},
+        {
+            "config": {
+                "settings": {
+                    "bs_client": {},
+                    "dsh": {"enabled": False, "client_id": "old"},
+                }
+            }
+        },
     ],
 )
-def test_client_defaults_and_legacy_overrides(tmp_path, values, overrides, enabled):
-    """覆盖 AC: AC-01, AC-06, AC-08."""
-    settings = blueprint(render(tmp_path, merge(values, overrides)))["settings"]
-    assert settings["bs_client"].get("enabled", True) is enabled
+def test_client_defaults_and_legacy_overrides(tmp_path, values, overrides):
+    baseline = render(tmp_path, values)
+    docs = render(tmp_path, merge(values, overrides))
+    settings = blueprint(docs)["settings"]
+    assert "enabled" not in settings["bs_client"]
     assert "dsh" not in settings
+    assert settings["bs_client"] == blueprint(baseline)["settings"]["bs_client"]
+    assert workload_checksums(docs) == workload_checksums(baseline)
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+def test_client_only_drops_obsolete_key_after_precedence(tmp_path, values, legacy):
+    client = {
+        "enabled": False,
+        "trusted_proxy_hosts": ["edge.example"],
+        "platform_public_url": "https://public.example",
+        "access_ttl_seconds": 420,
+        "nested": {"enabled": True},
+    }
+    inputs = (
+        {"dsh": client}
+        if legacy
+        else {"dsh": {"client_id": "old"}, "bs_client": client}
+    )
+    inputs["credit_billing"] = {"enabled": legacy}
+    docs = render(
+        tmp_path,
+        merge(values, {"bs_client": {"enabled": True}, "config": {"settings": inputs}}),
+    )
+    settings = blueprint(docs)["settings"]
+    assert settings["bs_client"] == {k: v for k, v in client.items() if k != "enabled"}
+    assert "dsh" not in settings
+    assert settings["credit_billing"]["enabled"] is legacy
+
+
+def test_compose_client_defaults_keep_proxies_and_no_ignored_switch():
+    settings = yaml.load(
+        (ROOT / "docker/bisheng/config/config.yaml").read_text(), Loader=yaml.BaseLoader
+    )
+    assert "enabled" not in settings["bs_client"]
+    assert settings["bs_client"]["trusted_proxy_hosts"] == ["frontend", "gateway"]
 
 
 def test_client_proxy_records_resolve_pods_not_service_cluster_ip(tmp_path, values):

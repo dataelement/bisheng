@@ -27,36 +27,33 @@ services:
   ft_server:
     profiles: [ft]
     container_name: bisheng-ft-server
-    # Optional GPU service; keep the base stack usable without FT settings.
-    image: ${BISHENG_FT_IMAGE:-cr.dataelem.com/dataelement/bisheng-ft:v0.5.0}
-    shm_size: "4g"
+    # The published image owns its single-process entrypoint and model catalog.
+    image: ${BISHENG_FT_IMAGE:-cr.dataelem.com/dataelement/bisheng-ft:v1.0.0}
+    init: true
+    stop_grace_period: 30s
+    shm_size: "2g"
     ports:
-      - "${BISHENG_FT_PORT:-8000}:8000"
+      - "${BISHENG_FT_BIND_IP:-127.0.0.1}:${BISHENG_FT_PORT:-8000}:8000"
     environment:
       TZ: Asia/Shanghai
+      BISHENG_FT_MODELS: ${BISHENG_FT_MODELS:-}
     volumes:
-      - ${DOCKER_VOLUME_DIRECTORY:-.}/bisheng-ft/config.yaml:/opt/bisheng-ft/sft_server/config.yaml:ro
-      - ${DOCKER_VOLUME_DIRECTORY:-.}/data/llm:/opt/bisheng-ft/models/model_repository
-      - ${DOCKER_VOLUME_DIRECTORY:-.}/data/finetune_output:/opt/bisheng-ft/finetune_output
-    security_opt:
-      - seccomp:unconfined
-    command: bash start-sft-server.sh
-    restart: on-failure
+      - ${DOCKER_VOLUME_DIRECTORY:-.}/data/llm:/models:ro
+      - ${DOCKER_VOLUME_DIRECTORY:-.}/data/finetune_output:/data/jobs
+    restart: unless-stopped
+    logging: *bisheng-json-logging
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      test: ["CMD", "python", "-c", "import json, urllib.request; data = json.load(urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=5)); raise SystemExit(data['data']['contract_version'] != 2)"]
       start_period: 30s
-      interval: 90s
-      timeout: 30s
+      interval: 30s
+      timeout: 10s
       retries: 3
-    depends_on:
-      redis:
-        condition: service_healthy
     deploy:
       resources:
         reservations:
           devices:
             - driver: nvidia
-              count: all
+              device_ids: ["${BISHENG_FT_GPU_ID:-0}"]
               capabilities: [gpu]
 
   gateway-db-init:
@@ -87,9 +84,16 @@ services:
       BISHENG_GATEWAY_HMAC_SECRET: ${BISHENG_GATEWAY_HMAC_SECRET:-}
       BISHENG_PUBLIC_URL: ${BISHENG_PUBLIC_URL:-}
       GATEWAY_DATABASE_PASSWORD: ${BISHENG_GATEWAY_DB_PASSWORD:-}
-      SPRING_CONFIG_LOCATION: file:/application.yml
+      SPRING_CONFIG_LOCATION: file:/application.yml,file:/gateway-routes.yml
     volumes:
       - ${BISHENG_CREDENTIALS_DIR:?set BISHENG_CREDENTIALS_DIR to a checked version directory}/gateway-application.yml:/application.yml:ro
+      # Only older bundles need a routes overlay. Never replace their credentials.
+      - type: bind
+        source: ${BISHENG_GATEWAY_ROUTES_FILE:-./gateway/config/routes.yml}
+        target: /gateway-routes.yml
+        read_only: true
+        bind:
+          create_host_path: false
       # A real user-provided file is required even with direct Compose commands.
       - type: bind
         source: ${BISHENG_GATEWAY_LICENSE_FILE:-./gateway/license.required}

@@ -84,14 +84,7 @@ elif [ "$start_mode" = "linsight" ]; then
     start_linsight
 elif [ "$start_mode" = "worker" ]; then
     echo "Starting All worker..."
-    # 处理知识库相关任务的worker
-#    start_knowledge &
-#    # 处理工作流相关任务的worker
-#    start_workflow &
-#    # 处理linsight相关任务的worker
-#    start_linsight &
-#    # 默认其他任务的执行worker，目前是定时统计埋点数据
-#    start_default &
+    # The image worker mode leaves LinSight to its own process group.
     start_min_worker &
     start_beat
 

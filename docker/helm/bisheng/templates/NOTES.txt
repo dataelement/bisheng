@@ -1,11 +1,21 @@
 BiSheng source Chart {{ .Chart.Version }}.
 
-Use a compatible digest-locked image-set and official runtime catalog. Source lint/template
+Use a compatible digest-locked image-set and config.appImages. Source lint/template
 checks are not a real cluster installation. See docker/helm/README.md.
 
 First user registration follows the normal super-admin flow.
+{{- if (.Values.ft | default dict).enabled }}
+Register the FT service in Model Management after verifying model readiness:
+http://{{ include "bisheng.component" (list . "ft") }}:8000
+{{- end }}
 {{- if not .Values.gateway.enabled }}
-Gateway is disabled. Native DSH follows its independent setting.
+Gateway is disabled. Desktop access remains available.
+{{- end }}
+{{- if hasKey .Values.frontend "cache" }}
+frontend.cache is deprecated and ignored. The frontend has no cache volume.
+{{- end }}
+{{- if hasKey .Values.gateway "persistence" }}
+gateway.persistence is deprecated and ignored. Gateway has no data volume.
 {{- end }}
 {{- if .Values.runtime.enabled }}
 Vibe is enabled. CNI NetworkPolicy and bounded SQLite-compatible CSI storage are required.

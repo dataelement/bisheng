@@ -88,6 +88,9 @@ if args and args[0]=='exec' and '/proc/1/comm' in args:
     marker=os.getenv('ES_SETUP_MARKER')
     if marker and not Path(marker).exists():Path(marker).write_text('seen');print('bash');sys.exit(0)
     print('java');sys.exit(0)
+if args[:1]==['run'] and args[-2:]==['/current.yml','/template.yml']:
+    mounts=[a.split('source=',1)[1].split(',target=')[0] for a in args if a.startswith('type=bind,source=')]
+    sys.exit(subprocess.call([os.environ['REAL_PYTHON'],'-I','-B','-',*mounts]))
 if args and args[0]=='run' and 'bisheng.core.config.credential_tool' in args:
     tool=args[args.index('bisheng.core.config.credential_tool')+1:]
     if tool[0]=='--help' and 'old-without-credentials:test' in args:sys.exit(2)

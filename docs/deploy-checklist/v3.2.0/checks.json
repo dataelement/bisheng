@@ -346,7 +346,7 @@
     {
       "id": "INF-011",
       "title": "后台进程在线，每类任务都有进程处理",
-      "feature": "Celery worker 在线并订阅全部队列（knowledge_celery、ocr_celery、workflow_celery、celery）",
+      "feature": "Celery Worker 在线，覆盖知识、工作流、通用和已配置路由的队列",
       "domain": "基础设施与部署",
       "level": "必备",
       "group": null,
@@ -361,14 +361,16 @@
       ],
       "est_seconds": 16,
       "ops_key": null,
-      "fix_hint": "有的任务没有后台进程处理，知识库解析、工作流、审批等功能会一直排队。请运维检查 backend_worker 容器，启动处理报告里所列队列的后台进程。",
-      "check": "等价做法：bisheng_celery.control.inspect(timeout=10) 调 active_queues()，应答的节点即在线（一次广播要等满超时，不再另调 ping()；Celery 广播到所有节点，多节点也适用）；判定：至少 1 个节点应答，队列名并集包含 knowledge_celery、workflow_celery、celery，以及 settings 中 task_routers 引用到的全部队列。产品代码里目前没有现成的 inspect 调用，需新写，但只是 Celery 标准 API。",
+      "fix_hint": "请运维检查 Compose 的 backend_worker 或 Helm 对应的 Worker，恢复报告中缺少的队列。工作流至少保留序号 0，每个副本应各自处理一个不同队列。",
+      "check": "Celery inspect active_queues 至少有一个节点应答，所有节点订阅队列的并集覆盖 knowledge_celery、workflow_celery、celery 和 task_routes 指定的队列。独立 OCR 由 INF-033 检查。额外工作流副本的数量和队列唯一性由运维按 Helm 副本数核对。",
       "writes": "",
       "reason": "",
       "code_refs": [
         "src/backend/bisheng/worker/main.py:22",
         "src/backend/bisheng/worker/config.py:17",
-        "src/backend/bisheng/core/config/settings.py:334"
+        "src/backend/bisheng/core/config/settings.py:334",
+        "docker/helm/bisheng/templates/worker-deployment.yaml",
+        "docker/helm/bisheng/templates/_deployment.tpl"
       ]
     },
     {
@@ -389,14 +391,14 @@
       ],
       "est_seconds": 1,
       "ops_key": null,
-      "fix_hint": "定时任务服务没有运行，频道订阅、权限补偿、知识库中断恢复都会停。请运维确认整个部署里有且只有一个定时任务服务（celery beat 进程）在运行。",
-      "check": "beat 每 30 秒执行一次 bisheng.worker.selfcheck.write_beat_heartbeat，把主机名和时间写进 Redis；本项用 read_beat_heartbeat() 读取。判定：最近一次心跳在 90 秒内为通过；超过 90 秒为失败并报出距今秒数；从没写过心跳也为失败，原因提示刚升级或重启的等 1 分钟后重新检查，超过 1 分钟仍没有说明 beat 没有运行。（原设想用 inspect().stats() 的 dsh.dispatch_usage 执行计数间接判断，已改为心跳。）",
+      "fix_hint": "请运维核对 Beat 进程、通用队列的消费者及 Redis 连接，检查任务是否积压。刚启动或升级时可等 1 分钟再检查。",
+      "check": "Beat 默认每 30 秒投递一次心跳任务，携带自身主机名。消费该任务的 Worker 将主机名和执行时间写入 Redis 的 beat:heartbeat。最近一次写入距今不超过 90 秒时通过，缺失或超时则失败。任务积压会影响判定。",
       "writes": "",
       "reason": "",
       "code_refs": [
-        "src/backend/bisheng/worker/selfcheck.py:43",
-        "src/backend/bisheng/worker/selfcheck.py:57",
-        "src/backend/bisheng/worker/config.py:30"
+        "src/backend/bisheng/worker/config.py:36",
+        "src/backend/bisheng/worker/selfcheck.py:49",
+        "src/backend/bisheng/selfcheck/domain/checks/inf/runtime.py:183"
       ]
     },
     {
@@ -561,13 +563,17 @@
       ],
       "est_seconds": 3,
       "ops_key": null,
-      "fix_hint": "模型微调服务连不上。请检查「模型微调」里登记的服务地址，或请运维检查 ft_server 容器和 GPU 驱动。",
-      "check": "仅存在微调服务配置时执行：查 finetune Server 表各行的 sft_endpoint（FinetuneService.get_sft_server 同源数据），对每个地址 GET <sft_endpoint>/health，判定 200。GPU 是否可见（nvidia-smi）产品内看不到。待核实：ft_server 的健康检查路径是否为 /health，以及是否有接口能返回 GPU 列表。",
+      "fix_hint": "请核对「模型微调」中登记的服务地址，从 API 后端和通用 Worker 分别检查连通性，再检查微调容器与显卡驱动。",
+      "check": "平台自检由通用 Worker 执行，逐一请求已登记地址的 /health，连接异常或 HTTP 5xx 判失败。此项仅检查可达性。交付时另验 HTTP 200、data.contract_version 为 2、/v2.1/sft/gpu 和 /v2.1/sft/model。",
       "writes": "",
       "reason": "",
       "code_refs": [
         "src/backend/bisheng/finetune/domain/models/server.py:16",
-        "src/backend/bisheng/finetune/domain/services/finetune.py:220"
+        "src/backend/bisheng/finetune/domain/services/finetune.py:220",
+        "src/backend/bisheng/selfcheck/domain/checks/inf/runtime.py:520",
+        "src/backend/bisheng/worker/selfcheck.py:39",
+        "docker/docker-compose.yml",
+        "docker/helm/bisheng/templates/ft.yaml"
       ]
     },
     {
@@ -634,13 +640,15 @@
       ],
       "est_seconds": 13,
       "ops_key": null,
-      "fix_hint": "部署里有多个定时任务服务在运行，定时任务会重复执行。请运维只保留一个：拆分部署时，只能有一个容器用 worker/beat 启动模式。",
-      "check": "与 INF-012 同一套采样：inspect().stats() 汇总所有节点 total['dsh.dispatch_usage']，20 秒内增量约为 20/2=10。增量约为 10 的整数倍 N（N≥2）时判定存在 N 个 beat（重复调度）。Celery inspect 会广播到所有节点，多节点、K8s 都适用。待核实：同 INF-012；另外 worker 繁忙时执行会延迟，阈值需留余量（例如 >1.6 倍判失败）。",
+      "fix_hint": "请运维核对同一套部署中是否只有一个 Beat 进程。升级换主机后，等积压任务处理完、旧主机最后一次心跳写入已超过 90 秒再复查。",
+      "check": "读取与 INF-012 相同的心跳记录。当前主机名非空，且上一个不同主机的心跳写入距今不超过 90 秒时，报告多实例。此项无法识别同一主机名下的多个进程，主机切换也可能短暂触发告警。",
       "writes": "",
       "reason": "",
       "code_refs": [
-        "src/backend/bisheng/worker/config.py:53",
-        "src/backend/bisheng/worker/dsh/registry.py:56"
+        "src/backend/bisheng/worker/selfcheck.py:49",
+        "src/backend/bisheng/worker/selfcheck.py:68",
+        "src/backend/bisheng/selfcheck/domain/checks/inf/runtime.py:204",
+        "docker/helm/bisheng/templates/_deployment.tpl"
       ]
     },
     {
@@ -912,12 +920,13 @@
       ],
       "est_seconds": 1,
       "ops_key": "knowledge_file_worker.ocr_queue_enabled",
-      "fix_hint": "开启了独立的扫描件识别（OCR）队列，但没有后台进程处理，扫描件解析会一直排队。请运维用 knowledge_ocr 模式启动一个后台进程，或关闭 knowledge_file_worker.ocr_queue_enabled。",
+      "fix_hint": "扫描件解析正在排队。请运维检查实际配置的队列名和 Helm 的 OCR 进程，使用 Compose 时检查 backend_worker 对该队列的订阅。",
       "check": "仅 settings.knowledge_file_worker.ocr_queue_enabled 为 true 时执行：复用 INF-011 的 inspect().active_queues() 结果，判定队列名并集含 settings.knowledge_file_worker.ocr_queue（默认 ocr_celery）。",
       "writes": "",
       "reason": "",
       "code_refs": [
-        "src/backend/bisheng/core/config/settings.py:514"
+        "src/backend/bisheng/core/config/settings.py:514",
+        "docker/helm/bisheng/templates/worker-deployment.yaml"
       ]
     },
     {
@@ -1039,8 +1048,8 @@
     },
     {
       "id": "INF-039",
-      "title": "多台服务器共用同一份文件目录",
-      "feature": "backend 与 worker 的 /app/data 在多节点时指向共享存储",
+      "title": "后台任务进程共用文件目录",
+      "feature": "Celery Worker 之间共享 /app/data",
       "domain": "基础设施与部署",
       "level": "可选",
       "group": "deployment",
@@ -1055,12 +1064,15 @@
       ],
       "est_seconds": 5,
       "ops_key": null,
-      "fix_hint": "各服务器上的后台进程用的不是同一份文件目录，跨服务器传递的文件会找不到。请运维把各服务器的 /app/data 挂到同一个共享存储（NFS 或支持多节点读写的 PVC）。",
-      "check": "backend 进程在 /app/data 下写探针文件 __selfcheck__<run_id>，内容为随机串；投递一个新增的只读 Celery 任务到各队列，在 worker 进程内读取该文件并返回内容；判定所有应答节点读到的内容一致。待核实：需新增 Celery 任务；linsight worker 不是 Celery 进程，无法覆盖；/app/data 下哪些业务文件需要跨进程共享仍待确认。",
-      "writes": "/app/data/__selfcheck__<run_id> 一个小文件；任务结束后 backend 删除，下一次自检前按前缀清扫残留。",
+      "fix_hint": "Helm 默认给每个 Pod 分配独立目录，此时提示未共享符合预期。只有业务需要跨进程传递本地文件时，才需请运维核对相关进程是否挂载同一份可多节点读写的存储。",
+      "check": "执行自检的 Worker 在 /app/data 写入本次自检编号，广播给发现的 Celery 节点读取。至少一个节点应答且所有发现的节点都读到同一编号才通过。此项不验证 API 后端或灵思进程的挂载。",
+      "writes": "在 /app/data/selfcheck_shared_marker 写入本次自检编号，登记清理回调删除该文件。",
       "reason": "",
       "code_refs": [
-        "src/backend/bisheng/worker/main.py:22"
+        "src/backend/bisheng/selfcheck/domain/checks/inf/runtime.py:442",
+        "src/backend/bisheng/worker/selfcheck.py:100",
+        "src/backend/bisheng/worker/selfcheck.py:190",
+        "docker/helm/bisheng/templates/_deployment.tpl"
       ]
     },
     {
@@ -1110,11 +1122,13 @@
       "est_seconds": 91,
       "ops_key": null,
       "fix_hint": "有任务一直在积压。请运维检查处理这些任务的后台进程是否卡住，必要时调大它的并发数或增加服务器。",
-      "check": "用 celery_redis_url 的连接对 knowledge_celery、workflow_celery、celery 及启用时的 ocr 队列执行 LLEN，间隔 30 秒采样 3 次；判定：没有队列单调增长，空闲时为 0。队列有积压但 INF-011 显示有消费者时，报告提示「消费慢」而非「无消费者」。",
+      "check": "使用 Celery 的 Redis 连接检查基础队列、task_routes 配置的队列及已启用的 OCR 队列。每隔 30 秒采集一次 LLEN，共 3 次，连续增长时报错。交付时另查所有工作流副本对应的后缀队列。",
       "writes": "",
       "reason": "",
       "code_refs": [
-        "src/backend/bisheng/core/config/celery_redis.py:1"
+        "src/backend/bisheng/core/config/celery_redis.py:1",
+        "src/backend/bisheng/selfcheck/domain/checks/inf/runtime.py:225",
+        "docker/helm/bisheng/templates/_deployment.tpl"
       ]
     },
     {
@@ -2244,12 +2258,14 @@
       "est_seconds": 1,
       "ops_key": null,
       "fix_hint": "前端读不到平台基础配置时，请运维确认镜像完整并重启后端服务（backend），再查看后端日志里读取配置的报错。",
-      "check": "进程内直接调用 api/v1/endpoints.get_env() 与 get_version()（或 loopback GET /api/v1/env），断言返回含 uns_support、enable_etl4lm、pro、version、workflow.code_node_enabled；记录 version 与 BISHENG_PRO 实际值供报告展示。多节点时由每个 backend 实例各自上报 version，不一致即判失败。经 nginx 3001/4001 匿名可达这一段产品内看不到，但管理员能打开自检页本身已证明浏览器→nginx→backend 通路可用。待核实：『交付版本』的比对基准从哪里取（前端构建号还是发版清单）",
+      "check": "进程内调用 get_env()，核对 uns_support、enable_etl4lm、pro、version 和 workflow.code_node_enabled，报告版本与版本类型。交付时另从同一前端入口检查平台和工作台的匿名请求。",
       "writes": "",
       "reason": "",
       "code_refs": [
         "src/backend/bisheng/api/v1/endpoints.py:64",
-        "src/backend/bisheng/api/v1/endpoints.py:335"
+        "src/backend/bisheng/api/v1/endpoints.py:335",
+        "src/backend/bisheng/selfcheck/domain/checks/mdl.py:241",
+        "docker/helm/bisheng/templates/configmap-nginx.yaml"
       ]
     },
     {

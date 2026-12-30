@@ -1,0 +1,3 @@
+# Current bundles contain all routes in application.yml. The installer selects
+# a private routes-only override for older bundles without editing them.
+{}

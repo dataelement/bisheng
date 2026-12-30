@@ -38,6 +38,14 @@ spring:
             - name: CacheRequestBody
               args:
                 bodyClass: java.lang.String
+        # Stream multipart uploads without caching the request as a String.
+        - id: bisheng-ft-upload
+          order: -4
+          uri: http://backend:7860
+          predicates:
+            - Method=POST
+            - Path=/api/v1/finetune/job/file,/api/v1/finetune/dataset-catalog/files
+            - 'Header=Content-Type, (?i)^multipart/form-data(?:\s*;.*)?$'
         - id: bisheng-http
           uri: http://backend:7860
           filters:

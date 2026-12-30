@@ -1,5 +1,7 @@
 # BiSheng Helm 安装与运维
 
+参见[网络拓扑与可选组件](../../deployment-topology.md)和[部署评审与优化方案](../../../features/v3.2.0-beta2/027-deployment-optimization/design.md)。
+
 ## 交付状态和前提
 
 这是 3.2.0-beta2 标准安装源码，包含正式初始化命令及运行协议变更。**本轮为开发候选，配套正式镜像尚未发布，真实整套安装和双架构验收待执行。** 正式用户应使用包含 `files/image-set.json` 的发行 Chart，默认环境由 config.appImages 中五个镜像地址/tag 提供；不创建或挂载 official-catalog ConfigMap，不能将源码 Chart 配到旧版镜像。
@@ -10,7 +12,7 @@
 
 平台和运行控制面部署在 `--namespace` 指定空间；独立托管应用空间默认从 release 名和命名空间摘要派生，可通过 `runtime.execution.namespace` 指定。控制空间可共享，Chart 不创建或修改其 PSA 标签；执行空间专用，保留 restricted、预算、最小 RBAC、Admission 和默认拒绝网络。
 
-默认开启 Vibe 和两个代码沙箱，Gateway 默认关闭。MySQL、Redis、MinIO、Elasticsearch、Milvus、OpenFGA 默认各单实例，可分别改用外部组件。此默认规模用于初始安装，不能视为高可用承诺。模型服务、许可证及企业基础组件由运维提供。
+默认开启 Vibe 和两个代码沙箱，Gateway 和 [FT](#模型微调-ft) 默认关闭。MySQL、Redis、MinIO、Elasticsearch、Milvus、OpenFGA 默认各单实例，可分别改用外部组件。此默认规模用于初始安装，不能视为高可用承诺。升级前先看 [Worker 和入口迁移](#worker-和入口迁移)。
 
 ## 1. 准备参数
 
@@ -139,8 +141,7 @@ Redis 默认支持独立 Redis 与 DB index 分离。不要据此假定 Sentinel
 # 首次安装关闭选项
 runtime: {enabled: false}
 sandbox: {enabled: false}
-# 原生 DSH 的基本登录独立于 Gateway 开关
-# bs_client: {enabled: false}  # 客户端默认开启，按需关闭
+# 原生 DSH 的基本登录独立于 Gateway，后端忽略旧的 bs_client.enabled 开关
 ```
 
 Vibe 关闭时无运行控制面、材料入口和目录初始化；新装关闭沙箱时沿用正常未启用流程。**本期不支持已开启沙箱、已保存端点/执行器/会话后的热关闭联动**；默认开启后持续使用，后续专门修复该业务缺陷。
@@ -151,11 +152,74 @@ Gateway 默认关闭，无许可证/数据库必需引用。开启配置 `gatewa
 
 生成的 Gateway 配置显式设置 `bs_client.content-safety.enabled: false` 并留空部署标识，保留原来的检测开关行为，避免继承 2.0.0 镜像内置启用状态导致启动失败。若使用 `gateway.config.existingConfigMap`，需同步这项配置；启用检测前配置稳定的 namespace/source-id、共享 HMAC 及完整安全表。原 license/HMAC 配置继续兼容；看板统计默认关闭，无需因镜像升级配置独立统计库。
 
+启用 Gateway 后，平台和工作台的公开微调 API 都经过 Gateway。POST 表单上传使用[专用路由](templates/configmap-gateway.yaml) `bisheng-ft-upload`，仅匹配 `/api/v1/finetune/job/file` 和 `/api/v1/finetune/dataset-catalog/files` 的 `multipart/form-data`，不使用字符串请求缓存。Backend 调用已登记 FT 的地址不变。受管配置内容参与 `checksum/gateway`。使用 `gateway.config.existingConfigMap` 的部署需将同等规则合入现场配置，保留现有过滤策略，在切流前单独更新 Gateway 并验证授权及大文件上传。
+
+### 模型微调 FT
+
+已有外部 FT 时保持 `ft.enabled: false`，直接登记后端能访问的地址。在集群内部署时，将以下片段合入本次安装的 values。预先在平台命名空间准备两个不同的持久卷声明（PVC），确认同一 GPU 节点能够挂载它们。模型卷根目录按模型名放置完整权重，任务卷可写、支持文件锁并由该服务独占。
+
+```yaml
+ft:
+  enabled: true
+  modelsExistingClaim: ft-models
+  jobsExistingClaim: ft-jobs
+  models: "Qwen3-0.6B,Qwen2.5-VL-3B-Instruct"  # 可选，留空使用镜像内置目录
+  nodeSelector:
+    kubernetes.io/arch: amd64  # ARM64 节点填 arm64
+```
+
+- 节点须提供 `nvidia.com/gpu`，每实例固定一张卡。按现场设置 `ft.tolerations` 和 `ft.resources`。模型只读挂载到 `/models`，任务与产物保存在 `/data/jobs`。单副本使用 `Recreate` 更新，升级、停用或卸载前结束训练和推理并备份。Chart 不创建或删除这两个卷。
+- 直接拉取 `cr.dataelem.com/dataelement/bisheng-ft` 发布的 `v1.0.0` 或 `v1.0.0-arm64`，按节点架构选择固定摘要，不占用平台镜像构建流程。内网镜像代理通过 `global.imageRegistry` 或 `ft.image.repository` 设置，须同步对应架构和摘要，仓库认证用 `global.imagePullSecrets`。不要使用旧的 `latest`。
+- 服务仅在集群内监听 TCP 8000。随附的 NetworkPolicy 允许同一命名空间、同一 release 的 API 后端和通用 Worker 访问，后者执行平台自检 INF-019。确认集群网络插件实际执行该策略，同时检查现有放行规则。FT 需要能访问所选训练数据源。
+- 安装后用 `helm get notes demo -n demo` 取实际服务地址。在「模型 → 模型微调 → 训练服务管理」登记 `http://<实际 Service 名>:8000`，检测并同步模型。`/health` 返回 `data.contract_version=2` 后，还要检查 `/v2.1/sft/gpu`、`/v2.1/sft/model` 和一次样本训练。模型准备见[微调使用指南](../../../docs/PRD/multimodal-finetune/毕昇模型微调部署与使用指南.md)。
+
+### Worker 和入口迁移
+
+`frontend.cache` 与 `gateway.persistence` 从未创建或挂载数据卷，旧 values 中的这两组字段仍可读，渲染时会忽略。无需删除任何 PVC。首次更新会改变受管 Gateway 和后端配置的摘要，请安排维护窗口并排空工作流。之后单独改这些旧存储字段或旧客户端开关不会触发滚动更新。
+
+平台 `/` 与工作台 `/workspace/` 共用 `frontend.service.port`（默认 3001），工作台 API 仍走同源 `/workspace/api/`。先迁走使用 4001 或第二个 NodePort 的入口、探活和收藏链接，再升级。`clientPort` 和 `clientNodePort` 只兼容旧 values 的读取，已不生成监听、Service 或网络策略。Vibe 的内部 TLS Service 单独使用 443 转 8443，勿作为工作台入口。
+
+| 角色 | Kubernetes 工作负载 | 每个进程的 `-Q` |
+| --- | --- | --- |
+| 知识库 | `worker-knowledge` Deployment | `knowledge_celery` |
+| 通用和定时任务执行 | `worker-default` Deployment | `celery` |
+| 工作流 | `worker-workflow` StatefulSet | 序号 0 为 `workflow_celery`，其余为 `workflow_celery_1`、`workflow_celery_2` 等 |
+| 独立扫描件识别 | `worker-ocr` Deployment | 默认 `ocr_celery`，跟随 `knowledge_file_worker.ocr_queue` |
+
+Beat 固定一个副本，使用 `Recreate`，升级会先停止旧调度器，等待新调度器就绪期间短暂停调。检查是否漏调，仅对确认可以重复执行的任务补跑。Beat 默认每 30 秒投递一次心跳任务，由通用 Worker 写入 Redis。自检 INF-012 报心跳缺失时，也要检查通用队列。更换 Beat Pod 后，等积压任务处理完、旧 Pod 最后一次心跳写入已超过 90 秒，再复查 INF-022，避免把主机名切换误判为多实例。
+
+灵思 Worker 独立运行。每种 Celery 角色默认继承 `worker.replicaCount`（1）、`worker.concurrency`（20）和资源配置。旧的全局副本数与并发会作用于每个角色，升级前核对总量。全局 `worker.concurrency: 0` 仍由 Celery 按 CPU 数确定并发，按角色覆盖时须填写正整数。以下是按角色调整的示例，先根据任务量和数据库连接预算定容。
+
+```yaml
+worker:
+  replicaCount: 1
+  roles:
+    default: {concurrency: 4}
+    knowledge: {replicaCount: 2, concurrency: 10}
+    workflow: {replicaCount: 3, concurrency: 8}
+    ocr: {concurrency: 5}
+config:
+  settings:
+    knowledge_file_worker:
+      ocr_queue_enabled: true
+      ocr_queue: ocr_celery
+```
+
+独立 OCR 默认关闭，只修改 `worker.roles.ocr` 不会启用它。使用 `config.existingConfigMap` 时保留 `ocr_celery` 消费者。受管配置中，若 `config.settings.celery_task` 下的 `task_routers`（字符串或带 `queue` 的对象）或 `beat_schedule.*.options.queue` 显式投递到 `ocr_celery`，也会保留该消费者。若另设了独立的 OCR 队列名，同一个 OCR 进程会兼听旧路由。自管配置须确保路由名与实际消费者一致。
+
+各 Pod 默认使用独立的 `emptyDir`。此时可选自检 INF-039 会提示 Celery Worker 之间未共享 `/app/data`，符合默认配置。只有业务需要跨进程传递本地文件时，才需核对共享挂载。各角色共用一个 `worker.cache` 持久卷时，卷和 `accessMode` 均需为 `ReadWriteMany`。旧 RWO 卷需要提前迁移，不能仅改声明。INF-039 不检查 API 后端和灵思进程，涉及这两个进程的挂载需另行验证。
+
+1. 维护窗口内暂停新任务和定时投递，确认活动、预取、待处理任务以及等待用户输入的工作流已结束。记录旧 values、版本与副本数，备份数据。每套部署独立使用 Redis 缓存和 Celery broker 库，避免不同 release 抢同一队列。
+2. 从合并 Worker 升级时先将原 `<前缀>-worker` Deployment 缩到 0，并等旧 Pod 完全退出。若旧进程仍在运行，它会与新 StatefulSet 的 0 号副本争抢基础队列。升级时沿用原 release、命名空间和凭据，使用新版默认值叠加完整现场覆盖文件。首次开启 FT 时要引入新 Chart 的 `ft` 默认配置，避免单用 `--reuse-values` 遗漏镜像和 GPU 设置。
+3. 检查 `kubectl -n demo get pod -l app.kubernetes.io/component=worker -L bisheng.io/worker-role`。在任一 Worker 容器内运行 `celery -A bisheng.worker.main inspect active_queues -t 10`。所有工作流队列应分别只有一个消费者。测试同一会话的执行、等待输入和继续，以及知识库解析和通用任务。
+4. 通过 `worker.roles.workflow.replicaCount` 调整副本。依赖评测续跑的场景先验收首次选队列和等待输入后的继续执行。已知同步选节点与多队列自检限制见[暂缓事项](../../../features/v3.2.0-beta2/027-deployment-optimization/design.md#暂缓事项)。Pod 重建后序号稳定，但内存中的工作流不会因此恢复。缩容或回退前同样需要排空，尤其是将被移除的后缀队列。回退时先停新 Worker 并确认退出，再恢复旧 Chart、values 与原副本数，核对队列后恢复流量。
+
 ## 6. 参数、网络与资源
 
 | 用途 | 参数入口 |
 | --- | --- |
 | 平台副本/资源/探针/节点 | `backend/worker/linsight/beat/frontend.{replicaCount,resources,startupProbe,readinessProbe,livenessProbe,nodeSelector,affinity,tolerations}` |
+| Celery 分工 | `worker.roles.{knowledge,default,workflow,ocr}` 可分别覆盖 `replicaCount`、`concurrency`、`resources` |
 | 基础组件 | 各组件 `resources`、探针、placement 与 `persistence`；内置单实例，Beat 固定 1 |
 | 运行控制面 | `runtime.services.resources.{manager,entry,egress,admission}`、`placement`、`probes`、`apiTimeoutSeconds/dnsTimeoutSeconds` |
 | 应用预算与系统 Helper | `runtime.execution.memoryBudgetMi/cpuBudgetMillicores/helperResources` |
@@ -204,7 +268,7 @@ python scripts/package_helm.py --image-set release/image-set.json --output dist/
 
 发行脚本还要求 image-set 的 source_revision 等于当前 Git HEAD，且镜像/Chart 源码干净；目录按随包 RuntimeProfileDefinition JSON Schema 校验。打包工具依赖 PyYAML 和 jsonschema。测试内虚构清单只验证拒绝/归档路径，不能作为正式镜像证据。
 
-如需 NodePort，设置 `frontend.service.type: NodePort`、`nodePort/clientNodePort`（0 表示自动分配），并把 publicUrl 改为实际外部入口。基础组件可配置 podSecurityContext；内置 Bitnami ES 默认 fsGroup=1001，关闭 mmap，避免要求 Chart 修改宿主 sysctl；需要 mmap 时由运维满足对应 ES 版本的节点要求，再覆盖 extraFlags。真实驱动挂载权限仍在独立集群验收。
+如需 NodePort，设置 `frontend.service.type: NodePort` 和 `frontend.service.nodePort`（0 表示自动分配），并把 publicUrl 改为实际外部入口。基础组件可配置 podSecurityContext；内置 Bitnami ES 默认 fsGroup=1001，关闭 mmap，避免要求 Chart 修改宿主 sysctl；需要 mmap 时由运维满足对应 ES 版本的节点要求，再覆盖 extraFlags。真实驱动挂载权限仍在独立集群验收。
 
 私有执行镜像需要先在执行空间放 Registry Secret。若该空间由运维预建，设置 `runtime.namespaceManagement.createExecution: false`，明确并固定 `runtime.execution.installationId`，由运维给专用 Namespace 设置同值 `runtime.bisheng.io/installation` 以及 restricted PSA 标签；不要将共享业务空间作为执行空间。控制空间通过 Helm --namespace 选择。新空间由 Chart 创建时自动带这些标签。
 
@@ -212,6 +276,6 @@ python scripts/package_helm.py --image-set release/image-set.json --output dist/
 
 ## BS Client 可选地址
 
-客户端默认开启，`bs_client: null` 表示使用默认值；显式 `bs_client: {enabled: false}` 关闭入口。旧 `dsh` 仍被接受，新块非 null 时整块优先。完整后端配置使用 `config.settings.bs_client`；其中 `platform_public_url` 默认不注入，留空可正常登录并使用 Chat、会话及 Work/MCP。需要固定 origin 时在该字段显式设置；全局 `publicUrl` 继续服务其它部署用途，不再成为 DSH 使用前提。
+客户端基本接入始终开启，受管配置不再生成 `bs_client.enabled` 和 `dsh.enabled`。整块配置依次优先使用 `config.settings.bs_client`、`config.settings.dsh`、非 `null` 的根级 `bs_client`（包括 `{}`）、旧根级 `dsh`。只忽略所选块的顶层 `enabled`，保留可信代理、令牌期限、独立的 `credit_billing.enabled` 及 Gateway 内容安全设置。完整后端配置使用 `config.settings.bs_client`。其中 `platform_public_url` 默认不注入，留空可正常登录并使用 Chat、会话及 Work/MCP。需要固定 origin 时在该字段显式设置。全局 `publicUrl` 继续服务其它部署用途。
 
 公开 Host 必须连同端口保留。Chart 为前端/可选 Gateway 建立 headless peers Service，让后端按代理 Pod IP 验证可信协议来源。外部 TLS 终止代理须清理客户端转发头，并将实际边缘代理 CIDR 放入 `frontend.proxy.trustedForwardedCidrs`；不默认信任整个私网。自管 `config.existingConfigMap` 的用户须同步相应 BS Client 配置。

@@ -1,17 +1,33 @@
 {{- define "bisheng.backendDeployment" -}}
 {{- $root := index . 0 -}}{{- $name := index . 1 -}}{{- $value := index $root.Values $name -}}
+{{- $role := "" -}}
+{{- $component := $name -}}
+{{- if eq $name "worker" -}}
+{{- $role = index . 2 -}}
+{{- $component = printf "worker-%s" $role -}}
+{{- $value = mergeOverwrite (deepCopy $value) (get (default dict $value.roles) $role | default dict) -}}
+{{- end -}}
+{{- $workload := include "bisheng.component" (list $root $component) -}}
 {{ include "bisheng.runtimeDefaults" $root }}
 apiVersion: apps/v1
-kind: Deployment
+kind: {{ if eq $role "workflow" }}StatefulSet{{ else }}Deployment{{ end }}
 metadata:
-  name: {{ include "bisheng.component" (list $root $name) }}
+  name: {{ $workload }}
   labels: {{ include "bisheng.labels" $root | nindent 4 }}
 spec:
+{{- if eq $role "workflow" }}
+  serviceName: {{ $workload }}
+{{- else if eq $name "beat" }}
+  strategy: {type: Recreate}
+{{- end }}
   replicas: {{ $value.replicaCount }}
   selector:
     matchLabels:
       {{- include "bisheng.selectorLabels" $root | nindent 6 }}
       app.kubernetes.io/component: {{ $name }}
+{{- if $role }}
+      bisheng.io/worker-role: {{ $role }}
+{{- end }}
   template:
     metadata:
       annotations:
@@ -23,6 +39,9 @@ spec:
       labels:
         {{- include "bisheng.selectorLabels" $root | nindent 8 }}
         app.kubernetes.io/component: {{ $name }}
+{{- if $role }}
+        bisheng.io/worker-role: {{ $role }}
+{{- end }}
     spec:
       automountServiceAccountToken: false
       {{- with (concat $root.Values.global.imagePullSecrets $root.Values.imagePullSecrets) }}
@@ -44,8 +63,20 @@ spec:
 {{- if eq $name "backend" }}
           command: [sh, entrypoint.sh, api-managed]
           ports: [{name: http, containerPort: {{ $root.Values.backend.service.port }}}]
-{{- else if eq $name "worker" }}
-          command: [celery, -A, bisheng.worker.main, worker, -l, info, -P, threads, -c, {{ $value.concurrency | quote }}, -Q, "knowledge_celery,ocr_celery,workflow_celery,celery", -n, "worker@%h"]
+{{- else if eq $role "workflow" }}
+          # Keep the base route on ordinal 0. Waiting workflows are held in one process.
+          command: [sh, -ec]
+          args:
+            - |
+              ordinal=${BISHENG_WORKFLOW_POD##*-}
+              case "$ordinal" in
+                ''|*[!0-9]*) echo 'Invalid workflow Pod ordinal' >&2; exit 1 ;;
+                0) queue=workflow_celery ;;
+                *) queue=workflow_celery_$ordinal ;;
+              esac
+              exec celery -A bisheng.worker.main worker -l info -P threads -c {{ $value.concurrency }} -Q "$queue" -n workflow@%h
+{{- else if $role }}
+          command: [celery, -A, bisheng.worker.main, worker, -l, info, -P, threads, -c, {{ $value.concurrency | quote }}, -Q, {{ index . 3 | quote }}, -n, "{{ $role }}@%h"]
 {{- else if eq $name "linsight" }}
           command: [python, bisheng/linsight/worker.py, --worker_num, {{ $value.workerCount | quote }}, --max_concurrency, {{ $value.maxConcurrency | quote }}]
 {{- else }}
@@ -58,6 +89,10 @@ spec:
             - {name: BISHENG_API_WORKERS, value: {{ $root.Values.backend.workers | quote }}}
 {{- end }}
             {{- with $value.extraEnv }}{{ toYaml . | nindent 12 }}{{ end }}
+{{- if eq $role "workflow" }}
+            - name: BISHENG_WORKFLOW_POD
+              valueFrom: {fieldRef: {fieldPath: metadata.name}}
+{{- end }}
           volumeMounts:
             {{- include "bisheng.backendMounts" $root | nindent 12 }}
             - {name: data, mountPath: /app/data}

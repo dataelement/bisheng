@@ -22,14 +22,6 @@ spec:
 {{- if and (eq .Values.frontend.service.type "NodePort") .Values.frontend.service.nodePort }}
       nodePort: {{ .Values.frontend.service.nodePort }}
 {{- end }}
-{{- if .Values.frontend.service.clientPort }}
-    - name: client
-      port: {{ .Values.frontend.service.clientPort }}
-      targetPort: client
-{{- if and (eq .Values.frontend.service.type "NodePort") .Values.frontend.service.clientNodePort }}
-      nodePort: {{ .Values.frontend.service.clientNodePort }}
-{{- end }}
-{{- end }}
 {{- if .Values.runtime.enabled }}
 ---
 apiVersion: v1
@@ -52,7 +44,7 @@ spec:
       app.kubernetes.io/component: frontend
   policyTypes: [Ingress]
   ingress:
-    - ports: [{protocol: TCP, port: {{ .Values.frontend.service.port }} }{{ if .Values.frontend.service.clientPort }}, {protocol: TCP, port: {{ .Values.frontend.service.clientPort }}}{{ end }}]
+    - ports: [{protocol: TCP, port: {{ .Values.frontend.service.port }} }]
     - from:
         - podSelector:
             matchExpressions:

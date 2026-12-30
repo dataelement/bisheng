@@ -37,18 +37,20 @@ def available_port():
         return sock.getsockname()[1]
 
 
-@pytest.mark.parametrize("template", ["default.conf", "websocket.conf"])
 @pytest.mark.parametrize("tls", [False, True], ids=["one-proxy-http", "two-proxies-https"])
 @pytest.mark.parametrize("configured", [False, True], ids=["request-origin", "fixed-origin"])
-async def test_real_nginx_preserves_public_origin(template, tls, configured, tmp_path, monkeypatch):
+async def test_real_nginx_preserves_public_origin(tls, configured, tmp_path, monkeypatch):
     binary = os.environ.get("NGINX_BIN")
     if not binary:
         pytest.skip("Set NGINX_BIN to exercise the real proxy")
     root = Path(__file__).resolve().parents[4]
     template_root = Path(os.environ.get("BISHENG_NGINX_TEMPLATE_ROOT", root / "docker/nginx/conf.d"))
-    source = (template_root / template).read_text()
+    source = (template_root / "default.conf").read_text()
     maps = "\n".join(re.findall(r"(?:geo|map)\s+[^{}]+\{[^{}]+\}", source))
-    directives = "\n".join(re.findall(r"proxy_set_header\s+[^;]+;", source))
+    # Use only the browser API headers. Object auth and runtime callbacks
+    # depend on variables scoped to their own locations.
+    api = source.split("location ~ ^(/workspace)?/api(/|$) {", 1)[1].split("}", 1)[0]
+    directives = "\n".join(re.findall(r"proxy_set_header\s+[^;]+;", api))
     assert "proxy_set_header Host" in directives
     inner_port, outer_port = available_port(), available_port()
     public_origin = f"{'https' if tls else 'http'}://work.example:{outer_port if tls else inner_port}"
@@ -117,6 +119,7 @@ async def test_real_nginx_preserves_public_origin(template, tls, configured, tmp
             }}
         }}"""
     config = tmp_path / "nginx.conf"
+    (tmp_path / "logs").mkdir()
     config.write_text(f"""
         daemon off; master_process off; pid {tmp_path}/nginx.pid;
         error_log {tmp_path}/error.log;
@@ -125,6 +128,9 @@ async def test_real_nginx_preserves_public_origin(template, tls, configured, tmp
             access_log off;
             client_body_temp_path {tmp_path}/body;
             proxy_temp_path {tmp_path}/proxy;
+            fastcgi_temp_path {tmp_path}/fastcgi;
+            uwsgi_temp_path {tmp_path}/uwsgi;
+            scgi_temp_path {tmp_path}/scgi;
             {maps}
             server {{
                 listen 127.0.0.1:{inner_port};
