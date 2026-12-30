@@ -1,52 +1,31 @@
 # 部署与运维
 
-BiSheng 采用 Docker Compose 编排全部基础设施和应用服务。生产环境通过 `docker/docker-compose.yml` 一键拉起 9 个容器，覆盖数据库、缓存、向量存储、全文检索、对象存储、后端 API、异步 Worker 和前端。本地开发时可选择混合部署模式：存储层保留 Docker 容器运行，后端和前端从源码启动，避免每次代码变更都要重建镜像。配置系统支持多层合并（YAML 文件、环境变量、数据库配置、Redis 缓存），密码字段通过 Fernet 加密保护。
+BiSheng 提供 [Docker Compose](../../docker/README.md) 和 [Kubernetes Helm](../../docker/helm/bisheng/README.md) 两种标准部署方式。下表对应 3.2.0-beta2，镜像版本分别以 [.env.example](../../docker/.env.example) 和 [Chart values](../../docker/helm/bisheng/values.yaml) 为准。详见[网络拓扑、资源差异与优化建议](../../features/v3.2.0-beta2/027-deployment-optimization/design.md)。
 
 ## 容器清单
 
-`docker/docker-compose.yml` 定义了以下 9 个服务：
+Compose 默认开启 `app-runtime`，共 18 个服务定义，含两个一次性初始化任务。Gateway 另加两个服务，FT 另加一个。Helm 的初始化任务和常驻进程分开编排。
 
-| 容器名 | 镜像 | 端口映射 | 职责 |
-|--------|------|---------|------|
-| `bisheng-mysql` | `mysql:8.0` | 3306:3306 | 关系型数据存储，默认密码 `1234`，数据库 `bisheng` |
-| `bisheng-redis` | `redis:7.0.4` | 6379:6379 | 缓存、Celery Broker、会话存储 |
-| `bisheng-backend` | `dataelement/bisheng-backend:v2.4.0` | 7860:7860 | FastAPI 后端 API，通过 `entrypoint.sh api` 启动 |
-| `bisheng-backend-worker` | `dataelement/bisheng-backend:v2.4.0` | (无) | Celery 全部 Worker + Beat，通过 `entrypoint.sh worker` 启动 |
-| `bisheng-frontend` | `dataelement/bisheng-frontend:v2.4.0` | 3001:3001 | Nginx 托管前端静态资源 |
-| `bisheng-milvus-etcd` | `quay.io/coreos/etcd:v3.5.5` | (无) | Milvus 元数据存储（ETCD） |
-| `bisheng-milvus-minio` | `minio/minio:RELEASE.2023-03-20T20-16-18Z` | 9100:9000 | Milvus 数据存储（MinIO），同时作为业务对象存储。管理台端口 9001 不对外映射，见 [对象存储凭证与端口](#对象存储凭证与端口) |
-| `bisheng-milvus-standalone` | `milvusdb/milvus:v2.5.10` | 19530:19530, 9091:9091 | 向量数据库，依赖 ETCD 和 MinIO |
-| `bisheng-es` | `bitnamilegacy/elasticsearch:8.12.0` | 9200:9200, 9300:9300 | 全文检索引擎 |
+两套部署在同一入口处理 HTTP 和 WebSocket。标准 Compose Nginx 只监听 3001。启用 Gateway 时，前端公开 API（含微调上传、建任务）经过 Gateway，关闭时直达 Backend。上传文件走限定路径和请求类型的流式路由，Backend 直接访问所登记的 FT 服务，内部回调不经过公开入口。Compose 宿主机 7860 的直连路径独立保留。详见[部署拓扑](../../docker/deployment-topology.md)。
+
+| 用途 | Compose 服务及网络 | Helm 运行方式 |
+| --- | --- | --- |
+| 平台与工作台 | `frontend:3001` 承载 `/`、`/workspace/` 和 API 转发 | 同一 HTTP Service，Ingress 或 NodePort 指向该端口 |
+| API 与异步任务 | `backend:7860`、`backend_worker`。前者默认也发布宿主机 7860 | API、Celery 各角色、Beat 和灵思独立运行 |
+| 数据与授权 | `mysql`、`redis`、`openfga`、`mysql-init`、`openfga-migrate` | 可使用外部服务。OpenFGA 使用独立数据存储 |
+| 检索与对象存储 | `elasticsearch`、`milvus`、`etcd`、`minio`。MinIO API 默认映射 `127.0.0.1:9100 → 9000` | 内置或外接。内置 Milvus 依赖 etcd 和对象存储 |
+| 代码执行 | `code-runner-1/2`，API 和 Worker 通过独立网络 `bisheng-runner` 访问 | 沙箱 StatefulSet 默认两个副本 |
+| Vibe | `runtime-manager`、`app-proxy`、`egress-proxy`、`docker-socket-proxy` | 运行控制面、准入服务和隔离的执行空间 |
+| 商业网关 | `gateway`、`gateway-db-init`，显式启用 | `gateway.enabled`，配套许可证与数据库初始化 |
+| 微调 | `ft_server:8000`，执行 `bash docker/install.sh --ft` | `ft.enabled` 或登记外部服务，见 [FT 部署说明](../../docker/helm/bisheng/README.md#模型微调-ft) |
 
 ### 服务依赖关系
 
-```
-bisheng-backend
-  ├── depends_on: mysql (healthy)
-  └── depends_on: redis (healthy)
-
-bisheng-backend-worker
-  ├── depends_on: mysql (healthy)
-  └── depends_on: redis (healthy)
-
-bisheng-frontend
-  └── depends_on: backend
-
-bisheng-milvus-standalone
-  ├── depends_on: etcd
-  └── depends_on: minio
-```
+Compose 中 MySQL 就绪后先运行 `mysql-init` 和 `openfga-migrate`，再启动 OpenFGA。API 等待 MySQL、Redis 和 MinIO 健康，以及 OpenFGA 启动。Worker 还要等待 API 健康。Milvus 依赖 etcd 和 MinIO。FT 独立启动，按[微调配置](../../docker/README.md#模型微调-bisheng-ft可选)准备只读模型和可写任务目录，再在平台登记。
 
 ### 可选服务
 
-模型微调 `bisheng-ft` 已恢复为主编排文件的 `ft` profile（默认关闭），通过 `bash docker/install.sh --ft` 启用。沿用 `ft_server` 服务名、NVIDIA GPU 预留和旧版模型/训练输出挂载路径；配置及平台服务登记见 [部署说明](../../docker/README.md#模型微调-bisheng-ft可选)。
-
-附加 Compose 文件：
-
-| 文件 | 容器名 | 镜像 | 端口 | 用途 |
-|------|--------|------|------|------|
-| `docker-compose-uns.yml` | `bisheng-unstructured` | `dataelement/bisheng-unstructured:v0.0.3.14` | 10001 | 非结构化文档解析服务 |
-| `docker-compose-office.yml` | `bisheng-office` | `onlyoffice/documentserver:7.1.1` | 8701:80 | OnlyOffice 文档预览与编辑 |
+OnlyOffice 通过 [docker-compose-office.yml](../../docker/docker-compose-office.yml) 单独部署，默认发布 `8701:80`。启用前按照[报告编辑说明](../../docker/README.md#onlyoffice-报告编辑的-jwt-配置)配置 JWT 和回调。
 
 ## 配置系统
 
@@ -281,21 +260,15 @@ npm start -- --host 0.0.0.0   # 端口 3001，API 代理到 localhost:7860
 
 ## Celery Worker 启动模式
 
-`docker/bisheng/entrypoint.sh` 通过第一个参数控制启动模式，支持 7 种运行方式：
+[Compose 启动脚本](../../docker/bisheng/entrypoint.sh) 的 `worker` 模式在一个容器中运行 `min_worker`（100 线程，订阅知识、OCR、工作流、通用四个队列）、灵思 Worker 和 Beat。不可直接复制整个容器扩容，否则会同时复制定时调度和工作流消费者。单独启动时的模式有 `knowledge`、`knowledge_ocr`、`workflow`、`default`、`beat` 和 `linsight`。
 
-| 模式 | 命令 | 队列 | 并发数 | 说明 |
-|------|------|------|--------|------|
-| `api` | `uvicorn bisheng.main:app` | -- | 8 workers | FastAPI 服务器（默认模式） |
-| `knowledge` | `celery ... worker -Q knowledge_celery` | `knowledge_celery` | 20 线程 | 知识库文档解析、Embedding 生成 |
-| `workflow` | `celery ... worker -Q workflow_celery` | `workflow_celery` | 100 线程 | 工作流 DAG 执行 |
-| `beat` | `celery ... beat` | -- | -- | 定时任务调度器 |
-| `default` | `celery ... worker -Q celery` | `celery` | 100 线程 | 遥测统计等默认任务 |
-| `linsight` | `python bisheng/linsight/worker.py` | -- | 4 worker / 5 并发 | 灵思 Agent 独立进程 |
-| `worker` | 以上全部（除 api） | 全部 | -- | 一次性启动全部 Worker + Beat |
+Helm 按队列拆分进程，默认单独启动知识、通用、工作流三种 Worker。独立 OCR 由 `config.settings.knowledge_file_worker.ocr_queue_enabled` 控制。工作流 Pod 的序号 0 监听 `workflow_celery`，序号 N 大于 0 时监听 `workflow_celery_N`。既有 Redis 绑定和进程内等待状态决定了每个队列只能有一个消费者。扩缩容和迁移见 [Helm Worker 说明](../../docker/helm/bisheng/README.md#worker-和入口迁移)。
 
 ### 定时任务（Beat Schedule）
 
-在 `CeleryConf`（`src/backend/bisheng/core/config/settings.py`）中定义的默认定时任务：
+标准 Helm 的 Beat 使用单副本 `Recreate`，在 Deployment 更新时先停止旧 Pod，允许短暂停调。该策略不处理跨 release 的调度冲突，也不能替代任务本身的幂等控制。
+
+默认定时任务举例。完整配置见 [CeleryConf](../../src/backend/bisheng/core/config/settings.py) 和 [Worker 调度配置](../../src/backend/bisheng/worker/config.py)。
 
 | 任务标识 | Celery Task 路径 | 调度时间 | 说明 |
 |---------|-----------------|---------|------|
@@ -303,7 +276,7 @@ npm start -- --host 0.0.0.0   # 端口 3001，API 代理到 localhost:7860
 | `telemetry_mid_knowledge_increment` | `bisheng.worker.telemetry.mid_table.sync_mid_knowledge_increment` | 每日 00:30 | 知识库增量遥测统计 |
 | `telemetry_sync_mid_app_increment` | `bisheng.worker.telemetry.mid_table.sync_mid_app_increment` | 每日 00:30 | 应用增量遥测统计 |
 | `telemetry_sync_mid_user_interact_dtl` | `bisheng.worker.telemetry.mid_table.sync_mid_user_interact_dtl` | 每日 00:30 | 用户交互明细统计 |
-| `sync_information_article` | `bisheng.worker.information.article.sync_information_article` | 每日 05:30 | 同步情报中心文章 |
+| `dispatch_information_article_poll` | `bisheng.worker.information.article.dispatch_information_article_poll` | 每 30 分钟 | 调度情报中心文章轮询 |
 
 ## 运维管理脚本
 
@@ -314,7 +287,7 @@ npm start -- --host 0.0.0.0   # 端口 3001，API 代理到 localhost:7860
 | `logs` | `bash scripts/deploy.sh logs backend [-n 200]` | 实时跟踪容器日志 |
 | `version` | `bash scripts/deploy.sh version [v3.0.0]` | 查看或修改镜像版本号 |
 | `exec` | `bash scripts/deploy.sh exec backend` | 进入容器 Shell |
-| `update` | `bash scripts/deploy.sh update [backend]` | 拉取最新镜像并重启 |
+| `update` | `bash scripts/deploy.sh update [backend]`，单独更新微调用 `bash scripts/deploy.sh update ft` | 拉取配置的镜像并更新选定服务 |
 | `restart` | `bash scripts/deploy.sh restart [backend worker]` | 重启指定服务 |
 
 支持的 service 别名：`backend`、`worker`（backend_worker）、`frontend`、`mysql`、`redis`、`es`（elasticsearch）、`minio`、`milvus`、`etcd`。
@@ -473,14 +446,14 @@ ownership）。横向扩容时按下表核对。
 
 **关键约束：不要用共享卷在节点间传递业务数据。** 权威存储只有 MySQL/DM8、Redis、MinIO 三处；节点
 本地磁盘（`/app/data`、进程缓存目录）一律视为可随时丢弃的缓存。这条已写入架构宪法
-[C8](../constitution.md#c8-no-shared-state-on-the-local-filesystem)。单机 compose 下 `backend` 与
+[C8](../constitution.md)。单机 compose 下 `backend` 与
 `backend_worker` 共享同一个 `/app/data`，会让「跨进程传文件」看起来能用——这是巧合，不是保证。
 
 ## 备份
 
-权威存储只有三处，备份也只看这三处：**MySQL / DM8**（全部业务元数据）、**MinIO**（知识库文件、
-灵思技能 bundle、托管应用代码包等对象）、**Redis**（缓存与队列，可丢，重启后自愈）。节点本地磁盘
-（`/app/data`、进程缓存目录）不在备份范围内——它们是缓存，见上文「多节点部署」。
+平台备份需覆盖 **MySQL / DM8** 的业务元数据和 **MinIO** 的知识库文件、灵思技能包及托管应用代码包。迁移前排空 **Redis** 中的任务，核对队列和会话状态。各进程的 `/app/data` 是可重建的缓存，见上文「多节点部署」。
+
+启用 FT 后，先结束训练和推理，再单独备份 `/data/jobs` 对应的任务目录或持久卷、基座模型和服务配置。回退时要配套恢复，平台的数据库备份不包含训练产物。
 
 装了应用工场运行时层的环境**多一处**：托管应用的 SQLite 库放在 runtime-manager 所在机器的本机磁盘
 （`{data_root}/apps/{app_id}/db/`），既不在 MySQL 也不在 MinIO 里，平台本体的备份**覆盖不到它**。

@@ -4,6 +4,8 @@ import contextlib
 import io
 import json
 import os
+import re
+import secrets
 import subprocess
 from pathlib import Path
 from unittest import mock
@@ -55,9 +57,25 @@ def test_gateway_fresh_install_and_retry_preserve_identities_and_credentials(ins
     assert document.sources[("sso_sync", "gateway_hmac_secret")] == "BISHENG_GATEWAY_HMAC_SECRET"
     assert document.data["sso_sync"]["gateway_hmac_secret"] == env["BISHENG_GATEWAY_HMAC_SECRET"]
     nginx = Path(env["BISHENG_NGINX_CONF_DIR"])
-    assert "proxy_pass http://gateway:8080;" in (nginx / "default.conf").read_text()
-    assert "proxy_pass http://gateway:8080;" in (nginx / "websocket.conf").read_text()
-    assert "proxy_pass http://backend_server;" in (nginx / "default.conf").read_text()
+    assert not (nginx / "websocket.conf").exists()
+    default = (nginx / "default.conf").read_text()
+    assert re.findall(r"listen (\d+);", default) == ["3001"]
+    blocks = re.findall(r"location ([^{\n]+) \{([^{}]+)\}", default)
+    public = [body for location, body in blocks if "/api" in location]
+    assert len(public) == 4
+    assert all("proxy_pass http://gateway:8080;" in body for body in public)
+    ft = next(body for location, body in blocks if "/finetune/" in location)
+    for directive in (
+        "client_max_body_size 2100m;",
+        "proxy_request_buffering off;",
+        "proxy_read_timeout 1800s;",
+        "proxy_send_timeout 1800s;",
+    ):
+        assert directive in ft
+    for route in ("@apps_unavailable", "^~ /internal/app-runtime/v2/material-access/"):
+        assert "proxy_pass http://backend_server;" in dict(blocks)[route]
+    assert "proxy_pass $bs_object_backend;" in default
+    assert "bisheng-ft-upload" in {r["id"] for r in gateway["spring"]["cloud"]["gateway"]["routes"]}
     snapshot = {p: p.read_bytes() for p in bundle.rglob("*") if p.is_file()}
     env_snapshot = (root / "docker/.env").read_bytes()
     result = run()
@@ -70,6 +88,82 @@ def test_gateway_fresh_install_and_retry_preserve_identities_and_credentials(ins
     assert next(i for i, c in enumerate(starts) if c[-1:] == ["gateway"]) < next(
         i for i, c in enumerate(starts) if c[-2:] == ["up", "-d"]
     )
+
+
+def test_gateway_upgrade_preserves_legacy_bundle_and_site_routes(install):
+    root, _env, run, calls, values = install
+    template = root / "docker/gateway/config/application.yml"
+    current = yaml.safe_load(template.read_text())
+    routes = current["spring"]["cloud"]["gateway"]["routes"]
+    routes.remove(next(route for route in routes if route["id"] == "bisheng-ft-upload"))
+    http = next(route for route in routes if route["id"] == "bisheng-http")
+    http["uri"] = "http://local-backend:7999"
+    site_ft = {
+        "id": "site-ft",
+        "order": -1,
+        "uri": "http://custom:8000",
+        "predicates": ["Path=/api/v1/finetune/**"],
+        "filters": [{"name": "SiteAuth"}],
+    }
+    routes.append(site_ft)
+    routes.insert(routes.index(http), {"id": "site-first", "uri": http["uri"], "predicates": ["Path=/api/**"]})
+    routes.append({"id": "site", "uri": "http://custom:8000", "predicates": ["Path=/site/**"]})
+    template.write_text(yaml.safe_dump(current))
+    result = run()
+    assert result.returncode == 0, result.stderr
+    before = saved_env(root)
+    source = Path(before["BISHENG_CREDENTIALS_DIR"]) / "gateway-application.yml"
+    snapshot = source.read_bytes()
+    template.write_bytes((ROOT / "docker/gateway/config/application.yml").read_bytes())
+    license_file = root / "license.txt"
+    license_file.write_text("fixture-license")
+    result = run("--gateway", "--license-file", str(license_file), "--public-url", "https://example.org")
+    assert result.returncode == 0, result.stderr
+    updated = saved_env(root)
+    assert updated["BISHENG_CREDENTIAL_REVISION"] == before["BISHENG_CREDENTIAL_REVISION"]
+    overlay = Path(updated["BISHENG_GATEWAY_ROUTES_FILE"])
+    assert overlay.stat().st_mode & 0o777 == 0o640
+    assert values["redis"]["_expected"] not in overlay.read_text()
+    rendered = yaml.safe_load(overlay.read_text())
+    merged = rendered["spring"]["cloud"]["gateway"]["routes"]
+    assert rendered == {"spring": {"cloud": {"gateway": {"routes": merged}}}}
+    upload = next(route for route in merged if route["id"] == "bisheng-ft-upload")
+    assert upload["uri"] == http["uri"] and not upload.get("filters")
+    assert [route for route in merged if route != upload] == routes
+    ordered = [route["id"] for route in sorted(merged, key=lambda route: route.get("order", 0))]
+    index = ordered.index("bisheng-http")
+    assert ordered[index - 3 : index] == ["site-ft", "site-first", "bisheng-ft-upload"]
+    result = run()
+    assert result.returncode == 0, result.stderr
+    assert saved_env(root) == updated
+    assert source.read_bytes() == snapshot
+    assert sum("prepare" in c for c in calls()) == 1
+
+
+def test_gateway_upgrade_stops_before_switching_custom_http_policy(install):
+    root, _env, run, calls, values = install
+    template = root / "docker/gateway/config/application.yml"
+    config = yaml.safe_load(template.read_text())
+    routes = config["spring"]["cloud"]["gateway"]["routes"]
+    routes.remove(next(route for route in routes if route["id"] == "bisheng-ft-upload"))
+    http = next(route for route in routes if route["id"] == "bisheng-http")
+    http["filters"].append({"name": "SitePolicy"})
+    template.write_text(yaml.safe_dump(config))
+    result = run()
+    assert result.returncode == 0, result.stderr
+    before = saved_env(root)
+    source = Path(before["BISHENG_CREDENTIALS_DIR"]) / "gateway-application.yml"
+    snapshot = source.read_bytes()
+    template.write_bytes((ROOT / "docker/gateway/config/application.yml").read_bytes())
+    license_file = root / "license.txt"
+    license_file.write_text("fixture-license")
+    count = len(calls())
+    result = run("--gateway", "--license-file", str(license_file), "--public-url", "https://example.org")
+    assert result.returncode != 0 and "Gateway 路由合并失败" in result.stderr
+    assert values["redis"]["_expected"] not in result.stderr + result.stdout
+    assert saved_env(root)["BISHENG_NGINX_CONF_DIR"] == before["BISHENG_NGINX_CONF_DIR"]
+    assert not any("up" in c for c in calls()[count:])
+    assert source.read_bytes() == snapshot
 
 
 def test_gateway_can_be_enabled_after_plain_install_and_disabled_without_rotation(install):
@@ -118,6 +212,7 @@ def test_gateway_invalid_license_is_not_reported_as_success_and_preserves_creden
     result = run("--gateway", "--license-file", str(license_file), "--public-url", "http://192.0.2.10:3001")
     assert result.returncode != 0
     assert "Gateway 许可校验未通过" in result.stderr
+    assert not any("up" in c and "frontend" in c for c in calls())
     assert "此次部署脚本执行成功" not in result.stdout
     before = saved_env(root)
     env["GATEWAY_LICENSE_RESULT"] = "ready"
@@ -180,7 +275,8 @@ def test_gateway_database_initializer_uses_protected_mysql_credentials_and_check
     schema = tmp_path / "schema.sql"
     schema.write_text("CREATE DATABASE IF NOT EXISTS bisheng_gateway;\n")
     root_client = tmp_path / "mysql-client.cnf"
-    root_client.write_text('[client]\nuser=root\npassword="fixture-root-password"\n')
+    root_password = secrets.token_hex(16)
+    root_client.write_text(f"[client]\nuser=root\npassword={root_password}\n")
     root_client.chmod(0o600)
     copy = tmp_path / "init.sh"
     copy.write_text(
@@ -220,7 +316,8 @@ if '--execute=SELECT 1' in a and os.getenv('FAIL_BUSINESS_LOGIN'):sys.exit(1)
     assert all(c["args"][0] == "--defaults-extra-file=" + str(root_client) for c in calls[:2])
     assert "CREATE USER IF NOT EXISTS" in calls[1]["sql"]
     assert "ALTER USER" not in calls[1]["sql"]
-    assert password not in result.stdout + result.stderr + json.dumps([c["args"] for c in calls])
+    output = result.stdout + result.stderr + json.dumps([c["args"] for c in calls])
+    assert password not in output and root_password not in output
     assert "NO_BACKSLASH_ESCAPES" in " ".join(calls[1]["args"])
     assert not Path(calls[2]["args"][0].partition("=")[2]).exists()
     result = subprocess.run(["bash", str(copy)], env=dict(env, FAIL_BUSINESS_LOGIN="1"), capture_output=True, text=True)

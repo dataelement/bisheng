@@ -27,9 +27,6 @@ spec:
           imagePullPolicy: {{ .Values.frontend.image.pullPolicy }}
           ports:
             - {name: http, containerPort: {{ .Values.frontend.service.port }}}
-{{- if .Values.frontend.service.clientPort }}
-            - {name: client, containerPort: {{ .Values.frontend.service.clientPort }}}
-{{- end }}
 {{- if .Values.runtime.enabled }}
             - {name: internal-tls, containerPort: {{ .Values.global.internalPlatformPort }}}
 {{- end }}

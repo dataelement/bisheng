@@ -1,5 +1,7 @@
 # BiSheng 全新部署
 
+按需查看 [Compose 与 Helm 网络拓扑和可选组件](deployment-topology.md) 及 [3.2.0-beta2 部署评审与优化方案](../features/v3.2.0-beta2/027-deployment-optimization/design.md)。
+
 > v3.2.0-beta2 默认关闭知识库网页导入和 OpenAPI `file_url` 的内网访问。依赖内部站点或内网签名链接的部署请先阅读[升级说明](../docs/upgrades/v3.2.0-beta2.md)。
 
 > 3.2.0-beta2 配套镜像内置 Vibe 默认环境，install.sh 自动准备当前架构镜像，后端迁移后自动登记环境。无需 catalog 文件、宿主隔离工具、descriptor 或证明。该行为需使用包含本次改动的成套镜像；旧 tag 不会因更新脚本自动获得能力。
@@ -33,6 +35,14 @@ bash docker/install.sh --gateway \
 ```
 
 Gateway 与基础服务位于同一个 Compose 文件，通过 `gateway` profile 启用。脚本配置 license、共享密钥、数据库初始化及 Nginx 的 API/WebSocket 转发。显式启用时必须提供可读、非空的 license；交互终端缺少路径时提示输入，非交互缺失则停止。安装器等待 Gateway 授权状态接口就绪，许可无效或过期时不会报告部署成功。
+
+标准 Nginx 在 `3001` 同时处理 HTTP 和 WebSocket。启用 Gateway 后，`/api/` 与 `/workspace/api/` 的微调请求也经过 Gateway。只有发往 `/api/v1/finetune/job/file`、`/api/v1/finetune/dataset-catalog/files` 的 POST 表单文件上传使用独立的 `bisheng-ft-upload` 路由，避免将整个文件缓存为字符串。建任务、导入和转换仍用通用路由。Backend 直接访问登记的 FT 地址。宿主机 `7860` 的现有直连映射保持不变。
+
+升级请使用本版安装器与配套模板，备份 `.env`、凭据目录和原代理配置。正式运行时，安装器用后端镜像在无网络的临时容器中检查已挂载的 Gateway 配置。旧包缺少上传路由时，安装器会把它插在通用路由 `bisheng-http` 的正前方，沿用该路由的优先级和上游。原先优先匹配的现场规则仍然生效。安装器在凭据目录另存路由列表，通过 `BISHENG_GATEWAY_ROUTES_FILE` 只读挂载到 `/gateway-routes.yml`。原 `/application.yml`、密码和凭据版本不变。安装器遇到冲突的同名路由或自定义通用过滤器会停止，请核对现场策略。`--prepare-only` 只做预检。正式启动先检查 Gateway 许可，再重建 frontend。验证时要通过 `3001` 上传，检查授权结果、Gateway 路由及后端收到的文件，避免记录敏感请求体。
+
+跨目录升级会复用原数据目录的 `nginx/conf.d`。若旧版微调规则只匹配 `/api/`，请对照[新版模板](nginx/conf.d/default.conf)补齐 `/workspace/api/` 路径和重写规则，否则工作台上传仍受旧通用规则的大小和超时限制。
+
+新安装包已取消额外的 `8443` 监听。旧目录如含 `websocket.conf`，安装器保留并兼容该文件。升级时将自定义转发和 `env.websocket_url` 指向可处理 Upgrade 的公开入口，确认 HTTP 与双向 WebSocket 正常后，将旧文件备份在 `conf.d` 之外。回退时配套恢复旧 Compose、`.env` 与代理目录。
 
 后续重复执行会保留 `.env` 中的 Gateway 配置。使用 `--no-gateway` 可恢复直接转发；该选项不会删除数据，也不停止已经运行的 Gateway。
 
@@ -135,42 +145,58 @@ ARM 主机需要将每个启用服务的镜像替换为兼容 ARM 的 tag 或多
 
 ## 模型微调 bisheng-ft（可选）
 
-FT 默认关闭，通过同一 Compose 文件的 `ft` profile 部署。GPU 主机需要安装 NVIDIA 驱动和 NVIDIA Container Toolkit，确保 Docker 能使用 GPU。FT 使用独立版本 `cr.dataelem.com/dataelement/bisheng-ft:v0.5.0`，不要随平台版本修改；可在 `.env` 中用 `BISHENG_FT_IMAGE` 替换。2026-11-10 已只读确认该 CR tag 的 manifest 可获取，架构为 `linux/amd64`；本次未执行 GPU 训练验收。
+FT 默认关闭，按需启用 `ft` profile。安装器以 `docker/.env` 和命令行开关为准，忽略宿主机导出的 `COMPOSE_PROFILES`。请在文件中写明需要的 profile，安装器不接受通配符 `*`。下面的命令从仓库根目录执行。Kubernetes 用户见 [Helm 微调部署](helm/bisheng/README.md#模型微调-ft)。
+
+| 部署项 | 规则 |
+| --- | --- |
+| 镜像 | 直接使用 `cr.dataelem.com/dataelement/bisheng-ft:v1.0.0`（Linux amd64）或 `:v1.0.0-arm64`（Linux arm64）。FT 单独发版，不随平台换标签。2026-12-29 复核时 `latest` 仍是旧入口。 |
+| GPU | Linux 主机需 NVIDIA 驱动与 NVIDIA Container Toolkit。每个实例分配一张卡，`BISHENG_FT_GPU_ID` 默认 `0`。保持镜像自带的单进程入口。 |
+| 模型 | `${DOCKER_VOLUME_DIRECTORY:-.}/data/llm/<模型名>` 放完整权重，父目录只读挂到 `/models`。默认目录相对 `docker/`。`BISHENG_FT_MODELS` 可填逗号分隔的模型名，留空使用镜像目录中的全部候选模型。 |
+| 任务 | `data/finetune_output` 可写挂到 `/data/jobs`，保存任务状态、上传文件和训练产物。文件系统须支持文件锁，每实例独占任务目录。 |
+| 网络 | 默认只向宿主机 `127.0.0.1:8000` 发布。同栈后端走 `http://ft_server:8000`，不经过宿主机端口。跨主机时设置 `BISHENG_FT_BIND_IP` 为受控内网地址并限制访问来源，`BISHENG_FT_PORT` 可改发布端口。不要把训练接口发布到公网。 |
 
 ```bash
-# 仅准备配置（不拉取、不启动），也可直接省略 --prepare-only 部署：
+# 可选，先准备 .env，再按上表配置 GPU 和模型
 bash docker/install.sh --ft --prepare-only
+# 已有模型可直接启动，镜像不会自动下载权重
 bash docker/install.sh --ft
+docker compose -f docker/docker-compose.yml --profile ft ps ft_server
+docker compose -f docker/docker-compose.yml --profile ft logs --tail 100 ft_server
 ```
 
-已有 `.env` 无需覆盖：`--ft` 只将 `ft` 加入 `COMPOSE_PROFILES`，缺少 FT 新变量时使用上述镜像及端口 `8000`。需要自定义时，将 `BISHENG_FT_IMAGE`、`BISHENG_FT_PORT` 从 `.env.example` 补入已有 `.env`。后续无参数安装保留启用状态，Gateway 和 app-runtime 等其他 profile 也会保留。
+`--ft` 只追加 FT 开关，保留已有的 Gateway 和 app-runtime 选择。默认官方镜像在准备时按本机、正式安装和 `update ft` 时按 Docker 服务端架构选择。自定义镜像和已导出的 `BISHENG_FT_IMAGE` 优先，手工 Compose 请显式核对架构。基础离线包不含 FT，`--offline` 不与 FT 同用。离线 GPU 环境应另行导入相同架构的发布镜像与模型，按[独立部署指南](../docs/PRD/multimodal-finetune/毕昇模型微调部署与使用指南.md)接入。
 
-挂载目录继续沿用旧版路径（相对于 `DOCKER_VOLUME_DIRECTORY`）：
-
-- `bisheng-ft/config.yaml`：服务配置，默认连接同栈 Redis 的 DB 5。同栈 Redis 已启用密码（见下文“基础服务配置”），启用 FT 前须在此填入 Redis 账号和按 FT 镜像格式加密的密码。
-- `data/llm`：基座模型，需提前准备 FT 支持的模型文件。
-- `data/finetune_output`：训练日志、中间结果及微调模型，必须与基座模型目录分开。
-
-在平台“模型管理 → 模型微调 → FT服务管理”登记 FT 地址。同栈 backend 使用 `ft_server:8000`；部署在其他主机时，填写 backend/worker 可访问的 `GPU主机IP:8000`（修改发布端口后使用对应端口）。地址格式为 `IP或主机名:端口`。仅启动容器不会自动登记服务或准备基座模型。
+**验收和登记**　先从后端容器检查连通性、协议、GPU 及已就绪模型。`/health` 正常并不表示模型文件齐全。
 
 ```bash
-cd docker
-docker compose --profile ft ps ft_server
-docker compose --profile ft logs -f ft_server
-curl -f http://127.0.0.1:8000/health
-# 按需更新或重启 FT：
-bash ../scripts/deploy.sh update ft
-bash ../scripts/deploy.sh restart ft
-# 取消以后安装时的启用状态；已运行容器需显式停止：
-bash install.sh --no-ft --prepare-only
-docker compose --profile ft stop ft_server
+docker compose -f docker/docker-compose.yml exec -T backend python - <<'PY'
+import json, urllib.request
+for path in ("/health", "/v2.1/sft/gpu", "/v2.1/sft/model"):
+    with urllib.request.urlopen("http://ft_server:8000" + path, timeout=15) as r:
+        data = json.load(r)["data"]
+    if path == "/health":
+        assert data["contract_version"] == 2
+    elif not data:
+        raise SystemExit(f"{path} 未就绪")
+    print(path, "OK" if path.endswith("/gpu") else data)
+PY
 ```
 
-旧版 `docker-compose-ft.yml` 的部署入口改为主文件的 `--profile ft`，服务名仍为 `ft_server`、容器名仍为 `bisheng-ft-server`。基础部署不依赖 FT，也不会申请 GPU。
+用平台超级管理员或租户管理员进入「模型 → 模型微调 → 训练服务管理」，登记完整地址 `http://ft_server:8000`，点击「检测并同步模型」。外置训练服务器填写后端实际可达的 HTTP(S) 地址。不要填写容器内的 `localhost`、接口路径或凭据。每个租户使用独立训练服务及任务目录。上线前用小样本完成训练、重新加载和推理。
+
+**升级和停用**　旧版 `v0.5.0` 的 Redis 配置、启动脚本及容器目录已退出编排。先停止新任务，确认训练、推理都结束，备份旧配置、基座模型、训练输出和平台记录，保留旧镜像与旧编排用于回退。核对旧权重布局和历史产物兼容性，必要时给新服务单独分配目录。修改已有 `docker/.env` 的 `BISHENG_FT_IMAGE`，再执行下列相应命令。安装及更新脚本会拒绝已知旧标签，不会转换历史任务。
+
+```bash
+# 已部署平台仅更新 FT，先确认仓库已登录
+bash scripts/deploy.sh update ft
+# 停用时先停止现有容器，再移除持久化开关
+docker compose -f docker/docker-compose.yml --profile ft stop ft_server
+bash docker/install.sh --no-ft --prepare-only
+```
 
 ## 基础服务配置
 
-全新部署由客户提供 MySQL、Redis、MinIO、Elasticsearch、Milvus 密码，不内置可用默认密码。MySQL、Redis、Elasticsearch、Milvus（及统计 ES）至少 6 位；MinIO 原生密钥至少 8 位；不要求数字、字母和符号组合，仍拒绝占位符。数据目录默认位于 `docker/` 下，由 `DOCKER_VOLUME_DIRECTORY` 控制。平台使用专用网络 `bisheng-network`（可通过 `BISHENG_NETWORK_NAME` 修改），沙箱使用 `bisheng-sandbox`。
+全新部署由客户提供 MySQL、Redis、MinIO、Elasticsearch、Milvus 密码，不内置可用默认密码。MySQL、Redis、Elasticsearch、Milvus（及统计 ES）至少 6 位；MinIO 原生密钥至少 8 位；不要求数字、字母和符号组合，仍拒绝占位符。数据目录默认位于 `docker/` 下，由 `DOCKER_VOLUME_DIRECTORY` 控制。平台使用专用网络 `bisheng-network`（可通过 `BISHENG_NETWORK_NAME` 修改），沙箱使用 `bisheng-runner`。
 
 端口和资源需要满足 Compose 配置；Elasticsearch 的宿主机配置、外部模型及文档服务按实际环境准备。首次启动后仍需注册用户、配置模型。
 
@@ -192,6 +218,10 @@ docker compose logs gateway
 
 `backend_worker` 等待 `backend` 健康后启动，确保首次建表和迁移已完成。旧部署若在首次启动时出现 `permission_catalog_release` 表不存在，随后文件处理报 `knowledge_model_read_runtime_unconfigured`，应先确认 `backend` 已健康，再执行 `docker compose restart backend_worker`。仅容器显示运行不能证明 Worker 初始化成功。
 
+在仓库根目录执行 `bash scripts/deploy.sh help` 可查看服务、别名及对应 profile。`mysql-init`、`openfga-migrate`、`gateway-db-init` 是一次性任务。默认 `restart` 和 `update` 的目标仍为 `backend`、`backend_worker`、`frontend`，更新 backend 仍须提供知识工具升级确认参数。`logs` 和 `exec` 保留 backend 与 worker 两个目标。
+
+**单机 Worker 检查**　Compose 的 `backend_worker` 在同一容器启动 Celery、灵思和 Beat。后台进程退出后，Beat 仍可能让容器保持 `running`。在 `docker` 目录执行 `docker compose top backend_worker`，核对 `min_worker`、`bisheng/linsight/worker.py` 和 `celery … beat`，再用 `docker compose exec backend_worker celery -A bisheng.worker.main inspect active_queues -t 10` 检查四个队列。不要直接扩容整个容器，否则也会复制调度器。
+
 ## 其他部署方式
 
 - Vibe App 的 `app-runtime` profile 在全新部署默认启用。宿主隔离、基础运行镜像和容量等实际运行前提见[应用工场部署说明](../docs/architecture/14-app-factory-deployment.md)与[宿主隔离说明](../deploy/runtime-manager/README.md)。这些条件尚未满足时操作会明确失败，默认开关不替代运行准入。
@@ -200,9 +230,9 @@ docker compose logs gateway
 
 ## 默认客户端与依赖下载
 
-部署 YAML 使用 `bs_client`（旧 `dsh` 仍兼容）；两者同时存在时新块整块优先。`enabled` 默认开启，`platform_public_url` 可留空，登录、Chat、会话、Work 工具和技能按当前请求地址工作。需要固定公开地址时才配置它；URL 为不带路径的 HTTP(S) origin。
+部署 YAML 使用 `bs_client`，旧 `dsh` 仍兼容，同时存在时新块整块优先。后端忽略旧的 `enabled` 字段，客户端基本接入始终开启。`platform_public_url` 可留空，登录、Chat、会话、Work 工具和技能按当前请求地址工作。需要固定公开地址时才配置它，URL 为不带路径的 HTTP(S) origin。
 
-标准代理保留公开 Host 与端口。外部 TLS 终止代理应覆盖客户端转发头，并在 `nginx/conf.d/default.conf` 与 `websocket.conf` 的 `geo $bs_trusted_edge` 中登记其真实 IP/CIDR；无需为此填写客户端部署地址。后端仅信任 `bs_client.trusted_proxy_hosts` 声明的代理，默认 Compose 为 frontend/gateway。直接访问后端时不会相信任意客户端传入的转发头。
+标准代理保留公开 Host 与端口。外部 TLS 终止代理应覆盖客户端转发头，并在 `nginx/conf.d/default.conf` 的 `geo $bs_trusted_edge` 中登记其真实 IP/CIDR；无需为此填写客户端部署地址。后端仅信任 `bs_client.trusted_proxy_hosts` 声明的代理，默认 Compose 为 frontend/gateway。直接访问后端时不会相信任意客户端传入的转发头。
 
 全新在线部署在受控准备阶段从 PyPI（含 wheel 文件域名）与 npm 下载基础镜像未预装的包；`.env` 中 `BISHENG_RTM_BUILD_INDEX_URL`、`BISHENG_RTM_BUILD_NPM_REGISTRY` 可改为企业源。`BISHENG_RUNTIME_OFFLINE=true` 选择离线，缺包明确失败，不自动改用公网。安装/编译和正式运行继续使用既有出站限制。
 

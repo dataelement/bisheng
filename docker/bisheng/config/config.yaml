@@ -39,11 +39,10 @@ platform_auth:
 #   start_date: null  # 可选的实际采集支持起点；不自动回填历史数据
 
 # BS Client 默认开启，地址留空即可按当前请求使用；需要固定公开地址时再覆盖。
-# 配合包含本配置兼容变更的 beta1 后端镜像使用；旧顶层 dsh 仍可读取。
+# 兼容旧顶层 dsh。桌面访问始终可用，积分计费由 credit_billing.enabled 单独控制。
 bs_client:
 #   access_ttl_seconds: 300  # 访问令牌有效期（秒）
 #   session_ttl_seconds: 2592000  # 桌面会话绝对有效期（秒，30 天）
-  enabled: true
 #   client_id: "dsh-desktop"  # 固定协议值
 #   contract_version: "0.5.0"  # 固定协议值
   platform_public_url: null  # 可选固定 HTTP(S) origin，不带路径

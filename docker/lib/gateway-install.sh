@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Optional Gateway setup shared by online and offline installation.
 gateway_prepare() {
-  local license key volume candidate current target
+  local license key
   LICENSE_FILE="${LICENSE_FILE:-$(env_get "$ENV_FILE" BISHENG_GATEWAY_LICENSE_FILE)}"
   if [[ -z $LICENSE_FILE && -t 0 ]]; then
     IFS= read -r -p 'Gateway license 文件路径：' LICENSE_FILE || die 'Gateway 配置已取消'
@@ -24,21 +24,54 @@ gateway_prepare() {
       env_set "$ENV_FILE" "$key" "$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')"
     fi
   done
-  volume=$(env_get "$ENV_FILE" DOCKER_VOLUME_DIRECTORY); volume=${volume:-.}
+}
+
+gateway_prepare_nginx() {
+  local activation=$1 volume candidate current target rendered
+  [[ -n $GATEWAY_CHOICE ]] || return 0
+  volume=$(env_get "$activation" DOCKER_VOLUME_DIRECTORY); volume=${volume:-.}
+  if [[ $GATEWAY_CHOICE = false ]]; then
+    env_set "$activation" BISHENG_NGINX_CONF_DIR "${volume%/}/nginx/conf.d"
+    return
+  fi
   case "$volume" in /*) ;; *) volume="$SCRIPT_DIR/$volume" ;; esac
-  [[ -f $volume/nginx/conf.d/default.conf && -f $volume/nginx/conf.d/websocket.conf ]] \
+  [[ -f $volume/nginx/conf.d/default.conf ]] \
     || die '缺少 Gateway 所需的 Nginx 基础配置'
   mkdir -p "$SCRIPT_DIR/.generated/nginx"
   candidate=$(mktemp -d "$SCRIPT_DIR/.generated/nginx/gateway.XXXXXX")
   cp -R "$volume/nginx/conf.d/." "$candidate/"
-  awk '
-    /^[[:space:]]*location[[:space:]]/ { api = index($0, "^(/workspace)?/api") > 0 }
-    api { sub(/proxy_pass http:\/\/backend_server;/, "proxy_pass http://gateway:8080;") }
+  # Replace the copy, never write through a site's symlink to the original.
+  rendered=$(mktemp "$candidate/.rendered.XXXXXX")
+  # Older templates use a separate root-only fine-tuning location.
+  # Only public API locations may change upstream. Keep internal calls direct.
+  if ! awk '
+    $1 == "location" {
+      if (api) exit 1
+      api = index($3, "^(/workspace)?/api") == 1 || index($3, "^/api/v1/finetune/") == 1
+      if (!api && index($0, "/api/v1/finetune/")) exit 1
+      if ($3 == "^(/workspace)?/api(/|$)") generic = 1
+    }
+    api && $1 == "proxy_pass" {
+      if ($2 != "http://backend_server;" && $2 != "http://gateway:8080;") exit 1
+      sub(/http:\/\/backend_server;/, "http://gateway:8080;")
+      api = 0
+    }
     { print }
-  ' "$volume/nginx/conf.d/default.conf" > "$candidate/default.conf"
-  sed 's|proxy_pass http://backend:7860;|proxy_pass http://gateway:8080;|g' \
-    "$volume/nginx/conf.d/websocket.conf" > "$candidate/websocket.conf"
-  current=$(env_get "$ENV_FILE" BISHENG_NGINX_CONF_DIR)
+    END { if (api || !generic) exit 1 }
+  ' "$volume/nginx/conf.d/default.conf" > "$rendered"; then
+    rm -rf -- "$candidate"
+    die '无法识别 default.conf 的公开 API 转发，请对照本版模板合并自定义规则，未切换 Nginx 目录'
+  fi
+  mv "$rendered" "$candidate/default.conf"
+  # Legacy installations can still supply a local secondary server.
+  if [[ -f $volume/nginx/conf.d/websocket.conf ]]; then
+    printf '检测到旧 websocket.conf，将保留自定义入口。请核对 8443 调用方并迁至 3001。\n' >&2
+    rendered=$(mktemp "$candidate/.rendered.XXXXXX")
+    sed 's|proxy_pass http://backend:7860;|proxy_pass http://gateway:8080;|g' \
+      "$volume/nginx/conf.d/websocket.conf" > "$rendered"
+    mv "$rendered" "$candidate/websocket.conf"
+  fi
+  current=$(env_get "$activation" BISHENG_NGINX_CONF_DIR)
   target=$candidate
   # Keep an unchanged mount path stable; changed routes recreate frontend via Compose.
   if [[ $current = "$SCRIPT_DIR/.generated/nginx/gateway."* && -d $current ]] \
@@ -46,7 +79,35 @@ gateway_prepare() {
     target=$current
     rm -rf -- "$candidate"
   fi
-  env_set "$ENV_FILE" BISHENG_NGINX_CONF_DIR "$target"
+  env_set "$activation" BISHENG_NGINX_CONF_DIR "$target"
+}
+
+gateway_prepare_routes() {
+  local activation=$1 candidate current
+  [[ $GATEWAY_CHOICE == true ]] || return 0
+  # Existing deployments reuse the checked bundle. Render a Spring routes-only
+  # override with the installed backend image, without copying the Redis password.
+  candidate=$(mktemp "$credential_store/gateway-routes.XXXXXX")
+  if ! docker run --rm -i --pull=never --network none --read-only --ulimit core=0:0 \
+      --user "$(id -u):$(id -g)" \
+      --mount "type=bind,source=$BUNDLE/gateway-application.yml,target=/current.yml,readonly" \
+      --mount "type=bind,source=$SCRIPT_DIR/gateway/config/application.yml,target=/template.yml,readonly" \
+      --entrypoint python "$image" -I -B - /current.yml /template.yml \
+      < "$SCRIPT_DIR/gateway/upgrade-routes.py" > "$candidate"; then
+    rm -f -- "$candidate"
+    die 'Gateway 路由合并失败，请核对现用规则与本版微调上传路由，未修改现用凭据包'
+  fi
+  current=$(env_get "$activation" BISHENG_GATEWAY_ROUTES_FILE)
+  if [[ ! -s $candidate ]]; then
+    rm -f -- "$candidate"
+    if [[ -n $current ]]; then env_set "$activation" BISHENG_GATEWAY_ROUTES_FILE ''; fi
+  elif [[ $current == "$credential_store/gateway-routes."* && -f $current ]] && cmp -s "$candidate" "$current"; then
+    rm -f -- "$candidate"
+  else
+    chgrp "$secret_gid" "$candidate"
+    chmod 640 "$candidate"
+    env_set "$activation" BISHENG_GATEWAY_ROUTES_FILE "$candidate"
+  fi
 }
 
 gateway_start() {
@@ -58,7 +119,8 @@ gateway_start() {
   else
     compose up -d gateway
   fi
-  # install.sh recreates backend; reload nginx's cached upstream addresses too.
+  gateway_wait_ready
+  # Switch public routes only after Gateway is ready. Refresh cached upstreams too.
   compose up -d --no-deps --force-recreate frontend
 }
 

@@ -120,7 +120,14 @@ backend:
   service:
     port: 7860
 worker:
+  # Shared defaults. Each role can override replicaCount, concurrency and resources.
   replicaCount: 1
+  roles:
+    knowledge: {}
+    default: {}
+    workflow: {}
+    # Enabled by the OCR queue setting, an explicit ocr_celery route or an external ConfigMap.
+    ocr: {}
   image:
     repository: dataelement/bisheng-backend
     tag: v3.2.0-beta2
@@ -224,13 +231,6 @@ frontend:
   affinity: {}
   tolerations: []
   extraEnv: []
-  cache:
-    sizeLimit: 1Gi
-    existingClaim: ''
-    enabled: false
-    size: 20Gi
-    storageClass: null
-    accessMode: ReadWriteOnce
   startupProbe:
     httpGet:
       path: /
@@ -252,9 +252,7 @@ frontend:
   service:
     type: ClusterIP
     port: 3001
-    clientPort: 4001
     nodePort: 0
-    clientNodePort: 0
   proxy:
     trustedForwardedCidrs: [127.0.0.1/32, "::1/128"]
     readTimeoutSeconds: 300
@@ -620,6 +618,23 @@ openfga:
     periodSeconds: 30
     timeoutSeconds: 5
     failureThreshold: 6
+# Optional upstream GPU service. Use its published, architecture-specific manifests.
+ft:
+  enabled: false
+  image:
+    repository: cr.dataelem.com/dataelement/bisheng-ft
+    amd64: v1.0.0@sha256:f84c2979fc5ae1d50d609eb0174eca2d58af0e4a013e05803006ec8b8a9cc375
+    arm64: v1.0.0-arm64@sha256:6c129a7ae756c4036df578756c46880f4d05c5dfa63ca604c413544438cce65d
+  modelsExistingClaim: ''
+  jobsExistingClaim: ''
+  models: ''
+  nodeSelector:
+    kubernetes.io/os: linux
+    kubernetes.io/arch: amd64
+  tolerations: []
+  resources:
+    limits:
+      nvidia.com/gpu: 1
 gateway:
   resources:
     requests:
@@ -631,12 +646,6 @@ gateway:
   nodeSelector: {}
   affinity: {}
   tolerations: []
-  persistence:
-    enabled: true
-    existingClaim: ''
-    storageClass: null
-    accessMode: ReadWriteOnce
-    size: 10Gi
   enabled: false
   image:
     repository: cr.dataelem.com/dataelement/gateway

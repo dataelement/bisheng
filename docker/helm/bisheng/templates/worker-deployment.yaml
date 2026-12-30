@@ -1,1 +1,36 @@
-{{ include "bisheng.backendDeployment" (list . "worker") }}
+{{- $settings := .Values.config.settings -}}
+{{- $file := $settings.knowledge_file_worker | default dict -}}
+{{- $queues := dict "knowledge" "knowledge_celery" "default" "celery" "workflow" "workflow_celery" -}}
+{{- /* Keep the legacy consumer for opaque settings and explicit routes even when the file flag is off. */ -}}
+{{- $legacy := not (empty .Values.config.existingConfigMap) -}}
+{{- $celery := $settings.celery_task | default dict -}}
+{{- range $route := $celery.task_routers -}}
+{{- if kindIs "map" $route }}{{ $route = $route.queue }}{{ end -}}
+{{- if eq $route "ocr_celery" }}{{ $legacy = true }}{{ end -}}
+{{- end -}}
+{{- range $entry := $celery.beat_schedule -}}
+{{- if eq (default dict $entry.options).queue "ocr_celery" }}{{ $legacy = true }}{{ end -}}
+{{- end -}}
+{{- if has (lower (toString $file.ocr_queue_enabled)) (list "true" "1" "yes" "on" "t" "y") -}}
+{{- $ocr := dig "ocr_queue" "ocr_celery" $file -}}
+{{- if or (not (regexMatch "^[a-zA-Z0-9_.-]+$" $ocr)) (hasPrefix "workflow_celery" $ocr) (has $ocr (values $queues)) -}}
+{{- fail "knowledge_file_worker.ocr_queue must name a single queue distinct from knowledge, default and workflow queues" -}}
+{{- end -}}
+{{- if and $legacy (ne $ocr "ocr_celery") }}{{ $ocr = printf "%s,ocr_celery" $ocr }}{{ end -}}
+{{- $_ := set $queues "ocr" $ocr -}}
+{{- else if $legacy -}}
+{{- $_ := set $queues "ocr" "ocr_celery" -}}
+{{- end -}}
+apiVersion: v1
+kind: Service
+metadata: {name: {{ include "bisheng.component" (list . "worker-workflow") }}}
+spec:
+  clusterIP: None
+  selector:
+    {{- include "bisheng.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: worker
+    bisheng.io/worker-role: workflow
+{{- range $role, $queue := $queues }}
+---
+{{ include "bisheng.backendDeployment" (list $ "worker" $role $queue) }}
+{{- end }}

@@ -41,15 +41,15 @@ def test_docker_adapter_preserves_image_entrypoint_and_startup_inputs(tmp_path, 
     calls = []
 
     class Launcher:
-        def __init__(self, config, *, runner, checkpoint):
-            pass
+        def __init__(self, config, *, runner, checkpoint, clock):
+            assert clock is executor.clock
 
         def start(self, operation, delivery, **paths):
             calls.append((operation, delivery, paths))
             return {"exec_ref": "container-a", "target": {"host": "172.18.0.2", "port": 8080}}
 
     monkeypatch.setattr(module, "BundleLauncher", Launcher)
-    executor = adapter(tmp_path)
+    executor = adapter(tmp_path, clock=object())
     op = deepcopy(executor.platform.op)
     op["payload"] = {
         "resolved_delivery": {"mode": "image", "image_ref": "example/app@sha256:" + "a" * 64, "startup": {}}

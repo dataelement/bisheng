@@ -2038,7 +2038,7 @@
         "「现在几点？」的回复包含当天的日期或时间，并显示调用了「时间」工具",
         "点击「上线」后提示「上线成功」，页面约 1 秒后自动回到「应用」列表，该助手卡片的开关为上线状态；再次进入编辑页时右上角按钮为「下线」"
       ],
-      "failure_hint": "提示助手推理模型列表为空，或者画像生成失败并提示未配置助手画像自动优化模型：检查「用户可选模型」和其中的「其他模型配置」。内置工具列表为空：数据库初始化数据没有写入，请检查 backend 首次启动日志。调试预览一直转圈或立刻断开：nginx 没有配置 WebSocket Upgrade（conf.d/websocket.conf），或者 OpenFGA 不可用导致「No permission to use this app」；报模型错误：所选模型已下线或 API Key 失效。",
+      "failure_hint": "提示助手推理模型列表为空，或者画像生成失败并提示未配置助手画像自动优化模型：检查「用户可选模型」和其中的「其他模型配置」。内置工具列表为空：数据库初始化数据没有写入，请检查 backend 首次启动日志。调试预览一直转圈或立刻断开：nginx 没有配置 WebSocket Upgrade（conf.d/default.conf），或者 OpenFGA 不可用导致「No permission to use this app」；报模型错误：所选模型已下线或 API Key 失效。",
       "automation_hint": "GET /api/v1/llm/assistant，断言 llm_list 非空且 auto_llm.model_id 非空；GET /api/v1/tool?is_preset=1；POST /api/v1/assistant；POST /api/v1/assistant/status {id,status:1}；WS /api/v1/assistant/chat/{id}（调试对话使用数据库中已保存的配置，所以先 PUT /api/v1/assistant 保存，再发起对话；用 Playwright 时先 click 输入框再 fill，否则不会触发自动保存，工具不生效）。按文字定位侧栏时去掉空格（实际文案「构  建」）。",
       "covers": [
         "APP-013",
@@ -2780,7 +2780,7 @@
         "日常对话和深度研究都正常给出结果",
         "如果模型已设置价格：最后一步的已用值比第 3 步大"
       ],
-      "failure_hint": "已用一直显示「—」，或者对话报「客户端用量状态暂不可用」：多半是 Redis 版本低于 7，或者 celery default worker / beat 没起来，导致用量没有记账。看不到「剩余积分」：服务端关闭了 credit_billing.enabled 或 bs_client.enabled。用户没用过却提示「已达到本月用量上限」：积分分配中误配了额度 0，这不是模型故障，请到管理端「客户端」→「积分设置」调整额度。",
+      "failure_hint": "已用一直显示「—」，或者对话报「客户端用量状态暂不可用」：多半是 Redis 版本低于 7，或者 celery default worker / beat 没起来，导致用量没有记账。看不到「剩余积分」：检查服务端的 credit_billing.enabled。用户没用过却提示「已达到本月用量上限」：积分分配中误配了额度 0，这不是模型故障，请到管理端「客户端」→「积分设置」调整额度。",
       "automation_hint": "GET /api/v1/dsh/me/credits，断言 used 非 null；对话后 20 秒内再查，used 增加（模型有价格时）；GET /api/v1/workstation/config 检查 models[].pricing_hint。Playwright: 侧栏 [data-sidebar-credits]；[data-credits-remaining] 只在「设置」→「客户端」页的本月积分卡片里",
       "covers": [
         "OPN-001",
@@ -3275,18 +3275,18 @@
       "level": "必备",
       "condition": "",
       "why": "Celery beat 只驱动定时任务（权限补偿、知识库中断恢复、频道文章轮询、用量统计），停掉后当场没有任何界面报错，要过几分钟到几小时才在频道订阅等处间接表现，无法在一次验收操作中稳定暴露，归运维自检：确认 beat 进程恰好 1 个且日志有 Sending due task。",
-      "steps": "1) docker exec bisheng-backend-worker ps -ef | grep -c '[c]elery -A bisheng.worker.main beat' == 1（整个部署只能有 1 个 beat）；2) docker logs --since 2m bisheng-backend-worker 2>&1 | grep 'Sending due task' 至少出现 retry_failed_tuples（30s）、runtime_audit_reconcile（30s）、dsh-usage-projection（2s）之一；3) 2 分钟后 knowledge-processing-recovery（60s）也应出现。",
-      "expected": "恰好 1 个 beat 进程；2 分钟内有 Sending due task 日志",
+      "steps": "Compose 在 docker 目录执行 docker compose top backend_worker，查看 docker compose logs --since 2m backend_worker。Helm 执行 kubectl -n <命名空间> logs -l app.kubernetes.io/instance=<发布名>,app.kubernetes.io/component=beat -c beat --since=2m。核对 Sending due task 日志和 INF-012 结果。心跳缺失时还要按 INF-011 检查通用队列消费者及积压。",
+      "expected": "只有一个 Beat 在调度，日志中出现周期任务投递记录。Worker 消费心跳任务后，INF-012 显示最近 90 秒内有心跳。",
       "symptom": "频道/情报订阅不更新（dispatch_information_article_poll 不跑）；权限元组写失败后不补偿；知识库删除/处理中断后不恢复；多个 beat 时定时任务重复执行"
     },
     {
       "id": "INF-022",
       "feature": "Celery beat 全局只有一个实例",
       "level": "可选",
-      "condition": "多节点部署、K8s 部署，或拆分 worker 时多处使用 worker/beat 启动模式",
+      "condition": "多节点、Helm 或拆分进程部署",
       "why": "多副本时 beat 重复运行只会导致定时任务重复执行（如频道文章重复拉取），界面上不一定可见，需运维确认全局只有 1 个 beat 进程。",
-      "steps": "1) 在所有部署节点执行 docker ps --format '{{.Names}} {{.Command}}' | grep -i worker，再对每个 backend_worker 类容器执行 docker exec <容器> ps -ef | grep -c 'celery.*beat'，所有节点合计期望 =1\n2) K8s：kubectl get pods -l <beat 标签> ，并检查以 worker 模式启动的 Pod 数量（每个 worker 模式 Pod 都会自带一个 beat）\n3) 辅助：观察 30s 内 retry_failed_tuples 任务在 worker 日志中出现的次数，期望每 30s 一次",
-      "expected": "全集群只有一个 beat 进程",
+      "steps": "Compose 在各主机的 docker 目录执行 docker compose top backend_worker，核对 celery beat 进程及另起的调度器。Helm 执行 kubectl -n <命名空间> get pods -l app.kubernetes.io/instance=<发布名>,app.kubernetes.io/component=beat。标准 Chart 的各类 Worker Pod 只消费任务，Beat 独立部署。升级换主机时，等积压任务处理完、旧主机最后一次心跳写入已超过 90 秒，再复查 INF-022。",
+      "expected": "同一套部署只有一个 Beat 进程。直接核对进程数，心跳无法区分同一主机名下的多个实例。",
       "symptom": "backend_worker 被扩成多副本后定时任务重复执行：频道文章重复拉取、看板中间表重复写、权限补偿任务并发；beat 为 0 时这些任务全部停止"
     },
     {
@@ -3716,7 +3716,7 @@
       "id": "INF-011",
       "domain": "基础设施与部署",
       "module": "异步任务/Celery Worker",
-      "feature": "Celery worker 在线并订阅全部队列（knowledge_celery、ocr_celery、workflow_celery、celery）",
+      "feature": "Celery Worker 在线，覆盖知识、工作流、通用和已配置路由的队列",
       "level": "必备",
       "condition": "",
       "layer": "组件健康",
@@ -3728,13 +3728,13 @@
       ],
       "config": [
         "config.yaml: celery_redis_url、celery_task.task_routers",
-        "entrypoint 启动模式（compose 默认 worker 模式=min_worker 消费四队列）"
+        "Compose 默认 min_worker 消费四队列，Helm 为 worker.roles 各自部署进程"
       ],
       "method": "Shell",
-      "steps": "1) docker exec bisheng-backend-worker celery -A bisheng.worker.main inspect ping -t 10 → 每个节点 'pong'；2) docker exec bisheng-backend-worker celery -A bisheng.worker.main inspect active_queues -t 10 → 队列名并集包含 knowledge_celery、ocr_celery、workflow_celery、celery；3) 拆分部署（knowledge/workflow/default 各自启动）时对每个节点名 knowledge@、workflow@、celery@ 分别断言。",
-      "expected": "所有节点 pong；四个队列都有消费者",
+      "steps": "在 backend_worker 容器或 Helm 的 Worker Pod 内执行 celery -A bisheng.worker.main inspect ping -t 10 和 celery -A bisheng.worker.main inspect active_queues -t 10。核对所有节点的队列并集和 task_routes。Helm 另按 StatefulSet 副本数检查每个 workflow@ 节点及其唯一队列。",
+      "expected": "各节点应答，knowledge_celery、workflow_celery、celery 和已配置路由均有消费者。Compose 默认还消费 ocr_celery。Helm 工作流序号 0 消费 workflow_celery，其余序号 N 只消费 workflow_celery_N，每个工作流队列仅有一个消费者。",
       "symptom": "知识库文件一直「解析中/排队中」；工作流运行无响应；审批通过后业务不生效（审批 outbox 走默认 celery 队列）",
-      "evidence": "docker/bisheng/entrypoint.sh:8-40(各 start_* 与 -Q 队列名)、:84-95；src/backend/bisheng/worker/config.py:17-22(task_routes，审批任务落 celery 默认队列)；src/backend/bisheng/core/config/settings.py:334-346；docker/helm/bisheng/templates/_deployment.tpl:48",
+      "evidence": "docker/bisheng/entrypoint.sh、src/backend/bisheng/worker/config.py、src/backend/bisheng/core/config/settings.py、docker/helm/bisheng/templates/worker-deployment.yaml 和 _deployment.tpl",
       "note": "",
       "source": "领域梳理",
       "merged": [
@@ -3763,10 +3763,10 @@
         "config.yaml: celery_task.beat_schedule（代码自动补默认项）"
       ],
       "method": "Shell",
-      "steps": "1) docker exec bisheng-backend-worker ps -ef | grep -c '[c]elery -A bisheng.worker.main beat' == 1（整个部署只能有 1 个 beat）；2) docker logs --since 2m bisheng-backend-worker 2>&1 | grep 'Sending due task' 至少出现 retry_failed_tuples（30s）、runtime_audit_reconcile（30s）、dsh-usage-projection（2s）之一；3) 2 分钟后 knowledge-processing-recovery（60s）也应出现。",
-      "expected": "恰好 1 个 beat 进程；2 分钟内有 Sending due task 日志",
+      "steps": "Compose 在 docker 目录执行 docker compose top backend_worker，查看 docker compose logs --since 2m backend_worker。Helm 执行 kubectl -n <命名空间> logs -l app.kubernetes.io/instance=<发布名>,app.kubernetes.io/component=beat -c beat --since=2m。核对 Sending due task 日志和 INF-012 结果。心跳缺失时还要按 INF-011 检查通用队列消费者及积压。",
+      "expected": "只有一个 Beat 在调度，日志中出现周期任务投递记录。Worker 消费心跳任务后，INF-012 显示最近 90 秒内有心跳。",
       "symptom": "频道/情报订阅不更新（dispatch_information_article_poll 不跑）；权限元组写失败后不补偿；知识库删除/处理中断后不恢复；多个 beat 时定时任务重复执行",
-      "evidence": "docker/bisheng/entrypoint.sh:23-26、:92(start_beat)；src/backend/bisheng/worker/config.py:25-54；src/backend/bisheng/core/config/settings.py:347-395(默认 beat_schedule)",
+      "evidence": "docker/bisheng/entrypoint.sh、docker/helm/bisheng/templates/_deployment.tpl、src/backend/bisheng/worker/config.py 和 src/backend/bisheng/worker/selfcheck.py",
       "note": "",
       "source": "领域梳理",
       "merged": [
@@ -3973,20 +3973,21 @@
       "module": "可选服务/微调",
       "feature": "模型微调服务 ft_server 存活",
       "level": "可选",
-      "condition": "启用 ft profile（install.sh --ft），宿主有 NVIDIA GPU 与 Container Toolkit",
+      "condition": "Compose 启用 ft、Helm 启用 ft.enabled 或接入外部 FT，已分配 NVIDIA GPU 并登记服务",
       "layer": "组件健康",
       "components": [
-        "backend"
+        "backend",
+        "celery-default"
       ],
       "config": [
-        "docker/.env: BISHENG_FT_IMAGE、BISHENG_FT_PORT、COMPOSE_PROFILES 含 ft",
-        "docker/bisheng-ft/config.yaml"
+        "Compose 的 BISHENG_FT_IMAGE、BISHENG_FT_GPU_ID、BISHENG_FT_PORT 和 ft profile",
+        "Helm 的 ft.nodeSelector、ft.modelsExistingClaim、ft.jobsExistingClaim"
       ],
       "method": "Shell",
-      "steps": "curl -sf http://127.0.0.1:${BISHENG_FT_PORT:-8000}/health；docker exec bisheng-ft-server nvidia-smi 返回 GPU 列表。",
-      "expected": "health 200；容器内可见 GPU",
+      "steps": "从平台后端访问登记地址的 /health、/v2.1/sft/gpu 和 /v2.1/sft/model，确认模型同步后可选择目标模型。从执行自检的通用 Worker 访问同一地址的 /health。",
+      "expected": "health 返回 200 且 data.contract_version 为 2，能看到分配的 GPU，模型清单含已准备的模型",
       "symptom": "容器起不来（could not select device driver nvidia）；模型微调页面任务提交失败",
-      "evidence": "docker/docker-compose.yml:24-57",
+      "evidence": "docker/docker-compose.yml 的 ft_server 和 docker/helm/bisheng/templates/ft.yaml",
       "note": "",
       "source": "领域梳理",
       "merged": [
@@ -4068,7 +4069,7 @@
       "module": "异步任务/Celery Beat",
       "feature": "Celery beat 全局只有一个实例",
       "level": "可选",
-      "condition": "多节点部署、K8s 部署，或拆分 worker 时多处使用 worker/beat 启动模式",
+      "condition": "多节点、Helm 或拆分进程部署",
       "layer": "组件健康",
       "components": [
         "beat",
@@ -4076,14 +4077,14 @@
         "redis"
       ],
       "config": [
-        "entrypoint 启动模式：worker 模式自带 beat，beat 模式单独起 beat",
-        "helm values 中 beat 的 replicaCount（待确认字段名）"
+        "Compose 的 backend_worker 同时启动 Worker、灵思和 Beat",
+        "Helm 的 beat.replicaCount 固定为 1，更新策略为 Recreate"
       ],
       "method": "Shell",
-      "steps": "1) 在所有部署节点执行 docker ps --format '{{.Names}} {{.Command}}' | grep -i worker，再对每个 backend_worker 类容器执行 docker exec <容器> ps -ef | grep -c 'celery.*beat'，所有节点合计期望 =1\n2) K8s：kubectl get pods -l <beat 标签> ，并检查以 worker 模式启动的 Pod 数量（每个 worker 模式 Pod 都会自带一个 beat）\n3) 辅助：观察 30s 内 retry_failed_tuples 任务在 worker 日志中出现的次数，期望每 30s 一次",
-      "expected": "全集群只有一个 beat 进程",
+      "steps": "Compose 在各主机的 docker 目录执行 docker compose top backend_worker，核对 celery beat 进程及另起的调度器。Helm 执行 kubectl -n <命名空间> get pods -l app.kubernetes.io/instance=<发布名>,app.kubernetes.io/component=beat。标准 Chart 的各类 Worker Pod 只消费任务，Beat 独立部署。升级换主机时，等积压任务处理完、旧主机最后一次心跳写入已超过 90 秒，再复查 INF-022。",
+      "expected": "同一套部署只有一个 Beat 进程。直接核对进程数，心跳无法区分同一主机名下的多个实例。",
       "symptom": "backend_worker 被扩成多副本后定时任务重复执行：频道文章重复拉取、看板中间表重复写、权限补偿任务并发；beat 为 0 时这些任务全部停止",
-      "evidence": "docker/bisheng/entrypoint.sh:84-95（worker 模式同时 start_beat）；src/backend/bisheng/core/config/settings.py:334-460（CeleryConf.validate 自动注册的内置定时任务，含 file_scheduler_dispatch 30s、retry_failed_tuples 30s 等）",
+      "evidence": "docker/bisheng/entrypoint.sh、docker/helm/bisheng/templates/_deployment.tpl、docker/helm/bisheng/templates/validate.yaml 和 src/backend/bisheng/worker/selfcheck.py",
       "note": "",
       "source": "完整性评审补充",
       "merged": [],
@@ -4409,7 +4410,7 @@
       "module": "异步任务/OCR 队列",
       "feature": "独立 OCR 解析队列有专属 worker",
       "level": "可选",
-      "condition": "config.yaml knowledge_file_worker.ocr_queue_enabled=true 且采用拆分 worker 部署（不使用 min_worker/helm 合并队列）时",
+      "condition": "knowledge_file_worker.ocr_queue_enabled=true",
       "layer": "配置完备",
       "components": [
         "celery-knowledge"
@@ -4418,10 +4419,10 @@
         "config.yaml: knowledge_file_worker.ocr_queue_enabled、knowledge_file_worker.ocr_queue（默认 ocr_celery）、fair_scheduler_enabled"
       ],
       "method": "Shell",
-      "steps": "celery -A bisheng.worker.main inspect active_queues 结果中 ocr_queue 配置的队列名有消费者（节点名 knowledge_ocr@<host>，由 entrypoint.sh knowledge_ocr 模式启动）。",
+      "steps": "运行 celery -A bisheng.worker.main inspect active_queues，确认 ocr_queue 配置的队列由 Helm 的 ocr@ 节点或 Compose 的 min_worker@ 节点消费。",
       "expected": "ocr 队列有消费者",
       "symptom": "需要 OCR 的 PDF/图片文件一直排队不解析",
-      "evidence": "docker/bisheng/entrypoint.sh:13-16、:72-74；docker/bisheng/config/config.yaml(knowledge_file_worker)",
+      "evidence": "docker/bisheng/entrypoint.sh、docker/bisheng/config/config.yaml、docker/helm/bisheng/templates/worker-deployment.yaml",
       "note": "",
       "source": "领域梳理",
       "merged": [],
@@ -4443,7 +4444,7 @@
       ],
       "config": [
         "config.yaml: platform_auth.public_origin、platform_auth.allowed_browser_origins、platform_auth.trusted_proxy_hosts",
-        "docker/nginx/conf.d/websocket.conf: geo $bs_trusted_edge（声明可信外层代理 IP）"
+        "docker/nginx/conf.d/default.conf: geo $bs_trusted_edge（声明可信外层代理 IP）"
       ],
       "method": "API",
       "steps": "用客户实际访问地址（如 https://bisheng.xxx.com）作为 Origin：curl -s -X POST https://<客户域名>/api/v1/auth/login -H 'Origin: https://<客户域名>' -H 'Content-Type: application/json' -d '{\"user_name\":\"<账号>\",\"password\":\"<口令，是否需RSA加密待确认>\",\"client_id\":\"bisheng-web\"}'；断言不返回 403 csrf_rejected（账号口令错误返回的是其他错误，可用于区分）。或检查 config.yaml 已设置 platform_auth.public_origin=https://<客户域名>。",
@@ -4574,25 +4575,24 @@
       "id": "INF-039",
       "domain": "基础设施与部署",
       "module": "部署形态/多节点共享存储",
-      "feature": "backend 与 worker 的 /app/data 在多节点时指向共享存储",
+      "feature": "Celery Worker 之间共享 /app/data",
       "level": "可选",
-      "condition": "backend 与 backend_worker（或 linsight worker）部署在不同主机，或 K8s 多副本",
+      "condition": "业务依赖不同进程通过 /app/data 传递本地文件",
       "layer": "配置完备",
       "components": [
-        "backend",
         "celery-default",
         "celery-knowledge",
-        "linsight-worker"
+        "celery-workflow"
       ],
       "config": [
-        "docker-compose: ${DOCKER_VOLUME_DIRECTORY}/data/bisheng:/app/data（backend 与 backend_worker 挂同一宿主目录）",
-        "helm 对应的 PVC（访问模式须支持多节点读写，字段待确认）"
+        "Compose 的 backend 和 backend_worker 默认在同一台主机挂载同一目录",
+        "Helm 各 Pod 默认使用独立 emptyDir。如需共享，核对 worker.cache.existingClaim 和 ReadWriteMany 访问模式。"
       ],
       "method": "Shell",
-      "steps": "1) 在 backend 容器写入探针：docker exec bisheng-backend sh -c 'echo probe > /app/data/.qa_probe'\n2) 在 worker 容器读取：docker exec bisheng-backend-worker cat /app/data/.qa_probe ，期望输出 probe\n3) K8s 在不同节点的 backend Pod 与 worker Pod 之间重复 1-2\n4) 删除探针文件。/app/data 下哪些业务文件需要跨进程共享待确认，此项只验证共享是否成立",
-      "expected": "两个进程看到同一份 /app/data",
-      "symptom": "单机正常、多节点后偶发「文件不存在」：上传后解析失败、深度研究读不到上传文件（具体现象取决于哪些文件走本地盘，待确认）",
-      "evidence": "docker/docker-compose.yml:257、313（同一宿主目录挂到两个容器）；src/backend/AGENTS.md「A single-host compose hides multi-node bugs (constitution C8)」",
+      "steps": "运行可选自检 INF-039，确认各 Celery Worker 能读到相同文件。如需 API 后端或灵思进程参与文件传递，另在实际写入端的 /app/data 新建唯一的临时文件，逐一从读取端核对内容，完成后删除该文件。",
+      "expected": "业务所需进程能读取同一份文件。Helm 默认独立缓存时，多个 Worker Pod 之间未共享符合预期。",
+      "symptom": "依赖共享目录的任务在其他节点读取文件时提示文件不存在。",
+      "evidence": "docker/docker-compose.yml、docker/helm/bisheng/templates/_deployment.tpl、src/backend/bisheng/selfcheck/domain/checks/inf/runtime.py 和 src/backend/bisheng/worker/selfcheck.py",
       "note": "",
       "source": "完整性评审补充",
       "merged": [],
@@ -4646,13 +4646,13 @@
         "redis"
       ],
       "config": [
-        "config.yaml: celery_redis_url（默认 db 2）"
+        "按 celery_redis_url 选择实际任务库，核对 OCR 设置和 Helm 工作流副本数"
       ],
       "method": "Shell",
-      "steps": "每 30s 采样 3 次：docker exec bisheng-redis sh -c 'for q in knowledge_celery ocr_celery workflow_celery celery; do REDISCLI_AUTH=$(cat /run/secrets/redis.password) redis-cli --no-auth-warning -n 2 LLEN $q; done'；断言各队列长度不单调增长，空闲环境应为 0。端到端：上传一个 docx 到知识库（知识库领域的冒烟用例），观察 knowledge_celery 短暂 +1 后回到 0，文件状态在限定时间内变为成功/失败而非一直排队。",
-      "expected": "空闲时各队列 LLEN=0；投递任务后能被消费回落",
-      "symptom": "队列长度持续增长：worker 未消费或卡死（线程池占满、OOM）；若启用 ocr_queue_enabled 但无 ocr_celery 消费者则 OCR 任务永远积压",
-      "evidence": "docker/bisheng/entrypoint.sh:13-16(ocr 队列说明)；docker/bisheng/config/config.yaml(knowledge_file_worker.ocr_queue_enabled、celery_redis_url)；src/backend/bisheng/core/config/celery_redis.py",
+      "steps": "用 INF-011 的 active_queues 对照预期队列。检查 knowledge_celery、celery、workflow_celery、已启用的 OCR 与其他路由。Helm 还要按预期序号 N 检查 workflow_celery_N（N 从 1 起）。在实际任务库执行 LLEN <队列名>，每隔 30 秒采集一次，共 3 次。分别上传文档、运行多轮工作流，观察队列回落与任务完成情况。",
+      "expected": "空闲时各队列 LLEN=0，任务投递后能被消费，每个工作流队列只有一个对应进程。",
+      "symptom": "队列长度持续增长、缺少指定队列的消费者，或工作流等待输入后无法继续。",
+      "evidence": "docker/bisheng/entrypoint.sh、docker/helm/bisheng/templates/_deployment.tpl、src/backend/bisheng/selfcheck/domain/checks/inf/runtime.py",
       "note": "",
       "source": "领域梳理",
       "merged": [],
@@ -4704,14 +4704,14 @@
         "backend"
       ],
       "config": [
-        "docker/nginx/conf.d/default.conf、websocket.conf",
+        "docker/nginx/conf.d/default.conf",
         "外层负载均衡/反代需透传 Upgrade/Connection"
       ],
       "method": "API",
       "steps": "1) curl -s http://<部署地址>:3001/workspace/api/v1/env → status_code=200（验证 /workspace 前缀 rewrite）；2) 用 websocat 或 python websockets 登录后连接 ws://<部署地址>:3001/api/v1/workflow/chat/<任一已存在工作流ID>（或 /api/v1/workbench/task-message-stream，具体参数待确认），断言握手返回 101 而不是 400/502；3) 检查大文件上限：上传 60MB 文件到知识库上传接口不应返回 nginx 413（client_max_body_size 1024m）。",
       "expected": "/workspace/api 可用；WebSocket 握手 101；无 413",
       "symptom": "对话/工作流/深度研究流式消息收不到、一直转圈（客户外层代理未透传 Upgrade）；上传大文件报 413 Request Entity Too Large（客户外层代理限制）",
-      "evidence": "docker/nginx/conf.d/default.conf:181-198(Upgrade/Connection、client_max_body_size 1024m)；docker/nginx/conf.d/websocket.conf:1-5(map $http_upgrade)；src/backend/bisheng/api/v1/workflow.py:47、:404(WS /api/v1/workflow/chat/{workflow_id})；src/backend/bisheng/linsight/api/endpoints/linsight.py:702",
+      "evidence": "docker/nginx/conf.d/default.conf（3001 上的 map $http_upgrade、Upgrade/Connection 与通用 API 代理）；src/backend/bisheng/api/v1/workflow.py:47、:404(WS /api/v1/workflow/chat/{workflow_id})；src/backend/bisheng/linsight/api/endpoints/linsight.py:702",
       "note": "",
       "source": "领域梳理",
       "merged": [],
@@ -5799,7 +5799,7 @@
         "BISHENG_PRO 环境变量"
       ],
       "method": "API",
-      "steps": "未登录 GET http://<host>:3001/api/v1/env 与 http://<host>:4001/workspace 下同源 /api/v1/env；GET /api/v1/version。",
+      "steps": "从同一前端入口（默认 http://<host>:3001）未登录 GET /api/v1/env、/workspace/api/v1/env 与 /api/v1/version。确认 / 和 /workspace/ 分别加载平台和工作台。",
       "expected": "均 200；data.version 与交付版本一致；返回 uns_support、enable_etl4lm、pro、workflow.code_node_enabled 等字段",
       "symptom": "前端白屏/登录页加载失败（/env 502 = 后端未起或 nginx 反代错）；version 与交付不一致=镜像未更新",
       "evidence": "api/v1/endpoints.py:64-133, :335-339",
@@ -7833,7 +7833,7 @@
       ],
       "config": [
         "助手 llm_list 已配置",
-        "nginx websocket 代理(conf.d/websocket.conf)"
+        "nginx WebSocket 代理（conf.d/default.conf）"
       ],
       "method": "API",
       "steps": "1) POST /api/v1/assistant {name,prompt,...} 得 id；2) POST /api/v1/assistant/status {id, status:1} 上线；3) GET /api/v1/assistant/info/{id}；4) WS 连接 ws://<host>/api/v1/assistant/chat/{id}（cookie 鉴权），先发初始化消息 {chatHistory:[],chat_id,flow_id:id,inputs:{data:{id,chatId,type:5}},name,description}，再发用户输入（输入消息格式待确认，参考 client useAreaText/useWebsocket）；5) 读取流直到 end 类消息；6) 结束后 POST /api/v1/assistant/delete?assistant_id=",
@@ -8516,13 +8516,13 @@
         "backend"
       ],
       "config": [
-        "nginx Upgrade/Connection 头（default.conf 已配）；若前置网关不支持同端口 ws 需配 env.websocket_url 与 8443"
+        "nginx 在 3001 上透传 Upgrade 和 Connection。若另设 WebSocket 入口，检查 env.websocket_url 和外层反代"
       ],
       "method": "Shell",
       "steps": "用 websocat 或 python websockets：wscat -c 'ws://<host>:3001/workspace/api/v1/linsight/workbench/task-message-stream?session_version_id=<id>' -H 'Cookie: access_token_cookie=<token>'，期望握手 101 成功并收到消息帧。",
       "expected": "握手 101，运行中任务能收到步骤事件。",
       "symptom": "任务面板步骤不刷新，需手动刷新页面才看到结果；握手返回 400/502（客户前置负载均衡未透传 Upgrade）。",
-      "evidence": "src/backend/bisheng/linsight/api/endpoints/linsight.py:702 (@router.websocket /workbench/task-message-stream); docker/nginx/conf.d/default.conf:192-194, websocket.conf:33-35",
+      "evidence": "src/backend/bisheng/linsight/api/endpoints/linsight.py:702 (@router.websocket /workbench/task-message-stream); docker/nginx/conf.d/default.conf（3001 上的 Upgrade 与 Connection）",
       "note": "",
       "source": "领域梳理",
       "merged": [],
@@ -9742,7 +9742,7 @@
       "module": "DSH 桌面端（BS Client）",
       "feature": "桌面端接入配置：/api/v1/dsh/config 与 browser-config",
       "level": "可选",
-      "condition": "客户使用 BS Client/DSH 桌面端时（bs_client.enabled 默认 true）",
+      "condition": "客户使用 BS Client/DSH 桌面端时",
       "layer": "配置完备",
       "components": [
         "backend",
@@ -9751,7 +9751,6 @@
         "gateway"
       ],
       "config": [
-        "bs_client.enabled",
         "bs_client.platform_public_url（固定公网地址时）",
         "bs_client.trusted_proxy_hosts（默认 [frontend, gateway]；客户自建反代须加入）"
       ],

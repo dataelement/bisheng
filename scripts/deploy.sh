@@ -18,39 +18,58 @@ fi
 BACKEND_CONTAINER="bisheng-backend"
 WORKER_CONTAINER="bisheng-backend-worker"
 
-# 所有可管理的 compose service 名称
-ALL_SERVICES=(backend backend_worker frontend mysql redis elasticsearch minio milvus etcd gateway ft_server runtime-manager app-proxy)
+# Service / Compose profile / lifetime / aliases. Keep compatible with Bash 3.2.
+SERVICE_CATALOG=(
+  "backend              -           service -"
+  "backend_worker       -           service worker"
+  "frontend             -           service -"
+  "mysql                -           service -"
+  "redis                -           service -"
+  "elasticsearch        -           service es"
+  "minio                -           service -"
+  "milvus               -           service -"
+  "etcd                 -           service -"
+  "openfga              -           service -"
+  "code-runner-1        -           service -"
+  "code-runner-2        -           service -"
+  "runtime-manager      app-runtime service rtm"
+  "app-proxy            app-runtime service proxy"
+  "egress-proxy         app-runtime service -"
+  "docker-socket-proxy  app-runtime service -"
+  "gateway              gateway     service -"
+  "ft_server            ft          service ft,bisheng-ft"
+  "mysql-init           -           init    -"
+  "openfga-migrate      -           init    -"
+  "gateway-db-init      gateway     init    -"
+)
 
-# 挂在 compose profile 后面的 service。它们默认**不启动**——「应用工场运行时层
-# 整层不装」是产品明确支持的形态（F054 GOV-10 / AC-59）。要带上它们，所有
-# compose 命令都得加 --profile，否则 docker compose 会说 "no such service"。
-PROFILE_SERVICES=(runtime-manager app-proxy egress-proxy docker-socket-proxy gateway ft_server)
-APP_RUNTIME_PROFILE="app-runtime"
+resolve_service() {
+  local row name profile kind aliases
+  for row in "${SERVICE_CATALOG[@]}"; do
+    read -r name profile kind aliases <<< "$row"
+    if [[ $1 == "$name" || ( $aliases != - && ",$aliases," == *",$1,"* ) ]]; then
+      echo "$name"
+      return
+    fi
+  done
+  echo "$1"  # Let Compose handle custom service names.
+}
 
-# 若参数里出现任何 profile service，就给 compose 命令补上 --profile。
-# 返回补好的 compose 前缀，调用方直接用。
 compose_with_profile() {
-  local svc p
-  local profile_args=()
-  for svc in "$@"; do
-    for p in "${PROFILE_SERVICES[@]}"; do
-      if [[ "$svc" = "$p" ]]; then
-        if [[ "$svc" = gateway ]]; then
-          profile_args+=(--profile gateway)
-        elif [[ "$svc" = ft_server ]]; then
-          profile_args+=(--profile ft)
-        else
-          profile_args+=(--profile "${APP_RUNTIME_PROFILE}")
-        fi
+  local row name profile kind aliases target seen=,
+  local command=("${COMPOSE_CMD[@]}")
+  for row in "${SERVICE_CATALOG[@]}"; do
+    read -r name profile kind aliases <<< "$row"
+    [[ $profile != - && $seen != *",$profile,"* ]] || continue
+    for target in "$@"; do
+      if [[ $target == "$name" ]]; then
+        command+=(--profile "$profile")
+        seen+="$profile,"
         break
       fi
     done
   done
-  if (( ${#profile_args[@]} )); then
-    "${COMPOSE_CMD[@]}" "${profile_args[@]}" "$@"
-  else
-    "${COMPOSE_CMD[@]}" "$@"
-  fi
+  "${command[@]}" "$@"
 }
 
 # ─── 颜色输出 ────────────────────────────────────────────────
@@ -91,36 +110,31 @@ usage() {
   echo "  $0 update backend --confirm-store-id <Store ID> --operator-id <用户 ID>"
   echo "                               更新 backend 并完成知识工具升级"
   echo "  $0 update worker             只更新并重启 worker"
+  echo "  $0 update ft                 拉取已配置的 FT 镜像并仅更新 ft_server"
   echo ""
   echo -e "${BOLD}重启容器：${RESET}"
-  echo "  $0 restart                   重启 backend + worker"
+  echo "  $0 restart                   重启 backend + worker + frontend"
   echo "  $0 restart backend           重启 backend"
   echo "  $0 restart worker            重启 worker"
   echo "  $0 restart frontend          重启 frontend"
   echo "  $0 restart <service...>      重启任意多个 service"
   echo ""
-  echo -e "${BOLD}可用 service 名称：${RESET}"
-  echo "  ${ALL_SERVICES[*]}"
-  echo ""
-}
-
-# ─── service 别名解析 ─────────────────────────────────────────
-resolve_service() {
-  case "$1" in
-    backend)                echo "backend" ;;
-    worker|backend_worker)  echo "backend_worker" ;;
-    frontend)               echo "frontend" ;;
-    mysql)                  echo "mysql" ;;
-    redis)                  echo "redis" ;;
-    es|elasticsearch)       echo "elasticsearch" ;;
-    minio)                  echo "minio" ;;
-    milvus)                 echo "milvus" ;;
-    etcd)                   echo "etcd" ;;
-    rtm|runtime-manager)    echo "runtime-manager" ;;
-    proxy|app-proxy)        echo "app-proxy" ;;
-    ft|bisheng-ft|ft_server) echo "ft_server" ;;
-    *)                      echo "$1" ;;  # 原样传入，让 docker compose 自行报错
-  esac
+  local group row name profile kind aliases
+  for group in service init; do
+    if [[ $group == service ]]; then
+      header "常驻服务"
+    else
+      header "一次性初始化任务（不含在默认重启中）"
+    fi
+    echo "    服务名               Profile      别名"
+    for row in "${SERVICE_CATALOG[@]}"; do
+      read -r name profile kind aliases <<< "$row"
+      if [[ $kind == "$group" ]]; then
+        printf '    %-20s %-12s %s\n' "$name" "$profile" "$aliases"
+      fi
+    done
+    echo ""
+  done
 }
 
 # ─── 查看日志 ─────────────────────────────────────────────────
@@ -144,9 +158,9 @@ cmd_logs() {
   done
 
   local service
-  case "$target" in
+  case "$(resolve_service "$target")" in
     backend)                service="backend" ;;
-    worker|backend_worker)  service="backend_worker" ;;
+    backend_worker)  service="backend_worker" ;;
     *)
       error "未知目标 '${target}'，请使用 backend 或 worker"
       exit 1
@@ -237,9 +251,9 @@ cmd_exec() {
   local target="${1:-}"
   local container
 
-  case "$target" in
+  case "$(resolve_service "$target")" in
     backend)                container="${BACKEND_CONTAINER}" ;;
-    worker|backend_worker)  container="${WORKER_CONTAINER}" ;;
+    backend_worker)  container="${WORKER_CONTAINER}" ;;
     *)
       error "未知目标 '${target}'，请使用 backend 或 worker"
       exit 1
@@ -287,6 +301,11 @@ cmd_update() {
     targets=("backend" "backend_worker" "frontend")
   fi
   for target in "${targets[@]}"; do
+    if [[ "$target" = ft_server ]]; then
+      source "${SCRIPT_DIR}/lib/install-env.sh"
+      BISHENG_FT_IMAGE=$(ft_resolve_image false) || return 2
+      export BISHENG_FT_IMAGE
+    fi
     if [[ "$target" == backend ]]; then has_backend=true; else remaining+=("$target"); fi
   done
   if [[ "$has_backend" == true ]]; then
@@ -307,7 +326,7 @@ cmd_update() {
     info "启动 backend 并等待服务就绪"
     compose_with_profile up -d --no-deps --pull never --wait --wait-timeout 180 backend
     info "执行知识工具登记和权限校准"
-    if compose_with_profile exec -T backend python scripts/register_work_knowledge_tool.py \
+    if "${COMPOSE_CMD[@]}" exec -T backend python scripts/register_work_knowledge_tool.py \
         --apply --confirm-store-id "$store_id" --operator-id "$operator_id"; then
       info "知识工具升级已完成"
     else

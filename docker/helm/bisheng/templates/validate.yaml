@@ -5,7 +5,7 @@
 {{- range $name := list "backend" "worker" "linsight" "beat" "frontend" -}}
 {{- $component := index $.Values $name -}}
 {{- if lt (int $component.replicaCount) 1 }}{{ fail (printf "%s.replicaCount must be positive" $name) }}{{ end -}}
-{{- if and (or $component.cache.enabled $component.cache.existingClaim) (gt (int $component.replicaCount) 1) (ne $component.cache.accessMode "ReadWriteMany") }}{{ fail "a shared non-RWX platform cache cannot be mounted by multiple arbitrary-node replicas" }}{{ end -}}
+{{- if and (ne $name "frontend") (or $component.cache.enabled $component.cache.existingClaim) (or (eq $name "worker") (gt (int $component.replicaCount) 1)) (ne $component.cache.accessMode "ReadWriteMany") }}{{ fail (printf "%s: a shared non-RWX platform cache cannot be mounted by multiple arbitrary-node replicas" $name) }}{{ end -}}
 {{- end -}}
 {{- if .Values.runtime.enabled -}}
 {{- include "bisheng.runtimeDefaults" . -}}

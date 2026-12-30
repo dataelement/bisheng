@@ -108,7 +108,7 @@ while [[ $# -gt 0 ]]; do
       printf '%s\n' '用法：bash docker/install.sh [--gateway | --no-gateway] [--ft | --no-ft] [--offline] [--prepare-only]' \
         '首次正式安装按提示手填密码，标有“直接回车随机生成”的组件可留空；重新部署逐项选择是否改密，回车保留。首次无参数部署不启用 Gateway 和 FT。' \
         '--offline 从上级 manifest.json 校验并导入基础镜像，复用凭据检查，不登录或拉取镜像。' \
-        'FT 需要 NVIDIA GPU 和 NVIDIA Container Toolkit；--no-ft 不停止已运行容器。' \
+        'FT 使用已发布的单卡镜像，需要 NVIDIA GPU 和 NVIDIA Container Toolkit。--no-ft 不停止已运行容器。' \
         'Gateway 必须提供 license 文件路径：--license-file <文件> --public-url <平台地址>'
       exit 0 ;;
     *) die "未知参数：$1" ;;
@@ -145,9 +145,12 @@ fi
 # An existing .env is never replaced or merged automatically.
 [[ -f "$ENV_FILE" ]] || cp "${SCRIPT_DIR}/.env.example" "$ENV_FILE"
 chmod 600 "$ENV_FILE"
+profiles="$(env_get "$ENV_FILE" COMPOSE_PROFILES)"
+profiles="$(compose_profiles "$profiles")"
+[[ $profiles != *'*'* ]] || die '请在 .env 的 COMPOSE_PROFILES 中明确列出所需服务，不支持通配符 *'
 if [[ "$OFFLINE" == true ]]; then
   [[ "$FT_CHOICE" != true ]] || die '基础离线包不含 ft 镜像'
-  case ",$(env_get "$ENV_FILE" COMPOSE_PROFILES)," in
+  case ",$profiles," in
     *,ft,*) die '基础离线包不含 ft 镜像，请先移除对应 profile' ;;
   esac
   if [[ $PREPARE_ONLY != true ]]; then offline_load; fi
@@ -166,7 +169,6 @@ compose() {
   fi
 }
 credential_initialize_store
-profiles="$(env_get "$ENV_FILE" COMPOSE_PROFILES)"
 if [[ -n "$LICENSE_FILE" ]]; then
   [[ "$GATEWAY_CHOICE" != false ]] || die "--license-file 不能与 --no-gateway 同时使用"
   GATEWAY_CHOICE=true
@@ -184,19 +186,26 @@ elif [[ -n "$LICENSE_FILE" || -n "$PUBLIC_URL" ]]; then
   die 'Gateway 参数需要 --gateway'
 fi
 if [[ -n "$GATEWAY_CHOICE" ]]; then
-  env_set "$ENV_FILE" COMPOSE_PROFILES "$(set_gateway_profile "$profiles" "$GATEWAY_CHOICE")"
-  env_set "$ENV_FILE" BISHENG_PRO "$GATEWAY_CHOICE"
-  if [[ "$GATEWAY_CHOICE" = false ]]; then
-    volume="$(env_get "$ENV_FILE" DOCKER_VOLUME_DIRECTORY)"; volume="${volume:-.}"
-    env_set "$ENV_FILE" BISHENG_NGINX_CONF_DIR "${volume%/}/nginx/conf.d"
-  fi
+  profiles="$(compose_profiles "$profiles" "$GATEWAY_CHOICE" gateway)"
 fi
 if [[ -n "$FT_CHOICE" ]]; then
-  profiles="$(env_get "$ENV_FILE" COMPOSE_PROFILES)"
-  env_set "$ENV_FILE" COMPOSE_PROFILES "$(set_optional_profile "$profiles" "$FT_CHOICE" ft)"
+  profiles="$(compose_profiles "$profiles" "$FT_CHOICE" ft)"
 fi
+case ",$profiles," in
+  *,ft,*)
+    ft_image=$(ft_resolve_image "$PREPARE_ONLY") || exit 1
+    if [[ -z ${BISHENG_FT_IMAGE:-} && $ft_image != "$(env_get "$ENV_FILE" BISHENG_FT_IMAGE)" ]]; then
+      env_set "$ENV_FILE" BISHENG_FT_IMAGE "$ft_image"
+    fi
+    export BISHENG_FT_IMAGE="$ft_image" ;;
+esac
+if [[ -n "$GATEWAY_CHOICE$FT_CHOICE" ]]; then env_set "$ENV_FILE" COMPOSE_PROFILES "$profiles"; fi
+if [[ -n "$GATEWAY_CHOICE" ]]; then env_set "$ENV_FILE" BISHENG_PRO "$GATEWAY_CHOICE"; fi
+# Compose otherwise gives an inherited COMPOSE_PROFILES priority over --env-file.
+export COMPOSE_PROFILES="$profiles"
+if [[ $PREPARE_ONLY = true ]]; then gateway_prepare_nginx "$ENV_FILE"; fi
 # Runtime identities are installation-specific and stable across retries/upgrades.
-case ",$(env_get "$ENV_FILE" COMPOSE_PROFILES)," in
+case ",$profiles," in
   *,app-runtime,*)
     for key in BISHENG_RUNTIME_MANAGER_SECRET BISHENG_RUNTIME_CONTROL_SECRET BISHENG_RUNTIME_ENTRY_SECRET BISHENG_RUNTIME_EGRESS_SECRET BISHENG_APP_PROXY_HMAC_SECRET BISHENG_APP_OBO_SECRET; do
       if [[ -z "$(env_get "$ENV_FILE" "$key")" ]]; then
@@ -323,6 +332,9 @@ env_set "$activation" BISHENG_SECRET_FILE_GID "$secret_gid"
 env_set "$activation" BISHENG_CREDENTIALS_DIR "$BUNDLE"
 env_set "$activation" BISHENG_SECRET_KEYS_FILE "$KEY_FILE"
 env_set "$activation" BISHENG_CREDENTIAL_REVISION "$REVISION"
+# credential_setup can discover an earlier installation and switch the volume root.
+gateway_prepare_nginx "$activation"
+gateway_prepare_routes "$activation"
 es_security=$(credential_tool artifact info --bundle "$BUNDLE" --field es-security --key-file "$KEY_FILE") || die '无法核实ES认证模式'
 env_set "$activation" BISHENG_ES_SECURITY_ENABLED "$es_security"
 mv "$activation" "$ENV_FILE"
@@ -360,8 +372,8 @@ if [[ $credential_adopt = true || ${credential_preserve_native:-false} = true ]]
   compose up -d --no-deps --force-recreate backend backend_worker
   gateway_start preserve-native
   compose up -d --no-deps frontend
+  case ",$profiles," in *,ft,*) compose up -d --no-deps ft_server ;; esac
   credential_wait_apps
-  gateway_wait_ready
   credential_lock_release
   deploy_succeed '密钥外置迁移与应用启动已执行，原密码/认证状态保留；请验证组织同步、沙箱及业务，待治理密码不表示已完成改密。'
 fi
@@ -374,7 +386,6 @@ compose up -d --no-deps --force-recreate backend backend_worker
 gateway_start
 compose up -d
 credential_wait_apps
-gateway_wait_ready
 credential_show_generated
 credential_lock_release
 deploy_succeed '已执行启动；部署凭据已保存，后续继续使用原命令即可。请使用 Compose ps / logs 确认业务就绪。'

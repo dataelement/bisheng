@@ -130,7 +130,8 @@ printf 'abc  images.tar.zst\n' > "$TMP/upload/SHA256SUMS-bisheng-offline-3.1.0-a
 printf 'parts\n' > "$TMP/upload/SHA256SUMS-bisheng-offline-3.1.0-amd64.parts"
 python3 - "$TMP/store" "$TMP/port" <<'PY' &
 import os, sys
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
+from socketserver import ThreadingTCPServer
 store, portfile = sys.argv[1], sys.argv[2]
 os.makedirs(store, exist_ok=True)
 
@@ -166,19 +167,23 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         return
 
-server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+# This loopback fixture needs only the bound port. HTTPServer also waits for reverse DNS.
+server = ThreadingTCPServer(("127.0.0.1", 0), Handler)
 with open(portfile, "w") as handle:
     handle.write(str(server.server_address[1]))
 server.serve_forever()
 PY
 server_pid=$!
 trap 'kill "$server_pid" 2>/dev/null || true; rm -rf -- "$TMP"' EXIT
-for _ in 1 2 3 4 5 6 7 8 9 10; do
+# Wait for the port file before sending the first request.
+for _ in {1..100}; do
   [[ -s "$TMP/port" ]] && break
+  kill -0 "$server_pid" 2>/dev/null || fail 'upload server exited before writing its port'
   sleep 0.1
 done
+[[ -s "$TMP/port" ]] || fail 'upload server did not write its port within 10 seconds'
 port="$(cat "$TMP/port")"
-[[ -n "$port" ]] || fail 'upload server did not start'
+[[ "$port" =~ ^[0-9]+$ ]] || fail 'upload server wrote an invalid port'
 upload() {
   NEXUS_USER=ci NEXUS_PASS=secret bash "$ROOT/scripts/nexus-upload.sh" \
     --dir "$TMP/upload" --version 3.1.0 --arch amd64 \

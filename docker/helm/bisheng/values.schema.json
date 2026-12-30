@@ -1,6 +1,17 @@
 {
   "type": "object",
   "additionalProperties": false,
+  "definitions": {
+    "workerRole": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "replicaCount": { "type": "integer", "minimum": 1 },
+        "concurrency": { "type": "integer", "minimum": 1 },
+        "resources": { "type": "object" }
+      }
+    }
+  },
   "properties": {
     "global": {
       "type": "object",
@@ -142,6 +153,8 @@
       "additionalProperties": false,
       "properties": {
         "enabled": {
+          "deprecated": true,
+          "description": "Ignored. Desktop access is always available.",
           "type": "boolean"
         }
       }
@@ -304,6 +317,16 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "roles": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "knowledge": { "$ref": "#/definitions/workerRole" },
+            "default": { "$ref": "#/definitions/workerRole" },
+            "workflow": { "$ref": "#/definitions/workerRole" },
+            "ocr": { "$ref": "#/definitions/workerRole" }
+          }
+        },
         "replicaCount": {
           "type": "integer",
           "minimum": 1
@@ -595,6 +618,8 @@
           "type": "array"
         },
         "cache": {
+          "deprecated": true,
+          "description": "Ignored for compatibility. The frontend has no cache mount.",
           "type": "object",
           "additionalProperties": false,
           "properties": {
@@ -642,6 +667,7 @@
               "minimum": 0
             },
             "clientPort": {
+              "description": "Deprecated. Ignored on upgrade. Use frontend.service.port for /workspace/.",
               "type": "integer",
               "minimum": 0
             },
@@ -650,6 +676,7 @@
               "minimum": 0
             },
             "clientNodePort": {
+              "description": "Deprecated. Ignored on upgrade. Use frontend.service.nodePort.",
               "type": "integer",
               "minimum": 0
             }
@@ -1524,6 +1551,51 @@
         }
       }
     },
+    "ft": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["image", "nodeSelector", "resources"],
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "image": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["repository", "amd64", "arm64"],
+          "properties": {
+            "repository": { "type": "string", "minLength": 1 },
+            "amd64": { "type": "string", "pattern": "^v[1-9][0-9]*[.][0-9]+[.][0-9]+@sha256:[a-f0-9]{64}$" },
+            "arm64": { "type": "string", "pattern": "^v[1-9][0-9]*[.][0-9]+[.][0-9]+-arm64@sha256:[a-f0-9]{64}$" }
+          }
+        },
+        "modelsExistingClaim": { "type": "string" },
+        "jobsExistingClaim": { "type": "string" },
+        "models": { "type": "string" },
+        "nodeSelector": {
+          "type": "object",
+          "required": ["kubernetes.io/os", "kubernetes.io/arch"],
+          "properties": {
+            "kubernetes.io/os": { "enum": ["linux"] },
+            "kubernetes.io/arch": { "enum": ["amd64", "arm64"] }
+          }
+        },
+        "tolerations": { "type": "array" },
+        "resources": {
+          "type": "object",
+          "required": ["limits"],
+          "properties": {
+            "requests": {
+              "type": "object",
+              "properties": { "nvidia.com/gpu": { "enum": [1, "1"] } }
+            },
+            "limits": {
+              "type": "object",
+              "required": ["nvidia.com/gpu"],
+              "properties": { "nvidia.com/gpu": { "enum": [1, "1"] } }
+            }
+          }
+        }
+      }
+    },
     "gateway": {
       "type": "object",
       "additionalProperties": false,
@@ -1541,6 +1613,8 @@
           "type": "array"
         },
         "persistence": {
+          "deprecated": true,
+          "description": "Ignored for compatibility. Gateway has no data volume.",
           "type": "object",
           "additionalProperties": false,
           "properties": {
@@ -1679,6 +1753,8 @@
       "additionalProperties": false,
       "properties": {
         "enabled": {
+          "deprecated": true,
+          "description": "Ignored. Desktop access is always available.",
           "type": "boolean"
         }
       }
