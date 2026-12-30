@@ -84,6 +84,7 @@ class McpOAuthAdminService(McpOAuthService):
                 apps.extend(name for key, name in names.items() if "visible" in allowed.get(str(key), ()))
         return {
             "id": v.id,
+            "revision": v.revision,
             "tool_type_id": v.tool_type_id,
             "name": v.name,
             "url": v.url,
@@ -165,7 +166,16 @@ class McpOAuthAdminService(McpOAuthService):
         }
         v.details["stage"] = "discover"
         try:
-            profile = _profile(v)
+            if v.details.get("profile"):
+                profile = _profile(v)
+            else:
+                # A partial registration can acquire trust later. A secret entered
+                # before binding the issuer must never follow that transition.
+                profile = oauth.trusted_profile(self.tid, v.url)
+                if v.details["redirect_uri"] != oauth.redirect_uri():
+                    raise McpOAuthError("stale")
+                v.details.update(profile=profile.fingerprint, enterprise=profile.enterprise)
+                v.client_cipher = None
             info = await oauth.discover(profile)
             v.details.update(issuer=profile.issuer, **info)
             v.status = "discovered"
@@ -204,8 +214,10 @@ class McpOAuthAdminService(McpOAuthService):
         await self.repo.save(v)
         return await self._begin(v, profile, sid, generate_uuid(), d["scopes"], 0, v.details["expires_at"])
 
-    async def publish(self, key, tools, confirmed, request):
+    async def publish(self, key, tools, confirmed, request, *, revision):
         v = await self._draft(key, editable=True)
+        if revision != v.revision:
+            raise McpOAuthError("stale")
         if not confirmed or v.status != "verified" or not tools or len(set(tools)) != len(tools):
             raise McpOAuthError("confirm")
         group = await require_manager(self.user, v.tool_type_id)

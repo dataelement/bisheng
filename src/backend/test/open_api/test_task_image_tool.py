@@ -24,3 +24,12 @@ def test_task_daily_projection_does_not_repeat_group_preset_flag_on_children():
     group["is_preset"] = 2
     with pytest.raises(OpenApiToolUnavailableError):
         OpenTaskModeService.check_tools([request], {"tools": [group]})
+
+
+def test_ambiguous_image_preset_is_rejected_before_task_submission():
+    group = {
+        "is_preset": 1,
+        "children": [{"id": 4, "tool_key": "image_generation"}, {"id": 9, "tool_key": "dalle_image_generator"}],
+    }
+    with pytest.raises(OpenApiToolUnavailableError):
+        OpenTaskModeService.check_tools([SimpleNamespace(id=4, tool_key="image_generation")], {"tools": [group]})

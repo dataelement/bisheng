@@ -79,3 +79,13 @@ async def test_work_tickets_pin_files_and_repeat_permission_check(monkeypatch):
     finally:
         current_tenant_id.reset(token)
         await redis.aclose()
+
+
+@pytest.mark.parametrize("name", ["image_generation", "dalle_image_generator"])
+async def test_custom_only_image_alias_cannot_be_discovered(name):
+    service = WorkCapabilitiesService(SimpleNamespace(tenant_id=1, user_id=42), AsyncMock())
+    row = SimpleNamespace(id=5, is_preset=2, extra={"name": name}, name=name, desc="custom")
+    service._tool_access = AsyncMock(return_value=({5: row}, set()))
+    service._executor = AsyncMock(return_value=SimpleNamespace(args_schema={"type": "object"}))
+    assert not await service.list_tools()
+    service._executor.assert_not_awaited()

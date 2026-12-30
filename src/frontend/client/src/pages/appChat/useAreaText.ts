@@ -3,7 +3,8 @@ import { useEffect, useRef, useState } from "react";
 import { useRecoilState, useRecoilValue } from "recoil";
 import { FLOW_TYPES } from ".";
 import { SkillMethod } from "./appUtils/skillMethod";
-import { chatFileState, chatIdState, currentChatState, runningState, submitDataState, bishengConfState } from "./store/atoms";
+import { chatIdState, currentChatState, runningState, submitDataState, bishengConfState } from "./store/atoms";
+import type { completedAttachments } from '~/components/Chat/attachments/imageReferences';
 import { ActionType } from "./useWebsocket";
 import { fileAcceptToInputAccept, normalizeFileAccept } from "./fileAcceptUtils";
 import { showApiError } from '~/api/request';
@@ -26,7 +27,9 @@ export const useAreaText = (getAssistantContext?: () => Promise<RuntimeContextRe
     const textareaRef = useRef<HTMLTextAreaElement>(null)
     const [_, setSubmitDataState] = useRecoilState(submitDataState)
     const [__, setRunningState] = useRecoilState(runningState)
-    const [chatFile, setChatFileState] = useRecoilState(chatFileState)
+    const [chatFile, setChatFiles] = useState<ReturnType<typeof completedAttachments> | null>([]);
+    const latestFiles = useRef(chatFile);
+    latestFiles.current = chatFile;
     const chatState = useRecoilValue(currentChatState)
     const [chatId] = useRecoilState(chatIdState)
     const bishengConfig = useRecoilValue(bishengConfState)
@@ -38,6 +41,11 @@ export const useAreaText = (getAssistantContext?: () => Promise<RuntimeContextRe
     contextGetter.current = getAssistantContext;
     const activeChat = useRef(chatId);
     activeChat.current = chatId;
+    // The picker is remounted for each chat. Its send payload must have the same lifetime.
+    useEffect(() => {
+        setChatFiles([]);
+        return () => { latestFiles.current = null; };
+    }, [chatId]);
 
     const handleInput = () => {
         const textarea = textareaRef.current
@@ -49,7 +57,7 @@ export const useAreaText = (getAssistantContext?: () => Promise<RuntimeContextRe
 
     // 发送输入(引导词)
     const handleSendClick = async (msg = '') => {
-        if (preparingRef.current) return false;
+        if (preparingRef.current || chatFile === null) return false;
         if (!msg && textareaRef.current?.value.trim() === "" && chatFile.length === 0) return
         const message = msg || textareaRef.current?.value || ""
         let context: RuntimeContextReceipt | undefined;
@@ -59,7 +67,7 @@ export const useAreaText = (getAssistantContext?: () => Promise<RuntimeContextRe
             try { context = await contextGetter.current(); }
             catch (error) { showApiError(error); return false; }
             finally { preparingRef.current = false; setPreparingSend(false); }
-            if (activeChat.current !== chatId) return false;
+            if (activeChat.current !== chatId || latestFiles.current !== chatFile) return false;
         }
 
         if (chatState.flow.flow_type === FLOW_TYPES.WORK_FLOW) {
@@ -74,7 +82,7 @@ export const useAreaText = (getAssistantContext?: () => Promise<RuntimeContextRe
             const data = SkillMethod.getSendParam({ flow: chatState.flow, chatId, message })
             if (chatState.flow.flow_type === FLOW_TYPES.ASSISTANT) {
                 data.inputs.files = chatFile.map(file => ({
-                    file_id: file.file_id, file_url: file.file_url ?? file.filepath, file_name: file.file_name ?? file.name,
+                    file_id: file.file_id, file_url: file.filepath, file_name: file.file_name ?? file.name,
                     content_hash: file.content_hash, warning: file.warning,
                 }));
                 data.inputs.context_id = context?.context_id ?? chatFile[0]?.context_id;
@@ -103,7 +111,7 @@ export const useAreaText = (getAssistantContext?: () => Promise<RuntimeContextRe
                 guideWord: undefined,
             },
         }))
-        setChatFileState([])
+        setChatFiles([])
         return true;
     }
     const sendLatest = useRef(handleSendClick);
@@ -247,7 +255,9 @@ export const useAreaText = (getAssistantContext?: () => Promise<RuntimeContextRe
         handleSendClick,
         handleStopClick,
         handleRestart,
-        setChatFiles: setChatFileState,
+        setChatFiles,
+        fileUploading: chatFile === null,
+        fileCount: chatFile?.length ?? 0,
         accepts,
         chatState,
         chatId,

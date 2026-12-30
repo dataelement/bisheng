@@ -178,8 +178,8 @@ export function McpOAuthEditor({ versionId, toolId, name, onPublished }: McpOAut
                 load(await getMcpDraft(saved.id));
                 throw error;
             }
-        });
-        if (!opened) toast.show({ type: 'warning', message: t('shared:mcpPending.popup') });
+        }, scope.current?.signal);
+        if (!opened && !scope.current?.signal.aborted) toast.show({ type: 'warning', message: t('shared:mcpPending.popup') });
     }
 
     function publish() {
@@ -190,7 +190,7 @@ export function McpOAuthEditor({ versionId, toolId, name, onPublished }: McpOAut
                 <McpImpact apps={draft.affected_apps} /></>,
             signal: scope.current?.signal,
             onOk: async close => {
-                await publishMcp(draft.id, tools);
+                await publishMcp(draft.id, tools, draft.revision);
                 close();
                 if (!scope.current?.signal.aborted) onPublished();
             },

@@ -84,3 +84,48 @@ def test_arbitrary_variables_cannot_be_bound_as_assistant_image_inputs():
     node.graph_state.set_variable("input", "prompt", ["http://arbitrary.example/original.png"])
     with pytest.raises(ImageGenerationError):
         image_files.upstream_files(node, "input.prompt", "one")
+
+
+def test_workflow_separates_same_chat_runs_and_restores_same_job_identity():
+    from bisheng.workflow.nodes.tool.image_files import workflow_session
+
+    first, second = _node(), _node()
+    first.node_params = second.node_params = {}
+    initial = workflow_session(first).operation_id(42)
+    assert workflow_session(second).operation_id(42) != initial
+    second.graph_state._image_run_id = first.graph_state._image_run_id
+    second.callback_manager.unique_id = "other-channel"
+    assert workflow_session(second).operation_id(42) == initial
+    second.current_step += 1
+    assert workflow_session(second).operation_id(42) != initial
+
+
+def test_uploaded_images_preserve_webp_and_do_not_partially_bind_or_log_links(monkeypatch):
+    from bisheng.workflow.nodes.input import input as upload
+    from bisheng.workflow.nodes.tool import image_files
+
+    node = _node()
+    source = upload.InputNode.__new__(upload.InputNode)
+    source.id, source.workflow_id, source.graph_state = "input_a", "flow", node.graph_state
+    source._node_params_map, source._file_key_map = {}, {}
+    monkeypatch.setattr(upload.KnowledgeService, "get_upload_file_original_name", staticmethod(lambda name: name))
+    monkeypatch.setattr(image_files, "signed_source", lambda value: value)
+    info = {
+        "key": "dialog_files",
+        "file_content": "dialog_files_content",
+        "file_path": "dialog_file_paths",
+        "image_file": "dialog_image_files",
+        "file_parse_mode": "keep_raw",
+    }
+    urls = ["/obj/a.png?X-Amz-Signature=secret", "/obj/b.webp?X-Amz-Signature=secret"]
+    node.node_params["image_refs"] = ["input_a.dialog_image_files"]
+    result = source.parse_upload_file("dialog_files", info, urls)
+    node.graph_state.set_variable("input_a", "dialog_image_files", result["dialog_image_files"])
+    assert image_files.workflow_session(node).inputs == urls
+    assert "secret" not in str(source.parse_log("id", result))
+
+    for selection in ([urls[0]], [urls[0], ""]):
+        result = source.parse_upload_file("dialog_files", info, selection)
+        node.graph_state.set_variable("input_a", "dialog_image_files", result["dialog_image_files"])
+    with pytest.raises(ImageGenerationError):
+        image_files.workflow_session(node)

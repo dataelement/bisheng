@@ -188,6 +188,9 @@ const InputFiles = forwardRef(({ v, showVoice, accepts, disabled = false, size, 
         }
 
         if (!validFiles.length) return;
+        // A rejected reference would silently renumber all later images in the prompt.
+        if (imageChoices && [...invalidTypeFiles, ...duplicateFiles, ...invalidFiles.map(item => item.file)]
+            .some(file => isChatImage(file.name) || file.type?.startsWith('image/'))) return;
 
         // Trigger onChange with null to indicate uploading state
         onChange(null);
@@ -273,6 +276,10 @@ const InputFiles = forwardRef(({ v, showVoice, accepts, disabled = false, size, 
             });
         });
 
+        uploadFiles(validFiles);
+    };
+
+    const uploadFiles = (validFiles: { file: File; id: string }[]) => {
         // Keep track of the number of remaining uploads across concurrent batches.
         remainingUploadsRef.current += validFiles.length;
 
@@ -542,8 +549,17 @@ const InputFiles = forwardRef(({ v, showVoice, accepts, disabled = false, size, 
                 <span className="text-destructive">{file.uploadError}</span>
                 <div className="flex gap-1">
                     <Button size="small" variant="text" disabled={disabled} onClick={() => {
-                        handleFileRemove(file.id);
-                        handleFileChange([file.file]);
+                        // Retry in place. Removing and re-adding would expose an incomplete
+                        // selection and move this image behind the other references.
+                        onChange(null);
+                        const id = generateUUID(6);
+                        const next = filesRef.current.map(item => item.id === file.id
+                            ? { ...item, id, progress: 0, uploadError: undefined, isUploading: true }
+                            : item);
+                        filesRef.current = next;
+                        setFiles(next);
+                        onFilesStateChange?.(next);
+                        uploadFiles([{ id, file: file.file }]);
                     }}>{t('com_ui_retry')}</Button>
                     <Button size="small" variant="text" onClick={() => handleFileRemove(file.id)}>{t('com_ui_delete')}</Button>
                 </div>

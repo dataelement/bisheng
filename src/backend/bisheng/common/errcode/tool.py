@@ -190,6 +190,7 @@ class McpOAuthError(BaseErrorCode):
         error = {
             "reconnect": McpOAuthReconnectError,
             "scope": McpOAuthScopeError,
+            "scope_limit": McpOAuthScopeError,
             "denied": McpOAuthDeniedError,
             "unavailable": McpOAuthUnavailableError,
             "unknown": McpOAuthUnknownError,

@@ -311,7 +311,7 @@ const McpServerEditorDialog = forwardRef<{ open: (...args: unknown[]) => void },
                 description: serverRef.current.description,
                 openapi_schema: openapiSchema,
                 is_preset: 2,
-                ...(versionId ? { confirm_auth_change: true } : {})
+                ...(versionId ? { confirm_auth_change: true, expected_oauth_version: versionId } : {})
             };
             const submit = async () => {
                 const res = await apiMethod(definition);

@@ -2,13 +2,15 @@
 
 **状态 PARTIAL**　2026-12-30。主仓自动化在本地独立工作区运行，实际服务和浏览器验收待执行。本清单按 [规格](spec.md) 编排，测试工程师的 [17 个业务用例](test-cases.md) 独立保留待执行状态。
 
+本轮修复与逐项证据见[逐条复核](../tools-review.md)。
+
 ## 已执行的验证
 
 | AC | 自动化范围 | 结果及依据 |
 |---|---|---|
 | AC-01、AC-02、AC-03、AC-05、AC-08、AC-09、AC-16、AC-19、AC-21、AC-22、AC-23、AC-24 | Work 上传、列工具、新旧名调用、原件与顺序、输出下载、重放和撤权 | [REST 和 MCP 联测](../../../src/backend/test/e2e/test_e2e_image_references.py) 1 项通过。应用内 ASGI 与本机 HTTP 服务端逐字节比对。身份、存储和结算使用测试替身 |
 | AC-04、AC-06、AC-07、AC-10、AC-11、AC-17、AC-18 | 工具装配、选图、原图落盘、工作区权限、历史版本和歧义 | [装配](../../../src/backend/test/linsight/test_plan_run_tools.py)、[文件](../../../src/backend/test/workstation/test_image_tool_files.py) 及客户端组件测试通过。未接真实主模型 |
-| AC-12、AC-13、AC-14、AC-15、AC-20 | 变量展开、批次隔离、交付文件、任务入口与模型能力 | [工作流](../../../src/backend/test/workflow/test_image_tool.py)、[开放任务](../../../src/backend/test/open_api/test_task_image_tool.py) 和 [图像服务](../../../src/backend/test/tool/test_image_generation.py) 定向测试通过。同步工具节点重放能重建原结果登记，下游可读 |
+| AC-12、AC-13、AC-14、AC-15、AC-20 | 变量展开、批次隔离、交付文件、任务入口与模型能力 | [工作流](../../../src/backend/test/workflow/test_image_tool.py)、[开放任务](../../../src/backend/test/open_api/test_task_image_tool.py) 和 [图像服务](../../../src/backend/test/tool/test_image_generation.py) 定向测试通过。同步工具节点重放能重建原结果登记，下游可读。[组合验证](../../../src/backend/test/e2e/test_e2e_mcp_user_oauth.py) 在用户确认工单、图重建后再次检查海报、请求和结算次数 |
 
 以上仅说明相应路径的自动化证据。完整账户权限、真实服务和前端操作仍按下列清单核对。详见[验证记录](../tools-validation.md)。
 

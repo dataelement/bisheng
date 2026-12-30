@@ -5078,6 +5078,12 @@
     "loading": "ログイン状態を復元しています…"
   },
   "assistantRuntime": {
+    "number": "画像 {{number}}",
+    "earlier": "前に移動",
+    "later": "後ろに移動",
+    "remove": "削除",
+    "notice": "画像を参照して生成・編集する際は、選択した元画像を番号順に設定済みの画像サービスへ送信します。",
+    "uploadFailed": "アップロードに失敗しました。削除してからもう一度選択してください。",
     "skills": "スキル",
     "selectSkills": "スキルを選択",
     "personalSkill": "個人スキル",

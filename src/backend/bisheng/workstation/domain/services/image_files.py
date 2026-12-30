@@ -33,20 +33,22 @@ async def resolve_image_selections(data, conversation, user):
             if bool(getattr(row, "is_bot", False)) != (history == "output"):
                 continue
             previous = _images(ChatSessionService._attachment_objects([row], owner))
+            if history == "input":
+                # A reselected answer appears on the user's next message too.
+                previous = [item for item in previous if "/answers/" not in (item.get("object_name") or "")]
             if not previous:
                 continue
             if len(previous) == 1:
                 files.append({"workspace_file_id": previous[0]["file_id"]})
             break
         else:
-            if history == "output":
-                versions = await LinsightSessionVersionDao.get_session_versions_by_session_id(chat_id)
-                if versions:
-                    previous = _images((versions[0].output_result or {}).get("final_files") or [])
-                    if len(previous) == 1:
-                        files.append(
-                            {"workspace_file_id": previous[0]["file_id"], "workspace_version_id": versions[0].id}
-                        )
+            versions = await LinsightSessionVersionDao.get_session_versions_by_session_id(chat_id)
+            if versions:
+                latest = versions[0]
+                items = (latest.output_result or {}).get("final_files") if history == "output" else latest.files
+                previous = _images(items or [])
+                if len(previous) == 1 and previous[0].get("file_id"):
+                    files.append({"workspace_file_id": previous[0]["file_id"], "workspace_version_id": latest.id})
 
     for index, selector in enumerate(files):
         if "workspace_file_id" not in selector:
@@ -60,20 +62,20 @@ async def resolve_image_selections(data, conversation, user):
             if not version or version.session_id != chat_id or version.user_id != user.user_id:
                 raise NotFoundError.http_exception()
             results = _images((version.output_result or {}).get("final_files") or [])
-            match = next((item for item in results if str(item.get("file_id")) == file_id), None)
-            key = (match or {}).get("file_url") or ""
-            if match:
-                if not key.startswith(f"linsight/final_result/{version.id}/"):
-                    raise NotFoundError.http_exception()
-            else:
-                match = next(
-                    (item for item in _images(version.files or []) if str(item.get("file_id")) == file_id), None
-                )
-                key = (match or {}).get("original_file_path") or ""
-                if not key.startswith(f"linsight/{version.id}/") or ".." in key.split("/"):
-                    raise NotFoundError.http_exception()
+            matches = [item for item in results + _images(version.files or []) if str(item.get("file_id")) == file_id]
+            if len(matches) != 1:
+                raise NotFoundError.http_exception()
+            match = matches[0]
+            is_result = match in results
+            key = match.get("file_url" if is_result else "original_file_path") or ""
+            prefix = f"linsight/final_result/{version.id}/" if is_result else f"linsight/{version.id}/"
+            if not key.startswith(prefix) or ".." in key.split("/"):
+                raise NotFoundError.http_exception()
         else:
-            match = next((item for item in reversed(candidates) if str(item.get("file_id")) == file_id), None)
+            matches = [item for item in candidates if str(item.get("file_id")) == file_id]
+            if len({(item.get("object_name"), _name(item)) for item in matches}) > 1:
+                raise NotFoundError.http_exception()
+            match = matches[-1] if matches else None
             if not match:
                 # Only unique event aliases are safe. A reused path can have several answer copies.
                 aliases = [item for item in candidates if item.get("workspace_file_id") == file_id]

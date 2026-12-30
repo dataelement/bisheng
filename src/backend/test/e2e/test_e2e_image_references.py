@@ -87,9 +87,13 @@ async def test_work_reference_roundtrip_and_revocation(image_executor, upstream,
             **{"X-Bisheng-Operation-Id": "2" * 32},
         )
         assert edit_without_image["isError"] and not upstream["calls"]
+        assert "原图" in edit_without_image["content"][0]["text"]
+        legacy = await rpc("tools/call", {"name": "image_generation", "arguments": {"query": "给这张照片上色"}})
+        assert legacy["isError"] and "原图" in legacy["content"][0]["text"] and not upstream["calls"]
         arguments = {"query": "将图 1 的杯子放到图 2 的背景", "image_refs": ticket["image_refs"]}
         invalid = {**arguments, "image_refs": ticket["image_refs"][::-1]}
-        assert (await rpc("tools/call", {"name": "image_generation", "arguments": invalid}))["isError"]
+        rejected = await rpc("tools/call", {"name": "image_generation", "arguments": invalid})
+        assert rejected["isError"] and "重新选择" in rejected["content"][0]["text"]
         assert not upstream["calls"]
         for name in ("mcp__bisheng__dalle_image_generator", "image_generation"):
             result = await rpc("tools/call", {"name": name, "arguments": arguments})

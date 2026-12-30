@@ -5078,6 +5078,12 @@
     "loading": "正在恢复登录状态…"
   },
   "assistantRuntime": {
+    "number": "图 {{number}}",
+    "earlier": "前移",
+    "later": "后移",
+    "remove": "移除",
+    "notice": "使用参考图生成或编辑时，所选原图会按图号发送到配置的图像服务。",
+    "uploadFailed": "上传失败，请移除后重新选择。",
     "skills": "技能",
     "selectSkills": "请选择技能",
     "personalSkill": "个人技能",

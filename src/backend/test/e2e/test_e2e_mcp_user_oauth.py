@@ -15,9 +15,10 @@ from bisheng.tool.domain.services import mcp_pending
 from bisheng.tool.domain.services.executor import ToolExecutor, telemetry_service
 from bisheng.tool.domain.services.mcp_turn import interactive_turn
 from test.e2e.helpers.api import assert_resp_200, assert_resp_error
-from test.tool import test_mcp_oauth
+from test.tool import test_image_generation, test_mcp_oauth
 
 upstream = test_mcp_oauth.upstream
+image_service = test_image_generation.upstream
 
 BASE = "/api/v1/tool/mcp/pending"
 CHAT = "e2e-f029-employee-chat"
@@ -168,22 +169,66 @@ async def test_work_needs_authenticated_host_and_conversation(personal, monkeypa
         current_work_connection.reset(bound)
 
 
-async def test_workflow_restarted_worker_consumes_confirmed_request_once(personal, monkeypatch):
-    """AC-17/18/30. ToolExecutor -> Redis -> REST -> separate graph, only IDs on the broker."""
+def _poster_step(engine, effects, service, get_client, monkeypatch):
+    import base64
+    from unittest.mock import Mock
+
+    from bisheng.dsh.domain.services import tool_billing
+    from bisheng.tool.domain.services import image_runtime
+    from bisheng.workflow.nodes.tool import image_files
+    from bisheng.workflow.nodes.tool.tool import ToolNode
+
+    service["body"] = {"data": [{"b64_json": base64.b64encode(service["png"]).decode()}]}
+    base = test_image_generation.tool(service, model="gpt-image-2.5-flare")
+    child = GptsTools(id=90, type=91, name="image", tool_key=base.name, tenant_id=1, is_preset=1)
+    storage = Mock(tmp_bucket="tmp")
+    monkeypatch.setattr(image_runtime, "get_redis_client", get_client)
+    monkeypatch.setattr(image_files, "get_minio_storage_sync", lambda: storage)
+    monkeypatch.setattr(
+        image_files, "signed_source", lambda name: image_runtime.ImageSource(name, lambda: service["png"])
+    )
+    monkeypatch.setattr(ToolExecutor, "_current_image_tool", AsyncMock(return_value=(base, None)))
+    monkeypatch.setattr(tool_billing, "prepare_tool_billing", AsyncMock(return_value=object()))
+    monkeypatch.setattr(tool_billing, "settle_tool_billing", AsyncMock())
+    node = ToolNode.__new__(ToolNode)
+    node.id, node.user_id, node.current_step, node.workflow_id = "generate", 2, 0, CHAT
+    node._tool = ToolExecutor.init_by_tool_instance(
+        base_tool=base, tool=child, app_id=CHAT, app_name="test", app_type=ApplicationTypeEnum.WORKFLOW, user_id=2
+    )
+    node.graph_state = engine.graph_state
+    node.other_node_variable = {}
+    node.graph_state.set_variable("input", "original", ["cup.png"])
+    node.graph_state._file_outputs["input.original"] = (image_runtime.digest(["cup.png"]), None)
+    node.node_params = {"query": "生成商品海报", "image_refs": ["input.original"], "result_images": ""}
+
+    def generate(uid):
+        effects.append("generate")
+        return node._run(uid)
+
+    engine.nodes_map["generate"]._run = generate
+    return storage
+
+
+async def test_workflow_restarted_worker_consumes_confirmed_request_once(personal, image_service, monkeypatch):
+    """F028 AC-14/23 and F029 AC-17/18/30. Generate a poster, pause for a write, then rebuild the graph."""
     import asyncio
     from unittest.mock import Mock
 
     from bisheng.database.models.flow import FlowDao, FlowStatus
+    from bisheng.dsh.domain.services import tool_billing
     from bisheng.tool.domain.services.mcp_turn import McpTurn, turn_scope
     from bisheng.user.application import runtime_identity
     from bisheng.worker.workflow import redis_callback, tasks
     from bisheng.workflow.common.workflow import WorkflowStatus
     from bisheng.workflow.graph import mcp_resume, workflow
+    from bisheng.workflow.nodes.tool.image_files import result_files
     from test.workflow.test_mcp_resume import build
 
     p = personal
     p.user = p.employee(2)
     flow = SimpleNamespace(id=CHAT, user_id=10, update_time="frozen", status=FlowStatus.ONLINE.value)
+    monkeypatch.setattr(mcp_pending, "prepare_tool_billing", AsyncMock(return_value=object()))
+    monkeypatch.setattr(mcp_pending, "settle_tool_billing", AsyncMock())
     monkeypatch.setattr(FlowDao, "aget_flow_by_id", AsyncMock(return_value=flow))
     monkeypatch.setattr(FlowDao, "get_flow_by_id", Mock(return_value=flow))
     monkeypatch.setattr(telemetry_service, "log_event_sync", Mock())
@@ -211,6 +256,7 @@ async def test_workflow_restarted_worker_consumes_confirmed_request_once(persona
     monkeypatch.setattr(mcp_pending, "get_redis_client", get_client)
     effects = []
     engine = build(effects, False)
+    storage = _poster_step(engine, effects, image_service, get_client, monkeypatch)
     engine.workflow_name = "test"
     engine.workflow_data = {}
     engine.max_steps = 4
@@ -261,3 +307,66 @@ async def test_workflow_restarted_worker_consumes_confirmed_request_once(persona
     assert await asyncio.to_thread(mcp_resume.recover, other, batch) is None
     assert effects.count("generate") == effects.count("after") == 1
     assert p.calls == [(2, "write")]
+    assert len(image_service["calls"]) == 1
+    assert image_service["calls"][0][0] == "/v1/images/edits"
+    assert image_service["calls"][0][2][-1][2] == image_service["png"]
+    storage.put_object_tmp_sync.assert_called_once()
+    tool_billing.prepare_tool_billing.assert_awaited_once()
+    tool_billing.settle_tool_billing.assert_awaited_once()
+    mcp_pending.settle_tool_billing.assert_awaited_once_with(
+        mcp_pending.prepare_tool_billing.return_value, result="success"
+    )
+    (file,) = result_files(fresh.graph_engine.nodes_map["after"], "generate.result_images")
+    assert storage.put_object_tmp_sync.call_args.args[0].endswith(file["name"])
+
+
+@pytest.mark.parametrize("debug", [False, True])
+async def test_removed_assistant_tool_cannot_be_authorized_from_old_card(personal, monkeypatch, debug):
+    """AC-10/16. The user still has tool and assistant access, but the author removed the binding."""
+    from bisheng.assistant.domain.services.assistant_boundary_service import AssistantBoundaryService
+    from bisheng.database.models.assistant import AssistantLinkDao
+
+    p = personal
+    p.user = p.employee(2)
+    tool = ToolExecutor._init_by_tool_and_type(
+        p.tools["read"],
+        p.group,
+        app_id=CHAT,
+        app_name="test",
+        app_type=ApplicationTypeEnum.ASSISTANT,
+        user_id=2,
+        require_personal_switch=False,
+    )
+    links = [SimpleNamespace(tenant_id=1, tool_id=p.tools["read"].id)]
+    monkeypatch.setattr(AssistantLinkDao, "get_assistant_link", AsyncMock(return_value=links))
+    monkeypatch.setattr(AssistantBoundaryService, "authorize_chat_target", AsyncMock())
+    with interactive_turn(p.user, CHAT, debug=debug):
+        assert "Waiting" in await tool.ainvoke({"ticket": "A-102"})
+    (card,) = await p.cards()
+    links.clear()
+    assert_resp_error(await p.client.post(BASE + "/" + card["id"] + "/authorize"), McpOAuthError("stale").code)
+    assert not p.calls
+
+
+@pytest.mark.parametrize("target", ["mcp_pending", "mcp_oauth"])
+async def test_revoked_during_billing_preparation_does_not_submit_or_settle(personal, monkeypatch, target):
+    p = personal
+    await p.start(2, "write")
+    (card,) = await p.cards()
+    url = BASE + "/" + card["id"]
+    await p.finish(assert_resp_200(await p.client.post(url + "/authorize")))
+    assert_resp_200(await p.client.post(url + "/resume", json={"confirm_write": False}))
+
+    async def suspend(**kwargs):
+        monkeypatch.setattr(
+            f"bisheng.tool.domain.services.{target}.require_business_action",
+            AsyncMock(side_effect=McpOAuthError("denied")),
+        )
+        return object()
+
+    monkeypatch.setattr(mcp_pending, "prepare_tool_billing", suspend)
+    monkeypatch.setattr(mcp_pending, "settle_tool_billing", AsyncMock())
+    result = assert_resp_200(await p.client.post(url + "/resume", json={"confirm_write": True}))
+    assert result["status"] == "failed"
+    assert not p.calls
+    mcp_pending.settle_tool_billing.assert_not_awaited()

@@ -13,7 +13,7 @@ from uuid import uuid4
 from fastapi import HTTPException
 from loguru import logger
 
-from bisheng_langchain.gpts.tools.image_generation.tool import IMAGE_TOOL_KEYS
+from bisheng_langchain.gpts.tools.image_generation.tool import IMAGE_DESCRIPTION, IMAGE_TOOL_KEYS, ImageGenerationError
 
 MAX_BUNDLE_BYTES = 16 * 1024 * 1024
 MAX_BUNDLE_FILES = 512
@@ -186,9 +186,10 @@ class WorkCapabilitiesService:
             if name is None:
                 logger.warning("Work tool has no safe stable name id={}", tool_id)
                 continue
-            names.setdefault(name, []).append(tool_id)
-        if "image_generation" in names and "dalle_image_generator" in names:
-            names["image_generation"].extend(names.pop("dalle_image_generator"))
+            names.setdefault("image_generation" if name in IMAGE_TOOL_KEYS else name, []).append(tool_id)
+        image_ids = names.get("image_generation", [])
+        if image_ids and not any(tools[tool_id].is_preset == 1 for tool_id in image_ids):
+            del names["image_generation"]
         return names
 
     async def list_tools(self):
@@ -214,7 +215,7 @@ class WorkCapabilitiesService:
                     "name": name,
                     # Only the Work projection changes. The original id still owns auth and billing.
                     "title": title,
-                    "description": tool.desc or title,
+                    "description": IMAGE_DESCRIPTION if name == "image_generation" else tool.desc or title,
                     "inputSchema": schema,
                     "_meta": {"bisheng.tool_id": tool_id, "bisheng.schema_hash": version},
                 }
@@ -267,11 +268,14 @@ class WorkCapabilitiesService:
                 chat, operation_id = "work:" + conversation, ticket
         if name == "image_generation":
             from bisheng.dsh.domain.services.work_images import WorkImages
+            from bisheng.tool.domain.services.image_runtime import needs_image, unclear_selection
 
             if ticket or "image_refs" in arguments:
                 work_images = WorkImages(self)
                 images, operation_id = await work_images.bind(tool_id, arguments.get("image_refs"), ticket)
                 executor = images.bind(executor)
+            elif needs_image(arguments.get("query", "")) or unclear_selection(arguments.get("query", ""), 0):
+                raise ImageGenerationError("请先选择原图，当前客户端不支持时请升级后重新选择。")
         await self.publications.audit(
             self.user, "call", "tool", tool_id, {"operation_id": operation_id, "status": "STARTED"}
         )

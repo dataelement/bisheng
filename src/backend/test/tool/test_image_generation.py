@@ -205,6 +205,8 @@ async def test_settings_api_persists_configuration_and_rejects_invalid_changes(u
             for change in (
                 {"model": ""},
                 {"openai_api_base": "https://other.example/v1"},
+                {"openai_api_base": upstream["base"].replace("http://", "https://")},
+                {"openai_api_base": "http://127.0.0.1:8080/v1"},
                 {"azure_endpoint": "https://old-azure.example"},
             ):
                 assert await save({**settings, **change}) == 15033
@@ -223,6 +225,8 @@ async def test_settings_api_persists_configuration_and_rejects_invalid_changes(u
                 == 200
             )
             assert json.loads((await GptsToolsDao.aget_one_tool_type(4)).extra)["openai_api_key"] == "replacement-key"
+            assert await save({**settings, "openai_api_base": "https://other.example:443/v1"}) == 200
+            assert await save({**settings, "openai_api_base": "http://other.example/v1"}) == 15033
     finally:
         await engine.dispose()
 
@@ -642,3 +646,23 @@ def test_read_projection_keeps_preset_ids_and_upgrades_only_matching_children():
     assert child.api_params == [{"name": "query"}]
     group.is_preset = 2
     assert tool_read_view(group, include_configuration=False).children[0].api_params == child.api_params
+
+
+async def test_image_permission_revoked_during_billing_preparation_stops_before_submission(
+    image_executor, upstream, monkeypatch
+):
+    from unittest.mock import AsyncMock
+
+    from bisheng.tool.domain.services.executor import ToolExecutor
+
+    ctx = image_executor
+
+    async def suspend(**kwargs):
+        monkeypatch.setattr(ToolExecutor, "_ensure_use_permission_async", AsyncMock(side_effect=PermissionError()))
+        return object()
+
+    ctx.prepare.side_effect = suspend
+    with pytest.raises(PermissionError):
+        await ctx.instance.ainvoke({"query": "poster", "image_refs": ctx.session.refs})
+    ctx.settle.assert_not_awaited()
+    assert not upstream["calls"]

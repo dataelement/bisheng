@@ -8,6 +8,7 @@ export type McpRequest = {
   tool_name: string;
   purpose: string;
   scopes: string[];
+  additional_scopes?: string[];
   status: 'connect' | 'connected' | 'confirm' | 'running' | 'completed' | 'unknown' | 'failed' | 'cancelled' | 'expired';
   company?: string;
   account?: string;
@@ -32,12 +33,16 @@ interface McpPendingProps {
 
 // Open on the click so popup blockers won't intercept a delayed redirect.
 // Never put the signed redirect into the originating page's DOM or history.
-export async function openMcpAuthorization(start: () => Promise<{ authorization_url: string }>) {
+export async function openMcpAuthorization(start: () => Promise<{ authorization_url: string }>, signal?: AbortSignal) {
+  if (signal?.aborted) return false;
   const tab = window.open('about:blank', '_blank');
   if (!tab) return false;
+  const close = () => tab.close();
+  signal?.addEventListener('abort', close, { once: true });
   try {
     tab.opener = null;
     const url = new URL((await start()).authorization_url);
+    if (signal?.aborted) return false;
     if (tab.closed || url.protocol !== 'https:' || url.username || url.password) {
       tab.close();
       return false;
@@ -47,6 +52,8 @@ export async function openMcpAuthorization(start: () => Promise<{ authorization_
   } catch (error) {
     tab.close();
     throw error;
+  } finally {
+    signal?.removeEventListener('abort', close);
   }
 }
 
@@ -60,12 +67,15 @@ function ConversationRequests({ actions, chatId, active, translate: t }: McpPend
   const [busy, setBusy] = useState('');
   const [warning, setWarning] = useState('');
   const actionLock = useRef(false);
+  const authorization = useRef<AbortController>();
+  useEffect(() => () => authorization.current?.abort(), []);
   const reading = useRef<AbortController>();
   const [refresh, setRefresh] = useState(0);
   const reload = useCallback(() => setRefresh(value => value + 1), []);
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
+    let hadRequests = false;
     const controller = new AbortController();
     reading.current = controller;
     const read = async () => {
@@ -76,6 +86,7 @@ function ConversationRequests({ actions, chatId, active, translate: t }: McpPend
         if (controller.signal.aborted) return;
         // The backend lists oldest first. New actions must stay visible above finished cards.
         const mine = data.filter(item => item.chat_id === chatId).reverse();
+        hadRequests = mine.length > 0;
         setWarning(value => value === 'shared:mcpPending.unavailable' ? '' : value);
         setRequests(mine);
         polling ||= mine.some(item => ['connect', 'connected', 'confirm', 'running'].includes(item.status));
@@ -83,7 +94,7 @@ function ConversationRequests({ actions, chatId, active, translate: t }: McpPend
         if (controller.signal.aborted) return;
         // No stale results or actions while the current session cannot be checked.
         setRequests([]);
-        if (refresh || active) setWarning('shared:mcpPending.unavailable');
+        if (refresh || active || hadRequests) setWarning('shared:mcpPending.unavailable');
       }
       if (polling) timer = setTimeout(read, 3500);
     };
@@ -106,7 +117,10 @@ function ConversationRequests({ actions, chatId, active, translate: t }: McpPend
     setWarning('');
     try {
       if (!cancel && item.status === 'connect') {
-        if (!await openMcpAuthorization(() => actions.authorize(item.id))) setWarning('shared:mcpPending.popup');
+        authorization.current = new AbortController();
+        if (!await openMcpAuthorization(() => actions.authorize(item.id), authorization.current.signal)) {
+          setWarning('shared:mcpPending.popup');
+        }
         return;
       }
       const updated = cancel ? await actions.cancel(item.id) : await actions.resume(item.id, item.status === 'confirm');
@@ -141,6 +155,8 @@ function ConversationRequests({ actions, chatId, active, translate: t }: McpPend
         </div>
         {item.purpose && <p>{item.purpose}</p>}
         {!!item.scopes?.length && <p>{t('shared:mcpPending.scopes')} · {item.scopes.join(', ')}</p>}
+        {connect && !!item.additional_scopes?.length &&
+          <p className="font-medium">{t('shared:mcpPending.additionalScopes')} · {item.additional_scopes.join(', ')}</p>}
         {item.account && <p>{[item.company, item.account].filter(Boolean).join(' · ')}</p>}
         {connect && <p>{t('shared:mcpPending.personal')}</p>}
         {confirm && <pre className="whitespace-pre-wrap break-all rounded-lg bg-fill-1 p-2">{JSON.stringify(item.arguments, null, 2)}</pre>}

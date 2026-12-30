@@ -69,6 +69,11 @@ def _flatten_mcp_error(exc: BaseException) -> str:
     return str(exc).strip() or type(exc).__name__
 
 
+def _image_service_origin(address: str):
+    parsed = urlsplit(address)
+    return parsed.scheme, parsed.hostname, parsed.port or (443 if parsed.scheme == "https" else 80)
+
+
 class ToolResourceAuthorizationPort:
     """Bind the F048 tool adapter to the resource registry."""
 
@@ -505,10 +510,10 @@ class ToolServices(BaseModel):
                     if key in merged
                 }
                 normalized = normalize_image_config(candidate, legacy=bool(old_config) and not old_azure)
-                old_host = urlsplit(old_config.get("openai_api_base") or "https://api.openai.com/v1").hostname
-                new_host = urlsplit(normalized["openai_api_base"]).hostname
+                old_origin = _image_service_origin(old_config.get("openai_api_base") or "https://api.openai.com/v1")
+                new_origin = _image_service_origin(normalized["openai_api_base"])
                 supplied_key = extra.get("openai_api_key")
-                if (old_azure or old_host != new_host) and (
+                if (old_azure or old_origin != new_origin) and (
                     not supplied_key or json_masker.is_masked_value(supplied_key, "openai_api_key")
                 ):
                     raise ImageGenerationError("Enter a key for the new image service")
@@ -746,7 +751,12 @@ class ToolServices(BaseModel):
         )
 
     async def update_tools(
-        self, req: GptsToolsTypeRead, *, confirm_auth_change: bool = False, _publish=None
+        self,
+        req: GptsToolsTypeRead,
+        *,
+        confirm_auth_change: bool = False,
+        expected_oauth_version: str | None = None,
+        _publish=None,
     ) -> GptsToolsTypeRead:
         """
         Updating tool categories, including updating tool category names and deletions, adding tool categoryAPI
@@ -773,18 +783,19 @@ class ToolServices(BaseModel):
             action="edit",
         )
 
+        current_version = oauth_version(exist_tool_type.openapi_schema)
         if not _publish:
             if oauth_version(req.openapi_schema):
                 raise McpOAuthError("denied")
-            if oauth_version(exist_tool_type.openapi_schema) and (
-                not confirm_auth_change or req.is_preset != ToolPresetType.MCP.value
-            ):
+            if current_version and (not confirm_auth_change or req.is_preset != ToolPresetType.MCP.value):
                 raise McpOAuthError("confirm")
+            if current_version != expected_oauth_version:
+                raise McpOAuthError("stale")
 
         # Restore response masks only after authorizing the saved resource, and
         # before discovery so a masked MCP header is never sent as a credential.
         req = req.model_copy(deep=True)
-        if not _publish and not oauth_version(exist_tool_type.openapi_schema):
+        if not _publish and not current_version:
             req.openapi_schema = restore_masked_configuration(
                 req.openapi_schema,
                 exist_tool_type.openapi_schema,

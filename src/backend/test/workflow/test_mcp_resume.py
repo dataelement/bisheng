@@ -202,3 +202,82 @@ def test_encrypted_checkpoint_restart_and_stale_guard(monkeypatch):
     assert state.get_variable("wait1", "output") == "employee result"
     assert state._file_outputs == first.graph_state._file_outputs
     assert effects.count("generate") == effects.count("after") == 1
+
+
+def test_parallel_inner_tools_then_another_pause_in_same_node():
+    """One outer interrupt can represent sibling tools. A later turn needs its own answer."""
+    effects = []
+
+    def pause(*ids):
+        exc = McpPause(*ids)
+        exc.assistant = {"waits": {name: name for name in ids}}
+        raise exc
+
+    first = build(effects, False)
+    first.nodes_map["wait1"]._run = lambda _: pause("a", "b")
+    first._run({"flag": True})
+    assert set(first.mcp_waits) == {"a", "b"}
+    received = []
+
+    def consume(answer, waiting):
+        received.append(answer)
+        if len(received) == 1:
+            pause("c")
+        return {"output": answer["c"]}
+
+    current = first
+    for answers in ({"a": "first", "b": "second"}, {"c": "third"}):
+        next_engine = build(effects, False)
+        next_engine.nodes_map["wait1"].resume_mcp_result = consume
+        payload = json.loads(json.dumps(mcp_resume.dump_graph(current)))
+        mcp_resume.restore_graph(next_engine, payload, answers)
+        current = next_engine
+    assert received == [{"a": "first", "b": "second"}, {"c": "third"}]
+    assert current.status == WorkflowStatus.SUCCESS.value
+    assert effects.count("generate") == effects.count("after") == 1
+
+
+@pytest.mark.asyncio
+async def test_expired_workflow_wait_returns_localizable_error():
+    from unittest.mock import AsyncMock
+
+    from bisheng.common.errcode.base import decode_workflow_error
+    from bisheng.worker.workflow.redis_callback import RedisCallback
+
+    cb = RedisCallback.__new__(RedisCallback)
+    cb.workflow_status_key = "key"
+    cb.redis_client = SimpleNamespace(
+        aget=AsyncMock(return_value={"status": WorkflowStatus.RUNNING.value, "reason": "mcp:pending", "time": 1})
+    )
+    cb.async_set_workflow_status = AsyncMock()
+    await cb.async_get_workflow_status()
+    status, reason = cb.async_set_workflow_status.await_args.args
+    assert status == WorkflowStatus.FAILED.value
+    assert decode_workflow_error(reason)["status_code"] == mcp_resume.McpOAuthError("stale").code
+
+
+def test_workflow_task_redelivery_keeps_one_operation_scope_per_job(monkeypatch):
+    from bisheng.core.context.tenant import tenant_execution_scope
+    from bisheng.worker.workflow import tasks
+    from bisheng.workflow.graph.graph_state import GraphState
+
+    info = SimpleNamespace(tenant_id=1, user_id=8, update_time=1, name="poster")
+    monkeypatch.setattr(tasks.FlowDao, "get_flow_by_id", Mock(return_value=info))
+    monkeypatch.setattr(tasks, "_online_memory_switch", Mock(return_value=False))
+    monkeypatch.setattr(tasks, "RedisCallback", Mock())
+    monkeypatch.setattr(tasks, "_judge_workflow_status", Mock())
+    monkeypatch.setattr(
+        tasks, "settings", SimpleNamespace(get_workflow_conf=lambda: SimpleNamespace(max_steps=10, timeout=30))
+    )
+    request = SimpleNamespace(id="delivery-1")
+    monkeypatch.setattr(tasks, "execute_workflow", SimpleNamespace(request=request))
+    workflow = Mock()
+    workflow.run.return_value = ("ok", "")
+    monkeypatch.setattr(tasks, "Workflow", Mock(return_value=workflow))
+    with tenant_execution_scope(1):
+        for job in ["delivery-1", "delivery-1", "delivery-2"]:
+            request.id = job
+            workflow.graph_engine.graph_state = GraphState(chat_id="chat")
+            tasks._execute_workflow("same-channel", "flow", "chat", 7, mcp_turn={"reference": {"user_id": 7}})
+            assert workflow.graph_engine.graph_state._image_run_id == workflow.mcp_turn.run_id == job
+    assert workflow.run.call_count == 3

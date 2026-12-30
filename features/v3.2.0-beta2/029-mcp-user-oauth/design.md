@@ -31,6 +31,8 @@
 
 交互入口只从有效的 `platform_session` 构造发起人。工具执行先核对使用权、工具版本和输入。员工有有效连接且是新只读请求时，可直接调用。否则在原会话展示卡片。回调只建立连接，继续时重验原员工、登录、请求、目录、作用域、工具权限、会话及可用性。写操作还须单独确认。普通对话结果经原卡片显示。工作流先保存图的中断位置、已完成的并行写入、变量与文件登记，确认后将结果交给原节点并继续后续步骤。恢复队列仅传工作流运行号、应用号及批次号。
 
+若工具位于工作流助手内部，先收齐同轮并行工具的结果和待确认操作。在模型下次推理前暂停。加密检查点包含消息、工具消息与操作编号的关联、当前批次、工作区基线、未发布文件的对象标识与摘要。恢复时重新取得工作区租约，验证归属、批次、基线和内容摘要，按消息标识填入确认结果，让助手继续推理。若任一操作失效或文件已被替换，停止本次恢复。一般对话中的独立卡片仍在原会话展示结果。
+
 ### 4.2 字段约定
 
 | 数据 | 约定 |
@@ -70,6 +72,8 @@
 | 本机锁定 MCP SDK 1.30.0，Streamable HTTP 自带流恢复 | 恢复事件与重新调用的含义不同 | 个人通道不自动重发业务 POST，用服务调用记录对账 |
 | 调试工作流的卡片 ID 与有状态队列路由键不同 | 授权后再到普通输入节点可能找错 Worker | WorkflowClient 在服务端保留原路由键，恢复时按此键寻址 |
 | 旧传输客户端可能只解析 mcpServers | 回退时可能发起非个人访问 | 用户模式使用专属标记，旧客户端在联网前拒绝 |
+| 同一节点可能连续中断，图恢复时会按序回放已有答复 | 第二次等待可能拿到第一次的结果 | 记录已消费的中断次数，按本轮操作集合校验回复，保留已结束的并行分支和批次 |
+| 已经打开的确认页与等待卡片可能过期 | 发布错误目录，或继续已经撤权的操作 | 校验预览修订号与在用版本。发起授权、继续及发送前重查工作流检查点。调试和正式助手均核实实际工具绑定。服务删除时清理连接和待回调事务 |
 
 ## 6. 对外契约与依赖
 
@@ -82,9 +86,10 @@
 | 方法与路径 | 关键输入与输出 |
 |---|---|
 | GET、POST `/oauth/drafts`，GET `/oauth/drafts/{key}` | 本人草稿及可见版本。保存时传 name、url、可选 id、tool_type_id、client_id、client_secret、scopes、purpose。返回固定 redirect_uri、阶段和可公开配置 |
-| POST `/oauth/drafts/{key}/discover`、`/preview`、`/publish` | 检查受信地址，预览返回 authorization_url。发布只收 `tools` 名称子集和布尔 `confirmed` |
+| POST `/oauth/drafts/{key}/discover`、`/preview`、`/publish` | 检查受信地址，预览返回 authorization_url。发布须传 `tools` 名称子集、布尔 `confirmed` 及读取本人预览时返回的整数 `revision`。旧修订号拒绝发布，需重读并确认 |
 | GET `/oauth/callback`、`/oauth/connections`，POST `/oauth/connections/{group_id}/disconnect` | 回调核对 state、iss、code 或拒绝。连接按本人过滤，本地断开后返回 revoked 表示远端是否确认 |
-| GET `/pending?chat_id=…`，POST `/pending/{operation_id}/authorize`、`/resume`、`/cancel` | 原会话卡片、授权链接、继续或取消。继续仅接受布尔 confirm_write。服务端拒绝替换业务参数 |
+| GET `/pending?chat_id=…`，POST `/pending/{operation_id}/authorize`、`/resume`、`/cancel` | 原会话卡片、授权链接、继续或取消。`scopes` 为完整申请范围，`additional_scopes` 仅在需要补充授权时标明新增部分。超出管理员上限返回 15046，不再引导本人反复授权。继续只接受布尔 `confirm_write`，服务端拒绝替换业务参数 |
+| PUT `/api/v1/tool`（平台绝对路径） | 从用户 OAuth 切换到服务身份须传 `confirm_auth_change: true` 及 `expected_oauth_version`，后者为当前被替换的个人版本 ID。旧页面确认失效 |
 
 详见 [部署与回退](deployment.md) 和 [Work 对接说明](../tools-desktop-integration.md)。
 
@@ -109,3 +114,5 @@ F048 准入、F006 开关、部署外部地址、平台登录与人员来源、�
 2026-12-30 初版，基于已确认的 30 条规格，用户已确认设计，桌面分仓本轮仅保留对接说明。
 
 2026-12-30 同步主仓实现。根据旧客户端和重建图测试补充专属标记、队列路由、共享状态、部署依赖及契约。
+
+2026-12-30 复核后同步版本确认、增量范围、助手内并行工具中断和文件恢复。计费准备后再验权限与员工关系，实际发出调用才结算。见[逐条复核](../tools-review.md)。

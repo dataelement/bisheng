@@ -75,6 +75,14 @@ it('AC-17/18 reuses an assistant result by stable id and content hash without an
   })]);
 });
 
+it('AC-17 keeps the source of a generated assistant image when attached on a later turn', () => {
+  const file = { name: 'cup.png', id: 'saved', contentHash: 'hash', raw: { file_url: '/api/v1/assistant/runtime/files/saved' } };
+  expect(assistantImages([
+    { kind: 'assistant', files: [file] },
+    { kind: 'user', files: [file] },
+  ] as never)).toMatchObject([{ id: 'saved', source: 'generated' }]);
+});
+
 it('AC-19 does not send a partial set when an image upload fails', async () => {
   const { input, onChange, upload } = setup([]);
   upload.mockRejectedValueOnce(new Error());
@@ -86,6 +94,29 @@ it('AC-19 does not send a partial set when an image upload fails', async () => {
   expect(onChange.mock.calls.every(([value]) => value === null)).toBe(true);
   fireEvent.click(screen.getByText('com_ui_delete'));
   expect(onChange).toHaveBeenLastCalledWith([expect.objectContaining({ name: 'second.png' })]);
+});
+
+it('AC-08/19 retries in place without making an incomplete set available to send', async () => {
+  const { input, onChange, upload } = setup([]);
+  upload.mockRejectedValueOnce(new Error());
+  await act(async () => input.current?.upload([
+    new File(['a'], 'first.png', { type: 'image/png' }),
+    new File(['b'], 'second.png', { type: 'image/png' }),
+  ]));
+  fireEvent.click(await screen.findByText('com_ui_retry'));
+  await waitFor(() => expect(upload).toHaveBeenCalledTimes(3));
+  expect(onChange.mock.calls.filter(([value]) => value !== null)).toEqual([[[
+    expect.objectContaining({ name: 'first.png' }), expect.objectContaining({ name: 'second.png' }),
+  ]]]);
+});
+
+it('AC-19 rejects the whole local selection if an image exceeds the upload limit', async () => {
+  const { input, onChange, upload } = setup([]);
+  const large = new File(['large'], 'first.png', { type: 'image/png' });
+  Object.defineProperty(large, 'size', { value: 6 * 1024 * 1024 });
+  await act(async () => input.current?.upload([large, new File(['b'], 'second.png', { type: 'image/png' })]));
+  expect(upload).not.toHaveBeenCalled();
+  expect(onChange).not.toHaveBeenCalled();
 });
 
 it('AC-08/21 keeps document slots intact and rejects URL-only and foreign attachments', () => {

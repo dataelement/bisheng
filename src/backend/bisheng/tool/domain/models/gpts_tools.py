@@ -719,9 +719,15 @@ class GptsToolsDao(GptsToolsBase):
         with tenant_execution_scope(tenant_id), strict_tenant_filter():
             async with get_async_db_session() as session:
                 # 锁定已鉴权的工具组。查询和更新使用相同的租户及工具组条件。
-                group = await session.exec(select(GptsToolsType.id).where(*group_scope).with_for_update())
-                if group.first() is None:
+                kind = (
+                    await session.exec(select(GptsToolsType.is_preset).where(*group_scope).with_for_update())
+                ).first()
+                if kind is None:
                     return
+                if kind == ToolPresetType.MCP.value:
+                    from bisheng.tool.domain.repositories.mcp_oauth import McpOAuthRepository
+
+                    await McpOAuthRepository.retire(session, tenant_id, tool_type_id)
                 tool_ids = (await session.exec(select(GptsTools.id).where(*child_scope))).all()
                 await session.exec(update(GptsToolsType).where(*group_scope).values(is_delete=1))
                 await session.exec(update(GptsTools).where(*child_scope).values(is_delete=1))

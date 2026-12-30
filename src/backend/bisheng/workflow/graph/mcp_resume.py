@@ -57,6 +57,7 @@ def restore_graph(engine, saved, answers):
         raise ValueError("Invalid workflow checkpoint")
     saver = engine.graph.checkpointer
     cp = saved["checkpoint"]
+    responses = {}
     config = saver.put(
         {"configurable": {"thread_id": "1", "checkpoint_ns": ""}}, cp, saved["metadata"], cp["channel_versions"]
     )
@@ -67,8 +68,12 @@ def restore_graph(engine, saved, answers):
                 value = [Interrupt(**item) for item in value]
                 for item in value:
                     marker = item.value
-                    if saved["interrupts"].get(marker["mcp_operation"]) != item.id:
+                    operations = marker.get("mcp_operations", [marker["mcp_operation"]])
+                    if any(saved["interrupts"].get(op) != item.id for op in operations):
                         raise ValueError("Invalid pending task")
+                    responses[item.id] = (
+                        {op: answers[op] for op in operations} if marker.get("assistant") else answers[operations[0]]
+                    )
                     engine.nodes_map[marker["node"]]._mcp_resume = marker
             restored.append((channel, value))
         saver.put_writes(config, restored, task)
@@ -84,7 +89,7 @@ def restore_graph(engine, saved, answers):
         node._batch_chat_histories = {key: messages_from_dict(items) for key, items in previous["batches"].items()}
     if saved["messages"]:
         state.history_memory.chat_memory.messages = messages_from_dict(saved["messages"])
-    engine._run(Command(resume={saved["interrupts"][key]: value for key, value in answers.items()}))
+    engine._run(Command(resume=responses))
 
 
 def _key(batch):

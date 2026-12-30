@@ -1,5 +1,6 @@
 {
   "mcpPending": {
+    "additionalScopes": "Additional access requested",
     "connect": "Connect to service",
     "connected": "Connected",
     "confirm": "Review this action",

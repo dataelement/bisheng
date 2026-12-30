@@ -38,8 +38,14 @@ export function collectChatAttachments(
       const file = toChatArtifact(attachment, message.conversationId);
       if (!file) continue;
       if (message.isCreatedByUser && isChatImage(file.file_name)) {
-        file.source = 'upload';
-        file.previewAsImage = true;
+        // A later user turn can reuse an answer. Renew its preview without
+        // making that answer appear in the picker as an original upload.
+        const previous = files.get(file.file_id);
+        if (previous?.file_path) file.file_path ??= previous.file_path;
+        if ((!previous || previous.source === 'upload') && !attachment.object_name?.includes('/answers/')) {
+          file.source = 'upload';
+          file.previewAsImage = true;
+        }
       }
       files.set(file.file_id, file);
     }

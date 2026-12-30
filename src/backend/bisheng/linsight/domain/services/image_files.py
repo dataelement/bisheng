@@ -59,7 +59,13 @@ def _publish(backend, operation, images):
 def workspace_session(backend, entries, *, user_id, tenant_id, scope, intake=None, text=""):
     sources = []
     for index, entry in enumerate(entries):
-        name = entry.get("original_filename") or entry.get("file_name") or entry.get("filename")
+        name = (
+            entry.get("original_filename")
+            or entry.get("file_name")
+            or entry.get("filename")
+            or entry.get("name")
+            or PurePosixPath(str(entry.get("filepath") or "").split("?")[0]).name
+        )
         if not image_filename(name):
             continue
 

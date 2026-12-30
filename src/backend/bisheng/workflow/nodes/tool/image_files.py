@@ -100,7 +100,8 @@ def workflow_session(node, query=""):
     inputs = [source for variable in bindings for source in _sources(node, variable)]
     if bindings and not inputs:
         raise ImageGenerationError("绑定的参考图为空，请检查上游文件。")
-    run = getattr(node.callback_manager, "unique_id", None) or node.graph_state._image_run_id
+    # A callback channel can span multiple jobs in one chat.
+    run = node.graph_state._image_run_id
     scope = f"workflow:{node.workflow_id}:{run}:{node.id}:{node.current_step}"
     tenant_id = get_current_tenant_id()
     prefix = f"workflow/images/{tenant_id}/{node.user_id}/{digest(scope)}/"

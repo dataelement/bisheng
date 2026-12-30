@@ -2,13 +2,15 @@
 
 **状态 PARTIAL**　2026-12-30。主仓已通过下列本地测试。真实授权方、双库、浏览器及独立进程验收待执行。[22 个 QA 用例](test-cases.md) 保持独立的待执行状态。
 
+本轮修复与逐项证据见[逐条复核](../tools-review.md)。
+
 ## 已执行的验证
 
 | AC | 本地证据 | 结果与边界 |
 |---|---|---|
 | AC-01、AC-02、AC-03、AC-04、AC-05、AC-06、AC-07、AC-08、AC-09 | [管理、授权与发布](../../../src/backend/test/tool/test_mcp_oauth.py)、管理端编辑器测试 | 受控发现、本人预览、确认子集、模式往返、引用稳定、旧客户端拒绝与密钥隔离通过。待验真实应用复制、导出与授权方 |
-| AC-10、AC-11、AC-12、AC-13、AC-14、AC-15、AC-16、AC-17、AC-19、AC-20、AC-23、AC-27、AC-30 | [员工和 Work 两个场景](../../../src/backend/test/e2e/test_e2e_mcp_user_oauth.py)、[卡片状态与防重](../../../src/backend/test/tool/test_mcp_pending.py) | 2 项 ASGI 联测通过。两个测试员工分别查询，拒绝他人、替换参数及重复继续。另测并发、过期、登录和登出。第三方、会话归属、部分准入与计费为模拟 |
-| AC-18、AC-29 | [工作流场景](../../../src/backend/test/e2e/test_e2e_mcp_user_oauth.py)、[检查点](../../../src/backend/test/workflow/test_mcp_resume.py) | 1 项 ASGI 联测通过。真实同步工具与 LangGraph 经 Redis 替身、确认接口、模拟调度后由另一线程重建图。写入一次，已完成前序只运行一次。另测多节点等待、助手批次和未知结果 |
+| AC-10、AC-11、AC-12、AC-13、AC-14、AC-15、AC-16、AC-17、AC-19、AC-20、AC-23、AC-27、AC-30 | [员工与 Work 场景](../../../src/backend/test/e2e/test_e2e_mcp_user_oauth.py)、[卡片状态与防重](../../../src/backend/test/tool/test_mcp_pending.py) | 6 项非工作流 ASGI 联测通过，覆盖撤除助手工具以及计费准备期间撤权。两个测试员工分别查询，拒绝他人、替换参数及重复继续。另测并发、过期、登录和登出。第三方、会话归属、部分准入与计费为模拟 |
+| AC-18、AC-29 | [工作流场景](../../../src/backend/test/e2e/test_e2e_mcp_user_oauth.py)、[检查点](../../../src/backend/test/workflow/test_mcp_resume.py) | 1 项 ASGI 联测通过。真实同步工具与 LangGraph 经 Redis 替身、确认接口、模拟调度后由另一线程重建图。先通过 HTTP 端点生成海报，再确认关单。生图、写操作和各自结算均一次。另测[助手内并行调用、保留文件及继续汇总](../../../src/backend/test/workflow/test_assistant_runtime.py)、多次中断和未知结果 |
 | AC-21、AC-22、AC-24、AC-25、AC-26、AC-28 | [连接及授权](../../../src/backend/test/tool/test_mcp_oauth.py)、[待处理操作](../../../src/backend/test/tool/test_mcp_pending.py) 和个人设置组件 | 业务拒绝、增量授权、并发续期、断开与远端撤销的受控测试通过。传播时限仍需试点方实测 |
 
 ## 测试准备

@@ -24,6 +24,7 @@ export type McpDraftInput = {
 
 export type McpDraft = Omit<McpDraftInput, 'id' | 'client_secret' | 'tool_type_id'> & {
     id: string;
+    revision: number;
     tool_type_id: number | null;
     redirect_uri: string;
     issuer: string;
@@ -44,5 +45,5 @@ export const getMcpDraft = (id: string) => request.get<McpDraft, McpDraft>(detai
 export const saveMcpDraft = (input: McpDraftInput) => request.post<McpDraft, McpDraft>(drafts, input);
 export const discoverMcp = (id: string) => request.post<McpDraft, McpDraft>(`${detail(id)}/discover`);
 export const previewMcp = (id: string) => request.post<unknown, { authorization_url: string }>(`${detail(id)}/preview`);
-export const publishMcp = (id: string, tools: string[]) =>
-    request.post(`${detail(id)}/publish`, { tools, confirmed: true });
+export const publishMcp = (id: string, tools: string[], revision: number) =>
+    request.post(`${detail(id)}/publish`, { tools, revision, confirmed: true });

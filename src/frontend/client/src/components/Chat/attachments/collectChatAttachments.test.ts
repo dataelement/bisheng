@@ -40,6 +40,16 @@ describe('conversation attachment collection', () => {
       { id: 'poster', source: 'generated', directory: 'posters' },
     ]);
   });
+  it('AC-17 does not relabel a reused result as a user original on reload', () => {
+    const file = { file_id: 'poster', name: 'poster.png', object_name: 'chat/7/answers/r1/poster.png' };
+    const files = collectChatAttachments([
+      { isCreatedByUser: false, files: [{ ...file, path: 'output/posters/poster.png' }] },
+      { isCreatedByUser: true, files: [{ ...file, file_url: '/renewed' }] },
+    ]);
+    expect(workspaceImages(files, 'c1')).toMatchObject([
+      { id: 'poster', source: 'generated', directory: 'posters' },
+    ]);
+  });
   it('keeps the original document format for uploaded chat files', () => {
     expect(toChatArtifact({ filename: 'notes.docx', path: '/tmp-dir/notes.docx' })).toEqual({
       file_id: '/tmp-dir/notes.docx', file_name: 'notes.docx', file_url: '/tmp-dir/notes.docx', directUrl: '/tmp-dir/notes.docx',

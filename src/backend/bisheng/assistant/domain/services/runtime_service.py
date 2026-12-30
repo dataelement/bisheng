@@ -4,10 +4,10 @@ import asyncio
 import hashlib
 import inspect
 import json
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass, replace
 from uuid import uuid4
 
-from langchain_core.messages import AIMessage, HumanMessage
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage, messages_from_dict
 from loguru import logger
 
 from bisheng.assistant.domain.schemas.runtime import AssistantFile
@@ -23,6 +23,7 @@ from bisheng.assistant.domain.services.workspace_service import WorkspaceService
 from bisheng.core.storage.minio.minio_manager import get_minio_storage
 from bisheng.linsight.application.assistant_skills import AssistantSkillsPort
 from bisheng.linsight.domain.services.agent_factory import create_assistant_agent
+from bisheng.tool.domain.services.mcp_turn import McpPause
 
 
 @dataclass
@@ -56,6 +57,8 @@ class AssistantRuntimeService:
         batch_key="default",
         code_executor_loader=None,
         on_chunk=None,
+        mcp_continuation=None,
+        image_run_id=None,
     ):
         snapshots = (
             await self.skills.resolve_bindings(bindings, source_tenant_id=context.source_tenant_id) if bindings else []
@@ -82,6 +85,13 @@ class AssistantRuntimeService:
         outcome, delivered = "failed", 0
         try:
             backend = await self.workspace.backend(run)
+            original_run = replace(run, run_id=image_run_id) if image_run_id else run
+            if mcp_continuation:
+                saved, answers = mcp_continuation
+                restored = await asyncio.to_thread(self._restore_mcp_turn, backend, saved, answers)
+                # Preserve the operation scope without reusing the old workspace lease.
+                original_run = replace(run, run_id=saved["run_id"])
+                messages, input_files, upstream_files = (), (), ()
             await self.skills.materialize_bindings(snapshots, backend)
             if snapshots:
                 await self._runtime_log(
@@ -161,21 +171,25 @@ class AssistantRuntimeService:
                     warnings.append(f"{name or 'input'} 文件无法读取，已跳过")
             originals = await asyncio.to_thread(self._input_files, input_files, backend, attachment_service)
             files = [*originals, *upstream, *embedded_files]
+            missing = len(upstream) != len(upstream_files)
+            if mcp_continuation:
+                inputs, files, missing = restored, saved["files"], saved["missing"]
+            image_session = None
             if context.mode != "ephemeral":
                 from bisheng.assistant.domain.services.image_files import assistant_session
 
                 if image_enabled:
                     text = next((message.text for message in reversed(inputs) if isinstance(message, HumanMessage)), "")
-                    images = assistant_session(
-                        run,
+                    image_session = assistant_session(
+                        original_run,
                         backend,
                         context.subject.compatibility_user_id,
                         files,
                         text,
-                        missing=len(upstream) != len(upstream_files),
+                        missing=missing,
                     )
-                    bound_tools = [images.bind(tool) for tool in bound_tools]
-            if files:
+                    bound_tools = [image_session.bind(tool) for tool in bound_tools]
+            if files and not mcp_continuation:
                 view = await attachment_service.read(
                     files,
                     user_id=context.subject.compatibility_user_id,
@@ -236,8 +250,17 @@ class AssistantRuntimeService:
                 await heartbeat
             result = await graph_task
             selected = ArtifactService.select(list(backend.writes.values()), backend.baseline)
-            published = await self.workspace.publish(run, backend)
             selected_paths = {item.relative_path for item in selected}
+            if image_session:
+                # A restored result can already match the workspace baseline.
+                for image in image_session.results:
+                    path = "output/" + image["file_name"]
+                    if path not in backend.writes or backend.writes[path].content_hash != image["content_hash"]:
+                        from bisheng.tool.domain.services.image_runtime import ImageGenerationError
+
+                        raise ImageGenerationError("成图不完整或已更改，请核对已保存结果。")
+                    selected_paths.add(path)
+            published = await self.workspace.publish(run, backend)
             deliveries = (
                 [item for item in published if item.relative_path in selected_paths]
                 if context.mode != "ephemeral"
@@ -270,6 +293,19 @@ class AssistantRuntimeService:
             return AssistantRuntimeResult(
                 final_messages, artifacts, warnings, run.workspace_id, workflow_deliverables=workflow_deliverables
             )
+        except McpPause as pause:
+            # Only the encrypted workflow checkpoint can hold this continuation.
+            pause.assistant.update(
+                workspace_id=run.workspace_id,
+                run_id=original_run.run_id,
+                batch=run.batch_key,
+                baseline=backend.baseline,
+                files=files,
+                missing=missing,
+                writes=[asdict(item) for item in backend.writes.values()],
+            )
+            outcome = "waiting"
+            raise
         except asyncio.CancelledError:
             outcome = "cancelled"
             raise
@@ -281,7 +317,7 @@ class AssistantRuntimeService:
                 *(task for task in (heartbeat, graph_task) if task is not None), return_exceptions=True
             )
             for result in settled:
-                if isinstance(result, BaseException) and not isinstance(result, asyncio.CancelledError):
+                if isinstance(result, BaseException) and not isinstance(result, (asyncio.CancelledError, McpPause)):
                     logger.opt(exception=result).warning("assistant runtime task failed during finalization")
             try:
                 if context.mode == "ephemeral":
@@ -304,6 +340,34 @@ class AssistantRuntimeService:
                     len(warnings),
                 )
 
+    @staticmethod
+    def _restore_mcp_turn(backend, saved, answers):
+        from bisheng.common.errcode.tool import McpOAuthError
+
+        if (
+            saved["workspace_id"] != backend.run.workspace_id
+            or saved["batch"] != backend.run.batch_key
+            or saved["baseline"] != backend.baseline
+            or set(answers) != set(saved["waits"].values())
+        ):
+            raise McpOAuthError("stale")
+        messages = messages_from_dict(saved["messages"])
+        waits = dict(saved["waits"])
+        for message in messages:
+            if isinstance(message, ToolMessage) and message.id in waits:
+                message.content = answers[waits.pop(message.id)]
+        if waits:
+            raise McpOAuthError("stale")
+        # Immutable writes are still private until the resumed run publishes.
+        for item in saved["writes"]:
+            if not item["object_key"].startswith(backend.workspace_prefix + "/runs/"):
+                raise McpOAuthError("stale")
+            content = backend.store.get(item["object_key"])
+            if content is None or hashlib.sha256(content).hexdigest() != item["content_hash"]:
+                raise McpOAuthError("stale")
+            backend.put_file(item["relative_path"], content, role=item["role"], trusted=True)
+        return messages
+
     async def _heartbeat(self, run):
         while True:
             await asyncio.sleep(30)
@@ -320,6 +384,7 @@ class AssistantRuntimeService:
         result = []
         for value in requested:
             identifier = value if isinstance(value, str) else value.get("file_id")
+            expected_hash = value.get("content_hash") if isinstance(value, dict) else None
             if not isinstance(identifier, str) or not identifier:
                 raise AssistantAttachmentInvalidError()
             output = next(
@@ -333,6 +398,8 @@ class AssistantRuntimeService:
             if output and attachment_service:
                 from hashlib import sha256
 
+                if expected_hash and expected_hash != backend.committed[output].content_hash:
+                    raise AssistantAttachmentInvalidError()
                 raw = backend._materialize(output)
                 if not raw or sha256(raw).hexdigest() != backend.committed[output].content_hash:
                     raise AssistantAttachmentInvalidError()
@@ -350,7 +417,9 @@ class AssistantRuntimeService:
             )
             if found is None:
                 raise AssistantAttachmentInvalidError()
-            path, _row = found
+            path, row = found
+            if expected_hash and expected_hash != row.content_hash:
+                raise AssistantAttachmentInvalidError()
             result.append(
                 {"file_id": path.split("/")[1], "file_name": PurePosixPath(path).name, "workspace_path": path}
             )
@@ -359,6 +428,7 @@ class AssistantRuntimeService:
     @staticmethod
     async def _image_inputs(messages, attachment_service, supports_vision):
         inputs, files = [], []
+        current = next((m for m in reversed(messages) if isinstance(m, HumanMessage)), None)
         for message in messages:
             if not isinstance(message, HumanMessage) or isinstance(message.content, str):
                 inputs.append(message)
@@ -366,7 +436,9 @@ class AssistantRuntimeService:
             blocks = []
             for block in message.content:
                 text, added = await attachment_service.openai_content([block])
-                files.extend(added)
+                # Older vision messages are context, not a new selection of originals.
+                if message is current:
+                    files.extend(added)
                 if added and supports_vision is True:
                     file = added[0]
                     data = attachment_service.backend._materialize(file["workspace_path"])

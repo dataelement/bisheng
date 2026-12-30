@@ -1,5 +1,6 @@
 {
   "mcpPending": {
+    "additionalScopes": "本次新增范围",
     "connect": "连接服务",
     "connected": "已连接",
     "confirm": "请核对操作内容",

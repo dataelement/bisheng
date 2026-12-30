@@ -183,12 +183,17 @@ def _execute_workflow(
                 assistant_allow_public=assistant_allow_public,
             )
             redis_callback.workflow = workflow
+            # A chat's callback key survives new runs. A Celery request id is
+            # stable on redelivery but fresh on an independent invocation.
+            delivery_id = getattr(getattr(execute_workflow, "request", None), "id", None)
+            run_id = delivery_id if isinstance(delivery_id, str) and delivery_id else uuid4().hex
+            workflow.graph_engine.graph_state._image_run_id = run_id
             if mcp_turn and source == "platform" and snapshot is None and (chat_id or memory_debug):
                 workflow.mcp_version = str(workflow_info.update_time)
                 workflow.mcp_turn = McpTurn(
                     mcp_turn["reference"],
                     chat_id or mcp_turn["chat_id"],
-                    uuid4().hex,
+                    run_id,
                     not chat_id,
                     unique_id,
                     worker_key=mcp_turn.get("worker_key", ""),

@@ -106,15 +106,26 @@ class McpOAuthRepository:
         ).one_or_none()
         if current != expected_schema:
             raise McpOAuthError("stale")
-        if not previous:
+        if previous:
+            await McpOAuthRepository.retire(db, tenant_id, group_id, previous)
+
+    @staticmethod
+    async def retire(db, tenant_id, group_id, previous=None):
+        """The caller holds the group lock. Deletion also retires in-flight drafts."""
+        versions = select(Version.id).where(
+            Version.tenant_id == tenant_id, Version.tool_type_id == group_id, Version.status != "retired"
+        )
+        if previous:
+            versions = versions.where(Version.id == previous)
+        ids = (await db.exec(versions.with_for_update())).all()
+        if not ids:
             return
-        # Retire every account on the superseded version in the same transaction.
         await db.exec(
             update(Version)
             .where(
                 Version.tenant_id == tenant_id,
                 Version.tool_type_id == group_id,
-                Version.id == previous,
+                col(Version.id).in_(ids),
             )
             .values(status="retired", client_cipher=None, revision=Version.revision + 1)
         )
@@ -122,7 +133,7 @@ class McpOAuthRepository:
             update(Connection)
             .where(
                 Connection.tenant_id == tenant_id,
-                Connection.version_id == previous,
+                col(Connection.version_id).in_(ids),
             )
             .values(
                 grant_cipher=None,
@@ -132,7 +143,7 @@ class McpOAuthRepository:
                 revision=Connection.revision + 1,
             )
         )
-        await db.exec(delete(Ticket).where(Ticket.tenant_id == tenant_id, Ticket.version_id == previous))
+        await db.exec(delete(Ticket).where(Ticket.tenant_id == tenant_id, col(Ticket.version_id).in_(ids)))
 
     async def promote(self, db, v, group_id, selected):
         """Use the catalog's own transaction, including the permission recovery state on creation."""

@@ -426,9 +426,10 @@ class GraphEngine:
         # Judgment Status
         snapshot = self.graph.get_state(self.graph_config)
         self.mcp_waits = {
-            item.value["mcp_operation"]: item
+            operation: item
             for item in getattr(snapshot, "interrupts", ())
             if isinstance(item.value, dict) and "mcp_operation" in item.value
+            for operation in item.value.get("mcp_operations", [item.value["mcp_operation"]])
         }
         if self.mcp_waits:
             self.status = WorkflowStatus.INPUT.value

@@ -136,10 +136,13 @@ async def update_tool_type(
 ):
     """Custom field updated.tool"""
     confirmed = req.pop("confirm_auth_change", False) is True
+    expected_version = req.pop("expected_oauth_version", None)
     req = GptsToolsTypeRead(**req)
     services = ToolServices(request=request, login_user=login_user)
 
-    return resp_200(data=await services.update_tools(req, confirm_auth_change=confirmed))
+    return resp_200(
+        data=await services.update_tools(req, confirm_auth_change=confirmed, expected_oauth_version=expected_version)
+    )
 
 
 @router.delete("")

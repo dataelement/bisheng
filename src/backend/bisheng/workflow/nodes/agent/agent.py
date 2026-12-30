@@ -528,6 +528,9 @@ class AgentNode(BaseNode):
         return self._run_entries(unique_id)
 
     def resume_mcp_result(self, output: str, waiting: dict) -> dict:
+        if waiting.get("assistant"):
+            self._mcp_continuation = (waiting["assistant"], output)
+            return self._run_entries(waiting["execution"], waiting.get("partial"))
         return self._run_entries(waiting["execution"], waiting.get("partial"), output)
 
     def _run_entries(self, unique_id, partial=None, confirmed_result=None):
@@ -752,7 +755,8 @@ class AgentNode(BaseNode):
             cancel_llm_end=True,
         )
         human_message = HumanMessage(content=[{"type": "text", "text": user}])
-        human_message = self.contact_file_into_prompt(human_message, self._image_prompt)
+        if not getattr(self, "_mcp_continuation", None):
+            human_message = self.contact_file_into_prompt(human_message, self._image_prompt)
         chat_history.append(human_message)
         logger.debug("agent invoke history_count={}", len(chat_history))
         self._reset_citation_registry_items()
@@ -830,7 +834,7 @@ class AgentNode(BaseNode):
             )
         with tenant_execution_scope(context.source_tenant_id):
             async with get_async_db_session() as session:
-                bindings = await WorkflowAssistantSkills().resolve(
+                skills = await WorkflowAssistantSkills().resolve(
                     session, self.workflow_id, self.node_params.get("skill_bindings", [])
                 )
             supports_vision = (await read_vision(int(self.node_params["model_id"]))).vision
@@ -861,7 +865,9 @@ class AgentNode(BaseNode):
             tools=tools,
             system_prompt=self._runtime_system_prompt,
             messages=messages,
-            bindings=bindings,
+            bindings=skills,
+            image_run_id=f"{self.graph_state._image_run_id}:{self.current_step}",
+            mcp_continuation=self.__dict__.pop("_mcp_continuation", None),
             upstream_files=upstream,
             supports_vision=supports_vision,
             batch_key=output_key or "output",

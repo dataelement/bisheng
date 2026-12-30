@@ -5130,6 +5130,12 @@
     "loading": "Restoring your session…"
   },
   "assistantRuntime": {
+    "number": "Image {{number}}",
+    "earlier": "Move earlier",
+    "later": "Move later",
+    "remove": "Remove",
+    "notice": "When you generate or edit with references, the selected originals are sent to the configured image service in numbered order.",
+    "uploadFailed": "Upload failed. Remove this file and select it again.",
     "skills": "Skills",
     "selectSkills": "Select skills",
     "personalSkill": "Personal skill",

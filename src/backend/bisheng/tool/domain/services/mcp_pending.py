@@ -70,6 +70,12 @@ async def _check_access(user, op):
         await require_business_action(
             user, resource_type=kind, resource_id=op["app_id"], action="edit" if op["debug"] else "visible"
         )
+        if kind == "assistant":
+            from bisheng.database.models.assistant import AssistantLinkDao
+
+            links = await AssistantLinkDao.get_assistant_link(op["app_id"])
+            if not any(link.tenant_id == op["tenant"] and link.tool_id == op["tool"] for link in links):
+                raise McpOAuthError("stale")
         if not op["debug"]:
             if kind == "workflow":
                 flow = await FlowDao.aget_flow_by_id(op["app_id"])
@@ -145,10 +151,10 @@ class PendingService:
 
     async def _replace(self, op, raw, **changes):
         db = (await get_redis_client()).async_connection
-        op.update(changes)
-        new = encrypt_token(json.dumps(op, ensure_ascii=False, allow_nan=False))
+        new = encrypt_token(json.dumps(op | changes, ensure_ascii=False, allow_nan=False))
         if not await db.eval(_CAS, 1, self._key(op["id"]), raw, new):
             raise McpOAuthError("stale")
+        op.update(changes)
         return new
 
     async def _index_card(self, op):
@@ -158,14 +164,32 @@ class PendingService:
         await db.zremrangebyscore(index, "-inf", time.time() - _TTL - 60)
         await db.expire(index, _TTL + 60)
 
-    async def _active(self, op):
+    async def _active(self, op, raw):
         if op["status"] in _FINISHED or op["status"] == "running" or op["created"] + _TTL <= time.time():
             raise McpOAuthError("stale")
-        await _check_access(self.user, op)
-        status = await self.oauth.status(op["group"], op["version"])
-        if status["generation"] != op["generation"]:
-            raise McpOAuthError("stale")
-        return status
+        try:
+            await _check_access(self.user, op)
+            status = await self.oauth.status(op["group"], op["version"])
+            if status["generation"] != op["generation"]:
+                raise McpOAuthError("stale")
+        except (BaseErrorCode, PermissionError, HTTPException) as error:
+            if (
+                isinstance(error, PermissionError)
+                or getattr(error, "code", None) in (403, 404)
+                or getattr(error, "status_code", None) in (403, 404)
+                or getattr(error, "reason", None) in {"identity", "stale", "denied"}
+            ):
+                await self._replace(op, raw, status="failed", reason="stale")
+                await self.oauth.cancel(op["id"])
+                if op["workflow"]:
+                    try:
+                        await self._wake_workflow(op)
+                    except McpOAuthError:
+                        logger.info("MCP checkpoint no longer active operation={}", op["id"])
+            raise
+        if op["status"] == "confirm" and not status["connected"]:
+            raw = await self._replace(op, raw, status="connect")
+        return status, raw
 
     @staticmethod
     def _connected(op, status):
@@ -183,6 +207,8 @@ class PendingService:
                 card["status"] = "connected"
         if card["status"] == "confirm":
             card["arguments"] = op["arguments"]
+        if card["status"] == "connect" and op.get("additional_scopes"):
+            card["additional_scopes"] = op["additional_scopes"]
         if "result" in op:
             card["result"] = _display(op["result"])
         if op.get("message"):
@@ -191,11 +217,11 @@ class PendingService:
 
     async def list_cards(self, chat):
         db = (await get_redis_client()).async_connection
-        ids = await db.zrange(self._index(chat), -32, -1)
+        ids = await db.zrange(self._index(chat), 0, -1)
         cards = []
         for ident in ids:
             try:
-                op, _ = await self._load(ident.decode() if isinstance(ident, bytes) else ident)
+                op, raw = await self._load(ident.decode() if isinstance(ident, bytes) else ident)
             except McpOAuthError:
                 continue
             if op["chat_id"] != chat:
@@ -207,7 +233,7 @@ class PendingService:
                     op["status"] = "expired"
                 else:
                     try:
-                        state = await self._active(op)
+                        state, _ = await self._active(op, raw)
                     except (BaseErrorCode, PermissionError, HTTPException):
                         op["status"] = "failed"
                     else:
@@ -221,9 +247,19 @@ class PendingService:
             cards.append(self._card(op))
         return cards
 
-    async def authorize(self, ident):
+    async def _for_action(self, ident):
         op, raw = await self._load(ident)
-        status = await self._active(op)
+        # A card may be indexed just before the worker saves its checkpoint.
+        # Reject early or stale clicks without invalidating a pending save.
+        if op["workflow"]:
+            from bisheng.workflow.graph.mcp_resume import validate_checkpoint
+
+            await validate_checkpoint(op)
+        status, raw = await self._active(op, raw)
+        return op, raw, status
+
+    async def authorize(self, ident):
+        op, raw, status = await self._for_action(ident)
         if op["status"] != "connect" or self._connected(op, status):
             raise McpOAuthError("stale")
         # The callback never receives tool arguments or authority to execute.
@@ -239,7 +275,7 @@ class PendingService:
         )
         latest, current = await self._load(ident)
         if current != owned:
-            if latest["status"] == "cancelled":
+            if latest["status"] in ("cancelled", "failed"):
                 await self.oauth.cancel(ident)
             raise McpOAuthError("stale")
         return link
@@ -254,17 +290,13 @@ class PendingService:
         return self._card(op)
 
     async def resume(self, ident, confirm_write):
-        op, raw = await self._load(ident)
-        status = await self._active(op)
+        op, raw, status = await self._for_action(ident)
         if not self._connected(op, status) or confirm_write != (op["status"] == "confirm"):
             raise McpOAuthError("stale")
         if op["write"] and not confirm_write:
             await self._replace(op, raw, status="confirm")
             return self._card(op, status)
         if op["workflow"]:
-            from bisheng.workflow.graph.mcp_resume import validate_checkpoint
-
-            await validate_checkpoint(op)
             op["resumed"] = True
         try:
             await self._send(op, raw, confirmed=confirm_write)
@@ -287,15 +319,7 @@ class PendingService:
         outcome = "failed"
 
         async def before_send():
-            nonlocal prepared, sending
-            actor = await resolve_web_runtime_identity(self.user._runtime_credential_reference)
-            await _check_access(actor, op)
-            if op["created"] + _TTL <= time.time() or session_id_of(actor) != self.sid:
-                raise McpOAuthError("stale")
-            if op["workflow"] and op.get("resumed"):
-                from bisheng.workflow.graph.mcp_resume import validate_checkpoint
-
-                await validate_checkpoint(op)
+            nonlocal prepared
             prepared = await prepare_tool_billing(
                 tool_id=op["tool"],
                 tool_key=op["key"],
@@ -306,6 +330,17 @@ class PendingService:
                 app_id=op["app_id"],
                 request_id=str(UUID(op["id"])),
             )
+            actor = await resolve_web_runtime_identity(self.user._runtime_credential_reference)
+            await _check_access(actor, op)
+            if op["created"] + _TTL <= time.time() or session_id_of(actor) != self.sid:
+                raise McpOAuthError("stale")
+            if op["workflow"] and op.get("resumed"):
+                from bisheng.workflow.graph.mcp_resume import validate_checkpoint
+
+                await validate_checkpoint(op)
+
+        def on_dispatch():
+            nonlocal sending
             sending = True
 
         try:
@@ -318,6 +353,7 @@ class PendingService:
                 op["id"],
                 confirmed=confirmed,
                 before_send=before_send,
+                on_dispatch=on_dispatch,
             )
         except McpOAuthError as error:
             if error.reason in ("reconnect", "scope") and not op.get("needs_authorization"):
@@ -328,6 +364,7 @@ class PendingService:
                     status="connect",
                     generation=current["generation"],
                     scopes=sorted(set(op["scopes"]) | set(error.scopes or [])),
+                    additional_scopes=sorted(set(error.scopes or []) - set(op["scopes"])),
                     needs_authorization=True,
                 )
             elif error.reason == "confirm" and not confirmed:
@@ -348,7 +385,7 @@ class PendingService:
             await self._replace(op, raw, status="completed", result=result)
         finally:
             logger.info("Personal MCP operation={} state={}", op["id"], op["status"])
-            if prepared and op["status"] in _FINISHED:
+            if prepared and sending and op["status"] in _FINISHED:
                 await asyncio.shield(settle_tool_billing(prepared, result=outcome))
 
 

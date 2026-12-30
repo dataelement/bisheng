@@ -16,7 +16,7 @@
 - 宿主需能提供可撤销的本人平台登录会话。未绑定平台会话的旧客户端、匿名访问和应用密钥无法启动个人授权。不得使用管理员连接、代填用户编号、通过模型传递登录信息或把平台凭据放进跳转地址。
 - 调用个人 MCP 工具时，由宿主在 `tools/call` 请求头设置 `X-Bisheng-Conversation-Id` 和 `X-Bisheng-Operation-Id`，两者分别是本地会话与本次操作对应的 32 位小写十六进制 ID。保持会话 ID 稳定。同一操作重试时必须保持工具和参数不变。服务端以已认证员工和会话确定所有权，头字段只用于关联。
 - 切回原会话或进入等待状态时，请求 `GET /api/v1/tool/mcp/pending?chat_id=work%3A<会话ID>`。只展示 `chat_id` 为 `work:<会话ID>` 的卡片。后续路径使用该卡片的 **服务端 id**，不可混用宿主操作号。等待时低频轮询，切换账号、退出或关闭原会话后停止，清空旧卡片。
-- 对 `connect` 展示服务、用途和申请范围。用户选择连接后，调 `POST /api/v1/tool/mcp/pending/{id}/authorize`，仅在系统浏览器打开返回的 HTTPS `authorization_url`。回调为平台固定地址 `/api/v1/tool/mcp/oauth/callback`。浏览器必须能核实同一平台登录会话。后续桌面版本需验证浏览器和宿主的会话衔接。普通独立浏览器中另一次登录无法代替发起会话。回调本身不触发业务。
+- 对 `connect` 展示服务、用途和申请范围 `scopes`。存在 `additional_scopes` 时单独列出新增范围，并允许取消。超过批准上限时提示联系管理员，不能循环申请。用户选择连接后，调 `POST /api/v1/tool/mcp/pending/{id}/authorize`，仅在系统浏览器打开返回的 HTTPS `authorization_url`。回调为平台固定地址 `/api/v1/tool/mcp/oauth/callback`。浏览器必须能核实同一平台登录会话。后续桌面版本需验证浏览器和宿主的会话衔接。普通独立浏览器中另一次登录无法代替发起会话。回调本身不触发业务。
 - `connected` 展示服务、企业和脱敏账号。用户主动继续才向 `POST /api/v1/tool/mcp/pending/{id}/resume` 发送 `{"confirm_write":false}`。若返回 `confirm`，单独展示冻结的工具名、对象及操作内容，经第二次确认后向同一地址发送 `{"confirm_write":true}`。不允许宿主传入新业务参数。取消或暂不查询使用 `POST /api/v1/tool/mcp/pending/{id}/cancel`，已完成的连接会保留。
 - `running` 继续查询状态，`completed` 将结果只显示在原会话，`cancelled / expired / failed` 终止本次请求，`unknown` 提醒用户先核对第三方系统。等待期限为 15 分钟。不要自动重复写入。使用 `GET /api/v1/tool/mcp/oauth/connections` 及 `POST /api/v1/tool/mcp/oauth/connections/{group_id}/disconnect` 查询和断开本人连接。未确认远端撤销时提示员工去第三方系统撤销。
 

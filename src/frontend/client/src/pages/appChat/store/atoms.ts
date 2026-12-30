@@ -52,12 +52,6 @@ export const submitDataState = atom<SubmitData | null>({
     default: null,
 })
 
-// Uploaded conversation files.
-export const chatFileState = atom<{ name: string, path: string }[]>({
-    key: "chatFileState",
-    default: [],
-})
-
 // API version for chat endpoints (v1 = authenticated, v2 = key-authenticated, v3 = public guest).
 export const chatApiVersionState = atom<'v1' | 'v2' | 'v3'>({
     key: "chatApiVersionState",

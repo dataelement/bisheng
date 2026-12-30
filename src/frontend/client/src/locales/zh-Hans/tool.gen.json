@@ -457,7 +457,7 @@
     "model": "模型",
     "openai_proxy": "代理（可选）",
     "invalidAddress": "请输入不含凭据、查询参数或片段的 HTTP(S) API 地址。",
-    "enterNewKey": "更换服务域名后，请重新填写 API Key。",
+    "enterNewKey": "服务协议、域名或端口已更改，请重新填写 API Key。",
     "reconfigureAzure": "Azure 接口已移除，请重新填写兼容服务的地址、API Key 和模型。"
   },
   "pricing": {

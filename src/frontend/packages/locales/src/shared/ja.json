@@ -1,5 +1,6 @@
 {
   "mcpPending": {
+    "additionalScopes": "今回追加する権限",
     "connect": "サービスに接続",
     "connected": "接続済み",
     "confirm": "操作内容を確認してください",

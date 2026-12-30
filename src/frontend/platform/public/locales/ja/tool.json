@@ -457,7 +457,7 @@
     "model": "モデル",
     "openai_proxy": "プロキシ（任意）",
     "invalidAddress": "認証情報、クエリ、フラグメントを含まない HTTP(S) API URL を入力してください。",
-    "enterNewKey": "接続先のホストを変更した場合は API キーを再入力してください。",
+    "enterNewKey": "接続先のプロトコル、ホスト、またはポートが変わりました。API キーを再入力してください。",
     "reconfigureAzure": "Azure には対応していません。互換 API のアドレス、API キー、モデルを設定してください。"
   },
   "pricing": {

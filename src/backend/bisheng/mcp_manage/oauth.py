@@ -132,7 +132,7 @@ def _check_access(response, approved):
             needed = challenge.get("scope", "").split()
             if needed and set(needed) <= set(approved):
                 raise McpOAuthError("scope", needed)
-            raise McpOAuthError("denied")
+            raise McpOAuthError("scope_limit")
     raise McpOAuthError("reconnect" if response.status == 401 else "denied")
 
 

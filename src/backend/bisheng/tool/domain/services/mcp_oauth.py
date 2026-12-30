@@ -18,7 +18,7 @@ from bisheng.mcp_manage import oauth
 from bisheng.mcp_manage.oauth import trusted_profile
 from bisheng.permission.application.business_authorization import require_business_action
 from bisheng.tool.domain.const import ToolPresetType
-from bisheng.tool.domain.models.gpts_tools import GptsToolsDao
+from bisheng.tool.domain.models.gpts_tools import GptsToolsDao, assert_tool_ready
 from bisheng.tool.domain.models.mcp_oauth import McpOAuthTransaction
 from bisheng.tool.domain.repositories.mcp_oauth import McpOAuthRepository
 from bisheng.user.application.runtime_identity import read_current_person_records, resolve_preview_person
@@ -144,6 +144,7 @@ class McpOAuthService:
         ):
             raise McpOAuthError("stale")
         try:
+            assert_tool_ready(row)
             person = await resolve_preview_person(self.uid)
             if person.tenant_id != self.tid:
                 raise McpOAuthError("identity")
@@ -191,18 +192,21 @@ class McpOAuthService:
     def _grant(self, v, row):
         return _open(self._grant_context(v, row.generation), row.grant_cipher) if row and row.grant_cipher else None
 
-    async def status(self, group_id, version_id):
-        v, profile = await self._live(group_id, version_id)
-        row = await self.repo.connection(v.id)
-        grant = self._grant(v, row)
+    async def _check_employee(self, profile, row, grant):
         try:
             employee = await self._employee(profile)
             if grant and employee != grant["employee_id"]:
                 raise McpOAuthError("identity")
         except McpOAuthError:
             if grant:
-                await self.repo.invalidate(v.id, row.revision)
+                await self.repo.invalidate(row.version_id, row.revision)
             raise
+
+    async def status(self, group_id, version_id):
+        v, profile = await self._live(group_id, version_id)
+        row = await self.repo.connection(v.id)
+        grant = self._grant(v, row)
+        await self._check_employee(profile, row, grant)
         connected = bool(grant and (grant["expires_at"] > time.time() or grant["refresh_token"]))
         return {
             "name": v.name,
@@ -311,19 +315,23 @@ class McpOAuthService:
                     profile, grant, v.details["scopes"], ticket.operation_id, secret
                 ).catalog()
                 _check_preview(catalog)
+                await require_manager(user, v.tool_type_id)
+            else:
+                await self._live(v.tool_type_id, v.id)
+            await platform_auth_service().validate_reference(user._runtime_credential_reference)
+            if grant["employee_id"] != await self._employee(profile):
+                raise McpOAuthError("identity")
+            if preview:
                 v.details = {
                     **v.details,
                     "tools": list(catalog.values()),
                     "account": _masked(grant["subject"]),
                     "stage": "catalog",
                 }
-                await platform_auth_service().validate_reference(user._runtime_credential_reference)
                 v.status = "verified"
                 # The administrator's preview grant has no persistent representation.
                 await self.repo.finish(ticket, v, 0)
             else:
-                await self._live(v.tool_type_id, v.id)
-                await platform_auth_service().validate_reference(user._runtime_credential_reference)
                 generation = request["generation"]
                 await self.repo.finish(ticket, v, generation, _seal(self._grant_context(v, generation), grant))
         except BaseErrorCode:
@@ -440,7 +448,17 @@ class McpOAuthService:
         raise McpOAuthError("unavailable")
 
     async def invoke(
-        self, group_id, version_id, generation, name, arguments, operation_id, *, confirmed=False, before_send=None
+        self,
+        group_id,
+        version_id,
+        generation,
+        name,
+        arguments,
+        operation_id,
+        *,
+        confirmed=False,
+        before_send=None,
+        on_dispatch=None,
     ):
         v, profile = await self._live(group_id, version_id)
         tool = next((x for x in v.details["tools"] if x["name"] == name), None)
@@ -455,12 +473,16 @@ class McpOAuthService:
             current = (await client.catalog()).get(name)
             if current != tool:
                 raise McpOAuthError("denied")
-            await self._live(group_id, version_id)
             if before_send:
                 await before_send()
+            # Directory lookup and billing can outlive permissions or employee mappings.
+            await self._live(group_id, version_id)
+            await self._check_employee(profile, row, grant)
             active = await self.repo.connection(version_id)
             if not active or active.revision != row.revision or active.generation != generation:
                 raise McpOAuthError("stale")
+            if on_dispatch:
+                on_dispatch()
             result = await client.invoke(name, arguments, write=write)
         except McpOAuthError as exc:
             logger.info("MCP operation={} outcome={}", operation_id, exc.reason)

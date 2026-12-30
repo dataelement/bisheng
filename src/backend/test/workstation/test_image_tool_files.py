@@ -84,6 +84,10 @@ def test_assistant_selects_latest_run_instead_of_path_order():
     run = SimpleNamespace(tenant_id=1, run_id="run", workspace_id="workspace", batch_key="A")
     session = assistant_session(run, backend, 1, [], "将刚才的图改成竖版")
     assert [item.name for item in session.inputs] == ["image_a_001.png"]
+    backend.committed["output/image_a_002.png"] = SimpleNamespace(
+        role="output", update_time=datetime(2026, 12, 30, 0, 0, 1), last_run_id="new", content_hash=""
+    )
+    assert assistant_session(run, backend, 1, [], "将刚才的图改成竖版").unavailable
 
 
 async def test_research_delivery_preserves_provider_order_and_refuses_partial_upload(tmp_path, monkeypatch):
@@ -179,10 +183,41 @@ async def test_conversation_selection_uses_owned_stable_copy_and_most_recent_ver
     request.text = "将刚才的海报改成竖版"
     await image_files.resolve_image_selections(request, owner, owner)
     assert request.files[0]["object_name"] == answer["object_name"]
+    source = {"file_name": "商品.png", "file_id": "orig", "object_name": "chat/5/source.png"}
+    rows.insert(0, SimpleNamespace(is_bot=False, files=json.dumps([source])))
+    rows.append(SimpleNamespace(is_bot=False, files=json.dumps(request.files)))
+    request.files = []
+    request.text = "用原来的商品图重新做"
+    await image_files.resolve_image_selections(request, owner, owner)
+    assert request.files[0]["object_name"] == source["object_name"]
+    request.text = "将刚才的海报改成竖版"
     rows.append(SimpleNamespace(is_bot=True, files=json.dumps([answer, answer])))
     request.files = []
     await image_files.resolve_image_selections(request, owner, owner)
     assert not request.files
+    rows.append(SimpleNamespace(is_bot=True, files=json.dumps([{**answer, "object_name": "chat/5/other.png"}])))
+    request.files = [{"workspace_file_id": "stable"}]
+    with pytest.raises(HTTPException):
+        await image_files.resolve_image_selections(request, owner, owner)
+    version.session_id = "chat"
+    version.output_result["final_files"][0]["file_url"] = "linsight/final_result/v/../other.png"
+    request.files = [{"workspace_file_id": "result", "workspace_version_id": "v"}]
+    with pytest.raises(HTTPException):
+        await image_files.resolve_image_selections(request, owner, owner)
+    rows.clear()
+    monkeypatch.setattr(
+        image_files.LinsightSessionVersionDao, "get_session_versions_by_session_id", AsyncMock(return_value=[version])
+    )
+    request.text = "用原来的商品图重新做"
+    request.files = []
+    await image_files.resolve_image_selections(request, owner, owner)
+    assert request.files[0]["object_name"] == "linsight/v/source.png"
+    version.output_result["final_files"] = [
+        {"file_name": "商品.png", "file_id": "source", "file_url": "linsight/final_result/v/source.png"}
+    ]
+    request.files = [{"workspace_file_id": "source", "workspace_version_id": "v"}]
+    with pytest.raises(HTTPException):
+        await image_files.resolve_image_selections(request, owner, owner)
 
 
 @pytest.mark.parametrize("as_markdown", [True, False])
@@ -211,7 +246,16 @@ async def test_ingestion_captures_original_not_ocr_or_stale_cache(as_markdown):
 
 
 @pytest.mark.parametrize(
-    "question", ["请描述这张图", "只提取图片文字", "将这张图换背景", "将图1和图3合成", "把第三张改成蓝色"]
+    "question",
+    [
+        "请描述这张图",
+        "请解读画面",
+        "请描述海报中的商品",
+        "只提取图片文字",
+        "将这张图换背景",
+        "将图1和图3合成",
+        "把第三张改成蓝色",
+    ],
 )
 def test_no_charge_for_recognition_or_ambiguous_selection(question):
     from bisheng.linsight.domain.services.image_files import workspace_session
@@ -220,3 +264,69 @@ def test_no_charge_for_recognition_or_ambiguous_selection(question):
         Mock(), [_source(1, b"a"), _source(2, b"b")], user_id=2, tenant_id=4, scope="run", text=question
     )
     assert session.unavailable
+
+
+async def test_assistant_does_not_resubmit_embedded_images_from_history():
+    from unittest.mock import AsyncMock
+
+    from langchain_core.messages import AIMessage, HumanMessage
+
+    from bisheng.assistant.domain.services.runtime_service import AssistantRuntimeService
+
+    image = HumanMessage(content=[{"type": "image_url", "image_url": {"url": "a"}}])
+    history = [image, AIMessage(content="完成"), HumanMessage(content="画一只猫")]
+    service = Mock(openai_content=AsyncMock(return_value=("图片", [{"file_name": "a.png"}])))
+    _, files = await AssistantRuntimeService._image_inputs(history, service, False)
+    assert files == []
+
+
+def test_assistant_rejects_reselected_file_after_version_changed():
+    from bisheng.assistant.domain.services.runtime_service import AssistantRuntimeService
+    from bisheng.common.errcode.assistant import AssistantAttachmentInvalidError
+
+    row = SimpleNamespace(role="input", id="photo", content_hash="changed")
+    backend = Mock(committed={"uploads/a/photo.png": row}, writes={})
+    with pytest.raises(AssistantAttachmentInvalidError):
+        AssistantRuntimeService._input_files([{"file_id": "photo", "content_hash": "original"}], backend)
+
+
+def test_assistant_reselecting_generated_file_does_not_replace_original():
+    from bisheng.assistant.domain.services.image_files import assistant_session
+
+    original = SimpleNamespace(role="input", content_hash="orig", update_time=1)
+    generated = SimpleNamespace(role="output", content_hash="gen", update_time=2)
+    copied = SimpleNamespace(role="input", content_hash="gen", update_time=3)
+    backend = Mock(
+        committed={
+            "uploads/a/product.png": original,
+            "output/image_x_001.png": generated,
+            "uploads/b/image_x_001.png": copied,
+        },
+        writes={},
+    )
+    run = SimpleNamespace(tenant_id=1, run_id="run", workspace_id="workspace", batch_key="A")
+    session = assistant_session(run, backend, 1, [], "用原来的商品图重新做")
+    assert [src.name for src in session.inputs] == ["product.png"]
+
+
+def test_explicit_count_never_falls_back_to_partial_input():
+    from bisheng.linsight.domain.services.image_files import workspace_session
+
+    for n, text, unavailable in [
+        (1, "请把这两张图合成一张海报", True),
+        (2, "请把这两张图合成一张海报", False),
+        (0, "请画两张图", False),
+    ]:
+        session = workspace_session(
+            Mock(), [_source(i, b"a") for i in range(n)], user_id=2, tenant_id=4, scope="run", text=text
+        )
+        assert session.unavailable is unavailable
+
+
+def test_direct_attachment_name_alias_preserves_original_order():
+    from bisheng.linsight.domain.services.image_files import workspace_session
+
+    first = _source(1, b"a")
+    first["name"] = first.pop("original_filename")
+    session = workspace_session(Mock(), [first, _source(2, b"b")], user_id=2, tenant_id=4, scope="run")
+    assert [src.name for src in session.inputs] == ["图1.jpg", "图2.jpg"]

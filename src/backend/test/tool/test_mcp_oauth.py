@@ -28,6 +28,7 @@ from bisheng.core.context.tenant import tenant_execution_scope
 from bisheng.database.models.assistant import Assistant, AssistantLink
 from bisheng.database.models.flow import Flow
 from bisheng.database.models.flow_version import FlowVersion
+from bisheng.dsh.domain.models.tool_pricing import DshToolPricing
 from bisheng.mcp_manage.manager import ClientManager
 from bisheng.tool.domain.models import gpts_tools
 from bisheng.tool.domain.models.gpts_tools import GptsTools, GptsToolsDao, GptsToolsType
@@ -233,10 +234,16 @@ class Provider:
 
     async def publish(self):
         path = await self.preview()
-        out = await self.api(path + "/publish", {"tools": ["read", "write"], "confirmed": True})
+        out = await self.publish_draft(path, ["read", "write"])
         self.gid = out["tool_type_id"]
         self.vid = path.split("/")[-1]
         return self.gid, self.vid
+
+    async def publish_draft(self, path, tools, confirmed=True, *, error=False):
+        revision = (await self.api(path))["revision"]
+        return await self.api(
+            path + "/publish", {"tools": tools, "confirmed": confirmed, "revision": revision}, error=error
+        )
 
     async def connect(self, uid=2):
         self.user = actor(uid)
@@ -262,6 +269,7 @@ async def upstream(monkeypatch, tmp_path):
             McpOAuthVersion,
             McpOAuthConnection,
             McpOAuthTransaction,
+            DshToolPricing,
             Assistant,
             AssistantLink,
             Flow,
@@ -336,8 +344,8 @@ async def test_draft_trust_preview_and_publish_only_selected_tools(upstream):
         p.metadata[key] = TRUST[key]
     path = await p.preview()
     for body in ({"tools": ["read"], "confirmed": False}, {"tools": ["missing"], "confirmed": True}):
-        await p.api(path + "/publish", body, error=True)
-    out = await p.api(path + "/publish", {"tools": ["read"], "confirmed": True})
+        await p.publish_draft(path, **body, error=True)
+    out = await p.publish_draft(path, ["read"])
     gid = out["tool_type_id"]
     group = await GptsToolsDao.aget_one_tool_type(gid)
     vid = oauth_version(group.openapi_schema)
@@ -409,13 +417,15 @@ async def test_write_confirmation_challenge_and_ambiguous_result(upstream):
     p.responses["tools/call"] = response({"error": "access-private-2"}, 403)
     await reject("read", "denied")
     assert (await user.status(gid, vid))["connected"]
-    for scope, reason in (("all", "denied"), ("write", "scope")):
+    for scope, reason in (("all", "scope_limit"), ("write", "scope")):
         p.responses["tools/call"] = response(
             {}, 403, **{"WWW-Authenticate": f'Bearer error="insufficient_scope", scope="{scope}"'}
         )
         exc = await reject("read", reason)
         if reason == "scope":
             assert "write" in exc.scopes
+        else:
+            assert exc.code == 15046 and "administrator" in exc.message and not exc.scopes
     p.responses["tools/call"] = RequestTimeout()
     await reject("write", "unknown", True)
     assert p.calls.count((2, "write")) == 1
@@ -558,6 +568,11 @@ async def test_static_mode_change_requires_confirmation_and_stops_old_account(up
         assert r.json()["status_code"] != 200
     parse.assert_not_awaited()
     payload.update(confirm_auth_change=True, openapi_schema=json.dumps({"mcpServers": {"test": {"url": URL}}}))
+    for stale in ({}, {"expected_oauth_version": "superseded"}):
+        r = await p.client.put("/api/v1/tool", json=payload | stale)
+        assert r.json()["status_code"] != 200
+    parse.assert_not_awaited()
+    payload["expected_oauth_version"] = vid
     r = await p.client.put("/api/v1/tool", json=payload)
     assert r.json()["status_code"] == 200
     parse.assert_awaited_once()
@@ -605,10 +620,10 @@ async def test_verified_replacement_and_retirement_are_atomic_and_tenant_scoped(
 
     with monkeypatch.context() as m:
         m.setattr(McpOAuthRepository, "promote", fail_after_catalog)
-        await p.api(path + "/publish", {"tools": ["read", "write"], "confirmed": True}, error=True)
+        await p.publish_draft(path, ["read", "write"], error=True)
     assert (await user.status(gid, vid))["connected"]
     assert (await p.api(path))["status"] == "verified"
-    await p.api(path + "/publish", {"tools": ["read", "write"], "confirmed": True})
+    await p.publish_draft(path, ["read", "write"])
     assert not (await user.status(gid, fork["id"]))["connected"]
     p.user = actor(2)
     await p.finish(auth, expected=False)
@@ -742,6 +757,27 @@ async def test_management_impact_uses_only_current_tenant_and_visible_apps(upstr
     assert sorted((await p.api("/drafts/" + vid))["affected_apps"]) == ["Agent", "Help", "Work"]
 
 
+async def test_older_preview_cannot_confirm_a_newer_catalog(upstream):
+    p = upstream
+    path = await p.preview()
+    revision = (await p.api(path))["revision"]
+    await p.finish(await p.api(path + "/preview", {}))
+    body = {"tools": ["read"], "confirmed": True}
+    await p.api(path + "/publish", body | {"revision": revision}, error=True)
+    response = await p.client.post(ROOT + path + "/publish", json=body)
+    assert response.status_code == 422 and (await p.api(path))["status"] == "verified"
+
+
+async def test_logged_out_during_preview_exposes_no_catalog(upstream):
+    p = upstream
+    path = await p.preview()
+    auth = await p.api(path + "/preview", {})
+    p.validate_session.side_effect = McpOAuthError("identity")
+    await p.finish(auth, expected=False)
+    draft = await p.api(path)
+    assert draft["status"] == "failed" and not draft["account"] and not draft["tools"]
+
+
 async def test_registry_without_employee_mapping_allows_only_an_incomplete_draft(upstream, monkeypatch):
     from bisheng.common.services.config_service import settings
 
@@ -752,9 +788,15 @@ async def test_registry_without_employee_mapping_allows_only_an_incomplete_draft
     assert draft["redirect_uri"] == REDIRECT and draft["status"] == "draft"
     await p.api(path + "/discover", {}, error=True)
     await p.api(path + "/preview", {}, error=True)
-    await p.api(path + "/publish", {"tools": ["read"], "confirmed": True}, error=True)
     assert (await p.api(path))["name"] == "Planning" and not p.exchanges
+    await p.publish_draft(path, ["read"], error=True)
+    incomplete = await p.api("/drafts", BODY)
     await p.api("/drafts", {"url": "https://unlisted.example/mcp", "name": "Unknown"}, error=True)
+    monkeypatch.setattr(settings, "mcp_oauth", [TRUST.copy()])
+    discovered = await p.api(path + "/discover", {})
+    assert discovered["issuer"] == ISSUER and discovered["enterprise"] == TRUST["enterprise"]
+    rebound = await p.api("/drafts/" + incomplete["id"] + "/discover", {})
+    assert not rebound["has_secret"]
 
 
 async def test_remote_revoke_failure_and_callback_race_cannot_restore_old_generation(upstream):
@@ -861,7 +903,7 @@ async def test_switch_static_to_personal_and_back_keeps_references_without_old_s
     assert saved["issuer"] == ISSUER
     await p.finish(await p.api(path + "/preview", {}))
     assert json.loads((await GptsToolsDao.aget_one_tool_type(54)).openapi_schema) == static
-    await p.api(path + "/publish", {"tools": ["read"], "confirmed": True})
+    await p.publish_draft(path, ["read"])
     group = await GptsToolsDao.aget_one_tool_type(54)
     child = (await GptsToolsDao.aget_list_by_type([54]))[0]
     assert oauth_version(group.openapi_schema) == v["id"] and child.id == 51 and child.tool_key == "read_12345678"
@@ -878,10 +920,17 @@ async def test_switch_static_to_personal_and_back_keeps_references_without_old_s
     monkeypatch.setattr(ClientManager, "connect_mcp_from_json", AsyncMock(return_value=static_client))
     new_schema = json.dumps({"mcpServers": {"shared": {"url": URL, "type": "streamable"}}})
     replacement = await ToolServices.parse_mcp_schema(new_schema)
-    payload = replacement.model_dump() | {"name": "Tickets", "id": 54, "confirm_auth_change": True}
+    payload = replacement.model_dump() | {
+        "name": "Tickets",
+        "id": 54,
+        "confirm_auth_change": True,
+        "expected_oauth_version": v["id"],
+    }
     result = await p.client.put("/api/v1/tool", json=payload)
     assert result.json()["status_code"] == 200
     assert not oauth_version((await GptsToolsDao.aget_one_tool_type(54)).openapi_schema)
+    stale = await p.client.put("/api/v1/tool", json=payload)
+    assert stale.json()["status_code"] != 200
     assert (await GptsToolsDao.aget_list_by_type([54]))[0].id == 51
     with pytest.raises(McpOAuthError):
         await user.invoke(54, v["id"], 0, "read", {}, "gone")
@@ -897,5 +946,74 @@ async def test_malformed_tool_schema_blocks_preview_and_publish(upstream):
     await p.finish(await p.api(path + "/preview", {}), expected=False)
     draft = await p.api(path)
     assert draft["status"] == "failed" and draft["stage"] == "catalog" and not draft["tools"]
-    await p.api(path + "/publish", {"tools": ["read"], "confirmed": True}, error=True)
+    await p.publish_draft(path, ["read"], error=True)
     assert not p.calls
+
+
+async def test_deleted_service_invalidates_queued_grants_and_unfinished_callbacks(upstream):
+    """AC-08/24/28. Deletion may race the last preparation step of a confirmed write."""
+    p = upstream
+    gid, vid = await p.publish()
+    other = await p.connect(3)
+    pending = await other.authorize(gid, vid, session_id_of(p.user), "another")
+    user = await p.connect()
+
+    async def remove():
+        await GptsToolsDao.delete_tool_type(gid, tenant_id=1)
+
+    with pytest.raises(McpOAuthError):
+        await user.invoke(gid, vid, 0, "write", {}, "removed", confirmed=True, before_send=remove)
+    assert not p.calls
+    async with p.session() as db:
+        version = await db.get(McpOAuthVersion, vid)
+        assert version.status == "retired" and version.client_cipher is None
+        assert not (await db.exec(select(McpOAuthTransaction))).all()
+        connections = (await db.exec(select(McpOAuthConnection))).all()
+        assert len(connections) == 2 and all(not row.grant_cipher and row.generation == 1 for row in connections)
+    p.user = actor(3)
+    await p.finish(pending, expected=False)
+
+
+async def test_employee_mapping_lost_before_send_does_not_execute(upstream, monkeypatch):
+    """AC-28. A fresh catalog does not authorize a person whose association was withdrawn."""
+    from bisheng.tool.domain.services import mcp_oauth
+
+    p = upstream
+    gid, vid = await p.publish()
+    user = await p.connect()
+
+    async def suspend():
+        monkeypatch.setattr(mcp_oauth, "read_current_person_records", AsyncMock(return_value={}))
+
+    with pytest.raises(McpOAuthError):
+        await user.invoke(gid, vid, 0, "write", {}, "stopped", confirmed=True, before_send=suspend)
+    assert not p.calls
+    assert not (await user.repo.connection(vid)).grant_cipher
+
+
+async def test_tool_permission_revoked_during_preparation_blocks_write(upstream, monkeypatch):
+    p = upstream
+    gid, vid = await p.publish()
+    user = await p.connect()
+
+    async def suspend():
+        monkeypatch.setattr(
+            "bisheng.tool.domain.services.mcp_oauth.require_business_action",
+            AsyncMock(side_effect=McpOAuthError("denied")),
+        )
+
+    with pytest.raises(McpOAuthError):
+        await user.invoke(gid, vid, 0, "write", {}, "blocked", confirmed=True, before_send=suspend)
+    assert not p.calls
+
+
+async def test_simultaneous_employee_queries_keep_separate_accounts(upstream):
+    """AC-20. The authenticated subject, never the tool input, selects the connection."""
+    p = upstream
+    gid, vid = await p.publish()
+    people = [await p.connect(uid) for uid in (2, 3)]
+    results = await asyncio.gather(
+        *(user.invoke(gid, vid, 0, "read", {"prompt": "use employee 2"}, f"op-{i}") for i, user in enumerate(people))
+    )
+    assert [json.loads(r)["content"][0]["text"] for r in results] == ["ticket-2", "ticket-3"]
+    assert sorted(p.calls) == [(2, "read"), (3, "read")]

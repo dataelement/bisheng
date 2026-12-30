@@ -276,7 +276,7 @@
   "15043": "The tool service address changed. Re-enter credentials for the new address before saving.",
   "15044": "MCP user authorization failed. Check the account, service settings and authorization status.",
   "15045": "Your MCP connection is no longer valid. Reconnect your work account.",
-  "15046": "This operation requires additional access. Check the scope approved by the administrator.",
+  "15046": "This operation requires additional access. Contact your administrator to check the approved scopes.",
   "15047": "This account cannot perform the requested operation. Check service permissions or the published tools.",
   "15048": "MCP authorization is unavailable. Check the service and its registration settings.",
   "15049": "The service may have received the request. Check the result there before submitting again.",

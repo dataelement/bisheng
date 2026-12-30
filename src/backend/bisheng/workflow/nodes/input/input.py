@@ -71,7 +71,6 @@ class InputNode(BaseNode):
                 self._node_params_map[value_key] = value_info
 
         self.node_params = new_node_params
-        self._image_ext = ["png", "jpg", "jpeg", "bmp"]
 
         self._vector_client = None
         self._es_client = None
@@ -319,7 +318,12 @@ class InputNode(BaseNode):
 
     def parse_log(self, unique_id: str, result: dict) -> Any:
         ret = []
+        private = {"dialog_file_paths", "dialog_image_files", "dialog_files"}
+        for info in self._file_key_map.values():
+            private.update((info.get("image_file"), info.get("file_path")))
         for k, v in result.items():
+            if k in private:
+                continue
             if (self._node_params_map.get(k) and self._node_params_map[k]["type"] == "file") or (
                 self._file_key_map.get(k) and self._file_key_map[k]["type"] == "file"
             ):
@@ -405,6 +409,11 @@ class InputNode(BaseNode):
         all_file_content = ""
         original_file_path = []
         image_files_path = []
+        from bisheng.tool.domain.services.image_runtime import digest, image_filename
+
+        outputs = getattr(getattr(self, "graph_state", None), "_file_outputs", {})
+        for field in ("image_file", "file_path"):
+            outputs.pop(f"{self.id}.{key_info[field]}", None)
         if not value:
             logger.warning(f"{self.id}.{key} value is None")
             return {
@@ -434,8 +443,7 @@ class InputNode(BaseNode):
             file_id = identity["document_id"]
             all_metadata.append(identity)
 
-            file_ext = file_name.split(".")[-1].lower()
-            if file_ext in self._image_ext:
+            if image_filename(file_name):
                 file_kind = "image"
             elif is_media_filename(file_name):
                 file_kind = "media"
@@ -444,7 +452,7 @@ class InputNode(BaseNode):
             modes = self._modes_for_file(file_parse_mode, file_kind)
             logger.debug(f"{self.id}.{key} modes for {file_name} is {modes}")
             original_file_path.append(one_file_url)
-            if file_ext in self._image_ext:
+            if file_kind == "image":
                 image_files_path.append(one_file_url)
 
             # F038: only parse text when this file's mode set extracts content or ingests
@@ -496,11 +504,10 @@ class InputNode(BaseNode):
             graph_meta["source_url"] = one_file_url
             all_metadata[-1] = graph_meta
         # Documentation metadata, other nodes according to metadataData to retrieve corresponding files
-        from bisheng.tool.domain.services.image_runtime import digest
-
-        outputs = getattr(getattr(self, "graph_state", None), "_file_outputs", {})
-        for field, files in (("image_file", image_files_path), ("file_path", original_file_path)):
-            outputs[f"{self.id}.{key_info[field]}"] = (digest(files), None)
+        # A missing slot invalidates the entire binding, including a previous loop iteration.
+        if all(value):
+            for field, files in (("image_file", image_files_path), ("file_path", original_file_path)):
+                outputs[f"{self.id}.{key_info[field]}"] = (digest(files), None)
         return {
             key_info["key"]: all_metadata,
             key_info["file_content"]: all_file_content,

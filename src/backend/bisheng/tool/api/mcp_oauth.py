@@ -4,7 +4,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Body, Depends, Request
 from fastapi.responses import HTMLResponse
-from pydantic import BaseModel, ConfigDict, StrictBool, ValidationError
+from pydantic import BaseModel, ConfigDict, StrictBool, StrictInt, ValidationError
 
 from bisheng.common.dependencies.user_deps import UserPayload
 from bisheng.common.errcode import BaseErrorCode
@@ -22,6 +22,7 @@ class Publication(BaseModel):
     model_config = ConfigDict(extra="forbid")
     tools: list[str]
     confirmed: StrictBool
+    revision: StrictInt
 
 
 @router.get("/drafts")
@@ -56,7 +57,9 @@ async def preview(key: str, user: User) -> UnifiedResponseModel:
 
 @router.post("/drafts/{key}/publish")
 async def publish(key: str, req: Publication, request: Request, user: User) -> UnifiedResponseModel:
-    return resp_200(data=await McpOAuthAdminService(user).publish(key, req.tools, req.confirmed, request))
+    return resp_200(
+        data=await McpOAuthAdminService(user).publish(key, req.tools, req.confirmed, request, revision=req.revision)
+    )
 
 
 @router.get("/connections")

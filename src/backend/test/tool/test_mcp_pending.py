@@ -223,3 +223,73 @@ async def test_expired_pending_is_not_executable(pending, monkeypatch):
     with pytest.raises(service.McpOAuthError):
         await pending.store.resume(card["id"], False)
     pending.oauth.invoke.assert_not_awaited()
+
+
+async def test_expired_grant_during_write_confirmation_requires_connection_then_fresh_consent(pending):
+    """AC-17/26. A visible confirmation must never be a dead button or obsolete consent."""
+    pending.tool.extra = '{"name":"tickets","inputSchema":{"type":"object"}}'
+    pending.status["connected"] = True
+    await pending.call(ticket="A-102")
+    (card,) = await pending.store.list_cards("chat")
+    assert card["status"] == "confirm"
+    pending.status["connected"] = False
+    (reconnect,) = await pending.store.list_cards("chat")
+    assert reconnect["status"] == "connect" and "arguments" not in reconnect
+    await pending.store.authorize(card["id"])
+    pending.status["connected"] = True
+    pending.status["authorization_id"] = card["id"]
+    with pytest.raises(service.McpOAuthError):
+        await pending.store.resume(card["id"], True)
+    assert (await pending.store.resume(card["id"], False))["status"] == "confirm"
+    assert (await pending.store.resume(card["id"], True))["status"] == "completed"
+    pending.oauth.invoke.assert_awaited_once()
+
+
+async def test_late_scope_request_names_only_new_access(pending):
+    pending.status["connected"] = True
+    pending.oauth.invoke.side_effect = service.McpOAuthError("scope", ["read", "write"])
+    await pending.call()
+    (card,) = await pending.store.list_cards("chat")
+    assert card["additional_scopes"] == ["write"]
+    assert card["scopes"] == ["read", "write"]
+
+
+async def test_queued_write_permission_revocation_ends_old_operation(pending):
+    pending.tool.extra = '{"name":"tickets","inputSchema":{"type":"object"}}'
+    await pending.call(ticket="A-102")
+    (card,) = await pending.store.list_cards("chat")
+    pending.status["connected"] = True
+    assert (await pending.store.resume(card["id"], False))["status"] == "confirm"
+    pending.validate.side_effect = PermissionError()
+    assert (await pending.store.list_cards("chat"))[0]["status"] == "failed"
+    pending.validate.side_effect = None
+    with pytest.raises(service.McpOAuthError):
+        await pending.store.resume(card["id"], True)
+    pending.oauth.invoke.assert_not_awaited()
+
+
+async def test_cannot_hide_an_earlier_pending_workflow_behind_newer_cards(pending):
+    for n in range(33):
+        await pending.call(ticket=str(n))
+    cards = await pending.store.list_cards("chat")
+    assert len(cards) == 33
+
+
+@pytest.mark.parametrize("action", ["authorize", "resume"])
+async def test_stopped_workflow_cannot_start_authorization_or_request_confirmation(pending, monkeypatch, action):
+    from bisheng.workflow.graph import mcp_resume
+
+    pending.tool.extra = '{"name":"tickets","inputSchema":{"type":"object"}}'
+    await pending.call(ticket="A-102")
+    (card,) = await pending.store.list_cards("chat")
+    op, raw = await pending.store._load(card["id"])
+    await pending.store._replace(op, raw, workflow="stopped")
+    monkeypatch.setattr(mcp_resume, "validate_checkpoint", AsyncMock(side_effect=service.McpOAuthError("stale")))
+    pending.status["connected"] = action == "resume"
+    with pytest.raises(service.McpOAuthError):
+        if action == "authorize":
+            await pending.store.authorize(card["id"])
+        else:
+            await pending.store.resume(card["id"], False)
+    pending.oauth.authorize.assert_not_awaited()
+    pending.oauth.invoke.assert_not_awaited()

@@ -21,6 +21,17 @@ it('saves a configurable image model without Azure fields', async () => {
     fireEvent.click(screen.getByRole('button', { name: 'confirm' }))
     await waitFor(() => expect(onSubmit).toHaveBeenCalledWith({ provider: 'openai', openai_api_base: 'https://api.openai.com/v1', openai_api_key: '********', model: 'custom-image-model', openai_proxy: '' }))
 })
+it.each(['http://images.test/v1', 'https://images.test:8443/v1'])('AC-24 requires a new key for a different service origin %s', async address => {
+    const onSubmit = vi.fn().mockResolvedValue(undefined)
+    render(<Dialog open><ImageGeneration formData={{ openai_api_base: 'https://images.test/v1', openai_api_key: '********' }} onSubmit={onSubmit} /></Dialog>)
+    fireEvent.change(screen.getByLabelText(/imageGeneration.openai_api_base/), { target: { value: address } })
+    fireEvent.click(screen.getByRole('button', { name: 'confirm' }))
+    expect(screen.getByText('imageGeneration.enterNewKey')).toBeInTheDocument()
+    expect(onSubmit).not.toHaveBeenCalled()
+    fireEvent.change(screen.getByLabelText(/imageGeneration.openai_api_base/), { target: { value: 'https://images.test:443/v2' } })
+    fireEvent.click(screen.getByRole('button', { name: 'confirm' }))
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1))
+})
 it('retains the image draft after a failed save', async () => {
     const onSubmit = vi.fn().mockRejectedValue(new Error('save failed'))
     render(<Dialog open><ImageGeneration formData={{ openai_api_key: '********', model: 'selected-model' }} onSubmit={onSubmit} /></Dialog>)

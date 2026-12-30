@@ -62,7 +62,10 @@ export function assistantImages(messages: ChatMessage[]) {
         id: file.id, name: file.name, source: message.kind === 'user' ? 'original' : 'generated',
         contentHash: file.contentHash,
       };
-      available.set(referenceKey(image), image);
+      const key = referenceKey(image);
+      const previous = available.get(key);
+      if (previous) image.source = previous.source;
+      available.set(key, image);
     }
   }
   return [...available.values()];

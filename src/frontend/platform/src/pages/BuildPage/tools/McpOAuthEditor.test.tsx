@@ -23,7 +23,7 @@ vi.mock('@/components/bs-ui/alertDialog/useConfirm', () => ({ bsConfirm: mocks.c
 const draft = {
     id: 'draft', name: 'Desk', url: 'https://desk.test/mcp', redirect_uri: 'https://return.test/callback',
     status: 'draft', stage: 'draft', client_id: '', purpose: '', supported_scopes: [], scopes: [],
-    tools: [], account: '', affected_apps: ['Assistant'],
+    tools: [], account: '', affected_apps: ['Assistant'], revision: 17,
 };
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
@@ -64,7 +64,7 @@ it('AC-06/07 only publishes manually selected tools after explicit confirmation'
     fireEvent.click(screen.getByText('mcpEditor.enable'));
     expect(mocks.publish).not.toHaveBeenCalled();
     await act(async () => mocks.confirm.mock.calls[0][0].onOk(vi.fn()));
-    expect(mocks.publish).toHaveBeenCalledWith('draft', ['read']);
+    expect(mocks.publish).toHaveBeenCalledWith('draft', ['read'], 17);
     expect(onPublished).toHaveBeenCalledOnce();
 });
 
@@ -85,7 +85,7 @@ it('AC-08 requires fresh service JSON and confirms the impact before switching a
     await waitFor(() => expect(mocks.confirm).toHaveBeenCalled());
     expect(mocks.update).not.toHaveBeenCalled();
     await act(async () => mocks.confirm.mock.calls[0][0].onOk(vi.fn()));
-    expect(mocks.update).toHaveBeenCalledWith(expect.objectContaining({ id: 3, confirm_auth_change: true }));
+    expect(mocks.update).toHaveBeenCalledWith(expect.objectContaining({ id: 3, confirm_auth_change: true, expected_oauth_version: 'draft' }));
 });
 
 it('AC-04/06 saves only selected scopes, forgets the secret, and never publishes on a successful callback', async () => {

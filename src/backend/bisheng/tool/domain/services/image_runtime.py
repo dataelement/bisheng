@@ -127,6 +127,15 @@ class ImageSession:
     def _summary(files: list[dict]) -> str:
         return f"已生成 {len(files)} 张图片，已按顺序交付，请直接查看文件。"
 
+    async def _check_target(self, tool, instance):
+        from bisheng.tool.domain.services.executor import UserToolAvailabilityService, uses_account_availability
+
+        latest, group = await tool._current_image_tool()
+        if latest.image_config != instance.image_config:
+            raise ImageGenerationError("图像服务配置已变更，请重新选择并确认。")
+        if tool.require_personal_switch and uses_account_availability(tool.app_type):
+            await UserToolAvailabilityService(tool.user_id).ensure_opened(tool.tool_id, group)
+
     async def execute(self, tool, instance, query: str, image_refs=OMITTED):
         if (
             not self.scope
@@ -159,13 +168,7 @@ class ImageSession:
         if images:
             # Ingestion may have waited minutes. Recheck the publication and
             # personal switch after it completes, against the exact same target.
-            from bisheng.tool.domain.services.executor import UserToolAvailabilityService, uses_account_availability
-
-            latest, group = await tool._current_image_tool()
-            if latest.image_config != instance.image_config:
-                raise ImageGenerationError("图像服务配置已变更，请重新选择并确认。")
-            if tool.require_personal_switch and uses_account_availability(tool.app_type):
-                await UserToolAvailabilityService(tool.user_id).ensure_opened(tool.tool_id, group)
+            await self._check_target(tool, instance)
         fingerprint = digest(
             instance.image_config,
             query,
@@ -180,9 +183,9 @@ class ImageSession:
             if previous.get("request") != fingerprint:
                 raise ImageGenerationError("该次操作不能更改提示词、配置或参考图，请重新发起。")
             if previous.get("status") == "saved":
-                self.results = previous["files"]
                 if self.restore_outputs:
-                    self.restore_outputs(self.results)
+                    await asyncio.to_thread(self.restore_outputs, previous["files"])
+                self.results = previous["files"]
                 return self._summary(self.results)
             if previous.get("status") == "failed":
                 raise ImageGenerationError("本次生成已失败，请核实后重新发起。")
@@ -200,6 +203,9 @@ class ImageSession:
                 engine=tool.tool_engine,
                 request_id=str(UUID(hex=operation)),
             )
+            # Quota resolution can wait on the database and Redis. An old
+            # permission check must not authorize a request after revocation.
+            await self._check_target(tool, instance)
         except BaseException:
             await redis.delete(key)
             raise
@@ -267,7 +273,8 @@ def needs_image(text: str) -> bool:
     return bool(
         history_request(text)
         or re.search(
-            r"上色|换背景|换白底|修图|抠图|参考图|图\s*[1-9一二三四五六七八九]|(?:这张|此图|照片).*(?:改|换|修)|edit (?:the|this) image",
+            r"上色|换背景|换白底|修图|抠图|参考图|图\s*[1-9一二三四五六七八九]|(?:这张|此图|照片).*(?:改|换|修)|"
+            r"(?:编辑|修改|修复)(?:这张|旧)?(?:图片|照片|原图)|edit (?:the|this) image",
             text,
             re.I,
         )
@@ -277,16 +284,17 @@ def needs_image(text: str) -> bool:
 def unclear_selection(text: str, count: int) -> bool:
     """Never export images for a read-only request or guess which photo 'this' denotes."""
     for match in re.finditer(
-        r"(?:图\s*|第\s*(?=[\d一二三四五六七八九十]+\s*张))(\d{1,3}|[一二三四五六七八九十])", text
+        r"(?:图\s*|第\s*(?=[\d一二三四五六七八九十]+\s*张)|"
+        r"(?:这|上传的|参考|合成|编辑|把|将)\s*(?=[\d一二两三四五六七八九十]+\s*张(?:图片?|照片|原图|参考图)))"
+        r"(\d{1,3}|[一二两三四五六七八九十])",
+        text,
     ):
-        number = match.group(1)
+        number = match.group(1).replace("两", "二")
         index = int(number) if number.isdecimal() else "零一二三四五六七八九十".index(number)
         if not 1 <= index <= count:
             return True
-    if not count:
-        return False
     if re.search(r"提取.*文字|识别|描述|解读|识图|\b(?:ocr|describe)\b", text, re.I) and not re.search(
-        r"生成|合成|画|海报|编辑|换|改为|上色|\b(?:draw|edit|generate)\b", text, re.I
+        r"生成|合成|画(?!面)|制作|做成|编辑|换|改为|上色|\b(?:draw|edit|generate)\b", text, re.I
     ):
         return True
     return bool(

@@ -230,10 +230,14 @@ class BaseNode(ABC):
         try:
             if waiting:
                 # Consume only a server-side Command. Never enter the tool again.
-                with workflow_node_turn(exec_id):
+                with workflow_node_turn((self.id, self.current_step)):
+                    # LangGraph returns prior answers in order. Their work is
+                    # already present in the checkpoint for this assistant turn.
+                    for _ in range(waiting.get("consumed", 0)):
+                        interrupt(waiting)
                     result = self.resume_mcp_result(interrupt(waiting), waiting)
             else:
-                with workflow_node_turn(exec_id):
+                with workflow_node_turn((self.id, self.current_step)):
                     result = self._run(exec_id)
                 log_data = self.parse_log(exec_id, result)
             # Store node output in global variables
@@ -246,6 +250,9 @@ class BaseNode(ABC):
             interrupt(
                 {
                     "mcp_operation": pause.args[0],
+                    "mcp_operations": list(pause.args),
+                    "consumed": waiting.get("consumed", 0) + 1 if waiting else 0,
+                    "assistant": getattr(pause, "assistant", None),
                     "node": self.id,
                     "execution": exec_id,
                     "partial": getattr(pause, "partial", None),

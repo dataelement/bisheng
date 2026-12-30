@@ -53,6 +53,26 @@ it('AC-13/16 cancels without executing and hides other conversations', async () 
   expect(resume).not.toHaveBeenCalled();
 });
 
+it('AC-12/15 closes a pending authorization if the user leaves the original chat', async () => {
+  const tab = { close: vi.fn(), opener: {}, location: { replace: vi.fn() } };
+  vi.spyOn(window, 'open').mockReturnValue(tab as unknown as Window);
+  const { authorize, changeChat } = setup(card);
+  let resolve = () => {};
+  authorize.mockReturnValue(new Promise(done => { resolve = () => done({ authorization_url: 'https://issuer.test/auth' }); }));
+  fireEvent.click(await screen.findByText('shared:mcpPending.authorize'));
+  changeChat('other');
+  resolve();
+  await waitFor(() => expect(tab.close).toHaveBeenCalled());
+  expect(tab.location.replace).not.toHaveBeenCalled();
+});
+
+it('AC-22 distinguishes newly requested access from all requested scopes before authorization', async () => {
+  const { authorize } = setup({ ...card, scopes: ['tickets', 'write'], additional_scopes: ['write'] });
+  expect(await screen.findByText('shared:mcpPending.additionalScopes · write')).toBeTruthy();
+  expect(screen.getByText('shared:mcpPending.scopes · tickets, write')).toBeTruthy();
+  expect(authorize).not.toHaveBeenCalled();
+});
+
 it('AC-12/30 opens only HTTPS addresses with no opener or credentials', async () => {
   const tab = { close: vi.fn(), opener: {}, location: { replace: vi.fn() } };
   vi.spyOn(window, 'open').mockReturnValue(tab as unknown as Window);

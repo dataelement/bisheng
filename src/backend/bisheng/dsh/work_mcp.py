@@ -22,6 +22,7 @@ from bisheng.core.config.dsh import normalize_dsh_origin
 from bisheng.core.session_activity import record_authenticated_activity
 from bisheng.dsh.domain.services.work_capabilities import WorkCapabilitiesService
 from bisheng.dsh.request_origin import resolve_client_origin
+from bisheng_langchain.gpts.tools.image_generation.tool import IMAGE_TOOL_KEYS, ImageGenerationError
 
 current_work_service: ContextVar[WorkCapabilitiesService] = ContextVar("current_work_service")
 current_work_connection: ContextVar[HTTPConnection | None] = ContextVar("current_work_connection", default=None)
@@ -58,14 +59,24 @@ def create_work_mcp_runtime(security_settings=None):
                 content=[types.TextContent(type="text", text=json.dumps(result, ensure_ascii=False))],
                 structuredContent={"result": result},
             )
+        except ImageGenerationError as exc:
+            return types.CallToolResult(isError=True, content=[types.TextContent(type="text", text=str(exc))])
         except (HTTPException, BaseErrorCode, ValidationError, TimeoutError) as exc:
             # Business failures remain MCP failures and keep credentials/upstream details private.
             code = getattr(exc, "status_code", getattr(exc, "code", "TOOL_FAILED"))
+            message = "Enterprise tool execution failed"
+            if name.removeprefix("mcp__bisheng__") in IMAGE_TOOL_KEYS:
+                if code == 409:
+                    message = "操作冲突，请重新选择原图。若工具重名，请联系管理员处理。"
+                elif isinstance(exc, TimeoutError):
+                    message = "图片生成结果未知，请先查询结果，勿重复提交。"
+                else:
+                    message = "工具或原图不可用，请检查权限后按原顺序重新选择。"
             return types.CallToolResult(
                 isError=True,
                 content=[
                     types.TextContent(
-                        type="text", text=json.dumps({"code": code, "error": "Enterprise tool execution failed"})
+                        type="text", text=json.dumps({"code": code, "error": message}, ensure_ascii=False)
                     )
                 ],
             )
