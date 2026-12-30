@@ -196,10 +196,16 @@ class DocxReplacer:
             run.text = ""
 
         text_items = items or [{"content": ""}]
-        first_run.text = prefix + text_items[0].get("content", "")
-        self._apply_run_format(first_run, text_items[0])
-
+        first_item = text_items[0]
+        first_text = first_item.get("content", "")
         anchor = first_run._element
+        if prefix:
+            # Keep the template's prefix separate from the value's formatting.
+            first_run.text = prefix
+            anchor = self._insert_run_after(paragraph, anchor, template_element, first_text, first_item)
+        else:
+            first_run.text = first_text
+            self._apply_run_format(first_run, first_item)
         for item in text_items[1:]:
             anchor = self._insert_run_after(paragraph, anchor, template_element, item.get("content", ""), item)
 
@@ -329,7 +335,9 @@ class DocxReplacer:
                     for run_start, run_end, element in run_spans:
                         if run_end <= start or run_start >= end:
                             continue
-                        piece = self._element_text(element)[max(start, run_start) - run_start : min(end, run_end) - run_start]
+                        piece = self._element_text(element)[
+                            max(start, run_start) - run_start : min(end, run_end) - run_start
+                        ]
                         if piece:
                             self._append_run(target, element, piece, {})
                 else:

@@ -7,6 +7,7 @@ style. Text values are now written into the run that holds the placeholder.
 
 from io import BytesIO
 
+import pytest
 from docx import Document
 
 from bisheng.workflow.nodes.report.docx_replace import DocxReplacer
@@ -108,6 +109,40 @@ def test_surrounding_text_in_the_same_run_is_kept():
 
     assert paragraph.text == "前缀中间后缀"
     assert all(run.underline is True for run in paragraph.runs if run.text)
+
+
+@pytest.mark.parametrize("split_placeholder", [False, True])
+def test_value_format_does_not_leak_to_surrounding_text(split_placeholder):
+    def build(doc):
+        paragraph = doc.add_paragraph()
+        if split_placeholder:
+            first = paragraph.add_run("总额：" + PLACEHOLDER[:8])
+            last = paragraph.add_run(PLACEHOLDER[8:] + " 元")
+            last.italic = True
+        else:
+            first = paragraph.add_run(f"总额：{PLACEHOLDER} 元")
+        first.underline = True
+
+    rendered = _render(build, {KEY: [{"type": "text", "content": "100", "bold": True}]})
+    paragraph = rendered.paragraphs[0]
+    assert paragraph.text == "总额：100 元"
+    runs = [run for run in paragraph.runs if run.text]
+    assert "".join(run.text for run in runs if run.bold) == "100"
+    assert "".join(run.text for run in runs if run.underline) == ("总额：100" if split_placeholder else "总额：100 元")
+    assert "".join(run.text for run in runs if run.italic) == (" 元" if split_placeholder else "")
+
+
+def test_repeated_placeholders_keep_formatting_local_to_each_value():
+    def build(doc):
+        paragraph = doc.add_paragraph()
+        paragraph.add_run(f"甲{PLACEHOLDER}，乙{PLACEHOLDER}。").italic = True
+
+    rendered = _render(build, {KEY: [{"type": "text", "content": "值", "bold": True}]})
+    paragraph = rendered.paragraphs[0]
+    assert paragraph.text == "甲值，乙值。"
+    runs = [run for run in paragraph.runs if run.text]
+    assert "".join(run.text for run in runs if run.bold) == "值值"
+    assert all(run.italic is True for run in runs)
 
 
 def test_unresolved_placeholder_is_left_verbatim():
