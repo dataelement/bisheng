@@ -30,15 +30,14 @@ class Upload(Source):
 
     @field_validator("filename")
     @classmethod
-    def office_name(cls, name):
+    def work_filename(cls, name):
         if (
             any(ch in "/\\:" or not ch.isprintable() for ch in name)
             or name.strip() != name
-            or not name.rpartition(".")[0].strip(". ")
-            or name.rsplit(".", 1)[-1].lower() not in {"docx", "pptx", "xlsx"}
+            or not name.strip(". ")
             or len(name.encode()) > 255
         ):
-            raise ValueError("Invalid Office filename")
+            raise ValueError("Invalid Work filename")
         return name
 
 

@@ -15,6 +15,7 @@ from bisheng.dsh.domain.repositories.work_files import WorkFiles
 from bisheng.dsh.domain.schemas.work_files import Copy
 from bisheng.dsh.domain.services.work_files import WorkFileService, digest
 from bisheng.dsh.infrastructure.work_files import WorkObjects
+from bisheng.knowledge.domain.upload_policy import is_supported_upload_filename
 from bisheng.workstation.domain.models.library import LibraryChatItem
 from bisheng.workstation.domain.services.library_copy import chat_copy_task, copy_chat_file, copy_result
 from bisheng.workstation.domain.services.library_history import history_state, resolve_chat_items
@@ -118,7 +119,11 @@ class LibraryService:
                     actions=["download", "open_conversation", "copy", "hide"],
                 )
             else:
-                data["actions"] = ["download", "copy", "remove"]
+                data["actions"] = (
+                    ["download", "copy", "remove"]
+                    if is_supported_upload_filename(record.filename)
+                    else ["download", "remove"]
+                )
             items.append(data)
         return items, scanned
 

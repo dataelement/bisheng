@@ -50,10 +50,11 @@ class WorkVersion(Owned, table=True):
 
     @property
     def object_key(self):
-        return (
-            f"work-files/{self.tenant_id}/{self.user_id}/{self.file_id}/{self.version_id}."
-            + self.filename.rsplit(".", 1)[1].lower()
-        )
+        # Preserve existing Office keys without interpolating arbitrary filename text.
+        _, dot, suffix = self.filename.rpartition(".")
+        if not dot or not suffix.isascii() or not suffix.isalnum() or len(suffix) > 16:
+            suffix = "bin"
+        return f"work-files/{self.tenant_id}/{self.user_id}/{self.file_id}/{self.version_id}.{suffix.lower()}"
 
 
 class WorkTask(Owned, table=True):

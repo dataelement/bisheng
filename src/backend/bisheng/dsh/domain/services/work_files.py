@@ -13,6 +13,7 @@ from loguru import logger
 
 from bisheng.dsh.domain.models.work_files import WorkFile, WorkTask, WorkVersion
 from bisheng.dsh.domain.schemas.work_files import Source, Upload
+from bisheng.knowledge.domain.upload_policy import is_supported_upload_filename
 
 RESERVATION_SECONDS = 300
 TRANSFER_SECONDS = 86400
@@ -43,6 +44,7 @@ def metadata(file, version):
         "desktop_id": file.desktop_id,
         "version_id": version.version_id,
         "filename": version.filename,
+        "supports_knowledge_copy": is_supported_upload_filename(version.filename),
         "size": version.size,
         "sha256": version.sha256,
         "modified_at_ms": (version.committed_at if version.committed_at is not None else version.created_at) * 1000,
