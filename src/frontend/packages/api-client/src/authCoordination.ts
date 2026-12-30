@@ -103,7 +103,6 @@ export function browserAuthEnvironment(): AuthEnvironment {
   });
   return {
     now: Date.now,
-    nativeCookie: new URLSearchParams(location.search).get('bsNativeCookie') === '1',
     hostOwned: () => typeof (window as unknown as { BishengMobile?: { postMessage?: unknown } }).BishengMobile?.postMessage === 'function',
     requestHostRenewal: requestHostAuthRenewal,
     selectedSession: () => document.cookie.split('; ').find(cookie => cookie.startsWith('platform_session_hint='))?.split('=')[1] ?? null,

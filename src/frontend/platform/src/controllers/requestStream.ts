@@ -1,4 +1,4 @@
-import { isAccessExpired, nativeApiPath } from '@bisheng/api-client';
+import { isAccessExpired } from '@bisheng/api-client';
 import { requiresManagementScope, managementRequestScope, guardManagementResponse } from "./managementScope";
 import request, {
   platformAuth,
@@ -13,7 +13,6 @@ export async function requestStream(
   signal?: AbortSignal,
   retried = false,
 ): Promise<ReadableStream<Uint8Array>> {
-  if (platformAuth.native) url = nativeApiPath(url, request.defaults.baseURL) ?? url;
   const sharedBase = (request.defaults.baseURL || "/").replace(/\/?$/, "/");
   const target = new URL(
     url.replace(/^\//, ""),
@@ -23,14 +22,13 @@ export async function requestStream(
   const scoped = requiresManagementScope("POST", url, request.defaults.baseURL);
   if (scoped) await bootstrapManagementRequestScope();
   const snapshot = scoped ? managementRequestScope() : null;
-  const config = { url, method: "post", managementScopeSnapshot: snapshot, nativeSeq: platformAuth.native?.seq };
-  platformAuth.assertCurrentSession();
+  const config = { url, method: "post", managementScopeSnapshot: snapshot };
   let response: Response;
   try {
     response = await fetch(target, {
       method: "POST",
       credentials: "include",
-      signal: platformAuth.native?.signal(signal) ?? signal,
+      signal,
       headers: {
         ...requestAuthHeaders(url),
         ...(snapshot === null ? {} : {"X-Management-Tenant": String(snapshot)}),
@@ -87,7 +85,7 @@ export async function requestStream(
       status_message: "Stream unavailable",
     };
   }
-  if (!platformAuth.native && isAccessExpired(data) && !retried && await platformAuth.refresh()) {
+  if (isAccessExpired(data) && !retried && await platformAuth.refresh()) {
     return requestStream(url, signal, true);
   }
   if (response.ok) {

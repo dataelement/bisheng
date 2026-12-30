@@ -1,8 +1,6 @@
 /** Browser metadata contains no Access or Refresh credential. */
 export interface AuthSessionMetadata {
   session_id: string;
-  user?: { id: string | number };
-  tenant?: { id: string | number };
   access_expires_at: string;
   refresh_expires_at: string | null;
   session_expires_at: string;
@@ -25,7 +23,6 @@ export interface AuthEnvironment {
   subscribe(listener: (event: AuthEvent) => void): () => void;
   lock<T>(callback: (isCurrent: () => boolean) => Promise<T>): Promise<T>;
   now(): number;
-  nativeCookie?: boolean;
   hostOwned?(): boolean;
   requestHostRenewal?(): void;
 }

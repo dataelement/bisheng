@@ -27,8 +27,7 @@ class MockSSE {
 }
 
 jest.mock('sse.js', () => ({ SSE: jest.fn().mockImplementation(() => new MockSSE()) }));
-const mockRecover = jest.fn().mockResolvedValue(false);
-jest.mock('~/api/request', () => ({ platformAuth: { native: { seq: 4 }, recoverNativeRequest: (...args: unknown[]) => mockRecover(...args) }, prepareBrowserHeaders: jest.fn().mockResolvedValue({}), translateApiErrorMessage: () => '' }));
+jest.mock('~/api/request', () => ({ prepareBrowserHeaders: jest.fn().mockResolvedValue({}), translateApiErrorMessage: () => '' }));
 
 function start() {
     const onFinal = jest.fn();
@@ -113,12 +112,4 @@ describe('useStreamChatSSE end event', () => {
 
         expect(onFinal).toHaveBeenCalledWith('streamed', 9, undefined);
     });
-});
-
-it('asks the native host to renew access without replaying the question', () => {
-    const { sse, onEnd } = start();
-    sse.emit('error', { status_code: 10651 });
-    expect(mockRecover).toHaveBeenCalledWith({ method: 'post', nativeSeq: 4 }, undefined, { status_code: 10651 });
-    expect(onEnd).toHaveBeenCalledTimes(1);
-    expect(mockLastSse).toBe(sse);
 });

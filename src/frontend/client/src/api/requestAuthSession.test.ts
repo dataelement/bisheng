@@ -1,4 +1,3 @@
-/** @jest-environment-options {"url":"https://localhost:3080"} */
 import { AuthSessionError } from '@bisheng/api-client';
 import request, { managementStreamUrl, platformAuth, prepareBrowserHeaders } from './request';
 import { logout as logoutUser } from './chat/data-service';
@@ -131,55 +130,4 @@ it('blocks old-tab SSE preparation and new EventSource connections after an acco
   document.cookie = `platform_session_hint=${'b'.repeat(32)}; Path=/`;
   await expect(prepareBrowserHeaders('POST', '/api/v1/chat/stream')).rejects.toMatchObject({ reason: 'session_changed' });
   expect(() => managementStreamUrl('/api/v1/chat/stream')).toThrow(AuthSessionError);
-});
-
-it('recovers a native GET through the host once without browser refresh or a redirect', async () => {
-  history.replaceState(null, '', '/org/workspace/team/workspace/c/new?bsNativeCookie=1');
-  const send = (type: string, seq: number) => window.dispatchEvent(new CustomEvent('bisheng:native-auth', { detail: { type, seq } }));
-  let calls = 0;
-  const notified: string[] = [];
-  const paths: string[] = [];
-  const workspace = '/org/workspace/team/workspace';
-  Object.assign(window, { BishengNativeAuth: { workspacePath: workspace, postMessage(value: string) {
-    const { type, seq } = JSON.parse(value);
-    notified.push(type);
-    if (type === 'ready') send('sessionUpdated', 1);
-    if (type === 'identityReady') send('sessionAccepted', seq);
-    if (type === 'refreshRequired') send('sessionUpdated', seq + 1);
-  } } });
-  jest.resetModules();
-  const { default: client, platformAuth: auth, managementStreamUrl: streamUrl } = await import('./request');
-  const adapter = (jest.requireMock('axios') as typeof import('axios')).default.create();
-  adapter.defaults.adapter = async config => {
-    const native = { ...metadata, refresh_mode: 'native', user: { id: 11 }, tenant: { id: 24 } };
-    paths.push(new URL(adapter.getUri(config), location.origin).pathname);
-    const session = config.url === '/api/v1/auth/session';
-    if (!session && ++calls === 1) throw Object.assign(new Error('Expired'), { config, response: {
-      config, status: 401, data: { status_code: 10651 } } });
-    return { config, status: 200, statusText: 'OK', headers: {},
-      data: { status_code: 200, data: session ? native : { ok: true } } };
-  };
-  try {
-    await auth.initialize();
-    history.replaceState(null, '', workspace + '/c/new');
-    const user = '/api/v1/user/info';
-    expect(await client.get(user)).toMatchObject({ data: { ok: true } });
-    expect(calls).toBe(2);
-    await client.get(workspace + user);
-    await client.get('/workspace' + user);
-    const session = '/org/workspace/team/api/v1/auth/session';
-    expect(paths).toEqual([session, workspace + user, session, workspace + user, workspace + user, workspace + user]);
-    const socket = 'wss://' + location.host;
-    expect(streamUrl(socket + '/workspace' + user)).toBe(socket + workspace + user);
-    expect(streamUrl(socket + workspace + user)).toBe(socket + workspace + user);
-    expect(streamUrl('wss://outside.invalid/workspace' + user)).toBe('wss://outside.invalid/workspace' + user);
-    const { getRunEventsUrl } = await import('./runApi');
-    expect(getRunEventsUrl('cid')).toBe(workspace + '/api/v1/workstation/conversations/cid/events');
-    expect(notified).toEqual(['ready', 'identityReady', 'refreshRequired', 'identityReady']);
-    expect(jest.requireMock('~/utils/loginRedirect').redirectToLogin).not.toHaveBeenCalled();
-  } finally {
-    auth.dispose();
-    history.replaceState(null, '', '/');
-    delete (window as unknown as Record<string, unknown>).BishengNativeAuth;
-  }
 });

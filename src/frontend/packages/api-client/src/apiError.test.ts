@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { AuthSessionError } from './authTypes';
 import { normalizeApiError, shouldRetryApiError, decodeErrorEnvelope, resolveErrorMessageTemplate } from './apiError';
 
 describe('request failure evidence', () => {
@@ -115,9 +114,4 @@ it('never interpolates technical evidence or object values into user copy', () =
   expect(resolveErrorMessageTemplate('Failed: {{exception}}', { exception: 'SQL secret' }, 'Request failed')).toBe('Request failed');
   expect(resolveErrorMessageTemplate('Failed: {{reason}}', { reason: 'stack' }, 'Request failed')).toBe('Request failed');
   expect(resolveErrorMessageTemplate('File {{file}}', { file: { secret: true } }, 'Request failed')).toBe('Request failed');
-});
-
-it('does not let query retries replay a request after the host exhausted its one recovery', () => {
-  expect(shouldRetryApiError(new AuthSessionError(401, 10651, 'host_refresh_required', false))).toBe(false);
-  expect(shouldRetryApiError(new AuthSessionError(503, 10659, 'auth_service_unavailable', true))).toBe(true);
 });

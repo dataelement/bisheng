@@ -24,7 +24,6 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { platformAuth } from '~/api/request';
 import store from '~/store';
-import { useRunStore } from '~/store/runStore';
 import { getPlatformAdminPanelUrl } from '~/utils/platformAdminUrl';
 import { redirectToOnboardingIfPending } from '~/utils/onboardingRedirect';
 import { LoadingIcon } from '~/components/ui/icon/Loading';
@@ -160,18 +159,12 @@ const AuthContextProvider = ({
       setIsAuthenticated(false);
       setToken(undefined);
       if (event.type === 'login') { setAuthReady(false); initialize(); }
-      else if (platformAuth.native) {
-        useRunStore.setState({ conversations: {} });
-        setAuthReady(false);
-        setStartupFailed(true);
-      }
       else setAuthReady(true);
     });
     return () => { active = false; unsubscribe(); window.removeEventListener('online', initialize); };
   }, [setUser, queryClient, doSetError, translate]);
   const mutateLogout = logoutUser.mutate;
   const logout = useCallback(() => {
-    if (platformAuth.native) return platformAuth.native.requestLogout();
     // Stop protected query observers before local logout clears their cache.
     // A late 401 must not navigate away while revocation still owns the auth lock.
     setSigningOut(true);
@@ -282,7 +275,7 @@ const AuthContextProvider = ({
     {signingOut ? <div className="dsh-chat-startup flex h-full w-full items-center justify-center">
     <LoadingIcon className="w-48 text-primary" />
   </div> : authReady ? children : (startupFailed || hostPending) ? <div role="status">
-    {translate(hostPending || platformAuth.requiresHost ? 'platformAuth.hostReconnect' : 'platformAuth.serviceUnavailable')}
+    {translate(hostPending ? 'platformAuth.hostReconnect' : 'platformAuth.serviceUnavailable')}
     <button type="button" onClick={() => hostPending ? requestHostAuthRenewal() : location.reload()}>{translate('platformAuth.retry')}</button>
   </div> : null}</div></AuthContext.Provider>;
 };

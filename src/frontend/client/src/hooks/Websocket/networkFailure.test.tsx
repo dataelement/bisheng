@@ -14,10 +14,7 @@ jest.mock('../useLinsightManager', () => ({
     }),
 }));
 jest.mock('~/api/linsight', () => ({ userInputLinsightEvent: jest.fn(), userStopLinsightEvent: jest.fn() }));
-const mockNativeSession = jest.fn();
-jest.mock('~/api/request', () => ({ ...jest.requireActual('~/api/request'), managementStreamUrl: (url: string) => url,
-    platformAuth: { get native() { return mockNativeSession.getMockImplementation() ? {} : undefined; },
-        settled: () => mockNativeSession() } }));
+jest.mock('~/api/request', () => ({ ...jest.requireActual('~/api/request'), managementStreamUrl: (url: string) => url }));
 jest.mock('~/Providers', () => ({ useToastContext: () => ({ showToast: jest.fn() }) }));
 jest.mock('~/utils', () => ({ toggleNav: jest.fn() }));
 jest.mock('~/store/linsight', () => ({ SopStatus: { Running: 'running', Stoped: 'stoped', completed: 'completed' } }));
@@ -57,21 +54,6 @@ describe('task transport disconnect', () => {
     function mount(id = `network-test-${++version}`) {
         return renderHook(() => useLinsightWebSocket(id));
     }
-
-    it('waits for native identity acceptance and drops a pending reconnect when unmounted', async () => {
-        let resume: (() => void) | undefined;
-        mockNativeSession.mockImplementation(() => new Promise<void>(resolve => { resume = resolve; }));
-        try {
-            const { unmount } = mount();
-            expect(SocketDouble.instances).toHaveLength(0);
-            await act(async () => { resume?.(); });
-            expect(SocketDouble.instances).toHaveLength(1);
-            act(() => { SocketDouble.instances[0].close(); jest.advanceTimersByTime(1000); });
-            unmount();
-            await act(async () => { resume?.(); });
-            expect(SocketDouble.instances).toHaveLength(1);
-        } finally { mockNativeSession.mockReset(); }
-    });
 
     it('shows connection loss without changing the task to failed, then clears after reconnect', () => {
         const { result, unmount } = mount();

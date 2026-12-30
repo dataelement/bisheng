@@ -1,5 +1,5 @@
 // @ts-strict-ignore
-import { managementStreamUrl, platformAuth } from '~/api/request';
+import { managementStreamUrl } from '~/api/request';
 import { createBrowserNetworkFailure, taskFailureMetadata, type FailureInfo } from '~/utils/failureInfo';
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getLinsightSessionVersionList, userInputLinsightEvent, userStopLinsightEvent } from "~/api/linsight";
@@ -59,12 +59,7 @@ export const useLinsightWebSocket = (versionId) => {
     }, [reconcileLinsightFromServer]);
 
 
-    const connect = useCallback(async (id: string, msg: any) => {
-        if (platformAuth.native) {
-            try { await platformAuth.settled(); } catch { return; }
-            if (activeVersionIdRef.current !== id || !runningRef.current || navigator.onLine === false) return;
-            if (connections[id] && connections[id].readyState <= WebSocket.OPEN) return;
-        }
+    const connect = useCallback((id: string, msg: any) => {
         // 清理可能存在的旧连接
         if (connections[id]) {
             connections[id].close();
