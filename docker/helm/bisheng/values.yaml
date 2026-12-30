@@ -649,7 +649,7 @@ gateway:
   enabled: false
   image:
     repository: cr.dataelem.com/dataelement/gateway
-    tag: v2.0.0
+    tag: v2.1.0
     digest: ''
     pullPolicy: IfNotPresent
   service:
@@ -657,6 +657,7 @@ gateway:
   license:
     existingSecret: ''
     key: license
+  # Gateway v2.1.0 retains the v2.0.0 SQL and configuration contract.
   contractVersion: 2.0.0
   config:
     existingConfigMap: ''

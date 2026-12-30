@@ -13,6 +13,7 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tarfile
@@ -235,11 +236,13 @@ class OfflineDeployE2E(unittest.TestCase):
         (self.docker / "install.sh").write_text(LEGACY_INSTALL)
         (self.docker / "lib/credential-install.sh").unlink()
         env = self.docker / ".env.example"
-        env.write_text(
-            env.read_text().replace(
-                "cr.dataelem.com/dataelement/gateway:v2.0.0", GATEWAY
-            )
+        template, count = re.subn(
+            r"(?m)^BISHENG_GATEWAY_IMAGE=.*$",
+            f"BISHENG_GATEWAY_IMAGE={GATEWAY}",
+            env.read_text(),
         )
+        self.assertEqual(count, 1)
+        env.write_text(template)
         self.images = self.root / "images.txt"
         self.images.write_text(
             "BISHENG_BACKEND_IMAGE backend registry.invalid/backend:v%s\n" % VERSION
