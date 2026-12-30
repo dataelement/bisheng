@@ -1,4 +1,4 @@
-# Deployment target: bisheng-gateway v2.0.0 (169daec0); Docker-only addresses.
+# Deployment target: bisheng-gateway v2.1.0 (236f6d01); Docker-only addresses.
 server:
   port: 8080
 spring:

@@ -468,6 +468,18 @@ def test_gateway_enabled_has_matching_initialization_and_license_binding(
         item["kind"] == "Job" and "gateway-init" in item["metadata"]["name"]
         for item in documents
     )
+    image = "cr.dataelem.com/dataelement/gateway:v2.1.0"
+    assert (
+        f"BISHENG_GATEWAY_IMAGE={image}"
+        in (ROOT / "docker/.env.example").read_text().splitlines()
+    )
+    assert [
+        container["image"]
+        for item in documents
+        if item["kind"] == "Deployment"
+        for container in item["spec"]["template"]["spec"]["containers"]
+        if container["name"] == "gateway"
+    ] == [image]
     config = next(
         item["data"]["application.yml"]
         for item in documents
