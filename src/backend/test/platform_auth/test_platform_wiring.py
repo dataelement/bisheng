@@ -10,6 +10,7 @@ import pytest
 from sqlmodel import Session, SQLModel, create_engine
 
 from bisheng.common.errcode.platform_auth import PlatformAuthError
+from bisheng.core.context.tenant import tenant_execution_scope
 from bisheng.user.domain.models.platform_session import PlatformRefreshToken, PlatformSession, PlatformWebTicket
 from bisheng.user.domain.repositories.platform_session import PlatformSessionRepository
 from bisheng.user.domain.services.platform_origin import public_origin
@@ -33,17 +34,19 @@ def actual_identity_service(tmp_path, settings_env):
     engine = create_engine(f"sqlite:///{tmp_path}/unit-platform-identity.db")
     tables = [t.__table__ for t in (User, Tenant, UserTenant, PlatformSession, PlatformRefreshToken, PlatformWebTicket)]
     SQLModel.metadata.create_all(engine, tables=tables)
-    with Session(engine) as db, db.begin():
-        db.add(User(user_id=701, user_name="unit-platform-auth-person", password=secrets.token_hex(16)))
-        db.add(Tenant(id=901, tenant_code="unit-platform-auth-home", tenant_name="Unit isolated home"))
-        db.add(UserTenant(user_id=701, tenant_id=901, is_active=1, status="active"))
 
     @contextmanager
     def scope():
         with Session(engine) as db, db.begin():
             yield PlatformSessionRepository(db)
 
-    return PlatformSessionService(scope, secret="unit-platform-isolated-secret"), engine
+    # The tenant filter may already be registered by an earlier HTTP test.
+    with tenant_execution_scope(901):
+        with Session(engine) as db, db.begin():
+            db.add(User(user_id=701, user_name="unit-platform-auth-person", password=secrets.token_hex(16)))
+            db.add(Tenant(id=901, tenant_code="unit-platform-auth-home", tenant_name="Unit isolated home"))
+            db.add(UserTenant(user_id=701, tenant_id=901, is_active=1, status="active"))
+        yield PlatformSessionService(scope, secret="unit-platform-isolated-secret"), engine
 
 
 @pytest.mark.parametrize("change", ["disabled_user", "disabled_tenant", "home_changed", "token_version"])
