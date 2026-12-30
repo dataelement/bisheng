@@ -1,6 +1,6 @@
 """Validate the employee identity returned by WorkBuddy token introspection."""
 
-from collections.abc import Awaitable, Callable, Iterable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
 
@@ -13,20 +13,6 @@ class WorkBuddyIntrospectionUnavailable(Exception):
 class WorkBuddyEmployeeIdentity:
     enterprise_id: str
     subject: str
-
-
-@dataclass(frozen=True, slots=True)
-class WorkBuddyEmployeeBinding:
-    identity: WorkBuddyEmployeeIdentity
-    tenant_id: int
-    user_id: int
-
-
-def find_employee_binding(
-    identity: WorkBuddyEmployeeIdentity, bindings: Iterable[WorkBuddyEmployeeBinding]
-) -> WorkBuddyEmployeeBinding | None:
-    matches = [binding for binding in bindings if binding.identity == identity]
-    return matches[0] if len(matches) == 1 else None
 
 
 async def introspect_employee(
@@ -74,3 +60,21 @@ async def introspect_employee(
     ):
         return None
     return WorkBuddyEmployeeIdentity(enterprise_id, subject)
+
+
+async def get_employee_external_id(
+    get_userinfo: Callable[[str, str], Awaitable[Any]],
+    *,
+    issuer: str,
+    token: str,
+    identity: WorkBuddyEmployeeIdentity,
+) -> str | None:
+    profile = await get_userinfo(f"{issuer}/userinfo", token)
+    if not isinstance(profile, dict):
+        raise WorkBuddyIntrospectionUnavailable()
+    if profile.get("tid") != identity.enterprise_id or profile.get("sub") != identity.subject:
+        return None
+    alias = profile.get("alias_id")
+    if isinstance(alias, str) and 0 < len(alias) <= 128 and alias == alias.strip() and alias.isprintable():
+        return alias
+    return None

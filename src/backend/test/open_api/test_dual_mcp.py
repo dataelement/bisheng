@@ -159,18 +159,30 @@ async def test_tool_executes_as_employee_without_exposing_headers(
 
         from bisheng.open_api.domain.services import workbuddy_mcp_auth
         from bisheng.open_api.domain.services.workbuddy_mcp_token import WorkBuddyEmployeeIdentity
+        from bisheng.user.domain.models import user as user_model
 
         conf = settings.open_mcp.workbuddy
         for key, value in {
             "enabled": True, "enterprise_id": "fixture", "client_id": "test-app",
             "client_secret": SecretStr("fixture"), "tenant_id": 1,
-            "employee_bindings": {f"{name}-sub": employees["ids"][name] for name in ("alice", "carol")},
             "upload_origin": "https://workbuddy-gateway.example.test",
         }.items():
             monkeypatch.setattr(conf, key, value)
+        alias = f"workbuddy-{employee}"
+        async with open_api_db() as session:
+            synced_user = await session.get(user_model.User, user_id)
+            synced_user.source = "wecom"
+            synced_user.external_id = alias
+            session.add(synced_user)
+            await session.commit()
+        monkeypatch.setattr(user_model, "get_async_db_session", open_api_db)
         monkeypatch.setattr(
             workbuddy_mcp_auth, "introspect_employee",
             AsyncMock(return_value=WorkBuddyEmployeeIdentity("fixture", f"{employee}-sub")),
+        )
+        monkeypatch.setattr(
+            workbuddy_mcp_auth, "get_employee_external_id",
+            AsyncMock(return_value=alias),
         )
         path = WORKBUDDY_MCP_PATH
         headers = {"Authorization": "Bearer fixture-workbuddy", "Cookie": "session=untrusted"}

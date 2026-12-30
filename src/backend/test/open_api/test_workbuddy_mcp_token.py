@@ -2,11 +2,10 @@ from unittest.mock import AsyncMock
 
 import pytest
 
+from bisheng.open_api.domain.services import workbuddy_mcp_token
 from bisheng.open_api.domain.services.workbuddy_mcp_token import (
-    WorkBuddyEmployeeBinding,
     WorkBuddyEmployeeIdentity,
     WorkBuddyIntrospectionUnavailable,
-    find_employee_binding,
     introspect_employee,
 )
 
@@ -89,20 +88,21 @@ async def test_invalid_provider_response_is_not_an_inactive_token():
         await check({"error": "temporary_failure"})
 
 
-def test_employee_binding_requires_both_enterprise_and_subject():
-    employee = WorkBuddyEmployeeIdentity("test-enterprise", "test-employee")
-    binding = WorkBuddyEmployeeBinding(employee, tenant_id=10, user_id=100)
-    unrelated = WorkBuddyEmployeeBinding(
-        WorkBuddyEmployeeIdentity("other-enterprise", "test-employee"), tenant_id=20, user_id=200
-    )
-    assert find_employee_binding(employee, (unrelated, binding)) == binding
-    assert find_employee_binding(employee, (unrelated,)) is None
+@pytest.mark.asyncio
+async def test_userinfo_alias_is_kept_exact_for_existing_wecom_account():
+    get_userinfo = AsyncMock(return_value={"tid": "test-enterprise", "sub": "test-employee", "alias_id": "00123"})
+    identity = WorkBuddyEmployeeIdentity("test-enterprise", "test-employee")
+    assert await workbuddy_mcp_token.get_employee_external_id(
+        get_userinfo, issuer=ISSUER, token="fixture-token", identity=identity
+    ) == "00123"
+    get_userinfo.assert_awaited_once_with(f"{ISSUER}/userinfo", "fixture-token")
 
 
-def test_duplicate_employee_binding_is_rejected():
-    employee = WorkBuddyEmployeeIdentity("test-enterprise", "test-employee")
-    bindings = (
-        WorkBuddyEmployeeBinding(employee, tenant_id=10, user_id=100),
-        WorkBuddyEmployeeBinding(employee, tenant_id=20, user_id=200),
-    )
-    assert find_employee_binding(employee, bindings) is None
+@pytest.mark.asyncio
+@pytest.mark.parametrize("overrides", [{"tid": "other"}, {"sub": "other"}, {"alias_id": None}, {"alias_id": " "}, {"alias_id": 123}])
+async def test_userinfo_does_not_resolve_a_missing_or_untrusted_alias(overrides):
+    get_userinfo = AsyncMock(return_value={"tid": "test-enterprise", "sub": "test-employee", "alias_id": "00123", **overrides})
+    identity = WorkBuddyEmployeeIdentity("test-enterprise", "test-employee")
+    assert await workbuddy_mcp_token.get_employee_external_id(
+        get_userinfo, issuer=ISSUER, token="fixture-token", identity=identity
+    ) is None

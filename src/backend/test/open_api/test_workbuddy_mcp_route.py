@@ -1,8 +1,17 @@
+from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import httpx
+import pytest
+from pydantic import SecretStr
 
+from bisheng.common.errcode.open_api import (
+    OpenApiAuthDependencyUnavailableError,
+    OpenApiCredentialInvalidError,
+    WorkBuddyEmployeeUnboundError,
+)
 from bisheng.common.services.config_service import settings
+from bisheng.open_api.domain.services import workbuddy_mcp_auth as auth
 from bisheng.open_mcp import server
 
 
@@ -37,3 +46,68 @@ async def test_workbuddy_route_rejects_legacy_credential_inputs_before_verificat
         )
     assert response.status_code == 401
     assert response.headers["cache-control"] == "no-store"
+
+
+@pytest.mark.parametrize("account, holder_tenant", [
+    (None, 10),
+    ({"source": "local", "external_id": "00123", "delete": 0}, 10),
+    ({"source": "wecom", "external_id": "123", "delete": 0}, 10),
+    ({"source": "wecom", "external_id": "00123", "delete": 1}, 10),
+    ({"source": "wecom", "external_id": "00123", "delete": 0}, 11),
+    ({"source": "wecom", "external_id": "00123", "delete": 0}, 10),
+])
+@pytest.mark.parametrize("userinfo_status, tenant_status", [(200, "active"), (200, "disabled"), (401, "active"), (503, "active")])
+async def test_workbuddy_resolves_only_an_existing_wecom_employee_in_the_configured_tenant(
+    monkeypatch, account, holder_tenant, userinfo_status, tenant_status,
+):
+    issuer = "https://oauth2.account.tencent.com/authz/oidc/v2/test-enterprise"
+    now = int(auth.time.time())
+    requests = []
+
+    def oneid(request):
+        requests.append((request.method, str(request.url)))
+        if request.url.path.endswith("/introspect"):
+            return httpx.Response(200, json={
+                "active": True, "tid": "test-enterprise", "sub": "employee", "iss": issuer,
+                "client_id": "app", "aud": ["app"], "exp": now + 60, "iat": now, "nbf": now,
+            })
+        assert request.headers["Authorization"] == "Bearer fixture"
+        return httpx.Response(userinfo_status, json={"tid": "test-enterprise", "sub": "employee", "alias_id": "00123"})
+
+    with_settings = SimpleNamespace(
+        enabled=True, enterprise_id="test-enterprise", client_id="app", client_secret=SecretStr("fixture"),
+        upload_origin="https://test.invalid", tenant_id=10,
+    )
+    monkeypatch.setattr(auth, "settings", SimpleNamespace(
+        open_mcp=SimpleNamespace(workbuddy=with_settings), multi_tenant=SimpleNamespace(enabled=True),
+    ))
+    client = httpx.AsyncClient(transport=httpx.MockTransport(oneid))
+    monkeypatch.setattr(auth.httpx, "AsyncClient", lambda **kwargs: client)
+    lookup = AsyncMock(return_value=SimpleNamespace(user_id=42, **account) if account is not None else None)
+    owner = AsyncMock(return_value=SimpleNamespace(user_id=42, user_name="employee", tenant_id=holder_tenant))
+    monkeypatch.setattr(auth.UserDao, "aget_by_source_external_id", lookup)
+    monkeypatch.setattr(auth.OwnerRepository, "get_active_natural_person", owner)
+    tenant = AsyncMock(return_value=SimpleNamespace(status=tenant_status))
+    monkeypatch.setattr(auth.TenantDao, "aget_by_id", tenant)
+    active_tenant = AsyncMock()
+    monkeypatch.setattr(auth, "assert_tenant_active", active_tenant)
+
+    exact_active_match = account == {"source": "wecom", "external_id": "00123", "delete": 0}
+    if userinfo_status != 200:
+        expected = OpenApiCredentialInvalidError if userinfo_status == 401 else OpenApiAuthDependencyUnavailableError
+        with pytest.raises(expected):
+            await auth.validate_workbuddy_mcp("Bearer fixture")
+        lookup.assert_not_awaited()
+        active_tenant.assert_not_awaited()
+        assert requests == [("POST", f"{issuer}/introspect"), ("GET", f"{issuer}/userinfo")]
+        return
+    if exact_active_match and holder_tenant == 10 and tenant_status == "active":
+        principal = await auth.validate_workbuddy_mcp("Bearer fixture")
+        assert (principal.effective_user_id, principal.tenant_id) == (42, 10)
+        active_tenant.assert_awaited_once_with(10)
+    else:
+        with pytest.raises(WorkBuddyEmployeeUnboundError):
+            await auth.validate_workbuddy_mcp("Bearer fixture")
+        active_tenant.assert_not_awaited()
+    lookup.assert_awaited_once_with("wecom", "00123")
+    assert requests == [("POST", f"{issuer}/introspect"), ("GET", f"{issuer}/userinfo")]

@@ -5,6 +5,8 @@
 
 ## [Unreleased]
 
+- WorkBuddy MCP 应用免登按已验票员工的 `alias_id` 匹配指定租户内已同步的企微账号，移除 `employee_bindings` 的依赖。见[项目知识库](PROJECTWIKI.md)和[测试接入说明](docs/dual-auth-1207-integration.md#workbuddy-企业连接器接入补充)。
+
 ### Added（1207双登录本地集成候选，PR175）
 
 - 在已提交快照 `a577b619a0` 上本地补充合成 ASGI 断开/取消覆盖，保留取消传播、单次业务调用和既有审计结果字段；仅修工具层取消时的诊断结果未知分类，未提交/推送/部署。历史205项为原快照证据，增量验证见[集成记录](docs/dual-auth-1207-integration.md)。

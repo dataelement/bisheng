@@ -193,8 +193,7 @@ class WorkBuddyMcpConf(BaseModel):
     enterprise_id: str = Field(default="", pattern=r"^(?:[A-Za-z0-9_-]{1,128})?$")
     client_id: str = ""
     client_secret: SecretStr = Field(default_factory=lambda: SecretStr(""))
-    tenant_id: int = Field(default=1, gt=0)
-    employee_bindings: dict[str, int] = Field(default_factory=dict)
+    tenant_id: int | None = Field(default=None, gt=0)
     upload_origin: str = ""
 
     @field_validator("upload_origin")
@@ -216,17 +215,6 @@ class WorkBuddyMcpConf(BaseModel):
         ):
             raise ValueError("WorkBuddy upload_origin must be an HTTPS origin")
         return value
-
-    @field_validator("employee_bindings")
-    @classmethod
-    def validate_employee_bindings(cls, bindings: dict[str, int]) -> dict[str, int]:
-        if (
-            any(not subject or subject != subject.strip() or user_id <= 0 for subject, user_id in bindings.items())
-            or len(bindings) != len(set(bindings.values()))
-        ):
-            raise ValueError("WorkBuddy employee bindings require unique active-account identifiers")
-        return bindings
-
 
 class OpenMcpConf(BaseModel):
     """Inbound MCP transport and file-adaptation safety limits."""

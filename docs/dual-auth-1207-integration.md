@@ -70,6 +70,10 @@ runner使用ignored空YAML，预载真实config/BaseService/AssistantUtils，仅
 
 ## WorkBuddy 企业连接器接入补充
 
-新增的 `/api/v2/mcp/workbuddy` 与现有 `/api/v2/mcp` 共用工具实现及权限上下文，由独立鉴权处理。配置位于 `open_mcp.workbuddy`，默认关闭。105 联调时填写测试企业的 `enterprise_id`、自建应用 `client_id`、通过受控方式注入的 `client_secret`、目标知源 `tenant_id`、唯一的 `employee_bindings`（WorkBuddy `sub` 到知源用户 ID）及测试 HTTPS `upload_origin`。
+新增的 `/api/v2/mcp/workbuddy` 与现有 `/api/v2/mcp` 共用工具实现及权限上下文，由独立鉴权处理。配置位于 `open_mcp.workbuddy`，默认关闭。联调时填写测试企业的 `enterprise_id`、自建应用 `client_id`、通过受控方式注入的 `client_secret`、目标知源 `tenant_id` 及测试 HTTPS `upload_origin`。
+
+后端先向腾讯 `introspect` 验票，再用同一员工令牌查询 `userinfo`。只接受两处 `tid` 和 `sub` 一致时返回的 `alias_id`，并按现有网页登录的规则精确匹配已启用企微账号的 `external_id`，确认员工属于配置的知源租户。不再使用 `employee_bindings`。缺少别名、账号未同步或停用、租户不匹配时拒绝访问，验票服务不可用时返回 503。 [腾讯云 WorkBuddy 用户信息契约](https://cloud.tencent.com/document/product/1831/134453)
+
+启用时必须显式填写 `open_mcp.workbuddy.tenant_id`。如果旧配置省略了该值，升级前应补上已核实的目标租户，否则 WorkBuddy MCP 会返回 503。其他入口可继续使用。
 
 可以通过 `scripts/build-workbuddy-sso-suite.py <旧版 ZIP> <新测试 ZIP> --connector-source <测试连接器 source>` 派生免登测试版。安装原 OAuth 套件的员工可继续使用原连接器。真实连接器的请求格式和应用绑定须在 105 联调时核实。
