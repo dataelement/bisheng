@@ -61,7 +61,7 @@ class DshAccessService:
         self.sessions = sessions
         self.platform_auth = platform_auth
 
-    async def decode(self, authorization: str) -> DshPrincipal:
+    async def decode(self, authorization: str, *, cache=None) -> DshPrincipal:
         if not authorization.startswith("Bearer ") or len(authorization) > 16384:
             raise DshInvalidAccessTokenError()
         token = authorization[7:]
@@ -71,9 +71,15 @@ class DshAccessService:
                 if self.platform_auth is None:
                     raise DshInvalidAccessTokenError()
                 authenticated = await authenticate_platform_token(
-                    self.platform_auth, token, client_id="bisheng-desktop"
+                    self.platform_auth, token, client_id="bisheng-desktop", cache=cache
                 )
                 claims = authenticated.claims
+                # Platform inspection already checked the live user, unique Home,
+                # tenant and token version. Keep the additional Desktop constraints.
+                if int(claims["tenant_id"]) < 1 or int(claims["sub"]) < 1:
+                    raise DshInvalidAccessTokenError()
+                if not (authenticated.metadata["user"]["user_name"] or "").strip():
+                    raise DshUserDisabledError()
                 return DshPrincipal(
                     tenant_id=str(claims["tenant_id"]),
                     user_id=str(claims["sub"]),
@@ -136,18 +142,15 @@ class DshAccessService:
             raise DshInvalidAccessTokenError() from None
         return principal
 
-    async def authenticate(self, authorization: str) -> DshPrincipal:
-        principal = await self.decode(authorization)
+    async def authenticate(self, authorization: str, *, cache=None) -> DshPrincipal:
+        principal = await self.decode(authorization, cache=cache)
+        if principal.platform_reference is not None:
+            return principal
         with principal_scope(principal):
             identity = await self.identities.check(principal.tenant_id, principal.user_id)
             if not identity.active:
                 raise DshUserDisabledError()
             if (identity.tenant_id, identity.user_id) != (principal.tenant_id, principal.user_id):
                 raise DshInvalidAccessTokenError()
-            if principal.platform_reference is not None:
-                from bisheng.user.application.dsh_session import platform_call
-
-                await platform_call(self.platform_auth.validate_reference(principal.platform_reference))
-            else:
-                await self.sessions.validate(principal)
+            await self.sessions.validate(principal)
         return principal

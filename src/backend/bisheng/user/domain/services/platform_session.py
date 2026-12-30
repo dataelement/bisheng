@@ -18,6 +18,8 @@ from bisheng.user.domain.models.platform_session import PlatformRefreshToken, Pl
 from bisheng.user.domain.schemas.credential_reference import valid_browser_reference_shape
 from bisheng.user.domain.services.session_rotation import rotation_decision, unspent_successor
 
+_UNREAD = object()
+
 
 def iso(value):
     return value.replace(tzinfo=UTC).isoformat()
@@ -101,9 +103,13 @@ class PlatformSessionService:
             claims = self._verify_access(token)
             if cache is not None:
                 cache[key] = claims
-        if check_exp and int(claims["exp"]) <= int(self.now().replace(tzinfo=UTC).timestamp()):
-            raise PlatformAuthError("web_bootstrap_expired" if claims.get("bootstrap_only") else "access_expired")
+        if check_exp:
+            self._check_access_expiry(claims)
         return claims
+
+    def _check_access_expiry(self, claims):
+        if int(claims["exp"]) <= int(self.now().replace(tzinfo=UTC).timestamp()):
+            raise PlatformAuthError("web_bootstrap_expired" if claims.get("bootstrap_only") else "access_expired")
 
     def _verify_access(self, token):
         try:
@@ -148,7 +154,7 @@ class PlatformSessionService:
         repo.identity(candidate.user_id, candidate.tenant_id, lock=True)
         return repo.get(sid, lock=True)
 
-    def checked(self, repo, session, *, claims=None, pending=False, lock=True):
+    def checked(self, repo, session, *, claims=None, pending=False, lock=True, locked_identity=_UNREAD):
         if session is None or session.state != "ACTIVE":
             raise PlatformAuthError("session_revoked")
         now = self.now()  # Writes call this after acquiring their row locks.
@@ -161,7 +167,9 @@ class PlatformSessionService:
             or session.token_version != claims["token_version"]
         ):
             raise PlatformAuthError("session_revoked")
-        identity = repo.identity(session.user_id, session.tenant_id, lock=lock)
+        identity = locked_identity
+        if identity is _UNREAD:
+            identity = repo.identity(session.user_id, session.tenant_id, lock=lock)
         if not identity or identity["token_version"] != session.token_version:
             if lock:
                 session.state = "REVOKED"
@@ -445,18 +453,23 @@ class PlatformSessionService:
 
         return await self.run(action)
 
-    async def activity(self, token):
-        claims = self.decode(token)
+    async def activity(self, token, *, cache=None):
+        claims = self.decode(token, cache=cache)
 
         def action(repo):
-            row = self.locked(repo, claims["session_id"])
-            self.checked(repo, row, claims=claims)
-            now = self.now()
+            # The signed owner lets us lock user -> session without a preliminary
+            # session read. Only reuse this transaction's locked identity after
+            # checked() matches the owner and both versions to the locked row.
+            identity = repo.identity(int(claims["sub"]), int(claims["tenant_id"]), lock=True)
+            row = repo.get(claims["session_id"], lock=True)
+            self.checked(repo, row, claims=claims, locked_identity=identity)
             family = [row]
             if row.parent_session_id:
                 parent = repo.get(row.parent_session_id, lock=True)
                 self.checked(repo, parent)
                 family.insert(0, parent)
+            self._check_access_expiry(claims)
+            now = self.now()
             for current in family:
                 expires = now + timedelta(seconds=current.idle_ttl_seconds)
                 current.expires_at = (
@@ -464,9 +477,7 @@ class PlatformSessionService:
                 )
                 current.last_activity_at = now
                 repo.add(current)
-                for refresh in repo.active_refreshes(current.session_id):
-                    refresh.expires_at = current.expires_at
-                    repo.add(refresh)
+                repo.extend_active_refresh(current)
 
         await self.run(action)
 

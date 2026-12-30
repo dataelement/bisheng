@@ -90,8 +90,7 @@ async def test_pat_sak_and_ordinary_jwt_are_not_fallback_credentials():
 async def test_online_seat_check_and_parallel_scopes_are_restored():
     seats = Seats()
     access = service(seats)
-    scope_token = context.set_admin_scope_tenant_id(99)
-    try:
+    with context.management_tenant_scope(99):
         principal = await access.authenticate("Bearer " + token())
         assert context.get_current_tenant_id() == 99
 
@@ -109,5 +108,4 @@ async def test_online_seat_check_and_parallel_scopes_are_restored():
             assert context.get_current_tenant_id() == 2
             raise asyncio.CancelledError()
         assert context.get_current_tenant_id() == 99
-    finally:
-        scope_token.var.reset(scope_token)
+        assert context.get_is_management_api()

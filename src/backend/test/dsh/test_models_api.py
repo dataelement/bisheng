@@ -281,22 +281,20 @@ async def test_response_closes_prepared_stream_if_send_fails_before_first_read(s
     assert ledger.events[-1].status == "CANCELLED" and ledger.events[-1].total_tokens == 0
 
 
-async def test_usage_selected_model_cannot_borrow_another_allowance(app_setup, monkeypatch):
+async def test_usage_model_selection_checks_access_and_reports_shared_allowance(app_setup, monkeypatch):
     app, _runtime, model_runtime, *_ = app_setup
     policy = SimpleNamespace(
-        model_configs=[
-            DshModelQuotaConfig(model_id=42, monthly_token_limit=100),
-            DshModelQuotaConfig(model_id=43, monthly_token_limit=200),
-        ]
+        monthly_token_limit=300,
+        model_configs=[DshModelQuotaConfig(model_id=i, monthly_token_limit=300) for i in (42, 43)],
     )
     monkeypatch.setattr(endpoints, "read_policy", AsyncMock(return_value=policy))
     model_runtime.prepare_month = AsyncMock(
         return_value={
             "used": 180,
             "limit": 300,
-            "remaining": 150,
+            "remaining": 120,
             "models": {"42": 130, "43": 50},
-            "model_limits": {"42": 100, "43": 200},
+            "model_limits": {"42": 300, "43": 300},
             "source": "live",
             "quota_state": "ready",
             "as_of": datetime(2026, 9, 1),
@@ -304,32 +302,30 @@ async def test_usage_selected_model_cannot_borrow_another_allowance(app_setup, m
     )
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="https://bisheng.example") as client:
         headers = {"Authorization": "Bearer dedicated"}
-        exhausted = (await client.get("/api/v1/dsh/usage?model=bisheng:42", headers=headers)).json()
-        available = (await client.get("/api/v1/dsh/usage?model=bisheng:43", headers=headers)).json()
+        first = (await client.get("/api/v1/dsh/usage?model=bisheng:42", headers=headers)).json()
+        second = (await client.get("/api/v1/dsh/usage?model=bisheng:43", headers=headers)).json()
         total = (await client.get("/api/v1/dsh/usage", headers=headers)).json()
-        assert (exhausted["used"], exhausted["limit"], exhausted["remaining"], exhausted["quota_state"]) == (
-            130,
-            100,
-            0,
-            "exhausted",
-        )
-        assert (available["used"], available["limit"], available["remaining"], available["quota_state"]) == (
-            50,
-            200,
-            150,
-            "available",
-        )
-        assert total["remaining"] == 150
-        policy.model_configs[1] = DshModelQuotaConfig(model_id=43, monthly_token_limit=500)
+        for usage in (first, second, total):
+            assert (usage["used"], usage["limit"], usage["remaining"], usage["quota_state"]) == (
+                180,
+                300,
+                120,
+                "available",
+            )
+        policy.monthly_token_limit = 100
+        exhausted = (await client.get("/api/v1/dsh/usage?model=bisheng:42", headers=headers)).json()
+        assert (exhausted["remaining"], exhausted["quota_state"]) == (-80, "exhausted")
+        policy.monthly_token_limit = 500
+        policy.model_configs = [DshModelQuotaConfig(model_id=i, monthly_token_limit=500) for i in (42, 43, 44)]
         refreshed = (await client.get("/api/v1/dsh/usage?model=bisheng:43", headers=headers)).json()
-        assert (refreshed["used"], refreshed["limit"], refreshed["remaining"]) == (50, 500, 450)
-        policy.model_configs.append(DshModelQuotaConfig(model_id=44, monthly_token_limit=50))
+        assert (refreshed["used"], refreshed["limit"], refreshed["remaining"]) == (180, 500, 320)
         new_model = (await client.get("/api/v1/dsh/usage?model=bisheng:44", headers=headers)).json()
-        assert (new_model["used"], new_model["limit"], new_model["remaining"]) == (0, 50, 50)
+        assert (new_model["used"], new_model["limit"], new_model["remaining"]) == (180, 500, 320)
         denied = await client.get("/api/v1/dsh/usage?model=bisheng:99", headers=headers)
         assert denied.status_code == 403 and denied.json()["error"]["code"] == "model_not_allowed"
 
-        model_runtime.prepare_month.return_value["models"].pop("43")
+        model_runtime.prepare_month.return_value = None
+        monkeypatch.setattr(endpoints, "read_persisted_usage", AsyncMock(return_value=None))
         missing = (await client.get("/api/v1/dsh/usage?model=bisheng:43", headers=headers)).json()
         assert missing["used"] is None and missing["remaining"] is None
         assert missing["limit"] == 500 and missing["quota_state"] == "unavailable"

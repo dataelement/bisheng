@@ -101,7 +101,7 @@ async def admit(event, **_kwargs):
 ledger.check_and_start = admit
 
 
-async def authenticate(_header):
+async def authenticate(_header, *, cache=None):
     return principal()
 
 

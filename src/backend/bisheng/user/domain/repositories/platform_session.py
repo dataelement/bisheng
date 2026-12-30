@@ -1,6 +1,6 @@
 """Serialized state transitions. The owning user row is the login serialization guard."""
 
-from sqlmodel import select
+from sqlmodel import select, update
 
 from bisheng.core.context.tenant import bypass_tenant_filter, strict_tenant_filter
 from bisheng.user.domain.models.platform_session import PlatformRefreshToken, PlatformSession, PlatformWebTicket
@@ -35,14 +35,20 @@ class PlatformSessionRepository:
             )
             return self.db.exec(query.with_for_update() if lock else query).first()
 
-    def active_refreshes(self, sid):
+    def extend_active_refresh(self, session):
+        # The session is locked. A conditional write takes the refresh lock
+        # without loading any historical generations into the ORM.
         with bypass_tenant_filter():
-            return self.db.exec(
-                select(PlatformRefreshToken)
-                .where(PlatformRefreshToken.session_id == sid, PlatformRefreshToken.state == "ACTIVE")
-                .with_for_update()
-                .execution_options(populate_existing=True)
-            ).all()
+            self.db.exec(
+                update(PlatformRefreshToken)
+                .where(
+                    PlatformRefreshToken.tenant_id == session.tenant_id,
+                    PlatformRefreshToken.session_id == session.session_id,
+                    PlatformRefreshToken.state == "ACTIVE",
+                )
+                .values(expires_at=session.expires_at)
+                .execution_options(synchronize_session=False)
+            )
 
     def active_login_roots(self, user_id, tenant_id, client_id):
         # The caller has locked and verified this login identity. A management
