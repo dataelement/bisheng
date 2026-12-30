@@ -11,8 +11,28 @@ from bisheng.common.errcode.open_api import (
     WorkBuddyEmployeeUnboundError,
 )
 from bisheng.common.services.config_service import settings
+from bisheng.core.config.open_platform import WorkBuddyMcpConf
 from bisheng.open_api.domain.services import workbuddy_mcp_auth as auth
 from bisheng.open_mcp import server
+
+
+async def test_legacy_enabled_workbuddy_config_without_tenant_cannot_authenticate(monkeypatch):
+    legacy = WorkBuddyMcpConf(
+        enabled=True, enterprise_id="test-enterprise", client_id="app",
+        client_secret="fixture", upload_origin="https://test.invalid",
+    )
+    assert legacy.tenant_id is None
+    monkeypatch.setattr(settings.open_mcp, "workbuddy", legacy)
+    lookup = AsyncMock()
+    monkeypatch.setattr(auth.UserDao, "aget_by_source_external_id", lookup)
+
+    def unexpected_client(**kwargs):
+        raise AssertionError("A missing tenant must block requests before contacting OneID")
+
+    monkeypatch.setattr(auth.httpx, "AsyncClient", unexpected_client)
+    with pytest.raises(OpenApiAuthDependencyUnavailableError):
+        await auth.validate_workbuddy_mcp("Bearer fixture")
+    lookup.assert_not_awaited()
 
 
 async def test_workbuddy_route_dispatch_is_independent_of_legacy_mcp(monkeypatch):

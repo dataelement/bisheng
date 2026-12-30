@@ -6,6 +6,7 @@
 ## [Unreleased]
 
 - WorkBuddy MCP 应用免登按已验票员工的 `alias_id` 匹配指定租户内已同步的企微账号，移除 `employee_bindings` 的依赖。见[项目知识库](PROJECTWIKI.md)和[测试接入说明](docs/dual-auth-1207-integration.md#workbuddy-企业连接器接入补充)。
+- 补 WorkBuddy 旧配置缺少租户时的升级测试，确认请求在联系 OneID 前被拒绝。
 
 ### Added（1207双登录本地集成候选，PR175）
 
