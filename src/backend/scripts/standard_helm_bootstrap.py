@@ -188,9 +188,9 @@ def main():
                 if time.monotonic() >= deadline:
                     raise RuntimeError("Configured platform database did not become available") from None
                 await asyncio.sleep(2)
-        await asyncio.to_thread(
-            subprocess.run, [sys.executable, "-m", "alembic", "upgrade", "head"], cwd=ROOT, check=True
-        )
+        # Claim a fresh database before historical migrations can insert tenant 1.
+        for command in (["scripts/initialize_installation.py", "--apply"], ["-m", "alembic", "upgrade", "head"]):
+            await asyncio.to_thread(subprocess.run, [sys.executable, *command], cwd=ROOT, check=True)
         async with httpx.AsyncClient(
             base_url=settings.openfga.api_url, timeout=3, follow_redirects=False, trust_env=False
         ) as client:

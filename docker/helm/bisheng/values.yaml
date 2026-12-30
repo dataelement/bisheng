@@ -12,6 +12,7 @@ global:
     existingRuntimeSecret: ''
     existingIssuerSecret: ''
     existingDataSecret: ''
+    internalTlsRevision: ''
     existingTlsSecret: ''
     existingAdmissionTlsSecret: ''
     existingCaConfigMap: ''
@@ -195,10 +196,10 @@ beat:
   resources:
     requests:
       cpu: 100m
-      memory: 256Mi
+      memory: 1Gi
     limits:
       cpu: '2'
-      memory: 512Mi
+      memory: 1280Mi
   nodeSelector: {}
   affinity: {}
   tolerations: []

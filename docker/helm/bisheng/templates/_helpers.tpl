@@ -161,7 +161,17 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- include "runtime.defaults" (dict "Release" .Release "Values" .Values.runtime "Chart" .Chart) -}}
 {{- end -}}
 {{- end -}}
+{{- define "bisheng.internalTlsRevision" -}}
+{{- if and .Values.runtime.enabled (not .Values.global.credentials.existingTlsSecret) -}}
+{{- $old := lookup "v1" "Secret" .Release.Namespace (include "bisheng.component" (list . "internal-tls")) -}}
+{{- $annotations := dig "metadata" "annotations" (dict) (default (dict) $old) -}}
+{{- default (get $annotations "deployment.bisheng.io/internal-tls-revision") .Values.global.credentials.internalTlsRevision -}}
+{{- end -}}
+{{- end -}}
+
 {{- define "bisheng.ownedSecret" -}}
+{{- $revision := "" -}}
+{{- if eq (len .) 4 }}{{ $revision = index . 3 }}{{ end -}}
 {{- $root := index . 0 -}}{{- $name := index . 1 -}}{{- $data := index . 2 -}}
 {{- $old := lookup "v1" "Secret" $root.Release.Namespace $name -}}
 {{- if and $root.Release.IsUpgrade (not $old) -}}
@@ -173,14 +183,22 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- if $old -}}
 {{- if or (ne (get (default (dict) $old.metadata.annotations) "meta.helm.sh/release-name") $root.Release.Name) (ne (get (default (dict) $old.metadata.annotations) "meta.helm.sh/release-namespace") $root.Release.Namespace) -}}{{ fail "Secret is not owned by this release; reference an existingSecret instead" }}{{- end -}}
 {{- range $key, $_ := $data -}}{{- if not (hasKey $old.data $key) -}}{{ fail (printf "owned Secret %s is missing expected key %s; refusing silent rotation" $name $key) }}{{- end -}}{{- end -}}
+{{- if and $revision (ne $revision (get $old.metadata.annotations "deployment.bisheng.io/internal-tls-revision")) -}}
+{{- $data = mergeOverwrite (deepCopy $old.data) (pick $data "tls.crt" "tls.key") -}}
+{{- else -}}
 {{- $data = $old.data -}}
+{{- end -}}
 {{- end }}
 ---
 apiVersion: v1
 kind: Secret
 metadata:
   name: {{ $name }}
-  annotations: {helm.sh/resource-policy: keep}
+  annotations:
+    helm.sh/resource-policy: keep
+{{- with $revision }}
+    deployment.bisheng.io/internal-tls-revision: {{ . | quote }}
+{{- end }}
   labels: {{ include "bisheng.labels" $root | nindent 4 }}
 type: Opaque
 data: {{ toYaml $data | nindent 2 }}

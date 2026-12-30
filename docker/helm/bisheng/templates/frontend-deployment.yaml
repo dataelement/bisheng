@@ -11,6 +11,9 @@ spec:
   template:
     metadata:
       annotations:
+{{- with include "bisheng.internalTlsRevision" . }}
+        deployment.bisheng.io/internal-tls-revision: {{ . | quote }}
+{{- end }}
         checksum/nginx: {{ include (print .Template.BasePath "/configmap-nginx.yaml") . | sha256sum }}
         deployment.bisheng.io/config-revision: {{ .Values.global.configRevision | quote }}
       labels:

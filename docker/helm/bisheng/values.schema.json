@@ -45,6 +45,11 @@
             "existingDataSecret": {
               "type": "string"
             },
+            "internalTlsRevision": {
+              "type": "string",
+              "maxLength": 63,
+              "pattern": "^[a-zA-Z0-9._-]*$"
+            },
             "existingTlsSecret": {
               "type": "string"
             },

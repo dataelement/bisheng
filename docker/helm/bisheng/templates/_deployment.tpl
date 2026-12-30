@@ -78,7 +78,7 @@ spec:
 {{- else if $role }}
           command: [celery, -A, bisheng.worker.main, worker, -l, info, -P, threads, -c, {{ $value.concurrency | quote }}, -Q, {{ index . 3 | quote }}, -n, "{{ $role }}@%h"]
 {{- else if eq $name "linsight" }}
-          command: [python, bisheng/linsight/worker.py, --worker_num, {{ $value.workerCount | quote }}, --max_concurrency, {{ $value.maxConcurrency | quote }}]
+          command: [python, -m, bisheng.linsight.worker, --worker_num, {{ $value.workerCount | quote }}, --max_concurrency, {{ $value.maxConcurrency | quote }}]
 {{- else }}
           command: [celery, -A, bisheng.worker.main, beat, -l, info]
 {{- end }}
