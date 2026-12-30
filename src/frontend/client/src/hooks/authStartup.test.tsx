@@ -131,22 +131,6 @@ const hostSession: AuthSessionMetadata = {
   access_expires_at: '2027-01-01T00:00:00Z', session_expires_at: '2027-02-01T00:00:00Z', refresh_expires_at: null,
 };
 
-it('completes initialize(true) after a startup 10651 once the host fires tokenUpdated', async () => {
-  mockHostPending = true;
-  mockSnapshot = null;
-  mockInitialize.mockImplementation(async (force?: boolean) => {
-    if (!force) return null;
-    mockHostPending = false;
-    mockSnapshot = hostSession;
-    return hostSession;
-  });
-  mount();
-  await screen.findByText('platformAuth.hostReconnect');
-  await act(async () => { window.dispatchEvent(new CustomEvent('tokenUpdated')); });
-  await screen.findByText('Alice|true');
-  expect(mockInitialize).toHaveBeenCalledWith(true);
-});
-
 it('resumes identity and routes after the host replaces an expired cold WebView credential', async () => {
   mockHostPending = true;
   mockSnapshot = null;

@@ -1,7 +1,7 @@
 import { loginRedirectUrl } from '@bisheng/api-client';
 import { knowledgeProcessingConflictVariant } from '@bisheng/knowledge/processing-conflicts';
 // @ts-strict-ignore
-import { BrowserAuthSession, withManagementTenant, requestHostAuthRenewal, recoverExpiredAccess, isPlatformAuthPath, isAccessExpired, isDefinitiveAuthFailure, AuthSessionError, decodeErrorEnvelope, isApiError, isErrorEnvelope, normalizeApiError, resolveErrorMessageTemplate, hasIndependentScope } from '@bisheng/api-client';
+import { BrowserAuthSession, withManagementTenant, requestHostAuthRenewal, isPlatformAuthPath, isAccessExpired, isDefinitiveAuthFailure, AuthSessionError, decodeErrorEnvelope, isApiError, isErrorEnvelope, normalizeApiError, resolveErrorMessageTemplate, hasIndependentScope } from '@bisheng/api-client';
 import type { ErrorEnvelope } from '@bisheng/api-client';
 import { notification } from '@bisheng/ui';
 
@@ -255,7 +255,7 @@ export async function handleRequestResponse(response) {
     if (response.config?.platformAuthTransport) return response;
     platformAuth.assertCurrentSession();
     if (isAccessExpired(response.data) && !response.config?.platformAuthRetry) {
-        if (await recoverExpiredAccess(platformAuth)) return customAxios.request({ ...response.config, platformAuthRetry: true });
+        if (await platformAuth.refresh()) return customAxios.request({ ...response.config, platformAuthRetry: true });
         requestHostAuthRenewal();
         return Promise.reject(new AuthSessionError(401, 10651, 'host_refresh_required', false));
     }
@@ -323,7 +323,7 @@ export async function handleRequestError(cause) {
     if (cause?.config?.platformAuthTransport) return Promise.reject(cause);
     if (cause instanceof AuthSessionError) return Promise.reject(cause);
     if (isAccessExpired(cause) && !cause?.config?.platformAuthRetry) {
-        if (await recoverExpiredAccess(platformAuth)) return customAxios.request({ ...cause.config, platformAuthRetry: true });
+        if (await platformAuth.refresh()) return customAxios.request({ ...cause.config, platformAuthRetry: true });
         requestHostAuthRenewal();
         return Promise.reject(cause);
     }

@@ -4,7 +4,6 @@ import { resolveUserAvatarUrl } from '@bisheng/identity';
 import type { AxiosResponse } from 'axios';
 import * as endpoints from './api-endpoints';
 import * as config from '~/types/chat/config';
-import { hostSessionManaged } from '@bisheng/api-client';
 import request, { logoutBrowserSession, platformAuth } from '~/api/request';
 import { getPlatformAdminPanelUrl } from '~/utils/platformAdminUrl';
 import { canOpenPlatformAdminPanel, canOpenWorkbench } from '~/utils/platformAccess';
@@ -162,10 +161,6 @@ export function getUser(): Promise<t.TUser> {
       });
     if (role !== 'admin' && !canWorkspace) {
       if (!canManagement) {
-        // Shared SID: host mode must not revoke the phone login.
-        if (hostSessionManaged(platformAuth)) {
-          return Promise.reject(new Error('no_permission'));
-        }
         // No workspace or management access: sign out and return to the platform login.
         logout().catch(() => { });
         location.href = getPlatformAdminPanelUrl();

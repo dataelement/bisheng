@@ -311,11 +311,6 @@ export function UserProvider({ children }: { children: ReactNode }) {
             })
         };
         void loadIdentity();
-        const handleTokenUpdate = () => {
-            if (!platformAuth.hostPending && platformAuth.snapshot?.refresh_mode !== 'host') return;
-            void loadIdentity();
-        };
-        window.addEventListener('tokenUpdated', handleTokenUpdate);
         const unsubscribe = platformAuth.subscribe(event => {
             if (!event || event.type === 'refresh') return;
             if (platformAuth.requiresReload) {
@@ -332,7 +327,7 @@ export function UserProvider({ children }: { children: ReactNode }) {
             if (event.type === 'logout') setStartupReady(true);
             if (event.type === 'login') void loadIdentity();
         });
-        return () => { ++identityEpoch; unsubscribe(); window.removeEventListener('tokenUpdated', handleTokenUpdate); };
+        return () => { ++identityEpoch; unsubscribe(); };
     }, [queryClient])
 
     return (

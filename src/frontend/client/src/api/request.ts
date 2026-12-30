@@ -2,7 +2,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import {
   BrowserAuthSession, withManagementTenant, requestHostAuthRenewal,
-  recoverExpiredAccess,
   isPlatformAuthPath,
   isAccessExpired, isDefinitiveAuthFailure,
   AuthSessionError,
@@ -332,7 +331,7 @@ customAxios.interceptors.response.use(
       return Promise.reject(await normalizeRequestFailure(response.data, response));
     }
     if (isAccessExpired(response.data) && !response.config?.platformAuthRetry) {
-      if (await recoverExpiredAccess(platformAuth)) return customAxios.request({ ...response.config, platformAuthRetry: true });
+      if (await platformAuth.refresh()) return customAxios.request({ ...response.config, platformAuthRetry: true });
       requestHostAuthRenewal();
       return Promise.reject(new AuthSessionError(401, 10651, 'host_refresh_required', false));
     }
@@ -432,7 +431,7 @@ customAxios.interceptors.response.use(
       return Promise.reject(error);
     }
     if (isAccessExpired(error) && !error?.config?.platformAuthRetry) {
-      if (await recoverExpiredAccess(platformAuth)) return customAxios.request({ ...error.config, platformAuthRetry: true });
+      if (await platformAuth.refresh()) return customAxios.request({ ...error.config, platformAuthRetry: true });
       requestHostAuthRenewal();
       return Promise.reject(error);
     }
