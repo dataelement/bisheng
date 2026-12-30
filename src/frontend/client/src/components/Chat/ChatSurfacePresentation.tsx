@@ -1,5 +1,5 @@
 import { SearchHistory } from "~/components/Conversations/SearchHistory";
-import { PageLoading } from "~/components/ui/icon/Loading/PageLoading";
+import { ConversationSkeleton } from "./ConversationSkeleton";
 import { TaskWorkspacePresentation } from "./TaskWorkspacePresentation";
 import { ApiRequestFailure } from "~/components/ApiRequestFailure";
 import { createPortal } from "react-dom";
@@ -156,12 +156,7 @@ export function ChatSurfacePresentation({
                 >
                   {/* Content area: Split into Chat Main and Citation Sidebar */}
                   {loadingExistingConvo ? (
-                    <div
-                      className="flex h-full flex-col items-center justify-center gap-4 text-text-3"
-                      role="status"
-                    >
-                      <PageLoading label={t("dshChat.loadingConversation")} />
-                    </div>
+                    <ConversationSkeleton label={t("dshChat.loadingConversation")} readOnly={!!shareToken} />
                   ) : useMessagesLayout ? (
                     <div
                       ref={compareFreeze.rowRef}

@@ -261,11 +261,11 @@ export const router = createBrowserRouter(
                   children: [
                     {
                       path: ":fid/:type",
-                      element: suspended(<AppChatEntry />),
+                      element: <AppChatEntry />,
                     },
                     {
                       path: ":conversationId/:fid/:type",
-                      element: suspended(<AppChat />),
+                      element: <AppChat />,
                     },
                   ],
                 },
