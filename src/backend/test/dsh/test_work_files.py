@@ -1,6 +1,6 @@
 import hashlib
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 from fastapi import HTTPException
@@ -417,7 +417,27 @@ async def test_upload_limits_distinguish_scope_without_reserving(env, monkeypatc
         assert await rows.one(WorkTask, task_id=env.files.operation("req")) is None
 
 
-async def test_http_contract_for_desktop_and_mobile(env):
+@pytest.mark.parametrize(
+    "filename",
+    [
+        "report.docx",
+        "测试文档.md",
+        "Outline.MD",
+        "报告.pdf",
+        "图.png",
+        "clip.mp4",
+        "page.html",
+        "data.tar.gz",
+        "README",
+        ".gitignore",
+        "out.设计",
+        "notes.md.exe",
+        "custom.xyz123",
+        "x" * 240,
+        "文" * 85,
+    ],
+)
+async def test_http_contract_for_desktop_and_mobile(env, filename):
     from fastapi import FastAPI
     from httpx import ASGITransport, AsyncClient
 
@@ -428,13 +448,36 @@ async def test_http_contract_for_desktop_and_mobile(env):
     app.dependency_overrides[personal_files] = lambda: env.files
     base = "/api/v1/dsh/work-files"
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-        body = upload().model_dump()
-        for invalid in [{"confirmed": False}, {"kind": "chat"}, {"path": "/private"}, {"filename": "../draft.docx"}]:
+        body = {**upload().model_dump(), "filename": filename}
+        for invalid in [
+            {"confirmed": False},
+            {"kind": "chat"},
+            {"path": "/private"},
+            {"filename": "../draft.docx"},
+            {"filename": "../reference.md"},
+            {"filename": ".."},
+            {"filename": "."},
+            {"filename": "disk:stream"},
+            {"filename": "x" * 241},
+            {"filename": "文" * 86},
+            {"filename": " draft.md"},
+            {"filename": "report.md "},
+            {"filename": "abc\n.md"},
+        ]:
             assert (await client.post(base + "/uploads", json={**body, **invalid})).status_code == 422
-        task = (await client.post(base + "/uploads", json=body)).json()["data"]
+        response = await client.post(base + "/uploads", json=body)
+        assert response.status_code == 200
+        task = response.json()["data"]
         committed = await client.put(base + "/uploads/" + task["task_id"] + "/content", content=b"test")
         assert committed.json()["data"]["status"] == "committed"
         row = (await client.get(base)).json()["data"]["items"][0]
+        assert row["filename"] == filename
+        assert list(env.objects.data.values()) == [b"test"]
+        key = next(iter(env.objects.data))
+        if filename == "report.docx":
+            assert key.endswith(f"/{row['version_id']}.docx")
+        if filename in ("README", "out.设计"):
+            assert key.endswith(f"/{row['version_id']}.bin")
         assert not {"url", "path", "object_key"}.intersection(row)
         path = base + "/" + row["file_id"]
         version = {"version_id": row["version_id"]}
@@ -442,6 +485,8 @@ async def test_http_contract_for_desktop_and_mobile(env):
         headers = {"If-Match": row["version_id"], "Idempotency-Key": "del"}
         assert (await client.delete(path, headers=headers)).json()["data"]["status"] == "committed"
         assert (await client.post(path + "/download-url", json=version)).status_code == 410
+        await clean_tenant(env.files.repo, env.objects, clock=lambda: env.now)
+        assert not env.objects.data
 
 
 def copy_space():
@@ -673,6 +718,25 @@ async def test_cleanup_expired_first_reservation_respects_other_writers(env, con
         assert bool(file.active_source) == concurrent
     if concurrent:
         assert (await env.files.content(other["task_id"], chunks()))["file_id"] == task.file_id
+
+
+async def test_work_attachment_signing_keeps_chat_downloads_unchanged():
+    from bisheng.dsh.infrastructure.work_files import WorkObjects
+
+    sign = Mock(return_value="/signed")
+    storage = SimpleNamespace(
+        bucket="private",
+        share_minio_client=SimpleNamespace(presigned_get_object=sign),
+        clear_minio_share_host=lambda link: link,
+    )
+    objects = WorkObjects(storage)
+    await objects.sign("work-files/1/1/entry/version.html", 300)
+    assert sign.call_args.kwargs["response_headers"] == {
+        "response-content-type": "application/octet-stream",
+        "response-content-disposition": "attachment",
+    }
+    await objects.sign("chat/report.html", 300)
+    assert sign.call_args.kwargs.get("response_headers") is None
 
 
 async def test_cleanup_only_ignores_missing_object():

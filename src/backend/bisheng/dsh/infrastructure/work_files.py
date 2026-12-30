@@ -21,8 +21,19 @@ class WorkObjects:
         await self.storage.put_object(object_name=key, file=stream, length=length)
 
     async def sign(self, key, seconds):
+        # Chat downloads share this signer. Only Work originals require attachment delivery.
+        headers = None
+        if key.startswith("work-files/"):
+            headers = {
+                "response-content-disposition": "attachment",
+                "response-content-type": "application/octet-stream",
+            }
         link = await asyncio.to_thread(
-            self.storage.share_minio_client.presigned_get_object, self.bucket, key, expires=timedelta(seconds=seconds)
+            self.storage.share_minio_client.presigned_get_object,
+            self.bucket,
+            key,
+            expires=timedelta(seconds=seconds),
+            response_headers=headers,
         )
         return self.storage.clear_minio_share_host(link)
 
