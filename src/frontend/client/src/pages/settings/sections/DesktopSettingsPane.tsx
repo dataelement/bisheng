@@ -1,5 +1,5 @@
 import { readDesktopPresentation } from "~/utils/clientEnvironment";
-import { Button } from "@bisheng/ui";
+import { Button, Skeleton, SkeletonGroup } from "@bisheng/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { getDshUsageSummary } from "~/api/dsh";
@@ -42,7 +42,10 @@ function DesktopUsagePane() {
     <div className="flex flex-col gap-6">
       <StorageSection />
       {usage.isLoading ? (
-        <p role="status">{t("dsh_loading")}</p>
+        <SkeletonGroup label={t("dsh_loading")} local className="flex flex-col gap-4">
+          <Skeleton width="28%" height={14} />
+          <Skeleton width="100%" height={180} radius={8} />
+        </SkeletonGroup>
       ) : usage.isError ? (
         <div role="alert">
           {t("dsh_load_error")}{" "}

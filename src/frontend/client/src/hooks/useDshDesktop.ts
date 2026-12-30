@@ -15,6 +15,7 @@ export function useDshDesktop() {
     (query.data?.credit_billing_enabled ?? query.data?.enabled) === true;
   return {
     enabled,
+    isLoading: query.isLoading,
     creditBillingEnabled,
     downloadUrl: query.data?.download_url ?? null,
     launchUrl: query.data?.launch_url ?? DEFAULT_DSH_LAUNCH_URL,

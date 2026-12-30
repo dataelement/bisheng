@@ -1,4 +1,5 @@
 import { useEffect, type ReactNode } from "react";
+import { Skeleton, SkeletonGroup } from "@bisheng/ui";
 import { useLocalize } from "~/hooks";
 import { usePersonalStorageQuota } from "~/hooks/usePersonalStorageQuota";
 import type { PersonalStorage } from "~/utils/personalStorage";
@@ -71,6 +72,19 @@ export function StorageSection() {
     useEffect(() => {
         void refresh();
     }, [refresh]);
+
+    if (quota.loading) {
+        return (
+            <SkeletonGroup label={localize("com_ui_loading")} local className="flex flex-col gap-2">
+                <div className="flex items-center justify-between gap-4">
+                    <Skeleton width="34%" height={14} />
+                    <Skeleton width="30%" height={14} />
+                </div>
+                <Skeleton width="100%" height={8} radius={999} />
+                <Skeleton width="58%" height={10} />
+            </SkeletonGroup>
+        );
+    }
 
     return (
         <StorageQuotaDisplay

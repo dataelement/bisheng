@@ -43,7 +43,7 @@ import {
 export default function SettingsPage() {
   const aiAccessDeploymentEnabled = usePersonalTokenEnabled();
   // The desktop section exists only where the deployment reports DSH management on.
-  const { enabled: dshDesktopEnabled } = useDshDesktop();
+  const { enabled: dshDesktopEnabled, isLoading: dshDesktopLoading } = useDshDesktop();
   // The ai-access section exists only when the deployment offers personal
   // tokens; tenant-level off keeps it (the pane explains the pause, AC-P30).
   const navGroups = SETTINGS_NAV_GROUPS.map((group) => ({
@@ -52,7 +52,7 @@ export default function SettingsPage() {
       (item) =>
         (item.key !== "ai-access" ||
           shouldShowAiAccessSection(aiAccessDeploymentEnabled)) &&
-        (item.key !== "desktop" || dshDesktopEnabled),
+        (item.key !== "desktop" || dshDesktopEnabled || dshDesktopLoading),
     ),
   }));
   const localize = useLocalize();

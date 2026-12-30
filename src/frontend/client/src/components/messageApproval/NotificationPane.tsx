@@ -1,4 +1,4 @@
-import { EmptyStateIllustration, Segmented, StateView } from "@bisheng/ui";
+import { EmptyStateIllustration, Segmented, Skeleton, SkeletonGroup, StateView } from "@bisheng/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { MessageItem, MessageReadState } from "~/api/message";
@@ -175,9 +175,23 @@ export function NotificationPane({ open, onOpenApprovalCenter, onUnreadMaybeChan
         onScroll={(e) => handleScroll(e.currentTarget)}
       >
         {loading ? (
-          <div className="flex h-full items-center justify-center text-[14px] text-text-3">
-            {localize("com_notifications_loading")}
-          </div>
+          <SkeletonGroup label={localize("com_notifications_loading")} local className="flex flex-col gap-2 px-3">
+            {Array.from({ length: 4 }, (_, index) => (
+              <div key={index} className="flex flex-col gap-2 rounded-xl p-3">
+                <div className="flex items-start gap-2">
+                  <Skeleton width={24} height={24} radius="50%" />
+                  <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                    <div className="flex items-start justify-between gap-3">
+                      <Skeleton width="64%" height={14} />
+                      <Skeleton width={64} height={10} />
+                    </div>
+                    <Skeleton width="82%" height={12} />
+                    <Skeleton width="38%" height={10} />
+                  </div>
+                </div>
+              </div>
+            ))}
+          </SkeletonGroup>
         ) : notifications.length === 0 ? (
           <StateView image={<EmptyStateIllustration />} title={localize("com_notifications_empty")} />
         ) : (
