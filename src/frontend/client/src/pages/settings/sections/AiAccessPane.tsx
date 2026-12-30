@@ -45,7 +45,7 @@ export function AiAccessPane() {
 
   if (statusQuery.isLoading) {
     return (
-      <SkeletonGroup label={localize("com_ui_loading")} className="flex flex-col gap-4">
+      <SkeletonGroup label={localize("com_ui_loading")} local className="flex flex-col gap-4">
         <Skeleton width="72%" height={14} />
         <div className="flex items-center justify-between gap-4 rounded-xl border border-border-base p-4">
           <Skeleton width="38%" height={14} />

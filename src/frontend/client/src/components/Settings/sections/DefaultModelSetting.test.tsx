@@ -123,7 +123,7 @@ it('stays hidden when the server has no default-model support', async () => {
     const client = new QueryClient({ logger: { log: () => undefined, warn: () => undefined, error: () => undefined } });
     const { container } = render(<QueryClientProvider client={client}><DefaultModelSetting /></QueryClientProvider>);
     await waitFor(() => expect(getDefaultModel).toHaveBeenCalled());
-    expect(container).toBeEmptyDOMElement();
+    await waitFor(() => expect(container).toBeEmptyDOMElement());
 });
 
 it('shows the credit ratio like the chat picker, without a base-model word', async () => {

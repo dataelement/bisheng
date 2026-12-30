@@ -35,7 +35,9 @@ import { WorkbenchSidebar } from "./WorkbenchSidebar";
 
 export default function MainLayout() {
   const { pathname, search } = useLocation();
-  const outlet = useOutlet();
+  const [config, setConfig] = useRecoilState(bishengConfState);
+  const [envPending, setEnvPending] = useState(true);
+  const outlet = useOutlet({ envLoading: config == null && envPending });
   const { user, logout, isUserLoading } = useAuthContext();
   const { data: bsConfig } = useGetBsConfig({ enabled: Boolean(user) && !isUserLoading });
   // Both preference hooks live here because this layout stays mounted: it keeps
@@ -154,12 +156,15 @@ export default function MainLayout() {
   }, [isUserLoading, user, logout]);
 
   // Load env config once on mount — makes bishengConfState available to all pages
-  const [config, setConfig] = useRecoilState(bishengConfState);
   useEffect(() => {
+    let active = true;
     getBysConfigApi().then(
-      (res: any) => setConfig(res.data),
+      (res: any) => { if (active) setConfig(res.data); },
       () => { /* Keep the current config. Service outages are handled by the request layer. */ },
-    );
+    ).finally(() => {
+      if (active) setEnvPending(false);
+    });
+    return () => { active = false; };
   }, []);
 
   // System notice popup — single instance above KeepAlive so dismissal is global.

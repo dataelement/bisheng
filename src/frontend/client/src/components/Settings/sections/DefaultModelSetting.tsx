@@ -1,5 +1,5 @@
 import { NotificationSeverity } from "~/common";
-import { Skeleton, SkeletonGroup } from "@bisheng/ui";
+import { Skeleton } from "@bisheng/ui";
 import { useLocalize } from "~/hooks";
 import { useAuthContext } from "~/hooks/AuthContext";
 import { useGetBsConfig } from "~/hooks/queries/data-provider";
@@ -27,7 +27,7 @@ export function DefaultModelSetting() {
     const { data: bsConfig, isError: listFailed, dataUpdatedAt } = useGetBsConfig();
     const workbenchQuery = useGetWorkbenchModelsQuery();
     const { data: workbenchCfg } = workbenchQuery;
-    const { settingsState: state, save, saving, withdrawn } = useDefaultModel(dataUpdatedAt ?? 0);
+    const { settingsState: state, settled, save, saving, withdrawn } = useDefaultModel(dataUpdatedAt ?? 0);
     // Never hand a blank id to the select (shared frontend rule). The same models a new chat
     // may start on: not withdrawn, and confirmed by the workbench config if the list is stale.
     const confirmed = listFailed ? (workbenchCfg as { models?: { id: string | number }[] } | undefined)?.models : null;
@@ -37,12 +37,17 @@ export function DefaultModelSetting() {
         confirmed,
         withdrawn,
     );
-    if (workbenchQuery.isLoading || (!state && !listFailed)) {
+    if (settled && !state) return null;
+    if (workbenchQuery.isLoading || (!settled && !listFailed)) {
         return (
-            <SkeletonGroup label={localize("com_ui_loading")} local className="flex items-center justify-between gap-4">
-                <Skeleton width="34%" height={14} />
-                <Skeleton width={320} height={32} radius={6} />
-            </SkeletonGroup>
+            <div className="flex items-center justify-between gap-4">
+                <span className="text-body text-text-1">
+                    {localize("defaultModel.title")}
+                </span>
+                <div className="w-[320px] shrink-0" role="progressbar" aria-label={localize("com_ui_loading")}>
+                    <Skeleton width="100%" height={32} radius={6} />
+                </div>
+            </div>
         );
     }
     if (!state || !bsConfig?.models) return null;

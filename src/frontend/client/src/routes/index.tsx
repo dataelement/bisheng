@@ -411,6 +411,7 @@ export const router = createBrowserRouter(
 
                 {
                   path: "settings/:section?",
+                  // Keep the startup indicator centered across the full settings viewport.
                   element: suspended(<SettingsRoute />),
                 },
                 { path: "menu-unavailable", element: <MenuUnavailablePage /> },

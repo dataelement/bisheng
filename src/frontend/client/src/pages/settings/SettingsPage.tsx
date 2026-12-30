@@ -8,6 +8,7 @@ import {
   useLocation,
   useNavigate,
   useParams,
+  useOutletContext,
 } from "react-router-dom";
 // store.mobileSystemMenuOpenState is a shared legacy atom (same usage as Subscription/knowledge pages).
 // eslint-disable-next-line no-restricted-imports
@@ -44,17 +45,19 @@ export default function SettingsPage() {
   const aiAccessDeploymentEnabled = usePersonalTokenEnabled();
   // The desktop section exists only where the deployment reports DSH management on.
   const { enabled: dshDesktopEnabled, isLoading: dshDesktopLoading } = useDshDesktop();
-  // The ai-access section exists only when the deployment offers personal
-  // tokens; tenant-level off keeps it (the pane explains the pause, AC-P30).
+  const envLoading = useOutletContext<{ envLoading: boolean } | null>()?.envLoading;
+  // Only Account precedes both optional entries. Reveal the remaining rows
+  // together so an async flag cannot move a visible button under the pointer.
+  const navPending = envLoading || dshDesktopLoading;
   const navGroups = SETTINGS_NAV_GROUPS.map((group) => ({
     ...group,
-    items: group.items.filter(
-      (item) =>
-        (item.key !== "ai-access" ||
-          shouldShowAiAccessSection(aiAccessDeploymentEnabled)) &&
-        (item.key !== "desktop" || dshDesktopEnabled || dshDesktopLoading),
-    ),
-  }));
+    items: group.items.filter((item) => {
+      if (navPending) return item.key === "account";
+      if (item.key === "ai-access") return shouldShowAiAccessSection(aiAccessDeploymentEnabled);
+      if (item.key === "desktop") return dshDesktopEnabled;
+      return true;
+    }),
+  })).filter((group) => group.items.length > 0);
   const localize = useLocalize();
   const navigate = useNavigate();
   const location = useLocation();
@@ -181,7 +184,7 @@ export default function SettingsPage() {
             </div>
           </div>
         )}
-        <div className="scrollbar-os min-h-0 flex-1 overflow-y-auto px-3 pb-6 pt-1">
+        <div aria-busy={navPending} className="scrollbar-os min-h-0 flex-1 overflow-y-auto px-3 pb-6 pt-1">
           {navGroups.map((group, groupIdx) => (
             <div key={group.labelKey} className="flex flex-col gap-0.5">
               <div
@@ -354,7 +357,7 @@ export default function SettingsPage() {
               {localize("com_nav_settings")}
             </h1>
           </div>
-          <div className="flex flex-col pt-3">
+          <div aria-busy={navPending} className="flex flex-col pt-3">
             {navGroups.map((group, groupIdx) => (
               <div key={group.labelKey} className="flex flex-col gap-1">
                 <div
