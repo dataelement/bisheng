@@ -336,6 +336,28 @@ connection/protocol failure, and `4` for an allowlist or tool-call failure.
 
 ## Permission Scripts
 
+### `set_space_owner.py` / `set_space_owner.sh`
+
+Hand over one knowledge space or folder. From `src/backend` use the running
+service's config and environment. Arguments are the resource kind, resource ID
+and the new owner’s employee number (member list personnel ID, `user.external_id`).
+Leading zeros are significant. Only a unique active match in this tenant is accepted. Check the preview before adding `--apply`.
+
+```bash
+bash scripts/set_space_owner.sh space 123 00007
+bash scripts/set_space_owner.sh space 123 00007 --apply
+bash scripts/set_space_owner.sh folder 456 00007
+bash scripts/set_space_owner.sh folder 456 00007 --apply
+```
+
+Department spaces use the space admin binding and retain the historical creator.
+Other spaces and folders transfer the protected creator grant. Independent grants
+and inheritance mode are preserved. Children are not rewritten, but inherited
+access can change. Use an active account in the same tenant. Exit 1 means invalid
+input/target, 2 means runtime failure. SQL and permission projection have separate
+commit points. After a failure inspect the preview and retry the same handover
+after restoring service. Do not directly edit OpenFGA.
+
 ### `set_admin.py` / `set_admin.sh`
 
 Inspect, grant or revoke a user's **global Super Admin** identity, preserving

@@ -22,6 +22,7 @@ import argparse
 import asyncio
 import os
 import sys
+from contextlib import asynccontextmanager
 
 _BACKEND_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 if _BACKEND_ROOT not in sys.path:
@@ -175,7 +176,8 @@ async def set_admin(user_id: int, *, action: str = "grant", apply: bool | None =
         return 2
 
 
-async def _run(user_id: int, *, action: str, apply: bool | None) -> int:
+@asynccontextmanager
+async def maintenance_runtime():
     from bisheng.common.services.config_service import settings
     from bisheng.core.context.manager import app_context, close_app_context, initialize_app_context
     from bisheng.core.openfga.manager import FGAManager
@@ -199,10 +201,7 @@ async def _run(user_id: int, *, action: str, apply: bool | None) -> int:
         )
         register_f048_permission_runtime_context(initialize_f048_background_runtime)
         await get_f048_process_runtime()
-        return await set_admin(user_id, action=action, apply=apply)
-    except Exception:
-        logger.exception("Super-admin maintenance runtime failed")
-        return 2
+        yield
     finally:
         try:
             await close_app_context()
@@ -210,6 +209,15 @@ async def _run(user_id: int, *, action: str, apply: bool | None) -> int:
             # ApplicationContextManager skips normal close until initialization
             # finishes. Explicitly close the registry after partial startup too.
             await app_context.get_registry().async_close_all()
+
+
+async def _run(user_id: int, *, action: str, apply: bool | None) -> int:
+    try:
+        async with maintenance_runtime():
+            return await set_admin(user_id, action=action, apply=apply)
+    except Exception:
+        logger.exception("Super-admin maintenance runtime failed")
+        return 2
 
 
 def main() -> int:
