@@ -56,7 +56,8 @@ class DshModelAuditSettingService:
 
     async def change_admin(self, actor_id: int, tenant_id: int, command):
         actor, target = await self.authorize_admin(actor_id, tenant_id)
-        if actor["scope"] != "instance" or target != tenant_id:
+        # A selected management tenant limits the target, even for a global super admin.
+        if actor.get("is_global_super") is not True or target != tenant_id:
             raise PermissionDeniedError()
 
         def change():
