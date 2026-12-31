@@ -1306,9 +1306,9 @@
     "batch_delete_success": "批量删除成功",
     "batch_download": "下载",
     "folder_download": {
+      "success": "下载成功",
       "title": "下载文件",
-      "choose_again_hint": "请重新选择本地文件夹，或改为下载 ZIP。",
-      "choose_again": "选择文件夹",
+      "zip_fallback_hint": "暂时无法直接下载文件夹，是否改为下载 ZIP 压缩包？",
       "use_zip": "下载 ZIP",
       "saved": "已保存 {{count}} 个文件",
       "folders": "已保存 {{count}} 个文件夹",

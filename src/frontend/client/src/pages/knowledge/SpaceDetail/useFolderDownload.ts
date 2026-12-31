@@ -22,7 +22,7 @@ interface DownloadCounts {
 
 export interface FolderDownloadResult extends DownloadCounts {
     spaceId: string;
-    phase: "choose_again" | "done" | "empty" | "error";
+    phase: "zip_fallback" | "done" | "empty" | "error";
     canRetry: boolean;
     error?: unknown;
 }
@@ -94,6 +94,13 @@ export function useFolderDownload(spaceId: string, isMobile: boolean) {
             }
         }
 
+        if (signal.aborted || active.current !== session) return;
+        if (counts.failed === 0 && counts.skipped === 0) {
+            active.current = null;
+            showToast({ message: localize("com_knowledge.folder_download.success"), status: "success" });
+            return;
+        }
+
         publish(session, { ...counts, phase: "done", canRetry: session.failures.length > 0 });
     }
 
@@ -130,8 +137,13 @@ export function useFolderDownload(spaceId: string, isMobile: boolean) {
             }
             session.directory = directory;
             await prepare(session, directory);
-        } catch {
-            publish(session, { ...emptyCounts(), phase: "choose_again", canRetry: false });
+        } catch (error) {
+            if (active.current !== session) return;
+            if (error instanceof DOMException && error.name === "AbortError") {
+                close();
+                return;
+            }
+            publish(session, { ...emptyCounts(), phase: "zip_fallback", canRetry: false });
         }
     }
 
@@ -181,11 +193,6 @@ export function useFolderDownload(spaceId: string, isMobile: boolean) {
         }
     }
 
-    function chooseAgain() {
-        const session = active.current;
-        if (session) run(session, () => pick(session));
-    }
-
     function useZip() {
         const session = active.current;
         if (session) run(session, () => downloadZip(session));
@@ -214,7 +221,6 @@ export function useFolderDownload(spaceId: string, isMobile: boolean) {
     return {
         result: result?.spaceId === spaceId ? result : null,
         start,
-        chooseAgain,
         useZip,
         retry,
         close,

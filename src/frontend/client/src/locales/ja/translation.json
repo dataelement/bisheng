@@ -1303,9 +1303,9 @@
     "batch_delete_success": "一括削除に成功しました",
     "batch_download": "ダウンロード",
     "folder_download": {
+      "success": "ダウンロードが完了しました",
       "title": "ファイルのダウンロード",
-      "choose_again_hint": "保存先のフォルダーを選び直すか、ZIP をダウンロードしてください。",
-      "choose_again": "フォルダーを選択",
+      "zip_fallback_hint": "現在、フォルダーを直接ダウンロードできません。代わりに ZIP ファイルでダウンロードしますか？",
       "use_zip": "ZIP をダウンロード",
       "saved": "{{count}} 件のファイルを保存しました",
       "folders": "{{count}} 件のフォルダーを保存しました",

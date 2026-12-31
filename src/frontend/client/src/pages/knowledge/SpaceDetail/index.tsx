@@ -2047,7 +2047,6 @@ export function KnowledgeSpaceContent({
 
             <FolderDownloadStatus
                 result={folderDownload.result}
-                onChooseAgain={folderDownload.chooseAgain}
                 onUseZip={folderDownload.useZip}
                 onRetry={folderDownload.retry}
                 onClose={folderDownload.close}

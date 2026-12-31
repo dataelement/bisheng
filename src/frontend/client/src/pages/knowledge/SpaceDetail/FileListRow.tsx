@@ -320,7 +320,6 @@ export function FileListRow({
     const showParseTooltip = hasActiveParse(file) && !isFolder && !file.isDeleting && !pendingUpload
         && !(fileChangeLock.showBadge && file.fileChangeApproval) && !getKnowledgeApprovalStatusLabel(file)
         && (file.status === FileStatus.WAITING || (!file.approvalReason?.trim() && !file.errorMessage?.trim()));
-    const showInlineParse = file.pdfParse && !showParseTooltip;
     // A folder still uploading its batch: faded, not clickable, checkbox greyed out.
     const isUploadingFolderPlaceholder = isFolder && isUploading && !isCreating;
     const namePreviewable = Boolean(pendingUpload) || isKnowledgeItemPreviewable(file);
@@ -503,7 +502,7 @@ export function FileListRow({
             className={cn(
                 // Zebra base (Figma 13198:75866) — selection / drag-over / hover paint over it.
                 "group relative flex items-center gap-2 px-4 transition-colors",
-                showInlineParse ? "min-h-14 py-1.5" : "h-14",
+                "h-14",
                 isSelectable && !isCreating && "cursor-pointer",
                 index % 2 === 1 ? "bg-[#fbfbfb]" : "bg-white",
                 isFolderDragOver && "bg-blue-100",
@@ -586,8 +585,6 @@ export function FileListRow({
                                 </button>
                             )}
                         </div>
-
-                        {showInlineParse && <PdfParseDetails file={file} />}
 
                         {/* Meta line: time | tags | encoding (Figma 13198:75880). */}
                         <div className="mt-0.5 flex min-w-0 items-center gap-1.5 overflow-hidden">

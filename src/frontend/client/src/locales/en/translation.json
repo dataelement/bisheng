@@ -1378,9 +1378,9 @@
     "batch_delete_success": "Batch delete successful",
     "batch_download": "download",
     "folder_download": {
+      "success": "Download successful",
       "title": "Download files",
-      "choose_again_hint": "Choose a local folder again or download a ZIP.",
-      "choose_again": "Choose folder",
+      "zip_fallback_hint": "This folder can’t be downloaded directly right now. Download it as a ZIP file instead?",
       "use_zip": "Download ZIP",
       "saved": "Files saved ({{count}})",
       "folders": "Folders saved ({{count}})",

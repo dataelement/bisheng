@@ -5,21 +5,20 @@ import type { FolderDownloadResult } from "./useFolderDownload";
 
 interface FolderDownloadStatusProps {
     result: FolderDownloadResult | null;
-    onChooseAgain: () => void;
     onUseZip: () => void;
     onRetry: () => void;
     onClose: () => void;
 }
 
 export function FolderDownloadStatus({
-    result, onChooseAgain, onUseZip, onRetry, onClose,
+    result, onUseZip, onRetry, onClose,
 }: FolderDownloadStatusProps) {
     const localize = useLocalize();
     if (!result) return null;
 
     const { phase, saved, folders, skipped, failed, error, canRetry } = result;
     const descriptions = {
-        choose_again: localize("com_knowledge.folder_download.choose_again_hint"),
+        zip_fallback: localize("com_knowledge.folder_download.zip_fallback_hint"),
         done: localize("com_knowledge.folder_download.saved", { count: saved }),
         empty: localize("com_knowledge.folder_download.empty"),
         error: resolveDownloadErrorMessage(error, localize("com_knowledge.download_failed")),
@@ -43,17 +42,12 @@ export function FolderDownloadStatus({
                 )}
                 <div className="flex flex-wrap items-center justify-end gap-2">
                     <Button size="small" color="default" variant="outlined" onClick={onClose}>
-                        {localize("com_knowledge.close")}
+                        {phase === "zip_fallback" ? localize("com_knowledge.cancel") : localize("com_knowledge.close")}
                     </Button>
-                    {phase === "choose_again" && (
-                        <>
-                            <Button size="small" color="default" variant="outlined" onClick={onUseZip}>
-                                {localize("com_knowledge.folder_download.use_zip")}
-                            </Button>
-                            <Button size="small" onClick={onChooseAgain}>
-                                {localize("com_knowledge.folder_download.choose_again")}
-                            </Button>
-                        </>
+                    {phase === "zip_fallback" && (
+                        <Button size="small" onClick={onUseZip}>
+                            {localize("com_knowledge.folder_download.use_zip")}
+                        </Button>
                     )}
                     {canRetry && (
                         <Button size="small" onClick={onRetry}>{localize("com_knowledge.retry")}</Button>
