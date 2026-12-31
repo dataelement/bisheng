@@ -1,4 +1,5 @@
-import { prepareBrowserHeaders, translateApiErrorMessage } from "~/api/request";
+import { isAccessExpired } from "@bisheng/api-client";
+import { platformAuth, prepareBrowserHeaders, translateApiErrorMessage } from "~/api/request";
 /**
  * Generic SSE hook for the "stream" chat format used by channel, file, and folder chat.
  *
@@ -84,12 +85,33 @@ export default function useStreamChatSSE(
 
         sseRef.current = sse;
 
-        sse.addEventListener("open", () => {
+        let hostRequest: ReturnType<typeof platformAuth.captureHostRequest>;
+        let canRetry = true;
+        const connect = async () => {
+            const headers = await prepareBrowserHeaders('POST', sseUrl, sse.headers);
+            if (finished) return;
+            if (hostRequest) hostRequest();
+            else hostRequest = platformAuth.captureHostRequest();
+            sse.headers = {...sse.headers, ...headers};
+            sse.stream();
+        };
+        const fail = (error: unknown) => {
+            if (finished) return;
+            finished = true;
+            onError(translateApiErrorMessage(error));
+            onEnd();
+        };
+
+        sse.addEventListener("open", (event: { responseCode?: number }) => {
+            // sse.js also emits open for a rejected handshake, before the error body.
+            if (hostRequest && event.responseCode === 401) return;
+            canRetry = false;
             if (!finished) onStart();
         });
 
         sse.addEventListener("message", (e: MessageEvent) => {
             if (finished) return;
+            canRetry = false;
             try {
                 const data = JSON.parse(e.data);
 
@@ -128,12 +150,25 @@ export default function useStreamChatSSE(
             }
         });
 
-        sse.addEventListener("error", (e: MessageEvent) => {
+        sse.addEventListener("error", async (e: MessageEvent & { responseCode?: number }) => {
             if (finished) return;
-            finished = true;
-            console.error("[StreamChatSSE] SSE error event, raw data:", e?.data);
+            let data;
             try {
-                const data = JSON.parse(e.data);
+                data = JSON.parse(e.data);
+            } catch {
+                data = null;
+            }
+            if (canRetry && hostRequest && e.responseCode === 401 && isAccessExpired(data)) {
+                canRetry = false;
+                try {
+                    if (await platformAuth.recoverExpiredAccess(hostRequest) && !finished) return await connect();
+                } catch (error) {
+                    return fail(error);
+                }
+                if (finished) return;
+            }
+            finished = true;
+            if (data) {
                 // Try multiple fields to find the error message
                 const errorMsg =
                     data?.data?.exception ||
@@ -144,8 +179,7 @@ export default function useStreamChatSSE(
                     data?.error ||
                     (typeof data === "string" ? data : JSON.stringify(data));
                 onError(errorMsg);
-            } catch {
-                console.error("[StreamChatSSE] Could not parse error data");
+            } else {
                 onError(e?.data || "Connection error");
             }
             onEnd();
@@ -157,16 +191,7 @@ export default function useStreamChatSSE(
             onEnd();
         });
 
-        void prepareBrowserHeaders('POST', sseUrl, sse.headers).then(headers => {
-            if (finished) return;
-            sse.headers = {...sse.headers, ...headers};
-            sse.stream();
-        }).catch(error => {
-            if (finished) return;
-            finished = true;
-            onError(translateApiErrorMessage(error));
-            onEnd();
-        });
+        void connect().catch(fail);
 
         return () => {
             finished = true;

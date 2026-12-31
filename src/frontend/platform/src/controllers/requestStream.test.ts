@@ -23,6 +23,35 @@ beforeEach(async () => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("shared streaming request policy", () => {
+  it("retries the rejected stream handshake only once without falling through to Axios", async () => {
+    const { default: request, platformAuth } = await import("./request");
+    const send = vi.spyOn(request, "request");
+    const guard = vi.fn(() => "verified" as const);
+    vi.spyOn(platformAuth, "captureHostRequest").mockReturnValue(guard);
+    const recover = vi.spyOn(platformAuth, "recoverExpiredAccess").mockResolvedValue(true);
+    const fetchMock = vi.fn(async () => new Response('{"status_code":10651}', { status: 401 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const { requestStream } = await import("./requestStream");
+    await expect(requestStream("/api/v1/audit")).rejects.toMatchObject({ status_code: 10651 });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(recover).toHaveBeenCalledExactlyOnceWith(guard);
+    expect(guard).toHaveBeenCalledOnce();
+    expect(send).not.toHaveBeenCalled();
+  });
+  it("does not switch the management tenant while waiting for a mobile update", async () => {
+    const { platformAuth } = await import("./request");
+    const { acceptManagementScope } = await import("./managementScope");
+    vi.spyOn(platformAuth, "recoverExpiredAccess").mockImplementation(async () => {
+      acceptManagementScope(65);
+      return true;
+    });
+    const fetchMock = vi.fn(async () => new Response('{"status_code":10651}'));
+    vi.stubGlobal("fetch", fetchMock);
+    const { requestStream } = await import("./requestStream");
+    await expect(requestStream("/api/v1/dsh/admin/model-audit/requests/synthetic/body-access"))
+      .rejects.toMatchObject({ status_code: 19704 });
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
   it("reuses base URL and HttpOnly cookie authentication without buffering the successful body", async () => {
     const request = (await import("./request")).default;
     request.defaults.baseURL = "/base/";

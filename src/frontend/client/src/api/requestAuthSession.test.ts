@@ -75,17 +75,51 @@ it('retains authentication when refresh returns a real HTTP 503', async () => {
   await expect(request.get('/test')).rejects.toMatchObject({ status: 503, retryable: true });
   expect(platformAuth.snapshot).toEqual(metadata);
 });
-it('asks the mobile host to reconnect without an empty Refresh or login redirect', async () => {
-  const postMessage = jest.fn();
+it.each([200, 401])('waits for the mobile Cookie update and retries the original HTTP %s POST once', async status => {
+  const postMessage = jest.fn(() => window.dispatchEvent(new Event('tokenUpdated')));
   Object.assign(window, { BishengMobile: { postMessage } });
-  platformAuth.snapshot = { ...metadata, refresh_mode: 'host' };
+  const previousLocks = navigator.locks;
+  Object.defineProperty(navigator, 'locks', { configurable: true, value: {
+    request: (_name: unknown, _options: unknown, callback: () => unknown) => callback(),
+  } });
+  const host = { ...metadata, refresh_mode: 'host' as const };
+  platformAuth.snapshot = host;
   const refresh = jest.spyOn(platformAuth, 'refresh');
-  transport.defaults.adapter = async config => { throw Object.assign(new Error('Expired'), { config,
-    response: { config, status: 401, data: { status_code: 10651 } } }); };
-  await expect(request.get('/test')).rejects.toBeDefined();
-  expect(refresh).toHaveBeenCalledTimes(1);
+  const calls: unknown[] = [];
+  transport.defaults.adapter = async config => {
+    calls.push([config.url, config.data]);
+    if (calls.length === 1) {
+      const response = { config, status, statusText: 'Expired', headers: {}, data: { status_code: 10651 } };
+      if (status === 401) throw Object.assign(new Error('Expired'), { code: 'ERR_BAD_REQUEST', config, response });
+      return response;
+    }
+    return { config, status: 200, statusText: 'OK', headers: {},
+      data: { status_code: 200, data: config.url === '/api/v1/auth/session' ? { ...host } : { ok: true } } };
+  };
+  try {
+    await expect(request.post('/test', { text: 'hello' })).resolves.toMatchObject({ data: { ok: true } });
+  } finally {
+    Object.defineProperty(navigator, 'locks', { configurable: true, value: previousLocks });
+  }
+  expect(calls).toEqual([['/test', '{"text":"hello"}'], ['/api/v1/auth/session', undefined], ['/test', '{"text":"hello"}']]);
+  expect(refresh).not.toHaveBeenCalled();
+  expect(postMessage).toHaveBeenCalledTimes(1);
   expect(postMessage).toHaveBeenCalledWith('{"type":"platform_auth_refresh_required"}');
   expect(jest.requireMock('~/utils/loginRedirect').redirectToLogin).not.toHaveBeenCalled();
+});
+it.each([401, 403])('does not repeat a mobile HTTP %s failure without an explicit Access expiry', async status => {
+  const postMessage = jest.fn(() => window.dispatchEvent(new Event('tokenUpdated')));
+  Object.assign(window, { BishengMobile: { postMessage } });
+  platformAuth.snapshot = { ...metadata, refresh_mode: 'host' };
+  const recover = jest.spyOn(platformAuth, 'recoverExpiredAccess');
+  const urls: string[] = [];
+  transport.defaults.adapter = async config => {
+    urls.push(config.url || '');
+    throw Object.assign(new Error('Denied'), { config, response: { config, status, data: { status_code: status } } });
+  };
+  await expect(request.post('/test', { text: 'hello' })).rejects.toBeDefined();
+  expect(recover).not.toHaveBeenCalled();
+  expect(urls).toEqual(['/test']);
 });
 it('does not inject management context into credential-owned auth requests', async () => {
   transport.defaults.adapter = async config => {

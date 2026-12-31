@@ -139,6 +139,8 @@ customAxios.interceptors.request.use(async config => {
   }
   const independent = (config as typeof config & ErrorOptions).managementContext === 'independent';
   const headers = independent ? {} : await prepareBrowserHeaders(config.method || 'GET', config.url || '', config.headers, config.baseURL);
+  if (config.platformAuthRetry) config.hostRequest?.();
+  else config.hostRequest = platformAuth.captureHostRequest();
   platformAuth.assertCurrentSession();
   for (const [name, value] of Object.entries(headers)) config.headers.set(name, value);
   if (headers['X-Management-Tenant'] && browserScope.tenant !== null) scopeSnapshots.set(config, browserScope.tenant);
@@ -330,9 +332,10 @@ customAxios.interceptors.response.use(
       responsePresentation.set(response, 'global');
       return Promise.reject(await normalizeRequestFailure(response.data, response));
     }
-    if (isAccessExpired(response.data) && !response.config?.platformAuthRetry) {
-      if (await platformAuth.refresh()) return customAxios.request({ ...response.config, platformAuthRetry: true });
-      requestHostAuthRenewal();
+    if (isAccessExpired(response.data) && (response.config?.hostRequest || !response.config?.platformAuthRetry)) {
+      if (!response.config?.platformAuthRetry && await platformAuth.recoverExpiredAccess(response.config?.hostRequest)) {
+        return customAxios.request({ ...response.config, platformAuthRetry: true });
+      }
       return Promise.reject(new AuthSessionError(401, 10651, 'host_refresh_required', false));
     }
     if (isDefinitiveAuthFailure(response.data) && platformAuth.snapshot?.refresh_mode === 'host') {
@@ -430,9 +433,13 @@ customAxios.interceptors.response.use(
       responsePresentation.set(error.response, 'global');
       return Promise.reject(error);
     }
-    if (isAccessExpired(error) && !error?.config?.platformAuthRetry) {
-      if (await platformAuth.refresh()) return customAxios.request({ ...error.config, platformAuthRetry: true });
-      requestHostAuthRenewal();
+    const expired = error?.config?.hostRequest
+      ? error.response?.status === 401 && isAccessExpired(error.response.data)
+      : !error?.config?.platformAuthRetry && isAccessExpired(error);
+    if (expired) {
+      if (!error?.config?.platformAuthRetry && await platformAuth.recoverExpiredAccess(error?.config?.hostRequest)) {
+        return customAxios.request({ ...error.config, platformAuthRetry: true });
+      }
       return Promise.reject(error);
     }
     if ((platformAuth.hostPending || platformAuth.snapshot?.refresh_mode === 'host') && error?.response?.status === 401) {
