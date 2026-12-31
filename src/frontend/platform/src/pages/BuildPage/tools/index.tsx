@@ -141,6 +141,7 @@ const TabTools = ({ select = null, onSelect }: TabToolsProps) => {
 
     const renderToolMenu = (tool: { id: string | number; name: string; is_preset?: number; children?: { tool_key?: string }[] }) => {
         const id = String(tool.id);
+        const groupKey = tool.children?.[0]?.tool_key ?? id;
         const actions = lazyActions[id] ?? [];
         const canEdit = isBuiltinTool
             ? canConfigureBuiltinTool(actions) && (MANAGED_TOOLS.includes(tool.name) || hasManagedToolKey(tool.children))
@@ -158,7 +159,10 @@ const TabTools = ({ select = null, onSelect }: TabToolsProps) => {
                 ) : (
                     <>
                         {canEdit && (
-                            <DropdownItem onSelect={() => void openEditor(tool.id, !isBuiltinTool && actions.includes('delete'))}>
+                            <DropdownItem
+                                data-testid={`tool-group-settings-${groupKey}`}
+                                onSelect={() => void openEditor(tool.id, !isBuiltinTool && actions.includes('delete'))}
+                            >
                                 {t('edit', { ns: 'bs' })}
                             </DropdownItem>
                         )}
@@ -176,7 +180,10 @@ const TabTools = ({ select = null, onSelect }: TabToolsProps) => {
                     </>
                 )
             }>
-                <Button color="default" variant="text" iconOnly aria-label={`${t('more', { ns: 'bs' })} ${tool.name}`}>
+                <Button color="default" variant="text" iconOnly
+                    data-testid={`tool-group-menu-${groupKey}`}
+                    aria-label={`${t('more', { ns: 'bs' })} ${tool.name}`}
+                >
                     <Outlined.More />
                 </Button>
             </Dropdown>
