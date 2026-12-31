@@ -6,22 +6,59 @@ from bisheng.knowledge.domain.models.knowledge_file import KnowledgeFileStatus
 from bisheng.knowledge.domain.models.knowledge_file_parse_attempt import KnowledgeFileParseAttempt
 from bisheng.knowledge.domain.schemas.pdf_parse_eta_schema import CompletionRange, DurationRange, PdfParseEta
 
-Quartiles = tuple[float, float, float]
+DurationBounds = tuple[float, float, float]
+_MIN_SAMPLES = 5
+_NEIGHBORS = 30
 
 
 def as_utc(value: datetime) -> datetime:
     return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
 
 
-def sample_quartiles(durations: list[float]) -> Quartiles | None:
-    if len(durations) < 5:
+def sample_quartiles(durations: list[float]) -> DurationBounds | None:
+    if len(durations) < _MIN_SAMPLES:
         return None
     lower, median, upper = quantiles(durations, method="inclusive")
     return lower, median, upper
 
 
+def _runtime_bounds(seconds: list[float]) -> DurationBounds | None:
+    # Similar page counts can still have very different OCR/layout costs.
+    if len(seconds) < _MIN_SAMPLES:
+        return None
+    deciles = quantiles(seconds, n=10, method="inclusive")
+    return deciles[1], deciles[4], deciles[7]
+
+
+def runtime_per_page_bounds(
+    page_count: int, samples: list[tuple[int, float, bool]], *, image: bool
+) -> DurationBounds | None:
+    """Estimate seconds per page from newest-first (pages, seconds, is_image) observations."""
+    if page_count <= 0:
+        return None
+    if image:
+        images = [seconds for _, seconds, is_image in samples if is_image]
+        if len(images) >= _MIN_SAMPLES:
+            return _runtime_bounds(images[:_NEIGHBORS])
+        # Preserve one-page PDF fallback while image history is warming up.
+        page_count = 1
+
+    # Rank by relative distance so a 50-page and a 200-page sample are
+    # equally close to 100 pages. Stable sorting favors newer ties.
+    pdfs = [(pages, seconds) for pages, seconds, is_image in samples if not is_image and pages > 0]
+    pdfs.sort(key=lambda item: max(item[0] / page_count, page_count / item[0]))
+    for factor in (2, 3):
+        rates = [seconds / pages for pages, seconds in pdfs if page_count / factor <= pages <= page_count * factor]
+        if len(rates) >= _MIN_SAMPLES:
+            return _runtime_bounds(rates[:_NEIGHBORS])
+    # Never multiply tiny-file setup costs across a large document.
+    if page_count <= 5:
+        return _runtime_bounds([seconds / pages for pages, seconds in pdfs[:_NEIGHBORS]])
+    return None
+
+
 def initial_estimate(
-    page_count: int | None, *, runtime: Quartiles | None, queue: Quartiles | None
+    page_count: int | None, *, runtime: DurationBounds | None, queue: DurationBounds | None
 ) -> tuple[int, int, int] | None:
     if not page_count or runtime is None or queue is None:
         return None
@@ -29,7 +66,7 @@ def initial_estimate(
     return floor(low), ceil(mid), ceil(high)
 
 
-def runtime_range(page_count: int | None, runtime: Quartiles | None) -> tuple[int | None, int | None]:
+def runtime_range(page_count: int | None, runtime: DurationBounds | None) -> tuple[int | None, int | None]:
     if not page_count or runtime is None:
         return None, None
     return floor(page_count * runtime[0]), ceil(page_count * runtime[2])

@@ -13,9 +13,10 @@ from bisheng.knowledge.domain.models.knowledge_file import FileSource, FileType,
 from bisheng.knowledge.domain.models.knowledge_file_parse_attempt import KnowledgeFileParseAttempt
 from bisheng.knowledge.domain.parse_eta_types import is_parse_image, supports_parse_eta
 from bisheng.knowledge.domain.pdf_parse_eta import (
-    Quartiles,
+    DurationBounds,
     build_pdf_parse_eta,
     initial_estimate,
+    runtime_per_page_bounds,
     runtime_range,
     sample_quartiles,
 )
@@ -27,6 +28,7 @@ from bisheng.knowledge.domain.services.pdf_page_count import count_pdf_pages_at_
 
 _active_parse: ContextVar[tuple[int, int, bool] | None] = ContextVar("pdf_parse_observation", default=None)
 _SAMPLE_LOOKBACK = timedelta(days=30)
+_QUEUE_LOOKBACK = timedelta(minutes=30)
 
 
 def _tenant_id() -> int:
@@ -42,17 +44,19 @@ def _utc_now_for_db() -> datetime:
     return datetime.now(UTC).replace(tzinfo=None)
 
 
-def _recent_durations(
+def _estimate_bounds(
     repo: KnowledgeFileParseAttemptRepository,
     *,
     dimension: str,
     value: str,
     file_id: int,
     now: datetime,
-) -> list[float]:
+    page_count: int = 0,
+    image: bool = False,
+) -> DurationBounds | None:
     # Cache raw durations with their file IDs so a retry cannot train on itself.
-    key = f"knowledge:pdf-parse:samples:{_tenant_id()}:{dimension}:{value}"
-    after = now - _SAMPLE_LOOKBACK
+    key = f"knowledge:pdf-parse:samples:v2:{_tenant_id()}:{dimension}:{value}"
+    after = now - (_SAMPLE_LOOKBACK if dimension == "engine" else _QUEUE_LOOKBACK)
     redis = None
     samples = None
     try:
@@ -62,31 +66,29 @@ def _recent_durations(
         logger.warning("Could not read PDF parse sample cache")
     if samples is None:
         samples = []
-        for row in repo.recent_successes(dimension=dimension, value=value, after=after):
+        rows = repo.recent_successes(dimension=dimension, value=value, after=after)
+        images = repo.image_ids(rows) if dimension == "engine" else set()
+        for row in rows:
             if dimension == "engine":
-                seconds = (row.finished_at - row.started_at).total_seconds() / row.page_count
+                seconds = (row.finished_at - row.started_at).total_seconds()
+                observed = row.finished_at
             else:
                 seconds = (row.started_at - row.enqueued_at).total_seconds()
-            samples.append((row.file_id, row.finished_at, seconds))
+                observed = row.started_at
+            samples.append((row.file_id, observed, row.page_count, seconds, row.file_id in images))
         if redis is not None:
             try:
                 redis.set(key, samples, expiration=60)
             except Exception:
                 logger.warning("Could not cache PDF parse samples")
-    return [
-        seconds for sample_id, finished_at, seconds in samples if sample_id != file_id and after <= finished_at <= now
+    eligible = [
+        (pages, seconds, is_image)
+        for sample_id, observed, pages, seconds, is_image in samples
+        if sample_id != file_id and after <= observed <= now
     ]
-
-
-def _quartiles(
-    repo: KnowledgeFileParseAttemptRepository,
-    *,
-    dimension: str,
-    value: str,
-    file_id: int,
-    now: datetime,
-) -> Quartiles | None:
-    return sample_quartiles(_recent_durations(repo, dimension=dimension, value=value, file_id=file_id, now=now))
+    if dimension == "queue":
+        return sample_quartiles([seconds for _, seconds, _ in eligible])
+    return runtime_per_page_bounds(page_count, eligible, image=image)
 
 
 def record_pdf_parse_enqueue(
@@ -109,8 +111,8 @@ def record_pdf_parse_enqueue(
             if repo.by_dispatch_key(file_id, dispatch_key) is not None:
                 return True
             latest = repo.latest(file_id)
-            # Each image uses one page of the same engine's PDF timing samples, including on retry.
-            if is_parse_image(file.file_name):
+            image = is_parse_image(file.file_name)
+            if image:
                 page_count = 1
             # Legacy rows can have no digest. Count again if the bytes cannot be matched.
             if (
@@ -125,8 +127,10 @@ def record_pdf_parse_enqueue(
             now = _utc_now_for_db()
             estimate = None
             if page_count and queue_observed:
-                runtime = _quartiles(repo, dimension="engine", value=engine, file_id=file_id, now=now)
-                queue_time = _quartiles(repo, dimension="queue", value=queue, file_id=file_id, now=now)
+                runtime = _estimate_bounds(
+                    repo, dimension="engine", value=engine, file_id=file_id, now=now, page_count=page_count, image=image
+                )
+                queue_time = _estimate_bounds(repo, dimension="queue", value=queue, file_id=file_id, now=now)
                 estimate = initial_estimate(page_count, runtime=runtime, queue=queue_time)
             low, mid, high = estimate if estimate is not None else (None, None, None)
             repo.save(
@@ -197,7 +201,8 @@ def record_pdf_parse_engine(file_id: int, attempt_no: int, engine: str, *, page_
     try:
         with exact_tenant_filter(_tenant_id()), get_sync_db_session() as session:
             repo = KnowledgeFileParseAttemptRepository(session)
-            if repo.lock_space_parse_file(file_id) is None:
+            file = repo.lock_space_parse_file(file_id)
+            if file is None:
                 return
             attempt = repo.latest(file_id)
             if attempt is None or attempt.attempt_no != attempt_no or attempt.finished_at is not None:
@@ -205,7 +210,15 @@ def record_pdf_parse_engine(file_id: int, attempt_no: int, engine: str, *, page_
             attempt.engine = engine
             attempt.page_count = attempt.page_count or page_count
             if attempt.page_count:
-                runtime = _quartiles(repo, dimension="engine", value=engine, file_id=file_id, now=_utc_now_for_db())
+                runtime = _estimate_bounds(
+                    repo,
+                    dimension="engine",
+                    value=engine,
+                    file_id=file_id,
+                    now=_utc_now_for_db(),
+                    page_count=attempt.page_count,
+                    image=is_parse_image(file.file_name),
+                )
                 attempt.runtime_min_seconds, attempt.runtime_max_seconds = runtime_range(attempt.page_count, runtime)
             repo.save(attempt)
     except Exception:

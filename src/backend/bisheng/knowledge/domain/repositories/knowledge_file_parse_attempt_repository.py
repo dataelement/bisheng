@@ -6,7 +6,7 @@ from sqlmodel import Session, col, func, select
 from bisheng.knowledge.domain.models.knowledge import Knowledge, KnowledgeTypeEnum
 from bisheng.knowledge.domain.models.knowledge_file import FileSource, FileType, KnowledgeFile
 from bisheng.knowledge.domain.models.knowledge_file_parse_attempt import KnowledgeFileParseAttempt
-from bisheng.knowledge.domain.parse_eta_types import supports_parse_eta
+from bisheng.knowledge.domain.parse_eta_types import is_parse_image, supports_parse_eta
 
 
 class KnowledgeFileParseAttemptRepository:
@@ -85,4 +85,13 @@ class KnowledgeFileParseAttemptRepository:
         else:
             # DM8 represents booleans numerically and rejects IS 1.
             query = query.where(col(attempt.queue_observed) == true(), attempt.started_at >= attempt.enqueued_at)
-        return list(self.session.exec(query.order_by(col(attempt.finished_at).desc()).limit(100)).all())
+        limit = 500 if dimension == "engine" else 100
+        return list(self.session.exec(query.order_by(col(attempt.finished_at).desc()).limit(limit)).all())
+
+    def image_ids(self, attempts: list[KnowledgeFileParseAttempt]) -> set[int]:
+        # Only single-page attempts can be images. Fetch names once per cache fill.
+        ids = {row.file_id for row in attempts if row.page_count == 1}
+        if not ids:
+            return set()
+        query = select(KnowledgeFile.id, KnowledgeFile.file_name).where(col(KnowledgeFile.id).in_(ids))
+        return {file_id for file_id, name in self.session.exec(query) if is_parse_image(name)}
