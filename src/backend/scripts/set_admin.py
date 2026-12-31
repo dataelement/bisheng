@@ -177,7 +177,7 @@ async def set_admin(user_id: int, *, action: str = "grant", apply: bool | None =
 
 
 @asynccontextmanager
-async def maintenance_runtime():
+async def maintenance_runtime(*, with_resource_adapters: bool = False):
     from bisheng.common.services.config_service import settings
     from bisheng.core.context.manager import app_context, close_app_context, initialize_app_context
     from bisheng.core.openfga.manager import FGAManager
@@ -199,7 +199,12 @@ async def maintenance_runtime():
             FGAManager(settings.openfga, environment="production", instance_role="maintenance"),
             lazy=True,
         )
-        register_f048_permission_runtime_context(initialize_f048_background_runtime)
+        initializer = initialize_f048_background_runtime
+        if with_resource_adapters:
+            from bisheng.api.services.f048_permission_runtime import initialize_f048_worker_runtime
+
+            initializer = initialize_f048_worker_runtime
+        register_f048_permission_runtime_context(initializer)
         await get_f048_process_runtime()
         yield
     finally:

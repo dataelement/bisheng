@@ -208,3 +208,16 @@ def test_cli_preserves_employee_number(monkeypatch):
     assert script.main() == 0
     assert run.await_args.args[0].employee_no == "00002"
     assert not run.await_args.args[0].apply
+
+
+@pytest.mark.parametrize("kind", ["space", "folder"])
+async def test_preview_requests_business_resource_adapters(monkeypatch, kind):
+    @asynccontextmanager
+    async def maintenance_runtime(*, with_resource_adapters=False):
+        assert with_resource_adapters
+        yield
+
+    monkeypatch.setattr(script, "maintenance_runtime", maintenance_runtime)
+    monkeypatch.setattr(script, "transfer", AsyncMock())
+    args = SimpleNamespace(kind=kind, resource_id=11, employee_no="00007", apply=False)
+    assert await script._run(args) == 0

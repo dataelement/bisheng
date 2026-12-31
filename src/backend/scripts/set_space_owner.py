@@ -222,7 +222,7 @@ async def transfer(kind: str, resource_id: int, employee_no: str, *, apply: bool
 
 async def _run(args) -> int:
     try:
-        async with maintenance_runtime():
+        async with maintenance_runtime(with_resource_adapters=True):
             await transfer(
                 "knowledge_space" if args.kind == "space" else "folder",
                 args.resource_id,
