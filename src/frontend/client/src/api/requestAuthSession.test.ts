@@ -82,7 +82,7 @@ it.each([200, 401])('waits for the mobile Cookie update and retries the original
   Object.defineProperty(navigator, 'locks', { configurable: true, value: {
     request: (_name: unknown, _options: unknown, callback: () => unknown) => callback(),
   } });
-  const host = { ...metadata, refresh_mode: 'host' as const };
+  const host = { ...metadata, refresh_mode: 'host' as const, host_renewal: 'native' as const };
   platformAuth.snapshot = host;
   const refresh = jest.spyOn(platformAuth, 'refresh');
   const calls: unknown[] = [];

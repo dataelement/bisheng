@@ -47,7 +47,7 @@ it('retries an expired business request once after the shared refresh', async ()
 });
 it.each([200, 401])('stops after one mobile retry on a second HTTP %s expiry', async status => {
   const { default: request, platformAuth } = await import('./request');
-  const host = { ...metadata, refresh_mode: 'host' as const };
+  const host = { ...metadata, refresh_mode: 'host' as const, host_renewal: 'native' as const };
   platformAuth.snapshot = host;
   const previous = document.cookie.split('; ').find(value => value.startsWith('platform_session_hint='));
   document.cookie = `platform_session_hint=${host.session_id}; Path=/`;

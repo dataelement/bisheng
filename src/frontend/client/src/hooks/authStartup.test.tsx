@@ -131,6 +131,15 @@ const hostSession: AuthSessionMetadata = {
   access_expires_at: '2027-01-01T00:00:00Z', session_expires_at: '2027-02-01T00:00:00Z', refresh_expires_at: null,
 };
 
+it('keeps the loaded profile when only the access cookie changes', async () => {
+  mockSnapshot = hostSession;
+  mockInitialize.mockResolvedValue(hostSession);
+  mockGetUser.mockResolvedValue(profile('Alice'));
+  mount();
+  await screen.findByText('Alice|true');
+  await act(async () => { window.dispatchEvent(new Event('tokenUpdated')); });
+  expect(mockGetUser).toHaveBeenCalledTimes(1);
+});
 it('resumes identity and routes after the host replaces an expired cold WebView credential', async () => {
   mockHostPending = true;
   mockSnapshot = null;

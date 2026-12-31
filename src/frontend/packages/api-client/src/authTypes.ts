@@ -7,6 +7,7 @@ export interface AuthSessionMetadata {
   refresh_expires_at: string | null;
   session_expires_at: string;
   refresh_mode: 'cookie' | 'native' | 'host';
+  host_renewal?: 'native' | 'ticket';
   delivery_state: 'PENDING_WEB_BIND' | 'BOUND';
   csrf_token?: string;
   default_entry?: string;

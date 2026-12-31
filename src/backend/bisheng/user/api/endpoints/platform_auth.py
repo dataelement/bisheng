@@ -160,6 +160,9 @@ async def session(request: Request, response: Response):
     # transport changes who handles renewal, never the session or its identity.
     if not bearer and data.get("refresh_mode") == "native":
         data["refresh_mode"] = "host"
+        data["host_renewal"] = "native"
+    elif not bearer and data.get("refresh_mode") == "host":
+        data["host_renewal"] = "ticket"
     response.headers["Cache-Control"] = "no-store"
     data.pop("access_token", None)
     return resp_200(data)

@@ -19,7 +19,7 @@ const ok = (data: unknown) => ({ status: 200, data: { status_code: 200, data } }
 const failure = (code = 10651, status = 401) => ({ status,
   data: { status_code: code, data: { auth_reason: code === 10651 ? 'access_expired' : 'session_revoked', retryable: status === 503 } } });
 describe('mobile tokenUpdated recovery', () => {
-  const host = session(undefined, { refresh_mode: 'host', user: { id: 1 }, tenant: { id: 2 } });
+  const host = session(undefined, { refresh_mode: 'host', host_renewal: 'native', user: { id: 1 }, tenant: { id: 2 } });
   function mobile() {
     const transport = vi.fn<AuthTransport>().mockResolvedValue(ok({ ...host }));
     const notify = vi.fn();
@@ -48,6 +48,26 @@ describe('mobile tokenUpdated recovery', () => {
     expect(notify).toHaveBeenCalledOnce();
     expect(transport).not.toHaveBeenCalled();
     expect(vi.getTimerCount()).toBe(0);
+  });
+  it.each(['ticket', undefined] as const)('never waits for a ticket-only or unmarked host (%s)', async mode => {
+    const { auth, notify, recover } = mobile();
+    auth.snapshot = { ...host, auth_source: 'platform', host_renewal: mode };
+    expect(auth.captureHostRequest()).toBeUndefined();
+    expect(await recover()).toBe(false);
+    expect(notify).toHaveBeenCalledOnce();
+  });
+  it.each([false, true])('rechecks stale session failure when the update arrives first (cold=%s)', async cold => {
+    const { auth, transport, notify, recover, update } = mobile();
+    if (cold) auth.snapshot = null;
+    transport.mockResolvedValueOnce(failure());
+    const stale = auth.initialize(true);
+    const retry = cold ? undefined : recover();
+    update();
+    await expect(stale).resolves.toEqual(host);
+    if (retry) await expect(retry).resolves.toBe(true);
+    expect(auth.hostPending).toBe(false);
+    expect(notify).toHaveBeenCalledTimes(cold ? 0 : 1);
+    expect(transport.mock.calls.map(call => call[1])).toEqual(['/api/v1/auth/session', '/api/v1/auth/session']);
   });
   it('does not wait for tokenUpdated without the mobile bridge', async () => {
     const { auth, environment, transport, recover } = mobile();
@@ -117,7 +137,7 @@ describe('mobile tokenUpdated recovery', () => {
     vi.useFakeTimers();
     const { transport, update, recover } = mobile();
     const pending = recover();
-    await vi.advanceTimersByTimeAsync(10_000);
+    await vi.advanceTimersByTimeAsync(45_000);
     expect(await pending).toBe(false);
     update();
     expect(transport).not.toHaveBeenCalled();
@@ -304,6 +324,10 @@ it.each([10650, 10651])('recovers a cold mobile WebView without its expired Acce
   expect(transport.mock.calls).toEqual([['GET', '/api/v1/auth/session', undefined, undefined]]);
   expect(await auth.refresh()).toBe(false);
   expect(transport).toHaveBeenCalledOnce();
+  // A stale or rejected cookie after tokenUpdated must not start an event loop.
+  expect(await auth.initialize(true)).toBeNull();
+  expect(auth.hostPending).toBe(true);
+  expect(environment.requestHostRenewal).toHaveBeenCalledOnce();
 });
 
 it('detects the real mobile bridge and preserved hint when rebuilding the browser controller without Access', async () => {

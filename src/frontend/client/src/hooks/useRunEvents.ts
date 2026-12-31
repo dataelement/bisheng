@@ -21,7 +21,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { SSE } from 'sse.js';
 import { getRunEventsUrl } from '~/api/runApi';
-import { prepareBrowserHeaders } from '~/api/request';
+import { isAccessExpired } from '@bisheng/api-client';
+import { platformAuth, prepareBrowserHeaders } from '~/api/request';
 import { selectIsRunning, useRunStore, type RunEvent } from '~/store/runStore';
 
 // ---------------------------------------------------------------------------
@@ -241,36 +242,59 @@ export function openRunEventSource(
     let done = false;
     let failed = false;
     let httpFailure: RunEventHttpFailure | undefined;
+    let hostRequest: ReturnType<typeof platformAuth.captureHostRequest>;
+    let recovering = false;
+    let canRetry = true;
     const finish = () => {
-        if (done) return;
+        if (done || recovering) return;
         done = true;
         handlers.onClose(failed, httpFailure);
     };
+    const connect = async () => {
+        const headers = await prepareBrowserHeaders('GET', url, sse.headers);
+        if (done) return;
+        if (hostRequest) hostRequest();
+        else hostRequest = platformAuth.captureHostRequest();
+        sse.headers = { ...sse.headers, ...headers };
+        failed = false;
+        httpFailure = undefined;
+        recovering = false;
+        sse.stream();
+    };
     sse.addEventListener('message', (e: MessageEvent & { id?: string | null }) => {
         if (done) return;
+        canRetry = false;
         handlers.onFrame({ data: e.data, id: e.id ?? null });
     });
-    sse.addEventListener('error', (e: Event & { responseCode?: number }) => {
+    sse.addEventListener('error', async (e: Event & { responseCode?: number; data?: string }) => {
+        if (done || recovering) return;
         failed = true;
         // sse.js puts the HTTP status on the event; 0 means no answer (network).
         const status = typeof e?.responseCode === 'number' ? e.responseCode : 0;
         if (status > 0) httpFailure = { status };
+        if (status !== 401 || !canRetry || !hostRequest || !e.data) return;
+        try {
+            if (!isAccessExpired(JSON.parse(e.data))) return;
+            // Keep the follower open while sse.js closes the rejected handshake.
+            canRetry = false;
+            recovering = true;
+            if (await platformAuth.recoverExpiredAccess(hostRequest) && !done) return await connect();
+        } catch {
+            // An unreadable refusal or a changed session is terminal for this GET.
+        }
+        recovering = false;
+        failed = true;
+        finish();
     });
     sse.addEventListener('readystatechange', (e: Event & { readyState?: number }) => {
         // sse.js: 0 = connecting, 1 = open, 2 = closed.
         if (e?.readyState === 2) queueMicrotask(finish);
     });
-    void prepareBrowserHeaders('GET', url, sse.headers)
-        .then((headers) => {
-            if (done) return;
-            sse.headers = { ...sse.headers, ...headers };
-            sse.stream();
-        })
-        .catch(() => {
-            failed = true;
-            httpFailure = { status: null };
-            finish();
-        });
+    void connect().catch(() => {
+        failed = true;
+        httpFailure = { status: null };
+        finish();
+    });
     return {
         close: () => {
             done = true;

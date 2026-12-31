@@ -151,6 +151,7 @@ async def test_ticket_is_single_use_and_parent_revocation_applies(runtime, nativ
         assert not replay.headers.get_list("set-cookie")
         state = await client.get("/api/v1/auth/session")
         assert state.json()["data"]["refresh_mode"] == "host"
+        assert state.json()["data"]["host_renewal"] == "ticket"
         await service.logout(parent["access_token"])
         assert (await client.get("/api/v1/auth/session")).status_code == 401
 
@@ -403,6 +404,7 @@ async def test_native_cookie_probe_enabled_by_default_without_changing_old_clien
         ):
             data = (await client.get(url, headers=headers)).json()["data"]
             assert data["refresh_mode"] == ("native" if "Authorization" in headers else "host")
+            assert data.get("host_renewal") == (None if "Authorization" in headers else "native")
             assert data["session_id"] == sid and data["auth_source"] == "platform"
             assert "native_cookie_v1" not in data and "client_id" not in data
         response = await client.get(url, headers=probe)

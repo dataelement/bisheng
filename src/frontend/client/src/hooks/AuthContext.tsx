@@ -216,7 +216,6 @@ const AuthContextProvider = ({
     doSetError,
   ]);
 
-  const refetchUser = userQuery.refetch;
   useEffect(() => {
     let active = true;
     const handleTokenUpdate = () => {
@@ -226,7 +225,6 @@ const AuthContextProvider = ({
         setHostPending(platformAuth.hostPending);
         setAuthReady(!platformAuth.hostPending);
         setStartupFailed(false);
-        if (!platformAuth.hostPending) void refetchUser();
       }).catch(() => {
         if (active) { setStartupFailed(true); doSetError(translate('platformAuth.serviceUnavailable')); }
       });
@@ -238,7 +236,7 @@ const AuthContextProvider = ({
       active = false;
       window.removeEventListener('tokenUpdated', handleTokenUpdate);
     };
-  }, [refetchUser, doSetError, translate]);
+  }, [doSetError, translate]);
 
   // Consider "still loading" in two cases:
   // 1. The query hasn't completed yet (!isFetched)

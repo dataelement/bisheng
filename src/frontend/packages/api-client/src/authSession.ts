@@ -3,7 +3,8 @@ import { AuthSessionError, type AuthEvent, type AuthEnvironment, type AuthSessio
 
 const PREFIX = '/api/v1/auth/';
 const EARLY_REFRESH_MS = 86400000;
-const HOST_RENEWAL_TIMEOUT_MS = 10_000;
+// One deadline for the native probe, refresh and browser Cookie check (15 s each).
+const HOST_RENEWAL_TIMEOUT_MS = 45_000;
 type HostRequest = () => 'waiting' | 'updated' | 'verified';
 export const isPlatformAuthPath = (url: string): boolean => /\/api\/v1\/auth\//.test(url);
 function object(value: unknown): Record<string, unknown> {
@@ -139,12 +140,20 @@ export class BrowserAuthSession {
       const selected = this.environment.selectedSession();
       try {
         let data;
+        const observed = this.hostUpdate;
         try { data = await this.call('GET', 'session'); }
         catch (cause) {
-          if (!(cause instanceof AuthSessionError) || cause.code !== 10651) throw cause;
-          if (this.environment.hostOwned?.() && selected) throw cause;
-          const csrf = object(await this.call('GET', 'csrf')).csrf_token;
-          data = await this.call('POST', 'refresh', {}, String(csrf ?? ''));
+          if (!(cause instanceof AuthSessionError)) throw cause;
+          if (this.environment.hostOwned?.() && selected) {
+            // Android may deliver tokenUpdated while the old GET is still in flight.
+            if (cause.status !== 401 || observed === this.hostUpdate || epoch !== this.epoch ||
+              !isCurrent() || selected !== this.environment.selectedSession()) throw cause;
+            data = await this.call('GET', 'session');
+          } else {
+            if (cause.code !== 10651) throw cause;
+            const csrf = object(await this.call('GET', 'csrf')).csrf_token;
+            data = await this.call('POST', 'refresh', {}, String(csrf ?? ''));
+          }
         }
         const session = metadata(data);
         const binding = session.delivery_state === 'PENDING_WEB_BIND';
@@ -161,9 +170,12 @@ export class BrowserAuthSession {
       } catch (cause) {
         if (cause instanceof AuthSessionError && !cause.retryable && cause.status === 401) {
           if (this.environment.hostOwned?.() && selected && epoch === this.epoch && isCurrent() && this.environment.selectedSession() === selected) {
+            // A failed verification after tokenUpdated stays pending until a new
+            // host update or a manual retry. Do not bounce another request back.
+            const notify = !this.hostPending && !this.hostRenewal;
             this.hostPending = true;
             this.initialized = true;
-            if (!this.hostRenewal) this.environment.requestHostRenewal?.();
+            if (notify) this.environment.requestHostRenewal?.();
             this.emit();
             return null;
           }
@@ -188,13 +200,14 @@ export class BrowserAuthSession {
   /** Pin the sending identity and notice a native update that beats the HTTP error. */
   captureHostRequest(): HostRequest | undefined {
     const original = this.snapshot;
-    if (original?.refresh_mode !== 'host' || original.auth_source === 'legacy_dsh' || !this.environment.hostOwned?.()) return;
+    if (original?.refresh_mode !== 'host' || original.host_renewal !== 'native' ||
+      original.auth_source === 'legacy_dsh' || !this.environment.hostOwned?.()) return;
     const epoch = this.epoch;
     const update = this.hostUpdate;
     return () => {
       const current = this.snapshot;
       if (epoch !== this.epoch || this.requiresReload || !this.environment.hostOwned?.()
-        || current?.refresh_mode !== 'host' || current.delivery_state !== 'BOUND'
+        || current?.refresh_mode !== 'host' || current.host_renewal !== 'native' || current.delivery_state !== 'BOUND'
         || this.environment.selectedSession() !== original.session_id || current.session_id !== original.session_id
         || current.user?.id !== original.user?.id || current.tenant?.id !== original.tenant?.id) {
         throw new AuthSessionError(409, 10658, 'session_changed', false);
