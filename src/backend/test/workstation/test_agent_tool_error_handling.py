@@ -1,5 +1,6 @@
 """A tool failure becomes an error ToolMessage via ``_handle_agent_tool_error`` instead of aborting the agent."""
 
+import json
 from typing import Any
 
 from langchain_core.callbacks import CallbackManagerForLLMRun
@@ -60,7 +61,7 @@ async def test_agent_survives_tool_error():
     tool_msgs = [m for m in msgs if isinstance(m, ToolMessage)]
     assert len(tool_msgs) == 1
     assert tool_msgs[0].status == "error"
-    assert "403" in tool_msgs[0].content
+    assert json.loads(tool_msgs[0].content) == {"error": "Tool execution failed."}
 
     # The loop continued past the error to a final assistant answer.
     assert isinstance(msgs[-1], AIMessage)
@@ -70,12 +71,12 @@ async def test_agent_survives_tool_error():
 def test_handle_agent_tool_error_returns_string():
     msg = _handle_agent_tool_error(Exception("boom"))
     assert isinstance(msg, str)
-    assert "boom" in msg
+    assert json.loads(msg) == {"error": "Tool execution failed."}
 
 
 def test_extract_tool_error_from_error_message():
     tm = ToolMessage(content="工具执行失败: boom", tool_call_id="x", status="error")
-    assert _extract_tool_error(tm) == "工具执行失败: boom"
+    assert _extract_tool_error(tm) == "Tool execution failed."
 
 
 def test_extract_tool_error_none_on_success():

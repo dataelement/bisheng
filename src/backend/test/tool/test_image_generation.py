@@ -13,7 +13,7 @@ import pytest
 from PIL import Image
 
 from bisheng_langchain.gpts.load_tools import load_tools
-from bisheng_langchain.gpts.tools.image_generation.tool import ImageGenerationError
+from bisheng_langchain.gpts.tools.image_generation.tool import MAX_INPUT_COUNT, ImageEditRejected, ImageGenerationError
 
 
 @pytest.fixture
@@ -394,10 +394,12 @@ async def image_executor(upstream, monkeypatch):
         await redis.aclose()
 
 
-async def test_edit_uses_original_bytes_in_order_and_recovers_without_resubmission(upstream, image_executor):
+@pytest.mark.parametrize("model", ["gpt-image-2.5-flare", "gateway/brand-poster-v2"])
+async def test_edit_uses_original_bytes_in_order_and_recovers_without_resubmission(upstream, image_executor, model):
     import asyncio
 
     ctx = image_executor
+    ctx.group.extra = json.dumps({**json.loads(ctx.group.extra), "model": model})
     args = {"query": "海报", "image_refs": ctx.session.refs}
     first, duplicate = await asyncio.gather(
         ctx.instance.ainvoke(args), ctx.instance.ainvoke(args), return_exceptions=True
@@ -410,7 +412,7 @@ async def test_edit_uses_original_bytes_in_order_and_recovers_without_resubmissi
             "/v1/images/edits",
             "Bearer test-image-key",
             [
-                ("model", None, b"gpt-image-2.5-flare"),
+                ("model", None, model.encode()),
                 ("prompt", None, "海报".encode()),
                 ("image[]", "image-1.png", ctx.sources[0]),
                 ("image[]", "image-2.jpg", ctx.sources[1]),
@@ -435,10 +437,6 @@ async def test_image_precheck_stops_before_submission_or_charge(upstream, image_
     for query in ("合并图 1 和图 3", "原图 data:image/jpeg;base64,YQ==", "编辑 /img?X-Amz-Signature=abc"):
         with pytest.raises(ImageGenerationError):
             await ctx.instance.ainvoke({"query": query, "image_refs": refs})
-    ctx.group.extra = json.dumps({**json.loads(ctx.group.extra), "model": "unknown"})
-    with pytest.raises(ImageGenerationError):
-        await ctx.instance.ainvoke({"query": "poster", "image_refs": refs})
-    ctx.group.extra = json.dumps({**json.loads(ctx.group.extra), "model": "gpt-image-2.5-flare"})
     ctx.sources[1] = b"broken"
     with pytest.raises(ImageGenerationError):
         await ctx.instance.ainvoke({"query": "poster", "image_refs": refs})
@@ -499,13 +497,55 @@ async def test_sync_workflow_executes_bound_tool_and_returns_ordered_files(upstr
     image_executor.settle.assert_awaited_once()
 
 
-@pytest.mark.parametrize("failure", ["rejected", "timeout", "partial", "storage"])
+@pytest.mark.parametrize("count", [1, MAX_INPUT_COUNT])
+def test_custom_model_accepts_single_image_and_platform_limit(upstream, count):
+    upstream["body"] = {"data": [{"b64_json": base64.b64encode(upstream["png"]).decode()}]}
+    instance = tool(
+        upstream,
+        model="custom-alias",
+        resolve_images=lambda refs: [upstream["png"]] * len(refs),
+        save_images=lambda images: "saved",
+    )
+    assert instance.invoke({"query": "poster", "image_refs": [str(i) for i in range(count)]}) == "saved"
+    (request,) = upstream["calls"]
+    assert request[0] == "/v1/images/edits"
+    assert [part[2] for part in request[2] if part[0] == "image[]"] == [upstream["png"]] * count
+
+
+@pytest.mark.parametrize(("status", "count"), [(400, 2), (404, 1), (405, 1), (200, 2)])
+async def test_edit_rejection_is_explicit_and_never_falls_back(upstream, image_executor, status, count):
+    ctx = image_executor
+    ctx.group.extra = json.dumps({**json.loads(ctx.group.extra), "model": "custom-alias"})
+    ctx.session.inputs = ctx.session.inputs[:count]
+    upstream["status"] = status
+    upstream["body"] = {"error": {"code": "unsupported_model", "message": "private test-image-key"}}
+    if status == 404:
+        upstream["body"] = {"detail": "private route not found"}
+    args = {"query": "poster", "image_refs": ctx.session.refs}
+    with pytest.raises(ImageEditRejected) as error:
+        await ctx.instance.ainvoke(args)
+    message = str(error.value)
+    assert "参考图" in message and "/images/edits" in message
+    assert f"HTTP {status}" in message and "req-local" in message
+    if status != 404:
+        assert "unsupported_model" in message
+    assert "test-image-key" not in message and "private" not in message
+    with pytest.raises(ImageGenerationError):
+        await ctx.instance.ainvoke(args)
+    with pytest.raises(ImageGenerationError):
+        await ctx.instance.ainvoke({"query": args["query"]})
+    assert [call[0] for call in upstream["calls"]] == ["/v1/images/edits"]
+    assert [part[2] for part in upstream["calls"][0][2] if part[0] == "image[]"] == ctx.sources[:count]
+    ctx.publish.assert_not_called()
+    ctx.prepare.assert_awaited_once()
+    ctx.settle.assert_awaited_once_with(ctx.prepare.side_effect(**ctx.prepare.call_args.kwargs), result="failed")
+
+
+@pytest.mark.parametrize("failure", ["timeout", "partial", "storage"])
 async def test_image_incomplete_never_retries_or_delivers_partial_batch(upstream, image_executor, failure, monkeypatch):
     import httpx
 
     ctx = image_executor
-    if failure == "rejected":
-        upstream["status"] = 400
     if failure == "partial":
         upstream["body"]["data"][1]["b64_json"] = "not an image"
     if failure == "storage":
@@ -559,12 +599,11 @@ async def test_permission_rechecked_after_waiting_and_before_preparing(image_exe
     assert not upstream["calls"]
 
 
-async def test_edit_preflight_and_deferred_binding(image_executor, upstream, monkeypatch):
+async def test_edit_preflight_and_deferred_binding(image_executor, upstream):
     from dataclasses import replace
     from unittest.mock import AsyncMock
 
     from bisheng.linsight.domain.services.deferred_tools_middleware import DeferredToolPool
-    from bisheng_langchain.gpts.tools.image_generation import tool as adapter
 
     ctx = image_executor
     entry = type("Entry", (), {"tool_key": "dalle_image_generator"})()
@@ -575,10 +614,8 @@ async def test_edit_preflight_and_deferred_binding(image_executor, upstream, mon
     assert session.refs[0] in tool.description and session.refs[0] not in ctx.instance.description
     with pytest.raises(ImageGenerationError):
         await tool.ainvoke({"query": "poster", "image_refs": ctx.session.refs})
-    with monkeypatch.context() as patch:
-        patch.setitem(adapter.EDIT_CAPABILITIES, "gpt-image-2.5-flare", 1)
-        with pytest.raises(ImageGenerationError, match="1 张"):
-            await tool.ainvoke({"query": "poster", "image_refs": session.refs})
+    with pytest.raises(ImageGenerationError, match=f"{MAX_INPUT_COUNT} 张"):
+        await tool.ainvoke({"query": "poster", "image_refs": session.refs[:1] * (MAX_INPUT_COUNT + 1)})
     ctx.prepare.assert_not_awaited()
     assert not upstream["calls"]
 

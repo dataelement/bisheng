@@ -23,7 +23,6 @@ MAX_INPUT_BYTES = 10 * 1024 * 1024
 MAX_INPUT_TOTAL = 32 * 1024 * 1024
 MAX_INPUT_PIXELS = 24_000_000
 MAX_INPUT_COUNT = 8
-EDIT_CAPABILITIES = {"gpt-image-2.5-flare": MAX_INPUT_COUNT}
 EXTENSIONS = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}
 IMAGE_DESCRIPTION = (
     "根据提示词生成图像。上色、修改或合成时按用户选择的图序传入所有原图，并说明各图用途。"
@@ -34,6 +33,10 @@ OMITTED = object()
 
 class ImageGenerationError(ValueError):
     """Safe failure text without upstream bodies or credentials."""
+
+
+class ImageEditRejected(ImageGenerationError):
+    """The configured service rejected an edit. Never retry as text-only generation."""
 
 
 def normalize_image_config(value: dict, *, legacy: bool = True) -> dict[str, str]:
@@ -138,11 +141,8 @@ class ImageGenerationTool(BaseTool):
             return []
         if not isinstance(image_refs, list) or not image_refs or not all(isinstance(x, str) and x for x in image_refs):
             raise ImageGenerationError("参考图为空或无效，请重新选择。")
-        limit = EDIT_CAPABILITIES.get(self.image_config["model"])
-        if not limit:
-            raise ImageGenerationError("当前配置未确认支持参考图，请切换支持编辑的配置后重新发起。")
-        if len(image_refs) > limit:
-            raise ImageGenerationError(f"当前配置最多支持 {limit} 张参考图，请减少图片后重新发起。")
+        if len(image_refs) > MAX_INPUT_COUNT:
+            raise ImageGenerationError(f"一次最多支持 {MAX_INPUT_COUNT} 张参考图，请减少图片后重新发起。")
         if self.resolve_images is None or self.save_images is None:
             raise ImageGenerationError("当前入口不支持参考图，请升级后重新选择。")
         result = []
@@ -160,7 +160,7 @@ class ImageGenerationTool(BaseTool):
             raise ImageGenerationError("部分参考图不可用，请重新选择。")
         return result
 
-    def _read_response(self, response: httpx.Response, started: float) -> bytes:
+    def _read_response(self, response: httpx.Response, started: float, *, editing: bool) -> list | None:
         limit = MAX_RESPONSE_BYTES if response.is_success else 64 * 1024
         data = bytearray()
         for chunk in response.iter_bytes():
@@ -171,15 +171,16 @@ class ImageGenerationTool(BaseTool):
                     break  # Error bodies are optional; preserve the HTTP status.
                 raise ImageGenerationError("Image service response exceeds the size limit.")
             data.extend(chunk)
-        if not response.is_success:
+        try:
+            payload = json.loads(data)
+        except ValueError:
+            payload = None
+        error = payload.get("error") if isinstance(payload, dict) else None
+        items = payload.get("data") if isinstance(payload, dict) else None
+        if not response.is_success or (editing and (error or not items)):
             details = [f"HTTP {response.status_code}"]
-            try:
-                payload = json.loads(data)
-                code = payload.get("error", {}).get("code")
-            except (ValueError, AttributeError):
-                code = None
             for label, value in (
-                ("code", code),
+                ("code", error.get("code") if isinstance(error, dict) else None),
                 ("request_id", response.headers.get("x-request-id") or response.headers.get("x-tt-logid")),
             ):
                 if (
@@ -188,12 +189,16 @@ class ImageGenerationTool(BaseTool):
                     and self.image_config["openai_api_key"] not in value
                 ):
                     details.append(f"{label}={value}")
+            if editing:
+                raise ImageEditRejected(
+                    f"参考图编辑请求失败（/images/edits，{', '.join(details)}）。"
+                    "请确认图像服务和模型支持图片编辑及所选图片的数量和格式。"
+                )
             raise ImageGenerationError(f"Image service rejected the request ({'; '.join(details)}).")
-        return bytes(data)
+        return items
 
-    def _results(self, raw: bytes) -> str:
+    def _results(self, items: list | None) -> str:
         try:
-            items = json.loads(raw)["data"]
             if not isinstance(items, list) or not items or len(items) > 32:
                 raise ValueError
             images = []
@@ -270,7 +275,7 @@ class ImageGenerationTool(BaseTool):
                     headers={"Authorization": f"Bearer {conf['openai_api_key']}"},
                     **payload,
                 ) as response:
-                    raw = self._read_response(response, started)
+                    items = self._read_response(response, started, editing=bool(images))
         except (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout, httpx.InvalidURL):
             raise ImageNotSubmitted("图像服务连接失败，本次未提交。请检查配置后重试。") from None
         except httpx.TimeoutException:
@@ -281,7 +286,7 @@ class ImageGenerationTool(BaseTool):
                 raise
             logger.warning("Image service request failed (%s)", type(error).__name__)
             raise ImageOutcomeUnknown("Image service request failed. 请先核实结果，勿自动重试。") from None
-        return self._results(raw)
+        return self._results(items)
 
     async def _arun(self, query: str, **kwargs) -> str:
         return await asyncio.to_thread(self._run, query, **kwargs)

@@ -13,17 +13,17 @@ v3.2.0-beta2 · [规格](spec.md) · [设计](design.md)
 
 ## 自检影响
 
-APP-007、E2E-071，按现有清单更新，无新增自检编号。
+APP-007 保留纯文生图自检。E2E-071 增加自定义模型别名和编辑接口拒绝的验收步骤，无新增自检编号。MDL-020、MDL-025、WS-025 命中同文件，日常回复、标题生成和联网引用的自检逻辑不变。
 
 ## Tasks
 
 后端路径以 src/backend 为根，其他路径相对仓库。先完成测试，再落地对应功能。共享 ToolExecutor 分别扩展预置和个人模式，用户身份、工具 ID、权限、计费契约继续沿用。
 
-- [x] **T001** 测试　受控 HTTP 端点核对文字、multipart 顺序与旧名，模拟损坏、无权、重试、超时并断言外发与结算次数。
+- [x] **T001** 测试　受控 HTTP 端点核对纯文、模型别名、multipart 顺序与旧名，模拟损坏、无权、上游拒绝、重投和超时并断言外发与结算次数。
   **文件** `test/tool/test_image_generation.py、test/tool/test_tool_executor_billing.py`。依赖: 无。
   覆盖 AC: AC-01, AC-02, AC-03, AC-05, AC-16, AC-19, AC-20, AC-21, AC-22, AC-23, AC-24
 
-- [x] **T002** 后端 Domain　新增 image_refs 解析与受信回调，先校验再占位、准备计费、提交和保存，原调用号结算。保留文本和原记录。
+- [x] **T002** 后端 Domain　新增 image_refs 解析与受信回调，先校验再占位、准备计费、提交和保存，原调用号结算。保留纯文请求和原记录。有效参考图沿用原配置直发 `/images/edits`，拒绝时明确报错，不重试或降级。
   **文件** `bisheng_langchain/gpts/{load_tools.py,tools/image_generation/tool.py}、bisheng/tool/domain/services/{executor,image_runtime}.py、bisheng/database/data/t_gpts_tools.json、bisheng/dsh/domain/services/tool_billing.py`。依赖: T001。
 
 - [x] **T003** 测试　验证非视觉主模型、按需装配、批次、上下游文件、历史和临时会话、旧名、任务原主体及 Work 撤权。
@@ -56,5 +56,7 @@ APP-007、E2E-071，按现有清单更新，无新增自检编号。
 2026-12-30 复核 T001 至 T009。同步与异步路径共用 ImageSession，工作区、助手和工作流新增独立的 image_files.py。装配、受控 HTTP、开放任务、文件回传、界面组件与自检均有自动化证据。重投测试发现新图无法读取旧结果，已补登记并复验。旧计费夹具改用当前用户策略与回执接口。未改用户确认的验收口径。
 
 2026-12-30 第二轮[逐条复核](../tools-review.md)覆盖目录与旧名、附件重试、版本和图序、技能与文件绑定、重复投递、计费与撤权。修复已回归，详见[验证记录](../tools-validation.md)。
+
+2026-12-31 按用户要求更新 T001、T002 对应的 AC-20，移除模型名白名单。编辑失败提示经工具错误中间件传给模型，实时工具卡与历史回放共用同一条安全提示。见[本地回归证据](e2e-checklist.md)。
 
 - [ ] T006 浏览器运行输入到输出并复查旧流程。T007 在真实模型下核对外发和历史编辑。按 [F028 联调清单](e2e-checklist.md) 记录上游、文件和账本。

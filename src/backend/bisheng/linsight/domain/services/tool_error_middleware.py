@@ -20,12 +20,15 @@ Not converted:
 
 from __future__ import annotations
 
+import json
+
 from langchain.agents.middleware import AgentMiddleware
 from langchain_core.messages import ToolMessage
 from langgraph.errors import GraphBubbleUp
 from loguru import logger
 
-from bisheng.common.services.failure_context import FailureContextAdapter
+from bisheng.common.services.failure_context import IMAGE_EDIT_FAILURE, FailureContextAdapter
+from bisheng_langchain.gpts.tools.image_generation.tool import ImageEditRejected
 
 _PASSTHROUGH_TOOLS = frozenset({"task"})
 
@@ -34,9 +37,15 @@ def _error_message(request, exc: Exception) -> ToolMessage:
     call = request.tool_call or {}
     name = call.get("name") or ""
     logger.opt(exception=exc).warning("tool {} failed; the error goes back to the agent", name)
-    detail = str(exc).strip() if isinstance(exc, PermissionError) else ""
-    reference = FailureContextAdapter.safe_detail(exc)
-    content = f"工具 {name} 调用失败：{detail}（{reference}）" if detail else f"工具 {name} 调用失败：{reference}"
+    if isinstance(exc, ImageEditRejected):
+        # The event stream keeps only content. A structured error survives projection and replay.
+        content = json.dumps(
+            {"error": IMAGE_EDIT_FAILURE, "reference_id": FailureContextAdapter.reference(exc)}, ensure_ascii=False
+        )
+    else:
+        detail = str(exc).strip() if isinstance(exc, PermissionError) else ""
+        reference = FailureContextAdapter.safe_detail(exc)
+        content = f"工具 {name} 调用失败：{detail}（{reference}）" if detail else f"工具 {name} 调用失败：{reference}"
     return ToolMessage(content=content, tool_call_id=call.get("id") or "", name=name, status="error")
 
 

@@ -541,7 +541,7 @@ def _extract_tool_error(raw_output) -> str | None:
     items = payload if isinstance(payload, list) else [payload]
     for item in items:
         if isinstance(item, dict) and (item.get("error") or item.get("状态") == "失败"):
-            return "Tool execution failed."
+            return FailureContextAdapter.public_tool_error(item.get("error"))
     if getattr(raw_output, "status", None) == "error":
         return "Tool execution failed."
     return None

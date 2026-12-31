@@ -71,10 +71,40 @@ def test_daily_tool_error_is_safe_structured_soft_failure():
     assert chat._extract_tool_error(message) == payload["error"]
 
 
-async def test_partial_knowledge_failure_preserves_docs_and_safe_source():
+def test_only_the_fixed_image_edit_error_reaches_live_and_replayed_tool_cards():
+    from bisheng.common.services.failure_context import IMAGE_EDIT_FAILURE
+
+    chat = _chat({"_extract_tool_error"})
+    namespace = _namespace()
+    namespace["_message_base_fields"] = lambda row: {"id": row.id}
+    helpers = _load(
+        "workstation/domain/services/chat_helpers.py",
+        {"_format_new_message", "_normalise_agent_message_content"},
+        namespace,
+    )
+    for error, expected in (
+        (IMAGE_EDIT_FAILURE, IMAGE_EDIT_FAILURE),
+        (IMAGE_EDIT_FAILURE + SECRET, "Tool execution failed."),
+    ):
+        result = {"error": error}
+        assert chat._extract_tool_error(json.dumps(result)) == expected
+        event = {"type": "tool_call", "error": error, "results": result}
+        row = SimpleNamespace(
+            id=1, category="agent_answer", type="end", extra=None, message=json.dumps({"events": [event]})
+        )
+        replay = helpers._format_new_message(row)
+        assert replay["message"]["events"][0]["error"] == expected
+        assert SECRET not in json.dumps(replay)
+
+
+async def test_partial_knowledge_failure_preserves_docs_and_safe_source(monkeypatch):
+    from bisheng.knowledge.domain.repositories.retrieval_file_repository import KnowledgeRetrievalFileRepository
+
+    monkeypatch.setattr(KnowledgeRetrievalFileRepository, "aload_actual_types", AsyncMock(return_value={1: 0, 2: 0}))
     namespace = _namespace()
     vectorstore = {"milvus": object(), "es": None, "knowledge": SimpleNamespace(name="visible")}
     namespace.update(
+        get_async_db_session=MagicMock(),
         KnowledgeRag=SimpleNamespace(
             get_multi_knowledge_vectorstore=AsyncMock(side_effect=[RedisConnectionError(SECRET), {2: vectorstore}])
         ),
