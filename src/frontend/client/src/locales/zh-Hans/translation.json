@@ -1910,9 +1910,8 @@
   "com_skill_center_error_storage": "操作失败，请重试。",
   "com_skill_center_error_platform": "账号可用技能加载失败，已保存的个人技能仍可查看。",
   "com_skill_center_group_created": "我创建的",
-  "com_skill_center_group_platform": "企业提供",
-  "com_skill_center_from_me": "来自我",
-  "com_skill_center_from_platform": "来自企业",
+  "com_skill_center_group_platform": "企业技能",
+  "com_skill_center_show_all": "查看全部 {{count}} 个技能",
   "com_skill_center_more": "更多操作",
   "modelPicker": {
     "unknownProvider": "其他提供方",
@@ -2055,6 +2054,12 @@
     }
   },
   "com_capability_center": {
+    "no_results": "没有找到相关工具或技能",
+    "name_separator": "、",
+    "includes": "包含：{{names}}",
+    "included_tools": "包含的工具",
+    "not_opened": "未打开",
+    "partly_opened_hint": "关闭后再打开，可以使用全部工具。",
     "tool": "工具",
     "availability_failed": "保存失败，请重试。",
     "web_search_setting": "启用联网搜索",
@@ -2112,9 +2117,9 @@
     "scenario_inventory": "库存查询",
     "allow_in_chat": "允许在对话中选用",
     "default_on": "默认开启",
-    "caption_tool": "打开后，工具会出现在对话输入框的工具菜单里，可以勾选使用。没有勾选的已打开工具，AI 会在需要时自行查找使用；联网搜索和代码执行器需要勾选才会使用。",
-    "caption_skill": "打开的技能，AI 会在需要时使用；在对话输入框里勾选的技能会被优先使用。关闭后，AI 不会使用它。",
-    "caption_all": "打开的工具和技能可以在对话输入框里勾选。没有勾选的已打开项，AI 也会在需要时使用（联网搜索和代码执行器除外）；关闭后，AI 不会使用。",
+    "caption_tool": "打开后，AI 会在需要时使用，也可以在对话输入框里勾选；关闭后，AI 不会使用。联网搜索和代码执行器需要勾选才会使用。",
+    "caption_skill": "打开后，AI 会在需要时使用，在对话输入框里勾选的会优先使用；关闭后，AI 不会使用。",
+    "caption_all": "打开后，AI 会在需要时使用，也可以在对话输入框里勾选；关闭后，AI 不会使用。联网搜索和代码执行器需要勾选才会使用。",
     "migrating": "工具与技能的升级还没有完成，开关暂时按升级前的状态显示。"
   },
   "com_builtin_skills": {

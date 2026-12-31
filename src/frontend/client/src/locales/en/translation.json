@@ -1911,9 +1911,8 @@
   "com_skill_center_error_storage": "That did not go through. Try again.",
   "com_skill_center_error_platform": "Account skills could not be loaded. Saved personal skills are still available to view.",
   "com_skill_center_group_created": "Created by you",
-  "com_skill_center_group_platform": "Provided by your organization",
-  "com_skill_center_from_me": "by you",
-  "com_skill_center_from_platform": "from your organization",
+  "com_skill_center_group_platform": "Organization skills",
+  "com_skill_center_show_all": "View all {{count}} skills",
   "com_skill_center_more": "More actions",
   "modelPicker": {
     "unknownProvider": "Other providers",
@@ -2056,6 +2055,12 @@
     }
   },
   "com_capability_center": {
+    "no_results": "No matching tools or skills",
+    "name_separator": ", ",
+    "includes": "Includes: {{names}}",
+    "included_tools": "Included tools",
+    "not_opened": "Off",
+    "partly_opened_hint": "Turn this off and on again to use all tools.",
     "tool": "Tools",
     "availability_failed": "Could not save. Try again.",
     "web_search_setting": "Enable web search",
@@ -2113,9 +2118,9 @@
     "scenario_inventory": "Inventory lookup",
     "allow_in_chat": "Allow in chat",
     "default_on": "On by default",
-    "caption_tool": "Turned-on tools appear in the tools menu of the chat box, where you can select them. AI can also find and use turned-on tools that you did not select when it needs them. Web search and the code executor are used only when you select them.",
-    "caption_skill": "AI uses turned-on skills when it needs them, and uses the skills you select in the chat box first. AI does not use a skill that is turned off.",
-    "caption_all": "You can select turned-on tools and skills in the chat box. AI can also use turned-on items that you did not select when it needs them, except web search and the code executor. AI does not use items that are turned off.",
+    "caption_tool": "AI uses turned-on tools when it needs them, and you can select them in the chat box; it does not use tools that are turned off. Web search and the code executor are used only when you select them.",
+    "caption_skill": "AI uses turned-on skills when it needs them, and uses the ones you select in the chat box first. It does not use skills that are turned off.",
+    "caption_all": "AI uses turned-on items when it needs them, and you can select them in the chat box; it does not use items that are turned off. Web search and the code executor are used only when you select them.",
     "migrating": "The tools and skills upgrade is not finished yet. Switches show their state from before the upgrade for now."
   },
   "com_builtin_skills": {

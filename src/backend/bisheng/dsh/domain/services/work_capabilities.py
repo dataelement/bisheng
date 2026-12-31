@@ -61,6 +61,7 @@ class WorkCapabilitiesService:
             UserToolAvailabilityService,
             ausage_modes_migrated,
             is_opened,
+            switch_of,
             usage_mode_of,
         )
 
@@ -71,7 +72,8 @@ class WorkCapabilitiesService:
             tool.id
             for group in groups
             for tool in group.children or []
-            if tool.id in permitted and is_opened(usage_mode_of(group), explicit.get(tool.id), migrated)
+            if tool.id in permitted
+            and is_opened(usage_mode_of(group), switch_of(explicit, tool.id, group.id), migrated)
         }
         extra = {tool_id for tool_id, tool in permitted.items() if tool.tool_key == DEDICATED_ENTRY_TOOL_KEY}
         skills = list((await self._skills()).values())

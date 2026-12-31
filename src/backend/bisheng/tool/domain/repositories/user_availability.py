@@ -1,7 +1,8 @@
 """Durable per-account availability, scoped by the authenticated tenant.
 
 A record means the user switched the item (``"true"`` / ``"false"``); no record
-means the usage mode decides (F006 design decision 3).
+means the usage mode decides (F006 design decision 3). A key ends in a tool id, or in
+``group-<id>`` for the switch of a whole tool group (F030).
 """
 
 from datetime import datetime
@@ -15,14 +16,22 @@ from bisheng.core.context.tenant import get_current_tenant_id, is_tenant_filter_
 from bisheng.core.database import get_async_db_session, get_sync_db_session
 
 _PAGE = 1000
+_GROUP = "group-"
 
 
-def _states(prefix: str, rows) -> dict[int, bool]:
-    states = {}
+def group_key(group_id: int) -> str:
+    """The record suffix, and the ``explicit_states`` key, of a whole tool group's switch."""
+    return f"{_GROUP}{group_id}"
+
+
+def _states(prefix: str, rows) -> dict[int | str, bool]:
+    states: dict[int | str, bool] = {}
     for key, value in rows:
         suffix = key[len(prefix) :]
         if suffix.isdecimal():
             states[int(suffix)] = value != "false"
+        elif suffix.startswith(_GROUP):
+            states[suffix] = value != "false"
     return states
 
 
@@ -39,13 +48,13 @@ class UserToolAvailabilityRepository:
         user_prefix = self.prefix(1)
         return user_prefix[: -len("1:")]
 
-    async def explicit_states(self, user_id: int) -> dict[int, bool]:
+    async def explicit_states(self, user_id: int) -> dict[int | str, bool]:
         prefix = self.prefix(user_id)
         async with get_async_db_session() as session:
             rows = await session.exec(select(Config.key, Config.value).where(Config.key.startswith(prefix)))
             return _states(prefix, rows)
 
-    def explicit_states_sync(self, user_id: int) -> dict[int, bool]:
+    def explicit_states_sync(self, user_id: int) -> dict[int | str, bool]:
         prefix = self.prefix(user_id)
         with get_sync_db_session() as session:
             return _states(prefix, session.exec(select(Config.key, Config.value).where(Config.key.startswith(prefix))))
@@ -56,8 +65,8 @@ class UserToolAvailabilityRepository:
             value = session.exec(select(Config.value).where(Config.key == key)).first()
         return None if value is None else value != "false"
 
-    async def save(self, user_id: int, tool_id: int, enabled: bool):
-        key = f"{self.prefix(user_id)}{tool_id}"
+    async def save(self, user_id: int, item: int | str, enabled: bool):
+        key = f"{self.prefix(user_id)}{item}"
         async with get_async_db_session() as session:
             for attempt in range(2):
                 row = (await session.exec(select(Config).where(Config.key == key).with_for_update())).first()

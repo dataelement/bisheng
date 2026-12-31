@@ -5621,7 +5621,7 @@
       "ops_key": null,
       "fix_hint": "到「构建 → 工具」的「联网搜索」里检查服务商和 API key。API key 正确仍然失败时，请运维确认服务器能访问外网搜索接口。",
       "check": "前置：GptsToolsDao.aget_tool_by_tool_key('web_search') 存在且已配 key，未配置时报『未启用』。再读联网搜索工具组的使用方式和自检账号的个人开关（is_opened）：升级环境里联网搜索可能是「用户自选」，自检账号没有打开过，执行器会拒绝，所以这时临时给自检账号写个人开关「打开」，结束时还原。以自检账号调 chat/completions，tools=[{id, tool_key:'web_search', type:'tool'}]，text='__selfcheck__ 联网搜索今天的一条新闻, 并标出来源'；事件流中要求出现工具调用，答案带引用角标。",
-      "writes": "1 个会话。清理：DELETE /api/v1/chat/{chat_id}。联网搜索没有为自检账号打开时，临时写 1 条个人开关（config 表 user-tool-availability:<租户>:<自检账号>:<工具 id>），结束时删除；原来是「关闭」的改回「关闭」。",
+      "writes": "1 个会话。清理：DELETE /api/v1/chat/{chat_id}。联网搜索没有为自检账号打开时，临时写 1 条个人开关（config 表 user-tool-availability:<租户>:<自检账号>:group-<工具组 id>），结束时删除；原来是「关闭」的改回「关闭」。",
       "reason": "",
       "code_refs": [
         "src/backend/bisheng/selfcheck/domain/checks/ws/chat.py:229-307",

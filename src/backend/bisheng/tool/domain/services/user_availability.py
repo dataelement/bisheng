@@ -2,11 +2,12 @@
 
 F006: a tool or skill is *opened* for a user when its usage mode is auto, or the
 user switched it on, or the user never switched it and the mode is default.
+F030: the user switches a whole tool group; that record decides for all its tools.
 """
 
 from typing import Literal
 
-from bisheng.tool.domain.repositories.user_availability import UserToolAvailabilityRepository
+from bisheng.tool.domain.repositories.user_availability import UserToolAvailabilityRepository, group_key
 
 UsageMode = Literal["optional", "default", "auto"]
 
@@ -32,6 +33,12 @@ def is_opened(mode: UsageMode, explicit: bool | None, migrated: bool = True) -> 
     if explicit is not None:
         return explicit
     return mode == "default"
+
+
+def switch_of(explicit: dict[int | str, bool], tool_id: int, group_id: int) -> bool | None:
+    """The user's record that applies to a tool: its group's, else the one kept from per-tool switches."""
+    by_group = explicit.get(group_key(group_id))
+    return explicit.get(tool_id) if by_group is None else by_group
 
 
 async def _aread_marker(tenant_id: int) -> str | None:
@@ -87,16 +94,16 @@ def _current_tenant_id():
 
 
 class UserToolAvailabilityService:
-    """A user's personal on/off switch for a tool, read together with the group's usage mode."""
+    """A user's personal on/off switch for a tool group, read together with the group's usage mode."""
 
     def __init__(self, user_id: int, repository=None):
         self.user_id = user_id
         self.repository = repository or UserToolAvailabilityRepository()
 
-    async def explicit_states(self) -> dict[int, bool]:
+    async def explicit_states(self) -> dict[int | str, bool]:
         return await self.repository.explicit_states(self.user_id)
 
-    def explicit_states_sync(self) -> dict[int, bool]:
+    def explicit_states_sync(self) -> dict[int | str, bool]:
         return self.repository.explicit_states_sync(self.user_id)
 
     async def opened_ids(self, tools, groups) -> set[int]:
@@ -110,18 +117,18 @@ class UserToolAvailabilityService:
             tool.id
             for tool in managed
             if (group := groups.get(tool.type)) is not None
-            and is_opened(usage_mode_of(group), explicit.get(tool.id), migrated)
+            and is_opened(usage_mode_of(group), switch_of(explicit, tool.id, tool.type), migrated)
         }
 
     async def ensure_opened(self, tool_id: int, group):
         mode = usage_mode_of(group)
         if mode == "auto":
             return
-        explicit = (await self.explicit_states()).get(tool_id)
+        explicit = switch_of(await self.explicit_states(), tool_id, group.id)
         if not is_opened(mode, explicit, await ausage_modes_migrated(_current_tenant_id())):
             raise PermissionError("Tool is turned off for this account")
 
-    def is_opened_sync(self, tool_id: int, group, explicit: dict[int, bool] | None = None, migrated=None) -> bool:
+    def is_opened_sync(self, tool_id: int, group, explicit: dict[int | str, bool] | None = None, migrated=None) -> bool:
         """Batch callers pass ``explicit`` and ``migrated`` read once for all tools."""
         mode = usage_mode_of(group)
         if mode == "auto":
@@ -130,11 +137,11 @@ class UserToolAvailabilityService:
             explicit = self.explicit_states_sync()
         if migrated is None:
             migrated = usage_modes_migrated_sync(_current_tenant_id())
-        return is_opened(mode, explicit.get(tool_id), migrated)
+        return is_opened(mode, switch_of(explicit, tool_id, group.id), migrated)
 
     def ensure_opened_sync(self, tool_id: int, group):
         if not self.is_opened_sync(tool_id, group):
             raise PermissionError("Tool is turned off for this account")
 
-    async def save(self, tool_id: int, enabled: bool):
-        await self.repository.save(self.user_id, tool_id, enabled)
+    async def save_group(self, group_id: int, enabled: bool):
+        await self.repository.save(self.user_id, group_key(group_id), enabled)

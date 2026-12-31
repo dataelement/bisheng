@@ -118,6 +118,17 @@ async def test_opened_optional_tools_are_searchable_and_unopened_are_not(state):
 
 
 @pytest.mark.asyncio
+async def test_a_group_switch_opens_or_closes_every_tool_of_the_group(state):
+    """F030 AC-11, AC-20: the per-tool records no longer count once the group was switched."""
+    state["explicit"] = {31: False, "group-3": True}
+    assert {31, 32} <= set(_ids((await plan_run_tools(USER, channel="workbench")).searchable))
+    state["explicit"] = {31: True, "group-3": False}
+    checked = [{"id": 31, "tool_key": "weather", "type": "tool"}]
+    plan = await plan_run_tools(USER, channel="workbench", tool_payloads=checked)
+    assert not {31, 32} & {*_ids(plan.searchable), *(tool.tool_id for tool in plan.pinned)}
+
+
+@pytest.mark.asyncio
 async def test_before_the_backfill_no_record_reads_as_on(state):
     state["migrated"] = False
     state["explicit"] = {32: False}

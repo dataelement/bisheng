@@ -1,4 +1,4 @@
-import { Skeleton, SkeletonGroup, Switch, Tag, Tooltip } from '@bisheng/ui';
+import { Button, Skeleton, SkeletonGroup, Switch, Tag, Tooltip } from '@bisheng/ui';
 import { Outlined } from 'bisheng-icons';
 import type { ReactNode } from 'react';
 import type { SkillRecord } from '~/components/Skills/types';
@@ -9,6 +9,9 @@ import { MODULE_HOME_GROUPS } from '~/components/ModuleHome';
 import { showsDefaultOn } from '~/pages/capabilities/catalog';
 
 export type SkillSort = 'recent' | 'name';
+
+/** Enterprise skills shown on the 全部 tab, so the tools below them stay within reach. */
+const OVERVIEW_LIMIT = 8;
 
 /** Enterprise sample rows are keyed by name (the id is derived); personal ones by id. */
 const byName = (left: SkillRecord, right: SkillRecord) => left.displayName.localeCompare(right.displayName);
@@ -36,9 +39,7 @@ interface SkillRowProps {
 function SkillRow({ skill, pendingIds, onSelect, onToggle }: SkillRowProps) {
   const pending = pendingIds?.has(skill.id) ?? false;
   const localize = useLocalize();
-  const personal = skill.source === 'personal' ? skill : null;
   const switchLabel = `${localize('com_capability_center.allow_in_chat')}: ${skill.displayName}`;
-  const from = localize(personal ? 'com_skill_center_from_me' : 'com_skill_center_from_platform');
 
   return (
     <li className="relative flex w-full items-center gap-4 border-b-[0.5px] border-border-base px-2 py-3 transition-colors hover:bg-fill-1">
@@ -64,8 +65,6 @@ function SkillRow({ skill, pendingIds, onSelect, onToggle }: SkillRowProps) {
           )}
         </div>
         <p className="mt-0.5 truncate text-caption text-text-3">
-          {from}
-          <span aria-hidden className="mx-1.5">·</span>
           {skill.description}
         </p>
       </div>
@@ -92,7 +91,8 @@ interface SkillGroupProps {
   children: ReactNode;
 }
 
-function SkillGroup({ title, count, children }: SkillGroupProps) {
+/** A titled section of the page; the tools section uses it too. */
+export function SkillGroup({ title, count, children }: SkillGroupProps) {
   return (
     <section className="flex w-full flex-col">
       <h2 className="flex items-center gap-1.5 px-2 pb-2 text-body-sm font-medium text-text-1">
@@ -110,9 +110,8 @@ interface SkillListProps extends Omit<SkillRowProps, 'skill'> {
   sort: SkillSort;
   createdCount?: number;
   providedCount?: number;
-  /** Enterprise rows rendered after this list by the caller (the 全部 tab appends the
-   *  tools). They belong to 企业提供, so the group header counts them too. */
-  extraProvidedCount?: number;
+  /** 全部 tab: show only the first enterprise skills, with a button that calls this for the rest. */
+  onShowAll?: () => void;
   /** Shown under 我创建的 while it is empty (and nothing is being searched for). */
   createdEmptyHint?: ReactNode;
 }
@@ -120,14 +119,16 @@ interface SkillListProps extends Omit<SkillRowProps, 'skill'> {
 /**
  * 我的技能 as one list in two groups — what the user made, then what the enterprise gave
  * this account — so "every skill I can use" reads top to bottom in one place. Rows are
- * dense on purpose: name, where it came from, and one line of description. Only a skill
- * the user created has an on / off switch. Clicking a row opens its details.
+ * dense on purpose: name and one line of description; the group title says where it is from.
+ * Clicking a row opens its details.
  */
-export function SkillList({ skills, sort, createdCount, providedCount, extraProvidedCount = 0, createdEmptyHint, ...rowProps }: SkillListProps) {
+export function SkillList({ skills, sort, createdCount, providedCount, onShowAll, createdEmptyHint, ...rowProps }: SkillListProps) {
   const localize = useLocalize();
   const compare = sort === 'name' ? byName : byRecent;
   const created = skills.filter((skill) => skill.source === 'personal').sort(compare);
   const provided = skills.filter((skill) => skill.source === 'platform').sort(compare);
+  const total = providedCount ?? provided.length;
+  const cut = onShowAll !== undefined && provided.length > OVERVIEW_LIMIT;
 
   return (
     <div className={cn(MODULE_HOME_GROUPS, 'flex w-full flex-col gap-6')}>
@@ -142,12 +143,15 @@ export function SkillList({ skills, sort, createdCount, providedCount, extraProv
           )}
         </SkillGroup>
       )}
-      {(provided.length > 0 || extraProvidedCount > 0) && (
-        <SkillGroup title={localize('com_skill_center_group_platform')} count={(providedCount ?? provided.length) + extraProvidedCount}>
-          {provided.length > 0 && (
-            <ul className="flex w-full flex-col">
-              {provided.map((skill) => <SkillRow key={skill.id} skill={skill} {...rowProps} />)}
-            </ul>
+      {provided.length > 0 && (
+        <SkillGroup title={localize('com_skill_center_group_platform')} count={total}>
+          <ul className="flex w-full flex-col">
+            {(cut ? provided.slice(0, OVERVIEW_LIMIT) : provided).map((skill) => <SkillRow key={skill.id} skill={skill} {...rowProps} />)}
+          </ul>
+          {cut && (
+            <Button color="default" variant="text" size="medium" className="mt-1 self-start" onClick={onShowAll}>
+              {localize('com_skill_center_show_all', { count: total })}<Outlined.Right />
+            </Button>
           )}
         </SkillGroup>
       )}
