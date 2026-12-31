@@ -84,6 +84,8 @@ runtime:
 
 控制面镜像拉取配置 `global.imagePullSecrets` 或 `runtime.services.pullSecret`；应用执行空间单独预置 Registry Secret 并设置 `runtime.execution.pullSecret`；材料组装使用 `runtime.offline.registrySecret`。Chart 不跨命名空间读取、复制私有凭据。
 
+配置 `runtime.execution.pullSecret` 后，执行空间内同名、类型为 `kubernetes.io/dockerconfigjson` 且不带 `runtime.bisheng.io/resource` 标签的拉取凭据由 Kubernetes RBAC 管理，支持运维创建、轮换和命名空间清理。Runtime Manager 的写入仍需通过原准入校验。该例外依赖 API Server 支持 Webhook `matchConditions`，升级后请核对资源 Webhook 已保留 `exclude-operator-pull-secret` 条件。
+
 ## 3. 安装和初始化
 
 ```bash
