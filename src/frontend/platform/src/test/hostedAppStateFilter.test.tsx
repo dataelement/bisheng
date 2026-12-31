@@ -6,11 +6,12 @@ import Apps from "@/pages/BuildPage/apps"
 
 const mocks = vi.hoisted(() => ({
   get: vi.fn(),
+  post: vi.fn(),
   i18n: { loadNamespaces: vi.fn() },
 }))
 
 vi.mock("@/controllers/request", () => ({
-  default: { get: mocks.get },
+  default: { get: mocks.get, post: mocks.post },
   handleUiRequest: (handler: unknown) => handler,
   showApiError: vi.fn(),
 }))
@@ -49,6 +50,7 @@ vi.mock("@/pages/BuildPage/CreateApp", async () => ({
 vi.mock("@/pages/BuildPage/CreateTemp", () => ({ default: () => null }))
 
 beforeEach(() => {
+  mocks.post.mockReset().mockResolvedValue({})
   mocks.get.mockReset().mockResolvedValue({ data: [], page_size: 14, has_more: false, next_cursor: null })
 })
 
@@ -101,4 +103,24 @@ it("clears the previous state when switching between hosted and workflow types",
   expect(latestQuery().has("status")).toBe(false)
   expect(latestQuery().has("app_state")).toBe(false)
   expect(screen.getByRole("combobox", { name: "tenant.statusFilter" })).toHaveTextContent("build.allAppStatus")
+})
+
+it.each([
+  ["draft", "publish"],
+  ["stopped", "publish"],
+  ["online", "stop"],
+])("toggles an external app directly from %s without approval controls", async (state, action) => {
+  const user = userEvent.setup()
+  const data = [{ id: "site", name: "Portal", flow_type: 40, tags: [], app_state: state, pending: true,
+    allowed_actions: ["edit", "publish", "unpublish"] }]
+  mocks.get.mockResolvedValue({ data, page_size: 14, has_more: false, next_cursor: null })
+  render(<MemoryRouter><Apps /></MemoryRouter>)
+  await selectOption(user, "build.appTypeFilter", "flow:externalApp")
+  await waitFor(() => expect(latestQuery().get("flow_type")).toBe("40"))
+  const badge = screen.getAllByText("flow:externalApp").find(node => node.closest(".absolute.bottom-0.right-0"))
+  expect(badge).toBeTruthy()
+  expect(screen.queryByText(/flow:external(Publish|Withdraw|Pending)/)).toBeNull()
+  await user.click(await screen.findByRole("switch", { checked: state === "online" }))
+  await waitFor(() => expect(mocks.post).toHaveBeenCalledWith(`/api/v1/external-apps/site/${action}`, {}))
+  expect(mocks.get).not.toHaveBeenCalledWith("/api/v1/external-apps/site")
 })

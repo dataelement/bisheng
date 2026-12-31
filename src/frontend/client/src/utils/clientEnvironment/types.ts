@@ -23,6 +23,8 @@ export type DesktopPresentation = Readonly<{
   hostInfo?: unknown;
   reportLanding?: (landing: boolean) => void;
   reportKnowledgeDialog?: (open: boolean) => void;
+  readSidebarLayout?: (scope: string) => Promise<string | null>;
+  writeSidebarLayout?: (scope: string, value: string | null) => Promise<void>;
   reportNavigation?: (navigation: unknown) => void;
   onProfileChanged?: (listener: () => void) => (() => void);
   onProjectsChanged?: (listener: () => void) => (() => void);

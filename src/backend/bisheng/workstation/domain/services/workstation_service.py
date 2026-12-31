@@ -209,6 +209,8 @@ class WorkStationService(BaseService):
     ) -> WorkstationConfig:
         """Update workstation default configuration."""
         config = ConfigDao.get_config(ConfigKeyEnum.WORKSTATION)
+        stored = cls._stored_payload(config.value) if config else None
+        data = data.model_copy(update={"appCenterMenuDisplayName": (stored or {}).get("appCenterMenuDisplayName", "")})
         if config:
             config.value = data.model_dump_json()
         else:
@@ -834,6 +836,22 @@ class WorkStationService(BaseService):
         return cls._apply_workbench_models(ret, await LLMService.get_workbench_llm_candidates())
 
     @classmethod
+    async def get_navigation_names(cls) -> dict[str, str]:
+        """Resolve only menu display names in the current management scope."""
+        names = {}
+        for module, key, field in (
+            ("knowledge_space", ConfigKeyEnum.WORKSTATION_KNOWLEDGE_SPACE, "menu_display_name"),
+            ("subscription", ConfigKeyEnum.WORKSTATION_SUBSCRIPTION, "menu_display_name"),
+            ("apps", ConfigKeyEnum.WORKSTATION, "appCenterMenuDisplayName"),
+        ):
+            value, _, _, _ = await cls._aresolve_tenant_config(key)
+            raw = cls._stored_payload(value) or {}
+            name = raw.get(field)
+            if isinstance(name, str) and name.strip():
+                names[module] = name.strip()
+        return names
+
+    @classmethod
     async def get_navigation_config(cls) -> dict:
         """Read branding without resolving tools, knowledge or model policies."""
         value, _, _, _ = await cls._aresolve_tenant_config(ConfigKeyEnum.WORKSTATION)
@@ -917,6 +935,9 @@ class WorkStationService(BaseService):
         payload = data.model_copy(update={"models": None}).model_dump(mode="json")
         value, inherited, source_tenant_id, has_override = await cls._aresolve_tenant_config(ConfigKeyEnum.WORKSTATION)
         stored = cls._stored_payload(value)
+        # An older workbench form may still send this field. Only published
+        # navigation can override the legacy name; never accept it from the form.
+        payload["appCenterMenuDisplayName"] = (stored or {}).get("appCenterMenuDisplayName", "")
         if stored is not None and has_override:
             payload["tools"] = stored.get("tools")
         elif stored is not None and inherited:
@@ -941,7 +962,7 @@ class WorkStationService(BaseService):
         try:
             raw = json.loads(value)
         except (TypeError, ValueError):
-            logger.warning("workstation config: stored payload is not JSON; saving the built-in default tools")
+            logger.warning("workstation config: stored payload is not valid JSON")
             return None
         return raw if isinstance(raw, dict) else None
 
@@ -1027,8 +1048,16 @@ class WorkStationService(BaseService):
         return ret
 
     @classmethod
+    async def _legacy_menu_name(cls, key: ConfigKeyEnum) -> str:
+        value, *_ = await cls._aresolve_tenant_config(key)
+        return (cls._stored_payload(value) or {}).get("menu_display_name") or ""
+
+    @classmethod
     async def update_subscription_config(cls, data: SubscriptionConfig) -> SubscriptionConfig:
         """Update subscription configuration."""
+        data = data.model_copy(
+            update={"menu_display_name": await cls._legacy_menu_name(ConfigKeyEnum.WORKSTATION_SUBSCRIPTION)}
+        )
         await cls._aupsert_tenant_config(
             ConfigKeyEnum.WORKSTATION_SUBSCRIPTION,
             payload=json.dumps(data.model_dump(mode="json"), ensure_ascii=True),
@@ -1061,6 +1090,9 @@ class WorkStationService(BaseService):
     @classmethod
     async def update_knowledge_space_config(cls, data: KnowledgeSpaceConfig) -> KnowledgeSpaceConfig:
         """Update knowledge space configuration."""
+        data = data.model_copy(
+            update={"menu_display_name": await cls._legacy_menu_name(ConfigKeyEnum.WORKSTATION_KNOWLEDGE_SPACE)}
+        )
         await cls._aupsert_tenant_config(
             ConfigKeyEnum.WORKSTATION_KNOWLEDGE_SPACE,
             payload=json.dumps(data.model_dump(mode="json"), ensure_ascii=True),

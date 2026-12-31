@@ -1,6 +1,6 @@
 """Personal skill center API.
 
-Login is enough. These paths are registered before ``/{name}`` so ``center``,
+Uploads require a role grant. Paths are registered before ``/{name}`` so ``center``,
 ``candidates`` and ``personal`` are not read as skill identifiers. The handler
 delegates to ``PersonalSkillService`` and does not touch object storage.
 """
@@ -11,6 +11,8 @@ from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
 
 from bisheng.common.dependencies.user_deps import UserPayload
 from bisheng.common.schemas.api import UnifiedResponseModel, resp_200
+from bisheng.linsight.application.capability_management import require_capability_management
+from bisheng.linsight.application.personal_skill_upload import require_personal_skill_upload
 from bisheng.linsight.domain.schemas.skill_schema import SkillStatusUpdate
 from bisheng.linsight.domain.services.personal_skill_service import PersonalSkillDetail, PersonalSkillService
 
@@ -120,7 +122,7 @@ async def skill_candidates(
 
 @router.get("/personal/usage", summary="Personal skill quota")
 async def personal_skill_usage(
-    login_user: UserPayload = Depends(UserPayload.get_login_user),
+    login_user: UserPayload = Depends(require_capability_management),
 ) -> UnifiedResponseModel:
     usage = await _service().usage(login_user.user_id)
     return resp_200(
@@ -136,7 +138,7 @@ async def personal_skill_usage(
 @router.get("/personal/import/{import_id}", summary="Personal skill saved for this import")
 async def personal_skill_by_import(
     import_id: str,
-    login_user: UserPayload = Depends(UserPayload.get_login_user),
+    login_user: UserPayload = Depends(require_capability_management),
 ) -> UnifiedResponseModel:
     service = _service()
     skill = await service.find_by_import(login_user.user_id, import_id)
@@ -147,7 +149,7 @@ async def personal_skill_by_import(
 async def check_personal_skill(
     file: UploadFile = File(...),
     skill_id: int | None = Form(default=None),
-    login_user: UserPayload = Depends(UserPayload.get_login_user),
+    login_user: UserPayload = Depends(require_personal_skill_upload),
 ) -> UnifiedResponseModel:
     preview = await _service().inspect_upload(
         user_id=login_user.user_id,
@@ -171,7 +173,7 @@ async def check_personal_skill(
 async def create_personal_skill(
     file: UploadFile = File(...),
     import_id: str = Form(...),
-    login_user: UserPayload = Depends(UserPayload.get_login_user),
+    login_user: UserPayload = Depends(require_personal_skill_upload),
 ) -> UnifiedResponseModel:
     service = _service()
     data = await file.read()
@@ -188,7 +190,7 @@ async def create_personal_skill(
 @router.get("/personal/{skill_id}", summary="Personal or enterprise skill detail")
 async def personal_skill_detail(
     skill_id: int,
-    login_user: UserPayload = Depends(UserPayload.get_login_user),
+    login_user: UserPayload = Depends(require_capability_management),
 ) -> UnifiedResponseModel:
     service = _service()
     return resp_200(_detail(service, await service.get(user_id=login_user.user_id, skill_id=skill_id)))
@@ -198,7 +200,7 @@ async def personal_skill_detail(
 async def personal_skill_file(
     skill_id: int,
     path: str = Query(...),
-    login_user: UserPayload = Depends(UserPayload.get_login_user),
+    login_user: UserPayload = Depends(require_capability_management),
 ) -> UnifiedResponseModel:
     opened = await _service().read_file(user_id=login_user.user_id, skill_id=skill_id, path=path)
     return resp_200({"path": opened.path, "content": opened.content})
@@ -210,7 +212,7 @@ async def overwrite_personal_skill(
     file: UploadFile = File(...),
     import_id: str = Form(...),
     expected_content_hash: str = Form(...),
-    login_user: UserPayload = Depends(UserPayload.get_login_user),
+    login_user: UserPayload = Depends(require_personal_skill_upload),
 ) -> UnifiedResponseModel:
     service = _service()
     data = await file.read()
@@ -230,7 +232,7 @@ async def overwrite_personal_skill(
 async def personal_skill_status(
     skill_id: int,
     payload: SkillStatusUpdate,
-    login_user: UserPayload = Depends(UserPayload.get_login_user),
+    login_user: UserPayload = Depends(require_capability_management),
 ) -> UnifiedResponseModel:
     service = _service()
     skill = await service.set_enabled(user_id=login_user.user_id, skill_id=skill_id, enabled=payload.enabled)
@@ -240,7 +242,7 @@ async def personal_skill_status(
 @router.delete("/personal/{skill_id}", summary="Delete a personal skill")
 async def delete_personal_skill(
     skill_id: int,
-    login_user: UserPayload = Depends(UserPayload.get_login_user),
+    login_user: UserPayload = Depends(require_capability_management),
 ) -> UnifiedResponseModel:
     await _service().delete(user_id=login_user.user_id, skill_id=skill_id)
     return resp_200({})

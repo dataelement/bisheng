@@ -57,3 +57,51 @@ async def test_navigation_http_response_does_not_enter_runtime_config(monkeypatc
     assert response.json()["status_code"] == 200
     assert response.json()["data"] == {"assistantIcon": None}
     runtime.assert_not_awaited()
+
+
+@pytest.mark.parametrize("kind", ["knowledge_space", "subscription", "apps"])
+@pytest.mark.parametrize("existing", ["Original", ""])
+async def test_old_forms_cannot_rename_navigation(monkeypatch, kind, existing):
+    from bisheng.api.v1.schemas import KnowledgeSpaceConfig, SubscriptionConfig, WorkstationConfig
+
+    daily = kind == "apps"
+    field = "appCenterMenuDisplayName" if daily else "menu_display_name"
+    raw = {field: existing, "tools": []}
+    monkeypatch.setattr(
+        WorkStationService, "_aresolve_tenant_config", AsyncMock(return_value=(json.dumps(raw), False, 2, True))
+    )
+    saved = AsyncMock()
+    monkeypatch.setattr(WorkStationService, "_aupsert_tenant_config", saved)
+    if daily:
+        monkeypatch.setattr(WorkStationService, "get_daily_chat_config_with_meta", AsyncMock(return_value=(None,)))
+        await WorkStationService.update_daily_chat_config(
+            WorkstationConfig(appCenterMenuDisplayName="New", applicationCenterDescription="Updated")
+        )
+    else:
+        config = KnowledgeSpaceConfig if kind == "knowledge_space" else SubscriptionConfig
+        update = getattr(WorkStationService, f"update_{kind}_config")
+        result = await update(config(menu_display_name="New", assistant_name="Updated"))
+        assert result.menu_display_name == existing
+    payload = json.loads(saved.await_args.kwargs["payload"])
+    assert payload[field] == existing
+    assert payload["applicationCenterDescription" if daily else "assistant_name"] == "Updated"
+
+
+async def test_malformed_legacy_settings_do_not_hide_other_navigation_names(monkeypatch):
+    configs = [("not JSON", False, 1, True), ('{"menu_display_name":"News"}', False, 1, True), (None, False, 1, False)]
+    monkeypatch.setattr(WorkStationService, "_aresolve_tenant_config", AsyncMock(side_effect=configs))
+    assert await WorkStationService.get_navigation_names() == {"subscription": "News"}
+
+
+def test_legacy_daily_writer_cannot_set_navigation_name(monkeypatch):
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    from bisheng.api.v1.schemas import WorkstationConfig
+    from bisheng.common.models.config import ConfigDao
+
+    original = SimpleNamespace(value='{"appCenterMenuDisplayName":"Legacy"}')
+    monkeypatch.setattr(ConfigDao, "get_config", Mock(return_value=original))
+    monkeypatch.setattr(ConfigDao, "insert_config", Mock())
+    result = WorkStationService.update_config(None, None, WorkstationConfig(appCenterMenuDisplayName="Changed"))
+    assert result.appCenterMenuDisplayName == json.loads(original.value)["appCenterMenuDisplayName"] == "Legacy"

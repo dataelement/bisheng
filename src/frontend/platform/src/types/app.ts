@@ -5,6 +5,7 @@ export enum AppType {
     ASSISTANT = 'assistant',
     /** F054 hosted application — the third platform application type. */
     HOSTED_APP = 'app',
+    EXTERNAL = 'external',
 }
 
 
@@ -18,17 +19,20 @@ export enum AppNumType {
     ASSISTANT = 5,
     /** F054 — avoids the taken 5/10/15/20/25/30 slots. */
     HOSTED_APP = 35,
+    EXTERNAL = 40,
 }
 
 // 在共享类型文件中定义
 export const AppTypeToNum = {
   [AppType.ASSISTANT]: AppNumType.ASSISTANT,
+  [AppType.EXTERNAL]: AppNumType.EXTERNAL,
   [AppType.FLOW]: AppNumType.FLOW,
   [AppType.HOSTED_APP]: AppNumType.HOSTED_APP,
 };
 
 export const AppNumToType = {
   [AppNumType.ASSISTANT]: AppType.ASSISTANT,
+  [AppNumType.EXTERNAL]: AppType.EXTERNAL,
   [AppNumType.FLOW]: AppType.FLOW,
   [AppNumType.HOSTED_APP]: AppType.HOSTED_APP,
 }

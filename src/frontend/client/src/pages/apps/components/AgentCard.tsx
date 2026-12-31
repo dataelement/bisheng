@@ -14,7 +14,8 @@ import { useLocalize, useMediaQuery } from "~/hooks";
 import { cn } from "~/utils";
 import { Outlined } from "bisheng-icons";
 import { MoreVertical } from "lucide-react";
-import { appTypeLabelKey, HOSTED_APP_FLOW_TYPE } from "../appTypes";
+import { appTypeLabelKey, EXTERNAL_APP_FLOW_TYPE, HOSTED_APP_FLOW_TYPE } from "../appTypes";
+import { isStoppedApp } from "../hostedApp";
 import { useLazyAppSharePermission } from "../hooks/useLazyAppSharePermission";
 import { appCardSurfaceClassName } from "./appCardStyles";
 
@@ -41,12 +42,14 @@ export function AgentCard({
   const shouldUseHoverActions = !isMobileCard && canHover;
   const shouldUseHoverActionsInMobileCard = isMobileCard && canHover;
   const { canShare: hasSharePermission, ensureSharePermission } = useLazyAppSharePermission(agent);
-  const canShare = !!onShare && hasSharePermission;
+  const canShare = agent.flow_type !== EXTERNAL_APP_FLOW_TYPE && !!onShare && hasSharePermission;
   // Only render pin affordances when a toggle handler is supplied.
   const showPin = typeof onTogglePin === "function";
   // Hosted applications (flow_type 35) are not conversational — they open a web
   // surface at `/apps/{slug}`. Their primary action says "enter app", not "start chat".
+  const stopped = isStoppedApp(agent);
   const primaryActionLabel =
+    agent.flow_type === EXTERNAL_APP_FLOW_TYPE ? localize("com_app.external_open") :
     agent.flow_type === HOSTED_APP_FLOW_TYPE ? localize("com_app_enter_app") : localize("com_app_start_chat");
   const typeLabelKey = appTypeLabelKey(agent.flow_type);
 
@@ -72,6 +75,7 @@ export function AgentCard({
       ) : null}
       <Button
         data-testid="app-card-start"
+        disabled={stopped}
         onClick={(e) => {
           e.stopPropagation();
           onStartChat(agent);
@@ -88,10 +92,11 @@ export function AgentCard({
       data-testid="app-card"
       className={cn(
         appCardSurfaceClassName,
-        "group/card relative flex cursor-pointer flex-col overflow-hidden transition-shadow fine-pointer:hover:shadow-popup",
+        stopped ? "cursor-not-allowed" : "cursor-pointer",
+        "group/card relative flex flex-col overflow-hidden transition-shadow fine-pointer:hover:shadow-popup",
         "after:pointer-events-none after:absolute after:inset-0 after:[border-radius:inherit] after:border after:border-blue-500 after:opacity-0 after:transition-opacity fine-pointer:group-hover/card:after:opacity-100",
       )}
-      onClick={() => onStartChat(agent)}
+      onClick={stopped ? undefined : () => onStartChat(agent)}
       onMouseEnter={() => {
         if (canHover && onShare) void ensureSharePermission();
       }}
@@ -111,7 +116,7 @@ export function AgentCard({
           {/* Hosted applications only. A stopped application keeps its card on
               purpose: removing it is indistinguishable, to the user, from having
               lost access to it. */}
-          {agent.app_state === "stopped" ? (
+          {stopped ? (
             <span className="shrink-0 rounded-sm bg-[#F2F3F5] px-1.5 py-0.5 text-[12px] leading-[16px] text-[#86909C]">
               {localize("com_app_state_stopped")}
             </span>
@@ -240,6 +245,7 @@ export function AgentCard({
           </div>
           <Button
             data-testid="app-card-start"
+            disabled={stopped}
             onClick={(e) => {
               e.stopPropagation();
               onStartChat(agent);

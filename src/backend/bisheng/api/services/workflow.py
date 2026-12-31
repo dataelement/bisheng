@@ -78,7 +78,7 @@ SQUARE_APP_STATES: frozenset[str] = frozenset({"online", "stopped"})
 #: so such a card opens a blank screen — and no acceptance criterion covers that
 #: path, so nothing else would catch it. Not a side effect of the legality
 #: filter: these lists ask for ``visible``, which is legal for ``app``.
-CHAT_ENTRY_EXCLUDED_FLOW_TYPES: frozenset[int] = frozenset({FlowType.HOSTED_APP.value})
+CHAT_ENTRY_EXCLUDED_FLOW_TYPES: frozenset[int] = frozenset({FlowType.HOSTED_APP.value, FlowType.EXTERNAL_APP.value})
 
 # F048 visible-first: upper bound on the number of visible app ids OpenFGA may
 # return per enabled resource type (workflow / assistant / hosted app). Matches
@@ -111,7 +111,12 @@ class WorkflowResourceAuthorizationPort:
 
 
 class WorkFlowService(BaseService):
-    SUPPORTED_APP_TYPES = {FlowType.WORKFLOW.value, FlowType.ASSISTANT.value, FlowType.HOSTED_APP.value}
+    SUPPORTED_APP_TYPES = {
+        FlowType.WORKFLOW.value,
+        FlowType.ASSISTANT.value,
+        FlowType.HOSTED_APP.value,
+        FlowType.EXTERNAL_APP.value,
+    }
     #: Types that only exist where the app-factory runtime layer is deployed.
     #: Kept apart from SUPPORTED_APP_TYPES so the switch subtracts rather than
     #: the set being rebuilt in two places (F054 design K12).
@@ -120,6 +125,7 @@ class WorkFlowService(BaseService):
         FlowType.WORKFLOW.value: "workflow",
         FlowType.ASSISTANT.value: "assistant",
         FlowType.HOSTED_APP.value: "app",
+        FlowType.EXTERNAL_APP.value: "app",
     }
 
     @classmethod
@@ -144,7 +150,7 @@ class WorkFlowService(BaseService):
         result once a tag is selected — the filter box works, the list is blank.
         """
         types = [ResourceTypeEnum.WORK_FLOW, ResourceTypeEnum.ASSISTANT]
-        if FlowType.HOSTED_APP.value in cls.enabled_app_types():
+        if FlowType.EXTERNAL_APP.value in cls.enabled_app_types():
             types.append(ResourceTypeEnum.HOSTED_APP)
         return types
 
@@ -208,12 +214,12 @@ class WorkFlowService(BaseService):
         # Add additional information (F008: removed group_ids, AC-08)
         for one in data:
             one["user_name"] = user_dict.get(one["user_id"], one["user_id"])
-            if int(one.get("flow_type") or 0) == FlowType.HOSTED_APP.value:
+            if int(one.get("flow_type") or 0) in CHAT_ENTRY_EXCLUDED_FLOW_TYPES:
                 # Owner activity is informational; exact actions decide management.
                 one["owner_active"] = owner_activity.get(one["user_id"], False)
             one["write"] = (
                 "edit" in one.get("allowed_actions", ())
-                if int(one.get("flow_type") or 0) == FlowType.HOSTED_APP.value and managed
+                if int(one.get("flow_type") or 0) in CHAT_ENTRY_EXCLUDED_FLOW_TYPES and managed
                 else managed or str(one["id"]) in writeable_ids
             )
             one["version_list"] = flow_versions.get(one["id"], [])
@@ -232,6 +238,9 @@ class WorkFlowService(BaseService):
             ("share",),
         )
         for one in data:
+            if one.get("flow_type") == FlowType.EXTERNAL_APP.value:
+                one["can_share"] = False
+                continue
             one["can_share"] = managed or "share" in permission_map.get(
                 str(one.get("id")),
                 frozenset(),
@@ -437,16 +446,16 @@ class WorkFlowService(BaseService):
     async def _managed_hosted_actions(cls, user, rows):
         from bisheng.app_runtime.application.authorization import management_actions_for_ids
 
-        ids = [str(row["id"]) for row in rows if int(row.get("flow_type") or 0) == FlowType.HOSTED_APP.value]
+        ids = [str(row["id"]) for row in rows if int(row.get("flow_type") or 0) in CHAT_ENTRY_EXCLUDED_FLOW_TYPES]
         actions = await management_actions_for_ids(user, ids)
         for row in rows:
-            if int(row.get("flow_type") or 0) == FlowType.HOSTED_APP.value:
+            if int(row.get("flow_type") or 0) in CHAT_ENTRY_EXCLUDED_FLOW_TYPES:
                 row["allowed_actions"] = sorted(actions.get(str(row["id"]), ()))
         return actions
 
     @classmethod
     def _managed_visible(cls, item, permission_map, required_action):
-        if int(item.get("flow_type") or 0) == FlowType.HOSTED_APP.value:
+        if int(item.get("flow_type") or 0) in CHAT_ENTRY_EXCLUDED_FLOW_TYPES:
             return bool(set(item.get("allowed_actions", ())) - {"visible"})
         return required_action in permission_map.get(str(item.get("id")), frozenset())
 
@@ -527,13 +536,13 @@ class WorkFlowService(BaseService):
                     one
                     for one in batch
                     if not managed
-                    or int(one.get("flow_type") or 0) != FlowType.HOSTED_APP.value
+                    or int(one.get("flow_type") or 0) not in CHAT_ENTRY_EXCLUDED_FLOW_TYPES
                     or bool(set(one.get("allowed_actions", ())) - {"visible"})
                 ]
                 writeable_ids |= {
                     str(one.get("id"))
                     for one in kept
-                    if int(one.get("flow_type") or 0) != FlowType.HOSTED_APP.value
+                    if int(one.get("flow_type") or 0) not in CHAT_ENTRY_EXCLUDED_FLOW_TYPES
                     or "edit" in one.get("allowed_actions", ())
                 }
             else:
@@ -750,7 +759,7 @@ class WorkFlowService(BaseService):
     ) -> list[dict]:
         del user
         for item in data:
-            item["can_share"] = "share" in action_map.get(
+            item["can_share"] = item.get("flow_type") != FlowType.EXTERNAL_APP.value and "share" in action_map.get(
                 str(item.get("id")),
                 frozenset(),
             )
@@ -798,9 +807,11 @@ class WorkFlowService(BaseService):
                 resource_types.append(ResourceTypeEnum.WORK_FLOW)
             if flow_type in (None, FlowType.ASSISTANT.value):
                 resource_types.append(ResourceTypeEnum.ASSISTANT)
-            if flow_type in (None, FlowType.HOSTED_APP.value) and ResourceTypeEnum.HOSTED_APP in (
-                cls._tag_resource_types()
-            ):
+            if flow_type in (
+                None,
+                FlowType.HOSTED_APP.value,
+                FlowType.EXTERNAL_APP.value,
+            ) and ResourceTypeEnum.HOSTED_APP in (cls._tag_resource_types()):
                 resource_types.append(ResourceTypeEnum.HOSTED_APP)
             tagged_rows = await asyncio.gather(
                 *[TagDao.aget_resources_by_tags([tag_id], resource_type) for resource_type in resource_types]
@@ -1077,7 +1088,7 @@ class WorkFlowService(BaseService):
     ) -> list[str]:
         """Compatibility union for existing untyped listing callers."""
         by_type = await cls._collect_visible_app_ids_by_type(actor, flow_type)
-        return [resource_id for ids in by_type.values() for resource_id in ids]
+        return list(dict.fromkeys(resource_id for ids in by_type.values() for resource_id in ids))
 
     @classmethod
     async def _collect_visible_app_ids_by_type(
@@ -1113,6 +1124,7 @@ class WorkFlowService(BaseService):
         if not resource_types:
             return {}
 
+        resources = list(dict.fromkeys(resource for _, resource in resource_types))
         runtime = await get_f048_runtime()
         results = await asyncio.gather(
             *(
@@ -1121,13 +1133,14 @@ class WorkFlowService(BaseService):
                     resource_type=resource_type,
                     max_results=_APP_VISIBLE_MAX_RESULTS,
                 )
-                for _, resource_type in resource_types
+                for resource_type in resources
             )
         )
-        return {
-            kind: list(dict.fromkeys(str(object_id) for object_id in result.object_ids))
-            for (kind, _), result in zip(resource_types, results, strict=True)
+        visible = {
+            resource: list(dict.fromkeys(map(str, result.object_ids)))
+            for resource, result in zip(resources, results, strict=True)
         }
+        return {kind: visible[resource] for kind, resource in resource_types}
 
     @classmethod
     async def filter_apps_by_action(

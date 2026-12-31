@@ -1,4 +1,4 @@
-import { Boxes } from "lucide-react";
+import { Boxes, Globe } from "lucide-react";
 import type { ReactNode } from "react";
 import { cn } from "~/utils"
 import { AssistantIcon } from "~/components/ui/icon/AssistantIcon";
@@ -33,6 +33,10 @@ export default function AppAvator({ flowType = '', url = '', className = '', ico
         // uses, so one application wears one icon on both sides. Without this
         // entry the fallback below renders it as an assistant — a wrong icon,
         // never an error.
+        40: {
+            icon: <Globe className={iconClassName} />,
+            colorClassName: 'bg-blue-50 text-blue-main'
+        },
         35: {
             icon: <Boxes className={iconClassName} />,
             colorClassName: 'bg-success-tint text-success'

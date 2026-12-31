@@ -266,6 +266,9 @@ export function AppPublishDetailPanel({
         onBack={onBack}
       />
 
+      {snapshot.kind === "external" ? (
+        <InfoGrid rows={[[localize("com_app.external_url"), asText(snapshot.external_url)]]} />
+      ) : <>
       {/* ① Basic information */}
       <div>
         <SectionTitle>
@@ -395,6 +398,7 @@ export function AppPublishDetailPanel({
           </div>
         )}
       </div>
+      </>}
     </div>
   );
 }

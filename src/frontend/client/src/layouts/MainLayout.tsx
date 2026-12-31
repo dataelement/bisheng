@@ -1,3 +1,4 @@
+import { useNavigationState } from './navigation/context';
 import { DesktopShellBridge } from "./DesktopShellBridge";
 import { useClientLayout } from "~/hooks/useClientEnvironment";
 import desktopViewport from "./desktopViewport.module.css";
@@ -35,6 +36,7 @@ import { WorkbenchSidebar } from "./WorkbenchSidebar";
 
 export default function MainLayout() {
   const { pathname, search } = useLocation();
+  const layout = useNavigationState()?.layout;
   const outlet = useOutlet();
   const { user, logout, isUserLoading } = useAuthContext();
   const { data: bsConfig } = useGetBsConfig({ enabled: Boolean(user) && !isUserLoading });
@@ -100,7 +102,7 @@ export default function MainLayout() {
   const isKnowledgeRoute = /^\/knowledge(\/|$)/.test(pathname);
   // Settings also need the active router context for their return route and search target.
   const isLiveRoute =
-    isQueryDrivenRoute ||
+    pathname.startsWith("/navigation") || pathname.startsWith("/external-apps/") || isQueryDrivenRoute ||
     /^\/library(\/|$)/.test(pathname) ||
     isKnowledgeRoute ||
     isChannelRoute ||
@@ -356,7 +358,7 @@ export default function MainLayout() {
         ) : (
           <KeepAlive
             name={cacheKey}
-            id={cacheKey}
+            id={layout ? [layout.tenant_id, layout.user_id, cacheKey, layout.web_menu.join(',')].join(':') : cacheKey}
             saveScroll={true}
             // React 18 chat consumers stay live so cached navigation and streaming
             // state advance together when returning from a module.

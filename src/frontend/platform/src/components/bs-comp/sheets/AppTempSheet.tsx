@@ -1,5 +1,6 @@
 // @ts-strict-ignore
-import { SearchInput } from '@bisheng/ui';
+import { ArrowUpRight } from 'lucide-react';
+import { Button, SearchInput } from '@bisheng/ui';
 import { FlowIcon, HelperIcon } from "@/components/bs-icons/app";
 import { readTempsDatabase } from "@/controllers/API";
 import { showApiError } from "@/controllers/request";
@@ -73,7 +74,7 @@ export default function AppTempSheet({ children, onCustomCreate, onSelect }) {
         </SheetTrigger>
         <SheetContent className="sm:min-w-[966px] ">
             <div className="app-sheet flex h-full" onClick={e => e.stopPropagation()}>
-                <div className="w-fit p-6">
+                <div className="w-fit p-6 overflow-y-auto scrollbar-hide">
                     <SheetTitle>{t('appTemplate')}</SheetTitle>
                     <SheetDescription>{t('chooseTemplateOrCreateBlank')}</SheetDescription>
                     <SearchInput value={keyword} placeholder={t('search')} onChange={(e) => setKeyword(e.target.value)} className={"my-6"} disabled={hostedSelected} />
@@ -119,6 +120,20 @@ export default function AppTempSheet({ children, onCustomCreate, onSelect }) {
                             <span className="text-xs text-muted-foreground leading-snug">{t('hostedAppDesc')}</span>
                             <span className="text-xs font-medium text-primary group-hover:underline">{t('hostedAppLearnHow')} →</span>
                         </div>
+                        <Button variant="outlined" color="primary"
+                            className="mt-2 h-auto w-full flex-col items-start gap-1.5 whitespace-normal rounded-lg border-primary bg-primary/5 px-4 py-3 text-left"
+                            data-testid="app-template-type-external"
+                            onClick={() => {
+                                setHostedSelected(false)
+                                setOpen(false)
+                                onCustomCreate(AppType.EXTERNAL)
+                            }}>
+                            <span className="flex items-center gap-2 text-sm font-medium">
+                                <ArrowUpRight className="size-4" aria-hidden="true" />
+                                {t('externalApp')}
+                            </span>
+                            <span className="text-xs text-muted-foreground leading-snug">{t('externalAppDesc')}</span>
+                        </Button>
                     </div>
                 </div>
                 <div className="flex-1 min-w-[696px] bg-[#fff] dark:bg-[#030712] p-5 pt-12 h-full flex flex-wrap gap-1.5 overflow-y-auto scrollbar-hide content-start">

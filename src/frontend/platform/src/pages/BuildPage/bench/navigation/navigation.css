@@ -1,0 +1,1012 @@
+.bsNav {
+  --blue: rgb(var(--brand-500, 22 93 255));
+  --text: #1d2129;
+  --line: #e5e8ee;
+  --sub: #667085;
+  font:
+    14px/1.57 -apple-system,
+    BlinkMacSystemFont,
+    'PingFang SC',
+    'Microsoft YaHei',
+    'Segoe UI',
+    sans-serif;
+  color: var(--text);
+  -webkit-font-smoothing: antialiased;
+  scrollbar-width: thin;
+}
+.bsNav.navWork {
+  padding-bottom: 28px;
+}
+.bsNav .gi.plain > div svg {
+  max-width: 100%;
+  max-height: 100%;
+}
+.bsNav .navRef > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.bsNav .controls {
+  flex-wrap: wrap;
+}
+.bsNav b,
+.bsNav strong,
+.bsNav h2 {
+  font-weight: 600;
+}
+.bsNav button:disabled {
+  cursor: not-allowed;
+}
+.bsNav button:focus-visible,
+.bsNav input:focus-visible {
+  outline: 2px solid #629aff;
+  outline-offset: 1px;
+}
+.bsNav svg {
+  flex-shrink: 0;
+}
+.bsNav svg.lucide {
+  stroke-width: 1.75;
+}
+.bsNav small,
+.bsNav .muted {
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--sub);
+}
+.bsNav .row,
+.bsNav .spread,
+.bsNav .brandmark,
+.bsNav .navStatus,
+.bsNav .btn-icon,
+.bsNav .mi,
+.bsNav .minihead,
+.bsNav .gridrow,
+.bsNav .scope,
+.bsNav .gi,
+.bsNav .previewtitle,
+.bsNav .pagehead,
+.bsNav .under,
+.bsNav .hintline,
+.bsNav .iconrow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.bsNav .spread,
+.bsNav .pagehead,
+.bsNav .under,
+.bsNav .previewtitle {
+  justify-content: space-between;
+}
+.bsNav .btn-icon,
+.bsNav .gi {
+  justify-content: center;
+}
+.bsNav .brandmark {
+  font-size: 17px;
+  letter-spacing: 0.15px;
+  gap: 8px;
+}
+.bsNav .brandmark img {
+  width: 29px;
+  height: 29px;
+  border-radius: 6px;
+}
+.bsNav .brandmark b {
+  font-weight: 680;
+  letter-spacing: 0.3px;
+}
+.bsNav .btn-icon:hover,
+.bsNav .mi:hover {
+  background: #e9edf3;
+}
+.bsNav .btn-icon {
+  height: 28px;
+  width: 28px;
+  border-radius: 6px;
+  color: #465364;
+  flex-shrink: 0;
+}
+.bsNav .btn-icon:disabled {
+  opacity: 0.25;
+}
+.bsNav .pagehead {
+  margin: 24px 0 20px;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.bsNav .pagehead h2 {
+  font-size: 20px;
+  line-height: 28px;
+}
+.bsNav .pagehead p {
+  color: var(--sub);
+  margin-top: 5px;
+  font-size: 13px;
+}
+.bsNav .navStatus {
+  font-size: 12px;
+  font-weight: 450;
+  color: #13805c;
+  background: #eaf8f2;
+  line-height: 20px;
+  padding: 0 7px;
+  border-radius: 4px;
+  gap: 5px;
+}
+.bsNav .navStatus:before {
+  content: '';
+  width: 5px;
+  height: 5px;
+  background: currentColor;
+  border-radius: 50%;
+}
+.bsNav .navStatus.draft {
+  background: #fff5dc;
+  color: #9b6700;
+}
+.bsNav .controls {
+  gap: 10px;
+}
+.bsNav .split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(260px, 23vw, 320px);
+  gap: 20px;
+  align-items: start;
+}
+.bsNav .tablearea {
+  min-width: 0;
+}
+.bsNav .gridtab,
+.bsNav .preview {
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: white;
+}
+.bsNav .gridtab {
+  overflow: hidden;
+}
+.bsNav .gridtab + .gridtab {
+  margin-top: 12px;
+}
+.bsNav .groupTitle {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 0 16px;
+  min-height: 38px;
+  background: #f7f8fa;
+  border-bottom: 1px solid var(--line);
+}
+.bsNav .groupTitle strong {
+  font-size: 14px;
+  font-weight: 600;
+}
+.bsNav .groupTitle small {
+  color: var(--sub);
+}
+.bsNav .emptyGroup {
+  border-style: dashed;
+}
+.bsNav .emptyGroup .groupTitle {
+  background: #fcfcfd;
+  border: 0;
+  min-height: 44px;
+}
+.bsNav .groupHint {
+  margin-left: auto;
+}
+.bsNav .gridtab.groupHover {
+  border-color: var(--blue);
+}
+.bsNav .groupHover .groupTitle {
+  background: #edf3ff;
+  color: var(--blue);
+}
+.bsNav .gridrow {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto 74px;
+  min-height: 56px;
+  padding: 6px 12px 6px 7px;
+  gap: 10px;
+  cursor: grab;
+  user-select: none;
+}
+.bsNav .gridrow:active {
+  cursor: grabbing;
+}
+.bsNav .gridrow .actions {
+  grid-column: 4;
+}
+.bsNav .gridrow .scope {
+  min-width: 137px;
+  margin-right: 18px;
+  white-space: nowrap;
+}
+.bsNav .gridrow .scope > span {
+  color: var(--sub);
+  margin-right: 4px;
+  font-size: 12px;
+}
+.bsNav .gridrow + .gridrow {
+  border-top: 1px solid #edf0f4;
+}
+.bsNav .gridrow:hover {
+  background: #fafbfe;
+}
+.bsNav .labelcol {
+  gap: 11px;
+  min-width: 0;
+}
+.bsNav .labelcol > div {
+  min-width: 0;
+  flex: 1;
+}
+.bsNav .labelcol b {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 500;
+}
+.bsNav .labelcol b svg {
+  display: inline-block;
+  margin-left: 3px;
+}
+.bsNav .labelcol small {
+  display: block;
+  color: #80899b;
+}
+.bsNav .gi {
+  flex-shrink: 0;
+  border-radius: 8px;
+  width: 33px;
+  height: 33px;
+}
+.bsNav .gi svg {
+  width: 1em;
+  height: 1em;
+}
+.bsNav .gi.base {
+  background: #f2f4f7;
+  color: #53627b;
+}
+.bsNav .gi.host {
+  background: #eaf0ff;
+  color: #245de3;
+}
+.bsNav .gi.url {
+  background: #e5f7f4;
+  color: #008979;
+}
+.bsNav .gi.plain {
+  background: none;
+  color: inherit;
+  height: 1em;
+  width: 1em;
+  border-radius: 0;
+}
+.bsNav .handle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: grab;
+  color: #aeb7c5;
+  height: 34px;
+}
+.bsNav .handle:hover {
+  color: var(--blue);
+}
+.bsNav .over {
+  box-shadow: inset 0 2px var(--blue);
+}
+.bsNav .isoff .labelcol {
+  opacity: 0.55;
+}
+.bsNav .scope {
+  font-size: 13px;
+  color: #536178;
+  justify-self: start;
+  gap: 4px;
+}
+.bsNav .scope svg {
+  color: #98a4b7;
+}
+.bsNav .scope:hover,
+.bsNav .scope:hover svg,
+.bsNav .link {
+  color: var(--blue);
+}
+.bsNav .link {
+  font-size: 13px;
+  white-space: nowrap;
+}
+.bsNav .link:hover {
+  color: #0a47c8;
+}
+.bsNav .actions .btn-icon {
+  color: #929bad;
+}
+.bsNav .actions .btn-icon:hover {
+  background: #fff0ee;
+  color: #c44432;
+}
+.bsNav .input {
+  height: 34px;
+  border-radius: 6px;
+  border: 1px solid #dce0e8;
+  background: #fff;
+  appearance: none;
+  text-overflow: ellipsis;
+  font-size: 14px;
+  line-height: 22px;
+  padding: 0 28px 0 11px;
+  width: 100%;
+  color: var(--text);
+  transition: border-color 0.16s;
+}
+.bsNav .input {
+  min-width: 0;
+  flex: 1;
+  padding-right: 10px;
+}
+.bsNav .input:hover {
+  border-color: #99b8f8;
+}
+.bsNav .under {
+  font-size: 12px;
+  color: var(--sub);
+  margin: 14px 0 20px;
+}
+.bsNav .hintline {
+  padding: 12px 14px;
+  align-items: flex-start;
+  background: #f3f7ff;
+  border-radius: 7px;
+  font-size: 13px;
+  color: #526580;
+  gap: 8px;
+}
+.bsNav .hintline svg {
+  color: var(--blue);
+  margin-top: 3px;
+}
+.bsNav .preview {
+  padding: 14px 15px 0;
+  overflow: hidden;
+}
+.bsNav .previewtitle {
+  margin-bottom: 12px;
+}
+.bsNav .previewtitle strong {
+  font-size: 15px;
+}
+.bsNav .preview > .pickbox {
+  margin-bottom: 14px;
+}
+.bsNav .mini {
+  margin: 0 -15px;
+  padding: 15px 14px 12px;
+  background: linear-gradient(150deg, #f3f5f8, #f7f8fb);
+  min-height: 399px;
+  border-block: 1px solid #edf0f4;
+}
+.bsNav .minihead {
+  justify-content: space-between;
+  padding: 2px 5px;
+  color: #6b7483;
+  margin-bottom: 13px;
+}
+.bsNav .minihead .brandmark {
+  font-size: 14px;
+  color: var(--text);
+}
+.bsNav .minihead .brandmark img {
+  height: 22px;
+  width: 22px;
+  border-radius: 5px;
+}
+.bsNav .mi {
+  width: 100%;
+  font-size: 14px;
+  height: 35px;
+  gap: 10px;
+  padding: 0 10px;
+  white-space: nowrap;
+  border-radius: 7px;
+  text-align: left;
+  min-width: 0;
+}
+.bsNav .mi {
+  font-size: 13px;
+  height: 33px;
+}
+.bsNav .mi span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bsNav .mi.new {
+  background: white;
+  justify-content: center;
+  border: 1px solid #dfe4ed;
+  margin-bottom: 7px;
+  box-shadow: 0 1px 2px #26354a07;
+  font-weight: 500;
+}
+.bsNav .minimore {
+  background: white;
+  border-radius: 7px;
+  padding: 5px;
+}
+.bsNav .innerbody {
+  font-size: 14px;
+  line-height: 22px;
+}
+.bsNav .innerbody small {
+  display: block;
+  margin-top: 5px;
+}
+.bsNav .iconrow .current {
+  color: var(--blue);
+  background: #f3f7ff;
+  border-color: var(--blue);
+}
+.bsNav .iconrow button:hover {
+  border-color: var(--blue);
+}
+.bsNav .field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 16px 0 7px;
+  font-weight: 500;
+}
+.bsNav .iconrow {
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.bsNav .iconrow button {
+  display: grid;
+  place-items: center;
+  border: 1px solid #dce1ec;
+  border-radius: 7px;
+  height: 34px;
+  width: 34px;
+  color: #344157;
+}
+@media (max-width: 1280px) {
+  .bsNav .split {
+    gap: 15px;
+  }
+  .bsNav .labelcol {
+    gap: 7px;
+  }
+  .bsNav .actions {
+    gap: 3px;
+  }
+}
+@media (max-width: 1020px) {
+  .bsNav .preview {
+    padding-inline: 11px;
+  }
+  .bsNav .mini {
+    margin-inline: -11px;
+  }
+  .bsNav .split {
+    grid-template-columns: minmax(0, 1fr) 240px;
+  }
+  .bsNav .pagehead p {
+    max-width: 350px;
+  }
+  .bsNav .scope {
+    font-size: 12px;
+  }
+  .bsNav .labelcol .gi {
+    width: 26px;
+    height: 29px;
+  }
+}
+@media (max-width: 900px) {
+  .bsNav .split {
+    grid-template-columns: 1fr;
+  }
+  .bsNav .preview {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    padding: 15px;
+    align-items: start;
+  }
+  .bsNav .mini {
+    grid-column: 2;
+    grid-row: 1 / span 3;
+    min-height: 0;
+    margin: 0;
+    border-radius: 8px;
+  }
+  .bsNav .previewtitle,
+  .bsNav .preview > .pickbox {
+    margin: 0;
+  }
+  .bsNav .previewtitle {
+    flex-wrap: wrap;
+  }
+  .bsNav .controls {
+    gap: 6px;
+  }
+}
+@media (max-width: 700px) {
+  .bsNav .pagehead {
+    margin: 15px 0;
+  }
+  .bsNav .pagehead p {
+    font-size: 12px;
+  }
+  .bsNav .labelcol small {
+    display: none;
+  }
+  .bsNav .labelcol b {
+    font-size: 13px;
+  }
+  .bsNav .preview {
+    display: block;
+  }
+  .bsNav .previewtitle,
+  .bsNav .preview > .pickbox {
+    margin-bottom: 10px;
+  }
+  .bsNav .mini {
+    margin: 0;
+  }
+  .bsNav .controls {
+    width: 100%;
+    justify-content: flex-end;
+  }
+}
+
+@media (max-width: 1100px) {
+  .bsNav .gridrow {
+    gap: 6px;
+    padding-inline: 6px;
+    grid-template-columns: 20px minmax(0, 1fr) auto 62px;
+  }
+  .bsNav .gridrow .scope {
+    margin-right: 9px;
+    min-width: 132px;
+  }
+}
+@media (max-width: 700px) {
+  .bsNav .gridrow {
+    grid-template-columns: 18px minmax(0, 1fr) 60px;
+    min-height: 48px;
+    column-gap: 5px;
+    row-gap: 0;
+  }
+  .bsNav .gridrow .actions {
+    grid-column: 3;
+    grid-row: 1/3;
+  }
+  .bsNav .gridrow .labelcol {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .bsNav .gridrow .handle {
+    grid-row: 1/3;
+  }
+  .bsNav .gridrow .scope {
+    grid-column: 2;
+    grid-row: 2;
+    font-size: 11px;
+    margin-left: 30px;
+  }
+  .bsNav .gridrow .scope > span {
+    font-size: 11px;
+  }
+  .bsNav .gridrow:not(:has(.scope)) .labelcol {
+    grid-row: 1/3;
+  }
+  .bsNav .groupTitle {
+    padding-inline: 10px;
+  }
+}
+.bsNav .downTag {
+  font-size: 12px;
+  color: #2155cb;
+  background: #eff4ff;
+  padding: 0 7px;
+  line-height: 22px;
+  border-radius: 4px;
+  white-space: nowrap;
+}
+.bsNav .downTag {
+  color: #9a5414;
+  background: #fff3e0;
+}
+.bsNav .downTag {
+  margin-left: 7px;
+  padding-block: 2px;
+}
+.bsNav .gridrow.isoff:has(.downTag) .labelcol {
+  opacity: 1;
+}
+.bsNav .gridrow.over {
+  box-shadow: inset 0 3px var(--blue);
+  background: #f1f6ff;
+}
+.bsNav .gridrow.dropAfter {
+  box-shadow: inset 0 -3px var(--blue);
+  background: #f1f6ff;
+}
+@media (hover: hover) and (pointer: fine) {
+  .bsNav .gridrow:not(:hover):not(:focus-within) .actions .btn-icon {
+    opacity: 0;
+  }
+}
+
+@media (min-width: 576px) {
+  .bsNav[role='dialog'].publishDialog {
+    width: min(660px, calc(100vw - 32px));
+    max-width: none;
+  }
+}
+.bsNav .releasePreview .previewTools {
+  margin-bottom: 15px;
+}
+.bsNav .releaseColumns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.bsNav .releasePane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.bsNav .releaseCaption {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  padding-left: 2px;
+}
+.bsNav .releaseCaption strong {
+  font-size: 14px;
+  font-weight: 550;
+}
+.bsNav .releaseCaption span {
+  color: var(--sub);
+  font-size: 12px;
+}
+.bsNav .after .releaseCaption strong {
+  color: var(--blue);
+}
+.bsNav .releasePane .mini {
+  flex: 1;
+  margin: 0;
+  padding: 12px;
+  min-height: 0;
+  border: 1px solid #e4e8f0;
+  border-radius: 9px;
+  background: #f6f7fa;
+}
+.bsNav .releasePane.after .mini {
+  border-color: #cddcff;
+}
+.bsNav .releasePane .minihead {
+  margin-bottom: 10px;
+}
+.bsNav .releasePane .mi {
+  min-height: 32px;
+  height: auto;
+  padding: 5px 8px;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 20px;
+  cursor: default;
+}
+.bsNav .releasePane .mi:not(.new):hover {
+  background: transparent;
+}
+.bsNav .releasePane .mi.new {
+  margin-bottom: 6px;
+}
+.bsNav .releasePane .moreHeading {
+  color: #49566a;
+}
+.bsNav .releasePane .moreHeading svg:last-child {
+  margin-left: auto;
+}
+.bsNav .releasePane .minimore {
+  padding: 4px;
+  border: 1px solid #e9ecf2;
+}
+.bsNav .releasePane .minimore > small {
+  margin: 4px;
+  text-align: center;
+}
+.bsNav .releasePane .releaseEntry {
+  margin-block: 2px;
+}
+.bsNav .releasePane .releaseEntry > span:not(.gi):not(.editLabel) {
+  white-space: normal;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+.bsNav .releasePreview .releaseEntry .editLabel {
+  flex: none;
+  margin-left: auto;
+  font-size: 11px;
+  color: inherit;
+  white-space: nowrap;
+}
+.bsNav .releasePreview .mi.source {
+  background: #e9edf4;
+}
+.bsNav .releasePreview .mi.source .editLabel {
+  color: #64748b;
+}
+.bsNav .releasePreview .mi.revised {
+  background: #e4eeff;
+  color: #1554d6;
+}
+.bsNav .releasePreview .mi.added {
+  background: #e3f6ef;
+  color: #087456;
+}
+.bsNav .releasePreview .mi.gone {
+  background: #fff0eb;
+  color: #b84823;
+}
+@media (max-width: 575px) {
+  .bsNav .releaseColumns {
+    gap: 8px;
+  }
+  .bsNav .releasePane .mini {
+    padding: 7px 4px;
+  }
+  .bsNav .releasePane .mi {
+    font-size: 12px;
+    padding-inline: 4px;
+    gap: 4px;
+  }
+  .bsNav .releasePane .minihead .brandmark {
+    font-size: 11px;
+    gap: 4px;
+  }
+  .bsNav .releasePane .minihead > svg {
+    display: none;
+  }
+  .bsNav .releasePane .minimore {
+    padding: 1px;
+  }
+  .bsNav .releasePane .releaseEntry {
+    display: grid;
+    grid-template-columns: 16px minmax(0, 1fr);
+    row-gap: 0;
+  }
+  .bsNav .releasePreview .releaseEntry .editLabel {
+    grid-column: 2;
+    margin: 0;
+    line-height: 16px;
+  }
+  .bsNav .releasePane .releaseEntry > svg {
+    display: none;
+  }
+  .bsNav .previewTools .deptPreview {
+    flex: 1;
+  }
+}
+.bsNav.navWork .preview {
+  display: block;
+  position: sticky;
+  top: 12px;
+  padding: 15px;
+}
+.bsNav.navWork .preview .mini {
+  border-color: #e3e7ef;
+  margin: 0;
+  min-height: 0;
+}
+.bsNav.navWork .preview .releaseCaption {
+  display: none;
+}
+.bsNav.navWork .preview .mi {
+  min-height: 32px;
+}
+.bsNav.navWork .preview .releasePane {
+  margin: 0;
+}
+.bsNav .previewDescription,
+.bsNav .releaseNote {
+  color: #687691;
+  font-size: 12px;
+  line-height: 19px;
+  margin: 8px 0 14px;
+}
+.bsNav.navWork .preview .fullLink {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  gap: 4px;
+  margin-top: 13px;
+}
+.bsNav.navWork .scope {
+  min-width: 0;
+  justify-content: flex-end;
+  color: #53627d;
+  font-size: 13px;
+}
+.bsNav.navWork .scope:hover {
+  color: var(--blue);
+}
+.bsNav.navWork .gridrow {
+  min-height: 54px;
+}
+.bsNav.navWork .gridrow .actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.bsNav.navWork .gridrow .labelcol {
+  overflow: hidden;
+}
+.bsNav.navWork .gridrow .labelcol small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bsNav.navWork .under {
+  margin-top: 10px;
+}
+.bsNav.navWork .hintline {
+  margin-top: 12px;
+}
+.bsNav.navWork .groupTitle {
+  cursor: default;
+}
+.bsNav.navWork .gridtab.groupHover {
+  outline: 2px solid #82aaff;
+}
+.bsNav .tenantInfo,
+.bsNav .navRef {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 13px;
+  background: #f4f7fc;
+  color: #526078;
+  border-radius: 8px;
+  font-size: 13px;
+  margin: 0 0 16px;
+}
+.bsNav .tenantInfo button {
+  margin-left: auto;
+}
+.bsNav .navRef {
+  margin: 0 0 15px;
+}
+.bsNav .navRef b {
+  color: #182238;
+}
+.bsNav .nameError {
+  font-size: 12px;
+  color: #ba3447;
+}
+.bsNav .filterBox {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 14px 0;
+  flex-wrap: wrap;
+}
+.bsNav .filterBox input {
+  max-width: 170px;
+}
+.bsNav .pickApp {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  margin-top: 8px;
+  width: 100%;
+  padding: 10px 14px;
+  color: #50617c;
+  font-size: 13px;
+}
+.bsNav .pickApp > div {
+  flex: 1;
+  min-width: 0;
+}
+.bsNav .pickApp b {
+  color: #1d2129;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.bsNav .pickApp:disabled {
+  opacity: 0.54;
+  background: #f6f7fa;
+}
+.bsNav .pickApp:not(:disabled):hover,
+.bsNav .pickApp.selected {
+  color: var(--blue);
+  background: #f2f6ff;
+  border-color: #5886ff;
+}
+.bsNav.appChooser {
+  width: min(535px, calc(100vw - 28px)) !important;
+  max-width: 535px !important;
+}
+@media (max-width: 950px) {
+  .bsNav.navWork .split {
+    grid-template-columns: 1fr;
+  }
+  .bsNav.navWork .preview {
+    position: static;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(245px, 1fr);
+    grid-template-rows: auto auto 1fr;
+    gap: 8px 18px;
+  }
+  .bsNav.navWork .preview .releasePane {
+    grid-column: 2;
+    grid-row: 1 / 4;
+  }
+  .bsNav.navWork .preview .previewtitle {
+    grid-column: 1;
+    margin: 0;
+  }
+  .bsNav.navWork .preview .previewDescription {
+    grid-column: 1;
+  }
+  .bsNav.navWork .preview .fullLink {
+    align-self: start;
+    justify-content: flex-start;
+    margin: 0;
+  }
+}
+@media (max-width: 760px) {
+  .bsNav.navWork .pagehead p {
+    max-width: 100%;
+  }
+}
+@media (max-width: 620px) {
+  .bsNav.navWork .preview {
+    display: block;
+  }
+  .bsNav.navWork .pagehead {
+    margin: 14px 0;
+  }
+  .bsNav.navWork .pagehead .controls {
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .bsNav.navWork .controls button {
+    font-size: 12px;
+    padding-inline: 8px;
+  }
+  .bsNav.navWork .gridrow .actions {
+    gap: 0;
+  }
+  .bsNav.navWork .preview .fullLink {
+    margin-top: 10px;
+  }
+  .bsNav.navWork .gridrow .scope {
+    justify-content: start;
+    min-width: 0;
+  }
+  .bsNav.navWork .labelcol {
+    font-size: 13px;
+  }
+  .bsNav.navWork .under {
+    flex-wrap: wrap;
+  }
+  .bsNav .filterBox input {
+    max-width: 100%;
+  }
+}

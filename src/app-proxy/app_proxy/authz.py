@@ -99,7 +99,7 @@ class Verdict:
 
 
 def is_valid_slug(slug: str) -> bool:
-    return bool(SLUG_PATTERN.match(slug or ""))
+    return bool(SLUG_PATTERN.fullmatch(slug or ""))
 
 
 def extract_access_token(connection: HTTPConnection) -> str | None:

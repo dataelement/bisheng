@@ -5,6 +5,7 @@
  * Both list endpoints are F027 cursor waterfalls: the first page asks with a
  * `null` cursor and the answer is `{ list, hasMore, nextCursor }`.
  */
+import * as client from '~/utils/clientEnvironment';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 const mockUser = { role: 'user', is_child_admin: false, is_global_super: false };
@@ -26,7 +27,7 @@ jest.mock('react-router-dom', () => ({
   useNavigate: () => jest.fn(),
 }));
 jest.mock('~/Providers', () => ({ useToastContext: () => ({ showToast: jest.fn() }) }));
-jest.mock('~/hooks', () => ({
+jest.mock('~/hooks', () => ({ usePrefersMobileLayout: () => false,
   useAuthContext: () => ({ user: mockUser }),
   useLocalize: () => (key: string) => key,
   useMediaQuery: () => false,
@@ -42,7 +43,8 @@ jest.mock('~/components/illustrations', () => ({ EmptyStateIllustration: () => n
 jest.mock('./appUtils', () => ({ getAppShareUrl: () => '' }));
 
 jest.mock('./components/AgentCard', () => ({
-  AgentCard: ({ agent }: { agent: { name: string } }) => <div data-testid="agent">{agent.name}</div>,
+  AgentCard: ({ agent, onStartChat }: { agent: { name: string }; onStartChat: (item: unknown) => void }) =>
+    <button data-testid="agent" onClick={() => onStartChat(agent)}>{agent.name}</button>,
 }));
 
 jest.mock('./components/MarkLabel', () => ({ __esModule: true, default: () => null }));
@@ -369,4 +371,32 @@ it.each([
   render(<ExplorePlaza />);
   await screen.findByRole('tab', { name: 'Finance' });
   expect(Boolean(screen.queryByRole('button', { name: 'com_label_settings_title' }))).toBe(allowed);
+});
+
+it('guards the square launch handler and omits stopped cards in desktop search', async () => {
+  const list = [
+    { id: '1', name: 'Stopped', type: 35, app_state: 'stopped', slug: 'old' },
+    { id: '2', name: 'Online', type: 35, app_state: 'online', slug: 'live' },
+  ];
+  mockGetChatOnlineApi.mockResolvedValue({ list, hasMore: false, nextCursor: null });
+  mockRecordUsedAppApi.mockReset().mockResolvedValue(undefined);
+  const open = jest.spyOn(window, 'open').mockImplementation(() => null);
+  const env = client.getClientEnvironment();
+  const channel = jest.spyOn(client, 'getClientEnvironment').mockReturnValue(env);
+  try {
+    const view = render(<ExplorePlaza />);
+    fireEvent.click(await screen.findByText('Stopped'));
+    expect(open).not.toHaveBeenCalled();
+    expect(mockRecordUsedAppApi).not.toHaveBeenCalled();
+    view.unmount();
+    channel.mockReturnValue({ ...env, channel: 'desktop' });
+    render(<ExplorePlaza />);
+    fireEvent.click(await screen.findByText('Online'));
+    expect(screen.queryByText('Stopped')).not.toBeInTheDocument();
+    expect(open).toHaveBeenCalledWith('/apps/live', '_blank', 'noopener');
+    expect(mockRecordUsedAppApi).toHaveBeenCalledWith('2');
+  } finally {
+    channel.mockRestore();
+    open.mockRestore();
+  }
 });

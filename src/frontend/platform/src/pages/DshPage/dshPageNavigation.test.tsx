@@ -330,6 +330,11 @@ describe('DshPage navigation', () => {
         await waitFor(() => expect(getDshSafetyCapabilities).toHaveBeenCalledWith(7, expect.any(AbortSignal)))
     })
 
+    it('does not duplicate enterprise navigation in client settings', () => {
+        renderPage('/dsh', { user_id: 1, user_name: 'global', role: 'admin', is_global_super: true, tenant_id: 1 })
+        expect(screen.queryByRole('tab', { name: 'enterpriseNav.title' })).toBeNull()
+    })
+
     it('keeps navigation hidden when management is unavailable', () => {
         browserConfig.managementEnabled = false
         renderPage('/dsh?tab=content-safety')

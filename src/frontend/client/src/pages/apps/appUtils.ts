@@ -1,4 +1,5 @@
 import type { AppConversation, ConversationGroup } from '~/@types/app';
+import { getClientEnvironment } from "~/utils/clientEnvironment";
 import { dateKeys } from '~/utils/convos';
 
 /**
@@ -68,6 +69,12 @@ export function getAppShareUrl(appId: string, flowType: number | string): string
    
   const baseUrl = __APP_ENV__.BASE_URL || '';
   return `${window.location.origin}${baseUrl}/share/app_${appId}_${flowType}`;
+}
+
+export function openExternalApp(id: string, mobile: boolean, navigate: (path: string) => void) {
+  const path = `/external-apps/${encodeURIComponent(id)}/open`;
+  if (mobile && getClientEnvironment().channel !== 'desktop') navigate(path);
+  else window.open((__APP_ENV__.BASE_URL || '').replace(/\/$/, '') + path, '_blank', 'noopener,noreferrer');
 }
 
 // ---- helpers ----

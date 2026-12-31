@@ -39,7 +39,6 @@ export interface ChatConfigForm {
 
   homeMenuDisplayName: string;
 
-  appCenterMenuDisplayName: string;
   customSystemPrompt: string;
   sidebarIcon: {
     enabled: boolean;
@@ -112,7 +111,6 @@ export const useChatConfig = (
     customSystemPrompt: t("chatConfig.customSystemPromptDefault"),
     // Blank until configured — the input placeholder shows the default name
     homeMenuDisplayName: "",
-    appCenterMenuDisplayName: "",
     sidebarIcon: { enabled: true, image: "", relative_path: "" },
     assistantIcon: { enabled: true, image: "", relative_path: "" },
     welcomeMessage: "",
@@ -203,7 +201,6 @@ export const useChatConfig = (
             // Blank = unconfigured; the placeholder shows the default and the client localizes it
             homeMenuDisplayName:
               typeof cfg.homeMenuDisplayName === "string" ? cfg.homeMenuDisplayName.trim() : "",
-            appCenterMenuDisplayName: cfg.appCenterMenuDisplayName ?? prev.appCenterMenuDisplayName,
             welcomeMessage: cfg.welcomeMessage ?? prev.welcomeMessage,
             functionDescription: cfg.functionDescription ?? prev.functionDescription,
             inputPlaceholder: cfg.inputPlaceholder ?? prev.inputPlaceholder,
@@ -408,7 +405,6 @@ export const useChatConfig = (
     const dataToSave = {
       // Blank stays blank: the client falls back to its localized menu name.
       homeMenuDisplayName: await toStoredMenuName(formData.homeMenuDisplayName, "bench.home"),
-      appCenterMenuDisplayName: await toStoredMenuName(formData.appCenterMenuDisplayName, "bench.appCenter"),
       sidebarIcon: formData.sidebarIcon,
       assistantIcon: formData.assistantIcon,
       welcomeMessage: formData.welcomeMessage.trim(),

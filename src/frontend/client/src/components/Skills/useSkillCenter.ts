@@ -1,3 +1,4 @@
+import { useNavigationState } from '~/layouts/navigation/context';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { deletePersonalSkill, getSkillCenter, setPersonalSkillEnabled, setSkillAvailability, getSkillScope } from '~/api/skillCenter';
 import { useAuthContext, useLocalize } from "~/hooks";
@@ -11,6 +12,7 @@ export function useSkillCenter() {
   const localize = useLocalize();
   const client = useQueryClient();
   const { user } = useAuthContext();
+  const grants = useNavigationState()?.layout.web_menu ?? user?.plugins;
   const identity = useQuery(["skill-center", "scope", user?.id], () => getSkillScope(String(user?.id)), {
     enabled: !!user?.id, retry: false, staleTime: 0,
   });
@@ -38,6 +40,7 @@ export function useSkillCenter() {
     refetch: center.refetch,
   });
   return {
+    canUpload: Array.isArray(grants) && grants.includes('upload_personal_skill'),
     center,
     identity,
     personal: queryOf(center.data?.personal),

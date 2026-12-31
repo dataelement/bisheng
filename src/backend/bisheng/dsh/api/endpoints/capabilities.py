@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool
 from bisheng.common.dependencies.user_deps import UserPayload
 from bisheng.common.schemas.api import resp_200
 from bisheng.dsh.domain.services.capability_catalog import CapabilityCatalogService
+from bisheng.linsight.application.capability_management import require_capability_management
 
 router = APIRouter(prefix="/dsh/capabilities")
 
@@ -21,7 +22,9 @@ async def capabilities(user: UserPayload = Depends(UserPayload.get_login_user)):
 
 
 @router.post("/{tool_id}/trial")
-async def trial(body: TrialInput, tool_id: int = Path(gt=0), user: UserPayload = Depends(UserPayload.get_login_user)):
+async def trial(
+    body: TrialInput, tool_id: int = Path(gt=0), user: UserPayload = Depends(require_capability_management)
+):
     return resp_200(await CapabilityCatalogService(user).trial(tool_id, body.arguments))
 
 
@@ -32,6 +35,6 @@ class AvailabilityInput(BaseModel):
 
 @router.put("/{tool_id}/availability")
 async def set_availability(
-    body: AvailabilityInput, tool_id: int = Path(gt=0), user: UserPayload = Depends(UserPayload.get_login_user)
+    body: AvailabilityInput, tool_id: int = Path(gt=0), user: UserPayload = Depends(require_capability_management)
 ):
     return resp_200(await CapabilityCatalogService(user).set_availability(tool_id, body.enabled))

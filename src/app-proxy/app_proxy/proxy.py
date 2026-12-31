@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import logging
 import time
+from http.cookiejar import CookieJar
 
 import httpx
 from starlette.background import BackgroundTask
@@ -31,7 +32,13 @@ from starlette.responses import HTMLResponse, JSONResponse, Response, StreamingR
 
 from app_proxy.authz import Verdict
 from app_proxy.config import get_config
-from app_proxy.headers import build_upstream_headers, is_platform_header
+from app_proxy.headers import (
+    WORKSPACE_PORT_HEADER,
+    app_set_cookie,
+    build_upstream_headers,
+    is_platform_header,
+    is_workspace_entry,
+)
 from app_proxy.observability import log_fallback, log_header_strip, log_request
 from app_proxy.pages import (
     PAGE_DEPLOYING,
@@ -73,12 +80,20 @@ def set_upstream_transport(transport: httpx.AsyncBaseTransport | None) -> None:
     _client = None
 
 
+class _NoCookieJar(CookieJar):
+    def extract_cookies(self, response, request):
+        # httpx shares this connection pool across visitors. Only the browser
+        # should store cookies, after we have filtered the response.
+        pass
+
+
 def get_upstream_client() -> httpx.AsyncClient:
     global _client
     if _client is None:
         config = get_config()
         _client = httpx.AsyncClient(
             transport=_transport,
+            cookies=_NoCookieJar(),
             timeout=httpx.Timeout(
                 connect=config.upstream_connect_timeout_seconds,
                 read=config.upstream_read_timeout_seconds,
@@ -130,7 +145,11 @@ def forwarded_for(connection: HTTPConnection) -> str | None:
 
 
 def log_forged_headers(connection: HTTPConnection, request_id: str, slug: str) -> None:
-    forged = [name for name in connection.headers if is_platform_header(name)]
+    forged = [
+        name
+        for name in connection.headers
+        if is_platform_header(name) and not (name.lower() == WORKSPACE_PORT_HEADER and is_workspace_entry(connection))
+    ]
     if forged:
         # §7 asks for this signal by name: a client that sends identity headers
         # is either a misconfigured integration or someone probing AC-32, and
@@ -337,8 +356,8 @@ async def forward(
         #   httpx decoded with its own guessed charset; re-encoding that as
         #   latin-1 for ASGI can raise on a header the upstream sent as UTF-8.
         #
-        # The raw byte pairs are exactly what arrived, so they are exactly what
-        # leaves. ``raw_headers`` is assigned after construction because
+        # Keep raw bytes apart from Location and scoped Set-Cookie rewrites.
+        # ``raw_headers`` is assigned after construction because
         # ``StreamingResponse(headers=...)`` only accepts a Mapping.
         stream = response.aiter_raw()
         if response.headers.get("content-type", "").split(";", 1)[0].strip() == "text/event-stream":
@@ -350,11 +369,23 @@ async def forward(
             status_code=response.status_code,
             background=BackgroundTask(response.aclose),
         )
-        proxied.raw_headers = [
-            _response_header(name, value, slug=slug, entry_prefix=config.entry_prefix, upstream_base=upstream.base_url)
-            for name, value in response.headers.raw
-            if name.lower().decode("latin-1") not in _RESPONSE_HOP_BY_HOP
-        ]
+        workspace_path = None
+        if is_workspace_entry(request):
+            workspace_path = (entry_prefix_for(slug, config.entry_prefix) + "/").encode("ascii")
+        proxied.raw_headers = []
+        for name, value in response.headers.raw:
+            key = name.lower().decode("latin-1")
+            if key in _RESPONSE_HOP_BY_HOP or key == WORKSPACE_PORT_HEADER:
+                continue
+            if key == "set-cookie":
+                value = app_set_cookie(value, workspace_path=workspace_path)
+                if value is None:
+                    continue
+            proxied.raw_headers.append(
+                _response_header(
+                    name, value, slug=slug, entry_prefix=config.entry_prefix, upstream_base=upstream.base_url
+                )
+            )
         return proxied
 
     log_request(

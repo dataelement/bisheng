@@ -223,6 +223,7 @@ class AppQueryService:
             raise AppNotFoundError()
         async with get_async_db_session() as session:
             rows = await AppDao.alist_by_tenant(session, scope_tenant)
+        rows = [row for row in rows if getattr(row, "kind", None) != "external"]
         actions = await AppAuthorizationService.management_actions(actor, rows)
         return [cls._detail_payload(row, allowed_actions=actions[row.id]) for row in rows if row.id in actions]
 
@@ -274,7 +275,7 @@ class AppQueryService:
     async def _load(app_id: str) -> App:
         async with get_async_db_session() as session:
             row = await AppDao.aget(session, app_id)
-        if row is None or row.state == AppState.DELETED.value:
+        if row is None or getattr(row, "kind", None) == "external" or row.state == AppState.DELETED.value:
             raise AppNotFoundError(app_id=app_id)
         return row
 

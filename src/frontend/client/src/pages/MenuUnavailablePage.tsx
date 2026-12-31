@@ -1,3 +1,4 @@
+import { canApply, useNavigationState } from '~/layouts/navigation/context';
 import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { isApiError } from '@bisheng/api-client';
@@ -19,6 +20,8 @@ const MENU_NAME_KEYS: Record<string, WorkbenchMenuKey> = {
 
 const PLUGIN_DEFAULT_ROUTES: Record<string, string> = {
   home: '/c/new',
+  square: '/square',
+  capabilities: '/capabilities',
   knowledge_space: '/knowledge',
   subscription: '/channel',
   apps: '/apps',
@@ -33,7 +36,8 @@ export default function MenuUnavailablePage() {
   const { showToast } = useToastContext();
 
   const pluginId = searchParams.get('plugin') || '';
-  const hasPlugin = Array.isArray((user as { plugins?: string[] } | null)?.plugins)
+  const { layout, pending, markPending } = useNavigationState() ?? {};
+  const hasPlugin = layout ? layout.web_menu.includes(pluginId) : Array.isArray((user as { plugins?: string[] } | null)?.plugins)
     && Boolean((user as { plugins?: string[] } | null)?.plugins?.includes(pluginId));
   // Workspace menu-unavailable flow uses the workbench approval scope (legacy flag as fallback).
   const menuApprovalMode = Boolean(
@@ -41,7 +45,7 @@ export default function MenuUnavailablePage() {
       ?.menu_approval_mode_workbench
     ?? (user as { menu_approval_mode?: boolean } | null)?.menu_approval_mode,
   );
-  const canApply = Boolean(pluginId) && menuApprovalMode && !hasPlugin;
+  const mayApply = layout ? canApply(layout, pluginId) : Boolean(pluginId) && menuApprovalMode && !hasPlugin;
 
   // If the user already has the permission (e.g. approval was granted and they refreshed),
   // redirect to the target page automatically.
@@ -51,11 +55,14 @@ export default function MenuUnavailablePage() {
     navigate(target, { replace: true });
   }, [hasPlugin, pluginId]);
   const menuNameKey = MENU_NAME_KEYS[pluginId];
-  const menuName = pluginId ? (menuNameKey ? menuNames[menuNameKey] : pluginId) : '';
+  const menuName = layout?.entries.find(item => item.kind === 'builtin' && item.id === pluginId)?.label ||
+    (pluginId === 'square' ? localize('com_workbench_sidebar.square') :
+      pluginId === 'capabilities' ? localize('com_capability_center.title') : pluginId ? (menuNameKey ? menuNames[menuNameKey] : pluginId) : '');
 
   const [showDialog, setShowDialog] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [applied, setApplied] = useState(false);
+  const [legacyApplied, setApplied] = useState(false);
+  const applied = pending?.has(pluginId) ?? legacyApplied;
 
   // When the target plugin changes: immediately clear stale "已申请" state, then
   // verify whether there is already a pending application for the new plugin.
@@ -63,16 +70,23 @@ export default function MenuUnavailablePage() {
   // plugin cannot overwrite the result for the current one.
   useEffect(() => {
     setApplied(false);
-    if (!canApply || !pluginId) return;
+    if (pending || !mayApply || !pluginId) return;
     let cancelled = false;
-    checkMenuAccessPendingApi(pluginId)
+    const refresh = () => checkMenuAccessPendingApi(pluginId)
       .then((res) => { if (!cancelled) setApplied(res.has_pending); })
       .catch(() => { /* ignore — fall back to unapplied state */ });
-    return () => { cancelled = true; };
-  }, [canApply, pluginId]);
+    void refresh();
+    const timer = window.setInterval(refresh, 30000);
+    window.addEventListener('focus', refresh);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+      window.removeEventListener('focus', refresh);
+    };
+  }, [mayApply, pluginId, pending]);
 
   const handleSubmit = async (reason: string) => {
-    if (!canApply || !pluginId || submitting) return;
+    if (!mayApply || !pluginId || submitting) return;
     setSubmitting(true);
     try {
       await applyMenuAccessApi({
@@ -80,6 +94,7 @@ export default function MenuUnavailablePage() {
         menu_name: menuName || pluginId,
         reason: reason || undefined,
       });
+      markPending?.(pluginId);
       setApplied(true);
       setShowDialog(false);
       showToast({
@@ -105,13 +120,13 @@ export default function MenuUnavailablePage() {
         <p className="text-base font-medium leading-6 text-text-1" role="status">
           {localize('com_menu_unavailable_no_permission')}
         </p>
-        {canApply && (
+        {mayApply && (
           <p className="text-sm leading-[22px] text-text-3">
             {localize('com_menu_unavailable_apply_hint', { menu: menuName || pluginId } as any)}
           </p>
         )}
       </div>
-      {canApply && (
+      {mayApply && (
         <Button
           className="h-8 rounded-md px-4"
           disabled={applied}

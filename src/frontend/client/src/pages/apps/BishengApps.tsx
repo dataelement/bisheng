@@ -31,7 +31,7 @@ export function BishengApps() {
         continueChat,
         shareApp,
     } = useAppCenter();
-    const showEmpty = !loading && !loadError && apps.length === 0;
+    const showEmpty = !loading && !loadError && apps.length === 0 && (!hasMore || !!searchQuery);
 
     const isMobileLayout = usePrefersMobileLayout();
     const appLastOriginKey = 'app-last-origin';
@@ -189,7 +189,7 @@ export function BishengApps() {
                         <div className="flex w-full flex-1 items-center justify-center text-text-3">
                             <p className="text-[14px] font-normal">{localize('com_list_load_failed')}</p>
                         </div>
-                    ) : apps.length === 0 ? (
+                    ) : showEmpty ? (
                         <AppEmptyState searching={Boolean(searchQuery) || typeFilter !== 'all'} />
                     ) : (
                         <>

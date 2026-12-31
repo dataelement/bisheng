@@ -1,11 +1,13 @@
+import { NavigationContext } from './navigation/context';
+import type { SidebarEntry } from './WorkbenchSidebar/useSidebarEntries';
+import type { Navigation } from './navigation/layout';
 import { act, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { QueryKeys } from "~/types/chat";
 import { DesktopShellBridge } from "./DesktopShellBridge";
-let mockEntries = [
+let mockEntries: SidebarEntry[] = [
   {
     id: "knowledge",
-    path: "/knowledge",
     to: "/knowledge",
     label: "Knowledge",
     active: true,
@@ -128,4 +130,66 @@ it("does not subscribe to the host profile signal on ordinary Web pages", () => 
   window.dshChatPresentation = { onProfileChanged: subscribe };
   renderBridge();
   expect(subscribe).not.toHaveBeenCalled();
+});
+
+it('reports a V2 application and an independent request without leaking the hosted slug into either bridge', () => {
+  window.dshChatPresentation = { reportNavigation: mockReport };
+  const layout: Navigation = {
+    tenant_id: 21, user_id: 3, revision: 'v1', web_menu: ['workstation'], menu_approval_mode_workbench: true,
+    entries: [
+      { id: '17', kind: 'hosted', label: 'Purchase', slug: 'private-route', group: 'sidebar', access: 'granted', icon: 'box' },
+      { id: 'square', kind: 'builtin', label: 'Discover', group: 'more', access: 'apply', icon: '' },
+    ],
+  };
+  mockEntries = layout.entries.map(source => ({
+    id: source.id, source, label: source.label, icon: null, active: false, to: '/private-route',
+  }));
+  render(<QueryClientProvider client={new QueryClient()}>
+    <NavigationContext.Provider value={{ layout, pending: new Set(['home','square']), save: jest.fn(), retryLayout: jest.fn(), changes: [] }}>
+      <DesktopShellBridge />
+    </NavigationContext.Provider>
+  </QueryClientProvider>);
+  expect(mockReport).toHaveBeenCalledWith(expect.objectContaining({
+    entries: [],
+    navigationV2: {
+      version: 2, tenantId: '21', userId: '3', revision: 'v1', homeAccess: 'apply', homePending: true, state: 'ready', inlineEditor: 'groups',
+      entries: [
+        { id: '17', kind: 'hosted', label: 'Purchase', group: 'sidebar', access: 'granted', icon: 'box', active: false },
+        { id: 'square', kind: 'builtin', label: 'Discover', group: 'more', access: 'apply', pending: true, icon: '', active: false },
+      ],
+    },
+  }));
+});
+
+it('saves only current desktop entries and rejects stale, hidden or cross-account edits', async () => {
+  const item = { id: 'buy', kind: 'hosted', label: 'Purchase', group: 'sidebar', access: 'granted', icon: '' } as const;
+  const layout: Navigation = { tenant_id: 4, user_id: 6, revision: 'r1', entries: [item], web_menu: ['home'], menu_approval_mode_workbench: false };
+  mockEntries = [{ id: 'hosted:buy', source: item, label: item.label, icon: null, active: false, to: '/navigation/hosted/buy' }];
+  const save = jest.fn().mockResolvedValue(undefined);
+  const provider = <QueryClientProvider client={new QueryClient()}>
+    <NavigationContext.Provider value={{ layout, save, retryLayout: jest.fn(), changes: [] }}>
+      <DesktopShellBridge />
+    </NavigationContext.Provider>
+  </QueryClientProvider>;
+  const edit = (extra = {}) => {
+    const detail = { tenantId: '4', userId: '6', revision: 'r1',
+      edit: { action: 'move', key: 'hosted:buy', group: 'more', index: 0 }, result: undefined as Promise<boolean> | undefined, ...extra };
+    window.dispatchEvent(new CustomEvent('dsh:edit-sidebar', { detail }));
+    return detail.result;
+  };
+  const view = render(provider);
+  for (const mismatch of [{ userId: '0' }, { tenantId: '8' }, { revision: 'old' },
+    { edit: { action: 'move', key: 'hosted:missing', group: 'more', index: 0 } }, { edit: { action: 'move', key: 'hosted:buy', group: 'hidden', index: 0 } },
+    { edit: { action: 'move', key: 'hosted:buy', group: 'more', index: 1 } }]) {
+    expect(edit(mismatch)).toBeUndefined();
+  }
+  expect(save).not.toHaveBeenCalled();
+  await expect(edit()).resolves.toBe(true);
+  expect(save).toHaveBeenCalledWith([expect.objectContaining({ key: 'hosted:buy', group: 'more' })]);
+  save.mockRejectedValueOnce(new Error('storage'));
+  await expect(edit({ edit: { action: 'reset' } })).resolves.toBe(false);
+  view.unmount();
+  mockChannel = 'web';
+  render(provider);
+  expect(edit()).toBeUndefined();
 });

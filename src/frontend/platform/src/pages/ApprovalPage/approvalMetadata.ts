@@ -47,6 +47,8 @@ export const MENU_KEY_VALUES = [
   { value: "apps", label: "menu.workbenchApps" },
   { value: "subscription", label: "menu.workbench1" },
   { value: "knowledge_space", label: "menu.workbench2" },
+  { value: "capabilities", label: "menu.capabilities" },
+  { value: "square", label: "menu.square" },
 ];
 
 export const CONDITION_FIELD_META: Record<string, ConditionFieldMeta> = {

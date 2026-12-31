@@ -49,10 +49,13 @@ from app_proxy.authz import (
     is_valid_slug,
 )
 from app_proxy.config import get_config
+from app_proxy.headers import is_workspace_entry
 from app_proxy.login_handoff import (
     WS_CLOSE_NOT_IMPLEMENTED,
     is_navigation,
     render_login_handoff,
+    render_workspace_handoff,
+    workspace_renew_cookie,
     ws_close_code,
 )
 from app_proxy.observability import log_request
@@ -98,21 +101,37 @@ def render_verdict_response(
 
     config = get_config()
     accept_language = request.headers.get("Accept-Language")
-    if not is_navigation(request):
-        return JSONResponse(
+    workspace_login = kind == DECISION_LOGIN and is_workspace_entry(request)
+    navigation = is_navigation(request)
+    if workspace_login and (navigation or request.headers.get("sec-fetch-dest") == "iframe"):
+        return HTMLResponse(
+            render_workspace_handoff(request.path_params["slug"]), headers={"Cache-Control": "no-store"}
+        )
+    if not navigation:
+        response = JSONResponse(
             error_payload(kind, request_id, accept_language=accept_language),
             status_code=json_status(kind),
         )
+        if workspace_login:
+            # A brief JS-readable hint only. The parent rechecks its own session.
+            response.headers["Cache-Control"] = "no-store"
+            response.headers["Set-Cookie"] = workspace_renew_cookie(request.path_params["slug"])
+        return response
 
     if kind == DECISION_LOGIN:
-        return HTMLResponse(render_login_handoff(config.login_path), status_code=PAGE_HTTP_STATUS)
+        published = "slug" in request.path_params
+        return HTMLResponse(
+            render_login_handoff(config.login_path, published=published),
+            status_code=PAGE_HTTP_STATUS,
+            headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"} if published else None,
+        )
 
     html = render_page(
         kind,
         app_name=verdict.app_name if verdict else None,
         owner_name=verdict.owner_name if verdict else None,
         reason=verdict.reason if verdict else None,
-        square_url=config.square_url,
+        square_url=None if is_workspace_entry(request) else config.square_url,
         request_id=request_id,
         accept_language=accept_language,
     )

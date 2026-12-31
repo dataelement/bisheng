@@ -1,0 +1,115 @@
+# Render only BISHENG_WORKSPACE_HOST with the official nginx image.
+map $http_upgrade $workspace_connection {
+    default upgrade;
+    '' close;
+}
+
+map $http_host $workspace_port {
+    default 0;
+    "${BISHENG_WORKSPACE_HOST}" 443;
+    "${BISHENG_WORKSPACE_HOST}:443" 443;
+    "${BISHENG_WORKSPACE_HOST}:8443" 8443;
+}
+
+# Do not let a redirect put a published application back inside the platform
+# frame with the parent's origin. Approval preview remains a separate flow.
+map $request_uri $preview_csp {
+    default "frame-ancestors 'none'";
+    ~^/apps/preview/ "";
+}
+# A top-level app on the legacy origin can have its own child pages.
+# Refuse same-site (8443 -> 443), unknown and cross-site frame requests.
+map $http_sec_fetch_site $legacy_frame_policy {
+    default "frame-ancestors 'none'";
+    same-origin "frame-ancestors 'self'";
+}
+map $uri $app_vary {
+    default "";
+    ~^/apps/ "Sec-Fetch-Site";
+}
+map $uri $platform_app_csp {
+    default "";
+    ~^/apps/preview/ $preview_csp;
+    ~^/apps/ $legacy_frame_policy;
+}
+
+ssl_certificate /etc/nginx/workspace-tls/fullchain.pem;
+ssl_certificate_key /etc/nginx/workspace-tls/privkey.pem;
+ssl_protocols TLSv1.2 TLSv1.3;
+underscores_in_headers off;
+ignore_invalid_headers on;
+
+server {
+    listen 443 ssl;
+    server_name ${BISHENG_WORKSPACE_HOST};
+    if ($workspace_port != 443) { return 421; }
+    if ($host != "${BISHENG_WORKSPACE_HOST}") { return 421; }
+
+    location = /workspace/hosted-workspace.json {
+        if ($request_method !~ ^(GET|HEAD)$) { return 405; }
+        default_type application/json;
+        add_header Cache-Control "no-store" always;
+        return 200 '{"port":8443}';
+    }
+
+    location / {
+        add_header Content-Security-Policy $platform_app_csp always;
+        add_header Vary $app_vary always;
+        proxy_pass http://127.0.0.1:3001;
+        proxy_http_version 1.1;
+        proxy_set_header Host ${BISHENG_WORKSPACE_HOST};
+        proxy_set_header X-Forwarded-Host ${BISHENG_WORKSPACE_HOST};
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Forwarded-Port 443;
+        proxy_set_header X-Bisheng-Workspace-Port "";
+        proxy_set_header Forwarded "";
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $workspace_connection;
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+        proxy_request_buffering off;
+        proxy_buffering off;
+        client_max_body_size 4100m;
+    }
+}
+
+server {
+    listen 8443 ssl;
+    server_name ${BISHENG_WORKSPACE_HOST};
+    if ($workspace_port != 8443) { return 421; }
+    if ($host != "${BISHENG_WORKSPACE_HOST}") { return 421; }
+    # Check BOTH raw and normalized paths. app-proxy receives the original URI.
+    if ($request_uri !~ "^/apps/(?!preview/)[A-Za-z0-9][A-Za-z0-9_-]{0,63}/") { return 404; }
+    if ($http_service_worker != "") { return 403; }
+
+    access_log off;
+    add_header Content-Security-Policy "frame-ancestors 'self' https://${BISHENG_WORKSPACE_HOST}; worker-src 'none'" always;
+
+    location ~ "^/apps/(?!preview/)[A-Za-z0-9][A-Za-z0-9_-]{0,63}/" {
+        resolver 127.0.0.11 valid=10s ipv6=off;
+        resolver_timeout 5s;
+        set $workspace_proxy http://app-proxy:8090;
+        proxy_pass $workspace_proxy$request_uri;
+        proxy_http_version 1.1;
+        proxy_set_header Host ${BISHENG_WORKSPACE_HOST}:8443;
+        proxy_set_header X-Forwarded-Host ${BISHENG_WORKSPACE_HOST}:8443;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Forwarded-Port 8443;
+        proxy_set_header X-Bisheng-Workspace-Port 8443;
+        proxy_set_header Forwarded "";
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $workspace_connection;
+        proxy_ignore_headers X-Accel-Redirect;
+        proxy_hide_header Service-Worker-Allowed;
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+        proxy_buffering off;
+        client_max_body_size 1024m;
+    }
+
+    location / { return 404; }
+}

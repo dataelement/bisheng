@@ -1,8 +1,13 @@
-import { Dropdown, DropdownItem } from "@bisheng/ui";
+import { CustomizeSidebar } from '../navigation/CustomizeSidebar';
+import { AccessBadge } from '../navigation/AccessBadge';
+import { ExternalLink, SlidersHorizontal } from 'lucide-react';
+import { useNavigationState } from '../navigation/context';
+import { openExternalApp } from '~/pages/apps/appUtils';
+import { Dropdown, DropdownItem, DropdownSeparator } from "@bisheng/ui";
 import { Tooltip } from '@bisheng/ui';
 import { Outlined } from 'bisheng-icons';
 import type { MouseEvent, MutableRefObject, ReactElement, ReactNode } from 'react';
-import { cloneElement, useRef, useState } from 'react';
+import { cloneElement, useEffect, useRef, useState } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { SidebarCredits } from '~/components/dsh/SidebarCredits';
 import { useStartNewChat } from '~/components/Nav/NewChat';
@@ -21,7 +26,7 @@ import './workbench-navigation.css';
 
 const BRAND_LINK = 'flex h-8 min-w-0 items-center gap-2.5';
 
-const NAV_ROW = 'flex w-full items-center gap-2 rounded-lg px-2 py-1 text-left text-body text-text-1 transition-colors hover:bg-fill-1';
+const NAV_ROW = 'flex w-full items-center min-h-[35px] gap-2.5 rounded-lg px-2.5 py-1 text-left text-body text-text-1 transition-colors hover:bg-fill-1';
 const noop = () => undefined;
 
 /** Stable hooks for UI smoke scripts; independent of labels and order. */
@@ -38,16 +43,18 @@ interface SidebarNavRowProps {
   to: string;
   icon: ReactNode;
   label: string;
+  suffix?: ReactNode;
   active?: boolean;
   onClick?: (event: MouseEvent<HTMLAnchorElement>) => void;
   testId?: string;
 }
 
-function SidebarNavRow({ to, icon, label, active = false, onClick, testId }: SidebarNavRowProps) {
+function SidebarNavRow({ to, icon, label, suffix, active = false, onClick, testId }: SidebarNavRowProps) {
   return (
-    <NavLink to={to} onClick={onClick} data-testid={testId} className={cn(NAV_ROW, active && 'bg-fill-2 hover:bg-fill-2')}>
-      {cloneElement(icon as ReactElement, { className: 'size-4 shrink-0' })}
-      <span className="min-w-0 flex-1 truncate py-px">{label}</span>
+    <NavLink to={to} onClick={onClick} data-testid={testId} title={label} className={cn(NAV_ROW, active && 'bg-blue-50 text-blue-500 hover:bg-blue-50', testId === 'sidebar-new-chat' && 'mb-1 justify-center border border-border-base bg-white shadow-sm')}>
+      {cloneElement(icon as ReactElement, { className: 'size-[18px] shrink-0' })}
+      <span className="min-w-0 truncate py-px">{label}</span>
+      {suffix}
     </NavLink>
   );
 }
@@ -58,8 +65,7 @@ function SidebarNavRow({ to, icon, label, active = false, onClick, testId }: Sid
  * Narrow screens reveal the same content underneath the translated page.
  *
  * The module area lists the modules the account may open — what the user HAS — then 广场,
- * what they can discover across all of them. The nav shows at most four rows, 新建对话
- * included; the remaining entries are reached through the overflow menu.
+ * what they can discover across all of them. Published groups replace the legacy four-row split.
  */
 interface WorkbenchSidebarProps {
   /** Keep it mounted but out of layout (设置 swaps its own nav into this slot), so the
@@ -78,7 +84,16 @@ export function WorkbenchSidebar({ hidden = false, mobile = false, open = false,
   const { data: bsConfig } = useGetBsConfig();
   const navigate = useNavigate();
   const { links, showAdminEntry } = useWorkbenchNavLinks();
+  const navigation = useNavigationState();
+  const navRef = useRef<HTMLElement>(null);
+  const [editing, setEditing] = useState(false);
+  useEffect(() => {
+    if (hidden || (mobile && !open) || navigation?.suspended) setEditing(false);
+  }, [hidden, mobile, open, navigation?.suspended]);
   const allEntries = useSidebarEntries();
+  const suffix = ({ source }: SidebarEntry) => source?.access === 'apply'
+    ? <AccessBadge plugin={source.id} />
+    : source?.kind === 'external' ? <ExternalLink className="size-3.5 shrink-0 text-text-2" /> : null;
   const startNewChat = useStartNewChat();
   const [openProjectIds, setOpenProjectIds] = useState<string[]>([]);
   const scrollPosition = useRef(0);
@@ -88,7 +103,7 @@ export function WorkbenchSidebar({ hidden = false, mobile = false, open = false,
   const homeLink = links.find((link) => link.section === 'home');
   const { shown: entries, more } = splitSidebarEntries(allEntries, homeLink !== undefined);
   // Web-only. Keep the library in overflow even when fewer modules are granted.
-  const moreEntries = [
+  const moreEntries: SidebarEntry[] = [
     { id: 'library', to: '/library', icon: <Outlined.Books />, label: localize('com_library.title'), active: pathname === '/library' },
     ...more,
   ];
@@ -124,6 +139,11 @@ export function WorkbenchSidebar({ hidden = false, mobile = false, open = false,
     handleNavigate();
   };
 
+  const openExternal = (entry: SidebarEntry) => {
+    if (entry.source?.kind !== 'external') return false;
+    openExternalApp(entry.source.id, false, navigate);
+    return true;
+  };
   const brand = (
     <>
       {logoSrc ? <img src={logoSrc} className="workbench-sidebar-logo size-6 shrink-0 object-contain" alt="" /> : null}
@@ -135,7 +155,7 @@ export function WorkbenchSidebar({ hidden = false, mobile = false, open = false,
     <aside
       data-workbench-sidebar
       className={cn(
-        'h-[100dvh] w-[240px] shrink-0 flex-col gap-3 overflow-hidden border-r-[0.5px] border-border-base bg-white px-3 pb-3',
+        'relative h-[100dvh] w-[240px] shrink-0 flex-col gap-3 overflow-hidden border-r-[0.5px] border-border-base bg-white px-3 pb-3',
         hidden ? 'hidden' : 'flex',
         mobile ? 'workbench-sidebar-mobile border-0' : 'pt-5',
       )}
@@ -155,12 +175,13 @@ export function WorkbenchSidebar({ hidden = false, mobile = false, open = false,
         )}
       </div>
 
-      <nav className="flex w-full shrink-0 flex-col gap-1 pb-4">
+      <nav ref={navRef} className="flex max-h-[60vh] w-full shrink-0 flex-col gap-1 overflow-y-auto pb-4">
         {homeLink && (
           <SidebarNavRow
             to={homeGranted ? '/c/new' : homeLink.to}
             icon={<Outlined.MessagePlus />}
             label={localize('com_nav_start_new_chat')}
+            suffix={!homeGranted && <AccessBadge plugin="home" />}
             onClick={handleNewChat}
             testId="sidebar-new-chat"
           />
@@ -171,27 +192,38 @@ export function WorkbenchSidebar({ hidden = false, mobile = false, open = false,
             to={entry.to}
             icon={entry.icon}
             label={entry.label}
+            suffix={suffix(entry)}
             active={entry.active}
-            onClick={handleSamePathClick(entry.to)}
+            onClick={event => {
+              if (openExternal(entry)) { event.preventDefault(); handleNavigate(); }
+              else handleSamePathClick(entry.to)(event);
+            }}
             testId={ENTRY_TEST_IDS[entry.id]}
           />
         ))}
         {moreEntries.length > 0 && (
           <Dropdown
             align="start"
+            onCloseAutoFocus={event => {
+              if (editing) event.preventDefault();
+            }}
             panelClassName="w-[var(--radix-dropdown-menu-trigger-width)] min-w-0 max-w-none"
             menu={<>
+              {navigation && <div className="px-2 py-1 text-xs text-text-2">{localize('com_workbench_sidebar.moreTitle')}</div>}
               {moreEntries.map((entry) => (
                 <DropdownItem
                   key={entry.id}
                   icon={entry.icon}
                   data-testid={ENTRY_TEST_IDS[entry.id]}
                   onSelect={() => {
-                    if (entry.to !== pathname) navigate(entry.to);
+                    if (!openExternal(entry) && entry.to !== pathname) navigate(entry.to);
                     handleNavigate();
                   }}
-                >{entry.label}</DropdownItem>
+                ><span className="flex min-w-0 items-center gap-2"><span className="truncate" title={entry.label}>{entry.label}</span>{suffix(entry)}</span></DropdownItem>
               ))}
+              {navigation && <><DropdownSeparator /><DropdownItem icon={<SlidersHorizontal className="size-4" />} onSelect={() => setEditing(true)}>
+                {localize('com_workbench_sidebar.customize')}
+              </DropdownItem></>}
              </>}>
               <button
                 type="button"
@@ -204,6 +236,11 @@ export function WorkbenchSidebar({ hidden = false, mobile = false, open = false,
              </Dropdown>
         )}
       </nav>
+      {editing && navigation && !navigation.suspended && (
+        <CustomizeSidebar key={navigation.layout.revision} anchor={navRef}
+          onClose={() => setEditing(false)} readFailed={!!navigation.readFailed}
+          onRetry={navigation.retryLayout ?? noop} />
+      )}
 
       {homeLink && homeGranted ? (
         <SidebarConversationList

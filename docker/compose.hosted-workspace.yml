@@ -1,0 +1,22 @@
+# Optional TLS edge for the same-host workspace. See nginx/hosted-workspace/README.md.
+services:
+  frontend:
+    ports:
+      - "443:443"
+      - "8443:8443"
+
+  hosted-workspace-edge:
+    image: ${BISHENG_WORKSPACE_NGINX_IMAGE:-nginx:1.28.0-alpine}
+    # Forward from loopback, which is already a trusted TLS edge in default.conf.
+    network_mode: service:frontend
+    depends_on:
+      frontend:
+        condition: service_started
+        restart: true
+    restart: unless-stopped
+    environment:
+      BISHENG_WORKSPACE_HOST: ${BISHENG_WORKSPACE_HOST:?set the public DNS name without scheme or port}
+      NGINX_ENVSUBST_FILTER: ^BISHENG_WORKSPACE_HOST$$
+    volumes:
+      - ./nginx/hosted-workspace/default.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ${BISHENG_WORKSPACE_TLS_DIR:?set the directory containing fullchain.pem and privkey.pem}:/etc/nginx/workspace-tls:ro

@@ -1,6 +1,8 @@
 import { act, render, renderHook, screen } from '@testing-library/react';
 import { useEffect, type PropsWithChildren, type ComponentType } from 'react';
-import { getFrequently, pinAppApi } from '~/api/apps';
+import * as client from '~/utils/clientEnvironment';
+import { openExternalApp } from '../appUtils';
+import { getFrequently, pinAppApi, recordUsedAppApi } from '~/api/apps';
 import type { AppItem } from '~/@types/app';
 import { useAppCenter } from './useAppCenter';
 
@@ -8,10 +10,10 @@ import { useAppCenter } from './useAppCenter';
 const { RecoilRoot } = jest.requireActual<{ RecoilRoot: ComponentType<PropsWithChildren> }>('recoil');
 const mockShowToast = jest.fn();
 jest.mock('react-router-dom', () => ({ useNavigate: () => jest.fn(), useLocation: () => ({ pathname: '/apps' }) }));
-jest.mock('~/api/apps', () => ({ getFrequently: jest.fn(), pinAppApi: jest.fn() }));
+jest.mock('~/api/apps', () => ({ getFrequently: jest.fn(), pinAppApi: jest.fn(), recordUsedAppApi: jest.fn(async () => undefined) }));
 jest.mock('~/Providers', () => ({ useToastContext: () => ({ showToast: mockShowToast }) }));
-jest.mock('~/hooks', () => ({ useLocalize: () => (key: string) => key }));
-jest.mock('~/pages/apps/appUtils', () => ({ getAppShareUrl: jest.fn() }));
+jest.mock('~/hooks', () => ({ usePrefersMobileLayout: () => false, useLocalize: () => (key: string) => key }));
+jest.mock('~/utils/convos', () => ({ dateKeys: {} }));
 jest.mock('~/utils', () => ({ copyText: jest.fn(), generateUUID: jest.fn() }));
 jest.mock('~/common', () => ({ NotificationSeverity: { INFO: 'info', WARNING: 'warning', SUCCESS: 'success' } }));
 
@@ -98,4 +100,52 @@ it('asks the server for one kind and restarts from the first page (F001)', async
   expect(mockList).toHaveBeenCalledTimes(2);
   await act(async () => { result.current.setTypeFilter('all'); });
   expect(mockList).toHaveBeenLastCalledWith(1, 20, undefined);
+});
+
+it('keeps center launches separate from sidebar workspace routes', () => {
+  const open = jest.spyOn(window, 'open').mockImplementation(() => null);
+  const { result } = renderHook(() => useAppCenter(), { wrapper: RecoilRoot });
+  act(() => {
+    result.current.continueChat({ ...app, flow_type: 40, id: 'orders' });
+    result.current.continueChat({ ...app, flow_type: 35, id: '9', slug: 'review' });
+  });
+  expect(open).toHaveBeenCalledWith(expect.stringMatching(/\/external-apps\/orders\/open$/), '_blank', 'noopener,noreferrer');
+  expect(open).toHaveBeenCalledWith('/apps/review', '_blank', 'noopener');
+});
+
+it('keeps stopped web cards but never opens them or records a recent visit', async () => {
+  const stopped = { ...app, flow_type: 35, slug: 'review', app_state: 'stopped' as const };
+  mockList.mockResolvedValueOnce({ data: { list: [stopped], total: 1 } });
+  const open = jest.spyOn(window, 'open').mockImplementation(() => null).mockClear();
+  jest.mocked(recordUsedAppApi).mockClear();
+  const { result } = renderHook(() => useAppCenter(), { wrapper: RecoilRoot });
+  await act(async () => { await result.current.fetchApps(); });
+  expect(result.current.apps).toEqual([stopped]);
+  act(() => result.current.continueChat(stopped));
+  expect(open).not.toHaveBeenCalled();
+  expect(recordUsedAppApi).not.toHaveBeenCalled();
+  open.mockRestore();
+});
+
+it('filters stopped desktop cards without losing the second page and opens external in a narrow window', async () => {
+  const env = client.getClientEnvironment();
+  const desktop = jest.spyOn(client, 'getClientEnvironment').mockReturnValue({ ...env, channel: 'desktop' });
+  const open = jest.spyOn(window, 'open').mockImplementation(() => null).mockClear();
+  try {
+    const stopped = { ...app, id: 'old', flow_type: 35, slug: 'review', app_state: 'stopped' as const };
+    mockList.mockResolvedValueOnce({ data: { list: [stopped], total: 2 } })
+      .mockResolvedValueOnce({ data: { list: [app], total: 2 } });
+    const { result } = renderHook(() => useAppCenter(), { wrapper: RecoilRoot });
+    await act(async () => { await result.current.fetchApps(); });
+    expect(result.current.apps).toEqual([]);
+    expect(result.current.hasMore).toBe(true);
+    await act(async () => { result.current.loadMore(); });
+    expect(result.current.apps).toEqual([app]);
+    expect(result.current.hasMore).toBe(false);
+    openExternalApp('orders', true, jest.fn());
+    expect(open).toHaveBeenCalledWith(expect.stringMatching(/orders\/open$/), '_blank', 'noopener,noreferrer');
+  } finally {
+    open.mockRestore();
+    desktop.mockRestore();
+  }
 });

@@ -10,10 +10,11 @@ class DesktopAppRepository:
     async def get(self, app_id):
         """The application behind a Desktop publish / progress call (F004 keeps those routes)."""
         async with get_async_db_session() as session:
-            return await AppDao.aget(session, app_id)
+            app = await AppDao.aget(session, app_id)
+            return None if app and app.kind == "external" else app
 
     async def page(self, *, after=None, limit=100):
-        query = select(App).order_by(App.id).limit(limit + 1)
+        query = select(App).where(App.kind != "external").order_by(App.id).limit(limit + 1)
         if after:
             query = query.where(App.id > after)
         async with get_async_db_session() as session:

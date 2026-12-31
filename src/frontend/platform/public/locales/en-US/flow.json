@@ -1,4 +1,13 @@
 {
+  "externalApp": "External app",
+  "externalAppDesc": "Add a link to an existing website",
+  "externalAvatar": "App icon",
+  "externalName": "Enter an app name",
+  "externalDescription": "Enter an app description",
+  "externalUrl": "App URL",
+  "invalidExternalUrl": "Enter a full HTTP or HTTPS URL without an embedded username or password.",
+  "requiredExternalUrl": "Enter the app URL",
+  "externalDelete": "Delete the external app entry for “{{name}}”?",
   "customAssistant": "Custom Assistant",
   "createAppWithNoCode": "Create applications with no code by describing roles and tasks",
   "assistantCanUseSkillsAndTools": "The assistant can use multiple skills and tools",

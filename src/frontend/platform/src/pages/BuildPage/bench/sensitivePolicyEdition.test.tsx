@@ -71,6 +71,8 @@ describe.each([
         mocks.appConfig = { isPro: false };
         await renderAndSave();
         await waitFor(() => expect(mocks.setConfig).toHaveBeenCalled());
+        expect(screen.queryByRole('textbox', { name: 'chatConfig.menuDisplayName' })).toBeNull();
+        expect(mocks.setConfig.mock.calls[0][0]).not.toHaveProperty('menu_display_name');
         expect(screen.queryByText('sensitive-policy')).not.toBeInTheDocument();
         expect(mocks.policySave).not.toHaveBeenCalled();
     });

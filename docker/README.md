@@ -1,5 +1,7 @@
 # BiSheng 全新部署
 
+托管应用在网页工作区内打开时，可按 [同主机 HTTPS 双端口部署与回退](nginx/hosted-workspace/README.md) 接入。原部署无需启用此配置。
+
 > 3.2.0-alpha2 配套镜像内置 Vibe 默认环境，install.sh 自动准备当前架构镜像，后端迁移后自动登记环境。无需 catalog 文件、宿主隔离工具、descriptor 或证明。该行为需使用包含本次改动的成套镜像；旧 tag 不会因更新脚本自动获得能力。
 
 既有部署保留应用、密钥和默认环境，需成套更新镜像；曾安装宿主 timer 的节点须由运维先停用。具体步骤和回退要求见 [F003 升级手册](../features/v3.2.0-beta1/003-vibe-deployment/deployment.md)。

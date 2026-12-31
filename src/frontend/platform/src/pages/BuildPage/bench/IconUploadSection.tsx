@@ -1,18 +1,14 @@
 // @ts-strict-ignore
-import { Outlined } from "bisheng-icons";
-// src/features/chat-config/components/IconUploadSection.tsx
-
-
-
-
-
 import Avator from "@/components/bs-ui/input/avator";
 import { Label } from "@/components/bs-ui/label";
 import { uploadLibFile } from "@/controllers/API";
-import { captureAndAlertRequestErrorHoc } from "@/controllers/request";
 import { withBrandBaseUrl } from "@/utils/brand";
+import { isApiError } from "@bisheng/api-client";
+import { toast } from "@bisheng/ui";
+import { Outlined } from "bisheng-icons";
 import Compressor from "compressorjs";
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 
 const MaxFileSize = 999 * 1024 * 1024; // 999MB
 interface IconUploadSectionProps {
@@ -24,27 +20,43 @@ interface IconUploadSectionProps {
 }
 
 export function IconUploadSection({ label, image, onUpload }: IconUploadSectionProps) {
+  const { t } = useTranslation();
   const [uploading, setUploading] = useState(false);
   const handleFileChange = async (file: File | null) => {
     if (!file) return onUpload("");
     setUploading(true);
     try {
-      const uploaded = await captureAndAlertRequestErrorHoc(
-        new Promise<Blob>((resolve, reject) => {
-          new Compressor(file, {
-            quality: 0.6,
-            maxWidth: 300,
-            maxHeight: 300,
-            success: resolve,
-            error: reject,
-          });
-        }).then((result) => {
-          const data = new FormData();
-          data.append("file", new File([result], file.name, { type: result.type }));
-          return uploadLibFile(data, {}, "icon", undefined);
-        }),
-      );
-      if (uploaded) onUpload(uploaded.file_path, uploaded.relative_path);
+      const result = await new Promise<Blob>((resolve, reject) => {
+        new Compressor(file, {
+          quality: 0.6,
+          maxWidth: 300,
+          maxHeight: 300,
+          success: resolve,
+          error: reject,
+        });
+      }).catch(() => null);
+      if (!result) {
+        toast.show({ type: "error", message: t("chatConfig.iconDecodeFailed") });
+        return;
+      }
+      const data = new FormData();
+      data.append("file", new File([result], file.name, { type: result.type }));
+      let uploaded;
+      try {
+        uploaded = await uploadLibFile(data, { showError: false }, "icon", undefined);
+      } catch (error) {
+        if (isApiError(error) && (error.kind === "canceled" || error.presentation !== "none")) return;
+        const message = isApiError(error) && error.kind === "business" && error.message
+          ? error.message
+          : t("chatConfig.iconUploadFailed");
+        toast.show({ type: "error", message });
+        return;
+      }
+      if (!uploaded?.file_path) {
+        toast.show({ type: "error", message: t("chatConfig.iconUploadFailed") });
+        return;
+      }
+      onUpload(uploaded.file_path, uploaded.relative_path);
     } finally {
       setUploading(false);
     }

@@ -10,6 +10,8 @@ from bisheng.common.errcode.approval import ApprovalMenuApplyDisabledError
 class UserMenuAccessService:
     _PARENT_DEPENDENCIES: dict[str, tuple[str, ...]] = {
         "home": ("workstation",),
+        "capabilities": ("workstation",),
+        "square": ("workstation",),
         "apps": ("workstation",),
         "subscription": ("workstation",),
         "knowledge_space": ("workstation",),

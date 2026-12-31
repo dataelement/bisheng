@@ -127,3 +127,18 @@ class ConversationImportFileTooLargeError(BaseErrorCode):
     # quota error (12068) so the frontend shows the size reason, not "空间已满".
     Code: int = 12070
     Msg: str = "文件大小超过上传限制"
+
+
+class NavigationConflictError(BaseErrorCode):
+    Code: int = 12080
+    Msg: str = "Navigation changed. Refresh and try again."
+
+
+class NavigationInvalidError(BaseErrorCode):
+    Code: int = 12081
+    Msg: str = "Invalid navigation layout or operation."
+
+
+class NavigationAppUnavailableError(BaseErrorCode):
+    Code: int = 12082
+    Msg: str = "An application is unavailable. Select an online application in this tenant."

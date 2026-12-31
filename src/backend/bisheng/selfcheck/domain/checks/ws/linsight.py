@@ -579,6 +579,10 @@ async def upload_personal_skill(bot, filename: str, data: bytes):
 
 @check("WS-027", tier="smoke")
 async def ws_027_personal_skill(ctx):
+    from bisheng.role.domain.menu import UPLOAD
+
+    if not await c.has_menu(ctx.bot, UPLOAD):
+        return Outcome("disabled", "默认角色未开启「上传个人技能」。本项未执行。")
     name = _skill_name(ctx)
     archive = io.BytesIO()
     with zipfile.ZipFile(archive, "w") as z:

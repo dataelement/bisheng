@@ -23,6 +23,8 @@ export function readDesktopPresentation(): DesktopPresentation {
   return Object.freeze({
     reportLanding: method("reportLanding"),
     reportKnowledgeDialog: method("reportKnowledgeDialog"),
+    readSidebarLayout: method("readSidebarLayout"),
+    writeSidebarLayout: method("writeSidebarLayout"),
     reportNavigation: method("reportNavigation"),
     onProfileChanged: method("onProfileChanged"),
     onProjectsChanged: method("onProjectsChanged"),

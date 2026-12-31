@@ -366,3 +366,11 @@ describe("AppPublishDetailPanel", () => {
     expect(container.textContent).not.toContain("[object Object]");
   });
 });
+
+it("shows the submitted external URL without hosted deployment controls", () => {
+  const external_url = "http://10.0.0.1:8080/path?x=1#tab";
+  const detail = buildDetail({ detail_snapshot: { kind: "external", external_url } });
+  render(<AppPublishDetailPanel detail={detail} scope="task" localize={localize} />);
+  expect(screen.getByText(external_url)).toBeInTheDocument();
+  expect(screen.queryByText("com_approval_review_open")).not.toBeInTheDocument();
+});
