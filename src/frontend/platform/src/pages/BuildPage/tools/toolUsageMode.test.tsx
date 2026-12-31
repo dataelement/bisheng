@@ -1,6 +1,7 @@
 import { toast } from "@bisheng/ui"
 import { userContext } from "@/contexts/userContext"
-import { getToolsApi, getUsageModesMigratingApi, setToolUsageModeApi } from "@/controllers/API/tools"
+import { getMyResourceActionsApi } from "@/controllers/API/permission"
+import { getToolEditDetailApi, getToolsApi, getUsageModesMigratingApi, setToolUsageModeApi } from "@/controllers/API/tools"
 import { showApiError } from "@/controllers/request"
 import TabTools from "@/pages/BuildPage/tools"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
@@ -12,11 +13,14 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest"
 
 vi.mock("@/controllers/API/tools", () => ({
   getToolsApi: vi.fn(),
+  getToolEditDetailApi: vi.fn(),
+  getSandboxConfApi: vi.fn().mockResolvedValue({}),
   setToolUsageModeApi: vi.fn(),
   getUsageModesMigratingApi: vi.fn(),
 }))
 vi.mock("@/controllers/API/permission", () => ({
   getMyResourcePermissionsApi: vi.fn(),
+  getMyResourceActionsApi: vi.fn(),
 }))
 vi.mock("@/controllers/API/assistant", () => ({ refreshMcpApi: vi.fn() }))
 vi.mock("@/hooks/useDshBrowserConfig", () => ({ useDshBrowserConfig: () => ({ config: null }) }))
@@ -31,7 +35,6 @@ vi.mock("@/components/bs-comp/cardComponent", () => ({
 }))
 vi.mock("@/pages/BuildPage/tools/EditTool", async () => ({ default: (await import("react")).forwardRef(() => null) }))
 vi.mock("@/pages/BuildPage/tools/EditMcp", async () => ({ default: (await import("react")).forwardRef(() => null) }))
-vi.mock("@/pages/BuildPage/tools/ToolSet", async () => ({ default: (await import("react")).forwardRef(() => null) }))
 
 const GROUPS = {
   default: [{ id: 1, name: "Web Search", is_preset: 1, usage_mode: "default", usage_mode_editable: true, children: [] }],
@@ -63,6 +66,26 @@ afterEach(() => {
 })
 
 const usageControl = () => screen.findByRole("combobox", { name: "capabilityUsage.ariaLabel" })
+
+it("opens the code executor settings through the self-check menu hooks", async () => {
+  const user = userEvent.setup()
+  const tool = {
+    id: 24,
+    // Persisted preset name used by ToolSet, not a translated label.
+    // eslint-disable-next-line no-restricted-syntax
+    name: "代码执行器",
+    is_preset: 1,
+    children: [{ id: 42, name: "Code interpreter", tool_key: "bisheng_code_interpreter" }],
+  }
+  vi.mocked(getToolsApi).mockResolvedValue([tool])
+  vi.mocked(getMyResourceActionsApi).mockResolvedValue({ actions: ["edit"] })
+  vi.mocked(getToolEditDetailApi).mockResolvedValue({ ...tool, extra: '{"type":"local"}', openapi_schema: null })
+  renderPage()
+  await user.click(await screen.findByTestId("tool-group-menu-bisheng_code_interpreter"))
+  await user.click(await screen.findByTestId("tool-group-settings-bisheng_code_interpreter"))
+  expect(await screen.findByTestId("code-exec-mode-local")).toBeVisible()
+  expect(getToolEditDetailApi).toHaveBeenCalledWith(tool.id)
+})
 
 it("shows one usage control per tool group in all three categories", async () => {
   renderPage()
