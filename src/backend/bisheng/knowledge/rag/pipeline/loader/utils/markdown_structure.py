@@ -51,7 +51,7 @@ def parse_markdown_to_hierarchical_documents(
                 flush_paragraph()
                 has_heading = True
                 depth = len(atx_match.group(1))
-                title = atx_match.group(2).strip().rstrip("#").strip()
+                title = re.sub(r"(?:^|[ \t])#+$", "", atx_match.group(2)).strip()
                 current_path = current_path[:depth - 1] + [title]
                 documents.append(_make_doc(title, metadata, current_path, True))
                 idx += 1
