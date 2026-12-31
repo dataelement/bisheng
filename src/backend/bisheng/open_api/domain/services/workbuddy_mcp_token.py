@@ -24,6 +24,7 @@ async def introspect_employee(
     client_id: str,
     client_secret: str,
     now: int,
+    token_client_id: str | None = None,
 ) -> WorkBuddyEmployeeIdentity | None:
     claims = await post_form(
         f"{issuer}/introspect",
@@ -35,7 +36,7 @@ async def introspect_employee(
     )
     if not isinstance(claims, dict) or "active" not in claims:
         raise WorkBuddyIntrospectionUnavailable()
-    if claims["active"] is not True:
+    if claims["active"] is not True or claims.get("error") or claims.get("errCode"):
         return None
     audience = claims.get("aud")
     if isinstance(audience, str):
@@ -47,9 +48,9 @@ async def introspect_employee(
     if (
         claims.get("iss") != issuer
         or claims.get("tid") != enterprise_id
-        or claims.get("client_id") != client_id
-        or not isinstance(audience, list)
-        or client_id not in audience
+        # The connector client and the resource application are distinct on OneID.
+        or claims.get("client_id") != (token_client_id or client_id)
+        or audience != [client_id]
         or not isinstance(subject, str)
         or not subject
         or subject != subject.strip()
@@ -72,6 +73,8 @@ async def get_employee_external_id(
     profile = await get_userinfo(f"{issuer}/userinfo", token)
     if not isinstance(profile, dict):
         raise WorkBuddyIntrospectionUnavailable()
+    if profile.get("error") or profile.get("errCode"):
+        return None
     if profile.get("tid") != identity.enterprise_id or profile.get("sub") != identity.subject:
         return None
     alias = profile.get("alias_id")

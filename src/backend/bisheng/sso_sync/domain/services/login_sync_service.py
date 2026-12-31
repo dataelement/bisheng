@@ -201,20 +201,11 @@ class LoginSyncService:
 
     @staticmethod
     async def _existing_user(external_id: str, source: str) -> User:
-        # Recheck exact values even under a case-insensitive DB collation.
-        user = await UserDao.aget_by_source_external_id(source, external_id)
-        if (
-            not external_id.strip()
-            or user is None
-            or user.source != source
-            or user.external_id != external_id
-            or user.delete != 0
-        ):
-            logger.warning(
-                "SSO existing-only login denied source={} reason={}",
-                source,
-                "disabled" if user and user.delete else "no_exact_match",
-            )
+        from bisheng.user.domain.services.synced_account import find_synced_account
+
+        user = await find_synced_account(source, external_id)
+        if user is None:
+            logger.warning("SSO existing-only login denied source={} reason=no_unique_active_match", source)
             raise UserForbiddenError.http_exception()
         return user
 

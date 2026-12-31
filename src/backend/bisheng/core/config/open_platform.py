@@ -1,5 +1,6 @@
 """Deployment settings for the Open API surfaces."""
 
+from typing import Literal
 from urllib.parse import urlsplit
 
 from pydantic import BaseModel, Field, SecretStr, field_validator
@@ -189,6 +190,9 @@ class OpenApiConf(BaseModel):
 
 
 class WorkBuddyMcpConf(BaseModel):
+    # Pin the provider server-side. Never select a destination from an employee token.
+    provider: Literal["tencent", "captialpoc"] = "tencent"
+    write_enabled: bool = False
     enabled: bool = False
     enterprise_id: str = Field(default="", pattern=r"^(?:[A-Za-z0-9_-]{1,128})?$")
     client_id: str = ""

@@ -78,4 +78,4 @@ runner使用ignored空YAML，预载真实config/BaseService/AssistantUtils，仅
 
 开通自动匹配前，须核对 WorkBuddy 企业字段映射，把受信企微目录的 `userid` 同步为 `alias_id`，并确认员工不能在 WorkBuddy 自行改写这一字段。使用同一员工的脱敏验票记录及知源目录记录核验企业、来源和字段对应关系。腾讯把这两个字段分别定义为企业别名和企微成员 ID，接口契约未保证它们的值自动相等。 [腾讯字段映射](https://cloud.tencent.com/document/product/1831/138259)
 
-可以通过 `scripts/build-workbuddy-sso-suite.py <旧版 ZIP> <新测试 ZIP> --connector-source <测试连接器 source>` 派生免登测试版。安装原 OAuth 套件的员工可继续使用原连接器。真实连接器的请求格式和应用绑定须在 105 联调时核实。
+可以通过 `scripts/build-workbuddy-sso-suite.py <旧版 ZIP> <新测试 ZIP> --connector-source <测试连接器 source>` 派生免登测试版。安装原 OAuth 套件的员工可继续使用原连接器。中粮测试环境的请求头、签发方、密钥注入和验收步骤见 [WorkBuddy 双入口部署](cofco-workbuddy-1207.md)。

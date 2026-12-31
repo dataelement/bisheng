@@ -117,6 +117,7 @@ def patches(monkeypatch):
     monkeypatch.setattr(m.TenantMappingHandler, "process", tmh_process)
 
     monkeypatch.setattr(m.UserDao, "aapply_sync_status", AsyncMock(return_value=True))
+    monkeypatch.setattr(m.UserDao, "aget_users_by_external_id", AsyncMock(return_value=[]))
     # User DAO — no existing user by default.
     monkeypatch.setattr(
         m.UserDao,
@@ -1021,11 +1022,11 @@ class TestGuestFallbackPlacement:
 @pytest.mark.asyncio
 async def test_existing_only_uses_exact_wecom_without_sync(patches):
     m = patches.module
-    m.UserDao.aget_by_source_external_id.return_value = _user(source="wecom")
+    m.UserDao.aget_users_by_external_id.return_value = [_user(source="local"), _user(source="wecom")]
     payload = _payload().model_copy(update={"auto_register": False})
     response = await m.LoginSyncService.execute(payload, row_source="wecom")
     assert response.user_id == 7 and response.token
-    m.UserDao.aget_by_source_external_id.assert_awaited_once_with("wecom", "u1")
+    m.UserDao.aget_users_by_external_id.assert_awaited_once_with("u1")
     m.UserDao.aget_by_external_id.assert_not_awaited()
     m.UserDao.add_user_and_default_role.assert_not_awaited()
     patches.assert_chain.assert_not_awaited()
@@ -1041,7 +1042,7 @@ async def test_existing_only_uses_exact_wecom_without_sync(patches):
 ])
 async def test_existing_only_refuses_fallback_or_reactivation(patches, candidate):
     m = patches.module
-    m.UserDao.aget_by_source_external_id.return_value = candidate
+    m.UserDao.aget_users_by_external_id.return_value = [candidate] if candidate else []
     m.UserDao.aget_by_external_id.return_value = _user(source="local")
     payload = _payload(account_disabled=False).model_copy(update={"auto_register": False})
     with pytest.raises(Exception) as exc:
@@ -1050,4 +1051,14 @@ async def test_existing_only_refuses_fallback_or_reactivation(patches, candidate
     m.UserDao.aget_by_external_id.assert_not_awaited()
     m.UserDao.add_user_and_default_role.assert_not_awaited()
     patches.sync_user.assert_not_awaited()
+    m.LoginUser.create_access_token.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_existing_only_rejects_duplicate_synced_employees(patches):
+    m = patches.module
+    m.UserDao.aget_users_by_external_id.return_value = [_user(source="wecom", user_id=i) for i in (7, 8)]
+    with pytest.raises(Exception) as exc:
+        await m.LoginSyncService.execute(_payload().model_copy(update={"auto_register": False}), row_source="wecom")
+    assert exc.value.status_code == m.UserForbiddenError.Code
     m.LoginUser.create_access_token.assert_not_called()

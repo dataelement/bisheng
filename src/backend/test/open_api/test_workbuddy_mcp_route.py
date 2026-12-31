@@ -14,6 +14,7 @@ from bisheng.common.services.config_service import settings
 from bisheng.core.config.open_platform import WorkBuddyMcpConf
 from bisheng.open_api.domain.services import workbuddy_mcp_auth as auth
 from bisheng.open_mcp import server
+from bisheng.user.domain.models.user import UserDao
 
 
 async def test_legacy_enabled_workbuddy_config_without_tenant_cannot_authenticate(monkeypatch):
@@ -24,7 +25,7 @@ async def test_legacy_enabled_workbuddy_config_without_tenant_cannot_authenticat
     assert legacy.tenant_id is None
     monkeypatch.setattr(settings.open_mcp, "workbuddy", legacy)
     lookup = AsyncMock()
-    monkeypatch.setattr(auth.UserDao, "aget_by_source_external_id", lookup)
+    monkeypatch.setattr(UserDao, "aget_users_by_external_id", lookup)
 
     def unexpected_client(**kwargs):
         raise AssertionError("A missing tenant must block requests before contacting OneID")
@@ -95,7 +96,7 @@ async def test_workbuddy_resolves_only_an_existing_wecom_employee_in_the_configu
         return httpx.Response(userinfo_status, json={"tid": "test-enterprise", "sub": "employee", "alias_id": "00123"})
 
     with_settings = SimpleNamespace(
-        enabled=True, enterprise_id="test-enterprise", client_id="app", client_secret=SecretStr("fixture"),
+        provider="tencent", write_enabled=False, enabled=True, enterprise_id="test-enterprise", client_id="app", client_secret=SecretStr("fixture"),
         upload_origin="https://test.invalid", tenant_id=10,
     )
     monkeypatch.setattr(auth, "settings", SimpleNamespace(
@@ -103,9 +104,9 @@ async def test_workbuddy_resolves_only_an_existing_wecom_employee_in_the_configu
     ))
     client = httpx.AsyncClient(transport=httpx.MockTransport(oneid))
     monkeypatch.setattr(auth.httpx, "AsyncClient", lambda **kwargs: client)
-    lookup = AsyncMock(return_value=SimpleNamespace(user_id=42, **account) if account is not None else None)
+    lookup = AsyncMock(return_value=[SimpleNamespace(user_id=42, **account)] if account is not None else [])
     owner = AsyncMock(return_value=SimpleNamespace(user_id=42, user_name="employee", tenant_id=holder_tenant))
-    monkeypatch.setattr(auth.UserDao, "aget_by_source_external_id", lookup)
+    monkeypatch.setattr(UserDao, "aget_users_by_external_id", lookup)
     monkeypatch.setattr(auth.OwnerRepository, "get_active_natural_person", owner)
     tenant = AsyncMock(return_value=SimpleNamespace(status=tenant_status))
     monkeypatch.setattr(auth.TenantDao, "aget_by_id", tenant)
@@ -129,5 +130,58 @@ async def test_workbuddy_resolves_only_an_existing_wecom_employee_in_the_configu
         with pytest.raises(WorkBuddyEmployeeUnboundError):
             await auth.validate_workbuddy_mcp("Bearer fixture")
         active_tenant.assert_not_awaited()
-    lookup.assert_awaited_once_with("wecom", "00123")
+    lookup.assert_awaited_once_with("00123")
     assert requests == [("POST", f"{issuer}/introspect"), ("GET", f"{issuer}/userinfo")]
+
+
+@pytest.mark.parametrize("case", ["ok", "duplicate", "other_client", "other_audience", "write"])
+async def test_captialpoc_connector_uses_application_audience_and_secret(monkeypatch, case):
+    from urllib.parse import parse_qs
+
+    conf = WorkBuddyMcpConf(
+        enabled=True, provider="captialpoc", tenant_id=1, enterprise_id="123",
+        client_id="cb_app", upload_origin="https://test.invalid", write_enabled=case == "write",
+    )
+    monkeypatch.setattr(settings.open_mcp, "workbuddy", conf)
+    monkeypatch.setenv("WORKBUDDY_MCP_CLIENT_SECRET", "  fixture\n")
+    issuer = "https://captialpoc.copilot.qq.com/eid/gw/oauth2/authz/oidc/v2/123"
+    now = int(auth.time.time())
+
+    def oneid(request):
+        if request.method == "POST":
+            assert str(request.url) == issuer + "/introspect"
+            assert parse_qs(request.content.decode()) == {
+                "client_id": ["cb_app"], "client_secret": ["fixture"], "token": ["ticket"],
+            }
+            return httpx.Response(200, json={
+                "active": True, "tid": "123", "sub": "employee", "iss": issuer,
+                "client_id": "other" if case == "other_client" else "codebuddy",
+                "aud": ["cb_app", "other"] if case == "other_audience" else "cb_app",
+                "exp": now + 60, "iat": now, "nbf": now,
+            })
+        assert str(request.url) == issuer + "/userinfo"
+        assert request.headers["Authorization"] == "Bearer ticket"
+        return httpx.Response(200, json={"tid": "123", "sub": "employee", "alias_id": "00123"})
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(oneid))
+    monkeypatch.setattr(auth.httpx, "AsyncClient", lambda **kwargs: client)
+    users = [SimpleNamespace(user_id=1, source="local", external_id="00123", delete=0),
+             SimpleNamespace(user_id=42, source="wecom", external_id="00123", delete=0)]
+    if case == "duplicate":
+        users.append(SimpleNamespace(user_id=43, source="wecom", external_id="00123", delete=0))
+    lookup = AsyncMock(return_value=users)
+    monkeypatch.setattr(UserDao, "aget_users_by_external_id", lookup)
+    holder = SimpleNamespace(user_id=42, user_name="employee", tenant_id=1)
+    owner = AsyncMock(return_value=holder)
+    monkeypatch.setattr(auth.OwnerRepository, "get_active_natural_person", owner)
+    monkeypatch.setattr(auth.TenantDao, "aget_by_id", AsyncMock(return_value=SimpleNamespace(status="active")))
+    monkeypatch.setattr(auth, "assert_tenant_active", AsyncMock())
+    if case in ("ok", "write"):
+        principal = await auth.validate_workbuddy_mcp("Bearer ticket")
+        owner.assert_awaited_once_with(42)
+        assert principal.effective_user_id == 42
+        assert ("knowledge:write" in principal.scopes) == (case == "write")
+    else:
+        with pytest.raises(WorkBuddyEmployeeUnboundError if case == "duplicate" else OpenApiCredentialInvalidError):
+            await auth.validate_workbuddy_mcp("Bearer ticket")
+        owner.assert_not_awaited()
