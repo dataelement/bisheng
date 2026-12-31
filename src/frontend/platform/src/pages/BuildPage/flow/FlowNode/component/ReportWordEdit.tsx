@@ -11,12 +11,18 @@ import { uploadFileWithProgress } from "@/modals/UploadModal/upload";
 import Word from "@/pages/Report/components/Word";
 import { Outlined } from "bisheng-icons";
 
-import { useEffect,useRef,useState } from "react";
+import { useCallback,useEffect,useRef,useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useParams } from "react-router-dom";
 import SelectVar from "./SelectVar";
-// save(fe) -> office(onlyofc) -> upload(be)
-export default function ReportWordEdit({ versionKey, nodeId, onChange }) {
+interface ReportWordEditProps {
+    versionKey: string
+    nodeId: string
+    onChange: (key: string) => void
+    onSavingChange?: (saving: boolean) => void
+}
+
+export default function ReportWordEdit({ versionKey, nodeId, onChange, onSavingChange }: ReportWordEditProps) {
     const { t } = useTranslation()
 
     const { id: flowId } = useParams();
@@ -49,22 +55,36 @@ export default function ReportWordEdit({ versionKey, nodeId, onChange }) {
         return displayName ? `${displayName}|${key}` : key
     }
 
-    // Manual save: auto-save fails silently often enough to lose edits, so the
-    // user needs a way to force a flush. The document server writes the file
-    // through its callback — a success here only means the command was accepted.
+    const syncing = useRef(false)
+    const revision = useRef(0)
+    const handleDocumentStateChange = useCallback((event: { data: boolean }) => {
+        syncing.current = event.data
+        if (event.data) revision.current++
+    }, [])
+
     const handleSave = async () => {
         if (saving) return
         setSaving(true)
+        onSavingChange?.(true)
         try {
-        const res = await saveWorkflowReportTemplate(docx.key, flowId)
-        // Failures are already surfaced by the request interceptor.
-        if (res?.saved) {
-            toast.show({ type: 'success', message: String(t('report.saveSuccess') ?? '') })
-        }
+            // The command service only sees edits already synced by the iframe.
+            const deadline = Date.now() + 10000
+            while (syncing.current && iframeRef.current && Date.now() < deadline) {
+                await new Promise(resolve => setTimeout(resolve, 100))
+            }
+            if (!iframeRef.current) return
+            const requestedRevision = revision.current
+            const result = syncing.current ? null : await saveWorkflowReportTemplate(docx.key, flowId)
+            if (result?.saved && requestedRevision === revision.current) {
+                toast.show({ type: 'success', message: String(t('report.saveSuccess')) })
+            } else {
+                toast.show({ type: 'error', message: String(t('report.saveUnconfirmed')) })
+            }
         } catch (error) {
             showApiError(error)
         } finally {
             setSaving(false)
+            onSavingChange?.(false)
         }
     }
 
@@ -101,7 +121,7 @@ export default function ReportWordEdit({ versionKey, nodeId, onChange }) {
         <div className="flex h-full">
             <div ref={iframeRef} className="relative flex-1 border bg-accent">
                 <div className="absolute -top-10 z-10 flex gap-4">
-                    <DialogClose className="">
+                    <DialogClose disabled={saving}>
                         <Button variant="outlined" size="medium" color="default" iconOnly><Outlined.Left size={16} /></Button>
                     </DialogClose>
                     {show && <SelectVar
@@ -122,7 +142,7 @@ export default function ReportWordEdit({ versionKey, nodeId, onChange }) {
                         {t('report.saveTemplate')}
                     </Button>
                 </div>
-                <Word data={docx} workflow></Word>
+                <Word data={docx} workflow onDocumentStateChange={handleDocumentStateChange} />
                 {/* <LabelPanne onInset={handleInset}></LabelPanne> */}
             </div>
         </div>

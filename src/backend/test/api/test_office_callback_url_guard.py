@@ -157,7 +157,7 @@ async def test_workflow_callback_refuses_and_stores_nothing(monkeypatch, storage
     storage.put_object.assert_not_called()
 
 
-async def test_workflow_callback_stores_the_downloaded_document(monkeypatch, storage, editor_session):
+async def test_workflow_callback_stores_the_downloaded_document(monkeypatch, storage, editor_session, report_cache):
     from types import SimpleNamespace
 
     import jwt

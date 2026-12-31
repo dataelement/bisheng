@@ -8,8 +8,12 @@ points at a different object -- so it cannot be forged through workflow data,
 which the caller controls.
 """
 
+import asyncio
+from contextlib import asynccontextmanager
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
+import jwt
 import pytest
 
 from bisheng.api.services import report_template
@@ -263,7 +267,7 @@ async def test_a_viewer_leaves_no_ticket_and_cannot_clobber_an_editors(monkeypat
 
 
 @pytest.fixture
-def callback_env(monkeypatch, storage):
+def callback_env(monkeypatch, storage, report_cache):
     from types import SimpleNamespace
 
     monkeypatch.setattr(
@@ -276,12 +280,8 @@ def callback_env(monkeypatch, storage):
     return storage
 
 
-async def _callback(key: str) -> dict:
-    from types import SimpleNamespace
-
-    import jwt
-
-    data = {"status": 6, "url": "http://office/cache/x.docx", "key": key}
+async def _callback(key: str, status=6, **extra) -> dict:
+    data = {"status": status, "url": "http://office/cache/x.docx", "key": key, **extra}
     return await workflow.upload_report_file(
         SimpleNamespace(headers={}),
         {**data, "token": jwt.encode(data, "test-only-workflow-office-key-at-least32bytes", algorithm="HS256")},
@@ -316,6 +316,68 @@ async def test_an_editor_save_is_stored(monkeypatch, callback_env):
     key = f"{WORKFLOW_A}-{RANDOM}"
     assert await _callback(f"{key}_1789739207205") == {"error": 0}
     assert callback_env.put_object.call_args.kwargs["object_name"] == f"workflow/report/{key}.docx"
+
+
+@pytest.fixture
+def command(monkeypatch, report_env, callback_env):
+    _permissions(monkeypatch)
+    secret = workflow.bisheng_settings.get_from_db("office_jwt_secret")
+    config = {"office_url": "http://office", "office_jwt_secret": secret}
+    workflow.bisheng_settings.aget_from_db = AsyncMock(side_effect=config.get)
+    monkeypatch.setattr(report_template, "aget_edit_session", AsyncMock(return_value={"can_edit": True}))
+    sent = SimpleNamespace(error=0, ready=asyncio.Event())
+
+    @asynccontextmanager
+    async def post(self, url, json, **kwargs):
+        signed = jwt.decode(json["token"], secret, algorithms=["HS256"])
+        sent.key, sent.request_id = signed["key"], signed["userdata"]
+        sent.ready.set()
+        yield SimpleNamespace(raise_for_status=MagicMock(), json=AsyncMock(return_value={"error": sent.error}))
+
+    monkeypatch.setattr(workflow.Requests, "apost", post)
+    return sent
+
+
+async def _save():
+    return await workflow.force_save_report_file(
+        MagicMock(), login_user=MagicMock(), workflow_id=WORKFLOW_A, version_key=f"{WORKFLOW_A}-{RANDOM}_100"
+    )
+
+
+async def test_only_matching_callback_after_upload_confirms_immediate_reopen(command, storage):
+    pending = asyncio.create_task(_save())
+    await asyncio.wait_for(command.ready.wait(), 1)
+    await _callback(command.key, userdata="a" * 32)
+    await _callback(command.key, status=2, userdata=command.request_id)
+    await _callback(command.key.replace("_100", "_099"), userdata=command.request_id)
+    await asyncio.sleep(0.25)
+    assert not pending.done()
+    storage.put_object.side_effect = OSError("storage unavailable")
+    with pytest.raises(OSError):
+        await _callback(command.key, userdata=command.request_id)
+    assert not pending.done()
+    storage.put_object.side_effect = None
+    await _callback(command.key, userdata=command.request_id)
+    assert (await asyncio.wait_for(pending, 1)).data["saved"] is True
+    reopened = await workflow.get_report_file(
+        MagicMock(), login_user=MagicMock(), workflow_id=WORKFLOW_A, version_key=command.key
+    )
+    assert reopened.data["url"]
+    assert storage.get_share_link.call_args.args[0] == storage.put_object.call_args.kwargs["object_name"]
+
+
+@pytest.mark.parametrize("code", [0, 4])
+async def test_unconfirmed_save_never_claims_success(monkeypatch, command, code):
+    command.error = code
+    monkeypatch.setattr(report_template, "SAVE_WAIT_SECONDS", 0)
+    assert (await _save()).data["saved"] is False
+
+
+async def test_late_close_cannot_overwrite_a_newer_editor_save(command, storage):
+    key = f"{WORKFLOW_A}-{RANDOM}"
+    assert await _callback(f"{key}_200") == {"error": 0}
+    assert await _callback(f"{key}_100", status=2) == {"error": 1}
+    storage.put_object.assert_awaited_once()
 
 
 async def test_copying_another_workflows_template_is_refused(monkeypatch, storage):

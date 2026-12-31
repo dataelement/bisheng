@@ -38,14 +38,12 @@
 - **原因**：落盘路径完全复用既有 callback（`workflow.py` 的 `/report/callback`，只认 status ∈ {2,6}，forcesave 正好是 6），**不新增第二条写 MinIO 的路径**；密钥留在后端；前端只需知道 version_key。
 - **何时该重新考虑**：若将来 OnlyOffice 换成内置编辑器（不再是外部服务），整个 forcesave 机制随之作废。
 
-### 决策 2：保存成功以什么为准（同步等落盘 vs 指令下发即成功）
+### 决策 2：保存成功以本次写入完成为准（3.2.0-beta2 修订）
 
-- **备选**：
-  - A. 指令下发成功即返回成功（落盘由 OnlyOffice 异步回调完成）。
-  - B. 后端下发指令后轮询 MinIO 对象 mtime，确认落盘再返回。
-- **选定**：A
-- **原因**：OnlyOffice 的 forcesave 是"命令 → 异步回调"模型，回调通常在 1~2 秒内到达；为强一致而轮询会把一次点击变成秒级阻塞请求，收益不抵成本。Command Service 的返回码本身能区分"key 不存在 / 无正在编辑的会话 / 指令已受理"，足以覆盖 AC-02 的失败提示。
-- **何时该重新考虑**：若线上出现"提示已保存但内容确实没落盘"的投诉，改为 B 或在前端加一次落盘确认查询。
+- 指令受理后立即返回会让重开早于写入。轮询 MinIO 的修改时间也无法区分本次保存和其他窗口的回调。
+- 平台等编辑器同步输入后再提交保存，期间限制退出。后端将唯一请求标识放入 `forcesave.userdata`。只有验签通过、编辑会话有效且 MinIO 写入完成的状态 6 回调才能确认这次请求。回执在 Redis 保留 60 秒，保存接口最多等 12 秒。
+- 同一模板的写入通过 Redis 锁串行处理。用编辑器 key 的打开时间比较已写入的版本，拒绝旧会话的迟到写入。编辑器在请求发出后有新修改时，原请求的回执不能确认新修改。
+- 若以后需要支持多人实时协作，须重新评估按编辑会话时间判断先后的策略。
 
 ### 决策 3：变量占位符格式（本特性的核心决策）
 
@@ -83,7 +81,7 @@
 - **编辑器组件**：`platform/src/pages/Report/components/Word.tsx` —— 挂 `window.DocsAPI.DocEditor`；`forcesave: true`；`callbackUrl` 工作流场景指向 `/api/v1/workflow/report/callback`；编辑器 JWT 走 `getOfficeTokenApi`。
 - **取模板**：`GET /api/v1/workflow/report/file`（`api/v1/workflow.py`）——无 key 则新生成 `version_key`，有则返回 MinIO 预签名地址。
 - **存模板**：`POST /api/v1/workflow/report/callback` —— 只处理 `status ∈ {2,6}`，下载 OnlyOffice 给的 URL 写入 MinIO `workflow/report/{version_key}.docx`。
-- **本特性新增**：一个"触发保存"端点，入参 `version_key`，后端用 `office_jwt_secret` 签名后向 `office_url` 的 Command Service 发 `c=forcesave`；落盘仍由上面的 callback 完成。
+- **手动保存**：`POST /api/v1/workflow/report/save` 提交 `workflow_id` 和本次编辑的完整 `version_key`。后端校验权限、发送签名指令并等待对应回执。
 
 ### 4.2 变量插入与执行期解析数据流
 
@@ -102,8 +100,8 @@
 | 变量占位符（旧，永久兼容） | `{{nodeId.field}}` | 存量模板；解析行为不变 | 同上 |
 | 规范化规则 | 取**最后一个** `\|` 之后的内容作为取数键；无 `\|` 则整串即键 | 用 rsplit 使得显示名中含 `\|` 也不误伤 | 后端解析 |
 | 插入时的显示名清洗 | 剔除 `{`、`}`、`\|` 三类字符 | 防止用户给节点起名带这些字符导致占位符结构被破坏 | 前端插入逻辑 |
-| 保存端点成功响应 | `{"saved": true}` | 前端据此判定成功；避免"空响应"与"失败被吞掉"两种情况无法区分 | platform 模板编辑弹窗 |
-| 文档服务「无变更」的处理 | Command Service 返回 error=4（自上次保存后无改动）**按成功处理** | 此时存储上的模板与用户所见已一致，报错会让用户以为没保存上 | 保存端点 |
+| 保存端点响应 | `{"saved": true}` 或 `{"saved": false}` | 只在收到本次请求和编辑会话匹配的写入回执后返回 true | 平台模板编辑弹窗 |
+| 无变更或回执超时 | `saved=false` | 文档服务返回 4 仅说明没有收到可保存的修改，不能保证模板已经写入。提醒用户保留编辑器并重试 | 保存端点与模板弹窗 |
 
 ### 4.4 关键模块职责
 
@@ -111,8 +109,8 @@
 |---|---|---|
 | `ReportWordEdit.tsx` | 模板弹窗编排：取模板、插入变量（拼显示名）、手动保存按钮 | 不直接与 OnlyOffice 通信细节耦合（走 Word.tsx / postMessage） |
 | `Word.tsx` | 挂载 OnlyOffice 编辑器、配置 callbackUrl 与 JWT | 不管业务语义（工作流 vs 独立报告页由调用方传参） |
-| 后端「触发保存」端点 | 校验权限 + 向 Command Service 发 forcesave | **不写 MinIO**（落盘统一走 callback） |
-| `/report/callback` | 唯一的模板落盘入口 | 不区分保存是自动还是手动触发 |
+| 后端「触发保存」端点 | 校验权限、发送 forcesave 并等待本次写入回执 | MinIO 写入统一走 callback |
+| `/report/callback` | 验签和下载后交给 `report_template.store_document` 串行写入 | 只有携带本次标识的状态 6 回调会确认手动保存 |
 | `docx_replace.py` | 占位符提取与按原文替换 | 不理解占位符语义（不做规范化） |
 | `report.py` `_run()` | 编排：提取 → 规范化 key → 取数 → 替换 | 不直接查 graph_state |
 
@@ -128,6 +126,7 @@
 | 4 | `/report/callback` 只认 `status ∈ {2,6}`，其余状态直接忽略 | 调试时看到回调进来了却没落盘，误判为存储故障 | `api/v1/workflow.py` 既有逻辑，本特性不改 |
 | 5 | **系统配置的取值方法分同步/异步两套，在 `async def` 端点里必须用异步版**（`await settings.aget_from_db(k)`）。同步版 `settings.get_from_db(k)` 内部是阻塞式 DB/Redis 取数，在事件循环上取不到值、**静默返回空**而不是报错 | 照抄同步端点（如 `/env` 是 `def get_env()`，FastAPI 丢线程池跑，同步版在那里正常）的写法到异步端点，配置读出来永远是空 —— 表现为"明明配了 office_url，却报未配置"。实测于 116 环境 | 保存端点用 `aget_from_db`；与登录链路 `await settings.aget_from_db('use_captcha')` 同惯例 |
 | 6 | **旧「技能」体系的独立报告页不共用变量解析链路**：它的变量来自技能标签、格式是 `{id}_{name}`，替换走的是另一套旧实现；只有 OnlyOffice 编辑器组件（`Word.tsx`）是共用的。该入口现已关闭，属待清理的残留代码 | 会误以为改了 `docx_replace.py` 就能让它的变量也显示名称（实际毫无影响）；**反过来更危险——改 `Word.tsx` 会同时影响两边**，改动时需确认不把已关闭入口的页面改崩（虽不做新功能，但不应留下报错） | 本特性只改工作流侧包装层，`Word.tsx` 的改动保持向后兼容；见 §8 |
+| 7 | 关闭窗口触发的状态 2 回调可能晚于下一次打开甚至保存 | 立即重开读到空白或旧内容，旧窗口还可能覆盖新内容 | 决策 2，`report_template.py` |
 
 ---
 
@@ -160,7 +159,7 @@
   4. 找一个升级前建的存量模板 → 直接运行 → 确认行为不变（AC-06）。
   5. 断开/停掉 OnlyOffice → 点保存 → 确认有明确失败提示（AC-02）。
 - **回归点**：`Word.tsx` 为两处报告页共用，改动后需确认旧技能报告页（入口虽已关闭，代码仍在）不因此报错。
-- **日志**：触发保存端点记录 version_key 与 Command Service 返回码；callback 已有 `logger.debug(f'callback={data}')` 可对照。
+- **日志**：按编辑器 key 排查指令拒绝、回执超时和过期回调。不要输出回调正文和带签名的下载链接。
 
 ---
 
@@ -177,3 +176,4 @@
 | 日期 | 改动 | 触发原因 |
 |---|---|---|
 | 2026-07-24 | 初版 | 特性设计 |
+| 2026-12-31 | 手动保存等待写入回执，防止旧窗口回写 | 保存后立即重开出现空白或旧内容 |

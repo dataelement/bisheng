@@ -466,7 +466,7 @@
   },
   "src/controllers/API/workflow.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 11
+      "count": 10
     },
     "no-restricted-syntax": {
       "count": 24

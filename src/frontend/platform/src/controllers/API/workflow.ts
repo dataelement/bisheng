@@ -157,9 +157,9 @@ export const runWorkflowNodeApi = async ({ node_input, data, workflow_id, contex
 
 /**
  * 手动保存报告模板
- * 只是让文档服务把当前编辑内容立刻落盘，实际写入仍由文档服务回调后端完成
+ * saved confirms that this command's callback wrote the template.
  */
-export const saveWorkflowReportTemplate = async (versionKey: string, flowId: string): Promise<any> => {
+export const saveWorkflowReportTemplate = async (versionKey: string, flowId: string): Promise<{ saved: boolean }> => {
     return await axios.post(`/api/v1/workflow/report/save`, {
         version_key: versionKey,
         workflow_id: flowId

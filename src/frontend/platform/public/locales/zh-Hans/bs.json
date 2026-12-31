@@ -1066,6 +1066,7 @@
     "newButton": "新建",
     "importButton": "导入",
     "saveTemplate": "保存",
+    "saveUnconfirmed": "尚未确认修改已保存，请保持报告打开，稍后重试。",
     "saveSuccess": "保存成功",
     "start": "开始",
     "requiredLabel": "必填",

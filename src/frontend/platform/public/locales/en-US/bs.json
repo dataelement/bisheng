@@ -1272,6 +1272,7 @@
     "newButton": "New",
     "importButton": "Import",
     "saveTemplate": "Save",
+    "saveUnconfirmed": "Your changes haven't been confirmed as saved. Keep the report open and try again shortly.",
     "saveSuccess": "Saved",
     "start": "start",
     "requiredLabel": "Required",

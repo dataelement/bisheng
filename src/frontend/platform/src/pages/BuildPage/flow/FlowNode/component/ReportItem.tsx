@@ -25,6 +25,8 @@ export default function ReportItem({ nodeId, data, onChange, onValidate, i18nPre
     };
 
     const [error, setError] = useState(false);
+    const [open, setOpen] = useState(false);
+    const [saving, setSaving] = useState(false);
     useEffect(() => {
         onValidate(() => {
             if (String(data.value.file_name ?? "").length > 100) {
@@ -56,7 +58,7 @@ export default function ReportItem({ nodeId, data, onChange, onValidate, i18nPre
                     });
                 }} className={`mt-2 ${error && 'border-red-500'}`}></Input>
 
-            <Dialog>
+            <Dialog open={open} onOpenChange={next => { if (!saving) setOpen(next); }}>
                 <DialogTrigger asChild>
                     <Button id={value.key} variant="outlined" className='border-primary text-primary mt-2 h-8' color="default">
                         {t('editReportTemplate')}
@@ -65,7 +67,7 @@ export default function ReportItem({ nodeId, data, onChange, onValidate, i18nPre
                 <DialogContent close={false} className='size-full lg:max-w-full pt-12' onKeyDown={(e) => {
                     e.stopPropagation();
                 }}>
-                    <ReportWordEdit nodeId={nodeId} versionKey={value.key} onChange={handleChange} />
+                    <ReportWordEdit nodeId={nodeId} versionKey={value.key} onChange={handleChange} onSavingChange={setSaving} />
                 </DialogContent>
             </Dialog>
         </div>

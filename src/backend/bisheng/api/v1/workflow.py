@@ -1,6 +1,7 @@
 import time
 from typing import Union
 
+import aiohttp
 import jwt
 from fastapi import APIRouter, Body, Depends, Query, Request, WebSocket, WebSocketException
 from fastapi import status as http_status
@@ -67,8 +68,7 @@ FORCE_SAVE_ERROR_MESSAGES = {
     5: "The save request was malformed",
     6: "The document service rejected our signature, check office_jwt_secret",
 }
-# "No changes since the last save" -- nothing to flush, so the template on
-# storage already matches what the user sees. Report it as saved, not failed.
+# No server-side changes can also mean the editor has not synced its first edit yet.
 FORCE_SAVE_NO_CHANGES = 4
 
 
@@ -261,13 +261,7 @@ async def force_save_report_file(
     workflow_id: str = Body(..., embed=True, description="The WorkflowID"),
     version_key: str = Body(..., embed=True, description="minioright of privacyobject_name"),
 ):
-    """Ask the document server to flush the open template to storage right now.
-
-    Manual save exists because auto-save can silently fail and lose template
-    edits. We only *trigger* the save here: the document server answers by
-    calling /report/callback, which stays the single path that writes MinIO.
-    See features/v3.0.0-beta1/043-report-node-optimization/design.md §3.
-    """
+    """Wait for the document server's callback to persist this exact save."""
     flow_info = await FlowDao.aget_flow_by_id(workflow_id)
     if not flow_info:
         raise NotFoundError.http_exception()
@@ -309,7 +303,8 @@ async def force_save_report_file(
     if not office_url:
         return ServerError.return_resp(msg="Document service is not configured")
 
-    payload = {"c": "forcesave", "key": version_key}
+    request_id = generate_uuid()
+    payload = {"c": "forcesave", "key": version_key, "userdata": request_id}
     secret = await bisheng_settings.aget_from_db("office_jwt_secret") or ""
     if secret:
         # Signed payloads must also carry the token in-body for the command
@@ -318,22 +313,28 @@ async def force_save_report_file(
 
     command_url = f"{office_url.rstrip('/')}/coauthoring/CommandService.ashx"
     try:
-        response = Requests().post(url=command_url, json=payload)
-        result = response.json()
-    except Exception as e:
-        logger.error(f"report force save request failed key={version_key} err={e}")
+        async with Requests(request_timeout=5).apost(command_url, json=payload, allow_redirects=False) as response:
+            response.raise_for_status()
+            result = await response.json(content_type=None)
+    except (aiohttp.ClientError, TimeoutError, ValueError):
+        logger.exception("Report save command failed for editor {}", version_key)
         return ServerError.return_resp(msg="Cannot reach the document service")
 
-    # error==0 means the save command was accepted; the callback does the rest.
-    error_code = result.get("error")
-    if error_code not in (0, FORCE_SAVE_NO_CHANGES):
-        logger.warning(f"report force save rejected key={version_key} result={result}")
+    error_code = result.get("error") if isinstance(result, dict) else None
+    if type(error_code) is not int:
+        return ServerError.return_resp(msg="Invalid response from the document service")
+    if error_code == FORCE_SAVE_NO_CHANGES:
+        return resp_200(data={"saved": False})
+    if error_code != 0:
+        logger.warning("Report save command rejected for editor {} code={}", version_key, error_code)
         return ServerError.return_resp(
             msg=FORCE_SAVE_ERROR_MESSAGES.get(error_code, "The document service refused the save request")
         )
 
-    logger.info(f"report force save accepted key={version_key}")
-    return resp_200(data={"saved": True})
+    saved = await report_template.wait_for_save(version_key, request_id)
+    if not saved:
+        logger.warning("Report save confirmation timed out for editor {} request={}", version_key, request_id)
+    return resp_200(data={"saved": saved})
 
 
 @router.post("/report/callback", status_code=200)
@@ -371,17 +372,10 @@ async def upload_report_file(request: Request, data: dict = Body(...)):
     if content is None:
         # Non-zero tells the document server the save failed; nothing is stored.
         return {"error": 1}
-    version_key = report_template.storage_key(key)
-
-    minio_client = await get_minio_storage()
-    object_name = f"workflow/report/{version_key}.docx"
-    await minio_client.put_object(
-        object_name=object_name,
-        file=content,
-        bucket_name=minio_client.bucket,
-        content_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    stored = await report_template.store_document(
+        await get_minio_storage(), key, content, body.get("userdata") if status == 6 else None
     )
-    return {"error": 0}
+    return {"error": 0 if stored else 1}
 
 
 @router.post("/run_once", status_code=200)

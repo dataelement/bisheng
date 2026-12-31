@@ -16,7 +16,7 @@ def body():
 
 
 @pytest.fixture
-def boundary(monkeypatch):
+def boundary(monkeypatch, report_cache):
     session = AsyncMock(return_value={"workflow_id": "wf", "can_edit": True})
     fetch = AsyncMock(return_value=b"docx")
     storage = SimpleNamespace(bucket="bucket", put_object=AsyncMock())

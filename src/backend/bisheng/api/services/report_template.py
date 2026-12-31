@@ -18,9 +18,11 @@ the browser -- so "may this person save?" is decided when the editor URL is
 handed out (which is authenticated) and remembered for the callback to read.
 """
 
+import asyncio
 import hashlib
 import json
 import re
+import time
 
 from loguru import logger
 
@@ -31,6 +33,7 @@ from bisheng.utils import generate_uuid
 # callback shortly after the editor closes, so a day covers any real session
 # while keeping a stolen key from staying usable indefinitely.
 EDIT_SESSION_TTL_SECONDS = 24 * 3600
+SAVE_WAIT_SECONDS = 12
 
 _UUID_HEX = re.compile(r"^[0-9a-f]{32}$")
 
@@ -94,6 +97,40 @@ async def aget_edit_session(version_key: str) -> dict | None:
         logger.warning("report template: unreadable edit session for key={!r}", storage_key(version_key))
         return None
     return session if isinstance(session, dict) else None
+
+
+async def wait_for_save(editor_key: str, request_id: str) -> bool:
+    """Only this command's signed callback can confirm the upload, possibly on a different worker."""
+    redis = await get_redis_client()
+    deadline = time.monotonic() + SAVE_WAIT_SECONDS
+    while time.monotonic() < deadline:
+        if await redis.aget(f"workflow:report:saved:{request_id}") == editor_key:
+            return True
+        await asyncio.sleep(0.2)
+    return False
+
+
+async def store_document(storage, editor_key: str, content: bytes, request_id: str | None) -> bool:
+    """Serialize writes to a template. An older editor can close after a newer one has saved."""
+    key = storage_key(editor_key)
+    redis = await get_redis_client()
+    latest = f"workflow:report:latest:{key}"
+    _, _, suffix = editor_key.partition("_")
+    opened_at = int(suffix) if suffix.isdigit() else 0
+    async with redis.async_connection.lock(f"workflow:report:write:{key}", timeout=120, blocking_timeout=10):
+        if int(await redis.aget(latest) or 0) > opened_at:
+            logger.warning("Ignoring late report callback for editor {}", editor_key)
+            return False
+        await storage.put_object(
+            object_name=f"workflow/report/{key}.docx",
+            file=content,
+            bucket_name=storage.bucket,
+            content_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        )
+        await redis.aset(latest, opened_at, EDIT_SESSION_TTL_SECONDS)
+        if isinstance(request_id, str) and _UUID_HEX.fullmatch(request_id):
+            await redis.aset(f"workflow:report:saved:{request_id}", editor_key, 60)
+    return True
 
 
 def iter_report_keys(flow_data: object):

@@ -12,9 +12,10 @@ import { locationContext } from "../../../contexts/locationContext";
 interface WordProps {
     data: { key: string; path: string; source_kind?: 'empty'; preview_upload_ref?: string };
     workflow?: boolean;
+    onDocumentStateChange?: (event: { data: boolean }) => void;
 }
 
-export default function Word({ data, workflow = false }: WordProps) {
+export default function Word({ data, workflow = false, onDocumentStateChange }: WordProps) {
     const { appConfig } = useContext(locationContext);
     const { t } = useTranslation("flow");
 
@@ -105,7 +106,10 @@ export default function Word({ data, workflow = false }: WordProps) {
                     || !res.config.editorConfig || typeof res.config.editorConfig !== "object") {
                     throw new Error(String(t("wordEditorLoadFailed")));
                 }
-                editor = new window.DocsAPI.DocEditor("bsoffice", { ...res.config, token: res.token });
+                editor = new window.DocsAPI.DocEditor("bsoffice", {
+                    ...res.config, token: res.token,
+                    ...(onDocumentStateChange && { events: { ...res.config.events, onDocumentStateChange } }),
+                });
                 window.editor = editor;
             } catch (error) {
                 if (!disposed) showApiError(error);
@@ -140,7 +144,7 @@ export default function Word({ data, workflow = false }: WordProps) {
             editor?.destroyEditor();
             if (window.editor === editor) window.editor = undefined;
         };
-    }, [data.key, data.path, data.source_kind, data.preview_upload_ref, workflow]);
+    }, [data.key, data.path, data.source_kind, data.preview_upload_ref, workflow, onDocumentStateChange]);
 
     return (
         <div className="relative w-full h-full">
