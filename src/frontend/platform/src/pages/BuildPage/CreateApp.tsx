@@ -14,6 +14,7 @@ import { readTempsDatabase } from "@/controllers/API";
 import { createAssistantsApi } from "@/controllers/API/assistant";
 import { getAssistantModelConfig,getLlmDefaultModel } from "@/controllers/API/finetune";
 import { copyReportTemplate,createWorkflowApi } from "@/controllers/API/workflow";
+import { saveExternalApp, validExternalUrl } from "@/controllers/API/externalApp";
 import { showApiError } from "@/controllers/request";
 import { uploadFileWithProgress } from "@/modals/UploadModal/upload";
 import { AppType,AppTypeToNum } from "@/types/app";
@@ -24,10 +25,10 @@ import { applyNewWorkflowMemorySwitch } from "@/util/workflowMemory";
 import { assistantRoleExample } from "./assistant/editAssistant/roleExample";
 import { instantiateAssistantTemplate, type AssistantTemplateDraft } from './assistantTemplate';
 
-type ModalProps = {};
+type ModalProps = { onSave?: (data: unknown) => void };
 type ModalRef = {
     open: (type: string, tempId?: number, data?: { id?: string, logo?: string, type?: AppType }) => void;
-    edit: (type: string, appId: string) => void;
+    edit: (type: string, flow: { id: string; name: string; logo?: string; description?: string; external_url?: string; revision?: number }) => void;
 };
 
 const CreateApp = forwardRef<ModalRef, ModalProps & { loca?: any }>(
@@ -49,6 +50,9 @@ const CreateApp = forwardRef<ModalRef, ModalProps & { loca?: any }>(
         const { appConfig } = useContext(locationContext);
         const securityRef = useRef<any>(null);
 
+        const [externalUrl, setExternalUrl] = useState('');
+        const revision = useRef<number>();
+        const external = appType === AppType.EXTERNAL;
         const [appId, setAppId] = useState<string>('');
         const [errors, setErrors] = useState<any>({});
 
@@ -73,11 +77,18 @@ const CreateApp = forwardRef<ModalRef, ModalProps & { loca?: any }>(
                 setErrors({});
                 setOpen(true);
                 setAppId('');
+                setExternalUrl('');
+                revision.current = undefined;
             },
             edit(type: AppType, flow: any) {
                 ++generation.current;
                 assistantDraft.current = {};
                 setType(type);
+                submitting.current = false;
+                setLoading(false);
+                setTemplateLoading(false);
+                setExternalUrl(flow.external_url || '');
+                revision.current = flow.revision;
                 setIsEditMode(true);
                 fetchDetails(type, flow);
                 setErrors({});
@@ -123,9 +134,9 @@ const CreateApp = forwardRef<ModalRef, ModalProps & { loca?: any }>(
 
         const fetchDetails = async (type: AppType, flow: any) => {
             setFormData({
-                url: flow.logo,
+                url: flow.logo || '',
                 name: flow.name,
-                desc: flow.description,
+                desc: flow.description || '',
             });
         };
 
@@ -160,6 +171,10 @@ const CreateApp = forwardRef<ModalRef, ModalProps & { loca?: any }>(
                 }
             });
 
+            if (external && !validExternalUrl(externalUrl)) {
+                formErrors.external_url = t(externalUrl.trim() ? 'invalidExternalUrl' : 'requiredExternalUrl');
+                isValid = false;
+            }
             setErrors(formErrors);
             return isValid;
         };
@@ -178,6 +193,16 @@ const CreateApp = forwardRef<ModalRef, ModalProps & { loca?: any }>(
             submitting.current = true;
             const request = generation.current;
             try {
+            if (external) {
+                const result = await saveExternalApp({
+                    name: formData.name.trim(), description: formData.desc, logo: formData.url, external_url: externalUrl.trim(),
+                }, isEditMode ? appId : undefined, revision.current)
+                if (request === generation.current) {
+                    setOpen(false)
+                    onSave?.(result)
+                }
+                return
+            }
             if (isEditMode) {
                 await onSave({
                     name: formData.name,
@@ -277,12 +302,12 @@ const CreateApp = forwardRef<ModalRef, ModalProps & { loca?: any }>(
             <Dialog open={open} onOpenChange={(value) => { if (!value) ++generation.current; setOpen(value); }}>
                 <DialogContent className="sm:max-w-[625px] bg-background-login">
                     <DialogHeader>
-                        <DialogTitle>{isEditMode ? t('edit') : t('create')}{appType === AppType.ASSISTANT ? t('assistant') : t('workflow')}</DialogTitle>
+                        <DialogTitle>{isEditMode ? t('edit') : t('create')}{external ? t('externalApp') : appType === AppType.ASSISTANT ? t('assistant') : t('workflow')}</DialogTitle>
                     </DialogHeader>
                     <div className="flex flex-col mt-2">
                         <div className="mb-6">
                             <label htmlFor="name" className="bisheng-label">
-                                {appType === AppType.ASSISTANT ? t('assistantAvatar') : t('workflowAvatar')}
+                                {external ? t('externalAvatar') : appType === AppType.ASSISTANT ? t('assistantAvatar') : t('workflowAvatar')}
                             </label>
                             <Avator value={previewAvatar} className="mt-3" onChange={uploadAvator}>
                                 <AppAvator id={6} flowType={AppTypeToNum[appType]} className="size-8"></AppAvator>
@@ -293,20 +318,27 @@ const CreateApp = forwardRef<ModalRef, ModalProps & { loca?: any }>(
                                 {appType === AppType.ASSISTANT ? t('build_assistantName') : t('name')}
                                 <span className="bisheng-tip">*</span>
                             </label>
-                            <Input id="name" name="name" data-testid="app-create-name" maxLength={50} showCount placeholder={appType === AppType.ASSISTANT ? t('giveAssistantAName') : t('giveWorkflowAName')} value={formData.name} onChange={handleChange} className={"mt-3"} />
+                            <Input id="name" name="name" data-testid="app-create-name" maxLength={50} showCount placeholder={external ? t('externalName') : appType === AppType.ASSISTANT ? t('giveAssistantAName') : t('giveWorkflowAName')} value={formData.name} onChange={handleChange} className={"mt-3"} />
                             {errors.name && <p className="bisheng-tip mt-1">{errors.name}</p>}
                         </div>
+                        {external && <div className="mb-6">
+                            <label htmlFor="external_url" className="bisheng-label">{t('externalUrl')}<span className="bisheng-tip">*</span></label>
+                            <Input id="external_url" name="external_url" className="mt-3" value={externalUrl}
+                                placeholder="https://example.com" aria-invalid={!!errors.external_url} aria-describedby="external-url-error"
+                                onChange={e => { setExternalUrl(e.target.value); setErrors(prev => ({ ...prev, external_url: '' })) }} />
+                            <p role="alert" id="external-url-error" className="bisheng-tip mt-1">{errors.external_url}</p>
+                        </div>}
                         <div className="mb-6">
                             <label htmlFor="desc" className="bisheng-label">
                                 {appType === AppType.ASSISTANT ? t('build_roleAndTasks') : t('description')}
                             </label>
-                            <Textarea id="desc" name="desc" data-testid="app-create-desc" placeholder={appType === AppType.ASSISTANT ? assistantRoleExample() : t('enterWorkflowDescription')} maxLength={1000} value={formData.desc} onChange={handleChange} textareaClassName={"mt-3 min-h-32 pt-3"} showCount />
+                            <Textarea id="desc" name="desc" data-testid="app-create-desc" placeholder={external ? t('externalDescription') : appType === AppType.ASSISTANT ? assistantRoleExample() : t('enterWorkflowDescription')} maxLength={1000} value={formData.desc} onChange={handleChange} textareaClassName={"mt-3 min-h-32 pt-3"} showCount />
                             {errors.desc && <p className="bisheng-tip mt-1">{errors.desc}</p>}
                         </div>
                     </div>
                     {/* Workflow Security Review */}
                     <div className={isEditMode ? '' : 'hidden'}>
-                        {appConfig.isPro && <Accordion type="multiple" className="w-full">
+                        {!external && appConfig.isPro && <Accordion type="multiple" className="w-full">
                             <AssistantSetting ref={securityRef} id={appId} type={5} />
                         </Accordion>}
                     </div>
@@ -316,7 +348,7 @@ const CreateApp = forwardRef<ModalRef, ModalProps & { loca?: any }>(
                                 {t('cancel')}
                             </Button>
                         </DialogClose>
-                        <Button disabled={((String((formData.name) ?? '').length > 50) || (String((formData.desc) ?? '').length > 1000)) || (!formData.name || loading || templateLoading)} type="submit" onClick={handleSubmit} loading={(loading || templateLoading)} data-testid="app-create-submit">
+                        <Button disabled={((String((formData.name) ?? '').length > 50) || (String((formData.desc) ?? '').length > 1000)) || (!formData.name?.trim() || loading || templateLoading)} type="submit" onClick={handleSubmit} loading={(loading || templateLoading)} data-testid="app-create-submit">
 
                             {t(isEditMode ? 'save' : 'create')}
                         </Button>

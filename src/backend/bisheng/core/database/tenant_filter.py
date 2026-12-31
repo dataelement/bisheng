@@ -76,6 +76,7 @@ _TENANT_AWARE_MODEL_MODULES = (
     "bisheng.llm.domain.models.model_sharing_intent",
     "bisheng.llm.domain.models.model_tenant_pricing",
     "bisheng.workstation.domain.models.tenant_workstation_config",
+    "bisheng.workstation.domain.models.navigation",
     "bisheng.org_sync.domain.models.org_sync",
     "bisheng.approval.domain.models.approval_request",
     "bisheng.citation.domain.models.message_citation",

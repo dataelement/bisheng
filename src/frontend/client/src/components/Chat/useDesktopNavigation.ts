@@ -14,7 +14,7 @@ export function isDesktopNavigationPath(path: string): boolean {
     /^\/(?:c\/[a-zA-Z0-9_-]+|linsight\/[a-zA-Z0-9_-]+|chat\/[a-zA-Z0-9_-]+\/[a-zA-Z0-9_-]+\/(?:1|5|10)|knowledge|channel|apps(?:\/[a-zA-Z0-9_-]+)*|capabilities|skills|square)$/.test(
       path,
     ) ||
-    /^\/menu-unavailable\?plugin=(?:home|knowledge_space|subscription|apps)$/.test(
+    /^\/menu-unavailable\?plugin=(?:home|knowledge_space|subscription|apps|capabilities|square)$/.test(
       path,
     )
   );

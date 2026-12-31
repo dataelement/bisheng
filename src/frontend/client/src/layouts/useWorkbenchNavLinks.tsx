@@ -1,3 +1,4 @@
+import { useNavigationState } from './navigation/context';
 import { Filled, Outlined } from 'bisheng-icons';
 import type { ReactNode } from 'react';
 import { useMemo } from 'react';
@@ -41,6 +42,8 @@ export function useWorkbenchNavLinks(): { links: WorkbenchNavLink[]; showAdminEn
   const menuNames = useWorkbenchMenuNames();
   const localize = useLocalize();
   const skillCenterLabel = localize('com_skill_center_title');
+  const layout = useNavigationState()?.layout;
+  const skillMenu = layout ? 'capabilities' : 'home';
   const workbenchUser = user as (typeof user & WorkbenchUser) | undefined;
 
   // On the menu-unavailable placeholder the URL carries the originating menu as
@@ -50,9 +53,9 @@ export function useWorkbenchNavLinks(): { links: WorkbenchNavLink[]; showAdminEn
     : '';
 
   // Backend returns `web_menu` but we map it into front-end user as `plugins`.
-  const plugins: string[] | null = Array.isArray(workbenchUser?.plugins)
+  const plugins: string[] | null = layout?.web_menu ?? (Array.isArray(workbenchUser?.plugins)
     ? workbenchUser.plugins
-    : null;
+    : null);
   const canOpenWorkbenchEntry =
     !Array.isArray(plugins) ||
     canOpenWorkbench({
@@ -63,7 +66,7 @@ export function useWorkbenchNavLinks(): { links: WorkbenchNavLink[]; showAdminEn
   // Workbench approval scope gates the workspace tabs (falls back to the legacy
   // global flag for roles saved before the workbench/admin split).
   const menuApprovalMode = Boolean(
-    workbenchUser?.menu_approval_mode_workbench ?? workbenchUser?.menu_approval_mode,
+    layout?.menu_approval_mode_workbench ?? workbenchUser?.menu_approval_mode_workbench ?? workbenchUser?.menu_approval_mode,
   );
   const pluginsKey = plugins ? plugins.join(',') : null;
 
@@ -133,11 +136,9 @@ export function useWorkbenchNavLinks(): { links: WorkbenchNavLink[]; showAdminEn
         closeDrawerOnNavigate: true,
       },
       {
-        // 技能 has no menu key of its own yet: it rides on 首页's grant, behind the
-        // deployment's preview switch.
         section: 'skills',
-        plugin: 'home',
-        to: target('home', skillCenterPath),
+        plugin: skillMenu,
+        to: target(skillMenu, skillCenterPath),
         icon: <Outlined.Newspaper />,
         activeIcon: <Outlined.Newspaper />,
         label: skillCenterLabel,
@@ -147,7 +148,7 @@ export function useWorkbenchNavLinks(): { links: WorkbenchNavLink[]; showAdminEn
     ];
     return all.filter((link) => canShow(link.plugin));
     // Menu names are read field-by-field: the hook returns a fresh object each render.
-  }, [canOpenWorkbenchEntry, pathname, menuUnavailablePlugin, menuApprovalMode, pluginsKey,
+  }, [canOpenWorkbenchEntry, pathname, menuUnavailablePlugin, menuApprovalMode, pluginsKey, skillMenu,
     menuNames.home, menuNames.knowledge, menuNames.channel, menuNames.apps, skillCenterLabel]);
 
   return { links, showAdminEntry };

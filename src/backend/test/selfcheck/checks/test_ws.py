@@ -700,6 +700,10 @@ async def test_ws027_uploads_lists_and_deletes_a_personal_skill(monkeypatch, ctx
     monkeypatch.setattr(linsight, "upload_personal_skill", upload)
     monkeypatch.setattr(linsight, "personal_skills", lambda bot: returns(list(rows.values()))())
     monkeypatch.setattr(linsight, "delete_personal_skill", lambda bot, sid: returns(rows.pop(sid, None))())
+    monkeypatch.setattr(c, "has_menu", returns(False))
+    assert status(await linsight.ws_027_personal_skill(ctx)) == "disabled"
+    assert not ctx.kinds() and not rows
+    monkeypatch.setattr(c, "has_menu", returns(True))
     assert await linsight.ws_027_personal_skill(ctx) is None
     assert ctx.kinds() == ["personal_skill"] and not rows
 

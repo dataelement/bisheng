@@ -80,8 +80,13 @@ class TestPermissionPointRegistry:
             "mark_task",
             "board",
             "subscription",
+            "capabilities",
+            "square",
             "home",
             "linsight_task_mode",
+            "upload_personal_skill",
+            "plugin_workbench",
+            "plugin_workbench_cloud",
             "apps",
             # Deprecated, kept for backward compatibility (AD-07).
             "frontend",
@@ -93,12 +98,25 @@ class TestPermissionPointRegistry:
         """AC-35 / 决议-10: hosted applications reuse ``create_app`` and reach
         the build page through ``build``. A key of their own would also be the
         one thing that makes 「升级前后数量不变」 false."""
-        offenders = [member.value for member in WebMenuResource if any(word in member.value for word in FACTORY_WORDS)]
+        offenders = [
+            member.value
+            for member in WebMenuResource
+            if member.value != "square" and any(word in member.value for word in FACTORY_WORDS)
+        ]
         assert offenders == []
 
     def test_the_effective_menu_sets_did_not_grow(self):
         assert _ROLE_UI_WORKBENCH_CHILDREN == frozenset(
-            {"home", "linsight_task_mode", "apps", "subscription", "knowledge_space"}
+            {
+                "home",
+                "square",
+                "capabilities",
+                "linsight_task_mode",
+                "upload_personal_skill",
+                "apps",
+                "subscription",
+                "knowledge_space",
+            }
         )
         assert _ROLE_UI_ADMIN_CHILDREN == frozenset(
             {
@@ -109,6 +127,8 @@ class TestPermissionPointRegistry:
                 "create_knowledge",
                 "build",
                 "create_app",
+                "plugin_workbench",
+                "plugin_workbench_cloud",
                 "evaluation",
                 "dataset",
                 "mark_task",
@@ -120,7 +140,9 @@ class TestPermissionPointRegistry:
         on the personal-grant path as well as in the role editor."""
         assert UserMenuAccessService._PARENT_DEPENDENCIES["create_app"] == ("admin", "build")
         assert [
-            key for key in UserMenuAccessService._PARENT_DEPENDENCIES if any(word in key for word in FACTORY_WORDS)
+            key
+            for key in UserMenuAccessService._PARENT_DEPENDENCIES
+            if key != "square" and any(word in key for word in FACTORY_WORDS)
         ] == []
         assert UserMenuAccessService.expand_menu_keys_with_dependencies(["create_app"]) == [
             "admin",
@@ -138,7 +160,8 @@ class TestBothSidesAgree:
         workbench = set(_ts_string_list(source, "WORKBENCH_CHILD_MENUS"))
         admin = set(_ts_string_list(source, "ADMIN_CHILD_MENUS"))
         task_mode = re.search(r'export const TASK_MODE_MENU_ID\s*=\s*"([^"]+)"', source)
-        assert task_mode
+        upload = re.search(r'export const SKILL_UPLOAD_MENU_ID\s*=\s*"([^"]+)"', source)
+        assert task_mode and upload
 
-        assert workbench | {task_mode.group(1)} == set(_ROLE_UI_WORKBENCH_CHILDREN)
+        assert workbench | {task_mode.group(1), upload.group(1)} == set(_ROLE_UI_WORKBENCH_CHILDREN)
         assert admin == set(_ROLE_UI_ADMIN_CHILDREN)

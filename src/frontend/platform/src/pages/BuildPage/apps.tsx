@@ -22,7 +22,8 @@ import { createAssistantsApi, getAssistantDetailApi, saveAssistanttApi } from "@
 import { deleteFlowFromDatabase, getAppsApi, getFlowApi } from "@/controllers/API/flow";
 import type { HostedAppActionResult } from "@/controllers/API/hostedApp";
 import { copyReportTemplate, createWorkflowApi, onlineWorkflow } from "@/controllers/API/workflow";
-import { handleUiRequest } from "@/controllers/request";
+import { changeExternalApp, getExternalApp } from "@/controllers/API/externalApp";
+import { handleUiRequest, showApiError } from "@/controllers/request";
 import { AppNumType, AppType } from "@/types/app";
 import { locationContext } from "@/contexts/locationContext";
 import { HostedAppCard } from "./HostedAppCard";
@@ -84,7 +85,7 @@ export const SelectAppStatus = ({ defaultValue = 'all', hosted = false, onChange
  * manager's type picker (`appTemps.tsx`), and templates have no hosted-app
  * flavour — an unconditional third option would navigate that page to a 404.
  */
-export const SelectType = ({ all = false, includeHosted = false, defaultValue = 'all', onChange }) => {
+export const SelectType = ({ all = false, includeHosted = false, includeExternal = false, defaultValue = 'all', onChange }) => {
     const [value, setValue] = useState<string>(defaultValue)
     const { t } = useTranslation();
     const selectLabels = useSelectLabels()
@@ -94,6 +95,7 @@ export const SelectType = ({ all = false, includeHosted = false, defaultValue = 
         { label: t('build.assistant'), value: AppType.ASSISTANT },
     ];
 
+    if (includeExternal) options.push({ label: t('flow:externalApp'), value: AppType.EXTERNAL });
     if (includeHosted) {
         options.push({ label: t('hostedApp.typeName'), value: AppType.HOSTED_APP });
     }
@@ -158,6 +160,7 @@ type AppListRow = FlowType & {
     flow_type?: number
     user_id?: number
     /** F054 only — the five-state application state. */
+    allowed_actions?: string[]
     app_state?: string
     version_list?: { id: string | number }[]
 }
@@ -271,7 +274,7 @@ export default function Apps() {
     const handleOpenPermission = (item: any) => {
         // A missing entry falls back to 'workflow', which opens the dialog
         // against the wrong resource type and paints it red with 19003.
-        const typeMap = { 5: 'assistant', 10: 'workflow', 35: 'app' };
+        const typeMap = { 5: 'assistant', 10: 'workflow', 35: 'app', 40: 'app' };
         setPermTarget({ id: String(item.id), name: item.name, type: typeMap[item.flow_type] || 'workflow' });
         setPermDialogOpen(true);
     };
@@ -359,6 +362,47 @@ export default function Apps() {
     }
 
     const createAppModalRef = useRef(null)
+    const externalCard = (item: AppListRow) => {
+        const id = String(item.id)
+        const can = (action: string) => item.allowed_actions?.includes(action)
+        const online = item.app_state === 'online'
+        const act = async (action: 'publish' | 'stop' | 'delete') => {
+            try {
+                await changeExternalApp(id, action)
+            } catch (err) {
+                showApiError(err)
+            } finally {
+                reload()
+            }
+            return false
+        }
+        const edit = async () => {
+            if (!can('edit')) return notification.open({ type: 'warning', description: t('build.editPermissionRequired') })
+            try {
+                const detail = await getExternalApp(id)
+                createAppModalRef.current?.edit(AppType.EXTERNAL, detail)
+            } catch (err) {
+                showApiError(err)
+            }
+        }
+        return <CardComponent key={id} id={id} data={item} type={AppType.EXTERNAL}
+            title={item.name} description={item.description} user={item.user_name}
+            currentUser={user} creatorId={item.user_id} isAdmin={user.role === 'admin'}
+            logo={<AppAvator id={item.name} flowType={item.flow_type} url={item.logo} />}
+            onClick={edit} checked={online} showCopy={false}
+            showSwitch={can('edit') || can(online ? 'unpublish' : 'publish')}
+            canSwitch={can(online ? 'unpublish' : 'publish')}
+            onCheckedChange={checked => act(checked ? 'publish' : 'stop')}
+            onPermission={can('manage_permission') ? handleOpenPermission : undefined}
+            onDelete={can('delete') ? () => bsConfirm({
+                desc: t('flow:externalDelete', { name: item.name }), okTxt: t('delete'),
+                async onOk(next) { await act('delete'); next() },
+            }) : undefined}
+            deleteDisabledHint={online ? t('hostedApp.actions.deleteBlockedHint') : undefined}
+            labelPannel={<LabelShow data={item} user={user} type={AppNumType.HOSTED_APP} all={filteredOptions} onChange={refetchLabels} />}
+            footer={<span className="absolute bottom-0 right-0"><Tag size="small">{t('flow:externalApp')}</Tag></span>}
+        />
+    }
     const handleCreateApp = async (type, tempId = 0, item?: any) => {
         createAppModalRef.current.open(type, tempId);
     }
@@ -374,7 +418,7 @@ export default function Apps() {
         <div className="px-10 py-10 h-full overflow-y-scroll scrollbar-hide relative bg-[#f8f8f8] dark:bg-background-main border-t">
             <div className="flex gap-4">
                 <SearchInput className="w-64" data-testid="build-app-search" placeholder={t('build.searchApp')} onChange={(e) => search(e.target.value)}></SearchInput>
-                <SelectType all includeHosted={hostedAppEnabled} onChange={(v) => {
+                <SelectType all includeExternal includeHosted={hostedAppEnabled} onChange={(v) => {
                     tempTypeRef.current = v
                     setTypeFilter(v)
                     // Switching type resets the state filter: `status` and
@@ -397,7 +441,7 @@ export default function Apps() {
                     onChange={handleLabelSearch}
                 />
                 {canManageTemplates && (
-                    <Button variant="text" className="hover:bg-gray-50 flex gap-2 dark:hover:bg-[#34353A] ml-auto" onClick={() => navigate(`/build/temps/${tempTypeRef.current && tempTypeRef.current !== AppType.ALL && tempTypeRef.current !== AppType.HOSTED_APP ? tempTypeRef.current : AppType.FLOW}`)} color="default"><Outlined.MoveToFolder className="dark:text-slate-50" />{t('build.manageAppTemplates')}</Button>
+                    <Button variant="text" className="hover:bg-gray-50 flex gap-2 dark:hover:bg-[#34353A] ml-auto" onClick={() => navigate(`/build/temps/${tempTypeRef.current && tempTypeRef.current !== AppType.ALL && tempTypeRef.current !== AppType.HOSTED_APP && tempTypeRef.current !== AppType.EXTERNAL ? tempTypeRef.current : AppType.FLOW}`)} color="default"><Outlined.MoveToFolder className="dark:text-slate-50" />{t('build.manageAppTemplates')}</Button>
                 )}
             </div>
             {/* list */}
@@ -421,7 +465,7 @@ export default function Apps() {
                             </AppTempSheet>
                         )}
                         {
-                            visibleApps.map((item) => item.flow_type === AppNumType.HOSTED_APP ? (
+                            visibleApps.map((item) => item.flow_type === AppNumType.EXTERNAL ? externalCard(item) : item.flow_type === AppNumType.HOSTED_APP ? (
                                 <HostedAppCard
                                     key={item.id}
                                     item={item}
@@ -523,7 +567,7 @@ export default function Apps() {
                 holds the "manage your applications" caption. */}
         </div>
         {/* create flow&assistant */}
-        <CreateApp ref={createAppModalRef} />
+        <CreateApp ref={createAppModalRef} onSave={() => reload()} />
         {/* Permission management dialog */}
         {permTarget && (
             <PermissionDialog

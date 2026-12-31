@@ -7,8 +7,9 @@ from fastapi import APIRouter, Depends, File, Form, Path, UploadFile
 from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, StrictBool
 
-from bisheng.common.dependencies.user_deps import UserPayload
 from bisheng.common.schemas.api import resp_200
+from bisheng.linsight.application.capability_management import require_capability_management
+from bisheng.linsight.application.personal_skill_upload import require_personal_skill_upload
 from bisheng.linsight.domain.schemas.skill_schema import skill_provider
 from bisheng.linsight.domain.services.skill_service import SkillService
 from bisheng.linsight.domain.services.skill_store import (
@@ -20,7 +21,7 @@ router = APIRouter(prefix="/dsh/skills")
 
 
 @router.get("")
-async def list_skills(user=Depends(UserPayload.get_login_user)):
+async def list_skills(user=Depends(require_capability_management)):
     from bisheng.tool.domain.services.user_availability import usage_mode_of
 
     rows = []
@@ -61,7 +62,7 @@ class Availability(BaseModel):
 
 
 @router.put("/{skill_id}/availability")
-async def availability(body: Availability, skill_id: int = Path(gt=0), user=Depends(UserPayload.get_login_user)):
+async def availability(body: Availability, skill_id: int = Path(gt=0), user=Depends(require_capability_management)):
     await UserSkillsService(user.user_id).toggle(skill_id, body.enabled)
     from bisheng.dsh.domain.repositories.work_publication import WorkPublicationRepository
 
@@ -73,18 +74,18 @@ async def availability(body: Availability, skill_id: int = Path(gt=0), user=Depe
 async def upload(
     file: UploadFile = File(...),
     client_id: str = Form(default_factory=lambda: str(uuid4()), max_length=100),
-    user=Depends(UserPayload.get_login_user),
+    user=Depends(require_personal_skill_upload),
 ):
     return await UserSkillsService(user.user_id).save_personal_upload(user, file, client_id)
 
 
 @router.post("/personal/{skill_id}")
-async def update_personal(skill_id: int, file: UploadFile = File(...), user=Depends(UserPayload.get_login_user)):
+async def update_personal(skill_id: int, file: UploadFile = File(...), user=Depends(require_personal_skill_upload)):
     return await UserSkillsService(user.user_id).save_personal_upload(user, file, "", skill_id)
 
 
 @router.get("/personal/{skill_id}/bundle")
-async def download(skill_id: int, user=Depends(UserPayload.get_login_user)):
+async def download(skill_id: int, user=Depends(require_capability_management)):
     row = await UserSkillsService(user.user_id).personal(skill_id)
     from bisheng.linsight.domain.services.skill_store import SkillStore
 
@@ -103,7 +104,7 @@ async def download(skill_id: int, user=Depends(UserPayload.get_login_user)):
 
 
 @router.delete("/personal/{skill_id}")
-async def delete_personal(skill_id: int, user=Depends(UserPayload.get_login_user)):
+async def delete_personal(skill_id: int, user=Depends(require_capability_management)):
     row = await UserSkillsService(user.user_id).personal(skill_id)
     if row.owner_user_id:
         from bisheng.linsight.domain.services.personal_skill_service import PersonalSkillService

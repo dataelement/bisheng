@@ -1,4 +1,3 @@
-/* eslint-disable no-restricted-syntax -- CJK fixtures exercise the menu-name width limit. */
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppCenter } from './AppCenter';
@@ -17,28 +16,19 @@ vi.mock('./ConfigInheritanceBanner', () => ({ default: () => null, resolveConfig
 describe('menu name saving', () => {
     beforeEach(() => {
         vi.clearAllMocks();
-        mocks.get.mockResolvedValue({ appCenterMenuDisplayName: 'Apps' });
+        mocks.get.mockResolvedValue({ appCenterMenuDisplayName: 'Apps', applicationCenterWelcomeMessage: 'Before', homeMenuDisplayName: 'Home' });
         mocks.save.mockResolvedValue(true);
     });
 
-    it('does not send an oversized name, then saves after correction', async () => {
+    it('keeps business settings editable without writing a menu name', async () => {
         render(<AppCenter />);
-        const input = screen.getByRole('textbox', { name: 'chatConfig.menuDisplayName' });
-        await waitFor(() => expect(input).toHaveValue('Apps'));
-        fireEvent.change(input, { target: { value: '我的应用中心' } });
-        expect(input).toHaveValue('我的应用中心');
+        const input = await screen.findByDisplayValue('Before');
+        expect(screen.queryByRole('textbox', { name: 'chatConfig.menuDisplayName' })).toBeNull();
+        fireEvent.change(input, { target: { value: 'After' } });
         fireEvent.click(screen.getByRole('button', { name: 'save' }));
-        expect(screen.getByText('chatConfig.menuNameTooLong')).toBeInTheDocument();
-        expect(mocks.save).not.toHaveBeenCalled();
-        fireEvent.change(input, { target: { value: '我的应用' } });
-        expect(screen.queryByText('chatConfig.menuNameTooLong')).not.toBeInTheDocument();
-        fireEvent.click(screen.getByRole('button', { name: 'save' }));
-        await waitFor(() => expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ appCenterMenuDisplayName: '我的应用' })));
-    });
-
-    it('does not render a character counter', async () => {
-        render(<AppCenter />);
-        await waitFor(() => expect(screen.getByRole('textbox', { name: 'chatConfig.menuDisplayName' })).toHaveValue('Apps'));
-        expect(screen.queryByText(/\d\s*\/\s*8/)).not.toBeInTheDocument();
+        await waitFor(() => expect(mocks.save).toHaveBeenCalledTimes(1));
+        const payload = mocks.save.mock.calls[0][0];
+        expect(payload).toMatchObject({ applicationCenterWelcomeMessage: 'After', homeMenuDisplayName: 'Home' });
+        expect(payload).not.toHaveProperty('appCenterMenuDisplayName');
     });
 });

@@ -48,7 +48,7 @@ function writeHandoffMark(value: string | null): void {
  * dev affordance, and the login target is resolved through
  * `getPlatformAdminPanelUrl()`, which handles the dev origin split.
  */
-export function RequireLogin({ children }: { children: ReactNode }) {
+export function RequireLogin({ children, enabled = true }: { children: ReactNode; enabled?: boolean }) {
   const { isAuthenticated, isUserLoading, user } = useAuthContext();
   const [blocked, setBlocked] = useState(false);
   const returnTo = buildReturnTo();
@@ -63,7 +63,7 @@ export function RequireLogin({ children }: { children: ReactNode }) {
   const authed = isAuthenticated || Boolean(user);
 
   useEffect(() => {
-    if (isUserLoading) {
+    if (!enabled || isUserLoading) {
       return;
     }
     if (authed) {
@@ -78,7 +78,7 @@ export function RequireLogin({ children }: { children: ReactNode }) {
     }
     writeHandoffMark(returnTo);
     redirectToLogin(returnTo);
-  }, [authed, isUserLoading, returnTo]);
+  }, [enabled, authed, isUserLoading, returnTo]);
 
   const handleLogin = () => {
     // A user-initiated attempt gets a clean slate: clear the loop marker and
@@ -87,6 +87,7 @@ export function RequireLogin({ children }: { children: ReactNode }) {
     redirectToLogin(returnTo, { force: true });
   };
 
+  if (!enabled) return <>{children}</>;
   if (isUserLoading) {
     // Same startup spinner as `routes/Root.tsx`, so the platform → client
     // hand-off shows no size or position jump, and so the handoff card does not

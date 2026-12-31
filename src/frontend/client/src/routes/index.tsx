@@ -1,3 +1,6 @@
+import { NavigationProvider } from '~/layouts/navigation/NavigationProvider';
+import { HostedWorkspace } from '~/layouts/navigation/HostedWorkspace';
+import { useNavigationState } from '~/layouts/navigation/context';
 import { ClientEnvironmentSync } from "./ClientEnvironmentSync";
 import { ApiErrorWatcher, Login, TwoFactorScreen } from "@/components/Auth";
 import { AuthContextProvider } from "@/hooks/AuthContext";
@@ -7,9 +10,11 @@ import {
   Navigate,
   Outlet,
   useParams,
+  useMatch,
 } from "react-router-dom";
 import ChatRoute from "./ChatRoute";
 import LoginLayout from "./Layouts/Login";
+import { useClientEnvironment } from "~/hooks/useClientEnvironment";
 import { RequireLogin } from "./RequireLogin";
 import RouteErrorBoundary from "./RouteErrorBoundary";
 // import ShareRoute from './ShareRoute';
@@ -20,7 +25,7 @@ import { AliveScope } from "react-activation";
 import AppRoot from "./AppRoot";
 import Root from "./Root";
 import MenuUnavailablePage from "@/pages/MenuUnavailablePage";
-import { useAuthContext } from "@/hooks";
+import { useAuthContext, useLocalize } from "@/hooks";
 import MenuApprovalPluginGate from "@/layouts/MenuApprovalPluginGate";
 import { appsSectionLinkTarget } from "@/layouts/appModuleNavPaths";
 import { canOpenWorkbench } from "@/utils/platformAccess";
@@ -37,6 +42,7 @@ const AppChat = lazy(() => import("@/pages/appChat"));
 const AppChatEntry = lazy(() => import("@/pages/appChat/AppChatEntry"));
 const AppCenter = lazy(() => import("@/pages/apps").then(module => ({ default: module.AppCenter })));
 const BishengApps = lazy(() => import("@/pages/apps/BishengApps").then(module => ({ default: module.BishengApps })));
+const ExternalAppEntry = lazy(() => import("@/pages/apps/ExternalAppEntry"));
 const ExplorePlaza = lazy(() => import("@/pages/apps/explore").then((module) => ({ default: module.ExplorePlaza })));
 const Share = lazy(() => import("@/pages/share"));
 const SkillCenterPage = lazy(() =>
@@ -106,9 +112,15 @@ const suspended = (node: ReactNode) => (
   <Suspense fallback={<RouteLoading />}>{node}</Suspense>
 );
 
+function NavigationLanding() {
+  const t = useLocalize();
+  return <div className="m-auto text-body text-text-2">{t('com_workbench_sidebar.select')}</div>;
+}
+
 function HomeEntryRedirect() {
   const { user } = useAuthContext();
-  const plugins = (user as { plugins?: string[] } | null)?.plugins;
+  const layout = useNavigationState()?.layout;
+  const plugins = layout?.web_menu ?? (user as { plugins?: string[] } | null)?.plugins;
   if (!Array.isArray(plugins)) {
     return <Navigate to="/c/new" replace />;
   }
@@ -126,6 +138,16 @@ function HomeEntryRedirect() {
   // forced /c/new for every user when approval was on (same class of bug as apps center).
   if (has("home")) {
     return <Navigate to="/c/new" replace />;
+  }
+  if (layout) {
+    const first = layout.entries.find(item => item.kind === 'builtin' && item.access === 'granted');
+    const routes = new Map([
+      ['knowledge_space', '/knowledge'], ['apps', '/apps'], ['subscription', '/channel'],
+      ['capabilities', '/capabilities'], ['square', '/square'],
+    ]);
+    if (first) return <Navigate to={routes.get(first.id) ?? '/navigation'} replace />;
+    if (layout.entries.some(entry => entry.kind !== "builtin")) return <Navigate to="/navigation" replace />;
+    return <Navigate to={layout.menu_approval_mode_workbench ? '/menu-unavailable?plugin=home' : '/menu-unavailable'} replace />;
   }
   if (has("apps")) {
     return <Navigate to={appsSectionLinkTarget()} replace />;
@@ -164,11 +186,21 @@ function AppsExploreRoute() {
   );
 }
 
+// Guard deep links before MainLayout can discard the anonymous return location.
+// Keep the same component tree when switching between hosted and other routes.
+function WorkbenchLayout() {
+  const hosted = useMatch("/navigation/hosted/:id");
+  const { channel } = useClientEnvironment();
+  return (
+    <RequireLogin enabled={Boolean(hosted) && channel === "web"}>
+      <NavigationProvider><AliveScope><MainLayout /></AliveScope></NavigationProvider>
+    </RequireLogin>
+  );
+}
+
 const AuthLayout = () => (
   <AuthContextProvider>
-    <AliveScope>
-      <Outlet />
-    </AliveScope>
+    <Outlet />
     <ApiErrorWatcher />
   </AuthContextProvider>
 );
@@ -211,7 +243,7 @@ export const router = createBrowserRouter(
             },
             {
               path: "/",
-              element: <MainLayout />,
+              element: <WorkbenchLayout />,
               children: [
                 {
                   path: "",
@@ -221,7 +253,7 @@ export const router = createBrowserRouter(
                     {
                       path: "c/skills",
                       element: (
-                        <MenuApprovalPluginGate pluginId="home">
+                        <MenuApprovalPluginGate pluginId="capabilities">
                           {suspended(<SkillCenterPage />)}
                         </MenuApprovalPluginGate>
                       ),
@@ -303,6 +335,10 @@ export const router = createBrowserRouter(
                   element: <Navigate to="/apps" replace />,
                 },
                 {
+                  path: "external-apps/:id/open",
+                  element: suspended(<ExternalAppEntry />),
+                },
+                {
                   path: "apps/explore",
                   element: suspended(
                     <MenuApprovalPluginGate pluginId="apps">
@@ -312,20 +348,21 @@ export const router = createBrowserRouter(
                 },
 
                 { path: "library", element: suspended(<LibraryPage />) },
-                { path: "square", element: suspended(<SquarePage />) },
+                { path: "navigation/hosted/:id", element: <HostedWorkspace /> },
+                { path: "navigation", element: <NavigationLanding /> },
+                { path: "square", element: suspended(<MenuApprovalPluginGate pluginId="square"><SquarePage /></MenuApprovalPluginGate>) },
                 {
                   path: "capabilities",
                   element: suspended(
-                    <MenuApprovalPluginGate pluginId="home">
+                    <MenuApprovalPluginGate pluginId="capabilities">
                       <CapabilityCenterPage />
                     </MenuApprovalPluginGate>,
                   ),
                 },
                 {
-                  // Skill entry follows the home module grant.
                   path: "skills",
                   element: suspended(
-                    <MenuApprovalPluginGate pluginId="home">
+                    <MenuApprovalPluginGate pluginId="capabilities">
                       <SkillCenterPage />
                     </MenuApprovalPluginGate>,
                   ),

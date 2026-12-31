@@ -44,9 +44,8 @@ DEFAULT_ENTRY_PREFIX = "/apps"
 #: Both transports use host-only cookies with path=/ (AC-26 / K7).
 ACCESS_TOKEN_COOKIE = "access_token_cookie"
 
-#: Where the login handoff page sends the browser. ``/admin`` is platform's
-#: SPA; unauthenticated it renders ``LoginPage``, and with SSO configured it
-#: bounces to the IdP itself (D7).
+#: Legacy preview destination. Published apps with this default use Alpha4's
+#: same-origin login landing instead. Explicit custom routes keep their URL.
 DEFAULT_LOGIN_PATH = "/admin"
 
 #: Visitor-facing app square, not the administrator's builder. Keep the full

@@ -53,6 +53,11 @@ def _app() -> FastAPI:
     def handle_auth(request: Request, exc: AuthJWTException):
         return JSONResponse(status_code=401, content={"detail": getattr(exc, "message", str(exc))})
 
+    from bisheng.dsh.api.endpoints.capabilities import router as desktop_tools
+    from bisheng.dsh.api.endpoints.skills import router as desktop_skills
+
+    app.include_router(desktop_skills, prefix="/api/v1")
+    app.include_router(desktop_tools, prefix="/api/v1")
     # Literal paths first, matching linsight.api.router.
     app.include_router(personal_endpoints.router, prefix="/api/v1/linsight")
     app.include_router(skill_endpoints.router, prefix="/api/v1/linsight")
@@ -126,8 +131,11 @@ def api(tmp_path, monkeypatch):
     monkeypatch.setattr("bisheng.user.domain.services.jwt_secret.resolve_jwt_secret", lambda: "skill-test-only")
     logged_in = _app()
 
+    member = UserPayload(user_id=USER, user_name="member", tenant_id=TENANT, user_role=[2])
+    member._role_policy = SimpleNamespace(web_menu={"workstation", "home", "capabilities", "upload_personal_skill"})
+
     async def end_user():
-        return SimpleNamespace(user_id=USER, user_name="member", tenant_id=TENANT, is_global_super=False)
+        return member
 
     async def admin_user():
         return SimpleNamespace(user_id=1, user_name="admin", tenant_id=TENANT, is_global_super=False)
@@ -139,6 +147,7 @@ def api(tmp_path, monkeypatch):
         client=TestClient(logged_in, raise_server_exceptions=False),
         anonymous=TestClient(_app(), raise_server_exceptions=False),
         minio=minio,
+        member=member,
     )
     tenant_filter._initialized = False
     tenant_filter._tenant_aware_tables = set()
@@ -156,6 +165,78 @@ def _upload(client: TestClient, name: str, import_id: str, body: str = "个人�
 
 
 class TestPersonalSkillApi:
+    def test_revoke_after_preview_blocks_all_uploads_but_not_existing_skills(self, api, monkeypatch):
+        saved = _upload(api.client, "pdf", "initial")
+        url = f"{BASE}/personal/{saved['id']}"
+        files = {"file": ("pdf.md", _md(body="新版"), "text/markdown")}
+        data = {"import_id": "next", "skill_id": saved["id"], "expected_content_hash": saved["content_hash"]}
+        assert api.client.post(f"{BASE}/personal/check", files=files, data=data).json()["status_code"] == 200
+        desktop = AsyncMock(return_value={"status_code": 200})
+        monkeypatch.setattr(
+            "bisheng.linsight.domain.services.user_skills.UserSkillsService.save_personal_upload", desktop
+        )
+        api.member._role_policy.web_menu.remove("upload_personal_skill")
+        writes = api.minio.put_calls
+        for path in (
+            f"{BASE}/personal/check",
+            f"{BASE}/personal",
+            f"{url}/overwrite",
+            "/api/v1/dsh/skills/personal",
+            f"/api/v1/dsh/skills/personal/{saved['id']}",
+        ):
+            assert api.anonymous.post(path, files=files, data=data).status_code == 401, path
+            assert api.client.post(path, files=files, data=data).json()["status_code"] == 11054, path
+        desktop.assert_not_awaited()
+        assert api.minio.put_calls == writes
+        assert api.client.get(url).json()["data"]["content_hash"] == saved["content_hash"]
+        assert api.client.patch(f"{url}/status", json={"enabled": False}).json()["data"]["enabled"] is False
+        assert api.client.delete(url).json()["status_code"] == 200
+        api.member._role_policy.web_menu.add("upload_personal_skill")
+        for suffix in ("", "/1"):
+            assert api.client.post(f"/api/v1/dsh/skills/personal{suffix}", files=files).json()["status_code"] == 200
+        assert desktop.await_count == 2
+
+    def test_management_revocation_is_distinct_from_chat_and_upload(self, api, monkeypatch):
+        saved = _upload(api.client, "pdf", "initial")
+        url = f"{BASE}/personal/{saved['id']}"
+        desktop = f"/api/v1/dsh/skills/personal/{saved['id']}"
+        personal = AsyncMock(return_value=False)
+        monkeypatch.setattr(UserPayload, "effective_web_menu_contains", personal)
+        api.member._role_policy.web_menu = {"workstation", "home"}
+        for method, path, body in [
+            ("get", url, None),
+            ("get", f"{url}/file?path=SKILL.md", None),
+            ("get", f"{BASE}/personal/usage", None),
+            ("get", f"{BASE}/personal/import/initial", None),
+            ("patch", f"{url}/status", {"enabled": False}),
+            ("delete", url, None),
+            ("delete", desktop, None),
+            ("get", f"{desktop}/bundle", None),
+            ("get", "/api/v1/dsh/skills", None),
+            ("put", "/api/v1/dsh/skills/1/availability", {"enabled": False}),
+            ("put", "/api/v1/dsh/capabilities/1/availability", {"enabled": False}),
+            ("post", "/api/v1/dsh/capabilities/1/trial", {"arguments": {}}),
+        ]:
+            result = api.client.request(method, path, json=body)
+            assert result.status_code == 403, path
+        assert api.client.get(f"{BASE}/candidates").json()["status_code"] == 200
+        assert api.client.get(f"{BASE}/center").json()["status_code"] == 200
+        personal.assert_awaited_with(USER, "capabilities")
+        personal.return_value = True
+        assert api.client.get(url).json()["data"]["id"] == saved["id"]
+        files = {"file": ("pdf.md", _md(), "text/markdown")}
+        assert api.client.post(f"{BASE}/personal/check", files=files).json()["status_code"] == 11054
+        assert api.client.patch(f"{url}/status", json={"enabled": False}).json()["data"]["enabled"] is False
+        personal.return_value = False
+        assert api.client.delete(url).status_code == 403
+
+    def test_missing_policy_denies_upload(self, api):
+        api.member._role_policy = None
+        files = {"file": ("pdf.md", _md(), "text/markdown")}
+        assert api.client.post(f"{BASE}/personal/check", files=files).json()["status_code"] == 11054
+        api.member.is_global_super = True
+        assert api.client.post(f"{BASE}/personal/check", files=files).json()["status_code"] == 200
+
     def test_logged_out_request_is_rejected(self, api):
         resp = api.anonymous.get(f"{BASE}/center")
         assert resp.status_code == 401

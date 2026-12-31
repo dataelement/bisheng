@@ -2,6 +2,52 @@
 
 This directory contains manual maintenance and migration scripts for the backend.
 
+## Enterprise sidebar menu upgrade (3.2.0-alpha4 F003)
+
+Close old role editor tabs and keep role writes paused until the new admin UI
+has loaded. The Alpha4 base form drops capabilities, square and
+upload_personal_skill even on a metadata-only edit. Its full menu replacement
+is indistinguishable from a deliberate revocation in the public API. Hard
+refresh the admin UI and verify all three grants against the snapshot before
+resuming edits. The one-time backfill cannot repair subsequent revocations.
+
+After applying the schema and before opening the new service, pause role and
+approval updates. Back up the affected tenant's role and personal menu grants.
+Run from `src/backend` with the deployment's `config` and a privileged operator
+account. Repeat for each existing tenant, including headquarters. Replace the
+example IDs with those verified for the deployment.
+
+```bash
+PYTHONPATH=. .venv/bin/python scripts/backfill_navigation_menus.py --tenant-id 2
+PYTHONPATH=. .venv/bin/python scripts/backfill_navigation_menus.py --tenant-id 2 --apply
+```
+
+Compare the preview counts with the snapshot before applying. The tool writes
+the new role and active personal grants and a unique
+`enterprise-navigation:v1:{tenant_id}` completion key together in one transaction.
+Home grants map to capabilities. Home, apps, subscription and knowledge space
+grants preserve access to the square. Only a role with a workbench parent and
+home can receive the F011 upload default. Explicit upload opt-outs remain off.
+On interruption, rerun the preview. A committed tenant reports
+`already_completed`, including after deliberate revocations. Retry only
+unfinished tenants. Keep the completion key when rolling back clients. Compare
+any later manual edits before restoring grants from the backup.
+
+Inspect the tenant's active `user_menu_access` rows with
+`grant_source=navigation_upgrade_v1` to identify migrated permissions.
+To revoke a single migrated permission, select either `square` or
+`capabilities`. Record the actual operator ID for audit. The trusted maintenance
+command uses the deployment's database privileges. Its ID argument only records
+attribution. The first command previews the result and the second applies it.
+
+```bash
+PYTHONPATH=. .venv/bin/python scripts/backfill_navigation_menus.py --tenant-id 2 --revoke square --user-id 100 --operator-id 31
+PYTHONPATH=. .venv/bin/python scripts/backfill_navigation_menus.py --tenant-id 2 --revoke square --user-id 100 --operator-id 31 --apply
+```
+
+Recheck access after refresh. Any separate role or approved access still applies.
+The command does not change approval history or grants in other tenants.
+
 ## File/folder edit Catalog upgrade (beta2)
 
 Run `python scripts/upgrade_knowledge_edit_scopes.py plan` with the live service

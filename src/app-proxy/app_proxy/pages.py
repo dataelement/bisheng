@@ -404,7 +404,7 @@ def render_page(
     *,
     app_name: str | None = None,
     owner_name: str | None = None,
-    square_url: str = DEFAULT_SQUARE_URL,
+    square_url: str | None = DEFAULT_SQUARE_URL,
     request_id: str = "",
     accept_language: str | None = None,
     reason: str | None = None,
@@ -437,10 +437,13 @@ def render_page(
                 lines=("環境設定が不完全です。プラットフォーム管理者にお問い合わせください。",),
             ),
         }[locale]
-    body = "\n".join(f"    <p>{_fill(line, chrome, app_name, owner_name)}</p>" for line in copy.lines)
+    # In the hosted workspace the surrounding shell owns navigation. The
+    # not-found copy's second line refers to the unavailable square link.
+    lines = copy.lines[:1] if kind == DECISION_NOT_FOUND and square_url is None else copy.lines
+    body = "\n".join(f"    <p>{_fill(line, chrome, app_name, owner_name)}</p>" for line in lines)
 
     actions = ""
-    if layout.show_square:
+    if layout.show_square and square_url is not None:
         actions = (
             f'    <div class="actions">'
             f'<a class="button" href="{html.escape(square_url)}">{html.escape(chrome.square)}</a></div>'

@@ -18,11 +18,15 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from urllib.parse import quote
 
+from starlette.requests import HTTPConnection
+
 from app_proxy.config import ACCESS_TOKEN_COOKIE, DEFAULT_ENTRY_PREFIX
 
 #: Normalised prefix owned by the platform. Everything under it is ours to
 #: write and no one else's to send.
 PLATFORM_HEADER_PREFIX = "x-bisheng-"
+WORKSPACE_PORT_HEADER = "x-bisheng-workspace-port"
+RENEW_COOKIE = "bs_hosted_renew"
 
 #: Identity headers from design §4.2 ③ plus the workbench access level. F053's
 #: ``bisheng dev`` mini-proxy injects the same set (INV-32).
@@ -100,6 +104,39 @@ def encode_header_value(value: str) -> str:
     return quote(text, safe="/")
 
 
+def is_workspace_entry(connection: HTTPConnection) -> bool:
+    # Only published routes have a slug. Preview uses a session instead.
+    # The gateway clears this header on the ordinary platform listener.
+    return bool(connection.path_params.get("slug")) and connection.headers.getlist(WORKSPACE_PORT_HEADER) == ["8443"]
+
+
+def is_platform_cookie(name: str, session_cookie_name: str = ACCESS_TOKEN_COOKIE) -> bool:
+    return name in {session_cookie_name, "platform_session_hint", RENEW_COOKIE} or name.startswith(
+        ("bisheng_app_session_", "platform_access_", "platform_refresh_")
+    )
+
+
+def app_set_cookie(value: bytes, *, workspace_path: bytes | None) -> bytes | None:
+    """Handle each raw Set-Cookie separately. Expires may contain commas."""
+    pair, *attributes = value.split(b";")
+    name, separator, _ = pair.partition(b"=")
+    if not separator or not name.strip() or is_platform_cookie(name.strip().decode("latin-1")):
+        return None
+    if not workspace_path:
+        return value
+
+    # Ports share cookies. Pin to this host and app, retaining narrower paths.
+    kept = [pair]
+    path = workspace_path
+    for attr in attributes:
+        key, _, arg = attr.strip().partition(b"=")
+        if key.strip().lower() == b"path":
+            path = arg.strip() if arg.strip().startswith(workspace_path) else workspace_path
+        elif key.strip().lower() != b"domain" and attr.strip():
+            kept.append(attr.strip())
+    return b"; ".join([*kept, b"Path=" + path])
+
+
 def _filter_cookie(value: str, session_cookie_name: str) -> str:
     kept = []
     for chunk in value.split(";"):
@@ -107,9 +144,7 @@ def _filter_cookie(value: str, session_cookie_name: str) -> str:
         if not pair:
             continue
         name = pair.split("=", 1)[0].strip()
-        if name in {session_cookie_name, "platform_session_hint"} or name.startswith(
-            ("bisheng_app_session_", "platform_access_", "platform_refresh_")
-        ):
+        if is_platform_cookie(name, session_cookie_name):
             continue
         kept.append(pair)
     return "; ".join(kept)

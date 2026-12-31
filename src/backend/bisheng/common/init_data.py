@@ -54,6 +54,10 @@ async def init_default_data(*, reference_bootstrap=None):
                                 type=AccessType.WEB_MENU.value,
                                 third_id=WebMenuResource.WORKSTATION.value,
                             ),
+                            *[
+                                RoleAccess(role_id=DefaultRole, type=AccessType.WEB_MENU.value, third_id=key.value)
+                                for key in (WebMenuResource.CAPABILITIES, WebMenuResource.SQUARE)
+                            ],
                             RoleAccess(
                                 role_id=DefaultRole, type=AccessType.WEB_MENU.value, third_id=WebMenuResource.HOME.value
                             ),

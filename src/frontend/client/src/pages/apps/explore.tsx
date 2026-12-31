@@ -4,15 +4,16 @@ import { LoadingIcon } from "~/components/ui/icon/Loading";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useToastContext } from "~/Providers";
-import { getChatOnlineApi, getUncategorized, recordUsedAppApi } from "~/api/apps";
+import { getChatOnlineApi, getUncategorized } from "~/api/apps";
 import { NotificationSeverity } from "~/common";
 import { EmptyStateIllustration } from "~/components/illustrations";
-import { useLocalize, useMediaQuery } from "~/hooks";
+import { useLocalize, usePrefersMobileLayout, useMediaQuery } from "~/hooks";
 import { useGetBsConfig } from "~/hooks/queries/data-provider";
 import { SquareBanner } from "~/pages/square/SquareBanner";
 import { cn, copyText } from "~/utils";
-import { HOSTED_APP_FLOW_TYPE } from "./appTypes";
-import { getAppShareUrl } from "./appUtils";
+import { EXTERNAL_APP_FLOW_TYPE, HOSTED_APP_FLOW_TYPE } from "./appTypes";
+import { openHostedCard, visibleAppCards } from "./hostedApp";
+import { getAppShareUrl, openExternalApp } from "./appUtils";
 import { AgentCard } from "./components/AgentCard";
 import { AppSearchBar } from "./components/AppSearchBar";
 import { AgentNavigation, type AppCategoryId } from "./components/AgentNavigation";
@@ -41,6 +42,7 @@ export function ExplorePlaza() {
   const listSeqRef = useRef(0);
 
   const navigate = useNavigate();
+  const mobile = usePrefersMobileLayout();
   const location = useLocation();
   const isUnifiedSquare = location.pathname === "/square";
   const { showToast } = useToastContext();
@@ -82,12 +84,12 @@ export function ExplorePlaza() {
           throw new Error("App pagination did not advance");
         }
 
-        const formattedResults = pageData.map((item: any) => ({
+        const formattedResults = visibleAppCards(pageData.map((item: any) => ({
           ...item,
           id: item.id || item.agentId || item.flowId,
           // Normalize so the shared AgentCard (which reads flow_type) renders correctly.
           flow_type: item.flow_type ?? item.type,
-        }));
+        })));
 
         setAgents((prev) => (isAppend ? [...prev, ...formattedResults] : formattedResults));
         cursorRef.current = result.nextCursor;
@@ -154,25 +156,8 @@ export function ExplorePlaza() {
   const handleCardClick = (agent: any) => {
     const flowId = agent.id;
     const flowType = agent.flow_type || agent.type;
-    if (flowType === HOSTED_APP_FLOW_TYPE) {
-      // Hosted apps live outside this SPA at `/apps/{slug}` (served by the
-      // app proxy). Open them in a NEW tab so the app square stays put and
-      // the user can return to it — a same-tab navigation left them with no
-      // way back.
-      //
-      // The URL must be the bare origin-absolute path: no router basename,
-      // no `__APP_ENV__.BASE_URL`, no `/workspace` prefix (each of those
-      // 404s). `noopener` stops the app from reaching back into this tab via
-      // `window.opener` — it may run arbitrary code.
-      //
-      // Open FIRST, synchronously inside the click gesture, or the popup is
-      // blocked. Then record the open for "recently used" as fire-and-forget:
-      // this tab does not navigate, so the request is not cancelled and need
-      // not be awaited (hosted apps have no MessageSession to infer use from).
-      window.open(`/apps/${agent.slug}`, "_blank", "noopener");
-      recordUsedAppApi(String(flowId)).catch(() => {});
-      return;
-    }
+    if (Number(flowType) === EXTERNAL_APP_FLOW_TYPE) return openExternalApp(String(flowId), mobile, navigate);
+    if (Number(flowType) === HOSTED_APP_FLOW_TYPE) return openHostedCard(agent);
     const returnTo = isUnifiedSquare ? squareTypePath("apps") : "/apps/explore";
     try {
       sessionStorage.setItem(appFlowOriginKey(String(flowId)), "explore");
@@ -188,7 +173,7 @@ export function ExplorePlaza() {
   };
 
   const handleShare = async (agent: any) => {
-    if (agent.can_share !== true) return;
+    if (agent.flow_type === EXTERNAL_APP_FLOW_TYPE || agent.can_share !== true) return;
     const shareUrl = getAppShareUrl(agent.id, agent.flow_type || agent.type);
     try {
       await copyText(shareUrl);

@@ -3,11 +3,12 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { useRecoilState, useRecoilValue } from "recoil";
 import { NotificationSeverity } from "~/common";
 import type { AppItem } from "~/@types/app";
-import { getFrequently, pinAppApi, recordUsedAppApi } from "~/api/apps";
+import { getFrequently, pinAppApi } from "~/api/apps";
 import { useToastContext } from "~/Providers";
-import { useLocalize } from "~/hooks";
-import { type AppTypeFilter, flowTypeForFilter } from "~/pages/apps/appTypes";
-import { getAppShareUrl } from "~/pages/apps/appUtils";
+import { useLocalize, usePrefersMobileLayout } from "~/hooks";
+import { type AppTypeFilter, EXTERNAL_APP_FLOW_TYPE, HOSTED_APP_FLOW_TYPE, flowTypeForFilter } from "~/pages/apps/appTypes";
+import { openHostedCard, visibleAppCards } from "../hostedApp";
+import { getAppShareUrl, openExternalApp } from "~/pages/apps/appUtils";
 import {
   appSearchQueryState,
   filteredAppsSelector,
@@ -42,6 +43,7 @@ function mergeAppsById(existing: AppItem[], incoming: AppItem[]) {
  */
 export function useAppCenter() {
   const navigate = useNavigate();
+  const mobile = usePrefersMobileLayout();
   const location = useLocation();
   const { showToast } = useToastContext();
   const localize = useLocalize();
@@ -122,7 +124,8 @@ export function useAppCenter() {
         }
 
         appsRef.current = nextApps;
-        setRecentApps(nextApps);
+        // Keep pagination based on the unfiltered server count.
+        setRecentApps(visibleAppCards(nextApps));
         setPage(nextPage);
         setHasMore(nextApps.length < total);
       } catch (error) {
@@ -188,18 +191,8 @@ export function useAppCenter() {
   const continueChat = useCallback(
     (app: AppItem) => {
       if (blockDemoApp(app)) return;
-      // Hosted applications (flow_type 35) are web surfaces, not conversations:
-      // they must open `/apps/{slug}` (served outside this SPA), not the chat route
-      // they have none of. Open in a NEW tab so the app center stays put — a
-      // same-tab navigation left no way back — and re-record the open so they stay
-      // near the top. Open FIRST, synchronously in the click gesture, or the popup
-      // is blocked; the record is then fire-and-forget (this tab does not navigate).
-      // `noopener`: the app may run arbitrary code and must not reach this tab.
-      if (app.flow_type === 35 && app.slug) {
-        window.open(`/apps/${app.slug}`, "_blank", "noopener");
-        recordUsedAppApi(String(app.id)).catch(() => {});
-        return;
-      }
+      if (app.flow_type === EXTERNAL_APP_FLOW_TYPE) return openExternalApp(app.id, mobile, navigate);
+      if (Number(app.flow_type) === HOSTED_APP_FLOW_TYPE) return openHostedCard(app);
       const chatId = generateUUID(32);
       const returnTo = normalizeAppChatReturn(location.pathname) ?? "/apps";
       writeAppChatOrigin(chatId, "center");
@@ -217,37 +210,15 @@ export function useAppCenter() {
         },
       );
     },
-    [blockDemoApp, location.pathname, navigate],
+    [blockDemoApp, location.pathname, mobile, navigate],
   );
 
-  /** Create a new conversation and navigate */
-  const startChat = useCallback(
-    (app: AppItem) => {
-      if (blockDemoApp(app)) return;
-      const chatId = generateUUID(32);
-      const returnTo = normalizeAppChatReturn(location.pathname) ?? "/apps";
-      writeAppChatOrigin(chatId, "center");
-      if (returnTo === "/apps") writeAppChatReturnTo(chatId, returnTo);
-      try {
-        sessionStorage.setItem(appFlowOriginKey(String(app.id)), "center");
-        sessionStorage.setItem(appLastOriginKey, "center");
-      } catch {
-        // ignore storage failures
-      }
-      navigate(
-        `/app/${chatId}/${app.id}/${app.flow_type}?from=center&returnTo=${encodeURIComponent(returnTo)}`,
-        {
-          state: { appSurfaceReturn: returnTo },
-        },
-      );
-    },
-    [blockDemoApp, location.pathname, navigate],
-  );
+  const startChat = continueChat;
 
   /** Copy share link to clipboard */
   const shareApp = useCallback(
     async (app: AppItem) => {
-      if (app.can_share !== true) return;
+      if (app.flow_type === EXTERNAL_APP_FLOW_TYPE || app.can_share !== true) return;
       const url = getAppShareUrl(app.id, app.flow_type);
       try {
         await copyText(url);

@@ -16,12 +16,14 @@
  * - F002 (v3.1.0, 2026-11-26): `plugin_workbench` ("插件和工作台") and its
  *   sub-toggle `plugin_workbench_cloud` ("使用云端服务") move the enterprise
  *   plugin / workbench market under 构建 behind its own admin menu.
+ * - F011 (v3.2.0-beta2): `upload_personal_skill` is a default-on child of Tools and skills.
  */
 import {
   ADMIN_CHILD_MENUS,
   ADMIN_PARENT_ID,
   CHILD_DEPENDENTS,
   DEFAULT_ENABLED_MENU_IDS,
+  SKILL_UPLOAD_MENU_ID,
   TASK_MODE_MENU_ID,
   WORKBENCH_CHILD_MENUS,
   WORKBENCH_PARENT_ID,
@@ -45,8 +47,11 @@ describe("AC-37 — the role config screen's inventory is unchanged", () => {
       "apps",
       "subscription",
       "knowledge_space",
+      "capabilities",
+      "square",
     ])
     expect(TASK_MODE_MENU_ID).toBe("linsight_task_mode")
+    expect(SKILL_UPLOAD_MENU_ID).toBe("upload_personal_skill")
     expect([...ADMIN_CHILD_MENUS]).toEqual([
       "board",
       "model",
@@ -63,22 +68,24 @@ describe("AC-37 — the role config screen's inventory is unchanged", () => {
     ])
   })
 
-  it("counts 19 selectable entries, none of them about hosted applications", () => {
+  it("counts 22 selectable entries, none of them about hosted applications", () => {
     const all = [
       WORKBENCH_PARENT_ID,
       ADMIN_PARENT_ID,
       ...WORKBENCH_CHILD_MENUS,
       TASK_MODE_MENU_ID,
+      SKILL_UPLOAD_MENU_ID,
       ...ADMIN_CHILD_MENUS,
     ]
-    expect(all).toHaveLength(19)
-    expect(new Set(all).size).toBe(19)
-    expect(all.filter((id) => /app_runtime|hosted|deploy|publish|square/i.test(id))).toEqual([])
+    expect(all).toHaveLength(22)
+    expect(new Set(all).size).toBe(22)
+    expect(all.filter((id) => /app_runtime|hosted|deploy|publish|square/i.test(id) && id !== "square")).toEqual([])
   })
 
   it("keeps the nesting rules the editor cascades on", () => {
     expect(CHILD_DEPENDENTS).toEqual({
       home: [TASK_MODE_MENU_ID],
+      capabilities: [SKILL_UPLOAD_MENU_ID],
       build: ["create_app"],
       plugin_workbench: ["plugin_workbench_cloud"],
       knowledge: ["create_knowledge"],
@@ -96,9 +103,12 @@ describe("AC-37 — the role config screen's inventory is unchanged", () => {
       "workstation",
       "home",
       "linsight_task_mode",
+      "upload_personal_skill",
       "apps",
       "subscription",
       "knowledge_space",
+      "capabilities",
+      "square",
       "admin",
       "knowledge",
       "build",
@@ -131,7 +141,7 @@ describe("AC-35 / AC-36 — the build page's create entry, and everything that i
     // would be the regression.
     expect(appsPage).toContain("AppType.HOSTED_APP")
     expect(appsPage).toMatch(
-      /tempTypeRef\.current !== AppType\.HOSTED_APP \? tempTypeRef\.current : AppType\.FLOW/,
+      /tempTypeRef\.current !== AppType\.HOSTED_APP && tempTypeRef\.current !== AppType\.EXTERNAL \? tempTypeRef\.current : AppType\.FLOW/,
     )
   })
 

@@ -24,6 +24,17 @@ const APPS = { field: 'publish_app', app_ids: ['a1'], app_names: ['Sales'] };
 const ALICE = { field: 'applicant_user', user_ids: [7], user_names: ['alice'] };
 const fields = ['applicant_role', 'applicant_user'];
 
+it.each(['capabilities', 'square'])('selects and labels the independent %s menu in an approval branch', async (value) => {
+  const onConfirm = vi.fn();
+  render(<RouteDialog open initial={{ route_name: 'Navigation', route_type: 'pass', match_config: { field: 'menu_key' } }}
+    flows={[]} conditionFields={['menu_key']} onClose={vi.fn()} onConfirm={onConfirm} />);
+  await selectOption('approvalPage.condition.menu_key', `menu.${value}`);
+  await userEvent.click(screen.getByRole('button', { name: 'approvalPage.save' }));
+  const expected = { field: 'menu_key', value };
+  expect(onConfirm).toHaveBeenCalledWith(expect.objectContaining({ match_config: expected }));
+  expect(conditionLabel(expected, key => key)).toBe(`approvalPage.condition.menu_key = menu.${value}`);
+});
+
 describe('pass route must name who is exempt (app publish, F004)', () => {
   it('blocks saving an unconditional pass route and explains why', async () => {
     const onConfirm = vi.fn();

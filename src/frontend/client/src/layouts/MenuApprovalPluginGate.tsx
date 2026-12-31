@@ -1,3 +1,4 @@
+import { canApply, useNavigationState } from './navigation/context';
 import type { ReactNode } from 'react';
 import { Navigate } from 'react-router-dom';
 import { useAuthContext } from '~/hooks';
@@ -20,6 +21,15 @@ export default function MenuApprovalPluginGate({
   children: ReactNode;
 }) {
   const { user } = useAuthContext();
+  const layout = useNavigationState()?.layout;
+  if (layout) {
+    if (layout.web_menu.includes(pluginId)) return <>{children}</>;
+    const target = canApply(layout, pluginId) ? '/menu-unavailable?plugin=' + encodeURIComponent(pluginId) : '/menu-unavailable';
+    return <Navigate to={target} replace />;
+  }
+  // On legacy servers skills followed home, and the square filtered itself by category.
+  if (pluginId === 'square') return <>{children}</>;
+  if (pluginId === 'capabilities') pluginId = 'home';
   const u = user as MenuApprovalUser | null;
   const plugins = u?.plugins;
   // Workbench sections use the workbench approval scope (legacy flag as fallback).

@@ -1,4 +1,13 @@
 {
+  "externalApp": "外部アプリ",
+  "externalAppDesc": "既存のサイトへのリンクを追加",
+  "externalAvatar": "アプリアイコン",
+  "externalName": "アプリ名を入力",
+  "externalDescription": "アプリの説明を入力",
+  "externalUrl": "アプリのリンク",
+  "invalidExternalUrl": "ユーザー名やパスワードを含まない完全な HTTP または HTTPS の URL を入力してください。",
+  "requiredExternalUrl": "アプリのリンクを入力してください",
+  "externalDelete": "「{{name}}」の外部アプリを削除しますか？",
   "customAssistant": "カスタムアシスタント",
   "createAppWithNoCode": "役割とタスクを記述してノーコードでアプリを作成",
   "assistantCanUseSkillsAndTools": "アシスタントは複数のスキルとツールを使用できます",

@@ -42,6 +42,8 @@ it("handles conversation and explicit module routes in an embedded client and re
       "/skills",
       "/square",
       "/menu-unavailable?plugin=knowledge_space",
+      "/menu-unavailable?plugin=capabilities",
+      "/menu-unavailable?plugin=square",
     ]) {
       const preventDefault = jest.fn();
       receive?.({ detail: { path }, preventDefault });

@@ -1,5 +1,7 @@
 """Exact bound definition and WEB_MENU reads, separate from resource grants."""
 
+from collections import defaultdict
+
 from sqlalchemy import or_
 from sqlmodel import select
 
@@ -7,10 +9,19 @@ from bisheng.core.context.tenant import bypass_tenant_filter
 from bisheng.core.database import get_async_db_session, get_sync_db_session
 from bisheng.database.models.role import Role
 from bisheng.database.models.role_access import AccessType, RoleAccess
+from bisheng.role.domain.menu import public_role_menu
+
+
+def _menu_union(rows) -> frozenset[str]:
+    # Resolve defaults and opt-outs before the union: one role cannot veto another.
+    by_role = defaultdict(list)
+    for role_id, key in rows:
+        by_role[role_id].append(key)
+    return frozenset(key for keys in by_role.values() for key in public_role_menu(keys))
 
 
 def _menu_statement(roles):
-    return select(RoleAccess.third_id).where(
+    return select(RoleAccess.role_id, RoleAccess.third_id).where(
         RoleAccess.type == AccessType.WEB_MENU.value,
         RoleAccess.role_id.in_([role.id for role in roles]),
     )
@@ -69,7 +80,7 @@ class EffectiveRoleRepository:
             return frozenset()
         with bypass_tenant_filter():
             async with get_async_db_session() as session:
-                return frozenset((await session.exec(_menu_statement(roles))).all())
+                return _menu_union(await session.exec(_menu_statement(roles)))
 
     @staticmethod
     def menu_sync(roles, *, session=None) -> frozenset[str]:
@@ -79,4 +90,4 @@ class EffectiveRoleRepository:
             with get_sync_db_session() as owned_session:
                 return EffectiveRoleRepository.menu_sync(roles, session=owned_session)
         with bypass_tenant_filter():
-            return frozenset(session.exec(_menu_statement(roles)).all())
+            return _menu_union(session.exec(_menu_statement(roles)))

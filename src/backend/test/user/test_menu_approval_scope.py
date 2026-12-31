@@ -14,18 +14,13 @@ import bisheng.user.domain.services.auth as auth_module
 
 LoginUser = auth_module.LoginUser
 
-# Non-super-admin role id (super-admin AdminRole is excluded by the compute).
-_ROLE_ID = 2
-
 
 def _patch_roles(quota_configs):
-    """Patch the DAO chain so the user maps to roles with the given quota_configs."""
-    user_roles = [SimpleNamespace(role_id=_ROLE_ID + i) for i in range(len(quota_configs))]
-    roles = [SimpleNamespace(quota_config=qc) for qc in quota_configs]
-    return patch.multiple(
-        "bisheng.user.domain.services.auth",
-        UserRoleDao=SimpleNamespace(aget_user_roles=AsyncMock(return_value=user_roles)),
-        RoleDao=SimpleNamespace(aget_role_by_ids=AsyncMock(return_value=roles)),
+    """Patch the verified policy, the source used after effective-role resolution."""
+    roles = tuple(SimpleNamespace(quota_config=qc) for qc in quota_configs)
+    return patch(
+        "bisheng.role.application.effective_roles.load_effective_roles",
+        AsyncMock(return_value=SimpleNamespace(roles=roles)),
     )
 
 
@@ -83,11 +78,7 @@ async def test_union_across_multiple_roles():
 @pytest.mark.asyncio
 async def test_no_roles_returns_false():
     user = SimpleNamespace(user_id=7)
-    with patch.multiple(
-        "bisheng.user.domain.services.auth",
-        UserRoleDao=SimpleNamespace(aget_user_roles=AsyncMock(return_value=[])),
-        RoleDao=SimpleNamespace(aget_role_by_ids=AsyncMock(return_value=[])),
-    ):
+    with _patch_roles([]):
         workbench, admin = await LoginUser.compute_menu_approval_modes(user)
     assert workbench is False
     assert admin is False
@@ -105,6 +96,9 @@ async def test_for_menu_resolves_admin_scope_for_admin_menu():
         assert await LoginUser.compute_menu_approval_mode_for_menu(user, "knowledge") is False
         # 'apps' is a workbench menu → workbench scope (True).
         assert await LoginUser.compute_menu_approval_mode_for_menu(user, "apps") is True
+        assert await LoginUser.compute_menu_approval_mode_for_menu(user, "capabilities") is True
+        assert await LoginUser.compute_menu_approval_mode_for_menu(user, "square") is True
+        assert await LoginUser.compute_menu_approval_mode_for_menu(user, "upload_personal_skill") is False
 
 
 def test_default_web_entry_regular_user_prefers_workspace():

@@ -17,7 +17,6 @@ jest.mock('~/hooks', () => ({
 jest.mock('~/hooks/queries/data-provider', () => ({ useGetBsConfig: () => ({ data: {} }) }));
 jest.mock('~/utils', () => ({ cn: (...values: unknown[]) => values.filter(Boolean).join(' ') }));
 jest.mock('~/utils/platformAccess', () => ({ canOpenWorkbench: () => true, canShowPlatformAdminEntry: () => false }));
-jest.mock('~/components/Skills/types', () => ({ skillCenterPath: '/c/skills' }));
 jest.mock('bisheng-icons', () => {
   const icons = new Proxy({}, { get: () => () => null });
   return { Outlined: icons, Filled: icons, Colored: icons };
@@ -27,6 +26,28 @@ jest.mock('~/store', () => ({ __esModule: true, default: { lang: 'zh-Hans', mobi
 jest.mock('~/pages/appChat/store/atoms', () => ({ bishengConfState: {} }));
 jest.mock('recoil', () => ({ useRecoilState: (value: unknown) => jest.requireActual('react').useState(value) }));
 jest.mock('./UserPopMenu', () => ({ UserPopMenu: () => null }));
+jest.mock('~/components/Chat/Input/AgentToolSelector', () => ({
+  useAgentToolPreferences: () => undefined, useDailySkillPreferences: () => undefined,
+}));
+jest.mock('~/pages/square/useSquareTypes', () => ({ useSquareTypes: () => [] }));
+// Conversations and projects have their own suites; keep only the real navigation entries.
+jest.mock('./WorkbenchSidebar', () => {
+  const { Link: MockLink } = jest.requireActual('react-router-dom');
+  const { useSidebarEntries } = jest.requireActual('./WorkbenchSidebar/useSidebarEntries');
+  const { useWorkbenchNavLinks } = jest.requireActual('./useWorkbenchNavLinks');
+  return {
+    WorkbenchSidebar: () => {
+      const home = useWorkbenchNavLinks().links.find((link: { section: string }) => link.section === 'home');
+      return <nav>
+        {home && <MockLink to={home.to}>{home.label}</MockLink>}
+        {useSidebarEntries().map((entry: { id: string; to: string; label: string }) => (
+          <MockLink key={entry.id} to={entry.to}>{entry.label}</MockLink>
+        ))}
+      </nav>;
+    },
+  };
+});
+jest.mock('./DesktopShellBridge', () => ({ DesktopShellBridge: () => null }));
 jest.mock('./WorkbenchAccessGuard', () => () => null);
 jest.mock('~/components/ui/icon/Loading', () => ({ LoadingIcon: () => null }));
 jest.mock('~/components/ui/Dialog', () => ({
@@ -37,18 +58,18 @@ jest.mock('~/components/ui/Dialog', () => ({
 function RouteDrivenSkillDetails() {
   const [params, setParams] = useSearchParams();
   return <>
-    <button onClick={() => setParams({ skill: 'platform:xlsx' })}>Open Excel details</button>
-    <button onClick={() => setParams({ skill: 'platform:pptx' })}>Open PPT details</button>
+    <button onClick={() => setParams({ type: 'skill', skill: 'platform:xlsx' })}>Open Excel details</button>
+    <button onClick={() => setParams({ type: 'skill', skill: 'platform:pptx' })}>Open PPT details</button>
     {params.get('skill') && <div role="dialog" aria-label={params.get('skill')!}>
-      <button onClick={() => setParams({})}>Close details</button>
+      <button onClick={() => setParams({ type: 'skill' })}>Close details</button>
     </div>}
   </>;
 }
-function openRoute(path = '/c/skills') {
+function openRoute(path = '/capabilities?type=skill') {
   render(<MemoryRouter initialEntries={[path]}><AliveScope>
-    <Link to="/c/new">Go to conversation</Link><Link to="/c/skills">Return to skills</Link>
+    <Link to="/c/new">Go to conversation</Link><Link to="/capabilities?type=skill">Return to skills</Link>
     <Routes><Route path="/" element={<MainLayout />}>
-      <Route path="c/skills" element={<RouteDrivenSkillDetails />} />
+      <Route path="capabilities" element={<RouteDrivenSkillDetails />} />
       <Route path="c/new" element={<div>Conversation</div>} />
     </Route></Routes>
   </AliveScope></MemoryRouter>);
@@ -59,33 +80,33 @@ beforeEach(() => {
   for (const key of Object.keys(lastSectionPaths)) delete lastSectionPaths[key];
 });
 
-it('places Skill Center below Apps', async () => {
+it('places the capability center below Apps', async () => {
   mockPlugins = ['home', 'knowledge_space', 'subscription', 'apps'];
   openRoute('/c/new');
-  const names = (await screen.findAllByRole('link')).map((link) => link.textContent ?? '');
-  expect(names.indexOf('com_skill_center_title')).toBeGreaterThan(names.indexOf('Apps'));
+  await screen.findByText('Conversation');
+  const names = screen.getAllByRole('link').map((link) => link.textContent ?? '');
+  expect(names).toContain('Apps');
+  expect(names.indexOf('com_capability_center.title')).toBeGreaterThan(names.indexOf('Apps'));
 });
-it('adds Skill Center to the release sidebar while preserving the last chat destination', async () => {
+it('opens the capability center from the sidebar while preserving the last chat destination', async () => {
   lastSectionPaths.home = '/c/existing-chat';
   openRoute();
-  expect(await screen.findByRole('link', { name: 'com_skill_center_title' })).toHaveAttribute('href', '/c/skills');
+  expect(await screen.findByRole('link', { name: 'com_capability_center.title' })).toHaveAttribute('href', '/capabilities');
   expect(screen.getByRole('link', { name: 'Home' })).toHaveAttribute('href', '/c/existing-chat');
-});
-it('shows Skill Center when the retired preview field is absent', async () => {
-  openRoute('/c/new');
-  expect(await screen.findByRole('link', { name: 'com_skill_center_title' })).toHaveAttribute('href', '/c/skills');
 });
 it('respects the home menu permission', async () => {
   mockPlugins = ['knowledge_space'];
   openRoute('/c/new');
   await screen.findByText('Conversation');
-  expect(screen.queryByRole('link', { name: 'com_skill_center_title' })).not.toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Knowledge' })).toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: 'com_capability_center.title' })).not.toBeInTheDocument();
 });
-it('uses the existing approval placeholder when home access is pending', async () => {
+it('keeps only the approval placeholder of Home while its access is pending', async () => {
   mockPlugins = ['knowledge_space'];
   mockApproval = true;
   openRoute('/c/new');
-  expect(await screen.findByRole('link', { name: 'com_skill_center_title' })).toHaveAttribute('href', '/menu-unavailable?plugin=home');
+  expect(await screen.findByRole('link', { name: 'Home' })).toHaveAttribute('href', '/menu-unavailable?plugin=home');
+  expect(screen.queryByRole('link', { name: 'com_capability_center.title' })).not.toBeInTheDocument();
 });
 it('opens and closes details after returning from a frozen conversation cache', async () => {
   openRoute();

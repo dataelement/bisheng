@@ -42,13 +42,15 @@ async def test_menu_uses_original_role_ids_and_personal_home(ordinary_policy, mo
     """v3.0.0 role menus plus H personal grants, no resource grants."""
     from bisheng.approval.domain.services.user_menu_access_service import UserMenuAccessService
 
-    grants = AsyncMock(return_value=["admin"])
+    # Personal menu approval cannot grant the role-only upload capability.
+    grants = AsyncMock(return_value=["admin", "workstation", "home", "upload_personal_skill"])
     monkeypatch.setattr(UserMenuAccessService, "list_effective_menu_grants", grants)
     with management_scope(home=2, target=3):
         roles, menu = await LoginUser.get_roles_web_menu(SimpleNamespace(user_id=77), role_ids=[4])
     assert roles == [2, 3, 4, 5]
-    assert set(menu) == {"admin", "tool", "knowledge", "wrong-owner"}
+    assert set(menu) == {"admin", "workstation", "home", "tool", "knowledge", "wrong-owner"}
     grants.assert_awaited_once_with(2, 77)
+    assert not await LoginUser.compute_menu_approval_mode_for_menu(SimpleNamespace(user_id=77), "upload_personal_skill")
 
 
 async def test_login_access_gate_does_not_accept_a_supplied_admin_role(ordinary_policy, monkeypatch):

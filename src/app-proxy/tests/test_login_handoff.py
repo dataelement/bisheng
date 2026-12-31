@@ -5,9 +5,8 @@ Two facts make the obvious 302 impossible (坑 11):
 
 * a URL fragment is never sent to a server, so ``/apps/foo?a=1#b`` arrives here
   as ``/apps/foo?a=1`` — the ``#b`` a QR code carried is already gone;
-* the platform login page consumes **only** ``localStorage.LOGIN_PATHNAME`` +
-  ``LOGIN_PATHNAME_AT``. It does not read ``?redirect=``, so there is nothing
-  to hand a return address to server-side.
+* older platform login pages still require ``localStorage.LOGIN_PATHNAME`` +
+  ``LOGIN_PATHNAME_AT``. Alpha4 reads return_to and sessionStorage instead.
 
 Hence a tiny inline-JS handoff page: the browser is the only party that can
 still see the full address, so it is the one that writes it down.
@@ -54,12 +53,7 @@ class TestHandoffPage:
         assert "/apps/foo?a=1" not in body, "the return address must not be server-rendered"
 
     def test_key_names_and_ttl_match_platform_contract(self, anonymous):
-        """Cross-SPA contract with ``platform/utils/loginReturnTo.ts``.
-
-        Key names, the millisecond timestamp and the ``/admin`` destination are
-        all load bearing: the consumer drops the value if the stamp is older
-        than 10 minutes, and it is the *only* reader of these keys.
-        """
+        """Keep the legacy storage keys and the no-script fallback."""
         body = anonymous.get("/apps/foo", headers=NAVIGATE_HEADERS).text
 
         assert "LOGIN_PATHNAME" in body

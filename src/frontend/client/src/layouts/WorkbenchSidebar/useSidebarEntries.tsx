@@ -1,3 +1,6 @@
+import { NavigationIcon, navigationIcon } from '../navigation/NavigationIcon';
+import { useNavigationState } from '../navigation/context';
+import { entryKey, type Entry } from '../navigation/layout';
 import { Outlined } from 'bisheng-icons';
 import type { ReactNode } from 'react';
 import { useLocation } from 'react-router-dom';
@@ -7,10 +10,9 @@ import { useSquareTypes } from '~/pages/square/useSquareTypes';
 import type { WorkbenchNavSection } from '../useWorkbenchNavLinks';
 import { useWorkbenchNavLinks } from '../useWorkbenchNavLinks';
 
-type SidebarEntryId = Exclude<WorkbenchNavSection, 'home'> | 'square' | 'capabilities';
-
 export interface SidebarEntry {
-  id: SidebarEntryId;
+  id: string;
+  source?: Entry;
   to: string;
   icon: ReactNode;
   label: string;
@@ -28,6 +30,10 @@ const MAX_VISIBLE_ROWS = 4;
  * when available; every remaining module stays accessible through the overflow menu.
  */
 export function splitSidebarEntries(entries: SidebarEntry[], hasNewChatRow: boolean) {
+  if (entries.some(entry => entry.source)) return {
+    shown: entries.filter(entry => entry.source?.group === 'sidebar'),
+    more: entries.filter(entry => entry.source?.group === 'more'),
+  };
   const limit = MAX_VISIBLE_ROWS - (hasNewChatRow ? 1 : 0);
   return { shown: entries.slice(0, limit), more: entries.slice(limit) };
 }
@@ -40,6 +46,7 @@ export function useSidebarEntries(): SidebarEntry[] {
   const localize = useLocalize();
   const { pathname } = useLocation();
   const { links } = useWorkbenchNavLinks();
+  const layout = useNavigationState()?.layout;
   const hasSquare = useSquareTypes().length > 0;
 
   const entries = MODULE_ORDER.flatMap((section): SidebarEntry[] => {
@@ -47,7 +54,7 @@ export function useSidebarEntries(): SidebarEntry[] {
     return link ? [{ id: section, to: link.to, icon: link.icon, label: link.label, active: link.isActive }] : [];
   });
   const home = links.find((link) => link.section === 'home');
-  if (home && !home.to.startsWith('/menu-unavailable')) {
+  if (layout || (home && !home.to.startsWith('/menu-unavailable'))) {
     entries.push({
       id: 'capabilities',
       to: '/capabilities',
@@ -56,7 +63,7 @@ export function useSidebarEntries(): SidebarEntry[] {
       active: pathname.startsWith('/capabilities'),
     });
   }
-  if (hasSquare) {
+  if (layout || hasSquare) {
     entries.push({
       id: 'square',
       to: squarePath,
@@ -65,5 +72,19 @@ export function useSidebarEntries(): SidebarEntry[] {
       active: pathname.startsWith(squarePath),
     });
   }
-  return entries;
+  if (!layout) return entries;
+  return layout.entries.flatMap((source): SidebarEntry[] => {
+    const Icon = navigationIcon(source.icon);
+    if (source.kind === 'builtin') {
+      const id = source.id === 'knowledge_space' ? 'knowledge' : source.id === 'subscription' ? 'channel' : source.id;
+      const original = entries.find(item => item.id === id);
+      if (!original) return [];
+      const to = source.access === 'apply' ? '/menu-unavailable?plugin=' + source.id : original.to;
+      return [{ ...original, source, to, label: source.label || original.label, icon: Icon ? <Icon /> : original.icon }];
+    }
+    if (source.access !== 'granted' || !['hosted', 'external'].includes(source.kind)) return [];
+    const safeId = encodeURIComponent(source.id);
+    const to = source.kind === 'hosted' ? '/navigation/hosted/' + safeId : '/external-apps/' + safeId + '/open';
+    return [{ id: entryKey(source), source, to, label: source.label, icon: <NavigationIcon entry={source} />, active: pathname === to }];
+  });
 }

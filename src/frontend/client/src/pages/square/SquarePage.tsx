@@ -1,3 +1,4 @@
+import { useNavigationState } from '~/layouts/navigation/context';
 import { Segmented } from '@bisheng/ui';
 import { lazy, Suspense } from 'react';
 import { Navigate, useSearchParams } from 'react-router-dom';
@@ -36,6 +37,8 @@ export function SquarePage() {
   const types = useSquareTypes();
   const [params, setParams] = useSearchParams();
 
+  const navigation = useNavigationState();
+  if (navigation && !types.length) return <div className="m-auto text-body text-text-2">{localize('com_workbench_sidebar.empty')}</div>;
   if (types.length === 0) return <Navigate to="/" replace />;
   const requested = params.get('type');
   const active = types.find((item) => item.type === requested) ?? types[0];
