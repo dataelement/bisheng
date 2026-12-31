@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from fastapi import Depends, Request
 
 from bisheng.dsh.config import DshSettings
-from bisheng.dsh.domain.repositories.identities import CurrentIdentityRecords
+from bisheng.dsh.domain.repositories.identities import CurrentIdentityRecords, read_mobile_app_used
 from bisheng.dsh.domain.repositories.local_session import DshSessionRepository
 from bisheng.dsh.domain.repositories.tickets import TicketRepository
 from bisheng.dsh.domain.services.access import DshAccessService
@@ -77,7 +77,11 @@ async def build_runtime(config: DshSettings) -> DshRuntime:
         oauth2_clients=OAuth2ClientService(oauth2_db_session),
     )
     identity = IdentityService(
-        TicketRepository(redis), CurrentIdentityRecords(), authorizations, avatar_reader=read_dsh_avatar
+        TicketRepository(redis),
+        CurrentIdentityRecords(),
+        authorizations,
+        avatar_reader=read_dsh_avatar,
+        mobile_usage_reader=read_mobile_app_used,
     )
     keys = LocalTokenKeys()
     sessions = DshLocalSessionService(

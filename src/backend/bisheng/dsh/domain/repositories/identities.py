@@ -1,9 +1,40 @@
 """Read existing natural-person user and active tenant records without caching."""
 
+from loguru import logger
 from sqlalchemy.exc import SQLAlchemyError
+from sqlmodel import select
 
 from bisheng.common.errcode.dsh import DshAuthorizationUnavailableError
 from bisheng.dsh.domain.schemas.identity import IdentityRecord
+
+
+async def read_mobile_app_used(tenant_id: str, user_id: str) -> bool | None:
+    """Only completed native logins count, including expired and revoked sessions."""
+    from bisheng.core.context.tenant import strict_tenant_filter
+    from bisheng.core.database import get_async_db_session
+    from bisheng.dsh.domain.models.mobile_session import DshMobileSession
+    from bisheng.user.domain.models.platform_session import PlatformSession
+
+    tenant, user = int(tenant_id), int(user_id)
+    try:
+        with strict_tenant_filter():
+            async with get_async_db_session() as session:
+                native = select(PlatformSession.user_id).where(
+                    PlatformSession.tenant_id == tenant,
+                    PlatformSession.user_id == user,
+                    PlatformSession.client_id == "bisheng-mobile",
+                    PlatformSession.delivery_state == "BOUND",
+                )
+                if (await session.exec(native.limit(1))).first() is not None:
+                    return True
+                legacy = select(DshMobileSession.user_id).where(
+                    DshMobileSession.tenant_id == tenant, DshMobileSession.user_id == user
+                )
+                return (await session.exec(legacy.limit(1))).first() is not None
+    except (SQLAlchemyError, TimeoutError) as error:
+        # The guide is optional. A failed lookup must never become a first-use recommendation.
+        logger.warning("Mobile app usage unavailable error_type={}", type(error).__name__)
+        return None
 
 
 class CurrentIdentityRecords:
