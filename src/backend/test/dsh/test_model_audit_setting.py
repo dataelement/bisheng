@@ -2,6 +2,8 @@
 
 import asyncio
 from contextlib import contextmanager
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 from sqlalchemy import CheckConstraint
@@ -90,14 +92,24 @@ async def test_returned_mode_snapshot_is_independent_of_later_changes():
     assert (await service.read_effective(20)).mode == "OFF"
 
 
-async def test_admin_reader_reuses_scope_and_only_instance_admin_can_write():
-    calls = []
+@pytest.mark.parametrize("tenant_id", [1, 2])
+async def test_audit_writes_require_super_in_selected_tenant(monkeypatch, tenant_id):
+    from fastapi import HTTPException
 
-    async def authorize(actor_id, tenant_id):
-        calls.append((actor_id, tenant_id))
-        if actor_id == 20 and tenant_id != 2:
-            raise PermissionDeniedError()
-        return {"scope": "instance" if actor_id == 1 else "tenant", "tenant_id": "2"}, tenant_id
+    from bisheng.admin.application.request_admission import AdmittedRequest, bind_admitted_scope
+    from bisheng.common.request_scope import RequestScope
+    from bisheng.database.models.tenant import UserTenantDao
+    from bisheng.dsh.admin_runtime import authorize_admin
+    from bisheng.permission import application
+    from bisheng.user.domain.models.user import UserDao
+    from bisheng.user.domain.models.user_role import UserRoleDao
+
+    permissions = SimpleNamespace(check=AsyncMock(return_value=True))
+    monkeypatch.setattr(application, "get_permission_relation_api", AsyncMock(return_value=permissions))
+    monkeypatch.setattr(application, "is_tenant_admin", AsyncMock(return_value=True))
+    monkeypatch.setattr(UserDao, "aget_user", AsyncMock(return_value=SimpleNamespace(delete=0)))
+    monkeypatch.setattr(UserTenantDao, "aget_active_user_tenant", AsyncMock(return_value=SimpleNamespace(tenant_id=1)))
+    monkeypatch.setattr(UserRoleDao, "aget_user_roles", AsyncMock(return_value=[]))
 
     with audit_database() as engine:
 
@@ -110,14 +122,31 @@ async def test_admin_reader_reuses_scope_and_only_instance_admin_can_write():
                 session.commit()
 
         service = DshModelAuditSettingService(
-            None, timeout_seconds=0.01, authorize_admin=authorize, repository_scope=repositories
+            None, timeout_seconds=0.01, authorize_admin=authorize_admin, repository_scope=repositories
         )
-        assert (await service.read_admin(20, 2)).mode == "OFF"
         command = AuditModeCommand(operation_id="super-operation", expected_version=0, mode="METADATA")
-        with pytest.raises(PermissionDeniedError):
-            await service.change_admin(20, 2, command)
-        with pytest.raises(PermissionDeniedError):
-            await service.read_admin(20, 3)
-        assert (await service.change_admin(1, 2, command)).mode == "METADATA"
-        assert (await service.read_admin(20, 2)).mode == "METADATA"
-    assert (20, 3) in calls
+        with bind_admitted_scope(AdmittedRequest(1, 1, tenant_id, RequestScope.TENANT, True)):
+            with pytest.raises(HTTPException) as denied:
+                await service.change_admin(1, 3, command)
+            assert denied.value.status_code == 403
+            saved = await service.change_admin(1, tenant_id, command)
+            assert (saved.mode, saved.version) == ("METADATA", 1)
+            assert await service.read_admin(1, tenant_id) == saved
+
+        with bind_admitted_scope(AdmittedRequest(1, 1, 3, RequestScope.TENANT, True)):
+            assert (await service.read_admin(1, 3)).mode == "OFF"
+
+        permissions.check.return_value = False
+        with bind_admitted_scope(AdmittedRequest(20, tenant_id, tenant_id, RequestScope.TENANT, False)):
+            assert await service.read_admin(20, tenant_id) == saved
+            with pytest.raises(PermissionDeniedError):
+                await service.change_admin(20, tenant_id, command)
+            with pytest.raises(HTTPException) as denied:
+                await service.read_admin(20, 3)
+            assert denied.value.status_code == 403
+
+        application.is_tenant_admin.return_value = False
+        with bind_admitted_scope(AdmittedRequest(30, tenant_id, tenant_id, RequestScope.TENANT, False)):
+            with pytest.raises(HTTPException) as denied:
+                await service.change_admin(30, tenant_id, command)
+            assert denied.value.status_code == 403

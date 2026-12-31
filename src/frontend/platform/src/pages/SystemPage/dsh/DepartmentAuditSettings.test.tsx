@@ -148,7 +148,7 @@ describe("demo-style department audit configuration", () => {
     await waitFor(() => expect(screen.getByRole("combobox", { name: "dsh.modelAuditView.mode" })).toHaveTextContent("dsh.modelAuditView.modes.CONTENT"));
     expect(screen.queryByTestId("audit-department-10")).toBeNull();
     expect(saveButton()).toBeDisabled();
-    expect(screen.getByText("dsh.modelAuditView.loadError")).toBeVisible();
+    expect(screen.getByText("dsh.modelAuditView.saveError")).toBeVisible();
   });
   it("discards parent and child edits together without sending requests", async () => {
     await open();

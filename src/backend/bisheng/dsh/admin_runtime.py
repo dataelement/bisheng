@@ -75,6 +75,7 @@ async def authorize_admin(actor_id: int, tenant_id: int | None, user_id: int | N
         "user_id": str(actor_id),
         "tenant_id": str(scope or actor_membership.tenant_id),
         "scope": "instance" if instance else "tenant",
+        "is_global_super": is_super,
     }, target
 
 

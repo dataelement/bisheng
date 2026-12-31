@@ -135,8 +135,18 @@ describe("audit follows the shared management view", () => {
       { tenant_id: 2, limit: 20 }, expect.any(AbortSignal),
     ));
     expect(api.mode).toHaveBeenCalledWith(2, expect.any(AbortSignal));
+    expect(await screen.findByRole("combobox", { name: "dsh.modelAuditView.mode" })).toBeEnabled();
     expect(api.tenants).not.toHaveBeenCalled();
     expect(screen.queryByRole("combobox", { name: "dsh.modelAuditView.selectTenant" })).toBeNull();
+  });
+
+  it("does not grant edit access from the admin role alone", async () => {
+    const user = { tenant_id: 2, role: "admin", is_global_super: false };
+    render(<userContext.Provider value={{ user } as unknown as ContextType<typeof userContext>}>
+      <ModelAuditPanel />
+    </userContext.Provider>);
+    expect(await screen.findByRole("combobox", { name: "dsh.modelAuditView.mode" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "dsh.save" })).toBeNull();
   });
 
   it("does not fall back to Root while management scope is loading or unavailable", async () => {

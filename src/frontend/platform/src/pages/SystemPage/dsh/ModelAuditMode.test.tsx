@@ -73,8 +73,22 @@ describe("audit collection editor", () => {
     await screen.findByText("dsh.modelAuditView.contentKeyLost");
     expect(screen.getByRole("combobox")).toHaveTextContent("dsh.modelAuditView.modes.CONTENT");
     expect(api.mode).toHaveBeenCalledTimes(2);
-    expect(screen.getByText("dsh.modelAuditView.loadError")).toHaveAttribute("role", "alert");
+    expect(screen.getByText("dsh.modelAuditView.saveError")).toHaveAttribute("role", "alert");
+    expect(screen.queryByText("dsh.modelAuditView.loadError")).toBeNull();
     expect(screen.queryByText("synthetic private conflict")).toBeNull();
+  });
+  it("reports a real reload failure and clears the error after retry", async () => {
+    api.mode.mockResolvedValueOnce({ mode: "OFF", version: 1, content_available: true })
+      .mockRejectedValueOnce(new Error("read failed"));
+    api.save.mockRejectedValueOnce(new Error("save failed"));
+    render(<ModelAuditMode tenantId={2} canConfigure />);
+    await choose("METADATA");
+    fireEvent.click(screen.getByRole("button", { name: "dsh.save" }));
+    expect(await screen.findByText("dsh.modelAuditView.loadError")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: key + "reload" }));
+    await screen.findByRole("combobox");
+    expect(screen.queryByText("dsh.modelAuditView.loadError")).toBeNull();
+    expect(screen.queryByText("dsh.modelAuditView.saveError")).toBeNull();
   });
   it("discards edits without sending an update", async () => {
     render(<ModelAuditMode tenantId={2} canConfigure />);

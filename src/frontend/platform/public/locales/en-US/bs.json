@@ -4071,6 +4071,7 @@
       "contentKeyReady": "This service's audit encryption key is available. Check each audit record for its actual retention status.",
       "contentReadinessUnknown": "This service did not return key readiness. Content capture availability is unknown and cannot be newly enabled. Ask an operator to check the service version.",
       "scopeHint": "Only the dedicated Desktop model entry is audited. Records may arrive later or be missing; they are not the complete client chat history. Opening one request reads its original content and records an access attempt.",
+      "saveError": "Could not save the audit policy. The current settings have been reloaded.",
       "loadError": "Could not load audit data. Refresh to retry.",
       "empty": "No matching audit records.",
       "watermark": "Latest write on this page",

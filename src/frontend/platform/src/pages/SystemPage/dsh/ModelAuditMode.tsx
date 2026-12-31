@@ -36,7 +36,11 @@ function AuditModeEditor({ tenantId, canConfigure }: ModelAuditModeProps) {
     setStale(false);
     getAuditMode(tenantId, controller.signal).then((value) => {
       if (!controller.signal.aborted) { setSnapshot(value); setSelected(value.mode); }
-    }).catch(() => { if (!controller.signal.aborted) setFailed(true); });
+    }).catch(() => {
+      if (controller.signal.aborted) return;
+      setFailed(true);
+      setSaveFailed(false);
+    });
     return () => controller.abort();
   }, [tenantId, revision]);
   async function handleSave() {
@@ -60,6 +64,7 @@ function AuditModeEditor({ tenantId, canConfigure }: ModelAuditModeProps) {
   }
   function handleDepartmentChange(department: AuditDepartment, mode: AuditDepartmentChange["mode"]) {
     setSaved(false);
+    setSaveFailed(false);
     setChanges((old) => {
       const next = { ...old };
       if (mode === department.configured_mode) delete next[department.department_id];
@@ -73,7 +78,7 @@ function AuditModeEditor({ tenantId, canConfigure }: ModelAuditModeProps) {
     {snapshot && tenantId && <DepartmentAuditSettings key={`${tenantId}:${snapshot.version}`}
       tenantId={tenantId} version={snapshot.version} rootMode={selected} savedRootMode={snapshot.mode}
       contentAvailable={canCaptureContent} canConfigure={canConfigure} busy={busy} stale={stale} changes={changes}
-      onRootChange={(mode) => { setSelected(mode); setSaved(false); }} onChange={handleDepartmentChange} onStale={handleStale} />}
+      onRootChange={(mode) => { setSelected(mode); setSaved(false); setSaveFailed(false); }} onChange={handleDepartmentChange} onStale={handleStale} />}
     {snapshot && selected === "OFF" && <p role="status" className="text-xs text-muted-foreground">
       {t(key + (snapshot.mode === "OFF" ? "rootOff" : "rootWillStop"))}
     </p>}
@@ -81,7 +86,8 @@ function AuditModeEditor({ tenantId, canConfigure }: ModelAuditModeProps) {
       snapshot.content_available === undefined ? "dsh.modelAuditView.contentReadinessUnknown"
         : snapshot.mode === "CONTENT" ? "dsh.modelAuditView.contentKeyLost" : "dsh.modelAuditView.contentKeyMissing",
     )} />}
-    {(failed || saveFailed) && <p role="alert" className="text-sm text-destructive">{t("dsh.modelAuditView.loadError")}</p>}
+    {failed && <p role="alert" className="text-sm text-destructive">{t("dsh.modelAuditView.loadError")}</p>}
+    {saveFailed && snapshot && !dirty && <p role="alert" className="text-sm text-destructive">{t("dsh.modelAuditView.saveError")}</p>}
     {stale && <Alert live type="warning" description={t(key + "stale")} />}
     {(stale || failed) && <Button type="button" variant="outlined" color="default" disabled={busy}
       onClick={() => setRevision((old) => old + 1)}>{t(key + "reload")}</Button>}

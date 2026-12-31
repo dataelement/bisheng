@@ -147,7 +147,7 @@ class AuditHarness:
     async def authorize(self, actor_id, tenant_id):
         if actor_id not in {1, 2} or (actor_id == 2 and tenant_id not in {None, 2}):
             raise HTTPException(403, "Synthetic administrator scope rejected")
-        return {"scope": "instance" if actor_id == 1 else "tenant", "tenant_id": "2"}, tenant_id or 2
+        return {"is_global_super": actor_id == 1, "tenant_id": "2"}, tenant_id or 2
 
     async def read_policy(self, _user_id):
         return self.policy

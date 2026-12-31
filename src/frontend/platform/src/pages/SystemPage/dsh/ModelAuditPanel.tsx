@@ -1,6 +1,7 @@
 import { LoadingState } from "@/components/bs-icons/loading/LoadingState";
 import { Button, Segmented } from "@bisheng/ui";
 import { userContext } from "@/contexts/userContext";
+import type { User } from "@/types/api/user";
 import type {
   ModelAuditQuery,
   AuditGroupPage,
@@ -20,17 +21,10 @@ import { ModelAuditGroup } from "./ModelAuditGroup";
 import { ModelAuditTree } from "./ModelAuditTree";
 
 export function ModelAuditPanel() {
-  const { user } = useContext(userContext);
-  const identity = user as {
-    user_id?: unknown;
-    role?: unknown;
-    is_global_super?: unknown;
-    is_child_admin?: unknown;
-  };
-  const canConfigure =
-    identity?.is_child_admin !== true && (identity?.role === "admin" || identity?.is_global_super === true);
+  const { user }: { user: Partial<User> | null } = useContext(userContext);
+  const canConfigure = user?.is_global_super === true;
   return (
-    <DshTenantScope key={`${identity?.user_id}:${identity?.is_global_super === true}`}>
+    <DshTenantScope key={`${user?.user_id}:${canConfigure}`}>
       {(tenant) => (
         <div className="min-w-0 space-y-4">
           <div className="min-w-0 border-b pb-4">

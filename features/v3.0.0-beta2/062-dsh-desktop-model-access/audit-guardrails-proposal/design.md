@@ -324,6 +324,7 @@ Platform沿用现有节点标题行：显示用户名及conversation_title，无
 
 | 反直觉事实 | 不知道会怎样 | 防护位置 |
 |---|---|---|
+| 浏览器管理请求始终绑定所选租户，全局超管也可能是 `scope=tenant` | 用 `scope=instance` 判断身份会拒绝超管保存，保存失败后重读成功也可能误报读取失败 | `authorize_admin` 校验目标租户并返回 `is_global_super`，`change_admin` 同时要求超管身份和目标匹配。`ModelAuditMode` 分开显示保存和读取错误 |
 | sr-only隐藏标签使用absolute，但请求卡片未建立定位上下文 | 标签以页面为包含块，从内部滚动列表溢出并撑大document，出现能滚到的整页空白；简单隐藏滚动条不能修复 | `ModelAuditCard.tsx`根article使用relative并保留sr-only语义；真实浏览器检查document高度不随会话展开增长 |
 | 流式请求在响应迭代前已建立用量事件，客户端可能先断开 | 把未进入模型接口的请求误记为实际调用 | `PreparedStream.aclose` 与 `DshStreamingResponse.__call__`；进入事件只在 `ChatExecution.stream` 真正迭代时发 |
 | 工具定义和默认参数不只在 messages 里 | 只留消息会漏审实际统一接口的工具定义/选择/参数 | `ChatExecution.input_units` 对参数/工具和逐条消息分别版本化编码 |
@@ -477,6 +478,7 @@ AuditMessageAssembler 增加真实输入 unit_index，按 `message_index=unit_in
 
 | 日期 | 改动 | 触发原因 |
 |---|---|---|
+| 2026-12-31 | 区分超管身份和管理范围，区分保存和读取失败 | 全局超管在已选租户内保存审计策略时被拒绝 |
 | 2026-10-20 | 恢复并实施标题同步；修正Gateway无需改动，移除两个重复导航按钮 | 用户要求功能完成后双端提交推送、核对CI后部署109并实际客户端E2E |
 | 2026-10-19 | 规格0.24获用户确认后新增§4.7及契约0.5候选；设计待确认、未实施 | 用户要求补客户端会话标题；包括既有Gateway精确路径分类依赖及METADATA标题边界 |
 | 2026-10-19 | 用户确认0.13后实现 §4.6；迁移f062_dsh_audit_tree、独立任务/维护命令、代次绑定分页、父子嵌套及三语、单元/HTTP/MySQL/浏览器验证 | 用户要求功能完成后再提交推送；109部署及DM8真库/容量门禁仍未执行 |
