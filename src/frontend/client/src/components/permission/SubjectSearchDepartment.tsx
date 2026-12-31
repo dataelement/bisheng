@@ -308,7 +308,7 @@ function DepartmentRow({
         )}
         <div className={PERMISSION_SUBJECT_SLOT_CLASS}>
           <Checkbox
-            className="peer border-[#D9D9D9] data-[state=checked]:border-primary data-[state=indeterminate]:border-primary"
+            className="peer"
             checked={isChecked}
             disabled={isDisabled}
             onClick={(e) => e.stopPropagation()}

@@ -33,6 +33,17 @@ export function DesktopShellBridge() {
   } = useClientEnvironment();
   const queryClient = useQueryClient();
   const { pathname, search } = useLocation();
+  const settingsDocument = new URLSearchParams(search).get("dshSettings") === "1";
+  useEffect(() => {
+    if (channel !== "desktop" || !hasNativePresentation || settingsDocument || !window.requestIdleCallback) return;
+    // Only fetch code; approvals and notifications must not run before the dialog opens.
+    const idle = window.requestIdleCallback(() => {
+      void import("~/pages/settings/sections/DesktopSettingsPane").catch(() => {
+        // Optional prefetch; the actual route will retry through its error boundary.
+      });
+    });
+    return () => window.cancelIdleCallback(idle);
+  }, [channel, hasNativePresentation, settingsDocument]);
   const { data: bsConfig } = useGetBsConfig();
   const localize = useLocalize();
   const aiAccess = usePersonalTokenEnabled();
