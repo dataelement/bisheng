@@ -1,4 +1,4 @@
-import { isAccessExpired } from '@bisheng/api-client';
+import { AuthSessionError, isAccessExpired } from '@bisheng/api-client';
 import { requiresManagementScope, managementRequestScope, guardManagementResponse } from "./managementScope";
 import request, {
   platformAuth,
@@ -11,7 +11,7 @@ import request, {
 export async function requestStream(
   url: string,
   signal?: AbortSignal,
-  retried = false,
+  retry?: { hostRequest: ReturnType<typeof platformAuth.captureHostRequest>; snapshot: number | null },
 ): Promise<ReadableStream<Uint8Array>> {
   const sharedBase = (request.defaults.baseURL || "/").replace(/\/?$/, "/");
   const target = new URL(
@@ -22,6 +22,11 @@ export async function requestStream(
   const scoped = requiresManagementScope("POST", url, request.defaults.baseURL);
   if (scoped) await bootstrapManagementRequestScope();
   const snapshot = scoped ? managementRequestScope() : null;
+  if (retry && retry.snapshot !== snapshot) {
+    throw Object.assign(new Error("management_scope_changed"), { status_code: 19704 });
+  }
+  const hostRequest = retry ? retry.hostRequest : platformAuth.captureHostRequest();
+  if (retry) hostRequest?.();
   const config = { url, method: "post", managementScopeSnapshot: snapshot };
   let response: Response;
   try {
@@ -85,8 +90,12 @@ export async function requestStream(
       status_message: "Stream unavailable",
     };
   }
-  if (isAccessExpired(data) && !retried && await platformAuth.refresh()) {
-    return requestStream(url, signal, true);
+  if (isAccessExpired(data)) {
+    const rejected = response.status === 401 || response.status === 200;
+    if (rejected && !retry && !signal?.aborted && await platformAuth.recoverExpiredAccess(hostRequest) && !signal?.aborted) {
+      return requestStream(url, signal, { hostRequest, snapshot });
+    }
+    throw new AuthSessionError(401, 10651, 'host_refresh_required', false);
   }
   if (response.ok) {
     await handleRequestResponse({

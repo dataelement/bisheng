@@ -1,3 +1,5 @@
+import { AuthSessionError } from './authTypes';
+
 export type ApiErrorKind = 'business' | 'http' | 'network' | 'timeout' | 'canceled' | 'invalid-response';
 export type ErrorPresentation = 'none' | 'toast' | 'inline' | 'global';
 
@@ -73,6 +75,8 @@ export function normalizeApiError(cause: unknown, options: NormalizeOptions): Ap
 }
 
 export function shouldRetryApiError(error: unknown): boolean {
+  if (error instanceof AuthSessionError) return false;
+  if (isApiError(error) && (error.httpStatus === 401 || error.status_code === 10651)) return false;
   return !isApiError(error) || (error.presentation !== 'global'
     && error.kind !== 'business' && error.kind !== 'canceled' && error.kind !== 'invalid-response');
 }

@@ -45,7 +45,7 @@ import anyio
 from starlette.websockets import WebSocket, WebSocketDisconnect, WebSocketState
 
 from app_proxy import connections
-from app_proxy.authz import Verdict, authorize
+from app_proxy.authz import Verdict, authorize, authorize_preview
 from app_proxy.config import get_config
 from app_proxy.login_handoff import WS_CLOSE_EXPIRED, ws_close_code
 from app_proxy.observability import log_fallback, log_request
@@ -209,7 +209,8 @@ async def _connect(
     connector = get_upstream_connector()
 
     for attempt in (0, 1):
-        upstream = await resolve_upstream(app_id, refresh=attempt == 1)
+        session = websocket.path_params.get("session")
+        upstream = await resolve_upstream(session or app_id, refresh=attempt == 1, preview=bool(session))
         if upstream is None:
             return None, PAGE_RECOVERING, None
         if upstream.starting:
@@ -294,12 +295,14 @@ async def _reauthorize_loop(websocket: WebSocket, *, slug: str, access_token: st
     interval = get_config().ws_reauthorize_interval_seconds
     while True:
         await asyncio.sleep(interval)
-        verdict = await authorize(
-            slug=slug,
-            access_token=access_token,
-            request_id=request_id,
-            client_ip=websocket.client.host if websocket.client else None,
-        )
+        client_ip = websocket.client.host if websocket.client else None
+        session = websocket.path_params.get("session")
+        if session:
+            verdict = await authorize_preview(
+                session=session, access_token=access_token, request_id=request_id, client_ip=client_ip
+            )
+        else:
+            verdict = await authorize(slug=slug, access_token=access_token, request_id=request_id, client_ip=client_ip)
         if not verdict.allowed:
             return verdict
 

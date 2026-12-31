@@ -19,14 +19,16 @@ from bisheng.dsh.access_runtime import get_logout_runtime, get_runtime
 from bisheng.dsh.api.endpoints import identity, local_auth, models
 from test.dsh import test_idle_sessions as idle_tests
 from test.dsh import test_model_service as model_tests
+from test.platform_auth import test_platform_session as platform_tests
 
 native = idle_tests.native
 idle = idle_tests.idle
 service_setup = model_tests.service_setup
+platform_runtime = platform_tests.runtime
 
 
 @pytest.fixture
-def http_idle(idle, service_setup, monkeypatch):
+def http_idle(idle, service_setup, platform_runtime, monkeypatch):
     runtime, engine, clock = idle
     model, llm, ledger, _policy, _state = service_setup
     # Quota and supplier are external boundaries; lifecycle/SQL/PKCE remain real.
@@ -42,6 +44,13 @@ def http_idle(idle, service_setup, monkeypatch):
 
     monkeypatch.setattr("jwt.api_jwt.datetime", ServerClock)
     app = FastAPI()
+    # Seed a pre-cutover grant. New issuance is exercised in test_platform_ticket_exchange.
+    app.state.platform_auth_service = platform_runtime[0]
+
+    async def issue_legacy_grant(request, identity, binding):
+        return await runtime.sessions.exchange(identity, (await request.json())["auth_id"], binding)
+
+    monkeypatch.setattr(local_auth, "issue_desktop_session", issue_legacy_grant)
     app.include_router(local_auth.router, prefix="/api/v1")
     app.include_router(local_auth.router, prefix="/api")
     app.include_router(identity.router, prefix="/api/v1")

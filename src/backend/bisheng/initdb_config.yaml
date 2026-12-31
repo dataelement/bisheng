@@ -91,7 +91,7 @@ password_conf:
 system_login_method:
   # 商业版标志由环境变量 BISHENG_PRO / BISHENG_DASHBOARD_PRO 决定，
   # 未设置或不为 true 时默认为 false，不在系统配置中填写。
-  # 是否允许多点登录
+  # 关闭后，同一账号在同一登录租户下，网页、手机、桌面各保留一个主登录。
   allow_multi_login: true
 
 # 登陆页面是否需要输入验证码，可设置为True或False

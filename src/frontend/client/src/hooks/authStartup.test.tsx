@@ -25,7 +25,7 @@ jest.mock('~/api/request', () => ({ platformAuth: {
   initialize: (...args: unknown[]) => mockInitialize(...args), refresh: (...args: unknown[]) => mockRefresh(...args),
   get snapshot() { return mockSnapshot; }, get hostPending() { return mockHostPending; }, subscribe: (listener: (event?: AuthEvent) => void) => { mockSubscription = listener; return () => {}; },
 } }));
-jest.mock('~/types/chat', () => ({ SystemRoles: { USER: 'USER', ADMIN: 'ADMIN' }, setTokenHeader: jest.fn() }));
+jest.mock('~/types/chat', () => ({ QueryKeys: { user: 'user' }, SystemRoles: { USER: 'USER', ADMIN: 'ADMIN' }, setTokenHeader: jest.fn() }));
 jest.mock('~/store', () => ({ __esModule: true, default: jest.requireActual('~/store/user').default }));
 jest.mock('~/hooks/queries/data-provider', () => ({
   useGetBsConfig: () => jest.requireActual('@tanstack/react-query').useQuery(['bishengConfig'], () => mockGetConfig(), { retry: false }),
@@ -130,6 +130,25 @@ const hostSession: AuthSessionMetadata = {
   session_id: 'a'.repeat(32), refresh_mode: 'host', delivery_state: 'BOUND',
   access_expires_at: '2027-01-01T00:00:00Z', session_expires_at: '2027-02-01T00:00:00Z', refresh_expires_at: null,
 };
+
+it('keeps the loaded profile when only the access cookie changes', async () => {
+  mockSnapshot = hostSession;
+  mockInitialize.mockResolvedValue(hostSession);
+  mockGetUser.mockResolvedValue(profile('Alice'));
+  mount();
+  await screen.findByText('Alice|true');
+  await act(async () => { window.dispatchEvent(new Event('tokenUpdated')); });
+  expect(mockGetUser).toHaveBeenCalledTimes(1);
+});
+it('retries an already failed profile query after a legacy ticket is replaced', async () => {
+  mockSnapshot = { ...hostSession, host_renewal: 'ticket' };
+  mockGetUser.mockRejectedValueOnce(new Error('ticket expired'));
+  const client = mount();
+  await waitFor(() => expect(client.getQueryState(['user'])?.status).toBe('error'));
+  await act(async () => { window.dispatchEvent(new Event('tokenUpdated')); });
+  await screen.findByText('Alice|true');
+  expect(mockGetUser).toHaveBeenCalledTimes(2);
+});
 
 it('resumes identity and routes after the host replaces an expired cold WebView credential', async () => {
   mockHostPending = true;

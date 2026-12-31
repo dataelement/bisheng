@@ -45,6 +45,33 @@ it('retries an expired business request once after the shared refresh', async ()
   expect(count).toBe(2);
   platformAuth.dispose();
 });
+it.each([200, 401])('stops after one mobile retry on a second HTTP %s expiry', async status => {
+  const { default: request, platformAuth } = await import('./request');
+  const host = { ...metadata, refresh_mode: 'host' as const, host_renewal: 'native' as const };
+  platformAuth.snapshot = host;
+  const previous = document.cookie.split('; ').find(value => value.startsWith('platform_session_hint='));
+  document.cookie = `platform_session_hint=${host.session_id}; Path=/`;
+  const postMessage = vi.fn(() => window.dispatchEvent(new Event('tokenUpdated')));
+  vi.stubGlobal('BishengMobile', { postMessage });
+  const calls: string[] = [];
+  request.defaults.adapter = async config => {
+    calls.push(config.url || '');
+    if (config.url === '/api/v1/auth/session') {
+      return { config, status: 200, statusText: 'OK', headers: {}, data: { status_code: 200, data: { ...host } } };
+    }
+    const response = { config, status, statusText: 'Expired', headers: {}, data: { status_code: 10651 } };
+    if (status === 401) throw Object.assign(new Error('Expired'), { code: 'ERR_BAD_REQUEST', config, response });
+    return response;
+  };
+  try {
+    await expect(request.get('/test')).rejects.toBeDefined();
+    expect(calls).toEqual(['/test', '/api/v1/auth/session', '/test']);
+    expect(postMessage).toHaveBeenCalledOnce();
+  } finally {
+    document.cookie = previous ? `${previous}; Path=/` : 'platform_session_hint=; Path=/; Max-Age=0';
+    platformAuth.dispose();
+  }
+});
 it('does not refresh or redirect host-owned sessions with an empty credential', async () => {
   const { default: request, platformAuth } = await import('./request');
   platformAuth.snapshot = { ...metadata, refresh_mode: 'host' };

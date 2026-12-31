@@ -52,8 +52,10 @@ async def test_platform_cookie_silent_consent_and_logout_over_tcp(request):
             with pytest.raises(jwt.InvalidAudienceError):
                 jwt.decode(token, key, algorithms=["ES256"], audience="different-target")
             await runtime.clients.update_client("platform-target", OAuth2ClientUpdate(require_consent=True))
-            denied = await client.post("/api/v1/oauth2/token", data=data, headers=csrf)
-            assert denied.status_code == 400 and denied.json()["error"] == "consent_required"
+            # First-party exchange remains silent. The separate authorization
+            # code flow below still requires a user decision.
+            silent = await client.post("/api/v1/oauth2/token", data=data, headers=csrf)
+            assert silent.status_code == 200 and "access_token" in silent.json()
             authorization = await client.get(
                 "/api/v1/oauth2/authorize",
                 params={
@@ -79,8 +81,10 @@ async def test_platform_cookie_silent_consent_and_logout_over_tcp(request):
             assert info.status_code == 200 and info.json()["sub"] == "7"
             revoked = await client.delete("/api/v1/oauth2/consent/grants/platform-target", headers=csrf)
             assert revoked.status_code == 200 and revoked.json()["status_code"] == 200
-            denied = await client.get("/api/v1/oauth2/userinfo", headers={"Authorization": "Bearer " + token})
-            assert denied.status_code == 401 and denied.json()["error"] == "invalid_token"
+            # Revoking OAuth consent does not revoke an independent platform
+            # exchange. Revoking the platform login below does.
+            retained = await client.get("/api/v1/oauth2/userinfo", headers={"Authorization": "Bearer " + token})
+            assert retained.status_code == 200 and retained.json()["sub"] == "7"
             await runtime.clients.update_client("platform-target", OAuth2ClientUpdate(require_consent=False))
             minted = await client.post("/api/v1/oauth2/token", data=data, headers=csrf)
             assert minted.status_code == 200

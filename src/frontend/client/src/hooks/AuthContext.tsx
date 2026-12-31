@@ -10,7 +10,7 @@ import {
 } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useRecoilState } from 'recoil';
-import { setTokenHeader, SystemRoles } from '~/types/chat';
+import { QueryKeys, setTokenHeader, SystemRoles } from '~/types/chat';
 import type * as t from '~/types/chat';
 import {
   useGetRole,
@@ -216,7 +216,6 @@ const AuthContextProvider = ({
     doSetError,
   ]);
 
-  const refetchUser = userQuery.refetch;
   useEffect(() => {
     let active = true;
     const handleTokenUpdate = () => {
@@ -226,7 +225,14 @@ const AuthContextProvider = ({
         setHostPending(platformAuth.hostPending);
         setAuthReady(!platformAuth.hostPending);
         setStartupFailed(false);
-        if (!platformAuth.hostPending) void refetchUser();
+        // Legacy ticket requests do not wait for tokenUpdated in the transport.
+        // Only recover an already failed profile, never refetch a healthy one.
+        if (session.host_renewal !== 'native' && !platformAuth.hostPending) {
+          void queryClient.refetchQueries({
+            queryKey: [QueryKeys.user], exact: true, type: 'active',
+            predicate: query => query.state.status === 'error',
+          });
+        }
       }).catch(() => {
         if (active) { setStartupFailed(true); doSetError(translate('platformAuth.serviceUnavailable')); }
       });
@@ -238,7 +244,7 @@ const AuthContextProvider = ({
       active = false;
       window.removeEventListener('tokenUpdated', handleTokenUpdate);
     };
-  }, [refetchUser, doSetError, translate]);
+  }, [queryClient, doSetError, translate]);
 
   // Consider "still loading" in two cases:
   // 1. The query hasn't completed yet (!isFetched)

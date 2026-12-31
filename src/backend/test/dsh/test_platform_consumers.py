@@ -120,6 +120,7 @@ async def legacy_login(desktop):
 
 @pytest.mark.parametrize("kind", ["platform", "legacy"])
 async def test_desktop_apps_list_and_deploy_limits_accept_both_sessions(desktop, monkeypatch, kind):
+    monkeypatch.setattr(settings.app_runtime, "enabled", True)
     issued = (
         await desktop.platform.issue(7, 9, "bisheng-desktop") if kind == "platform" else await legacy_login(desktop)
     )

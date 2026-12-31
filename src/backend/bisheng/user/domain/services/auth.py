@@ -718,7 +718,12 @@ class LoginUser(BaseModel):
         from bisheng.user.domain.services.platform_identity import authenticate_platform, is_platform_token
         from bisheng.user.domain.services.platform_transport import access_credential
 
-        candidate = t or access_credential(websocket)
+        selected = access_credential(websocket)
+        if t and selected and t != selected:
+            from bisheng.common.errcode.platform_auth import PlatformAuthError
+
+            raise PlatformAuthError("credential_conflict")
+        candidate = selected or t
         if is_platform_token(candidate):
             return await authenticate_platform(websocket, identity_class=cls, token=candidate)
         subject = auth_jwt.get_subject(auth_from="websocket", websocket=websocket, token=t)

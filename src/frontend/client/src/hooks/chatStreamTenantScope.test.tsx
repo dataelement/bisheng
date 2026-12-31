@@ -1,12 +1,16 @@
 import { act, renderHook } from '@testing-library/react';
-import { prepareBrowserHeaders } from '~/api/request';
+import { platformAuth, prepareBrowserHeaders } from '~/api/request';
 import useStreamChatSSE, { type StreamChatSSESubmission } from './useStreamChatSSE';
 
 // Keep the real SSE library: its default constructor sends immediately.
-jest.mock('~/api/request', () => ({ prepareBrowserHeaders: jest.fn(), translateApiErrorMessage: () => '' }));
+jest.mock('~/api/request', () => ({
+  platformAuth: { captureHostRequest: jest.fn(), recoverExpiredAccess: jest.fn() },
+  prepareBrowserHeaders: jest.fn(), translateApiErrorMessage: () => '',
+}));
 
 const prepare = jest.mocked(prepareBrowserHeaders);
 const requests: Array<{ headers: Record<string, string>; body: unknown }> = [];
+const sent: XMLHttpRequest[] = [];
 let requestHeaders = new WeakMap<XMLHttpRequest, Record<string, string>>();
 let resolveScope: (headers: Record<string, string>) => void;
 let rejectScope: (error: Error) => void;
@@ -14,6 +18,9 @@ const cleanups: Array<() => void> = [];
 
 beforeEach(() => {
   requests.length = 0;
+  sent.length = 0;
+  jest.mocked(platformAuth.captureHostRequest).mockReset();
+  jest.mocked(platformAuth.recoverExpiredAccess).mockReset();
   requestHeaders = new WeakMap();
   prepare.mockReturnValue(new Promise((resolve, reject) => { resolveScope = resolve; rejectScope = reject; }));
   jest.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
@@ -24,6 +31,7 @@ beforeEach(() => {
     requestHeaders.get(this)![name] = value;
   });
   jest.spyOn(XMLHttpRequest.prototype, 'send').mockImplementation(function (this: XMLHttpRequest, body) {
+    sent.push(this);
     requests.push({ headers: { ...requestHeaders.get(this) }, body });
   });
 });
@@ -45,6 +53,56 @@ function start() {
   cleanups.push(hook.unmount);
   return { close: hook.unmount, onError, onEnd };
 }
+
+function open(status: number) {
+  const xhr = sent[sent.length - 1];
+  Object.defineProperties(xhr, {
+    status: { value: status, configurable: true },
+    readyState: { value: XMLHttpRequest.HEADERS_RECEIVED, configurable: true },
+  });
+  xhr.dispatchEvent(new Event('readystatechange'));
+  return xhr;
+}
+function expire() {
+  const xhr = open(401);
+  Object.defineProperty(xhr, 'response', { value: '{"status_code":10651}' });
+  xhr.dispatchEvent(new Event('load'));
+}
+
+it('retries only a rejected mobile handshake with the same POST and tenant', async () => {
+  jest.mocked(platformAuth.captureHostRequest).mockReturnValue(() => 'verified');
+  jest.mocked(platformAuth.recoverExpiredAccess).mockResolvedValue(true);
+  const handle = start();
+  await act(async () => { resolveScope({ 'X-Management-Tenant': '25' }); });
+  await act(async () => { expire(); });
+  expect(requests).toHaveLength(2);
+  expect(requests[1]).toEqual(requests[0]);
+  expect(handle.onError).not.toHaveBeenCalled();
+  await act(async () => { expire(); });
+  expect(platformAuth.recoverExpiredAccess).toHaveBeenCalledTimes(1);
+  expect(requests).toHaveLength(2);
+  expect(handle.onEnd).toHaveBeenCalledTimes(1);
+});
+
+it('does not replay a stream that already opened successfully', async () => {
+  jest.mocked(platformAuth.captureHostRequest).mockReturnValue(() => 'verified');
+  const handle = start();
+  await act(async () => { resolveScope({}); });
+  await act(async () => { open(200); expire(); });
+  expect(platformAuth.recoverExpiredAccess).not.toHaveBeenCalled();
+  expect(requests).toHaveLength(1);
+  expect(handle.onError).toHaveBeenCalledTimes(1);
+});
+
+it('does not send a stopped question after the update', async () => {
+  jest.mocked(platformAuth.captureHostRequest).mockReturnValue(() => 'verified');
+  jest.mocked(platformAuth.recoverExpiredAccess).mockResolvedValue(true);
+  const handle = start();
+  await act(async () => { resolveScope({}); });
+  await act(async () => { expire(); handle.close(); });
+  expect(platformAuth.recoverExpiredAccess).toHaveBeenCalledTimes(1);
+  expect(requests).toHaveLength(1);
+});
 
 it('sends only once after the tenant proof is ready', async () => {
   start();

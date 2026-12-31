@@ -34,6 +34,7 @@ from bisheng.dsh.domain.services.authorization import DshAuthorizationService
 from bisheng.dsh.domain.services.identity import IdentityService
 from bisheng.dsh.domain.services.local_session import DshLocalSessionService
 from bisheng.dsh.infrastructure.token_keys import ISSUER, LocalTokenKeys, successor_refresh_token
+from test.dsh.test_platform_consumers import desktop as desktop
 
 
 class RedisStore:
@@ -98,6 +99,7 @@ def native(tmp_path, request):
                 tenant_active=True,
                 tenant_id="2",
                 user_id="20",
+                external_id=None,
                 display_name="Alice",
                 tenant_name="Tenant",
                 profile_version=1,
@@ -322,12 +324,14 @@ async def test_disabled_identity_and_cross_tenant_ownership(native):
 
 
 @pytest.mark.parametrize("path", ["/api/dsh", "/api/v1/dsh"])
-def test_pkce_browser_ticket_exchange_and_refresh_end_to_end(native, path):
+def test_pkce_browser_ticket_exchange_and_refresh_end_to_end(native, desktop, path):
     runtime, _ = native
     from bisheng.dsh.api.endpoints.identity import browser_user
     from bisheng.dsh.api.endpoints.identity import router as browser_router
 
     app = FastAPI()
+    app.state.platform_auth_service = desktop.platform
+    runtime.access.platform_auth = desktop.platform
     app.include_router(router, prefix="/api/v1")
     app.include_router(router, prefix="/api")
     app.include_router(browser_router, prefix="/api/v1")
@@ -375,6 +379,7 @@ def test_pkce_browser_ticket_exchange_and_refresh_end_to_end(native, path):
             },
         )
         assert token.status_code == 200, token.text
+        assert desktop.platform.decode(token.json()["access_token"])["client_id"] == "bisheng-desktop"
         again = client.post(
             path + "/token",
             json={

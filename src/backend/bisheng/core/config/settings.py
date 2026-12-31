@@ -174,7 +174,9 @@ class SystemLoginMethod(BaseModel):
 
     bisheng_pro: bool = Field(default=False, description="Whether it is a commercial version")
     dashboard_pro: bool = Field(default=False, description="Whether dashboard is a commercial version")
-    allow_multi_login: bool = Field(default=True, description="Whether to allow multi-sign-on")
+    allow_multi_login: bool = Field(
+        default=True, description="Allow concurrent primary sessions of the same client type per user and login tenant"
+    )
 
 
 class MilvusConf(BaseModel):

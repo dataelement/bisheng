@@ -14,11 +14,13 @@ from bisheng.user.domain.const import FIRST_PARTY_CLIENT_IDS, NATIVE_CLIENT_IDS
 from bisheng.user.domain.services.platform_origin import public_origin
 from bisheng.user.domain.services.platform_transport import (
     access_credential,
+    bearer_credential,
     deliver,
     refresh_credential,
     require_csrf,
     require_origin,
     selected_sid,
+    verified_access_cache,
 )
 from bisheng.user.platform_auth_runtime import get_platform_auth
 
@@ -122,7 +124,7 @@ async def transport_refresh(request, body, service):
 async def refresh(body: RefreshRequest, request: Request, response: Response):
     # This credential-owned endpoint also rejects conflicting selected Access
     # proofs; ambient middleware deliberately does not parse auth entrances.
-    access_credential(request)
+    access_credential(request, allow_refresh=True)
     service = get_platform_auth(request)
     credential, native = await transport_refresh(request, body, service)
     data = await service.refresh(credential)
@@ -133,7 +135,8 @@ async def refresh(body: RefreshRequest, request: Request, response: Response):
 @request_scope(RequestScope.CREDENTIAL)
 async def session(request: Request, response: Response):
     service = get_platform_auth(request)
-    token = await service.browser_entry_token(access_credential(request), request.cookies.get("access_token_cookie"))
+    selected = access_credential(request, allow_refresh=True)
+    token = await service.browser_entry_token(selected, request.cookies.get("access_token_cookie"))
     if not token:
         cookie = refresh_credential(request)
         if cookie:
@@ -143,7 +146,23 @@ async def session(request: Request, response: Response):
 
         response.headers["Cache-Control"] = "no-store"
         return resp_200(await legacy_host_metadata(request))
-    data = await get_platform_auth(request).inspect(token, pending=True)
+    bearer = bearer_credential(request)
+    native_cookie_probe = (
+        request.headers.get("x-bisheng-native-cookie") == "1"
+        and bearer is not None
+        and not request.cookies
+        and public_origin(request).startswith("https://")
+    )
+    data = await service.inspect(
+        token, pending=True, native_cookie_probe=native_cookie_probe, cache=verified_access_cache(request)
+    )
+    # The original SPA has no refresh credential for a native login. Only the
+    # transport changes who handles renewal, never the session or its identity.
+    if not bearer and data.get("refresh_mode") == "native":
+        data["refresh_mode"] = "host"
+        data["host_renewal"] = "native"
+    elif not bearer and data.get("refresh_mode") == "host":
+        data["host_renewal"] = "ticket"
     response.headers["Cache-Control"] = "no-store"
     data.pop("access_token", None)
     return resp_200(data)
@@ -158,7 +177,8 @@ async def csrf(request: Request, response: Response):
         raise PlatformAuthError("csrf_rejected")
     service = get_platform_auth(request)
     cookie = refresh_credential(request)
-    token = await service.browser_entry_token(access_credential(request), request.cookies.get("access_token_cookie"))
+    selected = access_credential(request, allow_refresh=True)
+    token = await service.browser_entry_token(selected, request.cookies.get("access_token_cookie"))
     data = await service.refresh_session(cookie) if cookie else await service.inspect(token, pending=True)
     response.headers["Cache-Control"] = "no-store"
     return resp_200({"csrf_token": data["csrf_token"]})
@@ -181,7 +201,7 @@ async def bootstrap(request: Request, response: Response):
 async def logout(request: Request, response: Response, body: RefreshRequest | None = None):
     service = get_platform_auth(request)
     cookie = refresh_credential(request)
-    token = access_credential(request, gateway=True)
+    token = access_credential(request, gateway=True, allow_refresh=True)
     if (
         body
         and body.refresh_token
@@ -224,7 +244,10 @@ async def logout_all(request: Request, response: Response):
 @request_scope(RequestScope.CREDENTIAL)
 async def web_session(request: Request, response: Response):
     response.headers["Cache-Control"] = "no-store"
-    return resp_200(await get_platform_auth(request).create_ticket(access_credential(request), public_origin(request)))
+    token = access_credential(request)
+    if not bearer_credential(request):
+        raise PlatformAuthError()
+    return resp_200(await get_platform_auth(request).create_ticket(token, public_origin(request)))
 
 
 @router.get("/web-session/consume")

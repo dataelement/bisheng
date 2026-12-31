@@ -286,7 +286,7 @@ async def test_reference_remains_closed_and_errors_propagate(runtime, monkeypatc
         await oauth_exchange.validate_platform_exchange_reference(subject["reference"] | {"access_token": "forbidden"})
     error = PlatformAuthError("auth_service_unavailable")
 
-    async def unavailable(token):
+    async def unavailable(token, *, cache=None):
         raise error
 
     monkeypatch.setattr(service, "inspect", unavailable)

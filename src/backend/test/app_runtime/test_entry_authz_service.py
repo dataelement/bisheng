@@ -160,15 +160,16 @@ def platform_session_runtime(tmp_path, monkeypatch, normal_user):
     engine.dispose()
 
 
+@pytest.mark.parametrize("client_id", ["bisheng-web", "bisheng-desktop", "bisheng-mobile"])
 async def test_platform_session_enters_with_stale_legacy_single_login_record(
-    app_factory, normal_user, runtime_enabled, visible, single_login, platform_session_runtime, monkeypatch
+    app_factory, normal_user, runtime_enabled, visible, single_login, platform_session_runtime, monkeypatch, client_id
 ):
     from bisheng.app_runtime.domain.services import entry_authz_service as entry
 
     # Entry analytics are asynchronous and outside the credential regression.
     monkeypatch.setattr(entry, "schedule_access_record", lambda **kwargs: None)
     service, _, _ = platform_session_runtime
-    issued = await service.issue(normal_user.user_id, 1, "bisheng-web")
+    issued = await service.issue(normal_user.user_id, 1, client_id)
     single_login["current"] = "obsolete-legacy-session"
     app, _ = await app_factory(slug="platform-session-app", state=AppState.ONLINE.value)
 
@@ -239,13 +240,14 @@ async def test_platform_session_refusal_uses_authoritative_state_before_app_look
     }
 
 
+@pytest.mark.parametrize("client_id", ["bisheng-web", "bisheng-desktop", "bisheng-mobile"])
 async def test_valid_platform_session_reaches_preview_lookup(
-    monkeypatch, normal_user, runtime_enabled, single_login, platform_session_runtime
+    monkeypatch, normal_user, runtime_enabled, single_login, platform_session_runtime, client_id
 ):
     from bisheng.app_runtime.domain.services import entry_authz_service as entry
 
     service, _, _ = platform_session_runtime
-    issued = await service.issue(normal_user.user_id, 1, "bisheng-web")
+    issued = await service.issue(normal_user.user_id, 1, client_id)
     single_login["current"] = "obsolete-legacy-session"
     seen = []
 
@@ -259,6 +261,22 @@ async def test_valid_platform_session_reaches_preview_lookup(
     assert seen == ["preview"]
 
 
+@pytest.fixture
+def legacy_web_deployment(monkeypatch):
+    # The _token helper mints pre-cutover browser JWTs. Exercise those cases
+    # under their original deployment policy, separate from platform sessions.
+    from bisheng.common.services.config_service import settings
+
+    monkeypatch.setattr(settings.platform_auth, "reject_legacy_web_tokens", False)
+
+
+async def test_ordinary_legacy_web_token_refused_after_cutover(runtime_enabled, normal_user, monkeypatch):
+    monkeypatch.setattr(runtime_enabled.platform_auth, "reject_legacy_web_tokens", True)
+    monkeypatch.setattr(runtime_enabled.platform_auth, "mobile_cutover_ready", True)
+    assert (await _verdict("after-cutover", _token(normal_user.user_id)))["decision"] == "login"
+
+
+@pytest.mark.usefixtures("legacy_web_deployment")
 class TestStepOrder:
     async def test_layer_not_deployed_short_circuits(self, app_db, app_factory, monkeypatch):
         """AC-30 — answered before the session check, so a visitor to an
@@ -355,6 +373,7 @@ class TestStepOrder:
         assert visible["calls"] == [], "a not-yet-online app is never even resolved for permissions"
 
 
+@pytest.mark.usefixtures("legacy_web_deployment")
 class TestVisibleScope:
     async def test_not_visible_returns_forbidden_with_app_name_and_owner(
         self, app_db, app_factory, app_owner, normal_user, runtime_enabled, no_tenant_blacklist, visible
@@ -425,6 +444,7 @@ class TestVisibleScope:
         assert "headers" not in verdict
 
 
+@pytest.mark.usefixtures("legacy_web_deployment")
 class TestInjectionMaterial:
     async def test_headers_material_complete(
         self, app_db, app_factory, chinese_name_user, runtime_enabled, no_tenant_blacklist, visible
@@ -627,6 +647,7 @@ def test_whitespace_obo_key_never_authenticates_a_forged_visitor(monkeypatch):
     assert verify_obo_token(forged, app_id="app-a", tenant_id=1) is None
 
 
+@pytest.mark.usefixtures("legacy_web_deployment")
 async def test_one_request_uses_captured_obo_configuration(
     app_factory, app_owner, runtime_enabled, no_tenant_blacklist, visible, monkeypatch
 ):

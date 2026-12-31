@@ -6,6 +6,7 @@ import jwt
 
 from bisheng.common.errcode.platform_auth import PlatformAuthError
 from bisheng.core.session_activity import AuthenticatedActivity
+from bisheng.user.domain.services.platform_transport import verified_access_cache
 
 
 @dataclass(frozen=True)
@@ -15,11 +16,15 @@ class VerifiedPlatformAuthentication:
     reference: dict
 
 
-async def authenticate_platform_token(service, token, *, client_id=None, inspect_token=None):
+async def authenticate_platform_token(service, token, *, client_id=None, inspect_token=None, cache=None):
     """Verify exactly one platform authority and expose a credential-free reference."""
-    inspect_token = service.inspect if inspect_token is None else inspect_token
-    metadata = await inspect_token(token)
-    claims = service.decode(token)
+    if inspect_token is None:
+        if cache is None:
+            cache = {}
+        metadata = await service.inspect(token, cache=cache)
+    else:
+        metadata = await inspect_token(token)
+    claims = service.decode(token, cache=cache)
     if client_id is not None and claims["client_id"] != client_id:
         raise PlatformAuthError("invalid_access_token")
     reference = {
@@ -35,14 +40,15 @@ async def authenticate_platform_token(service, token, *, client_id=None, inspect
 
 
 class PlatformActivity(AuthenticatedActivity):
-    def __init__(self, service, token, *, error_mapper=None):
+    def __init__(self, service, token, *, error_mapper=None, cache=None):
         self.service = service
         self.token = token
         self.error_mapper = error_mapper
+        self.cache = cache
 
     async def record(self):
         try:
-            await self.service.activity(self.token)
+            await self.service.activity(self.token, cache=self.cache)
         except PlatformAuthError as exc:
             if self.error_mapper is None:
                 raise
@@ -53,7 +59,9 @@ class PlatformActivity(AuthenticatedActivity):
 
 
 def bind_platform_activity(connection, service, token, *, error_mapper=None):
-    connection.state.authenticated_activity = PlatformActivity(service, token, error_mapper=error_mapper)
+    connection.state.authenticated_activity = PlatformActivity(
+        service, token, error_mapper=error_mapper, cache=verified_access_cache(connection)
+    )
 
 
 def is_platform_token(token):

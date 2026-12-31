@@ -7,17 +7,143 @@ const session = (id = 'a'.repeat(32), changes: Partial<AuthSessionMetadata> = {}
   refresh_expires_at: '2030-03-01T00:00:00Z', session_expires_at: '2030-03-01T00:00:00Z',
   refresh_mode: 'cookie', delivery_state: 'BOUND', csrf_token: 'csrf', ...changes,
 });
-function fixture(transport: AuthTransport) {
+function fixture(transport: AuthTransport, overrides: Partial<AuthEnvironment> = {}) {
   let selected: string | null = null;
   let receive: Parameters<AuthEnvironment['subscribe']>[0] | undefined;
   const environment: AuthEnvironment = { selectSession: vi.fn(value => { selected = value; }),
     selectedSession: () => selected, clearLegacyAuth: vi.fn(), publish: vi.fn(), subscribe: listener => { receive = listener; return () => {}; },
-    lock: async callback => callback(() => true), now: () => Date.parse('2029-01-01T00:00:00Z') };
+    lock: async callback => callback(() => true), now: () => Date.parse('2029-01-01T00:00:00Z'), ...overrides };
   return { auth: new BrowserAuthSession(transport, environment), environment, receive: (event: Parameters<AuthEnvironment['publish']>[0]) => receive?.(event) };
 }
 const ok = (data: unknown) => ({ status: 200, data: { status_code: 200, data } });
 const failure = (code = 10651, status = 401) => ({ status,
   data: { status_code: code, data: { auth_reason: code === 10651 ? 'access_expired' : 'session_revoked', retryable: status === 503 } } });
+describe('mobile tokenUpdated recovery', () => {
+  const host = session(undefined, { refresh_mode: 'host', host_renewal: 'native', user: { id: 1 }, tenant: { id: 2 } });
+  function mobile() {
+    const transport = vi.fn<AuthTransport>().mockResolvedValue(ok({ ...host }));
+    const notify = vi.fn();
+    const events = new EventTarget();
+    const { auth, environment } = fixture(transport, {
+      hostOwned: () => true, requestHostRenewal: notify,
+      onTokenUpdated(listener) {
+        events.addEventListener('tokenUpdated', listener);
+        return () => events.removeEventListener('tokenUpdated', listener);
+      },
+    });
+    auth.snapshot = host;
+    environment.selectSession(host.session_id);
+    const update = () => events.dispatchEvent(new Event('tokenUpdated'));
+    const recover = () => auth.recoverExpiredAccess(auth.captureHostRequest());
+    return { auth, environment, notify, transport, update, recover };
+  }
+  afterEach(() => { vi.useRealTimers(); });
+  it('preserves legacy ticket handling without waiting for a platform session hint', async () => {
+    vi.useFakeTimers();
+    const { auth, environment, notify, transport, recover } = mobile();
+    auth.snapshot = { ...host, auth_source: 'legacy_dsh' };
+    environment.selectSession(null);
+    expect(auth.captureHostRequest()).toBeUndefined();
+    expect(await recover()).toBe(false);
+    expect(notify).toHaveBeenCalledOnce();
+    expect(transport).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+  it.each(['ticket', undefined] as const)('never waits for a ticket-only or unmarked host (%s)', async mode => {
+    const { auth, notify, recover } = mobile();
+    auth.snapshot = { ...host, auth_source: 'platform', host_renewal: mode };
+    expect(auth.captureHostRequest()).toBeUndefined();
+    expect(await recover()).toBe(false);
+    expect(notify).toHaveBeenCalledOnce();
+  });
+  it.each([false, true])('rechecks stale session failure when the update arrives first (cold=%s)', async cold => {
+    const { auth, transport, notify, recover, update } = mobile();
+    if (cold) auth.snapshot = null;
+    transport.mockResolvedValueOnce(failure());
+    const stale = auth.initialize(true);
+    const retry = cold ? undefined : recover();
+    update();
+    await expect(stale).resolves.toEqual(host);
+    if (retry) await expect(retry).resolves.toBe(true);
+    expect(auth.hostPending).toBe(false);
+    expect(notify).toHaveBeenCalledTimes(cold ? 0 : 1);
+    expect(transport.mock.calls.map(call => call[1])).toEqual(['/api/v1/auth/session', '/api/v1/auth/session']);
+  });
+  it('does not wait for tokenUpdated without the mobile bridge', async () => {
+    const { auth, environment, transport, recover } = mobile();
+    environment.hostOwned = () => false;
+    expect(auth.captureHostRequest()).toBeUndefined();
+    expect(await recover()).toBe(false);
+    expect(transport).not.toHaveBeenCalled();
+  });
+  it('shares one host request and session check, including a late error from the same batch', async () => {
+    const { auth, notify, transport, update, recover } = mobile();
+    const late = auth.captureHostRequest();
+    const pending = [recover(), recover()];
+    expect(notify).toHaveBeenCalledOnce();
+    expect(transport).not.toHaveBeenCalled();
+    update();
+    update();
+    await auth.initialize(true);
+    expect(await Promise.all(pending)).toEqual([true, true]);
+    expect(await auth.recoverExpiredAccess(late)).toBe(true);
+    expect(transport.mock.calls.map(call => call[1])).toEqual(['/api/v1/auth/session']);
+    const next = recover();
+    expect(notify).toHaveBeenCalledTimes(2);
+    update();
+    expect(await next).toBe(true);
+  });
+  it('verifies an update received before the failed response without notifying twice', async () => {
+    const { auth, notify, update, transport } = mobile();
+    const request = auth.captureHostRequest();
+    update();
+    expect(await auth.recoverExpiredAccess(request)).toBe(true);
+    expect(notify).not.toHaveBeenCalled();
+    expect(transport).toHaveBeenCalledOnce();
+  });
+  it.each([{ session_id: 'b'.repeat(32) }, { user: { id: 9 } }, { tenant: { id: 3 } }])(
+    'never resends under a changed identity %j', async changed => {
+      const { transport, update, recover } = mobile();
+      transport.mockResolvedValueOnce(ok({ ...host, ...changed }));
+      const pending = recover();
+      update();
+      await expect(pending).rejects.toMatchObject({ reason: 'session_changed' });
+    });
+  it('stops waiting on logout and does not use a later notification', async () => {
+    const { auth, transport, update, recover } = mobile();
+    const pending = recover();
+    auth.invalidate();
+    await expect(pending).resolves.toBe(false);
+    update();
+    expect(transport).not.toHaveBeenCalled();
+  });
+  it('rejects a changed cookie selector before the session check', async () => {
+    const { environment, transport, update, recover } = mobile();
+    const pending = recover();
+    environment.selectSession('b'.repeat(32));
+    update();
+    expect(await pending).toBe(false);
+    expect(transport).not.toHaveBeenCalled();
+  });
+  it('does not notify recursively when the host still has expired credentials', async () => {
+    const { transport, notify, update, recover } = mobile();
+    transport.mockResolvedValueOnce(failure());
+    notify.mockImplementation(update);
+    expect(await recover()).toBe(false);
+    expect(notify).toHaveBeenCalledOnce();
+    expect(transport).toHaveBeenCalledOnce();
+  });
+  it('times out once and drops the pending request even if an update arrives later', async () => {
+    vi.useFakeTimers();
+    const { transport, update, recover } = mobile();
+    const pending = recover();
+    await vi.advanceTimersByTimeAsync(45_000);
+    expect(await pending).toBe(false);
+    update();
+    expect(transport).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});
 describe('platform browser authentication', () => {
   it('binds gateway delivery before exposing a selected session', async () => {
     const transport = vi.fn<AuthTransport>().mockResolvedValueOnce(ok(session(undefined, { delivery_state: 'PENDING_WEB_BIND' })))
@@ -198,6 +324,10 @@ it.each([10650, 10651])('recovers a cold mobile WebView without its expired Acce
   expect(transport.mock.calls).toEqual([['GET', '/api/v1/auth/session', undefined, undefined]]);
   expect(await auth.refresh()).toBe(false);
   expect(transport).toHaveBeenCalledOnce();
+  // A stale or rejected cookie after tokenUpdated must not start an event loop.
+  expect(await auth.initialize(true)).toBeNull();
+  expect(auth.hostPending).toBe(true);
+  expect(environment.requestHostRenewal).toHaveBeenCalledOnce();
 });
 
 it('detects the real mobile bridge and preserved hint when rebuilding the browser controller without Access', async () => {

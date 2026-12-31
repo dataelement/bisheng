@@ -246,6 +246,8 @@ WebView consume 的 ticket 不承载 Access Token；响应 `Referrer-Policy:no-r
 
 ### 6.6 DSH 兼容矩阵
 
+> [3.2.0-alpha4 F002](../../v3.2.0-alpha4/002-native-session-reuse/design.md) 增补原生主会话复用。以下为原版本兼容契约，旧桥仍保留。
+
 | 对象 | 首期 | 后续迁移完成时 |
 | --- | --- | --- |
 | 旧桌面安装包、`/dsh/authorizations`、identity_ticket+PKCE | 保持请求、响应、客户端登记规则与授权交互 | 授权身份交给平台签发入口 |

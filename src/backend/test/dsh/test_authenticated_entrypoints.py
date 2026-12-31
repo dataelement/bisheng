@@ -22,11 +22,14 @@ from bisheng.dsh.domain.services.usage import DshUsageService
 from bisheng.dsh.infrastructure.quota_redis import QuotaRejected
 from bisheng.dsh.infrastructure.quota_topology import QuotaClient
 from test.dsh import test_idle_sessions as idle_tests
+from test.dsh import test_idle_sessions_http as idle_http
 from test.dsh.pricing_fixtures import LEGACY_EQUIVALENT_PRICING
-from test.dsh.test_idle_sessions_http import http_idle as http_idle
-from test.dsh.test_idle_sessions_http import idle as idle
-from test.dsh.test_idle_sessions_http import native as native
-from test.dsh.test_idle_sessions_http import service_setup as service_setup
+
+http_idle = idle_http.http_idle
+idle = idle_http.idle
+native = idle_http.native
+service_setup = idle_http.service_setup
+platform_runtime = idle_http.platform_runtime
 
 
 @pytest.mark.parametrize("outcome", ["permission", "quota", "upstream"])
@@ -77,10 +80,8 @@ async def test_invalid_auth_never_renews_or_enters_business(http_idle):
 @pytest.mark.parametrize("app_type", ["daily_chat", "linsight"])
 async def test_normal_chat_wrapper_uses_real_factory_without_device_sessions(monkeypatch, app_type):
     """Real wrapper -> admission -> real factory -> provider -> settlement; no datastore IO."""
-    monkeypatch.setitem(
-        settings.__dict__, "dsh", DshSettings(enabled=True, platform_public_url="https://platform.example")
-    )
-    monkeypatch.setattr(tenant, "get_current_tenant_id", lambda: 2)
+    monkeypatch.setitem(settings.__dict__, "dsh", DshSettings(platform_public_url="https://platform.example"))
+    monkeypatch.setattr("bisheng.utils.http_middleware._check_is_global_super", AsyncMock(return_value=False))
     monkeypatch.setattr(
         CurrentIdentityRecords,
         "get",
@@ -121,7 +122,8 @@ async def test_normal_chat_wrapper_uses_real_factory_without_device_sessions(mon
         return await provider()
 
     try:
-        result = await generate(model)
+        with tenant.tenant_execution_scope(2):
+            result = await generate(model)
         assert result.content == "hello"
         provider.assert_awaited_once()
         admission.assert_awaited_once()
@@ -159,6 +161,8 @@ async def test_real_web_login_dependency_renews_bound_device_before_business_res
     subject = {"user_id": 20, "user_name": "Alice", "tenant_id": 2, "token_version": 0}
     if desktop:
         subject["dsh_web_session"] = "x" * 43
+    else:
+        monkeypatch.setattr(settings.platform_auth, "reject_legacy_web_tokens", False)
     secret = "synthetic-entry-signing-key-for-local-tests"
     monkeypatch.setattr("bisheng.user.domain.services.jwt_secret.resolve_jwt_secret", lambda: secret)
     monkeypatch.setattr(
@@ -179,7 +183,7 @@ async def test_real_web_login_dependency_renews_bound_device_before_business_res
             await web_session.validate_web_session(request, verified)
         return await call_next(request)
 
-    async def business(_request, _data, _user):
+    async def business(_request, _data, _user, *, memory_register):
         row = idle_tests.stored(engine, second)
         assert row.last_activity_at == (clock[0] if desktop else start)
         if status != 200:
@@ -225,7 +229,7 @@ async def test_native_http_chat_uses_real_model_runtime_composition(http_idle, m
 
     app, runtime, engine, clock, llm = http_idle
     fixture_model = (await models.get_model_runtime(runtime)).model
-    runtime.settings = DshSettings(enabled=True, platform_public_url="https://platform.example")
+    runtime.settings = DshSettings(platform_public_url="https://platform.example")
     redis = QuotaClient.from_url("redis://127.0.0.1:1/0")
     monkeypatch.setattr(composition, "get_quota_redis", AsyncMock(return_value=redis))
     monkeypatch.setattr(composition, "read_policy", fixture_model.policy_reader)

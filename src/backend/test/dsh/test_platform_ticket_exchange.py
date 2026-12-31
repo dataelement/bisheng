@@ -17,6 +17,8 @@ from fastapi import FastAPI
 from redis.asyncio import Redis
 from sqlmodel import Session, SQLModel, create_engine
 
+# Import before cookie_chat patches the middleware validators that entry binds by name.
+from bisheng.app_runtime.domain.services import entry_authz_service as entry
 from bisheng.dsh.access_runtime import get_logout_runtime, get_runtime
 from bisheng.dsh.api.endpoints.local_auth import AuthorizationRequest, router
 from bisheng.dsh.domain.repositories.tickets import TicketRepository
@@ -26,6 +28,9 @@ from bisheng.dsh.domain.services.identity import BrowserIdentity, IdentityServic
 from bisheng.user.domain.models.platform_session import PlatformRefreshToken, PlatformSession, PlatformWebTicket
 from bisheng.user.domain.repositories.platform_session import PlatformSessionRepository
 from bisheng.user.domain.services.platform_session import PlatformSessionService
+from test.dsh.test_platform_consumers import desktop as desktop
+from test.dsh.test_web_session_platform_activity import cookie_chat as cookie_chat
+from test.dsh.test_web_session_platform_activity import issue
 
 
 @pytest.fixture
@@ -172,3 +177,33 @@ async def test_unowned_refresh_uses_legacy_validator(platform_app):
         assert (await client.post("/api/v1/dsh/logout", json={"refresh_token": credential})).status_code == 204
     runtime.sessions.refresh.assert_awaited_once_with(credential)
     runtime.sessions.logout_refresh.assert_awaited_once_with(credential)
+
+
+@pytest.mark.parametrize("kind", ["platform", "legacy"])
+async def test_hosted_entry_rechecks_desktop_binding_in_redis(cookie_chat, desktop, kind, dsh_redis_url, monkeypatch):
+    from functools import partial
+
+    from bisheng.dsh.domain.services import web_session
+    from bisheng.user.domain.services.auth import AuthJwt
+
+    redis = Redis.from_url(dsh_redis_url, decode_responses=True)
+    monkeypatch.setattr(web_session, "session_store", AsyncMock(return_value=redis))
+    monkeypatch.setattr(entry, "_validate_token_version", AsyncMock(return_value=True))
+    monkeypatch.setattr(entry, "_validate_current_session_token", AsyncMock(return_value=False))
+    monkeypatch.setattr(entry, "_account_disabled", AsyncMock(return_value=False))
+    monkeypatch.setattr(entry, "_tenant_disabled", AsyncMock(return_value=False))
+    key = None
+    try:
+        issued = await issue(desktop, kind)
+        data = await web_session.create_web_session(desktop.runtime, "Bearer " + issued["access_token"])
+        subject = AuthJwt().decode_jwt_token(data["cookie"])
+        key = web_session.PREFIX + subject["dsh_web_session"]
+        assert 0 < await redis.ttl(key) <= 300
+        check = partial(web_session.validate_web_session, SimpleNamespace())
+        assert await entry._session_invalid_reason(7, 9, subject, data["cookie"], check) is None
+        await redis.delete(key)
+        assert await entry._session_invalid_reason(7, 9, subject, data["cookie"], check) == "session_revoked"
+    finally:
+        if key:
+            await redis.delete(key)
+        await redis.aclose()

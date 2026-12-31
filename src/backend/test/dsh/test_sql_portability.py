@@ -186,6 +186,19 @@ def test_repository_queries_pagination_and_row_locks_compile_with_real_dialect(s
             assert "`" not in sql
 
 
+def test_single_login_scopes_row_locks_to_active_primary_sessions(sql_dialect):
+    from bisheng.user.domain.repositories.platform_session import PlatformSessionRepository
+
+    session = _CaptureSession()
+    PlatformSessionRepository(session).active_login_roots(701, 901, "bisheng-mobile")
+    (statement,) = session.statements
+    compiled = statement.compile(dialect=sql_dialect)
+    sql = str(compiled).upper()
+    assert {701, 901, "bisheng-mobile", "ACTIVE"} <= set(compiled.params.values())
+    assert "PARENT_SESSION_ID IS NULL" in sql
+    assert "ORDER BY" in sql and "SESSION_ID" in sql.split("ORDER BY")[1] and "FOR UPDATE" in sql
+
+
 class _DmTypeRoutingOnly(DefaultDialect):
     """Exercise the shared adapter's name-based type routing, never compile DM SQL."""
 

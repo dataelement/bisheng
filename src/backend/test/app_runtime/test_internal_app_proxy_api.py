@@ -120,6 +120,8 @@ class TestVerdictSurface:
 
     async def test_request_fields_reach_the_service(self, api_app, proxy_settings, stub_verdict):
         await _signed(api_app(), {"slug": "s", "access_token": "tok", "request_id": "r-9", "client_ip": "10.0.0.1"})
+        assert len(stub_verdict["calls"]) == 1
+        assert callable(stub_verdict["calls"][0].pop("validate_desktop_cookie"))
         assert stub_verdict["calls"] == [
             {"slug": "s", "access_token": "tok", "request_id": "r-9", "client_ip": "10.0.0.1"}
         ]

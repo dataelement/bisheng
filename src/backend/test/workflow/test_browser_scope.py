@@ -4,6 +4,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
+from starlette.websockets import WebSocket
 
 from bisheng.admin.application.tenant_scope import EffectiveManagementScope
 from bisheng.common.errcode.http_error import UnAuthorizedError
@@ -83,7 +84,7 @@ async def test_desktop_scope_marker_is_issued_only_after_credential_validation(m
     validate = AsyncMock()
     monkeypatch.setattr(web_session, "validate_web_session", validate)
     monkeypatch.setattr(browser_scope.UserPayload, "init_login_user", AsyncMock(return_value=actor))
-    connection = object()
+    connection = WebSocket({"type": "websocket", "headers": [], "query_string": b""}, AsyncMock(), AsyncMock())
     result = await browser_scope.UserPayload.get_login_user_from_ws(connection, auth)
     validate.assert_awaited_once_with(connection, subject)
     assert result._dsh_web_session_tenant_id == 1

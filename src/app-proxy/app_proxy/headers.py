@@ -100,6 +100,12 @@ def encode_header_value(value: str) -> str:
     return quote(text, safe="/")
 
 
+def is_platform_cookie(name: str, session_cookie_name: str = ACCESS_TOKEN_COOKIE) -> bool:
+    return name in {session_cookie_name, "platform_session_hint"} or name.startswith(
+        ("bisheng_app_session_", "platform_access_", "platform_refresh_")
+    )
+
+
 def _filter_cookie(value: str, session_cookie_name: str) -> str:
     kept = []
     for chunk in value.split(";"):
@@ -107,9 +113,7 @@ def _filter_cookie(value: str, session_cookie_name: str) -> str:
         if not pair:
             continue
         name = pair.split("=", 1)[0].strip()
-        if name in {session_cookie_name, "platform_session_hint"} or name.startswith(
-            ("bisheng_app_session_", "platform_access_", "platform_refresh_")
-        ):
+        if is_platform_cookie(name, session_cookie_name):
             continue
         kept.append(pair)
     return "; ".join(kept)

@@ -51,7 +51,7 @@ async def test_stale_browser_cookie_cannot_preempt_desktop_bearer(monkeypatch, p
     assert response.status_code == 200 and response.json() == {"id": "model-result"}
     assert response.headers["x-request-id"] == model_runtime.complete.await_args.kwargs["request_id"]
     assert cookie_only.status_code == 401 and cookie_only.json()["error"]["code"] == "invalid_access_token"
-    runtime.access.authenticate.assert_awaited_once_with("Bearer desktop")
+    runtime.access.authenticate.assert_awaited_once_with("Bearer desktop", cache={})
     model_runtime.complete.assert_awaited_once()
     browser_validation.assert_not_awaited()
 

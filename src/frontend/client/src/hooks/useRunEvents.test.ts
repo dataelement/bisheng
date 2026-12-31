@@ -1,6 +1,6 @@
 import { act, renderHook } from '@testing-library/react';
 import { SSE } from 'sse.js';
-import { prepareBrowserHeaders } from '~/api/request';
+import { platformAuth, prepareBrowserHeaders } from '~/api/request';
 import { useRunStore } from '~/store/runStore';
 import {
     EMPTY_CLOSES_BEFORE_SETTLE,
@@ -18,7 +18,10 @@ import {
 import { emptyConversationRunState, reduceRunEvent, type ConversationRunState, type RunEvent } from '~/store/runStore';
 
 jest.mock('sse.js', () => ({ SSE: jest.fn() }));
-jest.mock('~/api/request', () => ({ __esModule: true, default: {}, prepareBrowserHeaders: jest.fn() }));
+jest.mock('~/api/request', () => ({
+    __esModule: true, default: {}, prepareBrowserHeaders: jest.fn(),
+    platformAuth: { captureHostRequest: jest.fn(), recoverExpiredAccess: jest.fn() },
+}));
 
 const frame = (event: Record<string, unknown>) => JSON.stringify(event);
 
@@ -259,8 +262,8 @@ class FakeSSE {
         for (const fn of this.listeners[type] ?? []) fn(event);
     }
     /** What sse.js does when the server answers an HTTP error. */
-    failWith(status: number) {
-        this.emit('error', { responseCode: status });
+    failWith(status: number, data?: string) {
+        this.emit('error', { responseCode: status, data });
         this.emit('readystatechange', { readyState: 2 });
     }
 }
@@ -273,6 +276,39 @@ describe('openRunEventSource', () => {
     beforeEach(() => {
         mockSSE.mockImplementation((url: string, options: { headers?: Record<string, string> }) => new FakeSSE(url, options));
         mockPrepare.mockResolvedValue({});
+    });
+
+    it('reopens only the rejected GET once, preserving its cursor and tenant', async () => {
+        const guard = jest.fn(() => 'verified' as const);
+        jest.mocked(platformAuth.captureHostRequest).mockReturnValueOnce(guard);
+        jest.mocked(platformAuth.recoverExpiredAccess).mockResolvedValueOnce(true);
+        mockPrepare.mockResolvedValueOnce({ 'X-Management-Tenant': '7' });
+        const onClose = jest.fn();
+        openRunEventSource('c1', '9-3', { onFrame: jest.fn(), onClose });
+        await flush();
+        const source = FakeSSE.last!;
+        source.failWith(401, '{"status_code":10651}');
+        await flush();
+        expect(source.stream).toHaveBeenCalledTimes(2);
+        expect(source.headers).toMatchObject({ 'Last-Event-ID': '9-3', 'X-Management-Tenant': '7' });
+        expect(guard).toHaveBeenCalled();
+        expect(onClose).not.toHaveBeenCalled();
+        source.failWith(401, '{"status_code":10651}');
+        await flush();
+        expect(source.stream).toHaveBeenCalledTimes(2);
+        expect(onClose).toHaveBeenCalledWith(true, { status: 401 });
+    });
+    it('never reconnects a subscription closed during renewal', async () => {
+        jest.mocked(platformAuth.captureHostRequest).mockReturnValueOnce(() => 'verified');
+        jest.mocked(platformAuth.recoverExpiredAccess).mockResolvedValueOnce(true);
+        const onClose = jest.fn();
+        const connection = openRunEventSource('c1', null, { onFrame: jest.fn(), onClose });
+        await flush();
+        FakeSSE.last!.failWith(401, '{"status_code":10651}');
+        connection.close();
+        await flush();
+        expect(FakeSSE.last!.stream).toHaveBeenCalledTimes(1);
+        expect(onClose).not.toHaveBeenCalled();
     });
 
     it('reports the HTTP status of a refused connection', async () => {

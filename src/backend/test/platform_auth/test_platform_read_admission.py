@@ -2,8 +2,9 @@
 
 import time
 from contextlib import contextmanager
+from datetime import timedelta
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -15,7 +16,7 @@ from starlette.requests import Request
 from starlette.websockets import WebSocket
 
 from bisheng.common.errcode.platform_auth import PlatformAuthError
-from bisheng.user.domain.models.platform_session import PlatformSession
+from bisheng.user.domain.models.platform_session import PlatformRefreshToken, PlatformSession
 from bisheng.user.domain.services.platform_identity import authenticate_platform
 from test.platform_auth.test_platform_api import app_for
 from test.platform_auth.test_platform_stream import reference
@@ -201,6 +202,141 @@ async def test_middleware_and_dependency_share_only_the_same_request_credential(
     await service.logout(second["access_token"])
     with pytest.raises(PlatformAuthError, match="session_revoked"):
         await authenticate_platform(http_request(service), token=second["access_token"], identity_class=Identity)
+
+
+async def test_cookie_signature_verified_once_per_http_request(actual_identity_service, monkeypatch):
+    import jwt
+
+    from bisheng.user.domain.services.platform_transport import access_credential
+    from bisheng.utils.http_middleware import _apply_token_version_and_visible, _extract_http_access_token
+
+    service, _ = actual_identity_service
+    issued = await service.issue(701, 901, "bisheng-web")
+    sid, token = issued["session_id"], issued["access_token"]
+    cookie = f"platform_session_hint={sid}; platform_access_{sid}={token}".encode()
+    decode = Mock(wraps=jwt.decode)
+    monkeypatch.setattr(jwt, "decode", decode)
+    for count in (1, 2):
+        request = http_request(service)
+        request.scope["headers"] = [(b"cookie", cookie)]
+        assert _extract_http_access_token(request) == token
+        assert await _apply_token_version_and_visible(request, token) is None
+        assert access_credential(request) == token
+        await authenticate_platform(request, identity_class=Identity)
+        await request.state.authenticated_activity.record()
+        assert decode.call_count == count
+        assert decode.call_args.kwargs["options"].get("verify_signature", True)
+
+
+@pytest.mark.parametrize("business", [False, True])
+async def test_desktop_reuses_verified_identity_and_signature_only_within_one_request(
+    actual_identity_service, monkeypatch, business
+):
+    from bisheng.core.session_activity import business_activity
+    from bisheng.dsh.api.dependencies import desktop_principal
+    from bisheng.dsh.domain.services.access import DshAccessService
+
+    service, engine = actual_identity_service
+    issued = await service.issue(701, 901, "bisheng-desktop")
+    legacy = SimpleNamespace(check=AsyncMock(side_effect=AssertionError("duplicate identity lookup")))
+    runtime = SimpleNamespace(
+        access=DshAccessService("bisheng-dsh", None, legacy, None, platform_auth=service), platform_sessions=service
+    )
+    verify = Mock(wraps=service._verify_access)
+    monkeypatch.setattr(service, "_verify_access", verify)
+    statements = []
+
+    def capture(connection, clause, multiparams, params, execution_options):
+        if isinstance(clause, Select):
+            statements.append(clause)
+
+    event.listen(engine, "before_execute", capture)
+    try:
+        for count in (1, 2):
+            request = http_request(service)
+            request.scope["headers"] = [(b"authorization", f"Bearer {issued['access_token']}".encode())]
+            request.scope["endpoint"] = business_activity(http=business)(lambda: None)
+            statements.clear()
+            principal = await desktop_principal(request, runtime)
+            assert principal.session_id == issued["session_id"]
+            assert verify.call_count == count
+            assert len(statements) == (6 if business else 2)
+            locked = [s for s in statements if s._for_update_arg is not None]
+            assert [s.get_final_froms()[0].name for s in locked] == (
+                ["user", "tenant", "user_tenant", "platform_session"] if business else []
+            )
+    finally:
+        event.remove(engine, "before_execute", capture)
+
+
+async def test_desktop_platform_rejects_blank_current_username(actual_identity_service):
+    from bisheng.common.errcode.dsh import DshUserDisabledError
+    from bisheng.dsh.domain.services.access import DshAccessService
+    from bisheng.user.domain.models.user import User
+
+    service, engine = actual_identity_service
+    issued = await service.issue(701, 901, "bisheng-desktop")
+    with Session(engine) as db, db.begin():
+        db.get(User, 701).user_name = "   "
+    access = DshAccessService("bisheng-dsh", None, None, None, platform_auth=service)
+    with pytest.raises(DshUserDisabledError):
+        await access.authenticate("Bearer " + issued["access_token"])
+
+
+async def test_activity_extends_only_current_refresh_and_rechecks_identity(actual_identity_service):
+    from bisheng.user.domain.models.user import User
+
+    service, engine = actual_identity_service
+    now = service.now()
+    service.now = lambda: now
+    first = await service.issue(701, 901, "bisheng-mobile")
+    rotated = await service.refresh(first["refresh_token"])
+    cache = {}
+    await service.inspect(rotated["access_token"], cache=cache)
+    for _ in range(2):
+        now += timedelta(seconds=1)
+        await service.activity(rotated["access_token"], cache=cache)
+        with Session(engine) as db:
+            used, active = db.exec(select(PlatformRefreshToken).order_by(PlatformRefreshToken.generation)).all()
+            session = db.exec(select(PlatformSession)).one()
+            assert used.state == "USED" and used.expires_at < session.expires_at
+            assert active.state == "ACTIVE" and active.expires_at == session.expires_at
+            assert session.last_activity_at == now
+            assert session.expires_at == now + timedelta(seconds=service.idle_seconds)
+    with Session(engine) as db, db.begin():
+        db.get(User, 701).delete = 1
+    with pytest.raises(PlatformAuthError, match="session_revoked"):
+        await service.activity(rotated["access_token"], cache=cache)
+    with Session(engine) as db:
+        assert db.exec(select(PlatformSession)).one().state == "REVOKED"
+
+
+async def test_activity_does_not_renew_if_access_expires_waiting_for_lock(actual_identity_service, monkeypatch):
+    from bisheng.user.domain.repositories.platform_session import PlatformSessionRepository
+
+    service, engine = actual_identity_service
+    issued_at = service.now().replace(microsecond=0)
+    now = issued_at
+    service.now = lambda: now
+    issued = await service.issue(701, 901, "bisheng-desktop")
+    cache = {}
+    await service.inspect(issued["access_token"], cache=cache)
+    original = PlatformSessionRepository.get
+
+    def wait_for_lock(repo, sid, *, lock=False):
+        nonlocal now
+        if lock:
+            now = issued_at + timedelta(seconds=service.access_seconds)
+        return original(repo, sid, lock=lock)
+
+    monkeypatch.setattr(PlatformSessionRepository, "get", wait_for_lock)
+    with pytest.raises(PlatformAuthError, match="access_expired"):
+        await service.activity(issued["access_token"], cache=cache)
+    with Session(engine) as db:
+        assert db.exec(select(PlatformSession)).one().last_activity_at == issued_at
+        assert db.exec(select(PlatformRefreshToken)).one().expires_at == issued_at + timedelta(
+            seconds=service.idle_seconds
+        )
 
 
 async def test_websocket_rechecks_the_same_credential_after_logout(actual_identity_service):

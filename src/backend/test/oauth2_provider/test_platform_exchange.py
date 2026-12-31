@@ -123,7 +123,9 @@ async def test_silent_without_any_source_client_or_pair_policy(platform_env):
     assert token["access_token"] not in str(claims)
     info = await runtime.auth.userinfo("Bearer " + result["access_token"])
     assert info.sub == "7"
-    with runtime.auth._session_factory() as db:
+    from bisheng.core.context.tenant import tenant_execution_scope
+
+    with tenant_execution_scope(int(claims["tenant_id"])), runtime.auth._session_factory() as db:
         assert db.exec(select(OAuth2RefreshToken)).all() == []
         assert db.exec(select(OAuth2UserConsent)).all() == []
         link = db.exec(select(OAuth2PlatformExchangeSession)).one()

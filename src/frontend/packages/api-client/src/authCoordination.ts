@@ -105,6 +105,10 @@ export function browserAuthEnvironment(): AuthEnvironment {
     now: Date.now,
     hostOwned: () => typeof (window as unknown as { BishengMobile?: { postMessage?: unknown } }).BishengMobile?.postMessage === 'function',
     requestHostRenewal: requestHostAuthRenewal,
+    onTokenUpdated(listener) {
+      window.addEventListener('tokenUpdated', listener);
+      return () => window.removeEventListener('tokenUpdated', listener);
+    },
     selectedSession: () => document.cookie.split('; ').find(cookie => cookie.startsWith('platform_session_hint='))?.split('=')[1] ?? null,
     selectSession: (session, cookieRetentionSeconds = 10454400) => {
       if (session && !/^[a-f0-9]{32}$/.test(session)) throw new Error('Invalid session selector');
