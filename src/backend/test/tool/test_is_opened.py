@@ -10,6 +10,7 @@ from bisheng.tool.domain.services import user_availability
 from bisheng.tool.domain.services.user_availability import (
     UserToolAvailabilityService,
     is_opened,
+    switch_of,
     usage_mode_of,
 )
 
@@ -105,6 +106,44 @@ async def test_switching_modes_follows_the_records(tenant, migrated):
     group.auto_enabled = 0  # auto -> optional: the old "false" applies again
     assert sorted(await service.opened_ids(tools, {1: group})) == [11]
     repo.save.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    "explicit, expected",
+    [
+        ({}, None),
+        ({10: True}, True),
+        ({10: False}, False),
+        ({10: False, "group-1": True}, True),
+        ({10: True, "group-1": False}, False),
+        ({"group-2": True, 1: True}, None),  # another group; a tool whose id equals the group's
+    ],
+)
+def test_group_record_wins_over_the_tool_record(explicit, expected):
+    assert switch_of(explicit, 10, 1) is expected
+
+
+async def test_group_switch_covers_every_tool_including_later_ones(tenant, migrated):
+    """F030 AC-11, AC-12, AC-13: per-tool records count only until the group is switched."""
+    group = _group("optional")
+    tools = [SimpleNamespace(id=i, type=1, is_preset=2) for i in (10, 11)]
+    added_later = SimpleNamespace(id=12, type=1, is_preset=2)
+    states = {10: True, 11: False}
+    service, _ = _service(states)
+    assert await service.opened_ids(tools, {1: group}) == {10}
+
+    states["group-1"] = True
+    assert await service.opened_ids([*tools, added_later], {1: group}) == {10, 11, 12}
+    await service.ensure_opened(12, group)
+
+    states["group-1"] = False
+    assert await service.opened_ids([*tools, added_later], {1: group}) == set()
+    for tool_id in (10, 12):
+        with pytest.raises(PermissionError):
+            await service.ensure_opened(tool_id, group)
+        with pytest.raises(PermissionError):
+            service.ensure_opened_sync(tool_id, group)
+    await service.ensure_opened(10, SimpleNamespace(id=1, auto_enabled=1))
 
 
 async def test_opened_ids_reads_switches_once(tenant, migrated):

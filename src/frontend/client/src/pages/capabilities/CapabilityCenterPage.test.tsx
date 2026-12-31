@@ -1,24 +1,39 @@
 import type { ReactNode } from 'react';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import i18n, { resources } from '~/locales/i18n';
 import { CapabilityCenterPage } from './CapabilityCenterPage';
-import type { Capability } from '~/api/capabilities';
+import type { ToolGroup } from '~/api/capabilities';
 
 const companyKey = 'tianyancha_get_company_baseinfo';
+const holdersKey = 'tianyancha_company_holders';
 const english = resources.en.tool.tools[companyKey];
+const holders = resources.en.tool.tools[holdersKey];
 const chinese = resources['zh-Hans'].tool.tools[companyKey];
-const provider = Object.entries(resources.en.tool.categories).find(([, value]) => value.name === 'Tianyancha')?.[0] ?? '';
-const mockCompany: Capability = {
-  id: 'tool:42', resource_id: 42, kind: 'builtin', tool_key: companyKey,
-  name: chinese.name, description: chinese.desc, provider, ready: true,
-  availability_enabled: true, demo: false, trial: null, invocation_name: 'mcp__bisheng__bisheng_tool_42',
+const category = Object.entries(resources.en.tool.categories).find(([, value]) => value.name === 'Tianyancha')?.[0] as keyof typeof resources.en.tool.categories;
+const groupCopy = resources.en.tool.categories[category];
+const groupChinese = resources['zh-Hans'].tool.categories[category];
+const mockCompany: ToolGroup = {
+  id: 'tool-group:7', resource_id: 7, kind: 'builtin', name: category, description: groupChinese.desc,
+  availability_enabled: true, availability_explicit: true, usage_mode: 'optional',
+  tools: [
+    { id: 71, tool_key: companyKey, name: chinese.name, description: chinese.desc, opened: true, demo: false, trial: null },
+    { id: 72, tool_key: holdersKey, name: 'holders', description: 'holders', opened: true, demo: false, trial: null },
+  ],
 };
-let mockCatalog: { items: Capability[]; usage_modes_migrating: boolean } = { items: [mockCompany], usage_modes_migrating: false };
+const mcp = (resource_id: number, name: string, extra: Partial<ToolGroup> = {}): ToolGroup => ({
+  ...mockCompany, id: `tool-group:${resource_id}`, resource_id, kind: 'mcp', name, description: 'Customers',
+  tools: [{ ...mockCompany.tools[0], id: resource_id * 10, tool_key: null, name: `${name} lookup`, description: '' }], ...extra,
+});
+let mockCatalog: { items: ToolGroup[]; usage_modes_migrating: boolean } = { items: [mockCompany], usage_modes_migrating: false };
+let mockSkillCenter: { platform: { data?: object[] }; personal: { data?: object[] } };
+const mockSave = jest.fn();
 let mockUser: { role: string; plugins?: unknown };
 beforeEach(() => {
   mockCatalog = { items: [mockCompany], usage_modes_migrating: false };
   mockUser = { role: 'user' };
+  mockSkillCenter = { platform: {}, personal: {} };
+  mockSave.mockReset();
 });
 
 jest.mock('~/hooks', () => ({
@@ -28,16 +43,25 @@ jest.mock('~/hooks', () => ({
 jest.mock('@tanstack/react-query', () => ({
   useQuery: (key: string[]) => ({ data: key[1] === 'scope' ? 'test-scope' : key[0] === 'skill-center' ? undefined : mockCatalog }),
   useQueryClient: () => ({ invalidateQueries: jest.fn(), cancelQueries: jest.fn(), getQueryData: jest.fn(), setQueryData: jest.fn() }),
-  useMutation: () => ({ reset: jest.fn(), mutate: jest.fn() }),
+  useMutation: ({ mutationFn }: { mutationFn: (input: object) => Promise<void> }) => ({ mutateAsync: mutationFn }),
 }));
-jest.mock('~/api/capabilities', () => ({ getCapabilities: jest.fn(), setCapabilityAvailability: jest.fn(), runCapabilityTrial: jest.fn() }));
+jest.mock('~/api/capabilities', () => ({ getCapabilities: jest.fn(), setToolGroupAvailability: (...args: unknown[]) => mockSave(...args), runCapabilityTrial: jest.fn() }));
 jest.mock('~/api/skillCenter', () => ({ getSkillScope: jest.fn() }));
-jest.mock('~/pages/skills/SkillCenterPane', () => ({ SkillCenterPane: () => null }));
-jest.mock('~/pages/skills/SkillList', () => ({ SkillListSkeleton: () => null }));
+jest.mock('~/components/Skills/useSkillCenter', () => ({ useSkillCenter: () => ({
+  ...mockSkillCenter, canUpload: Array.isArray(mockUser.plugins) && mockUser.plugins.includes('upload_personal_skill'),
+}) }));
+jest.mock('~/components/Skills/localization', () => ({ matchesSkillSearch: (skill: { name: string }, keyword: string) => skill.name.includes(keyword) }));
+jest.mock('~/pages/skills/SkillCenterPane', () => ({
+  SkillCenterPane: ({ onShowAllSkills }: { onShowAllSkills?: () => void }) => <button onClick={onShowAllSkills}>skill pane</button>,
+}));
+jest.mock('~/pages/skills/SkillList', () => ({
+  SkillListSkeleton: () => null,
+  SkillGroup: ({ title, count, children }: { title: string; count: number; children: ReactNode }) => <section><h2>{`${title} · ${count}`}</h2>{children}</section>,
+}));
 jest.mock('~/types/chat', () => ({ QueryKeys: { bishengConfig: 'config' } }));
 jest.mock('~/utils', () => ({ cn: (...values: unknown[]) => values.filter(Boolean).join(' ') }));
-jest.mock('bisheng-icons', () => ({ Outlined: { Skill: () => null, Plus: () => null } }));
-jest.mock('lucide-react', () => ({ Wrench: () => null, CheckCircle2: () => null, Play: () => null }));
+jest.mock('bisheng-icons', () => ({ Outlined: new Proxy({}, { get: () => () => null }) }));
+jest.mock('lucide-react', () => new Proxy({}, { get: (_, key) => (key === '__esModule' ? false : () => null) }));
 jest.mock('~/components/ModuleHome', () => ({
   MODULE_HOME_COLUMN: '', MODULE_HOME_FRAME: '',
   ModuleHomeHeader: ({ title, children }: { title: string; children: ReactNode }) => <header>{title}{children}</header>,
@@ -47,7 +71,7 @@ jest.mock('@bisheng/ui', () => ({
   Button: ({ children, onClick }: { children: ReactNode; onClick: () => void }) => <button onClick={onClick}>{children}</button>,
   SearchInput: ({ value, onChange, ...props }: { value: string; onChange: (event: unknown) => void; 'aria-label': string }) =>
     <input aria-label={props['aria-label']} value={value} onChange={onChange} />,
-  StateView: ({ title }: { title: string }) => <p>{title}</p>,
+  StateView: ({ title, action }: { title: string; action?: ReactNode }) => <div><p>{title}</p>{action}</div>,
   Switch: ({ checked, onCheckedChange, 'aria-label': label }: { checked: boolean; onCheckedChange: (value: boolean) => void; 'aria-label': string }) =>
     <button role="switch" aria-checked={checked} aria-label={label} onClick={() => onCheckedChange(!checked)} />,
   Tag: ({ children }: { children: ReactNode }) => <span>{children}</span>,
@@ -89,57 +113,129 @@ test.each(['all', 'skill'])('the %s tab requires an explicit upload grant in the
   expect(screen.queryByRole('button', upload)).not.toBeInTheDocument();
 });
 
-test('English search, list and selected details use the same existing tool translation', () => {
+const label = () => i18n.t('com_capability_center.allow_in_chat');
+const search = (value: string) => fireEvent.change(screen.getByRole('textbox'), { target: { value } });
+
+test('a group is one row; its tools appear only in the details, without switches (F030 AC-01, AC-09)', () => {
   render(<Page />);
-  const search = screen.getByRole('textbox');
-  for (const query of ['Company basic', 'legal rep.', 'Tianyancha', chinese.name]) {
-    fireEvent.change(search, { target: { value: query } });
-    expect(screen.getByRole('button', { name: english.name })).toBeInTheDocument();
-  }
-  fireEvent.click(screen.getByRole('button', { name: english.name }));
+  expect(screen.getAllByRole('switch')).toHaveLength(1);
+  expect(screen.getByText(groupCopy.desc)).toBeInTheDocument();
+  expect(screen.queryByText(english.name)).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: groupCopy.name }));
   const detail = within(screen.getByRole('dialog'));
-  expect(detail.getByRole('heading', { name: english.name })).toBeInTheDocument();
+  expect(detail.getByRole('heading', { name: groupCopy.name })).toBeInTheDocument();
+  for (const copy of [english, holders]) expect(detail.getByText(copy.name)).toBeInTheDocument();
   expect(detail.getByText(english.desc)).toBeInTheDocument();
-  expect(detail.getByText(/Tianyancha/)).toBeInTheDocument();
+  expect(detail.getAllByRole('switch')).toHaveLength(1);
+  expect(detail.getByRole('switch', { name: label() })).toBeInTheDocument();
+  expect(detail.queryByText(i18n.t('com_capability_center.not_opened'))).not.toBeInTheDocument();
+});
+
+test('closing the details returns focus to the row that opened them', async () => {
+  render(<Page />);
+  const row = screen.getByRole('button', { name: groupCopy.name });
+  row.focus();
+  fireEvent.click(row);
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: i18n.t('com_capability_center.close') }));
+  await waitFor(() => expect(screen.getByRole('button', { name: groupCopy.name })).toHaveFocus());
+});
+
+test('a search that only matches a tool says which one (F030 AC-07)', () => {
+  render(<Page />);
+  search(holders.name);
+  expect(screen.getByRole('button', { name: groupCopy.name })).toBeInTheDocument();
+  expect(screen.getByText(i18n.t('com_capability_center.includes', { names: holders.name }))).toBeInTheDocument();
+  search(groupCopy.name);
+  expect(screen.getByText(groupCopy.desc)).toBeInTheDocument();
+  search('nothing like this');
+  expect(screen.getByText(i18n.t('com_capability_center.no_results'))).toBeInTheDocument();
+});
+
+test('a group without a description lists its tools; one with a single tool has no list (F030 AC-02, AC-09)', () => {
+  mockCatalog.items = [{ ...mcp(31, 'CRM', { description: '' }), tools: [
+    { ...mockCompany.tools[0], id: 1, tool_key: null, name: 'find' }, { ...mockCompany.tools[0], id: 2, tool_key: null, name: 'update' },
+  ] }, mcp(32, 'Orders')];
+  render(<Page />);
+  expect(screen.getByText('find, update')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Orders' }));
+  expect(within(screen.getByRole('dialog')).queryByText(i18n.t('com_capability_center.included_tools'))).not.toBeInTheDocument();
+});
+
+test('the row and detail switches save the whole group (F030 AC-11)', async () => {
+  mockSave.mockResolvedValue(undefined);
+  render(<Page />);
+  await act(async () => { fireEvent.click(screen.getByRole('switch', { name: `${label()}: ${groupCopy.name}` })); });
+  expect(mockSave).toHaveBeenLastCalledWith(7, false);
+  fireEvent.click(screen.getByRole('button', { name: groupCopy.name }));
+  await act(async () => { fireEvent.click(within(screen.getByRole('dialog')).getByRole('switch', { name: label() })); });
+  expect(mockSave).toHaveBeenCalledTimes(2);
+});
+
+test('a failed save is reported (F030 AC-19)', async () => {
+  mockSave.mockRejectedValue(new Error('rejected'));
+  render(<Page />);
+  await act(async () => { fireEvent.click(screen.getByRole('switch')); });
+  expect(screen.getByRole('alert')).toHaveTextContent(i18n.t('com_capability_center.availability_failed'));
+});
+
+test('a partly opened group is on and marks the tool that is still closed (F030 AC-14, AC-15)', () => {
+  mockCatalog.items = [{ ...mockCompany, tools: [mockCompany.tools[0], { ...mockCompany.tools[1], opened: false }] }];
+  render(<Page />);
+  expect(screen.getByRole('switch')).toHaveAttribute('aria-checked', 'true');
+  fireEvent.click(screen.getByRole('button', { name: groupCopy.name }));
+  const detail = within(screen.getByRole('dialog'));
+  expect(detail.getAllByText(i18n.t('com_capability_center.not_opened'))).toHaveLength(1);
+  expect(detail.getByText(i18n.t('com_capability_center.partly_opened_hint'))).toBeInTheDocument();
+});
+
+test('a trial sits under its own tool and stays off with it (F030 AC-10)', () => {
+  const trial = { scenario: 'order' as const, arguments: { order_id: 'DEMO-1' } };
+  mockCatalog.items = [mcp(33, 'Demo', { tools: [{ ...mockCompany.tools[0], id: 5, tool_key: null, name: 'Orders', trial, demo: true }] })];
+  render(<Page />);
+  fireEvent.click(screen.getByRole('button', { name: 'Demo' }));
+  expect(within(screen.getByRole('dialog')).getByRole('button', { name: i18n.t('com_capability_center.run') })).toBeInTheDocument();
 });
 
 test('an open detail and its list follow a language change together', async () => {
   const page = render(<Page />);
-  fireEvent.click(screen.getByRole('button', { name: english.name }));
+  fireEvent.click(screen.getByRole('button', { name: groupCopy.name }));
   await act(async () => { await i18n.changeLanguage('zh-Hans'); });
   page.rerender(<Page />);
-  expect(screen.getByRole('button', { name: chinese.name })).toBeInTheDocument();
-  expect(within(screen.getByRole('dialog')).getByRole('heading', { name: chinese.name })).toBeInTheDocument();
-  expect(within(screen.getByRole('dialog')).getByText(chinese.desc)).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: groupChinese.name })).toBeInTheDocument();
+  expect(within(screen.getByRole('dialog')).getByText(chinese.name)).toBeInTheDocument();
+});
+
+test('the overview titles the tools section, opens all skills, and leaves out what does not match (F030 AC-04, AC-05, AC-06)', () => {
+  mockSkillCenter = { platform: { data: [{ name: 'report' }] }, personal: { data: [] } };
+  render(<Page type="all" />);
+  const title = (count: number) => `${i18n.t('com_capability_center.tool')} · ${count}`;
+  expect(screen.getByRole('heading', { level: 2, name: title(1) })).toBeInTheDocument();
+  search('report');
+  expect(screen.queryByRole('heading', { level: 2 })).not.toBeInTheDocument();
+  expect(screen.queryByText(i18n.t('com_capability_center.no_results'))).not.toBeInTheDocument();
+  search('nothing like this');
+  expect(screen.getAllByText(i18n.t('com_capability_center.no_results'))).toHaveLength(1);
+  expect(screen.queryByText('skill pane')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: i18n.t('com_skill_center_clear') }));
+  fireEvent.click(screen.getByRole('button', { name: 'skill pane' }));
+  expect(screen.getByText(i18n.t('com_capability_center.caption_skill'))).toBeInTheDocument();
 });
 
 test('keeps the entered search when changing capability categories', () => {
   render(<Page />);
-  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Company basic' } });
+  search('Tianyancha');
   fireEvent.click(screen.getByRole('button', { name: i18n.t('com_capability_center.all') }));
-  expect(screen.getByRole('textbox')).toHaveValue('Company basic');
+  expect(screen.getByRole('textbox')).toHaveValue('Tianyancha');
   fireEvent.click(screen.getByRole('button', { name: i18n.t('com_capability_center.tool') }));
-  expect(screen.getByRole('button', { name: english.name })).toBeInTheDocument();
-  expect(screen.getByRole('textbox')).toHaveValue('Company basic');
+  expect(screen.getByRole('button', { name: groupCopy.name })).toBeInTheDocument();
 });
 
-test('tool row and detail switches share one label; a non-boolean state renders no switch (AC-19)', () => {
-  mockCatalog = { usage_modes_migrating: false, items: [mockCompany, { ...mockCompany, id: 'tool:43', resource_id: 43, tool_key: null, name: 'Unmanaged', availability_enabled: null }] };
-  render(<Page />);
-  const label = i18n.t('com_capability_center.allow_in_chat');
-  expect(screen.getByRole('switch', { name: `${label}: ${english.name}` })).toBeInTheDocument();
-  expect(screen.getAllByRole('switch')).toHaveLength(1);
-  fireEvent.click(screen.getByRole('button', { name: english.name }));
-  expect(within(screen.getByRole('dialog')).getByRole('switch', { name: label })).toBeInTheDocument();
-  expect(within(screen.getByRole('dialog')).getByText(label)).toBeInTheDocument();
-});
-
-test('"On by default" shows only for a default tool the user has not touched (AC-17)', () => {
-  mockCatalog = { usage_modes_migrating: false, items: [
+test('"On by default" shows only for a default group the user has not touched (AC-17)', () => {
+  mockCatalog.items = [
     { ...mockCompany, usage_mode: 'default', availability_explicit: false },
-    { ...mockCompany, id: 'tool:44', resource_id: 44, tool_key: null, name: 'Touched', usage_mode: 'default', availability_explicit: true, availability_enabled: false },
-    { ...mockCompany, id: 'tool:45', resource_id: 45, tool_key: null, name: 'Opt-in', usage_mode: 'optional', availability_explicit: false, availability_enabled: false },
-  ] };
+    mcp(44, 'Touched', { usage_mode: 'default', availability_enabled: false }),
+    mcp(45, 'Opt-in', { availability_explicit: false, availability_enabled: false }),
+  ];
   render(<Page />);
   expect(screen.getAllByText(i18n.t('com_capability_center.default_on'))).toHaveLength(1);
   expect(screen.getByRole('heading', { name: 'Touched' })).toHaveClass('text-text-3');
@@ -161,9 +257,7 @@ test('an unfinished upgrade migration is announced', () => {
 });
 
 test('a long tool list mounts only the rows in view (AC-32)', () => {
-  mockCatalog = { usage_modes_migrating: false, items: Array.from({ length: 250 }, (_, index) => ({
-    ...mockCompany, id: `tool:${1000 + index}`, resource_id: 1000 + index, tool_key: null, name: `Tool ${index}`,
-  })) };
+  mockCatalog = { usage_modes_migrating: false, items: Array.from({ length: 250 }, (_, index) => mcp(1000 + index, `Tool ${index}`)) };
   const height = jest.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
     return this.tagName === 'MAIN' ? 650 : 0;
   });

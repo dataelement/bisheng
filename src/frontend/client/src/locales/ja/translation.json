@@ -1905,9 +1905,8 @@
   "com_skill_center_error_storage": "操作に失敗しました。もう一度お試しください。",
   "com_skill_center_error_platform": "アカウントのスキルを読み込めません。保存済みの個人スキルは確認できます。",
   "com_skill_center_group_created": "自分で作成",
-  "com_skill_center_group_platform": "企業から提供",
-  "com_skill_center_from_me": "自分",
-  "com_skill_center_from_platform": "企業",
+  "com_skill_center_group_platform": "企業のスキル",
+  "com_skill_center_show_all": "{{count}} 件のスキルをすべて表示",
   "com_skill_center_more": "その他の操作",
   "modelPicker": {
     "unknownProvider": "その他のプロバイダー",
@@ -2050,6 +2049,12 @@
     }
   },
   "com_capability_center": {
+    "no_results": "該当するツールやスキルが見つかりません",
+    "name_separator": "、",
+    "includes": "含まれるツール：{{names}}",
+    "included_tools": "含まれるツール",
+    "not_opened": "オフ",
+    "partly_opened_hint": "いったんオフにしてからオンにすると、すべてのツールを使えます。",
     "tool": "ツール",
     "availability_failed": "保存できませんでした。もう一度お試しください。",
     "web_search_setting": "ウェブ検索を有効にする",
@@ -2107,9 +2112,9 @@
     "scenario_inventory": "在庫照会",
     "allow_in_chat": "チャットで選択できるようにする",
     "default_on": "デフォルトでオン",
-    "caption_tool": "オンにしたツールは、チャット入力欄のツールメニューに表示され、選択して使えます。選択していないオンのツールも、AI が必要なときに自分で探して使います。ウェブ検索とコード実行は、選択したときだけ使います。",
-    "caption_skill": "オンにしたスキルは、AI が必要なときに使います。チャット入力欄で選択したスキルが優先されます。オフにすると、AI はそのスキルを使いません。",
-    "caption_all": "オンにしたツールとスキルは、チャット入力欄で選択できます。選択していないオンの項目も、AI が必要なときに使います（ウェブ検索とコード実行を除く）。オフにした項目は使いません。",
+    "caption_tool": "オンにすると、AI が必要なときに使い、チャット入力欄で選択することもできます。オフにすると、AI は使いません。ウェブ検索とコード実行は、選択したときだけ使います。",
+    "caption_skill": "オンにすると、AI が必要なときに使い、チャット入力欄で選択したスキルを優先します。オフにすると、AI は使いません。",
+    "caption_all": "オンにすると、AI が必要なときに使い、チャット入力欄で選択することもできます。オフにすると、AI は使いません。ウェブ検索とコード実行は、選択したときだけ使います。",
     "migrating": "ツールとスキルのアップグレードはまだ完了していません。スイッチは当面、アップグレード前の状態で表示されます。"
   },
   "com_builtin_skills": {

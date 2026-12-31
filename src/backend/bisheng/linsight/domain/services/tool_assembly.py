@@ -565,7 +565,7 @@ async def _legacy_auto_refs() -> tuple[set[int], set[str]]:
     return await alegacy_auto_tool_refs()
 
 
-async def _opened_state(user_id: int) -> tuple[dict[int, bool], bool]:
+async def _opened_state(user_id: int) -> tuple[dict[int | str, bool], bool]:
     from bisheng.core.context.tenant import get_current_tenant_id
     from bisheng.tool.domain.services.user_availability import UserToolAvailabilityService, ausage_modes_migrated
 
@@ -651,7 +651,7 @@ async def plan_run_tools(
     ``prior_plan`` (a relay, decision 17): every list is cut to the ids of that
     first-run snapshot, so a running conversation gains no tool.
     """
-    from bisheng.tool.domain.services.user_availability import is_opened, usage_mode_of
+    from bisheng.tool.domain.services.user_availability import is_opened, switch_of, usage_mode_of
 
     user_id = login_user.user_id
     groups = await _visible_groups(login_user)
@@ -705,7 +705,9 @@ async def plan_run_tools(
 
     explicit, migrated = await _opened_state(user_id)
     opened = {
-        tool_id for tool_id, (_, _, mode) in tools_by_id.items() if is_opened(mode, explicit.get(tool_id), migrated)
+        tool_id
+        for tool_id, (_, group, mode) in tools_by_id.items()
+        if is_opened(mode, switch_of(explicit, tool_id, group.id), migrated)
     }
     for tool_id, (_, _, mode) in tools_by_id.items():
         if mode == "auto":

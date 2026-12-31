@@ -1,4 +1,4 @@
-"""Account switches must authorize only the target tool's category."""
+"""Account switches must authorize only the target tool group."""
 
 import sys
 from types import ModuleType, SimpleNamespace
@@ -23,17 +23,14 @@ from bisheng.tool.domain.services.user_availability import UserToolAvailabilityS
 @pytest.fixture
 def target(monkeypatch):
     monkeypatch.setattr(tenant, "get_current_tenant_id", lambda: 2)
-    row = SimpleNamespace(id=124, type=14, tenant_id=2, is_delete=0, is_preset=2)
-    category = SimpleNamespace(id=14, tenant_id=2, is_delete=0)
-    load = AsyncMock(return_value=row)
+    category = SimpleNamespace(id=14, tenant_id=2, is_delete=0, is_preset=2)
     load_category = AsyncMock(return_value=category)
     permission = AsyncMock(return_value=True)
     save = AsyncMock()
     audit = AsyncMock()
-    monkeypatch.setattr(GptsToolsDao, "aget_one_tool", load)
     monkeypatch.setattr(GptsToolsDao, "aget_one_tool_type", load_category)
     monkeypatch.setattr(business_authorization, "check_business_action", permission)
-    monkeypatch.setattr(UserToolAvailabilityService, "save", save)
+    monkeypatch.setattr(UserToolAvailabilityService, "save_group", save)
     # Any regression to full catalog discovery must fail, not silently use a mock list.
     module = ModuleType("bisheng.tool.domain.services.tool")
     module.ToolServices = AsyncMock(side_effect=AssertionError("Full tool enumeration is forbidden"))
@@ -42,9 +39,7 @@ def target(monkeypatch):
     service = CapabilityCatalogService(user, SimpleNamespace(publications=SimpleNamespace(audit=audit)))
     return SimpleNamespace(
         service=service,
-        row=row,
         category=category,
-        load=load,
         load_category=load_category,
         permission=permission,
         save=save,
@@ -54,57 +49,51 @@ def target(monkeypatch):
 
 @pytest.mark.parametrize("kind", [0, 1, 2])
 @pytest.mark.parametrize("enabled", [False, True])
-async def test_switch_checks_only_owning_category(target, kind, enabled):
-    target.row.is_preset = kind
-    assert await target.service.set_availability(124, enabled) == {"tool_id": 124, "enabled": enabled}
-    target.load.assert_awaited_once_with(124)
+async def test_switch_checks_only_the_target_group(target, kind, enabled):
+    target.category.is_preset = kind
+    assert await target.service.set_availability(14, enabled) == {"group_id": 14, "enabled": enabled}
     target.load_category.assert_awaited_once_with(14)
     target.permission.assert_awaited_once_with(
         target.service.user, resource_type="tool", resource_id=14, action="visible"
     )
-    target.save.assert_awaited_once_with(124, enabled)
-    target.audit.assert_awaited_once_with(target.service.user, "availability", "tool", 124, {"enabled": enabled})
+    target.save.assert_awaited_once_with(14, enabled)
+    target.audit.assert_awaited_once_with(target.service.user, "availability", "tool_group", 14, {"enabled": enabled})
 
 
-@pytest.mark.parametrize(
-    "invalid",
-    [
-        "missing_tool",
-        "deleted_tool",
-        "foreign_tool",
-        "unsupported",
-        "missing_category",
-        "deleted_category",
-        "foreign_category",
-    ],
-)
+@pytest.mark.parametrize("invalid", ["unsupported", "missing", "deleted", "foreign"])
 async def test_invalid_target_never_authorizes_or_writes(target, invalid):
-    if invalid == "missing_tool":
-        target.load.return_value = None
-    elif invalid == "deleted_tool":
-        target.row.is_delete = 1
-    elif invalid == "foreign_tool":
-        target.row.tenant_id = 3
-    elif invalid == "unsupported":
-        target.row.is_preset = 99
-    elif invalid == "missing_category":
+    if invalid == "unsupported":
+        target.category.is_preset = 99
+    elif invalid == "missing":
         target.load_category.return_value = None
-    elif invalid == "deleted_category":
+    elif invalid == "deleted":
         target.category.is_delete = 1
-    elif invalid == "foreign_category":
+    elif invalid == "foreign":
         target.category.tenant_id = 3
     with pytest.raises(HTTPException) as error:
-        await target.service.set_availability(124, False)
+        await target.service.set_availability(14, False)
     assert error.value.status_code == 404
     target.permission.assert_not_awaited()
     target.save.assert_not_awaited()
     target.audit.assert_not_awaited()
 
 
+@pytest.mark.parametrize("body", [{"enabled": True}, {"enabled": True, "scope": "tool"}])
+def test_a_request_from_an_old_page_is_rejected(body):
+    """AC-19: without the group scope the id may be a tool's; it must not switch the group with that id."""
+    from pydantic import ValidationError
+
+    from bisheng.dsh.api.endpoints.capabilities import AvailabilityInput
+
+    with pytest.raises(ValidationError):
+        AvailabilityInput.model_validate(body)
+    assert AvailabilityInput.model_validate({"enabled": True, "scope": "group"}).enabled is True
+
+
 async def test_revoked_permission_preserves_not_found_response(target):
     target.permission.return_value = False
     with pytest.raises(HTTPException) as error:
-        await target.service.set_availability(124, True)
+        await target.service.set_availability(14, True)
     assert error.value.status_code == 404
     target.save.assert_not_awaited()
     target.audit.assert_not_awaited()
@@ -114,7 +103,7 @@ async def test_revoked_permission_preserves_not_found_response(target):
 async def test_permission_failure_is_not_swallowed_or_saved(target, error_type):
     target.permission.side_effect = error_type()
     with pytest.raises(error_type):
-        await target.service.set_availability(124, False)
+        await target.service.set_availability(14, False)
     target.save.assert_not_awaited()
     target.audit.assert_not_awaited()
 
@@ -125,7 +114,7 @@ async def test_permission_failure_is_not_swallowed_or_saved(target, error_type):
 async def test_unavailable_permission_target_keeps_404(target, error_type):
     target.permission.side_effect = error_type()
     with pytest.raises(HTTPException) as error:
-        await target.service.set_availability(124, True)
+        await target.service.set_availability(14, True)
     assert error.value.status_code == 404
     target.save.assert_not_awaited()
     target.audit.assert_not_awaited()

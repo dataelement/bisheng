@@ -19,7 +19,12 @@ from bisheng.tool.domain.services.user_availability import UserToolAvailabilityS
 def desktop(monkeypatch):
     user = UserPayload(user_id=7, tenant_id=101, user_role=[])
     tool = SimpleNamespace(
-        id=1, is_preset=0, name="API tool", tool_key="api-tool", desc="Tool", is_delete=0,
+        id=1,
+        is_preset=0,
+        name="API tool",
+        tool_key="api-tool",
+        desc="Tool",
+        is_delete=0,
         extra='{"operationId":"lookup_record"}',
     )
     group = SimpleNamespace(id=10, name="API", description="Tools", is_preset=0, children=[tool])
@@ -35,7 +40,7 @@ def desktop(monkeypatch):
     disabled = AsyncMock(return_value={})
     save = AsyncMock()
     monkeypatch.setattr(UserToolAvailabilityService, "explicit_states", disabled)
-    monkeypatch.setattr(UserToolAvailabilityService, "save", save)
+    monkeypatch.setattr(UserToolAvailabilityService, "save_group", save)
     publications = SimpleNamespace(audit=AsyncMock())
     work = WorkCapabilitiesService(user, publications)
     executor = SimpleNamespace(args_schema={"type": "object"}, ainvoke=AsyncMock(return_value={"ok": True}))
@@ -53,8 +58,8 @@ def desktop(monkeypatch):
 
 async def test_capability_catalog_keeps_visible_tool_and_original_identity(desktop):
     result = await desktop.catalog.list()
-    assert [item["id"] for item in result["items"]] == ["tool:1"]
-    assert result["items"][0]["ready"] is True
+    assert [item["id"] for item in result["items"]] == ["tool-group:10"]
+    assert [tool["id"] for tool in result["items"][0]["tools"]] == [1]
     assert desktop.requests == [(desktop.user, "visible")]
 
 
@@ -65,19 +70,17 @@ async def test_picker_keeps_visible_tools_without_default_selection(desktop):
     assert desktop.requests == [(desktop.user, "visible")]
 
 
-async def test_account_availability_still_requires_visible_tool(desktop, monkeypatch):
+async def test_account_availability_still_requires_visible_group(desktop, monkeypatch):
     from bisheng.core.context.tenant import tenant_execution_scope
     from bisheng.tool.domain.models.gpts_tools import GptsToolsDao
 
-    tool = SimpleNamespace(id=1, type=10, tenant_id=101, is_delete=0, is_preset=0)
-    group = SimpleNamespace(id=10, tenant_id=101, is_delete=0)
-    monkeypatch.setattr(GptsToolsDao, "aget_one_tool", AsyncMock(return_value=tool))
+    group = SimpleNamespace(id=10, tenant_id=101, is_delete=0, is_preset=0)
     monkeypatch.setattr(GptsToolsDao, "aget_one_tool_type", AsyncMock(return_value=group))
     check = AsyncMock(return_value=True)
     monkeypatch.setattr("bisheng.permission.application.business_authorization.check_business_action", check)
     with tenant_execution_scope(101):
-        assert await desktop.catalog.set_availability(1, False) == {"tool_id": 1, "enabled": False}
-    desktop.save.assert_awaited_once_with(1, False)
+        assert await desktop.catalog.set_availability(10, False) == {"group_id": 10, "enabled": False}
+    desktop.save.assert_awaited_once_with(10, False)
     check.assert_awaited_once_with(desktop.user, resource_type="tool", resource_id=10, action="visible")
 
 
@@ -98,7 +101,6 @@ async def test_work_discovery_and_execution_recheck_same_visible_set(desktop):
 async def test_catalog_retains_account_disabled_metadata_without_execution(desktop):
     desktop.disabled.return_value = {1: False}
     result = await desktop.catalog.list()
-    assert result["items"][0]["ready"] is False
     assert result["items"][0]["availability_enabled"] is False
     assert await desktop.work._tools() == {}
     desktop.work._executor.assert_not_awaited()

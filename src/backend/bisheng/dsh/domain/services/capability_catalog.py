@@ -16,6 +16,7 @@ from bisheng.tool.domain.services.user_availability import (
     ausage_modes_migrated,
     is_opened,
     manages_availability,
+    switch_of,
     usage_mode_of,
 )
 
@@ -54,43 +55,48 @@ class CapabilityCatalogService:
                 # F005 / AC-18: always on, so the user never sees a switch or a picker row for it.
                 continue
             tools = [
-                (tool, is_opened(mode, explicit.get(tool.id), migrated), tool.id in explicit)
+                (tool, is_opened(mode, switch, migrated), switch is not None)
                 for tool in group.children or []
                 if not tool.is_delete and tool.tool_key != DEDICATED_ENTRY_TOOL_KEY
+                for switch in [switch_of(explicit, tool.id, group.id)]
             ]
             result.append((group, mode, tools))
         return groups, result, migrated
 
+    @staticmethod
+    def _tool_row(tool, opened: bool) -> dict:
+        demo = demo_for(tool)
+        return {
+            "id": tool.id,
+            "name": tool.name,
+            "tool_key": tool.tool_key if tool.is_preset == 1 else None,
+            "description": tool.desc or "",
+            "opened": opened,
+            "demo": bool(demo and demo["scenario"] != "time"),
+            "trial": demo,
+        }
+
     async def list(self):
         groups, listed, migrated = await self._opened_groups()
-        named = WorkCapabilitiesService._named_tools(
-            {tool.id: tool for _, _, tools in listed for tool, opened, _ in tools if opened},
-        )
         rows = []
         for group, mode, tools in listed:
-            for tool, opened, explicit in tools:
-                demo = demo_for(tool)
-                name = WorkCapabilitiesService._tool_name(tool)
-                callable_name = name if name and len(named.get(name, [])) == 1 else None
-                # Select fields explicitly. Group schemas and extras may contain credentials.
-                rows.append(
-                    {
-                        "id": f"tool:{tool.id}",
-                        "resource_id": tool.id,
-                        "kind": {0: "api", 1: "builtin", 2: "mcp"}[tool.is_preset],
-                        "name": tool.name,
-                        "tool_key": tool.tool_key if tool.is_preset == 1 else None,
-                        "description": tool.desc or "",
-                        "provider": group.name,
-                        "ready": opened and callable_name is not None,
-                        "availability_enabled": opened if manages_availability(tool) else None,
-                        "availability_explicit": explicit,
-                        "usage_mode": mode,
-                        "demo": bool(demo and demo["scenario"] != "time"),
-                        "trial": demo,
-                        "invocation_name": f"mcp__bisheng__{callable_name}" if callable_name else None,
-                    }
-                )
+            if not tools:
+                continue
+            # Select fields explicitly. Group schemas and extras may contain credentials.
+            rows.append(
+                {
+                    "id": f"tool-group:{group.id}",
+                    "resource_id": group.id,
+                    "kind": {0: "api", 1: "builtin", 2: "mcp"}[group.is_preset],
+                    "name": group.name,
+                    "description": group.description or "",
+                    # Same rule as the picker: one opened tool puts the group in the menu.
+                    "availability_enabled": any(opened for _, opened, _ in tools),
+                    "availability_explicit": any(explicit for _, _, explicit in tools),
+                    "usage_mode": mode,
+                    "tools": [self._tool_row(tool, opened) for tool, opened, _ in tools],
+                }
+            )
         # AC-45: a skill's dependencies need only use permission, not the user's switch.
         permitted_tool_ids = {tool.id for group in groups for tool in group.children or [] if not tool.is_delete}
         from bisheng.linsight.domain.services.user_skills import UserSkillsService
@@ -156,7 +162,8 @@ class CapabilityCatalogService:
             if any(opened for _, opened, _ in tools)
         ]
 
-    async def set_availability(self, tool_id: int, enabled: bool):
+    async def set_availability(self, group_id: int, enabled: bool):
+        """Switch a whole tool group for this account (F030)."""
         from bisheng.common.errcode.permission import (
             InvalidCatalogActionError,
             PermissionInvalidResourceError,
@@ -167,25 +174,22 @@ class CapabilityCatalogService:
         from bisheng.tool.domain.models.gpts_tools import GptsToolsDao
 
         tenant_id = get_current_tenant_id() or DEFAULT_TENANT_ID
-        tool = await GptsToolsDao.aget_one_tool(tool_id)
-        # AC-25: a root-tenant row shared to this tenant can be switched too; the record stays under this tenant.
+        group = await GptsToolsDao.aget_one_tool_type(group_id)
+        # F006 AC-25: a root-tenant group shared to this tenant can be switched too; the record stays under this tenant.
         owners = {tenant_id, DEFAULT_TENANT_ID}
-        if tool is None or tool.is_delete or tool.tenant_id not in owners or not manages_availability(tool):
-            raise HTTPException(404, "Account availability is unavailable for this tool")
-        category = await GptsToolsDao.aget_one_tool_type(tool.type)
-        if category is None or category.is_delete or category.tenant_id not in owners:
-            raise HTTPException(404, "Account availability is unavailable for this tool")
+        if group is None or group.is_delete or group.tenant_id not in owners or not manages_availability(group):
+            raise HTTPException(404, "Account availability is unavailable for this tool group")
         try:
             allowed = await check_business_action(
-                self.user, resource_type="tool", resource_id=category.id, action="visible"
+                self.user, resource_type="tool", resource_id=group.id, action="visible"
             )
         except (InvalidCatalogActionError, PermissionInvalidResourceError, PermissionPublishNotReadyError) as exc:
-            raise HTTPException(404, "Account availability is unavailable for this tool") from exc
+            raise HTTPException(404, "Account availability is unavailable for this tool group") from exc
         if not allowed:
-            raise HTTPException(404, "Account availability is unavailable for this tool")
-        await UserToolAvailabilityService(self.user.user_id).save(tool_id, enabled)
-        await self.work.publications.audit(self.user, "availability", "tool", tool_id, {"enabled": enabled})
-        return {"tool_id": tool_id, "enabled": enabled}
+            raise HTTPException(404, "Account availability is unavailable for this tool group")
+        await UserToolAvailabilityService(self.user.user_id).save_group(group_id, enabled)
+        await self.work.publications.audit(self.user, "availability", "tool_group", group_id, {"enabled": enabled})
+        return {"group_id": group_id, "enabled": enabled}
 
     async def trial(self, tool_id: int, arguments: dict):
         if len(json.dumps(arguments).encode()) > 4096:

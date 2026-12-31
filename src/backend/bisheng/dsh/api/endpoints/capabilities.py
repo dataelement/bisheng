@@ -1,5 +1,7 @@
 """The enterprise capability center uses the current browser identity."""
 
+from typing import Literal
+
 from fastapi import APIRouter, Depends, Path
 from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
@@ -28,10 +30,13 @@ async def trial(body: TrialInput, tool_id: int = Path(gt=0), user: UserPayload =
 class AvailabilityInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     enabled: StrictBool
+    # Required: a page loaded before F030 sends a tool id without it, and must not switch the group with that id.
+    scope: Literal["group"]
 
 
-@router.put("/{tool_id}/availability")
+# Installed Desktop clients refresh their tools when a PUT to this exact path succeeds; keep the path.
+@router.put("/{group_id}/availability")
 async def set_availability(
-    body: AvailabilityInput, tool_id: int = Path(gt=0), user: UserPayload = Depends(UserPayload.get_login_user)
+    body: AvailabilityInput, group_id: int = Path(gt=0), user: UserPayload = Depends(UserPayload.get_login_user)
 ):
-    return resp_200(await CapabilityCatalogService(user).set_availability(tool_id, body.enabled))
+    return resp_200(await CapabilityCatalogService(user).set_availability(group_id, body.enabled))

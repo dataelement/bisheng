@@ -255,21 +255,28 @@ async def open_tool_for_bot(bot, tool):
     from bisheng.tool.domain.services.user_availability import (
         UserToolAvailabilityService,
         ausage_modes_migrated,
+        group_key,
         is_opened,
+        switch_of,
         usage_mode_of,
     )
 
     group = await GptsToolsDao.aget_one_tool_type(tool_type_id=tool.type)
     service = UserToolAvailabilityService(bot.user_id)
-    explicit = (await service.explicit_states()).get(tool.id)
-    if is_opened(usage_mode_of(group), explicit, await ausage_modes_migrated(get_current_tenant_id())):
+    states = await service.explicit_states()
+    if is_opened(
+        usage_mode_of(group),
+        switch_of(states, tool.id, tool.type),
+        await ausage_modes_migrated(get_current_tenant_id()),
+    ):
         return None
-    await service.save(tool.id, True)
-    key = f"{service.repository.prefix(bot.user_id)}{tool.id}"
+    explicit = states.get(group_key(tool.type))
+    await service.save_group(tool.type, True)
+    key = f"{service.repository.prefix(bot.user_id)}{group_key(tool.type)}"
 
     async def undo() -> None:
         if explicit is False:
-            await service.save(tool.id, False)
+            await service.save_group(tool.type, False)
             return
         async with get_async_db_session() as session:
             await session.execute(delete(Config).where(Config.key == key))

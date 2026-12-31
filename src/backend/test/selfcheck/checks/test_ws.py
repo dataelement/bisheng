@@ -438,7 +438,7 @@ async def test_ws025_web_search(fake_chat, monkeypatch, ctx):
 
 
 class FakeAvailability:
-    """The bot's personal switches, keyed by tool id."""
+    """The bot's personal switches, keyed by tool id or ``group-<id>``."""
 
     records: dict = {}
 
@@ -448,8 +448,8 @@ class FakeAvailability:
     async def explicit_states(self):
         return dict(self.records)
 
-    async def save(self, tool_id, enabled):
-        self.records[tool_id] = enabled
+    async def save_group(self, group_id, enabled):
+        self.records[f"group-{group_id}"] = enabled
 
 
 @pytest.fixture
@@ -480,18 +480,18 @@ async def test_ws025_switches_a_user_selectable_web_search_on_for_the_run(
     fake_chat.events = [{"type": "tool_call", "data": {}}, {"type": "text", "data": {"text": "新闻w1"}}]
 
     assert await chat.ws_025_web_search(ctx) is None
-    assert FakeAvailability.records == {9: True}
+    assert FakeAvailability.records == {"group-16": True}
     assert ctx.kinds()[0] == "tool_availability"
     await ctx.cleanups[0][2]()
     assert len(deleted) == 1  # the record the check wrote is removed, so the bot is back to "never switched"
 
 
 async def test_ws025_restores_a_switch_the_bot_had_turned_off(web_search_group, fake_chat, monkeypatch, ctx):
-    FakeAvailability.records = {9: False}
+    FakeAvailability.records = {"group-16": False}
     undo = await chat.open_tool_for_bot(ctx.bot, SimpleNamespace(id=9, type=16))
-    assert FakeAvailability.records == {9: True}
+    assert FakeAvailability.records == {"group-16": True}
     await undo()
-    assert FakeAvailability.records == {9: False}
+    assert FakeAvailability.records == {"group-16": False}
 
 
 @pytest.mark.parametrize("flags", [{"default_checked": 1}, {"auto_enabled": 1}])

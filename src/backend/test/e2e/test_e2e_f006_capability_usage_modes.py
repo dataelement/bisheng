@@ -16,7 +16,7 @@ migration (WS-038). Needs:
   E2E_F006_PLAN=1                 optional: the deployment includes S3's plan_run_tools (T303)
 
 Only two settings change: the calculator group's usage mode in the root tenant and the
-user's own switch for the calculator. The fixture writes both back, also on failure;
+user's own switch for that group (F030). The fixture writes both back, also on failure;
 the user's switch is restored to its last explicit value (an API cannot delete it).
 """
 
@@ -78,7 +78,9 @@ class Env:
         """The user's capability-center row of the calculator, or None when it is not listed."""
         caps = assert_resp_200(await self.client.get(f"{API_BASE}/dsh/capabilities", headers=self.user))
         assert caps["usage_modes_migrating"] is False, "run after the upgrade migration finished (WS-038)"
-        return next((row for row in caps["items"] if row.get("tool_key") == TOOL_KEY), None)
+        return next(
+            (row for row in caps["items"] if any(tool["tool_key"] == TOOL_KEY for tool in row.get("tools") or [])), None
+        )
 
     async def switch(self, enabled: bool) -> None:
         row = await self.row()
@@ -86,7 +88,7 @@ class Env:
         resp = await self.client.put(
             f"{API_BASE}/dsh/capabilities/{row['resource_id']}/availability",
             headers=self.user,
-            json={"enabled": enabled},
+            json={"enabled": enabled, "scope": "group"},
         )
         assert_resp_200(resp)
 
@@ -191,7 +193,7 @@ async def test_tc044_ac24_default_keeps_an_explicit_off(env):
 
 async def test_ac49_the_capability_center_never_lists_knowledge_retrieval(env):
     caps = assert_resp_200(await env.client.get(f"{API_BASE}/dsh/capabilities", headers=env.user))
-    assert all(row.get("tool_key") != KNOWLEDGE_KEY for row in caps["items"])
+    assert all(tool["tool_key"] != KNOWLEDGE_KEY for row in caps["items"] for tool in row.get("tools") or [])
 
 
 # -- desktop knowledge retrieval: TC-CAP-078 (AC-49) ---------------------------------------------

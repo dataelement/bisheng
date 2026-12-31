@@ -27,10 +27,11 @@ interface SkillCenterPaneProps {
   uploadOpen: boolean;
   onUploadOpenChange: (open: boolean) => void;
   onSearchClear?: () => void;
-  /** Enterprise rows the caller renders under this list (tools on the 全部 tab). */
-  extraProvidedCount?: number;
+  /** 全部 tab only: this list is an overview, and this opens the full one. The page also
+   *  reports an empty search itself, because its tools may still match. */
+  onShowAllSkills?: () => void;
 }
-export function SkillCenterPane({ search, uploadOpen, onUploadOpenChange: setUploadOpen, onSearchClear, extraProvidedCount }: SkillCenterPaneProps) {
+export function SkillCenterPane({ search, uploadOpen, onUploadOpenChange: setUploadOpen, onSearchClear, onShowAllSkills }: SkillCenterPaneProps) {
   const localize = useLocalize();
   const { showToast } = useToastContext();
   const { canUpload, platform, personal, mutation, personalCount, enterpriseCount } = useSkillCenter();
@@ -122,9 +123,9 @@ export function SkillCenterPane({ search, uploadOpen, onUploadOpenChange: setUpl
         <SkillList
           skills={filtered}
           sort={sort}
-          createdCount={personalCount}
-          providedCount={enterpriseCount}
-          extraProvidedCount={extraProvidedCount}
+          createdCount={keyword ? undefined : personalCount}
+          providedCount={keyword ? undefined : enterpriseCount}
+          onShowAll={keyword ? undefined : onShowAllSkills}
           pendingIds={pendingIds}
           onSelect={(skill) => updateParams(String(skill.id))}
           onToggle={handleToggle}
@@ -132,7 +133,7 @@ export function SkillCenterPane({ search, uploadOpen, onUploadOpenChange: setUpl
             <p className="px-2 py-3 text-body-sm text-text-3">{localize('com_skill_center_empty_hint')}</p>
           )}
         />
-      ) : (
+      ) : onShowAllSkills && keyword ? null : (
         <div className="flex flex-1 items-center justify-center py-10">
           <StateView
             title={localize({

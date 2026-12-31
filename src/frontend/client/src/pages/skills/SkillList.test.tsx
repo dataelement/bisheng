@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import type { SkillRecord } from '~/components/Skills/types';
 import { SkillList } from './SkillList';
 
@@ -63,10 +63,26 @@ it('keeps the other switches usable while one toggle is saving', () => {
   expect(switches[2]).toBeEnabled();
 });
 
-it('counts the rows the caller appends to the enterprise group', () => {
-  const provided = rows.map((row) => ({ ...row, source: 'platform' as const }));
-  render(<SkillList skills={provided} sort="name" providedCount={3} extraProvidedCount={41} onSelect={() => undefined} onToggle={() => undefined} />);
-  expect(screen.getByRole('heading', { level: 2, name: /com_skill_center_group_platform/ })).toHaveTextContent('· 44');
+it('shows the first eight enterprise skills on the overview and opens the rest on request (F030 AC-05)', () => {
+  const provided = Array.from({ length: 9 }, (_, index) => ({
+    ...skill({ id: index + 1, displayName: `Skill ${index}`, updatedAt: '2026-01-01T00:00:00' }), source: 'platform' as const,
+  }));
+  const showAll = jest.fn();
+  const view = render(<SkillList skills={provided} sort="name" onShowAll={showAll} onSelect={() => undefined} onToggle={() => undefined} />);
+  expect(names()).toHaveLength(8);
+  expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('· 9');
+  fireEvent.click(screen.getByRole('button', { name: 'com_skill_center_show_all' }));
+  expect(showAll).toHaveBeenCalledTimes(1);
+
+  view.rerender(<SkillList skills={provided.slice(0, 8)} sort="name" onShowAll={showAll} onSelect={() => undefined} onToggle={() => undefined} />);
+  expect(screen.queryByRole('button', { name: 'com_skill_center_show_all' })).not.toBeInTheDocument();
+  view.rerender(<SkillList skills={provided} sort="name" onSelect={() => undefined} onToggle={() => undefined} />);
+  expect(names()).toHaveLength(9);
+});
+
+it('leaves the source to the group title (F030 AC-03)', () => {
+  render(<SkillList skills={rows.slice(0, 1)} sort="name" onSelect={() => undefined} onToggle={() => undefined} />);
+  expect(screen.getByText('Fixture3582826126').textContent).toBe('Fixture3582826126');
 });
 
 it('disables an enterprise skill covered by a personal skill', () => {

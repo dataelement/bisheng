@@ -11,7 +11,7 @@ from bisheng.common.models.config import Config
 from bisheng.core.context.tenant import current_tenant_id, set_current_tenant_id
 from bisheng.tool.domain.repositories import user_availability as repository_module
 from bisheng.tool.domain.repositories.user_availability import UserToolAvailabilityRepository
-from bisheng.tool.domain.services.user_availability import manages_availability
+from bisheng.tool.domain.services.user_availability import UserToolAvailabilityService, manages_availability
 
 
 @pytest.fixture
@@ -60,6 +60,21 @@ async def test_availability_persists_and_isolates_accounts_and_tenants(availabil
     await store.save(7, 38, True)
     assert await store.explicit_states(7) == {38: True}
     assert store.explicit_states_sync(7) == {38: True}
+
+
+async def test_group_record_is_read_with_the_tool_records_and_survives_the_upgrade_cleanup(availability_store):
+    """F030: same prefix, one query; the F006 cleanup only touches records of tool ids."""
+    from datetime import datetime, timedelta
+
+    store = availability_store
+    await store.save(7, 38, True)
+    await UserToolAvailabilityService(7, store).save_group(38, True)
+    assert await store.explicit_states(7) == {38: True, "group-38": True}
+    assert store.explicit_states_sync(7) == {38: True, "group-38": True}
+    async with repository_module.get_async_db_session() as session:
+        assert await store.adelete_true_where(session, {38}, datetime.now() + timedelta(days=2), 99) == 1
+        await session.commit()
+    assert await store.explicit_states(7) == {"group-38": True}
 
 
 async def test_explicit_states_sync_reads_all_tools_in_one_query(availability_store):
