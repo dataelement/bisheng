@@ -51,6 +51,24 @@ webhooks:
     timeoutSeconds: {{ $context.Values.admission.timeoutSeconds }}
     namespaceSelector:
       matchLabels: {runtime.bisheng.io/installation: {{ $context.Values.execution.installationId }}}
+{{- if and (eq $name "resources") $context.Values.execution.pullSecret }}
+    # DeleteCollection can omit request.name. Check the stored Secret, and both versions on update.
+    matchConditions:
+      - name: exclude-operator-pull-secret
+        expression: >-
+          !(
+            request.resource.resource == 'secrets' &&
+            request.namespace == {{ $context.Values.execution.namespace | toJson }} &&
+            request.userInfo.username != {{ printf "system:serviceaccount:%s:%s" $context.Values.services.namespace $context.Values.services.managerAccount | toJson }} &&
+            (request.operation == 'CREATE' || oldObject != null) &&
+            (request.operation == 'DELETE' || object != null) &&
+            [oldObject, object].all(s, s == null || (
+              s.metadata.name == {{ $context.Values.execution.pullSecret | toJson }} &&
+              has(s.type) && s.type == 'kubernetes.io/dockerconfigjson' &&
+              (!has(s.metadata.labels) || !('runtime.bisheng.io/resource' in s.metadata.labels))
+            ))
+          )
+{{- end }}
     clientConfig:
       caBundle: {{ $caBundle | quote }}
       service:

@@ -698,6 +698,47 @@ def test_mixed_external_schema_never_initialized_in_owned_mysql(tmp_path, values
     )
 
 
+def test_only_execution_pull_secret_has_an_admission_exception(tmp_path, values):
+    def webhooks():
+        return next(
+            row["webhooks"]
+            for row in render(tmp_path, values)
+            if row["kind"] == "ValidatingWebhookConfiguration"
+        )
+
+    values["runtime"]["services"] = {
+        "pullSecret": "control-registry",
+        "managerAccount": "my-manager",
+    }
+    assert all("matchConditions" not in hook for hook in webhooks())
+
+    values["runtime"]["execution"] = {
+        "namespace": "custom-apps",
+        "pullSecret": "apps-registry",
+    }
+    resources, status = webhooks()
+    assert resources["name"].startswith("resources.")
+    assert resources["failurePolicy"] == status["failurePolicy"] == "Fail"
+    assert "secrets" in resources["rules"][0]["resources"]
+    assert "matchConditions" not in status
+    (condition,) = resources["matchConditions"]
+    assert condition["name"] == "exclude-operator-pull-secret"
+    expression = condition["expression"]
+    assert expression.startswith("!(")
+    assert "control-registry" not in expression
+    assert "request.resource.resource == 'secrets'" in expression
+    assert 'request.namespace == "custom-apps"' in expression
+    assert (
+        'request.userInfo.username != "system:serviceaccount:test:my-manager"'
+        in expression
+    )
+    # Namespace cleanup may omit request.name. Rotation must check both versions.
+    assert "[oldObject, object].all(" in expression
+    assert 's.metadata.name == "apps-registry"' in expression
+    assert "s.type == 'kubernetes.io/dockerconfigjson'" in expression
+    assert "!('runtime.bisheng.io/resource' in s.metadata.labels)" in expression
+
+
 def test_internal_tls_verifies_with_platform_ca(tmp_path, values):
     objects = render(tmp_path, values)
     secret = next(
