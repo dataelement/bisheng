@@ -22,7 +22,15 @@ from scripts import set_space_owner as script
 async def db(monkeypatch):
     engine = create_async_engine("sqlite+aiosqlite://")
     metadata = MetaData()
-    for model in (script.Knowledge, script.KnowledgeFile, script.SpaceChannelMember, script.User, script.UserTenant):
+    for model in (
+        script.Knowledge,
+        script.KnowledgeFile,
+        script.SpaceChannelMember,
+        script.User,
+        script.UserTenant,
+        script.recycle.Entry,
+        script.recycle.Member,
+    ):
         # Avoid dialect-specific server defaults in the SQLite fixture.
         Table(
             model.__tablename__,
@@ -78,7 +86,7 @@ async def db(monkeypatch):
         source = sources.canonicalize_source(
             source_id=1,
             subject_type="user",
-            subject_id="1",
+            subject_id=str(getattr(row, "user_id", 1)),
             source_type="CREATOR",
             source_ref=f"{kind}:{row.id}",
             protected=True,
@@ -219,5 +227,149 @@ async def test_preview_requests_business_resource_adapters(monkeypatch, kind):
 
     monkeypatch.setattr(script, "maintenance_runtime", maintenance_runtime)
     monkeypatch.setattr(script, "transfer", AsyncMock())
-    args = SimpleNamespace(kind=kind, resource_id=11, employee_no="00007", apply=False)
+    args = SimpleNamespace(
+        kind=kind, resource_id=11, employee_no="00007", apply=False, recursive=True, previous_owner_id=1
+    )
     assert await script._run(args) == 0
+    assert script.transfer.await_args.kwargs["recursive"]
+    assert script.transfer.await_args.kwargs["previous_owner_id"] == 1
+
+
+@pytest.fixture
+async def tree(db, monkeypatch):
+    session, project = db
+    runtime, _ = await script._context("folder", SimpleNamespace(id=11), 2)
+    modes = {}
+
+    def register(kind, rid, parent, mode="INHERIT"):
+        modes[1, kind, str(rid)] = SimpleNamespace(
+            resource_type=kind,
+            resource_id=str(rid),
+            tenant_id=1,
+            projection_state="CURRENT",
+            mode=mode,
+            version=3,
+            parent_type="knowledge_space" if parent == 10 else "folder",
+            parent_id=str(parent),
+        )
+
+    register("knowledge_space", 10, None, "CUSTOM")
+    register("folder", 11, 10, "CUSTOM")
+    register("folder", 12, 10)
+    async with session() as s:
+        for rid, path, owner, is_dir, mode in [
+            (13, "/11", 1, True, "INHERIT"),
+            (14, "/11/13", 1, False, "INHERIT"),
+            (15, "/11", 1, True, "CUSTOM"),
+            (16, "/11/15", 1, False, "INHERIT"),
+            (17, "/11", 1, False, "CUSTOM"),
+            (18, "/11", 5, False, "INHERIT"),
+            (19, "/11", 5, True, "INHERIT"),
+            (20, "/11/19", 1, False, "INHERIT"),
+            (21, "/11", 1, True, "INHERIT"),
+            (22, "/11", 1, False, "INHERIT"),
+        ]:
+            register("folder" if is_dir else "knowledge_file", rid, int(path.split("/")[-1]), mode)
+            s.add(
+                script.KnowledgeFile(
+                    id=rid,
+                    tenant_id=1,
+                    knowledge_id=10,
+                    user_id=owner,
+                    user_name="old",
+                    file_name=str(rid),
+                    file_level_path=path,
+                    file_type=0 if is_dir else 1,
+                    status=8 if rid == 21 else 2,
+                    file_size=123,
+                    file_source="space_upload",
+                )
+            )
+        s.add(script.recycle.Entry(id=1, tenant_id=1, space_id=10, resource_id=22, state="trashed"))
+        s.add(script.recycle.Member(entry_id=1, tenant_id=1, space_id=10, resource_id=22, file_type=1))
+        await s.commit()
+
+    async def snapshots(keys):
+        return {key: modes[key] for key in keys if key in modes}
+
+    runtime.get_permission_snapshots = snapshots
+    monkeypatch.setattr(script.recycle, "get_async_db_session", session)
+    return session, project, modes
+
+
+async def test_recursive_inherited_chain_only(tree, capsys):
+    session, project, modes = tree
+    del modes[1, "knowledge_file", "16"]  # Never inspect a custom subtree.
+    await script.transfer("folder", 11, "00002", recursive=True, apply=False)
+    assert "folders=1 files=2 bytes=246 space_quota_bytes=246" in capsys.readouterr().out
+    project.assert_not_awaited()
+    async with session() as s:
+        assert (await s.get(script.KnowledgeFile, 14)).user_id == 1
+    await script.transfer("folder", 11, "00002", recursive=True, apply=True)
+    assert project.await_count == 4
+    assert project.await_args.args[0].target.resource_id == "11"
+    async with session() as s:
+        for rid in range(11, 23):
+            row = await s.get(script.KnowledgeFile, rid)
+            if rid in (11, 13, 14, 20):
+                assert (row.user_id, row.user_name) == (2, "u2")
+            else:
+                assert row.user_id == (5 if rid in (18, 19) else 1)
+
+
+async def test_recursive_space_stops_at_custom_root(tree):
+    session, project, _ = tree
+    await script.transfer("knowledge_space", 10, "00002", recursive=True, apply=True)
+    assert project.await_count == 2
+    async with session() as s:
+        assert (await s.get(script.KnowledgeFile, 11)).user_id == 1
+        assert (await s.get(script.KnowledgeFile, 12)).user_id == 2
+
+
+async def test_already_transferred_root_requires_explicit_previous_owner(tree):
+    _, project, _ = tree
+    await script.transfer("folder", 11, "00002", apply=True)
+    with pytest.raises(script.InvalidTarget):
+        await script.transfer("folder", 11, "00002", recursive=True, apply=True)
+    for _ in range(2):
+        await script.transfer("folder", 11, "00002", recursive=True, previous_owner_id=1, apply=True)
+    assert project.await_count == 4
+
+
+async def test_no_write_on_missing_mode_or_wrong_owner(tree):
+    _, project, modes = tree
+    with pytest.raises(script.InvalidTarget):
+        await script.transfer("folder", 11, "00002", recursive=True, previous_owner_id=5, apply=True)
+    del modes[1, "knowledge_file", "14"]
+    with pytest.raises(script.InvalidTarget):
+        await script.transfer("folder", 11, "00002", recursive=True, apply=True)
+    project.assert_not_awaited()
+
+
+async def test_retry_after_partial_failure(tree):
+    session, project, _ = tree
+    project.side_effect = [None, RuntimeError("offline")]
+    with pytest.raises(RuntimeError, match="stopped"):
+        await script.transfer("folder", 11, "00002", recursive=True, apply=True)
+    async with session() as s:
+        assert (await s.get(script.KnowledgeFile, 11)).user_id == 1
+        assert (await s.get(script.KnowledgeFile, 20)).user_id == 2
+    project.side_effect = None
+    await script.transfer("folder", 11, "00002", recursive=True, apply=True)
+    assert project.await_count == 5
+
+
+async def test_stop_when_parent_switches_to_custom_during_apply(tree, monkeypatch):
+    _, project, modes = tree
+    original = script._child
+
+    async def switch_parent(*args, apply):
+        if apply:
+            key = (1, "folder", "19")
+            modes[key] = SimpleNamespace(**{**vars(modes[key]), "mode": "CUSTOM", "version": 4})
+        await original(*args, apply=apply)
+
+    monkeypatch.setattr(script, "_child", switch_parent)
+    with pytest.raises(RuntimeError, match="stopped"):
+        await script.transfer("folder", 11, "00002", recursive=True, apply=True)
+    project.assert_not_awaited()

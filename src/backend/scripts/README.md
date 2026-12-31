@@ -352,8 +352,30 @@ bash scripts/set_space_owner.sh folder 456 00007 --apply
 
 Department spaces use the space admin binding and retain the historical creator.
 Other spaces and folders transfer the protected creator grant. Independent grants
-and inheritance mode are preserved. Children are not rewritten, but inherited
-access can change. Use an active account in the same tenant. Exit 1 means invalid
+and inheritance mode are preserved. By default only the selected resource changes.
+
+Add `--recursive` to transfer inherited files and folders owned by the original
+owner (the previous space admin for department spaces). A custom child and its
+entire subtree are excluded. An inherited folder owned by another user is
+preserved but its inherited children are still checked. Recycled and deleting
+items are excluded. For an already transferred root, supply the verified old
+numeric user ID with `--previous-owner-id`. The script cannot infer historical
+ownership from a root that has already changed.
+
+```bash
+bash scripts/set_space_owner.sh folder 456 00007 --recursive
+bash scripts/set_space_owner.sh folder 456 00007 --recursive --apply
+# Preview catch-up only after the root was already transferred from user 42.
+bash scripts/set_space_owner.sh folder 456 00007 --recursive --previous-owner-id 42
+```
+
+Check the IDs and totals. File ownership also affects uploader attribution,
+personal space upload usage (`space_quota_bytes`) and failed file visibility.
+Separate grants may still allow the previous owner access. No file content is
+rewritten. Avoid concurrent uploads, moves, deletions or permission changes.
+Each run plans against current data. Writes commit per item, descendants first,
+root last. A failure can leave a partial transfer. Preview again and retry with
+the same arguments after resolving any error. Use an active account in the same tenant. Exit 1 means invalid
 input/target, 2 means runtime failure. SQL and permission projection have separate
 commit points. After a failure inspect the preview and retry the same handover
 after restoring service. Do not directly edit OpenFGA.
