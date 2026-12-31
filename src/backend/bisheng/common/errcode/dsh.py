@@ -487,3 +487,19 @@ DSH_ERROR_TYPES = (
     DshMobileLoggedInElsewhereError,
 )
 ERROR_BY_CLIENT_CODE = {error.ClientCode: error for error in DSH_ERROR_TYPES}
+
+
+class DshUpdateMissingError(BaseErrorCode):
+    Code: int = 26179
+    Msg: str = "当前企业暂无匹配的客户端版本。请联系管理员"
+    HttpStatus: int = 404
+    ClientCode: str = "update_not_found"
+    ErrorType: str = "invalid_request_error"
+
+
+class DshUpdateUnavailableError(BaseErrorCode):
+    Code: int = 26178
+    Msg: str = "客户端安装包存储不可用或完整性校验失败"
+    HttpStatus: int = 503
+    ClientCode: str = "update_unavailable"
+    ErrorType: str = "server_error"

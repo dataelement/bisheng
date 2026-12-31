@@ -1,4 +1,66 @@
 {
+  "com_library": {
+    "writeDenied": "你没有向此知识空间或目录写入文件的权限，请选择其他位置。",
+    "uploadLimit": "文件超出上传限制，请检查文件大小和个人剩余存储空间。",
+    "tenantLimit": "企业存储空间不足，请联系管理员调整额度。",
+    "storageLimit": "存储空间不足，请联系管理员。",
+    "parseFailed": "已加入，解析失败",
+    "parseTimeout": "已加入，解析超时",
+    "contentViolation": "已加入，内容违规",
+    "title": "资料库",
+    "private": "仅本人可见",
+    "hint": "对话文件自动保存在云端，工作文件确认上传后显示在这里。",
+    "search": "搜索文件名",
+    "source": "来源",
+    "filter": "来源筛选，当前{{source}}",
+    "all": "全部来源",
+    "chat": "对话",
+    "work": "工作",
+    "modified": "修改时间",
+    "actions": "操作",
+    "download": "下载 {{name}}",
+    "more": "更多操作 {{name}}",
+    "open": "查看原会话",
+    "copy": "加入知识空间",
+    "hide": "从资料库移除",
+    "remove": "移除云端副本",
+    "hideHint": "移除后仍可在原会话下载，不会释放存储空间。",
+    "removeHint": "移除后，其他设备将无法再下载此副本。电脑原件和已加入知识空间的副本不受影响。",
+    "noMatch": "未找到匹配文件",
+    "empty": "还没有文件",
+    "emptyWork": "暂无工作文件",
+    "emptyChat": "暂无对话文件",
+    "chatHint": "对话中生成的文件会自动出现在这里。",
+    "workHint": "企业开通工作文件存储后，从桌面端上传的文件会显示在这里。",
+    "viewAll": "查看全部文件",
+    "clear": "清空筛选",
+    "loadMore": "加载更多",
+    "loaded": "已加载 {{n}} 个文件",
+    "count": "共 {{n}} 个文件",
+    "usage": "个人存储空间 {{used}} / {{total}}",
+    "viewUsage": "查看用量",
+    "syncing": "正在收录历史对话文件。",
+    "refresh": "刷新列表",
+    "partial": "部分历史文件暂时无法加载。",
+    "login": "登录已失效，请重新登录。",
+    "denied": "你没有执行此操作的权限。",
+    "unavailable": "文件已失效或无法访问。",
+    "changed": "文件已更新，请刷新后重试。",
+    "failed": "操作失败，请稍后重试。",
+    "retryTask": "重查进度",
+    "copying": "正在加入",
+    "approving": "待审批",
+    "committed": "已加入",
+    "rejected": "审批未通过",
+    "copyFailed": "加入失败",
+    "loadFailed": "暂时无法加载资料库。"
+  },
+  "desktopDownload": {
+    "choose": "选择系统和架构",
+    "missing": "暂无匹配安装包，请联系管理员。",
+    "unavailable": "暂时无法下载，请稍后重试。",
+    "close": "关闭"
+  },
   "knowledgeProcessing": {
     "conflict": {
       "file_parsing": "该文件正在解析中，请等本次解析结束后再操作。解析完成前不能重新解析或重新切分。",
@@ -2639,6 +2701,7 @@
   "com_ui_ai_thinking": "AI 正在思考",
   "com_ui_copy": "复制",
   "com_storage_quota": {
+    "library_usage": "其中资料库已用 {{used}}",
     "title": "个人存储空间",
     "usage": "已使用 {{0}} / {{1}}",
     "unlimited": "不限",
@@ -3015,6 +3078,15 @@
   "com_system_notice": {
     "title": "系统通知"
   },
+  "chatDiagnostics": {
+    "title": "白屏诊断",
+    "hint": "在本机记录最近 30 秒的会话 ID、运行状态和页面布局，不含聊天正文。白屏时，点击输入框上方的「保存现场」导出日志。",
+    "save": "保存现场",
+    "copy": "复制上次日志",
+    "downloadFailed": "无法下载，请复制上次日志。",
+    "copyFailed": "复制失败，请重试。",
+    "settingFailed": "无法保存诊断设置，请检查本地存储权限。"
+  },
   "dshChat": {
     "loadMoreKnowledge": "加载更多",
     "uploadDescription": "添加本地文件到当前对话",
@@ -3178,6 +3250,7 @@
     "toolStopped": "{{name}}已停止"
   },
   "runComposer": {
+    "contentAudit": "企业会记录你的输入和模型回复。",
     "stoppedPlaceholder": "已停止。说一句话就能接着做",
     "runningPlaceholder": "回答进行中，可随时补充，按 Enter 发送",
     "stopFailed": "没能停下来，请再试一次",

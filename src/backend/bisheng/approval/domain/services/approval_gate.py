@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Awaitable, Callable
+from contextlib import asynccontextmanager
 from typing import Any
 
 from loguru import logger
@@ -24,6 +25,7 @@ from bisheng.approval.domain.schemas.approval_center_schema import (
     ApprovalGateRequest,
     ApprovalGateResult,
 )
+from bisheng.approval.domain.services.approval_outbox_service import ApprovalOutboxService
 from bisheng.common.errcode.approval import ApprovalExecutionFailedError, ApprovalScenarioDisabledError
 from bisheng.database.constants import DefaultRole
 from bisheng.database.models.audit_log import AuditLogDao
@@ -115,18 +117,52 @@ class ApprovalGate:
         self.instance_repository = instance_repository
         self.route_matcher = route_matcher or self._match_first_route
 
-    async def request_or_pass(self, req: ApprovalGateRequest) -> ApprovalGateResult:
+    async def request_or_pass(
+        self,
+        req: ApprovalGateRequest,
+        *,
+        prepare_instance: Callable[[Any], Awaitable[None]] | None = None,
+        pass_executor: Callable[[ApprovalOutbox], Awaitable[tuple[bool, str | None]]] | None = None,
+    ) -> ApprovalGateResult:
         duplicate = await self.instance_repository.find_duplicate_active_instance(
             tenant_id=req.tenant_id,
             scenario_code=req.scenario_code,
             business_key=req.business_key,
             applicant_user_id=req.applicant_user_id,
+            include_approved=prepare_instance is not None and pass_executor is not None,
         )
         if duplicate:
+            if duplicate.status == ApprovalInstanceStatus.APPROVED and pass_executor is not None:
+                # A crash after commit but before claim leaves a durable, unclaimed pass.
+                records = await self.instance_repository.list_outbox(duplicate.id)
+                if duplicate.flow_version_id is not None or len(records) != 1:
+                    raise ApprovalExecutionFailedError()
+                record = records[0]
+                if (
+                    record.tenant_id != req.tenant_id
+                    or record.handler_key != req.scenario_code
+                    or record.payload_snapshot != duplicate.payload_snapshot
+                    or duplicate.business_resource_id != req.business_resource_id
+                    or duplicate.business_resource_type != req.business_resource_type
+                    or record.status != ApprovalOutboxStatus.PENDING
+                ):
+                    raise ApprovalExecutionFailedError()
+                service = ApprovalOutboxService(instance_repository=self.instance_repository)
+                if not await service.execute_outbox(outbox_id=record.id, executor=pass_executor):
+                    raise ApprovalExecutionFailedError()
+                return ApprovalGateResult(decision=ApprovalGateDecision.PASS, instance_id=duplicate.id)
             return ApprovalGateResult(
                 decision=self._decision_from_instance_status(duplicate.status),
                 instance_id=duplicate.id,
             )
+
+        @asynccontextmanager
+        async def submission(row):
+            if prepare_instance is None:
+                yield await self.instance_repository.create_instance(row), self.instance_repository
+            else:
+                async with self.instance_repository.submission_transaction(row, prepare=prepare_instance) as pair:
+                    yield pair
 
         handler = await self.registry.get_handler(req.scenario_code)
         detail_snapshot = await handler.build_detail(req)
@@ -158,6 +194,7 @@ class ApprovalGate:
             matched_route = None
         if not matched_route:
             return await self._create_exception_result(
+                submission=submission,
                 req=req,
                 scenario_name=scenario.scenario_name,
                 handler_key=req.scenario_code,
@@ -167,7 +204,7 @@ class ApprovalGate:
             )
 
         if matched_route.route_type == "pass":
-            instance = await self.instance_repository.create_instance(
+            async with submission(
                 ApprovalInstance(
                     tenant_id=req.tenant_id,
                     scenario_code=req.scenario_code,
@@ -186,19 +223,26 @@ class ApprovalGate:
                     detail_snapshot=detail_snapshot,
                     route_rule_id=getattr(matched_route, "id", None),
                 )
-            )
-            # PASS route still needs to execute the business handler via outbox
-            outbox = await self.instance_repository.create_outbox(
-                ApprovalOutbox(
-                    tenant_id=req.tenant_id,
-                    instance_id=instance.id,
-                    handler_key=req.scenario_code,
-                    status=ApprovalOutboxStatus.PENDING,
-                    payload_snapshot=req.payload_snapshot,
+            ) as (instance, writer):
+                # PASS route still needs to execute the business handler via outbox
+                outbox = await writer.create_outbox(
+                    ApprovalOutbox(
+                        tenant_id=req.tenant_id,
+                        instance_id=instance.id,
+                        handler_key=req.scenario_code,
+                        status=ApprovalOutboxStatus.PENDING,
+                        payload_snapshot=req.payload_snapshot,
+                    )
                 )
-            )
-            if not req.defer_dispatch:
+            # A synchronous executor claims the same durable outbox as a worker.
+            # App publishing defers dispatch until its version row is committed.
+            execution_failed = False
+            if pass_executor is not None:
+                service = ApprovalOutboxService(instance_repository=self.instance_repository)
+                execution_failed = not await service.execute_outbox(outbox_id=outbox.id, executor=pass_executor)
+            elif not req.defer_dispatch:
                 self._dispatch_outbox_task(outbox.id)
+
             await AuditLogDao.ainsert_v2(
                 tenant_id=req.tenant_id,
                 operator_id=0,
@@ -212,12 +256,17 @@ class ApprovalGate:
                     "scenario_code": req.scenario_code,
                     "route_id": getattr(matched_route, "id", None),
                     "route_name": getattr(matched_route, "route_name", None),
+                    "execution": "deferred"
+                    if pass_executor is None
+                    else ("failed" if execution_failed else "succeeded"),
                     "payload_snapshot": req.payload_snapshot,
                 },
                 object_name=business_name,
                 note=scenario.scenario_name,
                 ip_address=req.ip_address,
             )
+            if execution_failed:
+                raise ApprovalExecutionFailedError()
             return ApprovalGateResult(
                 decision=ApprovalGateDecision.PASS,
                 instance_id=instance.id,
@@ -231,6 +280,7 @@ class ApprovalGate:
         )
         if not flow_version:
             return await self._create_exception_result(
+                submission=submission,
                 req=req,
                 scenario_name=scenario.scenario_name,
                 handler_key=req.scenario_code,
@@ -246,6 +296,7 @@ class ApprovalGate:
             approvers = await handler.resolve_approvers(first_node.approver_config, req)
         if not first_node or not approvers:
             return await self._create_exception_result(
+                submission=submission,
                 req=req,
                 scenario_name=scenario.scenario_name,
                 handler_key=req.scenario_code,
@@ -258,7 +309,7 @@ class ApprovalGate:
                 node=first_node,
             )
 
-        instance = await self.instance_repository.create_instance(
+        async with submission(
             ApprovalInstance(
                 tenant_id=req.tenant_id,
                 scenario_code=req.scenario_code,
@@ -279,34 +330,34 @@ class ApprovalGate:
                 detail_snapshot=detail_snapshot,
                 current_node_name=first_node.node_name,
             )
-        )
-        task_ids: list[int] = []
-        for approver_user_id in approvers:
-            task = await self.instance_repository.create_task(
-                ApprovalTask(
+        ) as (instance, writer):
+            task_ids: list[int] = []
+            for approver_user_id in approvers:
+                task = await writer.create_task(
+                    ApprovalTask(
+                        tenant_id=req.tenant_id,
+                        instance_id=instance.id,
+                        flow_version_id=flow_version.id,
+                        node_code=first_node.node_code,
+                        node_name=first_node.node_name,
+                        node_order=first_node.node_order,
+                        approver_user_id=approver_user_id,
+                        approver_source_type="resolved",
+                        node_mode=first_node.node_mode,
+                        status=ApprovalTaskStatus.PENDING,
+                    )
+                )
+                task_ids.append(task.id)
+            await writer.create_action_log(
+                ApprovalActionLog(
                     tenant_id=req.tenant_id,
                     instance_id=instance.id,
-                    flow_version_id=flow_version.id,
-                    node_code=first_node.node_code,
-                    node_name=first_node.node_name,
-                    node_order=first_node.node_order,
-                    approver_user_id=approver_user_id,
-                    approver_source_type="resolved",
-                    node_mode=first_node.node_mode,
-                    status=ApprovalTaskStatus.PENDING,
+                    action="submitted",
+                    operator_user_id=req.applicant_user_id,
+                    operator_user_name=req.applicant_user_name,
+                    detail={},
                 )
             )
-            task_ids.append(task.id)
-        await self.instance_repository.create_action_log(
-            ApprovalActionLog(
-                tenant_id=req.tenant_id,
-                instance_id=instance.id,
-                action="submitted",
-                operator_user_id=req.applicant_user_id,
-                operator_user_name=req.applicant_user_name,
-                detail={},
-            )
-        )
         await AuditLogDao.ainsert_v2(
             tenant_id=req.tenant_id,
             operator_id=req.applicant_user_id,
@@ -337,6 +388,7 @@ class ApprovalGate:
     async def _create_exception_result(
         self,
         *,
+        submission,
         req: ApprovalGateRequest,
         scenario_name: str,
         handler_key: str,
@@ -351,7 +403,7 @@ class ApprovalGate:
         status = ApprovalInstanceStatus.EXCEPTION
         if exception_type == ApprovalExceptionType.EXECUTE_FAILED:
             status = ApprovalInstanceStatus.EXECUTE_FAILED
-        instance = await self.instance_repository.create_instance(
+        async with submission(
             ApprovalInstance(
                 tenant_id=req.tenant_id,
                 scenario_code=req.scenario_code,
@@ -372,29 +424,29 @@ class ApprovalGate:
                 detail_snapshot=detail_snapshot,
                 current_node_name=current_node_name,
             )
-        )
-        exception_detail: dict[str, Any] = {
-            "scenario_code": req.scenario_code,
-            "business_key": req.business_key,
-            "current_node_name": current_node_name,
-        }
-        if node is not None:
-            exception_detail.update(
-                {
-                    "node_code": getattr(node, "node_code", None),
-                    "node_name": getattr(node, "node_name", None),
-                    "node_order": getattr(node, "node_order", None),
-                    "node_mode": getattr(node, "node_mode", None),
-                }
+        ) as (instance, writer):
+            exception_detail: dict[str, Any] = {
+                "scenario_code": req.scenario_code,
+                "business_key": req.business_key,
+                "current_node_name": current_node_name,
+            }
+            if node is not None:
+                exception_detail.update(
+                    {
+                        "node_code": getattr(node, "node_code", None),
+                        "node_name": getattr(node, "node_name", None),
+                        "node_order": getattr(node, "node_order", None),
+                        "node_mode": getattr(node, "node_mode", None),
+                    }
+                )
+            await writer.create_exception(
+                ApprovalException(
+                    tenant_id=req.tenant_id,
+                    instance_id=instance.id,
+                    exception_type=exception_type,
+                    detail=exception_detail,
+                )
             )
-        await self.instance_repository.create_exception(
-            ApprovalException(
-                tenant_id=req.tenant_id,
-                instance_id=instance.id,
-                exception_type=exception_type,
-                detail=exception_detail,
-            )
-        )
         # Audit the submission even when the instance lands in exception state — every
         # instance creation must leave a trace per the approval module compliance rule.
         await AuditLogDao.ainsert_v2(

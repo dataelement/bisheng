@@ -139,8 +139,10 @@ def _register_app_publish_composition() -> None:
 
 def _register_resource_reference_composition() -> None:
     from bisheng.resource_reference.composition import register
+    from bisheng.workstation.application.library_notifications import register_library
 
     register()
+    register_library()
     from bisheng.tenant.application.tenant_creation import (
         create_mounted_tenant_with_coverage,
         create_tenant_with_coverage,

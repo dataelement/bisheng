@@ -362,6 +362,79 @@ def test_unsafe_combinations_fail_before_install(tmp_path, values, override):
     assert render(tmp_path, merge(values, override), success=False)
 
 
+@pytest.mark.parametrize("gateway_enabled", [False, True])
+@pytest.mark.parametrize(
+    "reuse_values,override", [(False, None), (True, None), (True, "2300m")]
+)
+def test_desktop_zip_streams_only_on_the_upload_path(
+    tmp_path, values, monkeypatch, gateway_enabled, reuse_values, override
+):
+    if reuse_values:
+        # --reuse-values replaces chart defaults with the previous release's values.
+        chart = shutil.copytree(CHART, tmp_path / "chart")
+        defaults = chart / "values.yaml"
+        legacy = yaml.safe_load(defaults.read_text())
+        del legacy["frontend"]["proxy"]["desktopUpdateMaxBodySize"]
+        defaults.write_text(yaml.safe_dump(legacy))
+        monkeypatch.setattr(sys.modules[__name__], "CHART", chart)
+    if override:
+        values["frontend"] = {"proxy": {"desktopUpdateMaxBodySize": override}}
+    if gateway_enabled:
+        values["gateway"] = {"enabled": True, "license": {"existingSecret": "license"}}
+    documents = render(tmp_path, values)
+    nginx = next(
+        doc["data"]["default.conf"]
+        for doc in documents
+        if doc["kind"] == "ConfigMap" and "default.conf" in doc.get("data", {})
+    )
+    upload = "location ~ ^(/workspace)?/api/v1/dsh/admin/updates/releases$ {"
+    generic = "location ~ ^(/workspace)?/api(/|$) {"
+    assert nginx.index(upload) < nginx.index(generic)
+    assert "client_max_body_size 1024m;" in nginx.split(upload)[0]
+    limit = f"client_max_body_size {override or '4100m'};"
+    assert nginx.count(limit) == 1
+    block = nginx.split(upload)[1].split("}")[0]
+    assert limit in block
+    assert "proxy_request_buffering off;" in block
+    assert "proxy_buffering off;" in block
+    assert "rewrite ^/workspace(/.*)$ $1 break;" in block
+    assert ("-gateway:8080;" if gateway_enabled else "-backend:7860;") in block
+    for timeout in ("client_body_timeout", "proxy_read_timeout", "proxy_send_timeout"):
+        assert f"{timeout} 1800s;" in block
+
+
+def test_desktop_upload_route_change_rolls_gateway_and_frontend(
+    tmp_path, values, monkeypatch
+):
+    # Simulate a chart-only upgrade with the same release, values and images.
+    values["gateway"] = {"enabled": True, "license": {"existingSecret": "license"}}
+    chart = shutil.copytree(CHART, tmp_path / "chart")
+    monkeypatch.setattr(sys.modules[__name__], "CHART", chart)
+
+    def checksums():
+        return {
+            key: value
+            for doc in render(tmp_path, values)
+            if doc["kind"] == "Deployment"
+            for key, value in doc["spec"]["template"]["metadata"]
+            .get("annotations", {})
+            .items()
+            if key in {"checksum/gateway", "checksum/nginx"}
+        }
+
+    before = checksums()
+    for name in ("gateway.yaml", "configmap-nginx.yaml"):
+        template = chart / "templates" / name
+        template.write_text(
+            template.read_text().replace(
+                "/dsh/admin/updates/releases", "/dsh/admin/updates/old"
+            )
+        )
+    after = checksums()
+    assert before["checksum/gateway"] != after["checksum/gateway"]
+    assert before["checksum/nginx"] != after["checksum/nginx"]
+
+
 def test_gateway_enabled_has_matching_initialization_and_license_binding(
     tmp_path, values
 ):
@@ -394,6 +467,14 @@ def test_gateway_enabled_has_matching_initialization_and_license_binding(
         gateway = application["spring"]["cloud"]["gateway"]
         routes = {route["id"]: route for route in gateway["routes"]}
         http, mobile = routes["bisheng-http"], routes["bisheng-dsh-mobile-ws"]
+        upload = routes["bisheng-dsh-update-upload"]
+        assert upload["order"] < http.get("order", 0)
+        assert upload["uri"] == http["uri"]
+        assert upload["predicates"] == [
+            "Path=/api/v1/dsh/admin/updates/releases",
+            "Method=POST",
+        ]
+        assert not upload.get("filters")
         assert len(http["predicates"]) == 1
         assert mobile["order"] < http.get("order", 0)
         assert mobile["uri"].startswith("ws://")

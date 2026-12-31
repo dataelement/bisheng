@@ -38,6 +38,23 @@ export type AuditModeSnapshot = {
   version: number;
   content_available?: boolean;
 };
+export type DepartmentAuditMode = AuditMode | "INHERIT";
+export type AuditDepartmentChange = { department_id: number; mode: DepartmentAuditMode };
+export type AuditDepartment = {
+  department_id: number;
+  parent_id: number | null;
+  name: string;
+  has_children: boolean;
+  configured_mode: DepartmentAuditMode;
+  effective_mode: AuditMode;
+  inherited_from: { type: "DEPARTMENT" | "TENANT"; id: number } | null;
+  path: { department_id: number; name: string }[];
+};
+export type AuditDepartmentPage = {
+  version: number;
+  items: AuditDepartment[];
+  next_cursor: string | null;
+};
 export type AuditUserOption = { user_id: number; user_name: string };
 export type AuditModelOption = { id: number; name: string };
 export type AuditUserPage = { data: AuditUserOption[]; total: number };

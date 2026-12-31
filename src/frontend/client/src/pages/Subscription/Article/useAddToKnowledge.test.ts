@@ -54,19 +54,19 @@ async function picker(mode: Mode = "channel_sync") {
     onSyncSelect,
     mode,
     articleId: "article-1",
-    dataSourceApi: jest.fn().mockResolvedValue([{ id: "10", name: "Space" }]),
+    dataSourceApi: jest.fn().mockResolvedValue([{ id: "10", name: "Space" }, { id: "20", name: "Second" }]),
   };
   const hook = renderHook(
     ({ open }) => useAddToKnowledge({ ...props, open }, (key) => key, showToast),
     { initialProps: { open: true } },
   );
-  await waitFor(() => expect(hook.result.current.displayTree[0]?.id).toBe("10"));
+  await waitFor(() => expect(hook.result.current.displayTree[0]?.spaceId).toBe("10"));
   return { ...hook, onSyncSelect, onOpenChange, showToast };
 }
 
 type Picker = Awaited<ReturnType<typeof picker>>;
 
-async function addDraft(value: Picker, parent = "10", level = 1) {
+async function addDraft(value: Picker, parent = value.result.current.displayTree[0].id, level = 1) {
   await act(async () => value.result.current.handleAddFolder(parent, level, "10"));
   const id = value.result.current.selectedId;
   if (!id) throw new Error("Expected a newly selected folder draft");
@@ -136,7 +136,7 @@ it("ignores an old response after reopen even when both drafts have the same tim
   act(() => value.result.current.handleOpenChange(false));
   value.rerender({ open: false });
   value.rerender({ open: true });
-  await waitFor(() => expect(value.result.current.displayTree[0]?.id).toBe("10"));
+  await waitFor(() => expect(value.result.current.displayTree[0]?.spaceId).toBe("10"));
   const newId = await addDraft(value);
   expect(newId).toBe(id);
   let newSave!: Promise<void>;
@@ -165,7 +165,7 @@ it("uses the real persisted parent when creating a nested folder", async () => {
 
 it("still confirms an existing space without creating a folder", async () => {
   const value = await picker();
-  act(() => value.result.current.handleSelect("10"));
+  act(() => value.result.current.handleSelect(value.result.current.displayTree[0].id));
   expect(value.result.current.canConfirm).toBe(true);
   await act(async () => value.result.current.handleConfirm());
   expect(value.onSyncSelect).toHaveBeenCalledWith(expect.objectContaining({ folderId: null }));
@@ -180,4 +180,22 @@ it("uploads an article only under the real created folder", async () => {
   await act(async () => value.result.current.handleConfirm());
   expect(addArticleToKnowledgeApi).toHaveBeenCalledWith("10", ["article-1"], "100", undefined);
   expect(value.onSyncSelect).not.toHaveBeenCalled();
+});
+
+it("keeps a space distinct from a folder with the same numeric id in another space", async () => {
+  const value = await picker();
+  jest.mocked(createFolderApi).mockResolvedValueOnce(folder("20", "Private folder"));
+  const draft = await addDraft(value);
+  await act(async () => value.result.current.handleSaveEdit(draft, "Private folder"));
+  const [first, second] = value.result.current.displayTree;
+  act(() => value.result.current.handleSelect(second.id));
+  await act(async () => value.result.current.handleConfirm());
+  expect(value.onSyncSelect).toHaveBeenCalledWith({
+    knowledgeSpaceId: "20", knowledgeSpaceName: "Second", folderId: null, folderPath: null,
+  });
+  act(() => value.result.current.handleSelect(first.children![0].id));
+  await act(async () => value.result.current.handleConfirm());
+  expect(value.onSyncSelect).toHaveBeenLastCalledWith({
+    knowledgeSpaceId: "10", knowledgeSpaceName: "Space", folderId: "20", folderPath: "Private folder",
+  });
 });

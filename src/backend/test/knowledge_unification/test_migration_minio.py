@@ -11,6 +11,7 @@ import pytest
 from miniopy_async.error import S3Error
 
 from bisheng.common.errcode.knowledge import KnowledgeOperationPlanConflictError
+from bisheng.core.config.secret_crypto import encrypt_token
 from bisheng.core.config.settings import MinioConf
 from bisheng.knowledge.application.unification_artifacts import UnificationArtifactStore
 
@@ -150,7 +151,8 @@ async def test_native_factory_owns_session_without_generic_storage_initializatio
 
     generic = Mock(side_effect=AssertionError("must not create buckets or mutate policies"))
     monkeypatch.setattr(MinioStorage, "__init__", generic)
-    conf = MinioConf(endpoint="private.invalid:9000", access_key="test", secret_key="private-secret")
+    token = encrypt_token("private-secret").decode()
+    conf = MinioConf(endpoint="private.invalid:9000", access_key="test", secret_key=f"encrypt({token})")
     async with module.UnificationMinio.aopen(conf) as adapter:
         session = adapter._session
         assert not session.closed

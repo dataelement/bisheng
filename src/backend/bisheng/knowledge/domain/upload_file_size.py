@@ -1,6 +1,6 @@
 """Knowledge-space upload file size limits (document vs media)."""
 
-from bisheng.common.errcode.knowledge_space import SpaceFileSizeLimitError
+from bisheng.common.errcode.knowledge_space import SpaceSingleFileSizeLimitError
 from bisheng.common.services.config_service import settings
 
 DEFAULT_UPLOADED_FILES_MAXIMUM_SIZE_MB = 200
@@ -42,4 +42,4 @@ def validate_knowledge_upload_file_size(filename: str | None, size_bytes: int | 
     if size_bytes is None:
         return
     if size_bytes > get_max_upload_bytes(filename):
-        raise SpaceFileSizeLimitError()
+        raise SpaceSingleFileSizeLimitError()

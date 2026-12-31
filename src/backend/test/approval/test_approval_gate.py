@@ -156,7 +156,7 @@ async def test_repository_returns_existing_duplicate_pending_instance(patched_ap
 
 
 async def test_failed_request_projection_isolates_tenant_user_scenario_and_latest_state(
-    patched_approval_repositories, isolated_approval_tenant_events
+    patched_approval_repositories, isolated_tenant_events
 ):
     from bisheng.approval.application.request_state import get_failed_request_keys
     from bisheng.core.context.tenant import bypass_tenant_filter, get_current_tenant_id, tenant_execution_scope
@@ -193,34 +193,6 @@ async def test_failed_request_projection_isolates_tenant_user_scenario_and_lates
             business_keys=["space:77:user:7", "space:78:user:7"],
         ) == frozenset({"space:78:user:7"})
         assert get_current_tenant_id() == 2
-
-
-@pytest.fixture
-def isolated_approval_tenant_events(monkeypatch):
-    from sqlalchemy import event
-
-    from bisheng.core.database import tenant_filter
-
-    listeners = []
-    original = event.listens_for
-
-    def record_listener(target, identifier, **kwargs):
-        def decorate(callback):
-            listeners.append((target, identifier, callback))
-            return original(target, identifier, **kwargs)(callback)
-
-        return decorate
-
-    monkeypatch.setattr(event, "listens_for", record_listener)
-    monkeypatch.setattr(tenant_filter, "_initialized", False)
-    monkeypatch.setattr(tenant_filter, "_tenant_aware_tables", set())
-    monkeypatch.setattr(tenant_filter, "_force_import_all_models", lambda: None)
-    tenant_filter.register_tenant_filter_events()
-    try:
-        yield
-    finally:
-        for target, identifier, callback in reversed(listeners):
-            event.remove(target, identifier, callback)
 
 
 async def test_cancelling_failed_instance_allows_new_approval_task(patched_approval_repositories):

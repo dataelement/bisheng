@@ -663,6 +663,10 @@
               "type": "integer",
               "minimum": 0
             },
+            "desktopUpdateMaxBodySize": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]*[kKmMgG]?$"
+            },
             "maxBodySize": {
               "type": "string"
             },

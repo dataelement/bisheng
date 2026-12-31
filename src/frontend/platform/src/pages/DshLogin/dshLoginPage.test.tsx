@@ -69,11 +69,38 @@ describe('desktop HTTP login entry', () => {
         expect(authorizeDsh).not.toHaveBeenCalled()
     })
 
+    it('offers login when the anonymous browser policy omits all tenant download information', async () => {
+        const target = origin + '/desktop-login'
+        vi.stubGlobal('location', { origin, pathname: '/desktop-login', href: target, search: '', assign })
+        renderPage()
+        fireEvent.click(await screen.findByRole('button', { name: english.desktopDownload.loginFirst }))
+        expect(new URL(assign.mock.calls[0][0]).searchParams.get('return_to')).toBe(target)
+        expect(authorizeDsh).not.toHaveBeenCalled()
+        expect(screen.queryByRole('link')).toBeNull()
+    })
+    it('requires login for private downloads and never exposes the old external link', async () => {
+        vi.mocked(getDshBrowserConfig).mockResolvedValueOnce({
+            management_enabled: true, enabled: true, download_url: 'https://legacy.test/', launch_url: 'dsh-desktop://login',
+        }).mockResolvedValue({
+            management_enabled: true, enabled: true, download_url: 'https://legacy.test/',
+            launch_url: 'dsh-desktop://login', update_source: 'local',
+            update_targets: [{ platform: 'windows', arch: 'x64' }],
+        })
+        vi.stubGlobal('location', { origin, pathname: '/desktop-login', href: origin + '/desktop-login', search: '', assign })
+        renderPage()
+        fireEvent.click(await screen.findByRole('button', { name: english.dsh.download }))
+        await waitFor(() => expect(assign).toHaveBeenCalled())
+        expect(new URL(assign.mock.calls[0][0]).searchParams.get('return_to')).toBe(origin + '/desktop-login')
+        expect(screen.queryByRole('link', { name: english.dsh.download })).toBeNull()
+    })
     it('uses the saved HTTP download address without a frontend build variable', async () => {
         vi.mocked(getDshBrowserConfig).mockResolvedValue({ management_enabled: true, enabled: true, download_url: 'http://downloads.test/dsh', launch_url: 'dsh-desktop://login' })
         vi.stubGlobal('location', { origin, pathname: '/desktop-login', search: '', assign })
         renderPage()
-        expect(await screen.findByRole('link', { name: english.dsh.download })).toHaveAttribute('href', 'http://downloads.test/dsh')
+        const open = vi.spyOn(window, 'open').mockImplementation(() => null)
+        fireEvent.click(await screen.findByRole('button', { name: english.dsh.download }))
+        await waitFor(() => expect(open).toHaveBeenCalledWith('http://downloads.test/dsh', '_blank', 'noopener,noreferrer'))
+        open.mockRestore()
     })
     it('removes download and launch actions when the business switch closes', async () => {
         vi.mocked(getDshBrowserConfig).mockResolvedValue({ management_enabled: true, enabled: false, download_url: 'http://downloads.test/dsh', launch_url: 'dsh-desktop://login' })

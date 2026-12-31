@@ -1,4 +1,5 @@
 import { LoadingState } from "@/components/bs-icons/loading/LoadingState";
+import { DownloadButton } from './DownloadButton';
 import { Button, Input } from '@bisheng/ui';
 import { Outlined } from "bisheng-icons";
 
@@ -104,12 +105,12 @@ export function DshLogin() {
                                     {t("dsh.openDesktop")}
                                 </Button>
                                 <p className="text-sm text-muted-foreground">{t("dsh.installHelp")}</p>
-                                {download && (
-                                    <Button variant="outlined" asChild color="default">
-                                        <a href={download} target="_blank" rel="noreferrer">
-                                            {t("dsh.download")}
-                                        </a>
+                                {!user?.user_id && !download && !config.update_source ? (
+                                    <Button variant="outlined" color="default" onClick={handleLogin}>
+                                        {t("desktopDownload.loginFirst")}
                                     </Button>
+                                ) : (config.update_source || download) && (
+                                    <DownloadButton loggedIn={!!user?.user_id} onLogin={handleLogin} />
                                 )}
                                 <Input aria-label={t("dsh.server")} readOnly value={base} />
                                 <Button variant="outlined" onClick={() => handleCopy(base)} color="default">

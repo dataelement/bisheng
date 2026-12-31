@@ -26,7 +26,7 @@ async def test_review_channel_subscription_uses_approval_gate_pending():
         UserRoleEnum,
     )
 
-    channel = SimpleNamespace(id="channel-1", name="资讯频道", visibility=ChannelVisibilityEnum.REVIEW)
+    channel = SimpleNamespace(id="channel-1", tenant_id=7, name="资讯频道", visibility=ChannelVisibilityEnum.REVIEW)
     channel_repository = SimpleNamespace(find_channels_by_ids=AsyncMock(return_value=[channel]))
     member_repository = SimpleNamespace(
         find_membership=AsyncMock(return_value=None),
@@ -71,6 +71,7 @@ async def test_review_channel_subscription_uses_approval_gate_pending():
         status=MembershipStatusEnum.PENDING,
     )
     approval_gate.request_or_pass.assert_awaited_once()
+    assert approval_gate.request_or_pass.await_args.args[0].tenant_id == channel.tenant_id
     message_service.send_generic_approval.assert_not_awaited()
 
 
@@ -84,7 +85,7 @@ async def test_review_channel_subscription_direct_pass_waits_for_outbox_activati
     from bisheng.channel.domain.services.channel_service import ChannelService
     from bisheng.common.models.space_channel_member import MembershipStatusEnum
 
-    channel = SimpleNamespace(id="channel-1", name="资讯频道", visibility=ChannelVisibilityEnum.REVIEW)
+    channel = SimpleNamespace(id="channel-1", tenant_id=7, name="资讯频道", visibility=ChannelVisibilityEnum.REVIEW)
     membership = SimpleNamespace(id=99, status=MembershipStatusEnum.REJECTED, user_role="member")
     channel_repository = SimpleNamespace(find_channels_by_ids=AsyncMock(return_value=[channel]))
     member_repository = SimpleNamespace(

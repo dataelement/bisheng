@@ -1,3 +1,4 @@
+import { useChatDiagnostics } from "./useChatDiagnostics";
 import { TaskWorkspacePresentation } from "./TaskWorkspacePresentation";
 import { ApiRequestFailure } from "~/components/ApiRequestFailure";
 import { createPortal } from "react-dom";
@@ -97,6 +98,7 @@ export function ChatSurfacePresentation({
     handleRetryTaskTurn,
     shareToken,
   } = model;
+  const diagnostics = useChatDiagnostics(model);
   const isSelectingMessages = !!activeConvoId && selectionState.active && selectionState.chatId === activeConvoId;
   const runAwaitingAnswer = useRunAwaitingAnswer(shareToken ? "" : conversationId);
   const runStopped = useRunStopped(shareToken ? "" : conversationId);
@@ -255,6 +257,7 @@ export function ChatSurfacePresentation({
                             </div>
                           ) : (
                             <div className="dsh-chat-composer-seat">
+                              {diagnostics}
                               {/* Messages the deep-research run has not read yet; renders nothing without any. */}
                               <PendingSteerMessages messages={pendingSteers} />
                               {/* F004: renders nothing when it has no rows. */}
@@ -271,6 +274,7 @@ export function ChatSurfacePresentation({
                               <AiChatInput
                                 key={composerIdentity}
                                 composerIdentity={composerIdentity}
+                                auditBelowInput
                                 allowConfiguration={false}
                                 disabled={
                                   Boolean(historyError) ||

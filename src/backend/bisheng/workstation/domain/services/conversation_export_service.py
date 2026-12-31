@@ -39,6 +39,7 @@ from bisheng.common.errcode.knowledge_space import (
     SpaceFolderNotFoundError,
     SpaceNotFoundError,
     SpacePermissionDeniedError,
+    SpaceSingleFileSizeLimitError,
 )
 from bisheng.common.errcode.tenant_quota import TenantStorageQuotaExceededError
 from bisheng.common.errcode.workstation import (
@@ -1074,7 +1075,7 @@ class ConversationExportService:
 
         Maps known upstream errors to F028 error codes:
         - SpaceFileNameDuplicateError → resolve again + retry once → 12069 if still conflicting
-        - SpaceFileSizeLimitError / TenantStorageQuotaExceededError → 12068
+        - Personal storage → 12068, enterprise storage → 19403, single file → 12070
         - SpacePermissionDeniedError → 12067 (defensive — preflight should catch it)
         - SpaceNotFoundError / SpaceFolderNotFoundError → 12066 (defensive)
         - Anything else → 12069
@@ -1112,8 +1113,12 @@ class ConversationExportService:
                 raise ConversationImportFailedError(
                     msg="文件名持续冲突，请稍后重试",
                 ) from e
-        except (SpaceFileSizeLimitError, TenantStorageQuotaExceededError) as e:
-            raise ConversationImportQuotaExceededError(msg=str(e) or "知识空间配额已满") from e
+        except SpaceSingleFileSizeLimitError as e:
+            raise ConversationImportFileTooLargeError() from e
+        except SpaceFileSizeLimitError as e:
+            raise ConversationImportQuotaExceededError() from e
+        except TenantStorageQuotaExceededError:
+            raise
         except SpacePermissionDeniedError as e:
             raise ConversationImportPermissionDeniedError() from e
         except (SpaceNotFoundError, SpaceFolderNotFoundError) as e:

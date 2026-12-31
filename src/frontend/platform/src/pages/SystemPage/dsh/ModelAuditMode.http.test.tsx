@@ -49,9 +49,7 @@ describe("audit mode saves over HTTP through the real API wrapper", () => {
         },
       );
       const view = render(<ModelAuditMode tenantId={1} canConfigure />);
-      fireEvent.click(
-        screen.getByRole("button", { name: "dsh.modelAuditView.configure" }),
-      );
+      await screen.findByRole("combobox");
       await waitFor(() =>
         expect(screen.getByRole("combobox")).not.toBeDisabled(),
       );
@@ -66,7 +64,7 @@ describe("audit mode saves over HTTP through the real API wrapper", () => {
       }
       fireEvent.click(
         await screen.findByRole("option", {
-          name: "dsh.modelAuditView.modes." + target,
+          name: target === "OFF" ? "dsh.modelAuditView.departments.stopAll" : "dsh.modelAuditView.modes." + target,
         }),
       );
       const save = screen.getByRole("button", { name: "dsh.save" });
@@ -85,12 +83,12 @@ describe("audit mode saves over HTTP through the real API wrapper", () => {
       expect(screen.queryByRole("button", { name: "dsh.modelAuditView.refresh_mode" })).toBeNull();
       view.unmount();
       render(<ModelAuditMode tenantId={1} canConfigure />);
-      fireEvent.click(screen.getByRole("button", { name: "dsh.modelAuditView.configure" }));
+      await screen.findByRole("combobox");
       await waitFor(() => expect(api.get).toHaveBeenCalledTimes(2));
       await waitFor(() => {
         expect(screen.getByRole("combobox")).not.toBeDisabled();
         expect(screen.getByRole("combobox")).toHaveTextContent(
-          "dsh.modelAuditView.modes." + target,
+          target === "OFF" ? "dsh.modelAuditView.departments.stopAll" : "dsh.modelAuditView.modes." + target,
         );
       });
       expect(persisted.mode).toBe(target);

@@ -11,10 +11,17 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from bisheng.approval.domain.models.approval_instance import ApprovalActionLog, ApprovalInstance, ApprovalTask
 from bisheng.common.errcode.approval import ApprovalInstanceNotPendingError, ApprovalRequestPermissionDeniedError
+from bisheng.core.context.tenant import tenant_execution_scope
 
 
 @pytest.fixture
-async def withdrawal():
+def application_tenant(isolated_tenant_events):
+    with tenant_execution_scope(3):
+        yield
+
+
+@pytest.fixture
+async def withdrawal(application_tenant):
     from bisheng.approval.domain.repositories.app_publish_withdrawal_repository import AppPublishWithdrawalRepository
 
     engine = create_async_engine("sqlite+aiosqlite://")
@@ -107,6 +114,18 @@ async def test_wrong_frozen_version_has_no_partial_effect(withdrawal):
             operator_user_name="actual",
             reason="cancel",
             actor_metadata={},
+        )
+    async with factory() as session:
+        assert (await session.get(ApprovalInstance, 7)).status == "pending"
+        assert (await session.get(ApprovalTask, 8)).status == "pending"
+        assert (await session.exec(select(ApprovalActionLog))).all() == []
+
+
+async def test_other_tenant_cannot_withdraw_even_with_matching_snapshot(withdrawal):
+    repo, factory, expected = withdrawal
+    with tenant_execution_scope(4), pytest.raises(ApprovalRequestPermissionDeniedError):
+        await repo.withdraw(
+            expected, operator_user_id=42, operator_user_name="actual", reason="cancel", actor_metadata={}
         )
     async with factory() as session:
         assert (await session.get(ApprovalInstance, 7)).status == "pending"

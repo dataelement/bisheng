@@ -340,8 +340,10 @@ async def _prepare_reference_runtime() -> None:
         await get_f048_process_runtime()
 
     from bisheng.resource_reference.composition import register
+    from bisheng.workstation.application.library_notifications import register_library
 
     register()
+    register_library()
 
 
 class ScheduleCenterProcess(Process):

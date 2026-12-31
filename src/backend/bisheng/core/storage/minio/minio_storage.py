@@ -730,9 +730,7 @@ class MinioStorage(BaseStorage, ABC):
         return rewrite_browser_object_text(stripped, self.bucket or "", self.tmp_bucket or "")
 
     async def close(self) -> None:
-        """Close Minio Client link"""
-        # await self.minio_client.close_session()
-        pass
+        await self.minio_client.close_session()
 
     def close_sync(self) -> None:
         """Sync off Minio Client link"""

@@ -293,6 +293,36 @@ def tenant_context():
         _ctx_var.reset(token)
 
 
+@pytest.fixture
+def isolated_tenant_events(monkeypatch):
+    """Apply the ORM tenant filter for this test without relying on database startup."""
+    from sqlalchemy import event
+
+    from bisheng.core.database import tenant_filter
+
+    listeners = []
+    original = event.listens_for
+
+    def record_listener(target, identifier, **kwargs):
+        def decorate(callback):
+            listeners.append((target, identifier, callback))
+            return original(target, identifier, **kwargs)(callback)
+
+        return decorate
+
+    monkeypatch.setattr(tenant_filter, "_initialized", False)
+    monkeypatch.setattr(tenant_filter, "_tenant_aware_tables", set())
+    monkeypatch.setattr(tenant_filter, "_force_import_all_models", lambda: None)
+    try:
+        with monkeypatch.context() as registration:
+            registration.setattr(event, "listens_for", record_listener)
+            tenant_filter.register_tenant_filter_events()
+        yield
+    finally:
+        for target, identifier, callback in reversed(listeners):
+            event.remove(target, identifier, callback)
+
+
 @pytest.fixture()
 def bypass_tenant():
     """Enter bypass_tenant_filter() for the duration of a test.

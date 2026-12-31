@@ -26,5 +26,11 @@ class DshSettingsService:
 
     async def save(self, value: DshManagementSettings) -> DshManagementSettings:
         value = value.model_copy(update={"enabled": True})
-        await self.repository.save(value.model_dump_json())
+        if "download_url" not in value.model_fields_set:
+            async with self.repository.locked(DshManagementSettings().model_dump_json()) as row:
+                prior = DshManagementSettings.model_validate_json(row.value)
+                value = value.model_copy(update={"download_url": prior.download_url})
+                row.value = value.model_dump_json()
+        else:
+            await self.repository.save(value.model_dump_json())
         return value

@@ -11,7 +11,7 @@ from bisheng.common.cursor import CursorDecodeError, decode_cursor, encode_curso
 from bisheng.common.errcode.base import BaseErrorCode
 from bisheng.common.errcode.knowledge import KnowledgeFileFailedError, KnowledgeInvalidCursorError
 from bisheng.common.schemas.api import PageInfiniteCursorData
-from bisheng.knowledge.application.space_upload import make_space_upload_application
+from bisheng.knowledge.application.space_upload import make_space_upload_service
 from bisheng.knowledge.domain.models.knowledge import KnowledgeDao
 from bisheng.knowledge.domain.models.knowledge_file import KnowledgeFileDao, KnowledgeFileStatus
 from bisheng.knowledge.domain.repositories.legacy_file_read_repository import LegacyFileReadRepository
@@ -19,11 +19,7 @@ from bisheng.permission.application.identity import resolve_permission_actor
 
 
 def make_legacy_space_service(request, identity):
-    from bisheng.knowledge.domain.services.knowledge_space_service import KnowledgeSpaceService
-
-    service = KnowledgeSpaceService(request, identity)
-    service.upload_application_factory = lambda: make_space_upload_application(service)
-    return service
+    return make_space_upload_service(request, identity)
 
 
 class LegacyFilesApplication:

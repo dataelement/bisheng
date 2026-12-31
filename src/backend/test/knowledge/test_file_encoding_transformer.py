@@ -109,7 +109,7 @@ async def test_do_work_skips_when_shougang_disabled():
     )
     t = FileEncodingTransformer(invoke_user_id=42, knowledge_file=kf)
     fake_conf = SimpleNamespace(enabled=False, prefix=None)
-    with patch.object(_enc_mod.bisheng_settings, "aget_shougang_conf", AsyncMock(return_value=fake_conf)):
+    with patch.object(type(_enc_mod.bisheng_settings), "aget_shougang_conf", AsyncMock(return_value=fake_conf)):
         await t._do_work()
     assert kf.file_encoding is None
 
@@ -126,9 +126,29 @@ async def test_do_work_skips_when_encoding_already_present():
     )
     t = FileEncodingTransformer(invoke_user_id=42, knowledge_file=kf)
     fake_conf = SimpleNamespace(enabled=True, prefix="GF")
-    with patch.object(_enc_mod.bisheng_settings, "aget_shougang_conf", AsyncMock(return_value=fake_conf)):
+    with patch.object(type(_enc_mod.bisheng_settings), "aget_shougang_conf", AsyncMock(return_value=fake_conf)):
         await t._do_work()
     assert kf.file_encoding == "GF-STD-SC-20260300000001"
+
+
+@pytest.mark.asyncio
+async def test_encoding_uses_registered_worker_loop_and_native_async_loop(monkeypatch):
+    import asyncio
+
+    from bisheng.utils import async_utils
+
+    loop = asyncio.get_running_loop()
+    monkeypatch.setattr(async_utils, "_preferred_loop", loop)
+    transformer = FileEncodingTransformer(invoke_user_id=42, knowledge_file=SimpleNamespace(id=7))
+    seen = []
+
+    async def record_loop():
+        seen.append(asyncio.get_running_loop())
+
+    monkeypatch.setattr(transformer, "_do_work", record_loop)
+    assert await asyncio.to_thread(transformer.transform_documents, []) == []
+    assert await transformer.atransform_documents([]) == []
+    assert seen == [loop, loop]
 
 
 def test_transform_documents_runs_on_registered_bridge_loop():

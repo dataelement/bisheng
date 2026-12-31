@@ -69,6 +69,7 @@ class SkillRuntimeEntry(SkillSelectable):
     """Stable identity and bundle revision for authenticated runtime consumers."""
 
     id: int
+    auto_enabled: bool
     content_hash: str
     # Lets clients group a user's own uploads apart from the skills the tenant provides.
     source: SkillProvider

@@ -1,0 +1,1 @@
+"""Workstation application wiring."""

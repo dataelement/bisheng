@@ -12,7 +12,7 @@ describe('typed DSH management configuration', () => {
     })
     it('reads the exact browser endpoint and preserves both switch states', async () => {
         vi.mocked(request.get).mockResolvedValue({ management_enabled: true, enabled: false, download_url: null, launch_url: 'dsh-desktop://login' })
-        expect(await getDshBrowserConfig()).toEqual({ management_enabled: true, enabled: false, download_url: null, launch_url: 'dsh-desktop://login' })
+        expect(await getDshBrowserConfig()).toEqual({ management_enabled: true, enabled: false, credit_billing_enabled: false, download_url: null, launch_url: 'dsh-desktop://login' })
         expect(request.get).toHaveBeenCalledWith('/api/v1/dsh/browser-config', { signal: undefined })
     })
     it('publishes refresh only after a successful save', async () => {

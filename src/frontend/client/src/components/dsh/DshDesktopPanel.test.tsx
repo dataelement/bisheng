@@ -1,13 +1,13 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { DshDesktopPanel } from './DshDesktopPanel';
-import { getDshCredits, getDshUsageSummary } from '~/api/dsh';
+import { getDshBrowserConfig, getDshCredits, getDshUsageSummary } from '~/api/dsh';
 import type { DshCredits, DshUsageTimeSummary } from '~/api/dsh';
 
-jest.mock('~/api/dsh', () => ({ getDshUsageSummary: jest.fn(), getDshCredits: jest.fn() }));
+jest.mock('~/api/dsh', () => ({ getDshBrowserConfig: jest.fn(), getDshUsageSummary: jest.fn(), getDshCredits: jest.fn() }));
 jest.mock('~/hooks', () => ({ useLocalize: () => (key: string) => key, useAuthContext: () => ({ user: { id: '20' } }) }));
 jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string, values?: Record<string, unknown>) => values ? `${key} ${JSON.stringify(values)}` : key, i18n: { language: 'en' } }) }));
-jest.mock('@bisheng/ui', () => ({ Button: ({ children, onClick }: { children: React.ReactNode; onClick?: () => void }) => <button onClick={onClick}>{children}</button> }));
+jest.mock('@bisheng/ui', () => ({ Modal: () => null, Button: ({ children, onClick }: { children: React.ReactNode; onClick?: () => void }) => <button onClick={onClick}>{children}</button> }));
 const metrics = { message_count: 2, qa_count: 2, failed_count: 0, cancelled_count: 0, running_count: 0, usage_unknown_count: 0, recorded_usage_count: 2, missing_usage_count: 0, input_tokens: 60, output_tokens: 40, total_tokens: 100 };
 const summary: DshUsageTimeSummary = { start_at: '2025-09-18T00:00:00+08:00', end_at: '2026-09-17T12:00:00+08:00', timezone: 'Asia/Shanghai', granularity: 'day', totals: metrics, points: [{ ...metrics, start_at: '2026-09-17T00:00:00+08:00', end_at: '2026-09-17T12:00:00+08:00' }] };
 function show(downloadUrl: string | null = null) {
@@ -33,10 +33,26 @@ it('renders the annual calendar and synchronizes metric totals and tooltip', asy
 });
 it('uses the configured download link', async () => {
   const launch = jest.spyOn(window, 'open').mockImplementation(() => null);
-  show('https://downloads.example.org/dsh.dmg');
+  jest.mocked(getDshBrowserConfig).mockResolvedValueOnce({
+    enabled: true, management_enabled: true, launch_url: 'dsh-desktop://login', download_url: 'https://downloads.example.org/dsh.dmg',
+  });
+  show('https://stale.example.org/');
   await screen.findByRole('list');
   fireEvent.click(screen.getByRole('button', { name: 'dsh_download' }));
-  expect(launch).toHaveBeenCalledWith('https://downloads.example.org/dsh.dmg', '_blank', 'noopener,noreferrer');
+  await waitFor(() => expect(launch).toHaveBeenCalledWith('https://downloads.example.org/dsh.dmg', '_blank', 'noopener,noreferrer'));
+});
+it('never opens cached URLs after switching to internal updates or when refresh fails', async () => {
+  const launch = jest.spyOn(window, 'open').mockImplementation(() => null);
+  jest.mocked(getDshBrowserConfig).mockResolvedValueOnce({
+    enabled: true, management_enabled: true, launch_url: 'dsh-desktop://login', download_url: 'https://legacy.example.org/',
+    update_source: 'local', update_targets: [],
+  }).mockRejectedValueOnce(new Error('offline'));
+  show('https://legacy.example.org/');
+  fireEvent.click(screen.getByText('dsh_download'));
+  await screen.findByText('desktopDownload.missing');
+  fireEvent.click(screen.getByText('dsh_download'));
+  await screen.findByText('desktopDownload.unavailable');
+  expect(launch).not.toHaveBeenCalled();
 });
 it.each([
   ['https://downloads.example.org/dsh.dmg', 'dsh.launchHelp'],

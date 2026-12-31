@@ -433,14 +433,14 @@ async def test_import_permission_denied_pre_check(patch_import_deps):
 
 
 async def test_import_quota_exceeded(patch_import_deps):
-    """AC-23: add_file 抛 TenantStorageQuotaExceededError → 映射为 12068。"""
+    """Enterprise storage exhaustion retains its scoped code and quota details."""
     space_service = _FakeSpaceService()
     space_service.add_file_raises_sequence = [
         TenantStorageQuotaExceededError(
             msg="Storage quota exceeded", used_gb=10, quota_gb=10, tenant_name="t", tenant_id=1, reason="cap"
         ),
     ]
-    with pytest.raises(ConversationImportQuotaExceededError):
+    with pytest.raises(TenantStorageQuotaExceededError):
         await ConversationExportService.import_messages_to_knowledge(
             _build_request(),
             _login_user(),
@@ -449,7 +449,7 @@ async def test_import_quota_exceeded(patch_import_deps):
 
 
 async def test_import_file_size_limit_mapped_to_quota(patch_import_deps):
-    """SpaceFileSizeLimitError (单文件超限) → 也归到 12068 配额族。"""
+    """The conversation import keeps its personal storage error code."""
     space_service = _FakeSpaceService()
     space_service.add_file_raises_sequence = [SpaceFileSizeLimitError()]
     with pytest.raises(ConversationImportQuotaExceededError):

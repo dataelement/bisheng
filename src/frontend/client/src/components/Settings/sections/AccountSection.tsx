@@ -3,7 +3,7 @@ import { Camera } from "lucide-react";
 import { Outlined } from 'bisheng-icons';
 import { resolveUserAvatarUrl } from '@bisheng/identity';
 import { useQueryClient } from "@tanstack/react-query";
-import { Button, Tooltip } from '@bisheng/ui';
+import { Button, Switch, Tooltip } from '@bisheng/ui';
 import { uploadUserAvatarFileApi, type NicknameProfile } from "~/api/user";
 import { NotificationSeverity } from "~/common";
 import { UserAvatar } from "~/components/ui/Avatar";
@@ -17,6 +17,7 @@ import { QueryKeys } from "~/types/chat";
 import type { TUser } from '~/types/chat';
 import { PasswordForm } from "./PasswordForm";
 import { NicknameEditor } from './NicknameEditor';
+import { setChatDiagnosticsEnabled, useChatDiagnosticsEnabled } from "~/utils/chatDiagnostics";
 import { copyText } from '~/utils';
 
 const accountFieldLabelClassName = 'mb-1 text-[14px] text-[#86909c]';
@@ -33,6 +34,7 @@ export interface AccountSectionProps {
 /** Basic info (avatar + username) and security settings (password), formerly AccountInfoDialog. */
 export function AccountSection({ userId, username, account, avatarUrl }: AccountSectionProps) {
     const localize = useLocalize();
+    const diagnostics = useChatDiagnosticsEnabled();
     const editNicknameLabel = localize('accountIdentity.editNickname');
     const copyAccountLabel = localize('accountIdentity.copyAccount');
     const { showToast } = useToastContext();
@@ -43,6 +45,13 @@ export function AccountSection({ userId, username, account, avatarUrl }: Account
     const [currentNickname, setCurrentNickname] = useState(username);
     const [uploadingAvatar, setUploadingAvatar] = useState(false);
     const fileInputRef = useRef<HTMLInputElement | null>(null);
+    const handleDiagnosticsChange = (next: boolean) => {
+        try {
+            setChatDiagnosticsEnabled(next);
+        } catch {
+            showToast({ message: localize("chatDiagnostics.settingFailed"), severity: NotificationSeverity.ERROR });
+        }
+    };
     const handleCopyAccount = async () => {
         if (!account) return;
         try {
@@ -218,6 +227,17 @@ export function AccountSection({ userId, username, account, avatarUrl }: Account
                 ) : (
                     <PasswordForm onCancel={() => setIsEditing(false)} onSuccess={() => setIsEditing(false)} />
                 )}
+            </section>
+            <section className="flex items-center justify-between gap-4">
+                <div>
+                    <div className="text-body text-text-1">{localize("chatDiagnostics.title")}</div>
+                    <p className="text-caption text-text-3">{localize("chatDiagnostics.hint")}</p>
+                </div>
+                <Switch
+                    aria-label={localize("chatDiagnostics.title")}
+                    checked={diagnostics}
+                    onCheckedChange={handleDiagnosticsChange}
+                />
             </section>
         </div>
     );
