@@ -45,6 +45,7 @@ import { KnowledgeSpacePreviewDrawer } from "./KnowledgeSpacePreviewDrawer";
 import KnowledgeSquare from "./KnowledgeSquare";
 import { useFolderDeletion } from "./hooks/useFolderDeletion";
 import { useFileManager } from "./hooks/useFileManager";
+import { duplicateFileLabel } from "./duplicateFileLabel";
 import { useFileUpload } from "./hooks/useFileUpload";
 import { FROSTED_GLASS_CLASS, FROSTED_GLASS_ENABLED } from "~/utils/frostedGlass";
 import { useLocalize, useMediaQuery, usePrefersMobileLayout, useWorkbenchMenuNames } from "~/hooks";
@@ -1133,14 +1134,11 @@ export default function Knowledge() {
                     </DialogHeader>
                     <ul className="overflow-y-auto max-h-[300px] py-2 space-y-1.5">
                         {fileUpload.duplicateFiles.map((entry, idx) => {
-                            const name = entry.fileName;
-                            const ext = name.includes('.') ? name.slice(name.lastIndexOf('.')) : '';
-                            const base = name.includes('.') ? name.slice(0, name.lastIndexOf('.')) : name;
-                            const truncatedName = base.length > 10 ? base.slice(0, 10) + '....' + ext : name;
+                            const { title, label } = duplicateFileLabel(entry.fileName);
                             const path = entry.oldFileLevelPath || '';
                             return (
                                 <li key={idx} className="py-1 text-sm text-gray-700">
-                                    <span title={name}>{truncatedName}</span>
+                                    <span title={title}>{label}</span>
                                     {path && <span className="ml-1 text-gray-400">({path})</span>}
                                 </li>
                             );

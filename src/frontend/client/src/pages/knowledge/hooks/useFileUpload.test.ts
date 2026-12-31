@@ -137,6 +137,7 @@ describe("useFileUpload helpers", () => {
   test("extractDuplicateFileEntries only returns real duplicate conflicts", () => {
     const duplicateFile = makeKnowledgeFile({
       id: "11",
+      parentId: "7",
       name: "duplicate.docx",
       status: FileStatus.FAILED,
       oldFileLevelPath: "/root/folder",
@@ -153,6 +154,8 @@ describe("useFileUpload helpers", () => {
 
     expect(extractDuplicateFileEntries([duplicateFile, parseFailedFile])).toEqual([
       {
+        spaceId: "9",
+        parentId: "7",
         fileId: "11",
         fileName: "duplicate.docx",
         oldFileLevelPath: "/root/folder",
