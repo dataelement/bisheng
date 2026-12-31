@@ -45,11 +45,13 @@ class IdentityService:
         authorizations,
         *,
         avatar_reader: Callable[[str, str], Awaitable[str | None]] | None = None,
+        mobile_usage_reader: Callable[[str, str], Awaitable[bool | None]] | None = None,
     ):
         self.tickets = tickets
         self.identities = identities
         self.authorizations = authorizations
         self.avatar_reader = avatar_reader
+        self.mobile_usage_reader = mobile_usage_reader
 
     async def check(self, tenant_id: str, user_id: str) -> DshIdentitySnapshot:
         snapshot, _ = await self._check_current_identity(tenant_id, user_id)
@@ -90,7 +92,10 @@ class IdentityService:
         user = snapshot.user.model_dump()
         user["external_id"] = record.external_id
         user["avatar"] = await self.avatar_reader(tenant_id, user_id) if self.avatar_reader is not None else None
-        return {"user": user, "tenant": snapshot.tenant.model_dump()}
+        profile = {"user": user, "tenant": snapshot.tenant.model_dump()}
+        if self.mobile_usage_reader is not None:
+            profile["mobile_app"] = {"used": await self.mobile_usage_reader(tenant_id, user_id)}
+        return profile
 
     async def authorize(
         self, identity: BrowserIdentity, auth_id: str, *, decision: str = "approve"

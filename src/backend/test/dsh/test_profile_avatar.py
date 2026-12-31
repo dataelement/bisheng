@@ -172,22 +172,26 @@ async def test_web_upload_is_shared_by_web_and_desktop_profiles(profile_runtime,
 )
 async def test_profile_requires_one_desktop_bearer_before_reading_avatar(profile_runtime, headers):
     app, runtime, records, reader = profile_runtime
+    runtime.identity.mobile_usage_reader = AsyncMock()
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="https://bisheng.example") as client:
         response = await client.get("/api/v1/dsh/profile", headers=headers)
     assert response.status_code == 401
     assert response.json()["error"]["code"] == "invalid_access_token"
     reader.assert_not_awaited()
     records.get.assert_not_awaited()
+    runtime.identity.mobile_usage_reader.assert_not_awaited()
     runtime.sessions.validate.assert_not_awaited()
     runtime.sessions.record_activity.assert_not_awaited()
 
 
 async def test_revoked_session_cannot_read_avatar(profile_runtime):
     app, runtime, _, reader = profile_runtime
+    runtime.identity.mobile_usage_reader = AsyncMock()
     runtime.sessions.validate.side_effect = DshSessionRevokedError()
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="https://bisheng.example") as client:
         response = await client.get("/api/v1/dsh/profile", headers={"Authorization": "Bearer " + token()})
     assert response.status_code == 401
+    runtime.identity.mobile_usage_reader.assert_not_awaited()
     reader.assert_not_awaited()
     runtime.sessions.record_activity.assert_not_awaited()
 
@@ -217,10 +221,12 @@ async def test_check_never_signs_even_with_a_broken_avatar_reader(profile_runtim
 )
 async def test_profile_rechecks_identity_before_signing(profile_runtime, changes):
     _, runtime, records, reader = profile_runtime
+    runtime.identity.mobile_usage_reader = AsyncMock()
     records.get.return_value = replace(records.get.return_value, **changes)
     with pytest.raises(DshUserDisabledError):
         await runtime.identity.profile("2", "1001")
     reader.assert_not_awaited()
+    runtime.identity.mobile_usage_reader.assert_not_awaited()
 
 
 async def test_profile_without_injected_reader_has_explicit_null_avatar(profile_runtime):
@@ -248,6 +254,8 @@ async def test_build_runtime_injects_avatar_reader_into_shared_identity(monkeypa
     reader = AsyncMock(return_value="signed-avatar")
     monkeypatch.setattr(redis_manager, "get_redis_client", redis_factory)
     monkeypatch.setattr(dsh_avatar, "read_dsh_avatar", reader)
+    mobile_reader = AsyncMock(return_value=False)
+    monkeypatch.setattr(access_runtime, "read_mobile_app_used", mobile_reader)
     runtime = await access_runtime.build_runtime(DshSettings())
     assert runtime.identity.avatar_reader is reader
     assert runtime.access.identities is runtime.identity
@@ -259,5 +267,9 @@ async def test_build_runtime_injects_avatar_reader_into_shared_identity(monkeypa
         "get",
         AsyncMock(return_value=IdentityRecord("2", "1001", "alice", None, None, 0, True, True, True)),
     )
-    assert (await runtime.identity.profile("2", "1001"))["user"]["avatar"] == "signed-avatar"
+    mobile_reader.assert_not_awaited()
+    profile = await runtime.identity.profile("2", "1001")
+    assert profile["user"]["avatar"] == "signed-avatar"
+    assert profile["mobile_app"] == {"used": False}
+    mobile_reader.assert_awaited_once_with("2", "1001")
     reader.assert_awaited_once_with("2", "1001")
