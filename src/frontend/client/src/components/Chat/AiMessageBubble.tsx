@@ -52,6 +52,7 @@ import { renderGeneratedFileLink } from "~/components/Chat/attachments/Generated
 import { isImageFileName } from "~/components/ui/icon/File/FileIcon";
 import { MessageImage } from "~/components/Chat/Messages/Content/MessageImage";
 import { ServiceBusyNotice } from "~/components/ServiceBusyNotice";
+import { Outlined } from "bisheng-icons";
 
 // Transient/retryable backend error codes surfaced by daily-mode chat — LLM rate
 // limit (12046), generic busy (429/503), thread-pool full (10540), dept concurrency
@@ -128,6 +129,13 @@ interface AiMessageBubbleProps {
     /** F035: preview a task-turn document in the inline workspace panel (ChatView
         owns it) — a conversation doc link opens the file directly, no drawer. */
     onPreviewFile?: (file: ArtifactFile) => void;
+    /** When true, persisted user messages can be edited and resent. */
+    editable?: boolean;
+    onEditMessage?: (message: ChatMessage) => void;
+}
+
+function canEditUserMessage(message: ChatMessage): boolean {
+    return /^[1-9]\d*$/.test(String(message.messageId)) && !!message.text?.trim();
 }
 
 // --- Sibling Switch (prev / next paging) ---
@@ -314,6 +322,8 @@ const AiMessageBubble = memo(
         onOpenCitationPanel,
         activeCitationMessageId,
         onPreviewFile,
+        editable,
+        onEditMessage,
     }: AiMessageBubbleProps) => {
         const isUser = message.isCreatedByUser;
 
@@ -327,6 +337,11 @@ const AiMessageBubble = memo(
                     knowledgeChatLayout={knowledgeChatLayout}
                     showComposerAttachments={showComposerAttachments}
                     onPreviewFile={onPreviewFile}
+                    onEdit={
+                        editable && onEditMessage && canEditUserMessage(message)
+                            ? () => onEditMessage(message)
+                            : undefined
+                    }
                 />
             );
         }
@@ -362,6 +377,7 @@ function UserBubble({
     knowledgeChatLayout,
     showComposerAttachments,
     onPreviewFile,
+    onEdit,
 }: {
     message: ChatMessage;
     siblingIdx?: number;
@@ -370,7 +386,9 @@ function UserBubble({
     knowledgeChatLayout?: boolean;
     showComposerAttachments?: boolean;
     onPreviewFile?: (file: ArtifactFile) => void;
+    onEdit?: () => void;
 }) {
+    const localize = useLocalize();
     const { user } = useAuthContext();
     const { isSharedConvo } = useShareContext();
     const author = resolveChatAuthor(message, isSharedConvo ? undefined : user);
@@ -447,6 +465,17 @@ function UserBubble({
                 <div className="dsh-message-actions flex items-center justify-end gap-1 mt-1.5">
                     <MessageTime message={message} />
                     <CopyButton text={tag ? `#${tag.name} ${bodyText}` : message.text} />
+                    {onEdit && (
+                        <button
+                            type="button"
+                            className="dsh-message-action"
+                            title={localize("com_ui_edit")}
+                            aria-label={localize("com_ui_edit")}
+                            onClick={onEdit}
+                        >
+                            <Outlined.Edit size={15} />
+                        </button>
+                    )}
                     {siblingIdx !== undefined && siblingCount !== undefined && setSiblingIdx && (
                         <SiblingSwitch siblingIdx={siblingIdx} siblingCount={siblingCount} setSiblingIdx={setSiblingIdx} />
                     )}

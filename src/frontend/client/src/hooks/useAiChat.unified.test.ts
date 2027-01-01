@@ -22,9 +22,11 @@ jest.mock("./useRunEvents", () => ({
 
 const mockSendRunMessage = jest.fn();
 const mockStopConversationRun = jest.fn();
+const mockRewindConversationMessage = jest.fn();
 jest.mock("~/api/runApi", () => ({
   sendRunMessage: (...args: unknown[]) => mockSendRunMessage(...args),
   stopConversationRun: (...args: unknown[]) => mockStopConversationRun(...args),
+  rewindConversationMessage: (...args: unknown[]) => mockRewindConversationMessage(...args),
 }));
 
 const mockGetAgentMessages = jest.fn();
@@ -102,6 +104,7 @@ beforeEach(() => {
   mockGetAgentMessages.mockResolvedValue([]);
   mockSendRunMessage.mockReset();
   mockStopConversationRun.mockReset().mockResolvedValue(undefined);
+  mockRewindConversationMessage.mockReset().mockResolvedValue({ conversationId: "c9", messageId: "103", deletedCount: 2 });
   act(() => useRunStore.setState({ conversations: {} }));
 });
 
@@ -317,6 +320,69 @@ describe("conversation page", () => {
     });
     expect(accepted).toBe(true);
     expect(mockSendRunMessage).toHaveBeenCalledTimes(2);
+  });
+
+  it("rewinds an old message, keeps earlier rows and resends from them", async () => {
+    mockGetAgentMessages.mockResolvedValue([
+      row("101", true, "first"),
+      row("102", false, "first answer"),
+      row("103", true, "second"),
+      row("104", false, "second answer"),
+    ]);
+    mockSendRunMessage.mockResolvedValue(sendAnswer({ run_id: "r2", disposition: "started", message_id: "105", conversation_id: "c9" }));
+    const { result } = renderChat("c9");
+    await waitFor(() => expect(result.current.messages).toHaveLength(4));
+
+    let remaining: unknown;
+    await act(async () => {
+      remaining = await result.current.rewindMessage("103");
+    });
+    expect(mockRewindConversationMessage).toHaveBeenCalledWith("c9", "103");
+    expect(remaining).toEqual([
+      expect.objectContaining({ messageId: "101" }),
+      expect.objectContaining({ messageId: "102" }),
+    ]);
+    expect(result.current.messages.map((m) => m.messageId)).toEqual(["101", "102"]);
+
+    await act(async () => {
+      await result.current.sendMessage("edited second", null, {
+        historyMessages: remaining as typeof result.current.messages,
+      });
+    });
+    expect(mockSendRunMessage.mock.calls[0][0]).toMatchObject({
+      text: "edited second",
+      conversationId: "c9",
+      parentMessageId: "102",
+    });
+    expect(result.current.messages.map((m) => m.messageId)).toEqual(["101", "102", "105", "run:r2"]);
+  });
+
+  it("does not rewind while a run is active or the message is not a persisted user row", async () => {
+    mockGetAgentMessages.mockResolvedValue([
+      row("101", true, "first"),
+      row("102", false, "answer"),
+    ]);
+    const { result } = renderChat("c9");
+    await waitFor(() => expect(result.current.messages).toHaveLength(2));
+
+    const missing = await result.current.rewindMessage("102");
+    expect(missing).toBeNull();
+    expect(mockRewindConversationMessage).not.toHaveBeenCalled();
+
+    emit("c9", { type: "run_started" });
+    const active = await result.current.rewindMessage("101");
+    expect(active).toBeNull();
+    expect(mockRewindConversationMessage).not.toHaveBeenCalled();
+  });
+
+  it("keeps the rows when the rewind request fails", async () => {
+    mockGetAgentMessages.mockResolvedValue([row("101", true, "first")]);
+    mockRewindConversationMessage.mockRejectedValue(new Error("busy"));
+    const { result } = renderChat("c9");
+    await waitFor(() => expect(result.current.messages).toHaveLength(1));
+
+    await expect(result.current.rewindMessage("101")).rejects.toThrow("busy");
+    expect(result.current.messages.map((m) => m.messageId)).toEqual(["101"]);
   });
 
   it("regenerate does nothing while a run is in progress", async () => {

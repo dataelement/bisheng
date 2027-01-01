@@ -7,13 +7,20 @@ import { useCallback, type MutableRefObject } from "react";
 import { isRunActive, isRunAwaitingAnswer } from "~/hooks/unifiedRun";
 import { useRunStore } from "~/store/runStore";
 import type { SentComposerReference } from "../Input/composerReferences";
+import type { ChatMessage } from "~/api/chatApi";
 
 type SendMessage = (
   text: string,
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- attachment rows keep the composer's legacy loose shape
   files?: any[] | null,
-  opts?: { taskMode?: boolean; composerReferences?: SentComposerReference[] },
+  opts?: { taskMode?: boolean; composerReferences?: SentComposerReference[]; historyMessages?: ChatMessage[] },
 ) => Promise<boolean | void>;
+
+export interface EditMessageResult {
+  ok: boolean;
+  error?: string;
+  inviteBlocked?: boolean;
+}
 
 export interface UseChatSendActionsOptions {
   /** The composer's deep-research toggle. */
@@ -23,6 +30,8 @@ export interface UseChatSendActionsOptions {
   /** Conversation on screen (`"new"` for a draft); key of the run store. */
   conversationId: string;
   sendMessage: SendMessage;
+  /** Delete a persisted user message and later rows; resolves to the kept rows. */
+  rewindMessage: (messageId: string) => Promise<ChatMessage[] | null>;
   /** Invite-quota gate of a new deep-research request; false = do not send. */
   allowInviteSend: () => boolean;
   composerIdentity: string;
@@ -35,6 +44,7 @@ export function useChatSendActions({
   canUseTaskMode,
   conversationId,
   sendMessage,
+  rewindMessage,
   allowInviteSend,
   composerIdentity,
   composerIdentityRef,
@@ -97,5 +107,29 @@ export function useChatSendActions({
     [canUseTaskMode, conversationId, sendMessage, allowInviteSend],
   );
 
-  return { handleSend, handleSendAnswer, handleRetryTaskTurn };
+  /**
+   * Edit an old user message: rewind the conversation to before it, then send
+   * the changed text as a new turn under the same gates as the composer.
+   */
+  const handleEditMessage = useCallback(
+    async (messageId: string, text: string): Promise<EditMessageResult> => {
+      const question = text.trim();
+      if (!question) return { ok: false };
+      if (isRunActive(useRunStore.getState().conversations[conversationId]?.run)) return { ok: false };
+      const isTaskTurn = taskMode && canUseTaskMode;
+      if (isTaskTurn && !allowInviteSend()) return { ok: false, inviteBlocked: true };
+      let remaining: ChatMessage[] | null;
+      try {
+        remaining = await rewindMessage(messageId);
+      } catch (error) {
+        return { ok: false, error: error instanceof Error ? error.message : undefined };
+      }
+      if (remaining === null) return { ok: false };
+      const accepted = await sendMessage(question, null, { taskMode: isTaskTurn, historyMessages: remaining });
+      return accepted ? { ok: true } : { ok: false };
+    },
+    [taskMode, canUseTaskMode, conversationId, sendMessage, rewindMessage, allowInviteSend],
+  );
+
+  return { handleSend, handleSendAnswer, handleRetryTaskTurn, handleEditMessage };
 }

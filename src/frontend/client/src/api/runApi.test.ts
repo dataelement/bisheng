@@ -4,7 +4,7 @@
  * toast from the request layer, and never redirects the page on a 403.
  */
 import request, { prepareBrowserHeaders } from './request';
-import { getRunQueuePosition, sendRunMessage, stopConversationRun } from './runApi';
+import { getRunQueuePosition, rewindConversationMessage, sendRunMessage, stopConversationRun } from './runApi';
 
 jest.mock('axios', () => {
   const actual = jest.requireActual('axios');
@@ -50,6 +50,7 @@ afterEach(() => {
 const calls: Array<[string, () => Promise<unknown>]> = [
   ['send', () => sendRunMessage({ text: 'hi' })],
   ['stop', () => stopConversationRun('c1', 'r1')],
+  ['rewind', () => rewindConversationMessage('c1', '3')],
   ['queue position', () => getRunQueuePosition('c1')],
 ];
 
@@ -77,4 +78,11 @@ it('resolves a successful send with the envelope', async () => {
   const envelope = { status_code: 200, data: { run_id: 'r1', disposition: 'started', message_id: '1' } };
   answerWith(envelope);
   await expect(sendRunMessage({ text: 'hi' })).resolves.toEqual(envelope);
+});
+
+it('maps the rewind response', async () => {
+  answerWith({ status_code: 200, data: { conversation_id: 'c1', message_id: '3', deleted_count: 2 } });
+  await expect(rewindConversationMessage('c1', '3')).resolves.toEqual({
+    conversationId: 'c1', messageId: '3', deletedCount: 2,
+  });
 });

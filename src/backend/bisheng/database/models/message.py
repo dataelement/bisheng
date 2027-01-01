@@ -474,6 +474,27 @@ class ChatMessageDao(MessageBase):
             await session.commit()
 
     @classmethod
+    async def adelete_from_id_in_chat(cls, message_id: int, chat_id: str) -> list[ChatMessage]:
+        """Delete ``message_id`` and every later row of the conversation; return the deleted rows.
+
+        Rewind/edit uses the ids of the deleted task rows to remove their session
+        versions. A bulk DELETE gets no tenant filter, so the conversation id is
+        always part of the predicate.
+        """
+        async with get_async_db_session() as session:
+            statement = (
+                select(ChatMessage)
+                .where(ChatMessage.chat_id == chat_id, ChatMessage.id >= message_id)
+                .order_by(ChatMessage.id.asc())
+            )
+            rows = list((await session.exec(statement)).all())
+            if not rows:
+                return []
+            await session.exec(delete(ChatMessage).where(ChatMessage.chat_id == chat_id, ChatMessage.id >= message_id))
+            await session.commit()
+            return rows
+
+    @classmethod
     def update_message_copied(cls, message_id: int, copied: int):
         with get_sync_db_session() as session:
             statement = (

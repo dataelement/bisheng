@@ -34,6 +34,8 @@ import { configuredKnowledgeDefaults } from "~/components/Chat/Input/composerKno
 import { bindProjectChatCreation, captureProjectChatDraft } from "~/layouts/WorkbenchSidebar/projectChatCreation";
 import type { PreparedMobileHostSend } from "~/utils/mobileHostBridge";
 import { useUnifiedRun } from "~/hooks/useUnifiedRun";
+import { rewindConversationMessage } from "~/api/runApi";
+import { useRunStore } from "~/store/runStore";
 import type { SentComposerReference } from "~/components/Chat/Input/composerReferences";
 import { useProjectConversationCache } from './useChatProjects';
 
@@ -437,6 +439,7 @@ export default function useAiChat(
             taskMode?: boolean;
             composerReferences?: SentComposerReference[];
             hostDraft?: PreparedMobileHostSend;
+            historyMessages?: ChatMessage[];
             onTurnCreated?: (conversationId: string) => void;
         }) => {
             // The phone passes the draft in this call. Recoil written in the
@@ -452,7 +455,7 @@ export default function useAiChat(
             // The lease may take time. Keep this send's original project even if
             // the user opens another draft before the request can be submitted.
             const projectDraft = captureProjectChatDraft(conversationId === "new" ? null : conversationId);
-            const turnMessages = messagesRef.current;
+            const turnMessages = opts?.historyMessages ?? messagesRef.current;
             if (!hostDraft && knowledgeAccessBlocked) {
                 if (knowledgeAccessMessage) {
                     showToast({ message: knowledgeAccessMessage, status: "warning" });
@@ -708,6 +711,35 @@ export default function useAiChat(
         setTitle("");
     }, [setMessages, setTitle, stopGenerating]);
 
+    /** Delete a persisted user message and everything after it, returning the kept rows. */
+    const rewindMessage = useCallback(
+        async (messageId: string): Promise<ChatMessage[] | null> => {
+            const numericId = Number(messageId);
+            if (
+                shareToken ||
+                conversationId === 'new' ||
+                isLoading ||
+                isStreaming ||
+                unified.isRunning ||
+                !Number.isSafeInteger(numericId) ||
+                numericId <= 0
+            ) {
+                return null;
+            }
+            const current = messagesRef.current;
+            const index = current.findIndex(
+                (m) => m.isCreatedByUser && String(m.messageId) === String(messageId),
+            );
+            if (index === -1) return null;
+            await rewindConversationMessage(conversationId, String(numericId));
+            const remaining = current.slice(0, index);
+            useRunStore.getState().resetConversation(conversationId);
+            setMessages(remaining);
+            return remaining;
+        },
+        [shareToken, conversationId, isLoading, isStreaming, unified.isRunning, setMessages],
+    );
+
     // --- Regenerate ---
     // F004: the run protocol has no "regenerate": a conversation is one linear
     // thread and every request stores a new question row. So this entry (also
@@ -753,6 +785,7 @@ export default function useAiChat(
         stopGenerating,
         clearConversation,
         regenerate,
+        rewindMessage,
         setConversationId,
         /** A run is in progress (running, or waiting for the user's answer). */
         isRunActive: unified.isRunning,

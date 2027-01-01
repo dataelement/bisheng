@@ -201,6 +201,22 @@ class PlainRedisCheckpointer(BaseCheckpointSaver):
 
         return await self._fetch_tuple(rc, thread_id, checkpoint_ns, checkpoint_id)
 
+    async def adelete_thread(self, thread_id: str) -> int:
+        """Delete every checkpoint key of one thread; returns the removed key count."""
+        client = await self._get_redis_client()
+        rc = client.async_connection
+        removed = 0
+        for prefix in (
+            f"linsight:ckpt:data:{thread_id}:",
+            f"linsight:ckpt:idx:{thread_id}:",
+            f"linsight:ckpt:write:{thread_id}:",
+            f"linsight:ckpt:writes:{thread_id}:",
+        ):
+            keys = [key async for key in rc.scan_iter(match=f"{prefix}*", count=500)]
+            for start in range(0, len(keys), 500):
+                removed += int(await rc.delete(*keys[start : start + 500]) or 0)
+        return removed
+
     async def alist(
         self,
         config: RunnableConfig | None,

@@ -17,6 +17,7 @@ const ask = () => emit({ type: 'ask_user', data: { call_id: 'q1', questions: [{ 
 
 function setup(overrides: Partial<UseChatSendActionsOptions> = {}) {
     const sendMessage = jest.fn().mockResolvedValue(true);
+    const rewindMessage = jest.fn().mockResolvedValue([]);
     const allowInviteSend = jest.fn().mockReturnValue(true);
     const setInputText = jest.fn();
     const options: UseChatSendActionsOptions = {
@@ -24,6 +25,7 @@ function setup(overrides: Partial<UseChatSendActionsOptions> = {}) {
         canUseTaskMode: true,
         conversationId: CID,
         sendMessage,
+        rewindMessage,
         allowInviteSend,
         composerIdentity: CID,
         composerIdentityRef: { current: CID },
@@ -31,7 +33,7 @@ function setup(overrides: Partial<UseChatSendActionsOptions> = {}) {
         ...overrides,
     };
     const view = renderHook(() => useChatSendActions(options));
-    return { ...view, sendMessage, allowInviteSend, setInputText, options };
+    return { ...view, sendMessage, rewindMessage, allowInviteSend, setInputText, options };
 }
 
 beforeEach(() => {
@@ -199,5 +201,74 @@ describe('handleSendAnswer (the question card of a waiting run)', () => {
         expect(accepted).toBe(false);
         expect(sendMessage).not.toHaveBeenCalled();
         expect(setInputText).not.toHaveBeenCalled();
+    });
+});
+
+describe('handleEditMessage', () => {
+    it('rewinds the message and sends the edited text with the kept rows', async () => {
+        const remaining = [{ messageId: '101', isCreatedByUser: true, text: 'first' }];
+        const { result, sendMessage, rewindMessage, allowInviteSend, setInputText } = setup();
+        rewindMessage.mockResolvedValue(remaining);
+
+        let outcome: unknown;
+        await act(async () => { outcome = await result.current.handleEditMessage('103', '  edited question  '); });
+
+        expect(rewindMessage).toHaveBeenCalledWith('103');
+        expect(allowInviteSend).toHaveBeenCalledTimes(1);
+        expect(sendMessage).toHaveBeenCalledWith('edited question', null, { taskMode: true, historyMessages: remaining });
+        expect(outcome).toEqual({ ok: true });
+        expect(setInputText).not.toHaveBeenCalled();
+    });
+
+    it('sends a daily edit without asking the invite quota', async () => {
+        const remaining = [{ messageId: '101', isCreatedByUser: true, text: 'first' }];
+        const { result, sendMessage, rewindMessage, allowInviteSend } = setup({ taskMode: false });
+        rewindMessage.mockResolvedValue(remaining);
+
+        await act(async () => { await result.current.handleEditMessage('103', 'edited'); });
+
+        expect(allowInviteSend).not.toHaveBeenCalled();
+        expect(sendMessage).toHaveBeenCalledWith('edited', null, { taskMode: false, historyMessages: remaining });
+    });
+
+    it('does not rewind while a run is active or the invite quota refuses', async () => {
+        emit({ type: 'run_started' });
+        const active = setup();
+        await act(async () => { await active.result.current.handleEditMessage('103', 'edited'); });
+        expect(active.rewindMessage).not.toHaveBeenCalled();
+
+        act(() => useRunStore.setState({ conversations: {} }));
+        const blocked = setup();
+        blocked.allowInviteSend.mockReturnValue(false);
+        let outcome: unknown;
+        await act(async () => { outcome = await blocked.result.current.handleEditMessage('103', 'edited'); });
+        expect(blocked.rewindMessage).not.toHaveBeenCalled();
+        expect(blocked.sendMessage).not.toHaveBeenCalled();
+        expect(outcome).toEqual({ ok: false, inviteBlocked: true });
+    });
+
+    it('reports a rewind failure without sending', async () => {
+        const { result, sendMessage, rewindMessage } = setup();
+        rewindMessage.mockRejectedValue(new Error('The conversation is still replying'));
+
+        let outcome: unknown;
+        await act(async () => { outcome = await result.current.handleEditMessage('103', 'edited'); });
+
+        expect(outcome).toEqual({ ok: false, error: 'The conversation is still replying' });
+        expect(sendMessage).not.toHaveBeenCalled();
+    });
+
+    it('reports a refused send and an empty edit', async () => {
+        const refused = setup();
+        refused.rewindMessage.mockResolvedValue([{ messageId: '101', isCreatedByUser: true, text: 'first' }]);
+        refused.sendMessage.mockResolvedValue(false);
+        let outcome: unknown;
+        await act(async () => { outcome = await refused.result.current.handleEditMessage('103', 'edited'); });
+        expect(outcome).toEqual({ ok: false });
+
+        const empty = setup();
+        await act(async () => { outcome = await empty.result.current.handleEditMessage('103', '   '); });
+        expect(empty.rewindMessage).not.toHaveBeenCalled();
+        expect(outcome).toEqual({ ok: false });
     });
 });

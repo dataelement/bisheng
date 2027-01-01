@@ -88,6 +88,10 @@ const renderBubble = (message: ChatMessage, runPage: boolean) => {
   const wrap = (node: ReactNode) => <RunPageContext.Provider value={runPage}>{node}</RunPageContext.Provider>;
   return render(wrap(<AiMessageBubble message={message} isLatest />));
 };
+const renderEditable = (message: ChatMessage, editable: boolean, onEditMessage: (message: ChatMessage) => void) => {
+  const wrap = (node: ReactNode) => <RunPageContext.Provider value={true}>{node}</RunPageContext.Provider>;
+  return render(wrap(<AiMessageBubble message={message} isLatest editable={editable} onEditMessage={onEditMessage} />));
+};
 const emit = (event: Record<string, unknown>, id: string) =>
   act(() => {
     useRunStore.getState().applyEvent("c1", { run_id: "r1", data: {}, ...event } as RunEvent, id);
@@ -259,5 +263,25 @@ describe("queued mark of a user message", () => {
     emit({ type: "steer_accepted", data: { message_id: "m1" } }, "2-2");
     const view = renderBubble(question({ messageId: "8801", steerMessageId: "m1" }), true);
     expect(view.queryByTestId("message-queued")).not.toBeNull();
+  });
+});
+
+describe("edit action on a user message", () => {
+  const question = (extra: Partial<ChatMessage> = {}): ChatMessage =>
+    taskRow({ category: "question", isCreatedByUser: true, sender: "User", messageId: "103", text: "old question", linsightSessionVersionId: undefined, ...extra });
+
+  it("offers edit only for a persisted user message with text and calls back with it", () => {
+    const onEdit = jest.fn();
+    const view = renderEditable(question(), true, onEdit);
+    const button = view.getByRole("button", { name: "com_ui_edit" });
+    button.click();
+    expect(onEdit).toHaveBeenCalledWith(expect.objectContaining({ messageId: "103", text: "old question" }));
+  });
+
+  it("hides edit for a non-persisted id, empty text or when editing is disabled", () => {
+    const onEdit = jest.fn();
+    expect(renderEditable(question({ messageId: "temp-id" }), true, onEdit).queryByRole("button", { name: "com_ui_edit" })).toBeNull();
+    expect(renderEditable(question({ text: "   " }), true, onEdit).queryByRole("button", { name: "com_ui_edit" })).toBeNull();
+    expect(renderEditable(question(), false, onEdit).queryByRole("button", { name: "com_ui_edit" })).toBeNull();
   });
 });
