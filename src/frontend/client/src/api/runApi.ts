@@ -15,6 +15,8 @@ const API = {
     events: (conversationId: string) =>
         `/api/v1/workstation/conversations/${encodeURIComponent(conversationId)}/events`,
     stop: (conversationId: string) => `/api/v1/workstation/conversations/${encodeURIComponent(conversationId)}/stop`,
+    rewind: (conversationId: string, messageId: string) =>
+        `/api/v1/workstation/conversations/${encodeURIComponent(conversationId)}/messages/${encodeURIComponent(messageId)}/rewind`,
     queuePosition: (conversationId: string) =>
         `/api/v1/workstation/conversations/${encodeURIComponent(conversationId)}/queue-position`,
     fileUrl: (conversationId: string, fileId: string) =>
@@ -125,5 +127,22 @@ export async function stopConversationRun(conversationId: string, runId?: string
         run_id: data?.run_id ?? null,
         status: typeof data?.status === 'string' ? data.status : '',
         unread_messages: Array.isArray(data?.unread_messages) ? data.unread_messages : [],
+    };
+}
+
+/** Remove one user message and everything after it (edit-and-resend rewind). */
+export interface RewindResult {
+    conversationId: string;
+    messageId: string;
+    deletedCount: number;
+}
+
+export async function rewindConversationMessage(conversationId: string, messageId: string): Promise<RewindResult> {
+    const res: { data?: Record<string, unknown> } | null = await http.post(API.rewind(conversationId, messageId), {}, RUN_REQUEST_OPTIONS);
+    const data = res?.data ?? {};
+    return {
+        conversationId: typeof data.conversation_id === 'string' ? data.conversation_id : conversationId,
+        messageId: typeof data.message_id === 'string' ? data.message_id : messageId,
+        deletedCount: typeof data.deleted_count === 'number' ? data.deleted_count : 0,
     };
 }

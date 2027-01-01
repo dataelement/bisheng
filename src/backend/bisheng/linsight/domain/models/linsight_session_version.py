@@ -4,7 +4,7 @@ from enum import Enum
 
 from sqlalchemy import CHAR, Boolean, Column, DateTime, ForeignKey, Integer, Text, text
 from sqlalchemy import Enum as SQLEnum
-from sqlmodel import Field, col, select, update
+from sqlmodel import Field, col, delete, select, update
 
 from bisheng.common.models.base import SQLModelSerializable
 from bisheng.common.services.failure_context import FailureContextAdapter
@@ -254,6 +254,25 @@ class LinsightSessionVersionDao:
             await session.commit()
             await session.refresh(session_version)
             return session_version
+
+    @staticmethod
+    async def adelete_by_ids(ids: list[str]) -> int:
+        """Delete session versions with their execution tasks; return removed version count."""
+        unique = list(dict.fromkeys(str(item) for item in ids if item))
+        if not unique:
+            return 0
+        from bisheng.linsight.domain.models.linsight_execute_task import LinsightExecuteTask
+
+        async with get_async_db_session() as session:
+            existing = (
+                await session.exec(select(LinsightSessionVersion.id).where(col(LinsightSessionVersion.id).in_(unique)))
+            ).all()
+            task_filter = col(LinsightExecuteTask.session_version_id).in_(unique)
+            await session.exec(update(LinsightExecuteTask).where(task_filter).values(parent_task_id=None))
+            await session.exec(delete(LinsightExecuteTask).where(task_filter))
+            await session.exec(delete(LinsightSessionVersion).where(col(LinsightSessionVersion.id).in_(unique)))
+            await session.commit()
+            return len(existing)
 
     @staticmethod
     async def get_by_id(linsight_session_version_id: str) -> LinsightSessionVersion | None:

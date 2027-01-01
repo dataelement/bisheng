@@ -188,6 +188,18 @@ async def conversation_slides_preview(
     return resp_200(data=result)
 
 
+@router.post("/conversations/{conversation_id}/messages/{message_id}/rewind")
+async def rewind_conversation_message(conversation_id: str, message_id: int, login_user=LoginUserDep):
+    """Delete one user question and everything after it so the client can resend an edit."""
+    if not await run_send.owns_conversation(conversation_id, login_user):
+        return UnAuthorizedError.return_resp()
+    from ...domain.services import conversation_rewind
+
+    return resp_200(
+        data=await conversation_rewind.rewind_to_user_message(conversation_id, message_id, login_user.user_id)
+    )
+
+
 @router.post("/conversations/{conversation_id}/stop")
 async def stop_conversation(conversation_id: str, login_user=LoginUserDep):
     """F004: stop the run that holds the conversation (AC-29). Owner only.

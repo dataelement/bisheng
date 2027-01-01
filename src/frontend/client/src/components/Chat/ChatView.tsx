@@ -134,6 +134,7 @@ function useChatView(
     sendMessage: sendChatMessage,
     stopGenerating,
     regenerate: regenerateChatMessage,
+    rewindMessage,
   } = useAiChat(
     conversationId,
     shareToken,
@@ -401,9 +402,9 @@ function useChatView(
     [conversationId, user?.id, modelDraftKey, chatModel, selectedModelAvailable, sendChatMessage],
   );
 
-  const { handleSend, handleSendAnswer, handleRetryTaskTurn } = useChatSendActions({
+  const { handleSend, handleSendAnswer, handleRetryTaskTurn, handleEditMessage } = useChatSendActions({
     taskMode, canUseTaskMode, conversationId: activeConvoId,
-    sendMessage, allowInviteSend, composerIdentity, composerIdentityRef, setInputText,
+    sendMessage, rewindMessage, allowInviteSend, composerIdentity, composerIdentityRef, setInputText,
   });
   useMobileHostBridge({
     userLoaded: Boolean(user),
@@ -554,6 +555,7 @@ function useChatView(
     inviteQuotaDialog,
     handleSend,
     handleSendAnswer,
+    handleEditMessage,
     isNew,
     // The picker's popover renders outside the KeepAlive subtree.
     showDefaultModelNotice: chatActive && isNew && /^\/c(?:\/new)?\/?$/.test(location.pathname),

@@ -77,6 +77,9 @@ interface AiChatMessagesProps {
     /** F035: preview a task-turn document in the inline workspace panel (ChatView
         owns it) — a conversation doc link opens the file directly, no drawer. */
     onPreviewFile?: (file: ArtifactFile) => void;
+    /** When true, persisted user messages can be edited and resent. */
+    editable?: boolean;
+    onEditMessage?: (message: ChatMessage) => void;
 }
 
 /**
@@ -96,6 +99,8 @@ function MessageTreeNode({
     onOpenCitationPanel,
     activeCitationMessageId,
     onPreviewFile,
+    editable,
+    onEditMessage,
 }: {
     siblings: ChatMessage[];
     isStreaming?: boolean;
@@ -109,6 +114,8 @@ function MessageTreeNode({
     allowFeedback?: boolean;
     onOpenCitationPanel?: (payload: CitationReferencesDesktopPayload) => void;
     activeCitationMessageId?: string | null;
+    editable?: boolean;
+    onEditMessage?: (message: ChatMessage) => void;
 }) {
     // Local sibling index for this group of siblings
     const [siblingIdx, setSiblingIdx] = useState(0);
@@ -157,6 +164,8 @@ function MessageTreeNode({
                 onOpenCitationPanel={onOpenCitationPanel}
                 activeCitationMessageId={activeCitationMessageId}
                 onPreviewFile={onPreviewFile}
+                editable={editable}
+                onEditMessage={onEditMessage}
             />
             {/* Recursively render children */}
             {children.length > 0 && (
@@ -173,6 +182,8 @@ function MessageTreeNode({
                     onOpenCitationPanel={onOpenCitationPanel}
                     activeCitationMessageId={activeCitationMessageId}
                     onPreviewFile={onPreviewFile}
+                    editable={editable}
+                    onEditMessage={onEditMessage}
                 />
             )}
         </>
@@ -207,6 +218,8 @@ export default function AiChatMessages({
     workspaceOpen = false,
     hideEmptyState = false,
     onPreviewFile,
+    editable = false,
+    onEditMessage,
 }: AiChatMessagesProps) {
     const localize = useLocalize();
     const isNarrowViewport = usePrefersMobileLayout();
@@ -451,6 +464,8 @@ export default function AiChatMessages({
                                     onOpenCitationPanel={onOpenCitationPanel}
                                     activeCitationMessageId={activeCitationMessageId}
                                     onPreviewFile={onPreviewFile}
+                                    editable={editable}
+                                    onEditMessage={onEditMessage}
                                 />
                             );
                         })
@@ -470,6 +485,8 @@ export default function AiChatMessages({
                                 onOpenCitationPanel={onOpenCitationPanel}
                                 activeCitationMessageId={activeCitationMessageId}
                                 onPreviewFile={onPreviewFile}
+                                editable={editable}
+                                onEditMessage={onEditMessage}
                             />
                         )
                     )}

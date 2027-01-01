@@ -1,4 +1,7 @@
+import { useEffect, useState } from "react";
 import { TaskWorkspacePresentation } from "./TaskWorkspacePresentation";
+import { MessageEditModal } from "./MessageEditModal";
+import type { ChatMessage } from "~/api/chatApi";
 import { ApiRequestFailure } from "~/components/ApiRequestFailure";
 import { createPortal } from "react-dom";
 import AiChatInput from "~/components/Chat/AiChatInput";
@@ -73,7 +76,7 @@ export function ChatSurfacePresentation({
     canUseTaskMode,
     inviteQuotaBar,
     inviteQuotaDialog,
-    handleSend, handleSendAnswer,
+    handleSend, handleSendAnswer, handleEditMessage,
     isNew,
     hasMessages,
     activeCitationMessageId,
@@ -97,6 +100,10 @@ export function ChatSurfacePresentation({
     handleRetryTaskTurn,
     shareToken,
   } = model;
+  const [editingMessage, setEditingMessage] = useState<ChatMessage | null>(null);
+  useEffect(() => {
+    setEditingMessage(null);
+  }, [activeConvoId]);
   const isSelectingMessages = !!activeConvoId && selectionState.active && selectionState.chatId === activeConvoId;
   const runAwaitingAnswer = useRunAwaitingAnswer(shareToken ? "" : conversationId);
   const runStopped = useRunStopped(shareToken ? "" : conversationId);
@@ -227,6 +234,8 @@ export function ChatSurfacePresentation({
                             }}
                             hideEmptyState
                             flatMode
+                            editable={!shareToken && !isStreaming}
+                            onEditMessage={setEditingMessage}
                           />
                           {/* Soft translucent fade so the scrolling step flow
                             dissolves into the pinned task panel / input instead of
@@ -507,6 +516,17 @@ export function ChatSurfacePresentation({
                 />
               </>
             )}
+          <MessageEditModal
+            open={editingMessage !== null}
+            initialText={editingMessage?.text ?? ""}
+            onOpenChange={(open) => { if (!open) setEditingMessage(null); }}
+            onSubmit={async (text) => {
+              if (!editingMessage) return { ok: false };
+              const result = await handleEditMessage(editingMessage.messageId, text);
+              if (result.inviteBlocked) setEditingMessage(null);
+              return result;
+            }}
+          />
         </div>
       </Presentation>
       </TaskTurnRetryContext.Provider>

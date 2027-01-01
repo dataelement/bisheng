@@ -25,6 +25,7 @@ const mockStopConversationRun = jest.fn();
 jest.mock("~/api/runApi", () => ({
   sendRunMessage: (...args: unknown[]) => mockSendRunMessage(...args),
   stopConversationRun: (...args: unknown[]) => mockStopConversationRun(...args),
+  rewindConversationMessage: jest.fn().mockResolvedValue(undefined),
 }));
 
 const mockGetAgentMessages = jest.fn();

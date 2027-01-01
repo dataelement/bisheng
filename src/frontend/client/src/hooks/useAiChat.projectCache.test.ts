@@ -30,6 +30,7 @@ jest.mock('./useRunEvents', () => ({ useRunEvents: () => ({ follow: jest.fn() })
 jest.mock('~/api/runApi', () => ({
   sendRunMessage: (...args: unknown[]) => mockSendRunMessage(...args),
   stopConversationRun: jest.fn().mockResolvedValue(undefined),
+  rewindConversationMessage: jest.fn().mockResolvedValue(undefined),
 }));
 jest.mock('~/api/chatApi', () => ({ getAgentMessages: jest.fn().mockResolvedValue([]), getSessionName: jest.fn().mockResolvedValue('') }));
 jest.mock('~/api/memory', () => ({ getMemoryFlagsApi: () => Promise.resolve({}), mergeMemoryFlags: (messages: unknown) => messages }));
