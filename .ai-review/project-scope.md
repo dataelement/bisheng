@@ -48,9 +48,10 @@
 
 ## 3. 必过门禁来源与留待 QA 实境验收项
 
-### 必过验证证据：以本地门禁脚本命令为准
+### 必过验证证据：公开仓远程 CI ＋ 本地门禁脚本互补
 
-- 必过证据以**本地运行的门禁脚本与测试命令**为准。远程 GitHub Actions 结果只能作为辅助参考，不作为必过证据，也不因远程 CI 未运行而单独判定不通过。
+- **远程 GitHub Actions CI（已覆盖项直接采信）**：`dataelement/bisheng` 为公开仓库，所有 PR 会自动触发 **Backend Regression**、**Self-check Quality**、**Frontend Quality** 三个免费托管工作流。凡这 3 个工作流在 PR 最新 Head SHA 上全部跑绿，**直接作为对应检查项的有效通过证据**，无需作者本地重复运行贴日志。
+- **本地门禁脚本命令（CI 未覆盖项以此为准）**：除上述 3 个工作流之外的必检项（如架构守卫、权限旁路扫描、后端 Ruff、迁移单头、租户边界回归、Helm/Compose 与其他后端模块单测），仍以**本地门禁脚本命令**为必过证据。
 - 证据必须绑定 PR 当前最新完整提交号（Head SHA）。提交号缺失、与最新提交不一致（含重新推送后仍贴旧输出），或漏跑本次改动命中的必检项，一律视为验证未覆盖。
 - 按改动域选取的本地命令清单见 `gate-coverage.md`，常用命令包括：
   - 后端（在 `src/backend/` 下）：`uv run ruff check .`、`uv run ruff format --check .`、与改动相关的 `uv run pytest ...`；涉及迁移时另跑 `uv run alembic heads` 与 `uv run python -m pytest test/database/test_alembic_single_head.py`。
