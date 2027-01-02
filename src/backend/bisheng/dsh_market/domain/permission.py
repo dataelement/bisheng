@@ -255,7 +255,10 @@ async def _employee_page(actor, resource_type, repository, candidates, page, siz
     visible = await _visible_ids(actor, resource_type, records)
     ids = [record.id for record in records if record.id in visible]
     start = (page - 1) * size
-    data = await run_in_threadpool(repository.employee_views, actor.tenant_id, ids[start : start + size])
+    view_args = (actor.tenant_id, ids[start : start + size])
+    if resource_type == WORKBENCH_RESOURCE_TYPE:
+        view_args = (*view_args, actor.user_id)
+    data = await run_in_threadpool(repository.employee_views, *view_args)
     return {"data": data, "total": len(ids)}
 
 

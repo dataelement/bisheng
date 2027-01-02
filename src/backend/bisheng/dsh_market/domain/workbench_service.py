@@ -2,6 +2,9 @@
 
 import hashlib
 
+from loguru import logger
+from sqlalchemy.exc import SQLAlchemyError
+
 from .workbench_bundle import (
     WorkbenchBundleError,
     read_workbench_screenshot,
@@ -77,11 +80,11 @@ class WorkbenchService:
     def imports(self, tenant, actor_id=None):
         return self.repository.imports(tenant, actor_id)
 
-    def list(self, tenant, page=1, size=20, source=None):
-        return self.repository.list(tenant, page, size, source=source)
+    def list(self, tenant, page=1, size=20, source=None, user_id=None):
+        return self.repository.list(tenant, page, size, source=source, user_id=user_id)
 
-    def detail(self, tenant, workbench_id):
-        result = self.repository.get(tenant, workbench_id)
+    def detail(self, tenant, workbench_id, user_id=None):
+        result = self.repository.get(tenant, workbench_id, user_id=user_id)
         if result is None:
             raise LookupError("Workbench not found")
         return result
@@ -93,11 +96,23 @@ class WorkbenchService:
         """Disable / enable the workbench record (F005); the cloud service is linked by the caller."""
         return self.repository.set_disabled(tenant, workbench_id, revision, disabled)
 
-    def download(self, tenant, workbench_id, version_id):
+    def download(self, tenant, workbench_id, version_id, *, count_download=False):
         snapshot = self.repository.current_version_snapshot(tenant, workbench_id, version_id)
         if snapshot is None:
             raise LookupError("Current workbench version not found")
-        return self._download_snapshot(tenant, workbench_id, version_id, snapshot)
+        data, digest = self._download_snapshot(tenant, workbench_id, version_id, snapshot)
+        if count_download:
+            # A statistics failure must not turn a validated artifact into a failed download.
+            try:
+                self.repository.increment_download_count(tenant, workbench_id)
+            except (LookupError, SQLAlchemyError) as exc:
+                logger.opt(exception=exc).warning(
+                    "Workbench download count update failed tenant_id={} workbench_id={}", tenant, workbench_id
+                )
+        return data, digest
+
+    def set_starred(self, tenant, workbench_id, user_id, starred):
+        return self.repository.set_starred(tenant, workbench_id, user_id, starred)
 
     def _check_snapshot(self, tenant, workbench_id, version_id, snapshot):
         current = self.repository.current_version_snapshot(tenant, workbench_id, version_id)

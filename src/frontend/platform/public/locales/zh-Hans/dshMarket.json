@@ -54,6 +54,8 @@
   "workbenchImport": "导入工作台",
   "workbenchName": "工作台名称",
   "workbenchIdentity": "工作台标识",
+  "starCount": "Star 数",
+  "downloadCount": "下载数",
   "workbenchEmpty": "暂无工作台，请先导入工作台压缩包",
   "workbenchFirstImport": "首次导入",
   "workbenchTotal": "共 {{count}} 个工作台",

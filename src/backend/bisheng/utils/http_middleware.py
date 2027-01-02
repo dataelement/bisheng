@@ -137,6 +137,7 @@ def owns_dsh_credential(method: str, path: str) -> bool:
             )
             is not None
         )
+        or (method == "POST" and re.fullmatch(r"/api/v1/dsh/market/workbenches/[a-f0-9]{32}/star", path) is not None)
     )
 
 

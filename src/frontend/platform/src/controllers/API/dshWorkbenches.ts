@@ -26,10 +26,13 @@ export interface MarketWorkbench {
     disabled?: boolean;
     review_state?: "approved" | "pending" | "rejected";
     cloud?: { app_id: string; slug: string | null; state: string | null } | null;
+    star_count?: number;
+    download_count?: number;
+    starred_by_me?: boolean;
 }
 
 export type MarketWorkbenchRow = MarketWorkbench | (
-    Pick<MarketWorkbench, "id" | "display_name" | "description" | "workbench_key" | "legacy_id" | "updated_at"> & {
+    Pick<MarketWorkbench, "id" | "display_name" | "description" | "workbench_key" | "legacy_id" | "updated_at" | "star_count" | "download_count" | "starred_by_me"> & {
         current_version: Pick<WorkbenchVersionSummary, "version">;
     }
 );

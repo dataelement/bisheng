@@ -155,7 +155,7 @@ export function WorkbenchMarketSection() {
             options={[{ value: "all", label: t("originAll") }, { value: "import", label: t("originFilterImport") }, { value: "cloud", label: t("originFilterCloud") }]} />}
         {loading || (!data && !error) ? <LoadingState size="panel" label={t("loading")} /> : <div className="border rounded-lg overflow-x-auto">
             <table className="w-full text-sm text-left"><thead className="bg-muted"><tr>
-                {["workbenchName", "version", "origin", "status", "workbenchIdentity", "updated", "actions"].map(key =>
+                {["workbenchName", "version", "origin", "status", "starCount", "downloadCount", "workbenchIdentity", "updated", "actions"].map(key =>
                     <th className="p-4" key={key}>{t(key)}</th>)}
             </tr></thead><tbody>{data?.data.map(row => <tr key={row.id} className="border-t">
                 <td className="p-4"><strong>{row.display_name}</strong>
@@ -165,6 +165,8 @@ export function WorkbenchMarketSection() {
                 <td className="p-4">{row.current_version.version}</td>
                 <OriginCell row={row} />
                 <StatusCell row={row} />
+                <td className="p-4 text-right tabular-nums">{row.star_count ?? "—"}</td>
+                <td className="p-4 text-right tabular-nums">{row.download_count ?? "—"}</td>
                 <td className="p-4">{row.workbench_key || row.legacy_id}</td>
                 <td className="p-4">{new Date(/(?:Z|[+-]\d{2}:\d{2})$/.test(row.updated_at) ? row.updated_at : `${row.updated_at}Z`).toLocaleString()}</td>
                 <td className="p-4"><div className="flex gap-2"><Button variant="outlined" color="default"
@@ -207,6 +209,8 @@ export function WorkbenchMarketSection() {
                     <div className="space-y-2 text-sm">
                         <p>{t("version")}: {detail.current_version.version}</p>
                         <p>{t("workbenchIdentity")}: {detail.workbench_key || detail.legacy_id}</p>
+                        <p>{t("starCount")}: <span className="tabular-nums">{detail.star_count ?? "—"}</span></p>
+                        <p>{t("downloadCount")}: <span className="tabular-nums">{detail.download_count ?? "—"}</span></p>
                         {detail.identity_kind === "legacy" && <p className="text-amber-600">{t("workbenchLegacy")}</p>}
                         <p>{t("workbenchStaticOnly")}</p>
                         <p>{t("workbenchPackageName")}: {detail.package_name}</p>

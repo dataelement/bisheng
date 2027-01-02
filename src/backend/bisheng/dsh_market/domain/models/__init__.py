@@ -3,7 +3,7 @@
 from datetime import UTC, datetime
 from uuid import uuid4
 
-from sqlalchemy import Boolean, Column, Integer, String, UniqueConstraint, false, text
+from sqlalchemy import Boolean, CheckConstraint, Column, Integer, String, UniqueConstraint, false, text
 from sqlmodel import Field, SQLModel
 
 from bisheng.core.database.dialect_helpers import JsonType
@@ -108,6 +108,8 @@ class MarketWorkbench(SQLModel, table=True):
     __table_args__ = (
         UniqueConstraint("tenant_id", "identity_key", name="uq_dsh_workbench_identity"),
         UniqueConstraint("tenant_id", "package_name", name="uq_dsh_workbench_package"),
+        CheckConstraint("star_count >= 0", name="ck_dsh_workbench_star_count"),
+        CheckConstraint("download_count >= 0", name="ck_dsh_workbench_download_count"),
     )
     id: str = Field(default_factory=lambda: uuid4().hex, primary_key=True, max_length=32)
     tenant_id: int = Field(index=True)
@@ -136,6 +138,26 @@ class MarketWorkbench(SQLModel, table=True):
     review_instance_id: int | None = Field(default=None, sa_column=Column(Integer, nullable=True))
     # v3.1.0 F008: why an employee import was rejected (shown to the importer).
     review_reason: str | None = Field(default=None, sa_column=Column(String(512), nullable=True))
+    star_count: int = Field(default=0, sa_column=Column(Integer, nullable=False, server_default=text("0")))
+    download_count: int = Field(default=0, sa_column=Column(Integer, nullable=False, server_default=text("0")))
+
+
+class MarketWorkbenchStar(SQLModel, table=True):
+    __tablename__ = "dsh_market_workbench_star"
+    __table_args__ = (
+        UniqueConstraint(
+            "tenant_id",
+            "workbench_id",
+            "user_id",
+            name="uq_dsh_market_workbench_star_actor",
+        ),
+    )
+
+    id: str = Field(default_factory=lambda: uuid4().hex, primary_key=True, max_length=32)
+    tenant_id: int = Field(index=True)
+    workbench_id: str = Field(index=True, max_length=32)
+    user_id: int = Field(index=True)
+    created_at: datetime = Field(default_factory=now)
 
 
 class MarketWorkbenchVersion(SQLModel, table=True):

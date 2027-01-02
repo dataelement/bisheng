@@ -28,6 +28,8 @@ function asBound(detail: MarketWorkbenchDetail): HostedAppBoundWorkbench {
         disabled: detail.disabled ?? false,
         review_state: detail.review_state ?? "approved",
         updated_at: detail.updated_at,
+        star_count: detail.star_count,
+        download_count: detail.download_count,
     };
 }
 
