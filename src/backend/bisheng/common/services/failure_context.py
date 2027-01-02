@@ -301,8 +301,12 @@ def _reason(error: BaseException) -> FailureReason:
     return FailureReason.UNKNOWN
 
 
+IMAGE_EDIT_FAILURE = (
+    "参考图编辑失败，请确认服务和模型支持 /images/edits 及所选图片的数量和格式。请勿自动重试或改用文生图。"
+)
 _SAFE_TOOL_MESSAGES = frozenset(
     {
+        IMAGE_EDIT_FAILURE,
         "该知识库不在当前任务可用的知识库列表中",
         "检索关键词不能为空",
         "没有找到相关的知识内容",
@@ -315,6 +319,11 @@ _SAFE_TOOL_MESSAGES = frozenset(
 
 
 class FailureContextAdapter:
+    @staticmethod
+    def public_tool_error(error: Any) -> str:
+        """Only fixed guidance can replace the generic error on live and saved tool cards."""
+        return IMAGE_EDIT_FAILURE if error == IMAGE_EDIT_FAILURE else "Tool execution failed."
+
     @classmethod
     def public_tool_result(cls, value: Any, *, failed: bool = False, _depth: int = 0):
         if _depth > 8:
@@ -454,8 +463,10 @@ class FailureContextAdapter:
         if isinstance(info.get("service"), str) and _SERVICE.fullmatch(info["service"]):
             clean["service"] = info["service"]
         kinds = info.get("rule_kinds")
-        if info["category"] == "privacy" and isinstance(kinds, str) and re.fullmatch(
-            r"[A-Z0-9_]{1,27}(?:, [A-Z0-9_]{1,27})*", kinds
+        if (
+            info["category"] == "privacy"
+            and isinstance(kinds, str)
+            and re.fullmatch(r"[A-Z0-9_]{1,27}(?:, [A-Z0-9_]{1,27})*", kinds)
         ):
             clean["rule_kinds"] = kinds
         if label := _label(info.get("service_name")):
@@ -502,7 +513,9 @@ class FailureContextAdapter:
                 "service": service,
                 "service_name": service_name,
                 "operation": operation,
-                "rule_kinds": privacy.kwargs.get("kinds") if isinstance(privacy, PrivacyRedactionBlockedError) else None,
+                "rule_kinds": privacy.kwargs.get("kinds")
+                if isinstance(privacy, PrivacyRedactionBlockedError)
+                else None,
                 "occurred_at": datetime.now(UTC).isoformat(),
             }
         )

@@ -314,7 +314,7 @@ def _format_new_message(msg: ChatMessage) -> dict:
                 continue
             failed = bool(event.get("error"))
             if failed:
-                event["error"] = "Tool execution failed."
+                event["error"] = FailureContextAdapter.public_tool_error(event["error"])
             event["results"] = FailureContextAdapter.public_tool_result(event.get("results"), failed=failed)
             event.pop("detail", None)
             event.pop("exception", None)
